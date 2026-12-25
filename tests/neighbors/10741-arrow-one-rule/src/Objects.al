@@ -35,6 +35,31 @@ codeunit 70402 "NB PF Walker"
 
     var
         Entries: Text;
+        Updates: Integer;
+        Saves: Boolean;
+        KeepRows: Boolean;
+
+    procedure SetAsk(NewUpdates: Integer; NewSaves: Boolean; NewKeepRows: Boolean)
+    begin
+        Updates := NewUpdates;
+        Saves := NewSaves;
+        KeepRows := NewKeepRows;
+    end;
+
+    procedure AskedUpdates(): Integer
+    begin
+        exit(Updates);
+    end;
+
+    procedure AskedSaves(): Boolean
+    begin
+        exit(Saves);
+    end;
+
+    procedure KeepsRows(): Boolean
+    begin
+        exit(KeepRows);
+    end;
 
     procedure Add(Entry: Text)
     begin
@@ -810,6 +835,462 @@ page 70434 "NB PF Cleared Card"
         {
             field(Code; Rec.Code) { ApplicationArea = All; }
             part(Lines; "NB PF Cleared Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask('G');
+    end;
+}
+
+
+page 70435 "NB PF Assigned Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB PF Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 28 to 32 do begin
+            Rec.Init();
+            Rec.Day := Walker.DayOf(No);
+            Rec."Day No." := No;
+            Rec.Insert();
+        end;
+        Rec.Day := Walker.DayOf(30);
+        Walker.Add('O' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Pos := Rec.Day;
+        Walker.Add('R' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    var
+        Walker: Codeunit "NB PF Walker";
+        Pos: Date;
+
+    procedure Ask(Who: Text)
+    begin
+        Walker.Add('U(' + Who + ')');
+        Rec.DeleteAll();
+        CurrPage.Update(false);
+    end;
+}
+
+page 70436 "NB PF Assigned Card"
+{
+    PageType = Card;
+    SourceTable = "NB PF Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB PF Assigned Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask('G');
+    end;
+}
+
+page 70437 "NB PF Changed Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB PF Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 28 to 32 do begin
+            Rec.Init();
+            Rec.Day := Walker.DayOf(No);
+            Rec."Day No." := No;
+            Rec.Insert();
+        end;
+        Rec.FindFirst();
+        Rec."Day No." := 99;
+        Walker.Add('O' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Pos := Rec.Day;
+        Walker.Add('R' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    var
+        Walker: Codeunit "NB PF Walker";
+        Pos: Date;
+
+    procedure Ask(Who: Text)
+    begin
+        Walker.Add('U(' + Who + ')');
+        Rec.DeleteAll();
+        CurrPage.Update(false);
+    end;
+}
+
+page 70438 "NB PF Changed Card"
+{
+    PageType = Card;
+    SourceTable = "NB PF Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB PF Changed Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask('G');
+    end;
+}
+
+page 70439 "NB PF Marked Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB PF Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 28 to 32 do begin
+            Rec.Init();
+            Rec.Day := Walker.DayOf(No);
+            Rec."Day No." := No;
+            Rec.Insert();
+        end;
+        Rec.FindFirst();
+        Rec.Mark(true);
+        Walker.Add('O' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Pos := Rec.Day;
+        Walker.Add('R' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    var
+        Walker: Codeunit "NB PF Walker";
+        Pos: Date;
+
+    procedure Ask(Who: Text)
+    begin
+        Walker.Add('U(' + Who + ')');
+        Rec.DeleteAll();
+        CurrPage.Update(false);
+    end;
+}
+
+page 70440 "NB PF Marked Card"
+{
+    PageType = Card;
+    SourceTable = "NB PF Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB PF Marked Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask('G');
+    end;
+}
+
+page 70441 "NB PF Updated Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB PF Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 28 to 32 do begin
+            Rec.Init();
+            Rec.Day := Walker.DayOf(No);
+            Rec."Day No." := No;
+            Rec.Insert();
+        end;
+        Rec.FindFirst();
+        CurrPage.Update(false);
+        Walker.Add('O' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Pos := Rec.Day;
+        Walker.Add('R' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    var
+        Walker: Codeunit "NB PF Walker";
+        Pos: Date;
+
+    procedure Ask(Who: Text)
+    begin
+        Walker.Add('U(' + Who + ')');
+        Rec.DeleteAll();
+        CurrPage.Update(false);
+    end;
+}
+
+page 70442 "NB PF Updated Card"
+{
+    PageType = Card;
+    SourceTable = "NB PF Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB PF Updated Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask('G');
+    end;
+}
+
+page 70443 "NB PF Kept Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB PF Row";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Day No."; Rec."Day No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        No: Integer;
+    begin
+        for No := 28 to 32 do begin
+            Rec.Init();
+            Rec.Day := Walker.DayOf(No);
+            Rec."Day No." := No;
+            Rec.Insert();
+        end;
+        Rec.FindFirst();
+        Walker.Add('O' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(Walker.Find(Rec, Pos, Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Walker.Next(Rec, Pos, Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Pos := Rec.Day;
+        Walker.Add('R' + Format(Walker.DayNo(Rec.Day)));
+    end;
+
+    var
+        Walker: Codeunit "NB PF Walker";
+        Pos: Date;
+
+    procedure Ask(Who: Text)
+    var
+        i: Integer;
+    begin
+        Walker.Add('U(' + Who + ')');
+        if not Walker.KeepsRows() then
+            Rec.DeleteAll();
+        for i := 1 to Walker.AskedUpdates() do
+            CurrPage.Update(Walker.AskedSaves());
+    end;
+}
+
+page 70444 "NB PF Kept Card"
+{
+    PageType = Card;
+    SourceTable = "NB PF Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB PF Kept Part") { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.Ask('G');
+    end;
+}
+
+page 70445 "NB PF Kept ListPlus"
+{
+    PageType = ListPlus;
+    SourceTable = "NB PF Host Row";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Code; Rec.Code) { ApplicationArea = All; }
+            part(Lines; "NB PF Kept Part") { ApplicationArea = All; }
         }
     }
 

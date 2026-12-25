@@ -771,4 +771,102 @@ codeunit 70430 "NB PF Tests"
         Host.Close();
         Error('%1 || %2', Log, Walker.Take());
     end;
+
+    [Test]
+    procedure Body_Assigned_Card()
+    var
+        Host: TestPage "NB PF Assigned Card";
+        Log: Text;
+    begin
+        Initialize(1);
+        Host.OpenView();
+        Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Log := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Host.Close();
+        Error('%1 || %2', Log, Walker.Take());
+    end;
+
+    [Test]
+    procedure Body_Changed_Card()
+    var
+        Host: TestPage "NB PF Changed Card";
+        Log: Text;
+    begin
+        Initialize(1);
+        Host.OpenView();
+        Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Log := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Host.Close();
+        Error('%1 || %2', Log, Walker.Take());
+    end;
+
+    [Test]
+    procedure Body_Marked_Card()
+    var
+        Host: TestPage "NB PF Marked Card";
+        Log: Text;
+    begin
+        Initialize(1);
+        Host.OpenView();
+        Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Log := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Host.Close();
+        Error('%1 || %2', Log, Walker.Take());
+    end;
+
+    [Test]
+    procedure Body_Updated_Card()
+    var
+        Host: TestPage "NB PF Updated Card";
+        Log: Text;
+    begin
+        Initialize(1);
+        Host.OpenView();
+        Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Log := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Host.Close();
+        Error('%1 || %2', Log, Walker.Take());
+    end;
+
+    [Test]
+    procedure Host_AskSet_CardOpenEdit()
+    var
+        Host: TestPage "NB PF Kept Card";
+        Log: Text;
+    begin
+        Initialize(1);
+        Walker.SetAsk(1, false, false);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Log := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Host.Close();
+        Error('%1 || %2', Log, Walker.Take());
+    end;
+
+    [Test]
+    procedure Host_AskSet_ListPlusOpenView()
+    var
+        Host: TestPage "NB PF Kept ListPlus";
+        Log: Text;
+    begin
+        Initialize(1);
+        Walker.SetAsk(1, false, false);
+        Host.OpenView();
+        Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Log := Host.Lines."Day No.".Value() + '|' + Walker.Take();
+        Host.Close();
+        Error('%1 || %2', Log, Walker.Take());
+    end;
 }

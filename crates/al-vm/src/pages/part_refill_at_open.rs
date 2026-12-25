@@ -640,7 +640,10 @@ impl Session {
             }
             // The part's moves and the host's OK (probe PR 2838); no host move, write or other call.
             RefillFrom::OpenPartMoves => {
-                let measured = Moves { host_ok: false, ..moves };
+                let measured = Moves {
+                    host_ok: false,
+                    ..moves
+                };
                 moves.host == 0 && moves.part_keys == 0 && measured.without_no_writes_or_ok()
             }
             RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => true,
