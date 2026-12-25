@@ -11,3 +11,4 @@ TV Tests::Served_GoToMissFurtherUp	ASSUMED tree-page-variable-long-view (corpus 
 TV Tests::Served_StyledOpen	ASSUMED tree-page-variable-long-view (corpus PR 2627)
 TV Tests::Served_StyledFilterAndExpand	ASSUMED tree-page-variable-long-view (corpus PR 2627)
 TV Tests::Served_HiddenRowNoKeyFieldTells	PINNED corpus:"LT Y28 Collapsed Tree Tests"/Y28_SetRangeChildrenInOnOpenPage
+TV Tests::Served_StyledTableWithCode	ASSUMED tree-page-variable-long-view (corpus PR 2627)
