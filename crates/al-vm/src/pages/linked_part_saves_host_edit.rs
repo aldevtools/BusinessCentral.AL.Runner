@@ -8,7 +8,7 @@
 //! The probe varies the host type (ListPlus, Card, Document), the first call (Visible(), Editable(), First(), Last(),
 //! New() of the part, Value() of a part field), the route (OpenNew then a SetValue that inserts the row; OpenNew + New()
 //! and the same SetValue; OpenEdit on the stored host and a SetValue) and the rows of the part table, and BC gives the same
-//! answer on each: those facts are not gated, but for one row state. Rows that match the link may be any number, with or
+//! answer on each: the gate admits each measured value and does not tell them apart, but for one row state. Rows that match the link may be any number, with or
 //! without others (*_MatchRow_*, *_Match2_*, *_MatchMany_*, *_OtherAndMatchRow_*); without a matching row, the cells hold
 //! only rows sorting after the linked value (*_OtherRows_*), so a table whose rows all miss the link and include one sorting
 //! before it keeps main's path (`measured_rows`).
