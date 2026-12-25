@@ -381,7 +381,6 @@ impl Session {
             _ if on_new => (row, !pinned),
             // The new line under the rows the handler walked past, or a row that came in later: not measured.
             _ if has_rows && (on_line || !self.declares(st, "onfindrecord")) => return Ok(()),
-            _ if self.empty_open_hand_back(st).is_some() => return Ok(()),
             (_, _, stored) => (stored.map_or(blank, Into::into), true),
         };
         let mut s = st.borrow_mut();
@@ -458,7 +457,15 @@ impl Session {
                 .then(|| self.empty_open_hand_back(st))
                 .flatten()
         };
-        let Some(fields) = picked.or_else(left) else {
+        // Its answer is pinned and known only once the page closed, so it goes before a noted record that is an assumption.
+        let picked = if st.borrow().selection_assumed {
+            let pinned = left();
+            st.borrow_mut().selection_assumed = pinned.is_none();
+            pinned.or(picked)
+        } else {
+            picked.or_else(left)
+        };
+        let Some(fields) = picked else {
             if lookup_ok && self.has_source(st) && !self.page_view_has_rows(st) {
                 r.borrow_mut().unpinned_buffer = Some(
                     "Rec after Page.RunModal(Id, Rec) answered LookupOK on a page that shows no row (what Rec holds then is not pinned)",
