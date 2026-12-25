@@ -436,7 +436,7 @@ impl Session {
                 p.new_line = false;
             } else if p.draft && !p.dirty && !p.new_by_call && p.window.is_empty() {
                 // A part without rows stood on that line: it has no row now and its fields read ''
-                // (standalone-r8-row-triggers-and-part-hosts-11383: PartDraft FldC_Val, FldC_Next).
+                // (corpus-pr2633:"LT OVN First Call Tests"/Draft_FldC_Val_long, Draft_FldC_Next_long).
                 p.new_line = false;
                 p.draft = false;
                 p.cursor = Cursor::None;
@@ -510,7 +510,8 @@ impl Session {
             return None;
         }
         // New() where the page denies it saves nothing: it raises that denial, and the entry stays as it was, held or failed, on
-        // every page type and on a part (standalone-r9-new-on-closed-lists-11383: NiLC, NiOth, PartOwn).
+        // every page type (corpus-pr2633:"LT OVN New Denied Tests"/L3_New_long, CD3_New_long, NP3_New_long) and on a part
+        // (standalone-r9-new-on-closed-lists-11383: PartOwn).
         if name == PageMethod::New {
             match self.insert_denied(st) {
                 Ok(false) => {}
@@ -614,7 +615,8 @@ impl Session {
     }
 
     /// Whether list `st` serves a row before (`back`) or after the row with key `own` it stands on. The rows its OnFindRecord and
-    /// OnNextRecord serve decide, not the table (standalone-r8-row-triggers-and-part-hosts-11383: TrgEndNNI, TrgBuf1NI, TrgBufMNI).
+    /// OnNextRecord serve decide, not the table (corpus-pr2633:"LT OVN Row Trigger Tests"/EndNNI_Next_long,
+    /// Buf1NI_Next_long, BufMNI_Next_long).
     /// A row before it is one before it in the rows from the first one on, also where OnNextRecord answers 0 backwards
     /// (TrgMid EndP_Prev).
     fn serves_row_beyond(&mut self, st: &St, own: &[Value], back: bool) -> Result<bool, Signal> {
@@ -718,8 +720,8 @@ impl Session {
     }
 
     /// Whether page `host` is a ConfirmationDialog that holds an entry: a first call on a part, a field read too, saves nothing and
-    /// raises nothing, the entry stays for Close (standalone-r8-row-triggers-and-part-hosts-11383: PartOth FldCD_Val, NoLCD_Val,
-    /// TwoOth CD_V1SV2).
+    /// raises nothing, the entry stays for Close (corpus-pr2633:"LT OVN First Call Tests"/FldCD_Val_long, NoLCD_Val_long,
+    /// Two_CD_V1SV2_long).
     pub(super) fn keeps_entry_at_part_call(&self, host: &St) -> bool {
         let keeps = self.is_confirmation_dialog(host) && Self::holds_unsaved(host);
         if keeps {
@@ -802,7 +804,7 @@ impl Session {
         match name {
             PageMethod::Value | PageMethod::ValidationErrorCount => None,
             // The part of a NavigatePage goes on as before: New(), Next() to its new line, Editable()
-            // (standalone-r9-new-on-closed-lists-11383: Np FldNP_*, NoLNP_*).
+            // (corpus-pr2633:"LT OVN First Call Tests"/FldNP_PNewPNext_long, NoLNP_PNewPNext_long).
             _ if failed == FailedBy::Step && self.is_navigate_page(&host) => None,
             PageMethod::New if failed == FailedBy::Step => {
                 assume(Assumption::OverlongEntryHeldForSave);

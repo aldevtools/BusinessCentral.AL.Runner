@@ -64,7 +64,7 @@ impl Session {
                 // :996 Y65_Open13 and their _Read tests `open card;qc card OK;`; al-runner issue 6673). Not on the pinned corpus
                 // yet: assumption test-page-close-query-close-unhandled.
                 Err(Signal::Error(_)) if st.borrow().close.error() => {}
-                // Nor does the entry longer than its field that the page still holds (standalone-r9-test-end-11383: CEnd).
+                // Nor does the entry longer than its field that the page still holds (corpus-pr2633:"LT OVN Test End Tests"/CEnd).
                 Err(Signal::Error(_)) if holds_entry => {}
                 Err(Signal::Error(_)) => {
                     return Err(Signal::Unsupported(
