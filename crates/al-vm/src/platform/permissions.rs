@@ -681,9 +681,9 @@ pub(super) fn grants_mat(
     }
     if let Some(rows) = tenant {
         entries.extend(rows);
-        return Ok(Rc::new(Mat::new(t, entries)));
+        return Ok(Rc::new(p.mat(t, entries)));
     }
-    let m = Rc::new(Mat::new(t, entries));
+    let m = Rc::new(p.mat(t, entries));
     g.mats.borrow_mut().insert(key, m.clone());
     Ok(m)
 }

@@ -55,16 +55,19 @@ pub(super) fn local_name(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]
     ))
 }
 
+/// The namespace BC gives an attribute that is stored with `ns`: a default declaration `xmlns="u"` is stored in the xmlns
+/// namespace and has none; only `xmlns:p` has the xmlns one
+/// (corpus:"LT Xml List Get Receivers"/Attributes_Parsed_DefaultAndPrefixDeclaration `get 1 stmt`).
+pub(super) fn attribute_namespace<'a>(local: &str, ns: &'a str) -> &'a str {
+    if local == "xmlns" && ns == XMLNS_URI { "" } else { ns }
+}
+
 pub(super) fn namespace_uri(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     let h = recv(r)?;
     Ok(Value::Text(
         with(&h, |d| match d {
-            // A default declaration `xmlns="u"` has the empty namespace; only `xmlns:p` has the xmlns one
-            // (corpus:"LT Xml List Get Receivers"/Attributes_Parsed_DefaultAndPrefixDeclaration `get 1 stmt`, XmlListGetReceivers.al:637).
-            XData::Attribute { prefix, local, ns, .. } if prefix.is_empty() && local == "xmlns" && ns == XMLNS_URI => {
-                String::new()
-            }
-            XData::Element { ns, .. } | XData::Attribute { ns, .. } => ns.clone(),
+            XData::Attribute { local, ns, .. } => attribute_namespace(local, ns).to_string(),
+            XData::Element { ns, .. } => ns.clone(),
             _ => String::new(),
         })
         .into(),
