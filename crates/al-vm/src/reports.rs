@@ -951,9 +951,7 @@ impl Session {
             self.report
                 .rp_init_by_handler
                 .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
-            self.report
-                .dropped_views
-                .retain(|d| !d.inst.ptr_eq(&Rc::downgrade(inst)));
+            self.dropped_view_cleared(inst);
         }
         self.ensure_initialized(inst);
         let object = inst.borrow().object as usize;

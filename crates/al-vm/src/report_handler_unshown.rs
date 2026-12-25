@@ -26,12 +26,15 @@ type Rec = Rc<RefCell<RecordState>>;
 pub(crate) struct DroppedView {
     /// The report instance.
     pub(crate) inst: Weak<RefCell<Instance>>,
-    /// The record of the data item that would have got the view; none where the report has no data item for it.
+    /// The record of the data item that would have got the view.
     record: Weak<RefCell<RecordState>>,
-    /// A record with MarkedOnly as it was at the call: a SaveAs of the instance still reads its view (`dropped_view_saved`).
+    /// A record of the database with MarkedOnly, as it was at the call: a SaveAs of the instance still reads its view
+    /// (`dropped_view_saved`).
     marked_only: Option<RecordState>,
     /// The run showed its request page.
     with_page: bool,
+    /// The data item got another view, or the report was cleared: only that SaveAs still reads this one.
+    ended: bool,
 }
 
 /// What `report_set_view` copies to a data item record, each at its value in a new variable.
@@ -97,7 +100,7 @@ impl Session {
         let target = match self.report_view_target(inst, schema, &view) {
             Err(_) => {
                 assume(Assumption::ReportHandlerRecordArgument);
-                Weak::new()
+                return Ok(());
             }
             Ok(target) if has_no_view(&view.borrow()) && has_no_view(&target.borrow()) => return Ok(()),
             Ok(target) => Rc::downgrade(&target),
@@ -107,15 +110,16 @@ impl Session {
         self.report.dropped_views.push(DroppedView {
             inst: Rc::downgrade(inst),
             record: target,
-            marked_only: view.marked_only.then(|| view.clone()),
+            marked_only: (view.marked_only && !view.temporary).then(|| view.clone()),
             with_page: shows_page,
+            ended: false,
         });
         Ok(())
     }
 
-    /// A SaveAs of the instance starts. A record argument with MarkedOnly was not dropped for it: its whole view, the marks and
-    /// the filters, is in force from here on. After a run with the request page that rests on `report-handler-record-argument`;
-    /// after a run without one the view always reached the SaveAs here.
+    /// A SaveAs of the instance starts. A record argument with MarkedOnly was not dropped for it: its whole view (marks, filters,
+    /// key and direction) is in force from here on, also over a view the handler set and after a Clear of the report. Without
+    /// the request page and those two the view always reached the SaveAs here: that does not rest on the entry.
     pub(crate) fn dropped_view_saved(&mut self, inst: &Inst, schema: &Schema) -> Result<(), Signal> {
         let saved = self
             .report
@@ -126,7 +130,7 @@ impl Session {
             return Ok(());
         };
         let dropped = self.report.dropped_views.swap_remove(at);
-        if dropped.with_page {
+        if dropped.with_page || dropped.ended {
             assume(Assumption::ReportHandlerRecordArgument);
         }
         let view = dropped.marked_only.map(|r| Value::Record(Rc::new(RefCell::new(r))));
@@ -167,7 +171,7 @@ impl Session {
     fn dropped_view_seen(&mut self, sees: impl Fn(&DroppedView) -> bool) {
         let mut seen = false;
         self.report.dropped_views.retain(|d| {
-            let sees = sees(d);
+            let sees = !d.ended && sees(d);
             seen |= sees;
             !sees || d.marked_only.is_some()
         });
@@ -178,9 +182,21 @@ impl Session {
 
     /// The data item over `target` got a view (`report_set_view`), which replaces the dropped one.
     pub(crate) fn dropped_view_replaced(&mut self, target: &Rec) {
-        self.report
-            .dropped_views
-            .retain(|d| !d.record.ptr_eq(&Rc::downgrade(target)));
+        self.dropped_view_ends(|d| d.record.ptr_eq(&Rc::downgrade(target)));
+    }
+
+    /// The report was cleared: it holds no view, as if none had been given.
+    pub(crate) fn dropped_view_cleared(&mut self, inst: &Inst) {
+        self.dropped_view_ends(|d| d.inst.ptr_eq(&Rc::downgrade(inst)));
+    }
+
+    /// Nothing can see any more that the views `ends` accepts were dropped, except a SaveAs, which reads a MarkedOnly one.
+    fn dropped_view_ends(&mut self, ends: impl Fn(&DroppedView) -> bool) {
+        self.report.dropped_views.retain_mut(|d| {
+            let ends = ends(d);
+            d.ended |= ends;
+            !ends || d.marked_only.is_some()
+        });
     }
 
     /// The request page's OnInit, then the handler gets the report, and the run ends there. A run the handler of a report that
