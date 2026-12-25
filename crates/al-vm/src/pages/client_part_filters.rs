@@ -47,6 +47,7 @@ impl Session {
             .as_ref()
             .is_some_and(|l| !l.entries.is_empty() || l.view.is_some())
             || page_type(part.borrow().object) != Some(ir::PageType::Other("listpart".into()))
+            || engine.program.objects[part.borrow().object as usize].rec_slot.is_none()
             || self.declares(&part, "onfindrecord")
             || self.declares(&part, "onnextrecord")
             || self.declares(&part, "onaftergetrecord")
