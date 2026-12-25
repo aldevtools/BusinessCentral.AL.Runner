@@ -32,8 +32,8 @@ pub(crate) struct RunningRow {
     unmeasured: bool,
     /// The step of the row code that is running; none outside the four the probes read at (a table extension's trigger too).
     place: Option<RowPlace>,
-    /// Its row code made a measured read ([`Session::row_code_read_starts`]).
-    served: bool,
+    /// The assumptions of the measured reads its row code made ([`Session::row_code_read_starts`]).
+    served: Vec<Assumption>,
     /// Table object of the DeleteAll, when its statement is the one the read probe measured ([`Session::probed_reads_of`]).
     probed_reads: Option<u32>,
     /// The `RunTrigger` of the running DeleteAll.
@@ -85,6 +85,8 @@ struct RowRead {
     /// The probe's read found its row (`Get`, `FindFirst`, `FindSet` of another table) or an empty table (the webhook
     /// `IsEmpty`).
     needs_true: bool,
+    /// The assumption the read rests on.
+    assumption: Assumption,
 }
 
 /// Base App table "Change Log Setup (Table)".
@@ -218,9 +220,7 @@ impl Session {
         if ran.unmeasured || !self.wrote_measured(t, rec, &pk, mark, temp_writes)? {
             return unsupported(UNMEASURED);
         }
-        if ran.served {
-            assume(Assumption::DeleteAllWebhookIsEmpty);
-        }
+        ran.served.into_iter().for_each(assume);
         Ok(())
     }
 
@@ -262,8 +262,9 @@ impl Session {
         self.read_checks(method, rec, t)
     }
 
-    /// Starts a record method that is one of the reads row code of a descending DeleteAll may make (assumption
-    /// `delete-all-webhook-is-empty`), while the one DeleteAll that runs has one row running, and says whether it is one: then [`Self::row_code_read_ends`] ends it. Every other read marks the row, also
+    /// Starts a record method that is one of the reads row code of a descending DeleteAll may make (assumptions
+    /// `delete-all-webhook-is-empty` and `delete-all-change-log-setup-get`), while the one DeleteAll that runs has one row
+    /// running, and says whether it is one: then [`Self::row_code_read_ends`] ends it. Every other read marks the row, also
     /// one made while the measured read runs ([`Self::note_row_code_read_of`]).
     pub(super) fn row_code_read_starts(&self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> bool {
         let mut rows = self.row_code_unmeasured.borrow_mut();
@@ -294,6 +295,10 @@ impl Session {
             needs_true: webhook
                 || matches!(method, RecordOp::Get | RecordOp::FindFirst)
                 || (method == RecordOp::FindSet && row.probed_reads != Some(t.object)),
+            assumption: match change_log {
+                true => Assumption::DeleteAllChangeLogSetupGet,
+                false => Assumption::DeleteAllWebhookIsEmpty,
+            },
         });
         true
     }
@@ -319,7 +324,9 @@ impl Session {
             row.unmeasured = true;
             return;
         }
-        row.served = true;
+        if !row.served.contains(&read.assumption) {
+            row.served.push(read.assumption);
+        }
         if matches!(read.method, RecordOp::FindSet | RecordOp::Next) {
             let key = t.primary_key(&rec.borrow().fields);
             row.found = Some(Found { rec: read.rec, key });
@@ -339,8 +346,8 @@ impl Session {
     }
 
     /// An OnDatabaseDelete subscriber calls `Get` with one Integer on a temporary Record "Change Log Setup (Table)" that holds
-    /// the row: Base App's Change Log Management, once a codeunit that ran before turned the change log on. Evidence: codeunit 90667
-    /// "DRO Probe" passes on real BC after codeunit 75887 in BC's order (corpus CI).
+    /// the row: Base App's Change Log Management, once a codeunit that ran before turned the change log on (assumption
+    /// `delete-all-change-log-setup-get`).
     fn change_log_setup_get(&self, place: RowPlace, method: RecordOp, t: &TableDef, rec: &Rec, args: &[Value]) -> bool {
         let r = rec.borrow();
         place == RowPlace::DatabaseDelete

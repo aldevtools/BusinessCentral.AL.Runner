@@ -20,6 +20,18 @@ table 78751 "RR Other"
     keys { key(PK; Id) { Clustered = true; } }
 }
 
+table 78755 "RR Empty"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 78756 "RR Code"
+{
+    fields { field(1; Id; Code[10]) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
 codeunit 78752 "RR Ctl"
 {
     SingleInstance = true;
@@ -36,7 +48,9 @@ codeunit 78752 "RR Ctl"
     procedure Take(): Text begin exit(Log); end;
 
     procedure Read(var Row: Record "RR Row")
-    var Other: Record "RR Other"; Own: Record "RR Row"; RR: RecordRef;
+    var
+        Other: Record "RR Other"; Other2: Record "RR Other"; Own: Record "RR Row"; Empty: Record "RR Empty";
+        ByCode: Record "RR Code"; RR: RecordRef; OtherId: RecordId;
     begin
         case Kind of
             'isempty': if Other.IsEmpty() then;
@@ -60,6 +74,14 @@ codeunit 78752 "RR Ctl"
             'recordref isempty': begin RR.Open(Database::"RR Other"); if RR.IsEmpty() then; end;
             'own recordref count': begin RR.Open(Database::"RR Row"); if RR.Count() = 0 then; end;
             'sum': Row.CalcFields(Total);
+            'filtered isempty, found': begin Other.SetRange(Id, 1); if Other.IsEmpty() then; end;
+            'empty isempty': if Empty.IsEmpty() then;
+            'empty count': if Empty.Count() = 0 then;
+            'own findset, auto calc': begin Own.SetAutoCalcFields(Total); if Own.FindSet() then; end;
+            'row findset': begin Row.Reset(); if Row.FindSet() then repeat until Row.Next() = 0; end;
+            'get recordid': begin Other2.Id := 2; OtherId := Other2.RecordId(); Other.Get(OtherId); end;
+            'get code key': ByCode.Get('');
+            'findset, get, next': begin Other.FindSet(); Other.Get(2); if Other.Next() = 0 then; end;
         end;
         Log += Format(Row.Id);
     end;
@@ -99,8 +121,10 @@ codeunit 78754 "RR Tests"
     Subtype = Test;
 
     local procedure Seed(Place: Text; Kind: Text)
-    var Row: Record "RR Row"; Other: Record "RR Other"; Ctl: Codeunit "RR Ctl"; i: Integer;
+    var Row: Record "RR Row"; Other: Record "RR Other"; ByCode: Record "RR Code"; Ctl: Codeunit "RR Ctl"; i: Integer;
     begin
+        ByCode.DeleteAll(false);
+        ByCode.Insert(false);
         Row.DeleteAll(false);
         Other.DeleteAll(false);
         for i := 1 to 3 do begin
@@ -570,5 +594,53 @@ codeunit 78754 "RR Tests"
         Row.SetAscending(Id, false);
         Row.DeleteAll(true);
         Check();
+    end;
+
+    [Test]
+    procedure FilteredIsemptyFound_OnDelete()
+    begin
+        Go('T', 'filtered isempty, found', true);
+    end;
+
+    [Test]
+    procedure EmptyIsempty_OnDelete()
+    begin
+        Go('T', 'empty isempty', true);
+    end;
+
+    [Test]
+    procedure EmptyCount_OnDelete()
+    begin
+        Go('T', 'empty count', true);
+    end;
+
+    [Test]
+    procedure Next_OwnFindSetAutoCalc()
+    begin
+        Go('T', 'own findset, auto calc', true);
+    end;
+
+    [Test]
+    procedure Next_OwnThroughRec()
+    begin
+        Go('T', 'row findset', true);
+    end;
+
+    [Test]
+    procedure Next_GetRecordId()
+    begin
+        Go('T', 'get recordid', true);
+    end;
+
+    [Test]
+    procedure Next_GetCodeKey()
+    begin
+        Go('T', 'get code key', true);
+    end;
+
+    [Test]
+    procedure Next_FindSetGetNext()
+    begin
+        Go('T', 'findset, get, next', true);
     end;
 }
