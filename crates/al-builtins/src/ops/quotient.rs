@@ -53,7 +53,7 @@ pub(super) fn kept_whole_number(v: &Value, d: Decimal) -> Decimal {
 /// A zero divisor raises `Attempted to divide by zero.` in every shape. With a Duration left of an Integer, a BigInteger or a
 /// Duration, and for `/` by a Decimal, it needs no assumption, as on main (pinned there: corpus:"LT Dur Div Duration" for two
 /// Durations, corpus:"LT Dur Mod Integer" for `mod` by an Integer, types/operators-expressions/ExpressionBinaryDivisionByZero.al
-/// for `/` by an Integer, datetime/duration/AxDurationDateTime.al for `/` by a Decimal). Every other shape is under
+/// for `/` by an Integer, format-evaluate/AxDurationDateTime.al for `/` by a Decimal). Every other shape is under
 /// `duration-quotients`.
 ///
 /// `pinned_by_operands` are the shapes that need no assumption, and for `div` and `mod` of whole numbers only with operands of
@@ -78,7 +78,8 @@ pub(super) fn duration_divide(op: Arith, l: &Value, r: &Value) -> Option<Result<
     }
     if op == Arith::Div && !pinned_by_operands {
         // types/duration/DurationDivModLargeQuotient.al and DurationQuotientOtherOperands.al: an Integer, BigInteger,
-        // Decimal, Char, Byte or Option left of a Duration, a Duration left of a Char, Byte or Option.
+        // Decimal, Char, Byte or Option left of a Duration, a Duration left of a Char or Byte. An Option on the right counts as
+        // its ordinal (corpus:"PR Option Integer Probe"/OptionMember_AsInteger) and takes the Integer rule.
         assume(Assumption::DurationQuotients);
     }
     if op == Arith::Div {
