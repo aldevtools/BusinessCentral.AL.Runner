@@ -74,7 +74,12 @@ impl Session {
             _ => false,
         };
         let rec = self.page_rec(st);
-        if !(standing && shape && page_of(&self.engine(), st).triggers.is_empty() && !rec.borrow().temporary) {
+        if !(standing
+            && shape
+            && page_of(&self.engine(), st).triggers.is_empty()
+            && self.format_procedure_controls(st).is_empty()
+            && !rec.borrow().temporary)
+        {
             return Ok(None);
         }
         if self.stored_row(&rec)?.is_some() {

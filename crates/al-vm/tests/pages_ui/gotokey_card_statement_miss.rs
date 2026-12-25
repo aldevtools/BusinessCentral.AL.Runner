@@ -1,8 +1,7 @@
 //! GoToKey and GoToRecord called as a statement for a key no row has. On a list page the row error is pinned
 //! (corpus:"LT K12 Page Run Filters"/Y7412_Run0_StatementForm Y7412_Run0_StatementForm, pages/list-key-navigation/
-//! corpus:"LT K12 GoTo Skipped Row"/Y7409_StatementForm_HiddenAndShownRow Y7409_StatementForm_HiddenAndShownRow). On a Card or a Document page only the form
-//! that uses the result is pinned (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead GoToKey_Card_WhichRowsAreRead `goto_99_miss` `No ... id=4`):
-//! the statement form is refused, whatever makes the key a miss.
+//! corpus:"LT K12 GoTo Skipped Row"/Y7409_StatementForm_HiddenAndShownRow Y7409_StatementForm_HiddenAndShownRow). A Card without a repeater and
+//! without page triggers raises it too (assumption card-statement-key-miss), whatever makes the key a miss. A Document page is refused.
 
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
@@ -89,24 +88,34 @@ fn run(routine: &str) -> Result<Value, Signal> {
 fn refused(routine: &str) {
     match run(routine) {
         Err(Signal::Unsupported(why)) => assert!(
-            why.contains("as a statement") && why.contains("neither a list nor a part") && why.contains("not pinned"),
+            why.contains("as a statement")
+                && why.contains("nor a card without page triggers")
+                && why.contains("not pinned"),
             "{routine}: {why}"
         ),
         other => panic!("{routine}: expected a refusal, got {other:?}"),
     }
 }
 
-#[test]
-fn a_statement_miss_on_a_card_or_a_document_page_is_refused() {
-    refused("CardGoToKey");
-    refused("DocGoToKey");
-    refused("CardGoToRecord");
+fn row_error(routine: &str) {
+    assert_eq!(
+        al_testkit::error_message(run(routine)),
+        "The row does not exist on the TestPage.",
+        "{routine}"
+    );
 }
 
 #[test]
-fn a_statement_miss_by_a_lowercase_or_mistyped_key_on_a_card_is_refused() {
-    refused("CardGoToKeyLowercase");
-    refused("CardGoToKeyWrongType");
+fn a_statement_miss_on_a_card_raises_the_row_error_and_on_a_document_page_is_refused() {
+    row_error("CardGoToKey");
+    row_error("CardGoToRecord");
+    refused("DocGoToKey");
+}
+
+#[test]
+fn a_statement_miss_by_a_lowercase_or_mistyped_key_on_a_card_raises_the_row_error() {
+    row_error("CardGoToKeyLowercase");
+    row_error("CardGoToKeyWrongType");
 }
 
 // corpus:"LT K12 Page Run Filters"/Y7412_Run0_StatementForm, corpus:"LT K12 GoTo Skipped Row"/Y7409_StatementForm_HiddenAndShownRow.

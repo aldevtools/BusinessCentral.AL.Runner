@@ -38,12 +38,14 @@ impl Session {
         )
     }
 
-    /// PageType = Card, no repeater, no page trigger, not a part.
+    /// PageType = Card, no repeater, no page trigger, not a part, no control whose read runs an AutoFormatExpression procedure:
+    /// the walk back of a miss reads the row, and how often BC runs the procedure there is not measured.
     fn is_plain_card(&self, st: &St) -> bool {
         st.borrow().host.is_none()
             && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card)
             && !self.is_list(st)
             && page_of(&self.engine(), st).triggers.is_empty()
+            && self.format_procedure_controls(st).is_empty()
     }
 
     /// GoToKey on a list that declares OnAfterGetCurrRecord and no OnAfterGetRecord: from a row other than the first the client goes to the
