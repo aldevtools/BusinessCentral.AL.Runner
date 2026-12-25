@@ -72,6 +72,9 @@ mod tests {
 
     #[test]
     fn a_zero_byte_between_tokens_is_refused_not_raised() {
-        assert!(matches!(read("{\0\"\0x\0\"\0:\01\0}\0"), Err(Signal::Unsupported(_))));
+        assert!(matches!(
+            read("{\0\"\0x\0\"\0:\u{0}1\0}\0"),
+            Err(Signal::Unsupported(_))
+        ));
     }
 }
