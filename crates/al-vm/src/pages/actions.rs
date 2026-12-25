@@ -1376,33 +1376,7 @@ impl Session {
             } else if !self.close_error_queued(st) && self.refresh_marked_only_action(st)? {
                 // The refresh read the rows itself, with CurrPage.Update or without (`marked_only_action.rs`).
             } else if !find_page && !self.close_error_queued(st) {
-                // `refresh_marked_only_action` read the row and left the rest to this refresh.
-                let read = std::mem::take(&mut st.borrow_mut().marked_action.end_read_done);
-                if !read {
-                    self.refuse_first_row_left_view_after_action(st)?;
-                }
-                // The reads the page does when it opens come first, then the refresh's own: a card reads its row twice, a list
-                // the rows of its window as it opens plus one (corpus:"PC Reads Probe":
-                // Card_ReadsAfterEachAction, List_ReadsAfterEachAction, pinned for a card and a list of 3 rows on the first).
-                // An action that called CurrPage.SaveRecord (and no Update) is followed by one read of the row, not two
-                // (corpus:"LT P82 CurrPage"/SaveRecord_StoresPendingEdit and SaveRecord_InViewMode:
-                // `...;saved;OnAfterGetRecord(A)`). With an Update in the same action it is not pinned and stays as it was.
-                let saved = std::mem::take(&mut st.borrow_mut().save_record_called) && !refresh_asked;
-                if reads_rows && !saved && !read {
-                    self.read_page_again_after_gone(st)?;
-                }
-                // On a Document card that read is OnAfterGetRecord alone, no OnAfterGetCurrRecord, then the parts read their rows
-                // (pages/parts/QjPartPropagation.al:511 QJ_Both_PartModifiesHost_ThenHostSave
-                // `H.ACT.end(...) H.AGR(...) L.AGR(...) L.AGR(...) L.AGCR(...)`, also :548, :585, :627, :665, :703).
-                if saved && !self.is_list(st) && !st.borrow().parts.is_empty() {
-                    st.borrow_mut().refresh.read_without_curr();
-                }
-                // On a list without parts too: `Act:Save:after;AGR:R1:7;QueryClose` (pages/bare-page-methods/
-                // corpus:"LT TC Bare Page Methods"/SaveRecordAction_BareMatchesCurrPage).
-                if saved && self.is_list(st) && st.borrow().parts.is_empty() && st.borrow().host.is_none() {
-                    st.borrow_mut().refresh.read_without_curr();
-                }
-                st.borrow_mut().refresh.ask_after_action();
+                self.ask_refresh_after_action(st, refresh_asked, reads_rows)?;
             } else if read_after_goto && reads_rows && self.is_list(st) && !self.declares(st, "onaftergetcurrrecord") {
                 // After such a GoToKey an action without CurrPage.Update on a list with OnFindRecord and OnNextRecord is followed by
                 // the same refresh as one with it (corpus:"LT QG GoToKey Next Call"/Nav_GoToKey_ThenActionWithoutUpdate_Twice
@@ -1471,6 +1445,38 @@ impl Session {
             }
         }
         Ok(Value::Null)
+    }
+
+    /// The refresh of any page after an action: the reads the page does when it opens, then the refresh's own.
+    fn ask_refresh_after_action(&mut self, st: &St, refresh_asked: bool, reads_rows: bool) -> Result<(), Signal> {
+        // `refresh_marked_only_action` read the row and left the rest to this refresh.
+        let read = std::mem::take(&mut st.borrow_mut().marked_action.end_read_done);
+        if !read {
+            self.refuse_first_row_left_view_after_action(st)?;
+        }
+        // The reads the page does when it opens come first, then the refresh's own: a card reads its row twice, a list
+        // the rows of its window as it opens plus one (corpus:"PC Reads Probe":
+        // Card_ReadsAfterEachAction, List_ReadsAfterEachAction, pinned for a card and a list of 3 rows on the first).
+        // An action that called CurrPage.SaveRecord (and no Update) is followed by one read of the row, not two
+        // (corpus:"LT P82 CurrPage"/SaveRecord_StoresPendingEdit and SaveRecord_InViewMode:
+        // `...;saved;OnAfterGetRecord(A)`). With an Update in the same action it is not pinned and stays as it was.
+        let saved = std::mem::take(&mut st.borrow_mut().save_record_called) && !refresh_asked;
+        if reads_rows && !saved && !read {
+            self.read_page_again_after_gone(st)?;
+        }
+        // On a Document card that read is OnAfterGetRecord alone, no OnAfterGetCurrRecord, then the parts read their rows
+        // (pages/parts/QjPartPropagation.al:511 QJ_Both_PartModifiesHost_ThenHostSave
+        // `H.ACT.end(...) H.AGR(...) L.AGR(...) L.AGR(...) L.AGCR(...)`, also :548, :585, :627, :665, :703).
+        if saved && !self.is_list(st) && !st.borrow().parts.is_empty() {
+            st.borrow_mut().refresh.read_without_curr();
+        }
+        // On a list without parts too: `Act:Save:after;AGR:R1:7;QueryClose` (pages/bare-page-methods/
+        // corpus:"LT TC Bare Page Methods"/SaveRecordAction_BareMatchesCurrPage).
+        if saved && self.is_list(st) && st.borrow().parts.is_empty() && st.borrow().host.is_none() {
+            st.borrow_mut().refresh.read_without_curr();
+        }
+        st.borrow_mut().refresh.ask_after_action();
+        Ok(())
     }
 
     /// After an action failed on a control add-in call (the add-in is never created in a test session), a card reads its row
