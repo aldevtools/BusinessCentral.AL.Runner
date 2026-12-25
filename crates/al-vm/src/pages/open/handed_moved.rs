@@ -39,7 +39,11 @@ impl Session {
     pub(in crate::pages) fn given_by_set_record(st: &St) -> Option<Rec> {
         let s = st.borrow();
         if s.caught_by_trap {
-            return s.trapped_set_record.clone();
+            return s
+                .trapped_set_record
+                .clone()
+                .filter(|(_, alone)| *alone)
+                .map(|(record, _)| record);
         }
         let view_or_kept = s.set_view || s.variable_runs.record_of_lookup_ok;
         s.set_record.clone().filter(|_| !view_or_kept)

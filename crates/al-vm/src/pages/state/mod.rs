@@ -1318,8 +1318,8 @@ pub struct PageState {
     pub view_number_fields: Vec<usize>,
     /// The record `Page.SetRecord` handed a page variable, shown when the page runs.
     pub set_record: Option<Rc<RefCell<RecordState>>>,
-    /// The page is caught by a trap: the record of `Session::given_by_set_record` of the Page variable that ran it.
-    pub trapped_set_record: Option<Rc<RefCell<RecordState>>>,
+    /// The page is caught by a trap: `set_record` of the Page variable that ran it, and whether SetRecord alone gave it.
+    pub trapped_set_record: Option<(Rc<RefCell<RecordState>>, bool)>,
     /// `Page.SetTableView` gave `set_record` its filters and order: a later `SetRecord` moves the position only
     /// (pages/currpage/PageVarSetRecordTableView.al:P157_List_SetTableViewThenSetRecord_*).
     pub set_view: bool,
