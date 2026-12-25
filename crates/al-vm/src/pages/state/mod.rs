@@ -1034,10 +1034,10 @@ pub struct PageState {
     /// The action's refresh just ran the new-row line of a list that lost its only row three times (`settle_after_action`); read
     /// by `post_left_other_key_settled` and cleared when the action ends (al-runner issue 7821).
     pub gone_new_line_settled: bool,
-    /// A rule pinned for one scenario ran on this page or one of its parts, and the scenario does nothing after it but the
-    /// calls `PinnedEnd` lets through: every other test call is refused (`Session::refuse_after_pinned_end`).
     /// A tree whose read past the window waits for OnAfterGetCurrRecord (`open/tree_var.rs`).
     pub tree_read_pending: bool,
+    /// A rule pinned for one scenario ran on this page or one of its parts, and the scenario does nothing after it but the
+    /// calls `PinnedEnd` lets through: every other test call is refused (`Session::refuse_after_pinned_end`).
     pub pinned_end: Option<crate::pages::pinned_shape::PinnedEnd>,
     /// The log of the unlinked part this host, on no row, was served (`unlinked_part.rs`): a later mark on it refuses what
     /// would run its part code.

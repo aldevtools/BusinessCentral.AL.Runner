@@ -95,15 +95,18 @@ impl Session {
     }
 
     /// The rows a tree over a page variable reads past its window when it opens or a test filter reads its view again (the
-    /// last row of the window, then every row after it), when the page is one of the two measured shapes, else `None`. Both:
-    /// PageType List, a stored table without code, in its primary key, ascending, no marks, not a part, `TestPage.OpenView`;
-    /// every row of the first window on Rec's first row, levels 0,1,1,1,1 repeated (with every row at level 0 BC reads no
-    /// further, corpus:"PG6 TR Tree Open Rows"/Stored_45RowsLevelZero_OpenViewWalkClose, which stays refused).
+    /// last row of the window, then every row after it), when the page is one of the three measured shapes, else `None`. All:
+    /// PageType List, a stored table without code, in its primary key, ascending, no marks, not a part, `TestPage.OpenView`.
+    /// The pinned and the assumed shape also need the levels 0,1,1,1,1 repeated in the first window (with every row at
+    /// level 0 BC reads no further on the pinned one, corpus:"PG6 TR Tree Open Rows"/Stored_45RowsLevelZero_OpenViewWalkClose,
+    /// which stays refused). The StyleExpr shape has no level test: BC reads on with its first window all at level 0
+    /// (corpus PR 2627 LongOpenTreePageFacts.al CellA_1_Open).
     /// - pinned: no TreeInitialState, Editable = false, no part, no filter, the triggers OnOpenPage, OnAfterGetRecord and
     ///   OnClosePage (corpus:"PG6 TR Tree Open Rows"/Stored_25RowsMixed_OpenViewWalkClose `open agr(1-20) agr(1) agr(20-25)`,
     ///   Stored_45RowsMixed_OpenViewWalkClose `agr(20-45)`);
     /// - assumed (`tree-page-variable-long-view`): TreeInitialState = CollapseAll, OnAfterGetRecord alone, a part with a
-    ///   SubPageLink, filters of the test on primary key fields (corpus PR 2627, 49 to 200 rows).
+    ///   SubPageLink, filters of the test on primary key fields (corpus PR 2627, 49 to 200 rows);
+    /// - StyleExpr (same assumption): `var_tree_is_styled`.
     ///
     /// The number of rows is no part of either shape: the same one read on at 25, 45, 49, 50, 51, 60, 70 and 200 rows.
     fn var_tree_reads_on(&mut self, st: &St) -> Result<Option<(usize, LongShape)>, Signal> {
