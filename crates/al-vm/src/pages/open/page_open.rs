@@ -724,6 +724,7 @@ impl Session {
                 return Ok(());
             }
             let waiting = self.parts_waiting_refresh(st);
+            self.get_record_only_table_top_at_open(st)?;
             st.borrow_mut().open_read = true;
             let (loaded, origin) = self.traced(st, |s| s.load_first_row_at_open(st, mode, record.is_some()));
             st.borrow_mut().open_read = false;

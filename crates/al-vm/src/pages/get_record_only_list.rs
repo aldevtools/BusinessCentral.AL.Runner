@@ -15,8 +15,8 @@ impl Session {
     /// - the page: OnAfterGetRecord and none of OnAfterGetCurrRecord, OnNewRecord, OnFindRecord and OnNextRecord (own or from
     ///   an extension), no part, no subscriber; run modally over a temporary record;
     /// - Rec's view: the primary key ascending, no mark, filter group 0, every filter in filter group 0 on a stored field;
-    /// - the page type: Worksheet or List, or a Card or ListPlus whose record holds no filter. A Card or ListPlus with a filter
-    ///   reads the first row of the table once more before its rows, so it keeps main's answer.
+    /// - the page type: Worksheet, List, Card or ListPlus. A Card and a ListPlus read the first row of the table besides the rows
+    ///   of their view (`get_record_only_table_top`).
     ///
     /// The number of rows (1 to 45), the page's extensions (none, one, two), `InsertAllowed` and LookupMode give the same reads
     /// in every cell and are not read here. From the blank row of a view left without rows a page that offers the new line stays
@@ -27,11 +27,12 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let object = st.borrow().object as usize;
-        let page_type = match self.engine().object_facts[object].page_type {
-            Some(al_ir::PageType::Worksheet | al_ir::PageType::List) => true,
-            Some(al_ir::PageType::Card | al_ir::PageType::ListPlus) => rec.borrow().filters.is_empty(),
-            _ => false,
-        };
+        let page_type = matches!(
+            self.engine().object_facts[object].page_type,
+            Some(
+                al_ir::PageType::Worksheet | al_ir::PageType::List | al_ir::PageType::Card | al_ir::PageType::ListPlus
+            )
+        );
         let page = page_type && {
             let s = st.borrow();
             s.modal && s.host.is_none() && s.parts.is_empty() && s.hidden_parts.is_empty() && rec.borrow().temporary

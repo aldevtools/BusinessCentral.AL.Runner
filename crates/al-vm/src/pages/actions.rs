@@ -1001,6 +1001,7 @@ impl Session {
         // it (`pageops.rs`). A RunObject action reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose `runobject_log` `T:open;H:target`). After a call that is not
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
+        let mut gone_row_read = false;
         if reads_rows {
             let rec = self.page_rec(st);
             if self.stored_row(&rec)?.is_some() {
@@ -1010,6 +1011,9 @@ impl Session {
                     self.read_after_goto_move(st, false)?;
                 }
                 self.populate_current(st)?;
+            } else if self.gone_row_before_action(st)? {
+                self.populate_current(st)?;
+                gone_row_read = true;
             }
         }
         // OnAfterAction of a page extension: pinned on a page without a source table, after an action's own OnAction and on an
@@ -1184,6 +1188,9 @@ impl Session {
                 if self.empty_page_after_action(st, shape, tally.as_ref())? {
                     return Ok(Value::Null);
                 }
+            }
+            if gone_row_read && self.refresh_from_gone_row(st)? {
+                return Ok(Value::Null);
             }
             if before.is_some() && self.reread_after_refill_to_fewer_rows(st, writes_before)? {
                 return Ok(Value::Null);
@@ -2021,7 +2028,8 @@ impl Session {
             return self.read_list_again_from_row(st, &rec, &key);
         }
         if !self.stands_on_first_of_view(st, &rec, &key)?
-            || self.view_row_count(st)? > 1 && self.get_record_only_rereads(st)?
+            || (self.view_row_count(st)? > 1 || self.get_record_only_has_table_top(st, &rec)?)
+                && self.get_record_only_rereads(st)?
         {
             return self.read_list_again_from_row(st, &rec, &key);
         }
@@ -2185,19 +2193,34 @@ impl Session {
         if self.view_row_count(st)? == 0 {
             return self.empty_view_after_action(st, rec);
         }
-        let view_left = match self.row_after_view_left(rec)? {
-            Some(fields) => {
-                rec.borrow_mut().fields = fields.into();
-                pk = self.row_key(rec)?;
-                true
+        // The Card and ListPlus of `get_record_only_cell` whose row is gone stand on the first row of the table.
+        let gone = self.stored_row(rec)?.is_none();
+        let top = if gone { self.get_record_only_table_top(st, rec)? } else { None };
+        let left = match top {
+            Some(top) => Some(top),
+            None => {
+                let left = self.row_after_view_left(rec)?;
+                if left.is_some() && !read_first && self.get_record_only_has_table_top(st, rec)? {
+                    return unsupported(
+                        "CurrPage.Update in a control's OnValidate of a Card or ListPlus whose filters left a row that is not the first of the table (which rows the client reads is not pinned)",
+                    );
+                }
+                left
             }
-            None => false,
         };
+        let view_left = left.is_some();
+        if let Some(fields) = left {
+            rec.borrow_mut().fields = fields.into();
+            pk = self.row_key(rec)?;
+        }
         let mut rows = Vec::new();
         let save_after = st.borrow_mut().refresh.take_save_after_first_read();
         let read_xrec = save_after.then(|| self.page_xrec_fields(st));
         if read_first {
             self.populate_current(st)?;
+        }
+        if !view_left {
+            self.get_record_only_table_top(st, rec)?;
         }
         if let Some(x) = read_xrec {
             self.set_xrec_fields(st, x);
