@@ -25,6 +25,7 @@
 //! `permissions_lowered_at_end`.
 
 use crate::globaltriggers::GlobalOp;
+use crate::permission_bulk_no_match::RecordCaller;
 use crate::{Engine, Session};
 
 // The permission cells corpus:"LT PC Probes" and corpus:"LT IA Inherent Lower Case" pin, a child of this module.
@@ -1562,7 +1563,7 @@ impl Session {
         method: al_builtins::record_op::RecordOp,
         rec: &crate::records::Rec,
         args: &[al_builtins::value::Value],
-        caller: crate::permission_bulk_no_match::RecordCaller,
+        caller: RecordCaller,
     ) -> Result<(), Signal> {
         let from_al = caller.al();
         let Some(op) = record_access(method) else {
@@ -1627,7 +1628,7 @@ impl Session {
         access: Access,
         indirect: bool,
         by: usize,
-        caller: crate::permission_bulk_no_match::RecordCaller,
+        caller: RecordCaller,
     ) -> Result<(), Signal> {
         use al_builtins::record_op::RecordOp as R;
         use al_builtins::value::Value;
@@ -1691,39 +1692,29 @@ impl Session {
             }
             R::Insert | R::Modify | R::Delete | R::Rename => {}
             R::ModifyAll | R::DeleteAll => {
-                let t = self.table(rec)?;
-                let cx = self.cx_for(rec, &t)?;
-                let rows = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &[])
-                    .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
                 let triggers = permission_probed::bulk_by_row::bulk_run_trigger(method, args);
+                let rows = self.permission_row_count(rec, &[])?;
+                let by_row = self.bulk_goes_by_row(rec, method, triggers)?;
                 if rows == 0 {
-                    // Over an empty table BC raises nothing without Read, also row by row and with RunTrigger (corpus PR
-                    // 2487). Without either, corpus:"LT P116 Mock Basics"/P116_ReadOnlySet pins it.
-                    if triggers && (indirect || caller != crate::permission_bulk_no_match::RecordCaller::Record) {
-                        return refuse(
-                            "on an empty table with triggers, through a RecordRef or with the object's Permissions",
-                        );
-                    }
-                    if triggers || self.bulk_goes_by_row(rec, method, triggers)? {
+                    // Over an empty table BC raises nothing without Read, on every route (corpus PR 2487). Set-based, without
+                    // RunTrigger, by a Record of code that grants nothing: corpus:"LT P116 Mock Basics"/P116_ReadOnlySet.
+                    self.denied_used_try_write(method)?;
+                    if triggers || by_row || indirect || caller != RecordCaller::Record {
                         assume(Assumption::InherentPermissionsLowerCaseLetters);
                     }
                     return Ok(());
                 }
                 let filters = rec.borrow().filters.clone();
-                let matching = al_data::Store::count(&*self.store_for(rec)?, &cx, &t, &filters)
-                    .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
-                // Row by row the Read came first (`bulk_by_row_read_check`): allowed over no matching row, nothing is raised.
-                if matching == 0 && self.bulk_goes_by_row(rec, method, triggers)? {
-                    self.row_state_write_denial(access, caller, false)?;
-                    let read = Access { op: Op::Read, ..access };
-                    let table = rec.borrow().table as usize;
-                    return match self.permission_verdict(read, Some(table), Calc::No) {
-                        Verdict::Refuse(why) => Err(Signal::unsupported(why)),
-                        _ => Ok(()),
-                    };
-                }
-                if matching == 0 && !self.bulk_no_match_denied(method, rec, args, access, indirect, by, caller, rows)? {
-                    self.row_state_write_denial(access, caller, triggers)?;
+                if self.permission_row_count(rec, &filters)? == 0 {
+                    if by_row {
+                        // `bulk_by_row_read_check` raised a denied Read before: allowed, no row is written and nothing raised.
+                        self.denied_used_try_write(method)?;
+                        assume(Assumption::InherentPermissionsLowerCaseLetters);
+                        return self.permission_gate_record(R::Count, rec, &[], caller);
+                    }
+                    if !self.bulk_no_match_denied(method, rec, args, access, indirect, by, caller, rows)? {
+                        self.bulk_no_match_probed(access, caller)?;
+                    }
                 }
             }
             // Truncate of an empty table raises nothing (corpus PR 2487).
@@ -1737,14 +1728,7 @@ impl Session {
         // there has its own error (corpus PR 2487).
         match method {
             R::Truncate => self.gate_truncate_try_function()?,
-            _ => self
-                .gate_used_try_write(&method.name().to_ascii_uppercase())
-                // The write error replaces the permission denial (corpus PR 2487).
-                .inspect_err(|e| {
-                    if matches!(e, Signal::Error(_)) {
-                        assume(Assumption::InherentPermissionsLowerCaseLetters);
-                    }
-                })?,
+            _ => self.denied_used_try_write(method)?,
         }
         let heads = self.engine.program.objects.heads();
         let name = &heads[rec.borrow().table as usize].name;
@@ -1848,7 +1832,7 @@ impl Session {
         access: Access,
         indirect: bool,
         by: usize,
-        caller: crate::permission_bulk_no_match::RecordCaller,
+        caller: RecordCaller,
     ) -> Result<(), Signal> {
         use al_builtins::record_op::RecordOp as R;
         let refuse = |why: &str| Err(Signal::unsupported(unpinned_denial(access, why)));

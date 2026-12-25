@@ -2822,7 +2822,7 @@ impl Session {
 }
 
 /// Field `i` of `t` is a stored Media field.
-fn is_media_field(t: &TableDef, i: usize) -> bool {
+pub(crate) fn is_media_field(t: &TableDef, i: usize) -> bool {
     t.fields[i].stored
         && matches!(
             t.fields[i].ty,

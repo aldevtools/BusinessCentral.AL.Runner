@@ -4,9 +4,11 @@
 //! Corpus master, tests/al-language/permissions/testpermissions/InherentLowerCaseRowByRow.al ("LT IX Row By Row", 252 cells):
 //! grants none, R, r, MD, md and RMD, on three matching rows, no matching row and an empty table.
 use crate::Session;
+use crate::globaltriggers::GlobalOp;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::permissions::permission_probed::grant::Calc;
 use crate::permissions::{Access, Op, Verdict};
+use crate::records::is_media_field;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
@@ -46,8 +48,7 @@ impl Session {
             Ok(false) | Err(Signal::Unsupported(..)) => return Ok(()),
             Err(e) => return Err(e),
         }
-        // In a TryFunction whose result is used the write error comes before the permission check (corpus PR 2487).
-        self.gate_used_try_write(&method.name().to_ascii_uppercase())?;
+        self.denied_used_try_write(method)?;
         assume(Assumption::InherentPermissionsLowerCaseLetters);
         if let Some(close) = self.extension_page_denial(read, by) {
             return Err(close);
@@ -57,32 +58,56 @@ impl Session {
         self.in_other_company(rec, read, indirect, denied)
     }
 
-    /// Whether bulk write `method` goes row by row: a subscriber of the table's events (also an unbound manual one), the
-    /// table's trigger with RunTrigger, or database events on for the table.
+    /// Whether bulk write `method` goes row by row: a subscriber of the table's events (also an unbound manual one),
+    /// database events on for the table, with RunTrigger a trigger of the table or of a table extension for the operation,
+    /// or a DeleteAll of a table with a Media field.
     pub(crate) fn bulk_goes_by_row(
         &mut self,
         rec: &crate::records::Rec,
         method: RecordOp,
         run_trigger: bool,
     ) -> Result<bool, Signal> {
-        use crate::globaltriggers::GlobalOp;
         let t = self.table(rec)?;
-        let (events, trigger, op) = match method {
+        let (events, triggers, op) = match method {
             RecordOp::ModifyAll => (
                 ["onbeforemodifyevent", "onaftermodifyevent"],
-                "OnModify",
+                ["OnBeforeModify", "OnModify", "OnAfterModify"],
                 GlobalOp::Modify,
             ),
             _ => (
                 ["onbeforedeleteevent", "onafterdeleteevent"],
-                "OnDelete",
+                ["OnBeforeDelete", "OnDelete", "OnAfterDelete"],
                 GlobalOp::Delete,
             ),
         };
         let subscribed = |e: &&str| self.engine.events.is_subscribed(t.object as usize, e);
-        if events.iter().any(|e| subscribed(&e)) || (run_trigger && self.table_trigger(&t, trigger).is_some()) {
+        let declared = |name: &&str| self.table_trigger(&t, name).is_some() || !self.ext_triggers(&t, name).is_empty();
+        let media = || method == RecordOp::DeleteAll && (0..t.fields.len()).any(|i| is_media_field(&t, i));
+        if events.iter().any(subscribed) || (run_trigger && triggers.iter().any(declared)) || media() {
             return Ok(true);
         }
         self.global_enabled(&t, op)
+    }
+
+    /// A set-based ModifyAll or DeleteAll over no matching row is denied as one over matching rows, with or without
+    /// RunTrigger, through a Record or a RecordRef, whatever the Permissions property of the code grants. The runtime's own
+    /// writes are not measured.
+    pub(crate) fn bulk_no_match_probed(&self, access: Access, caller: RecordCaller) -> Result<(), Signal> {
+        if !caller.al() {
+            return self.row_state_write_denial(access, caller, false);
+        }
+        assume(Assumption::InherentPermissionsLowerCaseLetters);
+        Ok(())
+    }
+
+    /// In a TryFunction whose result is used the write error of `method` replaces the permission denial, and comes also
+    /// where nothing is denied: over an empty table and over no matching row (corpus PR 2487).
+    pub(crate) fn denied_used_try_write(&self, method: RecordOp) -> Result<(), Signal> {
+        self.gate_used_try_write(&method.name().to_ascii_uppercase())
+            .inspect_err(|e| {
+                if matches!(e, Signal::Error(_)) {
+                    assume(Assumption::InherentPermissionsLowerCaseLetters);
+                }
+            })
     }
 }
