@@ -33,6 +33,7 @@
 //! Entry points: `held_move`, `held_go_to`, `held_find`, `walk_columns`, `columns_to_walk`, `blank_line_read`,
 //! `blank_line_columns`, `sync_parts_on_scan_step`.
 
+use super::open::CurrentListener;
 use super::state::{ReadUpFromLast, RowExprs};
 use super::*;
 use crate::pages::LoadRows;

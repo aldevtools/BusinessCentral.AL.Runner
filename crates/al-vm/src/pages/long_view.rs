@@ -7,6 +7,7 @@
 //! after it with the function columns of the page and of its extensions, then the shown row. Entry points:
 //! `last_past_the_window`, `read_block_past_the_window`, `tree_open_reads_on`.
 
+use super::open::CurrentListener;
 use super::pinned_shape::{PinnedCode, TestCall};
 use super::state::LastWalk;
 use super::*;

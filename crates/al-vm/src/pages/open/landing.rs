@@ -1,5 +1,6 @@
 use super::super::blank_record::{Cause, NoRow};
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 /// How `land_on_new_line_staged` ended.
