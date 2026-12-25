@@ -945,8 +945,11 @@ pub(crate) struct VariableCulture {
     pub(crate) language: Option<i32>,
     pub(crate) region: Option<String>,
     pub(crate) spent: bool,
-    /// The language `OnInitReport` of the instance set: its run starts in it (`reports/format_region.rs` `start_report_language`).
+    /// The language `OnInitReport` of the instance set: its run starts in it (`reports/variable_culture.rs` `start_report_language`).
     pub(crate) init_language: Option<i32>,
+    /// `Language` or `FormatRegion` ran `OnInitReport` and nothing used the variable since: whether the trigger quit the report
+    /// (`reports/variable_culture.rs` `culture_first_use`).
+    pub(crate) init_quit: Option<bool>,
 }
 
 /// The report being run: language, trigger flow, dataset.
@@ -1211,7 +1214,7 @@ pub(crate) enum ReportStart {
     SaveAs,
     /// `OnInitReport` of a report started by one of the methods above or by `RunRequestPage`.
     Init,
-    /// `OnInitReport` run by the first call of a procedure of the report.
+    /// `OnInitReport` run by the first call of a procedure of the report, or by `Language` or `FormatRegion` of the variable.
     FirstUse,
     /// The request page of a `RunRequestPage`, while it is open.
     RequestOnly,

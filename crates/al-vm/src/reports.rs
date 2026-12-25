@@ -367,32 +367,10 @@ impl Session {
             // reads back, and `Format` of a date and a decimal follows it (corpus:"LT PnC Report Language":
             // Language_SetAndRead, `region0:|region1:de-DE|date2:05.03.24|num2:1.234,5`).
             // A report whose FormatRegion property is set: neither the getter nor the setter is measured there.
-            // `FormatRegion` of a report variable outside a run: `de-DE` is kept with the variable, read back, and the region of its
-            // SaveAs (corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableFormatRegionDeDE). Another region is
-            // not pinned there.
+            // `FormatRegion` of a report variable outside a run: kept with the variable.
             ids::REPORT_FORMATREGION_1 if self.variable_outside_run(&receiver).is_some() => {
                 let inst = self.variable_outside_run(&receiver).expect("checked");
-                let i = self.variable_culture(&inst)?;
-                match args.first() {
-                    None => Ok(Value::Text(
-                        self.report.variable_culture[i]
-                            .region
-                            .clone()
-                            .unwrap_or_default()
-                            .into(),
-                    )),
-                    Some(Value::Text(t) | Value::Code(t)) if t.as_str() == "de-DE" => {
-                        self.report.variable_culture[i].region = Some(t.to_string());
-                        Ok(Value::Null)
-                    }
-                    Some(other) => unsupported(format!(
-                        "FormatRegion := {} on a report variable (only 'de-DE' is pinned there)",
-                        match other {
-                            Value::Text(t) | Value::Code(t) => format!("'{t}'"),
-                            other => other.describe(),
-                        }
-                    )),
-                }
+                self.variable_format_region(&inst, args.first())
             }
             // Reading it in a report with the property is pinned: empty in OnInitReport, the property's region in OnPreReport and
             // OnAfterGetRecord (corpus:"BD Region Tests"/BdProperty_De_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Gb_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Fr_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Jp_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Zz_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Dk_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Nl_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Ch_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_It_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Es_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_Se_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_No_DatasetAndFormat, corpus:"BD Region Tests"/BdProperty_NotSet_DatasetAndFormat `init=... region=[];pre=... region=[de-DE]`).
@@ -902,6 +880,9 @@ impl Session {
 
     /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport.
     fn report_init_by(&mut self, inst: &Inst, start: ReportStart) -> Result<bool, Signal> {
+        if let Some(quit) = self.take_culture_init(inst) {
+            return Ok(quit);
+        }
         let first = self.first_report_use(inst);
         if first {
             self.report
@@ -3611,6 +3592,7 @@ mod running;
 mod save_processing_only;
 mod save_trigger_error;
 pub(crate) mod transaction_world;
+mod variable_culture;
 use transaction_world::ReportCall;
 pub(crate) mod word_xml_part;
 
