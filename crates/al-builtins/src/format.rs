@@ -1760,8 +1760,10 @@ mod tests {
         let jan = Value::Date(day_from_civil(2024, 1, 15), false);
         // corpus:"LT AX Language Formats"/Months_Format4_German.
         assert_eq!(format_value(&jan, 0, 4, &L(1031)).unwrap(), "Januar 15, 2024");
+        // corpus:"LT Month Names Languages"/Months_Danish_1030; Italian is not measured.
+        assert_eq!(format_value(&d, 0, 4, &L(1030)).unwrap(), "marts 15, 2024");
         assert!(matches!(
-            format_value(&d, 0, 4, &L(1030)),
+            format_value(&d, 0, 4, &L(1040)),
             Err(FormatFail::Unsupported(_))
         ));
         let du = Value::Duration(3_723_000);
@@ -2112,7 +2114,7 @@ mod tests {
     // corpus:"LT AX Language Formats"/Months_Format4_English, corpus:"LT AX Language Formats"/Months_Format7_English, corpus:"LT AX Language Formats"/Months_Format4_German, corpus:"LT AX Language Formats"/Months_Format7_German, corpus:"LT AX Language Formats"/Months_Format4_French, corpus:"LT AX Language Formats"/Months_Format7_French, corpus:"LT AX Language Formats"/Months_Format4_Spanish, corpus:"LT AX Language Formats"/Months_Format7_Spanish, corpus:"LT AX Language Formats"/Durations_English, corpus:"LT AX Language Formats"/Durations_German, corpus:"LT AX Language Formats"/Durations_French.
     #[test]
     fn month_names_and_duration_words_in_other_languages() {
-        use super::{day_from_civil, duration_format, format_date};
+        use super::{day_from_civil, duration_format};
         let sep = day_from_civil(2024, 9, 1);
         let f = |lang, n| format(&Value::Date(sep, false), 0, n, &Lang(lang));
         assert_eq!(f(1031, 7), "Sept. 1, 2024");

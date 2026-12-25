@@ -1,0 +1,42 @@
+# key	entry
+MWN Served::Format4_1030	PINNED corpus:"LT Month Names Languages"/Months_Danish_1030
+MWN Served::Format4_1035	PINNED corpus:"LT Month Names Languages"/Months_Finnish_1035
+MWN Served::Format7_1035	PINNED corpus:"LT Month Names Languages"/Months_Finnish_1035
+MWN Served::Format4_1044	PINNED corpus:"LT Month Names Languages"/Months_Norwegian_1044
+MWN Served::Format4_1053	PINNED corpus:"LT Month Names Languages"/Months_Swedish_1053
+MWN Served::Format4_2055	PINNED corpus:"LT Month Names Languages"/Months_German_Switzerland_2055
+MWN Served::Format7_2055	PINNED corpus:"LT Month Names Languages"/Months_German_Switzerland_2055
+MWN Served::Format4_2060	PINNED corpus:"LT Month Names Languages"/Months_French_Belgium_2060
+MWN Served::Format7_2060	PINNED corpus:"LT Month Names Languages"/Months_French_Belgium_2060
+MWN Served::Format4_3079	PINNED corpus:"LT Month Names Languages"/Months_German_Austria_3079
+MWN Served::Format7_3079	PINNED corpus:"LT Month Names Languages"/Months_German_Austria_3079
+MWN Served::Format4_4108	PINNED corpus:"LT Month Names Languages"/Months_French_Switzerland_4108
+MWN Served::Format7_4108	PINNED corpus:"LT Month Names Languages"/Months_French_Switzerland_4108
+MWN Served::MonthText_1030	PINNED corpus:"LT GL Month Weekday"/MonthText_Danish1030
+MWN Served::WeekdayText_1030	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Danish1030
+MWN Served::WeekdayTextWidth3_1030	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Danish1030
+MWN Served::ClosingMonthText_1030	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Danish1030
+MWN Served::WeekdayText_1031	PINNED corpus:"LT GL Month Weekday"/WeekdayText_German1031
+MWN Served::WeekdayTextWidth3_1031	PINNED corpus:"LT GL Month Weekday"/WeekdayText_German1031
+MWN Served::ClosingMonthText_1031	PINNED corpus:"LT GL Month Weekday"/WeekdayText_German1031
+MWN Served::MonthText_1036	PINNED corpus:"LT GL Month Weekday"/MonthText_French1036
+MWN Served::WeekdayText_1036	PINNED corpus:"LT GL Month Weekday"/WeekdayText_French1036
+MWN Served::WeekdayTextWidth3_1036	PINNED corpus:"LT GL Month Weekday"/WeekdayText_French1036
+MWN Served::ClosingMonthText_1036	PINNED corpus:"LT GL Month Weekday"/WeekdayText_French1036
+MWN Served::MonthText_1044	PINNED corpus:"LT GL Month Weekday"/MonthText_Norwegian1044
+MWN Served::WeekdayText_1044	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Norwegian1044
+MWN Served::WeekdayTextWidth3_1044	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Norwegian1044
+MWN Served::ClosingMonthText_1044	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Norwegian1044
+MWN Served::MonthText_1053	PINNED corpus:"LT GL Month Weekday"/MonthText_Swedish1053
+MWN Served::WeekdayText_1053	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Swedish1053
+MWN Served::WeekdayTextWidth3_1053	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Swedish1053
+MWN Served::ClosingMonthText_1053	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Swedish1053
+MWN Served::MonthTextWidth4_1053	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Swedish1053 the line Sep 2
+MWN Served::MonthTextWidth20_OtherMonth	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Swedish1053 the width at the line Sep 2; the name: MonthText_Swedish1053
+MWN Served::ClosingMonthText_OtherMonth	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Danish1030 the letter and the string; the name: MonthText_Danish1030
+MWN Served::StandardFormatString4	PINNED corpus:"LT Month Names Languages"/Months_Danish_1030 the string is standard format 4
+MWN Served::Route_Variant	PINNED corpus:"LT Month Names Languages"/Months_Danish_1030 a Date in a Variant
+MWN Served::Route_Field	PINNED corpus:"LT GL Month Weekday"/MonthText_Danish1030 a Date field
+MWN Served::Route_FieldRef	PINNED corpus:"LT GL Month Weekday"/MonthText_Danish1030 the Date a FieldRef holds
+MWN Served::Route_LanguageSetInACall	PINNED corpus:"LT Month Names Languages"/Months_Danish_1030 the corpus sets the language in a procedure too
+MWN Served::Route_AfterAReport	PINNED corpus:"LT Month Names Languages"/Months_Danish_1030 no report runs any more
