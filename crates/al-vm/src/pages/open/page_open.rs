@@ -203,8 +203,11 @@ impl Session {
             if self.declares_or_ext_declares(st, "oninit") {
                 self.note_cleared_read(st);
             }
+            let lookup_before = st.borrow().lookup;
             let r = self.run_oninit(st);
             let mut s = st.borrow_mut();
+            // Kept for the variable's life: OnInit runs once, before the open resets anything.
+            s.lookup_set_in_open |= s.lookup != lookup_before;
             if s.editable_preset.is_none() {
                 s.editable_preset = preset;
             }
@@ -467,6 +470,8 @@ impl Session {
             s.tree_shown = Vec::new();
             s.caption_at_open(first_run);
             s.opening = true;
+            s.set_record_after_close = false;
+            s.ran_non_modal = false;
             s.or_group_dropped = false;
             s.unpinned_filter_fields = Vec::new();
             s.view_number_fields = Vec::new();
