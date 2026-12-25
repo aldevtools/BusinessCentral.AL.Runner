@@ -302,3 +302,15 @@ fn a_padded_precision_without_another_separator_is_not_assumed() {
     );
     assert_eq!(take_hits(), [Assumption::FormatLengthNumberString]);
 }
+
+/// Under a `<Comma,x>` the text comes from the render without a region: a text the region leaves as it is carries no mark.
+#[test]
+fn a_comma_element_marks_only_a_changed_text() {
+    let five = Value::Decimal(Decimal::from(5));
+    let template = "<Precision,2:2><Standard Format,0><Comma,,>";
+    for region in [None, Some("de-DE")] {
+        take_hits();
+        assert_eq!(text(&five, 0, template, region), "5,00");
+        assert_eq!(take_hits(), [], "{region:?}");
+    }
+}

@@ -88,13 +88,20 @@ pub(super) fn standard_comma(v: &Value, template: &str, ctx: &dyn FormatCtx) -> 
         }
         _ => super::format_with_string(v, 0, prefix, ctx),
     };
+    // With a `<Comma,x>` that changes the text this render only keeps the region's refusals: the text comes from the second
+    // render, so its marks are dropped.
+    let before = crate::assumptions::take_hit_bits();
     let formatted = render(ctx);
+    if point.is_some() {
+        crate::assumptions::take_hit_bits();
+    }
+    crate::assumptions::add_hit_bits(before);
     let out = match formatted {
         Ok(out) => out,
         Err(e) => return Some(Err(e)),
     };
     // Under a `<Comma,x>` that changes the text, x and the region's thousands separator are written on the text without a
-    // region (`formatted` above keeps the region's refusals). A negative zero's sign is already in place there.
+    // region. A negative zero's sign is already in place there.
     let out = match point {
         Some(x) => match render(&crate::format::WithoutRegion(ctx)) {
             Ok(plain) => super::write_point(plain, Some(x), ctx),
