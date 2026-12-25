@@ -86,7 +86,8 @@ mod fresh_call;
 mod fresh_copy;
 mod hand_on;
 mod ref_source;
-pub(crate) use fresh_copy::{drop_auto_calc, fresh_copy};
+use fresh_copy::drop_load_request;
+pub(crate) use fresh_copy::{drop_auto_calc, fresh_copy, keep_first_view};
 pub(crate) use ref_source::RefStep;
 
 /// The `RecordState::unpinned_buffer` reason of a by-value copy whose view [`Session::by_value_view`] does not decide.
@@ -523,7 +524,6 @@ fn subscriber_view(s: &RecordState, c: &mut RecordState, arg: EventArg, pinned: 
         | EventArg::ItemRow => {}
     }
     // A buffer mark that is not about the view stays, with the caller's view (main).
-    let view_mark = |why| by_value_mark(why) || why == FLOWFIELD_KEY || why == crate::records::RUN_PAGE_LINK_COPY;
     if !c.unpinned_buffer.is_none_or(view_mark) {
         return;
     }
@@ -557,6 +557,11 @@ fn subscriber_view(s: &RecordState, c: &mut RecordState, arg: EventArg, pinned: 
     if s.company.is_some() || !plain_state(s) {
         al_builtins::assumptions::assume(assumption);
     }
+}
+
+/// The `RecordState::unpinned_buffer` reasons that are about the view, not about the row.
+fn view_mark(why: &str) -> bool {
+    by_value_mark(why) || why == FLOWFIELD_KEY || why == crate::records::RUN_PAGE_LINK_COPY
 }
 
 /// Whether `s` holds nothing [`subscriber_view`] drops.
@@ -1653,9 +1658,8 @@ impl Session {
         }
         // The SetLoadFields request stays with the caller, whichever rule above gave the view: the copy keeps the fields the
         // caller's row loaded, and its own Get or Find loads every field (`tests/neighbors/by-value-record-copy`, tests `Load_*`).
-        if copy_measured && c.load.list.request().is_some() {
-            c.load.list.replace(None);
-            c.load.by_value_load = al_builtins::value::ByValueLoad::RequestDropped;
+        if copy_measured {
+            drop_load_request(&mut c);
         }
     }
 
@@ -1771,6 +1775,7 @@ impl Session {
             && st.company.is_none()
             && st.run_page_link.is_none()
             && unmarked;
+        let copy_measured = call.dispatch != Dispatch::Subscriber && self.record_copy_measured(&st);
         // Rec handed on from an OnValidate a Validate statement started, by `Proc(Rec)` or `Proc(xRec)` (`Rec.Proc(Rec)` has no
         // cell on a temporary Rec): BC hands the view of a fresh record over the stored table, with the record's fields
         // (corpus PR 2060 at c8127ce14, record/filters/ByValueHandOnView.al, open: `A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst`
@@ -1786,6 +1791,10 @@ impl Session {
         {
             let differs = !fresh_view(&st);
             primary_view(&mut st);
+            if copy_measured {
+                drop_auto_calc(&mut st);
+                drop_load_request(&mut st);
+            }
             st.view_assumptions = differs
                 .then_some(Assumption::ByValueValidateHandOn)
                 .into_iter()
@@ -1797,9 +1806,9 @@ impl Session {
             st.view_assumptions = [Assumption::ByValueSessionCompany].into();
             return Value::Record(Rc::new(RefCell::new(st)));
         }
-        let copy_measured = call.dispatch != Dispatch::Subscriber && self.record_copy_measured(&st);
         if copy_measured {
             drop_auto_calc(&mut st);
+            drop_load_request(&mut st);
             if !fresh_view(&st) && !(shape && call.dispatch == Dispatch::Direct) {
                 fresh_copy(&mut st);
                 st.view_assumptions = [Assumption::ByValueRecordCopy].into();

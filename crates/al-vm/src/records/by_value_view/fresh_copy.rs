@@ -2,8 +2,9 @@
 //! what such a copy holds), and the copy that moves into the session company after ChangeCompany
 //! (`Session::by_value_session_company`).
 
-use super::{Rec, default_read_isolation, normal_field, primary_view, session_table_view};
+use super::{Rec, default_read_isolation, normal_field, primary_view, session_table_view, view_mark};
 use crate::Session;
+use crate::records::View;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
@@ -30,6 +31,37 @@ pub(crate) fn drop_auto_calc(st: &mut RecordState) {
     if !st.auto_calc.is_empty() {
         st.auto_calc.clear();
         st.auto_calc_dropped = true;
+    }
+}
+
+/// A copy [`Session::record_copy_measured`] names does not take its caller's SetLoadFields request. `AreFieldsLoaded` of it
+/// rests on `by-value-record-copy` after its own fetch (`LoadState::by_value_load`).
+pub(super) fn drop_load_request(st: &mut RecordState) {
+    if st.load.list.request().is_some() {
+        st.load.list.replace(None);
+        st.load.by_value_load = al_builtins::value::ByValueLoad::RequestDropped;
+    }
+}
+
+/// Gives `later`, the copy an event argument gets before a subscriber after the first one, everything but the row of
+/// `first`, the copy of the subscriber before. What a subscriber does to the caller's record beside its field values and
+/// loaded fields is not in the next copy (`tests/neighbors/by-value-record-copy`, tests `Event_*_Filter`, `_FilterGroups`,
+/// `_Key`, `_Marks`, `_Company` and `Changed_*`), so the view of `later` rests on what the first copy's rests on.
+pub(crate) fn keep_first_view(first: &RecordState, later: &mut RecordState) {
+    View::of(first).put(later);
+    later.company = first.company.clone();
+    later.change_company_called = first.change_company_called;
+    later.moved_to_session_company = first.moved_to_session_company;
+    later.run_page_link = first.run_page_link.clone();
+    later.read_isolation = first.read_isolation;
+    later.security_filtering = first.security_filtering;
+    later.security_filtering_unpinned = first.security_filtering_unpinned;
+    later.auto_calc = first.auto_calc.clone();
+    later.auto_calc_dropped = first.auto_calc_dropped;
+    later.load.list = first.load.list.clone();
+    later.view_assumptions = first.view_assumptions.clone();
+    if later.unpinned_buffer.is_none_or(view_mark) && first.unpinned_buffer.is_none_or(view_mark) {
+        later.unpinned_buffer = first.unpinned_buffer;
     }
 }
 

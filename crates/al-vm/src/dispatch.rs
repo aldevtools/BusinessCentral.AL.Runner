@@ -79,7 +79,8 @@ impl EventCopies {
         self.variables.is_empty() && self.sources.is_empty()
     }
 
-    /// Puts a copy for the next subscriber into `args`. A copy whose field values are not the ones the subscriber before
+    /// Puts a copy for the next subscriber into `args`: the row the caller's record holds now, with the view of the first copy
+    /// (`keep_first_view`). A copy whose field values are not the ones the subscriber before
     /// got rests on `by-value-record-copy`; one with other loaded fields only does so where they are read
     /// (`LoadState::by_value_load`).
     fn renew(&mut self, session: &mut Session, args: &mut [Value]) {
@@ -88,6 +89,7 @@ impl EventCopies {
             crate::blob_transfer::publisher_copy(self.blob_publisher, source, &copy);
             if let (true, Value::Record(before), Value::Record(now)) = (self.raised, &args[*i], &copy) {
                 let (before, mut now) = (before.borrow(), now.borrow_mut());
+                crate::records::keep_first_view(&before, &mut now);
                 if !Session::same_stored_images(&before.fields, &now.fields) {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordCopy);
                 } else if !crate::partial::same_loaded_fields(&before.load, &now.load) {

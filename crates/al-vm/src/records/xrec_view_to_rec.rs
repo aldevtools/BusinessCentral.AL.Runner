@@ -223,7 +223,7 @@ impl View {
     }
 
     /// Gives `r` this view; its filters count as written (`RecordState::filter_generation`).
-    fn put(self, r: &mut RecordState) {
+    pub(crate) fn put(self, r: &mut RecordState) {
         r.filters = self.filters;
         r.filter_generation.bump();
         r.decimal_cut_filters = self.decimal_cut_filters;

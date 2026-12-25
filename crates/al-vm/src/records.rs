@@ -70,7 +70,7 @@ pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 mod xrec_view_to_rec;
-pub(crate) use xrec_view_to_rec::SharedViews;
+pub(crate) use xrec_view_to_rec::{SharedViews, View};
 mod xrec_written;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
@@ -82,7 +82,7 @@ mod codeunit_read;
 pub(crate) mod row_source;
 pub(crate) use by_value_view::{
     ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation, drop_auto_calc,
-    primary_view,
+    keep_first_view, primary_view,
 };
 pub(crate) mod appended_key;
 mod no_company;
