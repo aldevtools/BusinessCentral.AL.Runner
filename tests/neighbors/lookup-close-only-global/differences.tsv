@@ -1,0 +1,3 @@
+# key	entry
+NBG T03::Callee_TriggerSetupAskedAndOff	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Callee_EventSetsTestPage_NewTypedKey)
+NBG T04::Callee_StoredRowWithDatabaseTriggers	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Callee_EventSetsTestPage_Stored)
