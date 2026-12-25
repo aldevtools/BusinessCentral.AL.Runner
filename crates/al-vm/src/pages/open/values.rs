@@ -597,7 +597,8 @@ impl Session {
             !matches!(v, Value::Record(_))
                 && self.changes_run(object, *owner)
                 && !holds(*owner, *slot, v)
-                && (owner.is_some() || !(then.iter()).any(|(o, s, t)| (*o, *s) == (*owner, *slot) && Self::same_value(t, v)))
+                && (owner.is_some()
+                    || !(then.iter()).any(|(o, s, t)| (*o, *s) == (*owner, *slot) && Self::same_value(t, v)))
         };
         let mut shown = now.iter().any(shows);
         for (owner, slot, v) in then.iter() {
@@ -605,7 +606,8 @@ impl Session {
                 && self.changes_run(object, *owner)
                 && !(now.iter()).any(|(o, s, _)| (o, s) == (owner, slot));
             // A variable that holds its first value shows the same as one that never took a stored value.
-            shown |= gone && holds(*owner, *slot, v) && !self.shows_already(object, &Saved::default(), *owner, *slot, v);
+            shown |=
+                gone && holds(*owner, *slot, v) && !self.shows_already(object, &Saved::default(), *owner, *slot, v);
         }
         if shown {
             assume(Assumption::ReportExtSaveValues);
