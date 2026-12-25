@@ -5,6 +5,16 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
+/// What the measured pages of a miss differ in ([`Session::miss_page`]).
+pub(super) struct MissPage {
+    pub list: bool,
+    /// A page extension declares OnAfterGetRecord or OnAfterGetCurrRecord.
+    pub ext_row_triggers: bool,
+    pub parts: bool,
+    /// Editable or InsertAllowed is false.
+    pub locked: bool,
+}
+
 impl Session {
     /// What GoToKey and GoToRecord answer for a key `page_go_to_key` did not find, whatever made it a miss (no row has the key, a
     /// lowercase text for a Code field, a value of another type). With the result used: false. With the result unused the row
@@ -27,7 +37,7 @@ impl Session {
 
     /// A page that is neither a list nor a part is pinned for a miss whose result is used only
     /// (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss` `No ... id=4`). The statement form raises the row
-    /// error on a Card without a repeater and without page triggers (assumption card-statement-key-miss); any other such page is
+    /// error on the card `is_plain_card` names (assumption card-statement-key-miss); any other such page is
     /// refused, before the walk back to the row it started from.
     pub(super) fn refuse_statement_miss_off_list(&self, st: &St, result_used: bool) -> Result<(), Signal> {
         if result_used || st.borrow().host.is_some() || self.is_list(st) || self.is_plain_card(st) {
@@ -38,14 +48,47 @@ impl Session {
         )
     }
 
-    /// PageType = Card, no repeater, no page trigger, not a part, no control whose read runs an AutoFormatExpression procedure:
-    /// the walk back of a miss reads the row, and how often BC runs the procedure there is not measured.
+    /// The card a statement miss was measured on (assumption card-statement-key-miss): a [`MissPage`] that is a card, is
+    /// editable and takes inserts. An untouched new record is left out: BC shows a stored row after that miss
+    /// (al-runner issue 11846).
     fn is_plain_card(&self, st: &St) -> bool {
-        st.borrow().host.is_none()
-            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card)
-            && !self.is_list(st)
-            && page_of(&self.engine(), st).triggers.is_empty()
-            && self.format_procedure_controls(st).is_empty()
+        let untouched_new = st.borrow().draft && !st.borrow().dirty;
+        !untouched_new && self.miss_page(st).is_some_and(|p| !p.list && !p.locked)
+    }
+
+    /// The pages the answers of a miss were measured on, for a key no row has and for a Find...Field whose row went away
+    /// (corpus:"LT FFD GoTo Truncate"/CardGoTo_Edit, corpus:"LT FFD Find List View"/FindNextField_Miss_Stmt): not a part of
+    /// another page, a list with a repeater or a card without one, no trigger of the page's own, from a page extension
+    /// OnAfterGetRecord and OnAfterGetCurrRecord only, no event subscriber, ModifyAllowed and DeleteAllowed not false, no
+    /// control whose read runs an AutoFormatExpression procedure. Each caller reads the facts its own cells vary.
+    pub(super) fn miss_page(&self, st: &St) -> Option<MissPage> {
+        let object = st.borrow().object as usize;
+        let list = match self.engine.object_facts[object].page_type {
+            Some(al_ir::PageType::List) => true,
+            Some(al_ir::PageType::Card) => false,
+            _ => return None,
+        };
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let allowed = |name| flag_denied(&engine, object, name).ok().map(|denied| !denied);
+        let row_trigger = |name: &str| matches!(name, "onaftergetrecord" | "onaftergetcurrrecord");
+        if st.borrow().host.is_some()
+            || self.is_list(st) != list
+            || !page.triggers.is_empty()
+            || !page.ext_triggers.iter().all(|(n, _, _)| row_trigger(n))
+            || engine.events.any_subscriber_of(object)
+            || !allowed("ModifyAllowed")?
+            || !allowed("DeleteAllowed")?
+            || !self.format_procedure_controls(st).is_empty()
+        {
+            return None;
+        }
+        Some(MissPage {
+            list,
+            ext_row_triggers: !page.ext_triggers.is_empty(),
+            parts: page.controls.iter().any(|c| c.kind == al_ir::ControlKind::Part),
+            locked: !(allowed("Editable")? && allowed("InsertAllowed")?),
+        })
     }
 
     /// GoToKey on a list that declares OnAfterGetCurrRecord and no OnAfterGetRecord: from a row other than the first the client goes to the

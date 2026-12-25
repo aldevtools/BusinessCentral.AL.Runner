@@ -59,27 +59,21 @@ impl Session {
         Ok(Value::Boolean(false))
     }
 
-    /// The row on screen, when the measured shape holds and the table no longer has it: a list with a repeater or a card without
-    /// one, opened to view or to edit, no page trigger, not a part, not a temporary source, standing on an unchanged row (assumption find-field-origin-deleted).
+    /// The row on screen, when the measured shape holds and the table no longer has it under its key, deleted or renamed: a
+    /// [`MissPage`](super::gotokey_find::MissPage) without parts and without extension triggers (BC shows other rows with
+    /// them, al-runner issue 11846), opened to view or to edit, not a temporary source, standing on an unchanged row
+    /// (assumption find-field-origin-deleted).
     fn find_origin_deleted(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
         let standing = {
             let s = st.borrow();
             let mode = matches!(s.mode, PageMode::View | PageMode::Edit);
-            mode && s.host.is_none() && s.cursor == Cursor::Row && !s.draft && !s.dirty
+            mode && s.cursor == Cursor::Row && !s.draft && !s.dirty
         };
-        let kind = self.engine.object_facts[st.borrow().object as usize].page_type.as_ref();
-        let shape = match kind {
-            Some(al_ir::PageType::List) => self.is_list(st),
-            Some(al_ir::PageType::Card) => !self.is_list(st),
-            _ => false,
-        };
+        let measured = self
+            .miss_page(st)
+            .is_some_and(|p| !p.parts && !p.ext_row_triggers);
         let rec = self.page_rec(st);
-        if !(standing
-            && shape
-            && page_of(&self.engine(), st).triggers.is_empty()
-            && self.format_procedure_controls(st).is_empty()
-            && !rec.borrow().temporary)
-        {
+        if !(standing && measured && !rec.borrow().temporary) {
             return Ok(None);
         }
         if self.stored_row(&rec)?.is_some() {
@@ -98,9 +92,11 @@ impl Session {
         searched: bool,
     ) -> Result<(), Signal> {
         let list = self.is_list(st);
-        let view = st.borrow().mode == PageMode::View;
+        // A list with no new line: opened to view, not editable, or taking no insert
+        // (corpus:"LT FFD Find Locked Pages"/ReadOnlyList_FindFirstField_Miss).
+        let view = st.borrow().mode == PageMode::View || self.miss_page(st).is_some_and(|p| p.locked);
         if !searched {
-            // A list opened to view keeps the row on screen; a card and a list opened to edit show none.
+            // A list with no new line keeps the row on screen; a card and a list with one show none.
             if how == PageMethod::FindFirstField {
                 assume(Assumption::FindFieldOriginDeleted);
                 if !(list && view) {
@@ -119,7 +115,8 @@ impl Session {
             }
             return Ok(());
         }
-        // Forward searches already stop on the last row.
+        // Forward searches already stop on the last row (corpus:"LT FFD Find Card View"/FindFirstField_Miss_Stmt; no mark, main
+        // answers the same, as for a list opened to edit).
         if how == PageMethod::FindPreviousField {
             assume(Assumption::FindFieldOriginDeleted);
             self.with_page_result_used(true, |s| s.page_move(st, PageMethod::Last))?;
