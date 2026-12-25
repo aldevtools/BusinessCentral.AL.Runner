@@ -16,9 +16,8 @@ use std::collections::HashSet;
 struct PageVars {
     /// Loaded, or handed on by `var`.
     read: HashSet<usize>,
-    /// Assigned, or handed on to where what it holds may change: by `var`, as the receiver of a call, and by value
-    /// (`handed_on`) as an argument or to another variable. A List, a Dictionary, a JSON value and a Codeunit are one object
-    /// under both names; a variable of any other type counts too.
+    /// Assigned, handed on by `var`, or loaded when its type is one object under several names (`shares_object`): a routine
+    /// that holds such an object can change it in more ways than this scan sees.
     set: HashSet<usize>,
     /// A `ClearAll()` resets every variable.
     clear_all: bool,
@@ -31,6 +30,7 @@ impl PageVars {
         let mut out = PageVars::default();
         let mut seen = HashSet::new();
         let extensions = program.objects[page].page.as_ref().map_or(&[][..], |p| &p.extensions);
+        let globals = &program.objects[page].globals;
         while let Some((object, routine)) = follow.pop() {
             if !seen.insert((object, routine)) {
                 continue;
@@ -42,46 +42,26 @@ impl PageVars {
             };
             let body = program.objects[object].routines[routine].body.stmts();
             out.clear_all |= crate::effects::calls_clear_all(body);
-            al_ir::types::stmt_assigns(body, &mut |p, value| {
-                out.set.extend(var(p));
-                out.set.extend(value.and_then(handed_on).and_then(var));
-            });
+            al_ir::types::stmt_assigns(body, &mut |p, _| out.set.extend(var(p)));
             al_ir::types::for_each_expr_post(body, &mut |e| {
                 al_ir::types::expr_refs(e, &mut |p| {
                     out.set.extend(var(p));
                     out.read.extend(var(p));
                 });
-                for arg in al_ir::types::call_args(e) {
-                    if let ir::Arg::Value(value) = arg {
-                        out.set.extend(handed_on(value).and_then(var));
-                    }
-                }
-                let receiver = match e {
+                match e {
                     Expr::Load(p) => {
                         out.read.extend(var(p));
-                        None
+                        // A field of a record is loaded as a value of its own.
+                        let whole = !matches!(p, Place::Field(..));
+                        out.set
+                            .extend(var(p).filter(|n| whole && shares_object(&globals[*n].ty)));
                     }
                     Expr::Call {
                         object: called,
                         routine,
-                        instance,
                         ..
-                    } => {
-                        if *called == page || extensions.contains(called) {
-                            follow.push((*called, *routine));
-                        }
-                        instance.as_deref()
-                    }
-                    Expr::InterfaceCall { receiver, .. } => Some(receiver.as_ref()),
-                    Expr::DotNet { receiver, .. } => receiver.as_deref(),
-                    Expr::Builtin { receiver, .. } => match receiver.as_deref() {
-                        Some(ir::Arg::Value(v)) => Some(v),
-                        _ => None,
-                    },
-                    _ => None,
-                };
-                if let Some(Expr::Load(p)) = receiver {
-                    out.set.extend(var(p));
+                    } if *called == page || extensions.contains(called) => follow.push((*called, *routine)),
+                    _ => {}
                 }
             });
         }
@@ -89,13 +69,39 @@ impl PageVars {
     }
 }
 
-/// The place whose value `e` hands on as it is: a variable or an element of an array, not a field of a record.
-fn handed_on(e: &Expr) -> Option<&Place> {
-    match e {
-        Expr::Convert(_, value) => handed_on(value),
-        Expr::Load(Place::Field(..)) => None,
-        Expr::Load(p) => Some(p),
-        _ => None,
+/// Whether a variable of type `ty` loaded as a whole may be the same object as the variable it came from. A value type is a
+/// copy, an array of one too (corpus:"W5 Clear Tests"/Clear_ArrayPassedByValue). The match names every type, so that a new one
+/// has to choose. A Record counts, as nothing here measures one handed on whole.
+fn shares_object(ty: &RtType) -> bool {
+    match ty {
+        RtType::Array(_, element) => shares_object(element),
+        RtType::Variant
+        | RtType::List(_)
+        | RtType::Dictionary(..)
+        | RtType::Record(..)
+        | RtType::Codeunit(_)
+        | RtType::TestPage(_)
+        | RtType::Page(_)
+        | RtType::Query(_)
+        | RtType::Interface(_)
+        | RtType::Library(_)
+        | RtType::DotNet(_) => true,
+        RtType::Boolean
+        | RtType::Integer
+        | RtType::BigInteger
+        | RtType::Decimal
+        | RtType::Byte
+        | RtType::Char
+        | RtType::Text(_)
+        | RtType::Code(_)
+        | RtType::Date
+        | RtType::Time
+        | RtType::DateTime
+        | RtType::Duration
+        | RtType::Guid
+        | RtType::DateFormula
+        | RtType::Option(_)
+        | RtType::Enum(_) => false,
     }
 }
 

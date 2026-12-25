@@ -102,28 +102,25 @@ pub fn stmt_assigns(body: &[Stmt], note: &mut dyn FnMut(&Place, Option<&Expr>)) 
     }
 }
 
-/// The arguments of the call `e` itself is, without those of a nested one; none when `e` is no call.
-pub fn call_args(e: &Expr) -> &[Arg] {
-    match e {
-        Expr::Call { args, .. }
-        | Expr::InterfaceCall { args, .. }
-        | Expr::DotNet { args, .. }
-        | Expr::Builtin { args, .. } => args,
-        _ => &[],
-    }
-}
-
 /// Calls `note` on each place expression `e` itself passes by reference: a `var` argument, the receiver a builtin
 /// takes by reference (`R.Insert()`).
 pub fn expr_refs(e: &Expr, note: &mut dyn FnMut(&Place)) {
-    let receiver = match e {
-        Expr::Builtin { receiver, .. } => receiver.as_deref(),
-        _ => None,
-    };
-    for a in call_args(e).iter().chain(receiver) {
-        if let Arg::Ref(p) = a {
-            note(p);
+    fn refs(args: &[Arg], note: &mut dyn FnMut(&Place)) {
+        for a in args {
+            if let Arg::Ref(p) = a {
+                note(p);
+            }
         }
+    }
+    match e {
+        Expr::Call { args, .. } | Expr::InterfaceCall { args, .. } | Expr::DotNet { args, .. } => refs(args, note),
+        Expr::Builtin { receiver, args, .. } => {
+            refs(args, note);
+            if let Some(Arg::Ref(p)) = receiver.as_deref() {
+                note(p);
+            }
+        }
+        _ => {}
     }
 }
 

@@ -1548,6 +1548,202 @@ page 50157 "WR4 HeaderCuInterface"
         Holder: Codeunit "WR4 Holder";
 }
 
+page 50158 "WR4 HeaderListReturn"
+{
+    PageType = Worksheet;
+    SourceTable = "WR4 Line";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(OrderNoFld; OrderNo)
+            {
+                ApplicationArea = All;
+                trigger OnValidate()
+                begin
+                    if OrderNo = 'F' then
+                        CurrPage.Update(false);
+                    if OrderNo = 'U' then
+                        CurrPage.Update(true);
+                end;
+            }
+            field(OtherFld; Other) { ApplicationArea = All; }
+            field(HV; Names.Get(1)) { ApplicationArea = All; }
+            repeater(Lines)
+            {
+                field(Tag; Rec.Tag) { ApplicationArea = All; Editable = false; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Names.Add('');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec.Tag);
+        GetNames().Set(1, Rec.Tag);
+    end;
+
+    local procedure GetNames(): List of [Text]
+    begin
+        exit(Names);
+    end;
+
+    protected var
+        HeaderTxt: Text;
+
+    var
+        Held: Record "WR4 Line";
+        Log: Codeunit "WR4 Log";
+        OrderNo: Code[20];
+        Other: Code[20];
+        RowOn: Boolean;
+        Names: List of [Text];
+}
+
+page 50159 "WR4 HeaderListForeach"
+{
+    PageType = Worksheet;
+    SourceTable = "WR4 Line";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(OrderNoFld; OrderNo)
+            {
+                ApplicationArea = All;
+                trigger OnValidate()
+                begin
+                    if OrderNo = 'F' then
+                        CurrPage.Update(false);
+                    if OrderNo = 'U' then
+                        CurrPage.Update(true);
+                end;
+            }
+            field(OtherFld; Other) { ApplicationArea = All; }
+            field(HV; Outer.Get(1).Get(1)) { ApplicationArea = All; }
+            repeater(Lines)
+            {
+                field(Tag; Rec.Tag) { ApplicationArea = All; Editable = false; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Inner: List of [Text];
+    begin
+        Inner.Add('');
+        Outer.Add(Inner);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec.Tag);
+        Keep(Rec.Tag);
+    end;
+
+    local procedure Keep(T: Text)
+    var
+        Inner: List of [Text];
+    begin
+        foreach Inner in Outer do
+            Inner.Set(1, T);
+    end;
+
+    protected var
+        HeaderTxt: Text;
+
+    var
+        Held: Record "WR4 Line";
+        Log: Codeunit "WR4 Log";
+        OrderNo: Code[20];
+        Other: Code[20];
+        RowOn: Boolean;
+        Outer: List of [List of [Text]];
+}
+
+page 50162 "WR4 HeaderListChoice"
+{
+    PageType = Worksheet;
+    SourceTable = "WR4 Line";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(OrderNoFld; OrderNo)
+            {
+                ApplicationArea = All;
+                trigger OnValidate()
+                begin
+                    if OrderNo = 'F' then
+                        CurrPage.Update(false);
+                    if OrderNo = 'U' then
+                        CurrPage.Update(true);
+                end;
+            }
+            field(OtherFld; Other) { ApplicationArea = All; }
+            field(HV; Names.Get(1)) { ApplicationArea = All; }
+            repeater(Lines)
+            {
+                field(Tag; Rec.Tag) { ApplicationArea = All; Editable = false; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Names.Add('');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec.Tag);
+        Keep(Rec.Tag);
+    end;
+
+    local procedure Keep(T: Text)
+    var
+        L: List of [Text];
+    begin
+        L := OrderNo <> 'S' ? Names : Spare;
+        L.Set(1, T);
+    end;
+
+    protected var
+        HeaderTxt: Text;
+
+    var
+        Held: Record "WR4 Line";
+        Log: Codeunit "WR4 Log";
+        OrderNo: Code[20];
+        Other: Code[20];
+        RowOn: Boolean;
+        Names: List of [Text];
+        Spare: List of [Text];
+}
+
 interface "WR4 Keeper"
 {
     procedure Put(T: Text)

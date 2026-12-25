@@ -405,6 +405,42 @@ codeunit 50121 "WR4 Sheet Tests"
         Check();
     end;
 
+    // The header control shows an element of a List that OnAfterGetRecord sets through the return value of a procedure.
+    // Not measured on Business Central; the page keeps the result of main.
+    [Test]
+    [HandlerFunctions('HeaderListReturnHandler')]
+    procedure HeaderListReturn()
+    begin
+        Row(Page::"WR4 HeaderListReturn", 'B1', 'xnx', 'open= B1/B1:B1 B2 B3 B1|x= B1/B1:|n= B2/B1:|x= B2/B1:|end=');
+        Row(Page::"WR4 HeaderListReturn", 'B1', 'nf', 'open= B1/B1:B1 B2 B3 B1|n= B2/B1:|f=B2 B2/B2:|end=');
+        Row(Page::"WR4 HeaderListReturn", 'B1', 'nnn', 'open= B1/B1:B1 B2 B3 B1|n= B2/B1:|n= B3/B1:|n= B3/B1:|end=');
+        Check();
+    end;
+
+    // The header control shows an element of a List inside a List, which OnAfterGetRecord sets through the variable of a foreach.
+    // Not measured on Business Central; the page keeps the result of main.
+    [Test]
+    [HandlerFunctions('HeaderListForeachHandler')]
+    procedure HeaderListForeach()
+    begin
+        Row(Page::"WR4 HeaderListForeach", 'B1', 'xnx', 'open= B1/B1:B1 B2 B3 B1|x= B1/B1:|n= B2/B1:|x= B2/B1:|end=');
+        Row(Page::"WR4 HeaderListForeach", 'B1', 'nf', 'open= B1/B1:B1 B2 B3 B1|n= B2/B1:|f=B2 B2/B2:|end=');
+        Row(Page::"WR4 HeaderListForeach", 'B1', 'nnn', 'open= B1/B1:B1 B2 B3 B1|n= B2/B1:|n= B3/B1:|n= B3/B1:|end=');
+        Check();
+    end;
+
+    // The header control shows an element of a List that OnAfterGetRecord sets through the result of a conditional expression.
+    // Not measured on Business Central; the page keeps the result of main.
+    [Test]
+    [HandlerFunctions('HeaderListChoiceHandler')]
+    procedure HeaderListChoice()
+    begin
+        Row(Page::"WR4 HeaderListChoice", 'B1', 'xnx', 'open= B1/B1:B1 B2 B3 B1|x= B1/B1:|n= B2/B1:|x= B2/B1:|end=');
+        Row(Page::"WR4 HeaderListChoice", 'B1', 'nf', 'open= B1/B1:B1 B2 B3 B1|n= B2/B1:|f=B2 B2/B2:|end=');
+        Row(Page::"WR4 HeaderListChoice", 'B1', 'nnn', 'open= B1/B1:B1 B2 B3 B1|n= B2/B1:|n= B3/B1:|n= B3/B1:|end=');
+        Check();
+    end;
+
     local procedure Row(PageId: Integer; Start: Text; NewSteps: Text; Expected: Text)
     var
         TempLine: Record "WR4 Line" temporary;
@@ -1111,6 +1147,72 @@ codeunit 50121 "WR4 Sheet Tests"
             end;
             Reads := Log.Take();
             Note('|' + Format(Steps[I]) + '=' + Reads, P.Tag.Value() + '/' + P.Tag.Value());
+        end;
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HeaderListReturnHandler(var P: TestPage "WR4 HeaderListReturn")
+    var
+        Reads: Text;
+        I: Integer;
+    begin
+        Note('open=', P.Tag.Value() + '/' + P.HV.Value());
+        for I := 1 to StrLen(Steps) do begin
+            case Steps[I] of
+                'n':
+                    P.Next();
+                'x':
+                    P.OtherFld.SetValue('Y');
+                'f':
+                    P.OrderNoFld.SetValue('F');
+            end;
+            Reads := Log.Take();
+            Note('|' + Format(Steps[I]) + '=' + Reads, P.Tag.Value() + '/' + P.HV.Value());
+        end;
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HeaderListForeachHandler(var P: TestPage "WR4 HeaderListForeach")
+    var
+        Reads: Text;
+        I: Integer;
+    begin
+        Note('open=', P.Tag.Value() + '/' + P.HV.Value());
+        for I := 1 to StrLen(Steps) do begin
+            case Steps[I] of
+                'n':
+                    P.Next();
+                'x':
+                    P.OtherFld.SetValue('Y');
+                'f':
+                    P.OrderNoFld.SetValue('F');
+            end;
+            Reads := Log.Take();
+            Note('|' + Format(Steps[I]) + '=' + Reads, P.Tag.Value() + '/' + P.HV.Value());
+        end;
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HeaderListChoiceHandler(var P: TestPage "WR4 HeaderListChoice")
+    var
+        Reads: Text;
+        I: Integer;
+    begin
+        Note('open=', P.Tag.Value() + '/' + P.HV.Value());
+        for I := 1 to StrLen(Steps) do begin
+            case Steps[I] of
+                'n':
+                    P.Next();
+                'x':
+                    P.OtherFld.SetValue('Y');
+                'f':
+                    P.OrderNoFld.SetValue('F');
+            end;
+            Reads := Log.Take();
+            Note('|' + Format(Steps[I]) + '=' + Reads, P.Tag.Value() + '/' + P.HV.Value());
         end;
         P.OK().Invoke();
     end;
