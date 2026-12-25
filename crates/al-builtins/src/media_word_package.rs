@@ -156,8 +156,8 @@ pub(crate) fn stream_import(
         return Ok(Some(StreamImport::Nothing));
     }
     // No bytes left in a source that has some (`media::empty_import` answers one without): the load fails (corpus PR 2771,
-    // assumption `media-import-nothing-left`, its Docx cells).
-    if mime == DOCX_MIME && !file_name_given && bytes.is_empty() {
+    // assumption `media-import-nothing-left`, its Word MIME cells).
+    if [DOCX_MIME, DOTX_MIME, DOCM_MIME].contains(&mime) && !file_name_given && bytes.is_empty() {
         return Ok(Some(StreamImport::Corrupt));
     }
     Err(Signal::Unsupported(
