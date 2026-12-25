@@ -869,4 +869,36 @@ codeunit 70430 "NB PF Tests"
         Host.Close();
         Error('%1 || %2', Log, Walker.Take());
     end;
+
+    [Test]
+    procedure Own_Update_CardOpenEdit()
+    var
+        Host: TestPage "NB PF Updated Card";
+        Log: Text;
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Log := Walker.Take();
+        Host.Close();
+        Error('%1 || %2', Log, Walker.Take());
+    end;
+
+    [Test]
+    procedure Own_Update_CardOpenView_TwoRows()
+    var
+        Host: TestPage "NB PF Updated Card";
+        Log: Text;
+    begin
+        Initialize(2);
+        Host.OpenView();
+        Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Log := Walker.Take();
+        Host.Close();
+        Error('%1 || %2', Log, Walker.Take());
+    end;
 }

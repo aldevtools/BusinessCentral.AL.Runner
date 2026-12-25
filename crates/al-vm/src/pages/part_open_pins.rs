@@ -258,6 +258,14 @@ const CELLS: &[Cell] = &[
     },
 ];
 
+impl Cell {
+    /// The one cell that measured a part whose OnOpenPage asked its own `Update(false)`, by OpenView with one host row
+    /// alone (probe PR 2838 `OpenView_Card_UpdateRec_Close`).
+    fn measured_own_update(&self) -> bool {
+        self.host == CARD_HOST && self.part == FIND_PART && self.callees == EMPTY_CALLEES
+    }
+}
+
 const fn any_rows(route: Route) -> Open {
     Open {
         route,
@@ -327,8 +335,18 @@ impl Session {
         let Some(route) = Self::cell_route(&host, part) else {
             return Ok(false);
         };
-        let forward =
-            (CELLS.iter()).any(|c| c.opens.iter().any(|o| o.route == route) && self.cell_objects_are(&host, part, c));
+        let own = part.borrow().onopenpage_asked_one_update;
+        if own {
+            let host_rec = self.page_rec(&host);
+            if route != Route::OpenView || self.stored_rows_passing(&host_rec, Vec::new())? != 1 {
+                return Ok(false);
+            }
+        }
+        let forward = (CELLS.iter()).any(|c| {
+            (!own || c.measured_own_update())
+                && c.opens.iter().any(|o| o.route == route)
+                && self.cell_objects_are(&host, part, c)
+        });
         if forward {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OpenEditPartSecondRead);
         }
@@ -388,9 +406,14 @@ impl Session {
             return Ok(None);
         }
         let shaped = |o: &&Open| o.route == route && o.asks == asks;
+        let own = part.borrow().onopenpage_asked_one_update;
+        if own && (route != Route::OpenView || asks != [false]) {
+            return Ok(None);
+        }
         let possible: Vec<&'static Cell> = (CELLS.iter())
             .filter(|c| {
-                (c.read == OpenRead::HostOwn) == host_own
+                (!own || c.measured_own_update())
+                    && (c.read == OpenRead::HostOwn) == host_own
                     && c.opens.iter().any(|o| shaped(&o))
                     && (!c.own_open_page || (part.borrow().onopenpage_left_a_row && self.rec_view_is(part, 0)))
                     && self.cell_objects_are(host, part, c)
@@ -401,6 +424,9 @@ impl Session {
         }
         let host_rec = self.page_rec(host);
         let rows = self.stored_rows_passing(&host_rec, Vec::new())?;
+        if own && rows != 1 {
+            return Ok(None);
+        }
         Ok((possible.into_iter()).find(|c| c.opens.iter().filter(shaped).any(|o| o.rows.is_none_or(|r| r == rows))))
     }
 
@@ -433,8 +459,9 @@ fn part_is(engine: &crate::Engine, object: usize, cell: &Cell, callees: &mut Cal
         return false;
     };
     let all = lines.len();
-    // No cell's OnOpenPage assigns the page's position variable, which OnFindRecord reads.
-    lines.retain(|l| !l.starts_with("trigger onopenpage:") || l.contains("Pos :="));
+    // No cell's OnOpenPage names the page's position variable, which OnFindRecord reads: assigned or passed `var`.
+    let names_pos = |l: &str| l.split(|c: char| !c.is_alphanumeric()).any(|w| w == "Pos");
+    lines.retain(|l| !l.starts_with("trigger onopenpage:") || names_pos(l));
     lines.len() < all && !engine.events.any_subscriber_of(object) && names.lines_are(&lines, cell.part)
 }
 
