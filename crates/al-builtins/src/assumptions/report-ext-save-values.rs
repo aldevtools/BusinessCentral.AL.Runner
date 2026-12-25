@@ -4,7 +4,7 @@ ReportExtSaveValues => {
     tests: "No Microsoft test. al-runner issue 10582.",
     probe: "Corpus pull request 2736, codeunits \"RPT SVX Types Tests\", \"RPT SVX Close Tests\", \"RPT SVX Matrix Tests\", \"RPT SVX Writer Tests\", \"RPT SVX First Use Tests\", \"RPT SVX Deleted Tests\", \"RPT SVX Dataset Tests\", \"RPT SVS Stored Tests\", \"RPT SVS Kept Filter Tests\", \"RPT SVS Kept Data Tests\", \"RPT SVS Kept Order Tests\", \"RPT SVS Sorted Item Tests\", \"RPT SVS Page Order Tests\", \"RPT SVS Page Order Item Tests\" and \"RPT SVS Item Start Tests\"; corpus pull request 2717, codeunit \"RMI Modify Added DataItems\", for report 302 with two extensions of a dependent app.",
     awaiting: Awaiting {
-        issues: &[10582],
+        issues: &[10582, 11881],
         cases: &[
             r#"corpus-pr2736:"RPT SVX Types Tests"/SaveValues_ExtensionTypes_SecondRun"#,
             r#"corpus-pr2736:"RPT SVX Types Tests"/Caller_RunModal_AfterOk_AllTypes"#,
@@ -61,6 +61,7 @@ ReportExtSaveValues => {
             r#"corpus-pr2736:"RPT SVS Sorted Item Tests"/KQ_Fresh_NoPage"#,
             r#"corpus-pr2736:"RPT SVS Page Order Tests"/HD24_Fresh_NoPage"#,
             r#"corpus-pr2736:"RPT SVS Page Order Item Tests"/HD_Fresh_NoPage"#,
+            r#"corpus-pr2736:"RPT SVS Item Start Tests"/OnInit_Group2OnViewField_StoredGroup2_Page"#,
         ],
         since: "2026-12-24",
     },
