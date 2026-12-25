@@ -337,8 +337,8 @@ pub fn size_text_pair(what: &str, l: &Value, r: &Value) -> Result<(), Signal> {
 /// The refusal of a use of a size text ([`size_text`]) other than the ones it is made for.
 pub fn size_text_refusal(what: &str) -> Signal {
     Signal::unsupported(format!(
-        "{what} of a text made of a byte size this runtime does not know (of a placeholder report output, or the stored size of a \
-         Blob): its digits are not BC's, so the text only goes to an unbounded Text and to Session.LogMessage"
+        "{what} of a text made of the byte size of a placeholder report output, or of the stored size of a Blob that is not pinned \
+         (its digits are not BC's, so the text only goes to an unbounded Text and to Session.LogMessage)"
     ))
 }
 

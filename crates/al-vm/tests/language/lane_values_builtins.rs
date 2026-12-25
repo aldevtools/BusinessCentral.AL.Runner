@@ -551,18 +551,17 @@ fn the_stored_length_of_a_blob_is_given_only_for_the_pinned_sizes() {
     let r = |bc: &str, routine: &str| out(run_on(bc, BLOB_LENGTH, routine));
     assert_eq!(r("29.0", "One"), "7");
     assert_eq!(r("29.0", "Five"), "11");
-    assert_eq!(r("27.5", "Five"), "11");
     // corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify ('new' 9, every major).
     assert_eq!(r("27.5", "Three"), "9");
     // 100 `x` are 10 on BC 29 (PnABlobLength.al:55); on BC 27 and 28 that content is not measured.
     assert_eq!(r("29.0", "Hundred"), "10");
-    // Six bytes are pinned only as the text 'stored' (:350): six repeated bytes compress.
-    for (bc, routine) in [("27.5", "One"), ("28.5", "One"), ("29.0", "Six"), ("27.5", "Hundred")] {
-        assert!(
-            r(bc, routine).starts_with("refused:"),
-            "{bc} {routine}: {}",
-            r(bc, routine)
-        );
+    // 6 `x`: 9 (corpus PR 2813, Blob_LengthBeforeCalcFields_SameLetter6_IsDeflatePlus4), by `blob-stored-size-rule`.
+    assert_eq!(r("29.0", "Six"), "9");
+    // In the 27 and 28 series these contents have no number (ADR-040, amendment of 2026-12-25). 5 `x` is 9 on Windows and 11 on
+    // Linux there (corpus PR 2813, Blob_LengthBeforeCalcFields_SameLetter5_IsDeflatePlus4 and its Windows run).
+    for (bc, routine) in [("27.5", "One"), ("28.5", "One"), ("27.5", "Five"), ("27.5", "Hundred")] {
+        let shown = r(bc, routine);
+        assert!(shown.parse::<i32>().is_err(), "{bc} {routine}: {shown}");
     }
 }
 
