@@ -237,6 +237,30 @@ impl Session {
         }
         Ok(())
     }
+
+    /// `GlobalLanguage(n)` in a trigger of a SaveAs without a language of its own, before the first data item is written: the
+    /// dataset names the culture of `n` (assumption `report-language-member-column`,
+    /// corpus-pr2793:"LT RLE Tests"/EnumColumn_GlobalLanguageInReport_1036_CaptionsENU `langs`). Another language keeps en-US.
+    pub(crate) fn saveas_session_language_set(&mut self, n: i32) {
+        let in_save = self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::SaveAs)
+            && self.report.curr_report_language.is_none()
+            && self.report.run_language.is_none();
+        let culture = match n {
+            1033 => None,
+            1031 => Some("de-DE"),
+            1036 => Some("fr-FR"),
+            1043 => Some("nl-NL"),
+            2067 => Some("nl-BE"),
+            _ => return,
+        };
+        let Some(ds) = self.report.dataset.as_mut().filter(|ds| in_save && ds.rows == 0) else {
+            return;
+        };
+        if ds.language.as_deref() != culture {
+            ds.language = culture.map(str::to_string);
+            assume(Assumption::ReportLanguageMemberColumn);
+        }
+    }
 }
 
 /// The error `CurrReport.FormatRegion := t` raises for a text the platform rejects, `None` for any other text.

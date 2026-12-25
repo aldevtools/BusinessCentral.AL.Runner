@@ -245,6 +245,7 @@ impl Session {
                         self.events.caption_context_revision += 1;
                     }
                     self.set_language(*n);
+                    self.saveas_session_language_set(*n);
                     Ok(Value::Null)
                 }
                 other => unsupported(format!(
