@@ -100,21 +100,6 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
-    procedure ST_g0_mr()
-    var
-        P: Page "NRF HC Card ST";
-        Row: Record "NRF HC Card Row";
-    begin
-        Seed();
-        P.RunModal();
-        Log.Add('-');
-        P.Run();
-        Log.Add('-');
-        if Log.Get() <> 'open 0/0;left 3;shows 3;-;open 3/3;left 3;shows 3;-;' then
-            Error('OBS %1', Log.Get());
-    end;
-    [Test]
     [HandlerFunctions('RST')]
     procedure ST_g0_rr()
     var
@@ -172,23 +157,6 @@ codeunit 65906 "NRF HC Handed ST Tests"
         P.RunModal();
         Log.Add('-');
         P.RunModal();
-        Log.Add('-');
-        if Log.Get() <> 'open 1/0;left 3;shows 1;-;open 1/3;left 1;shows 1;-;' then
-            Error('OBS %1', Log.Get());
-    end;
-    [Test]
-    [HandlerFunctions('MST,RST')]
-    procedure ST_g1_mr()
-    var
-        P: Page "NRF HC Card ST";
-        Row: Record "NRF HC Card Row";
-    begin
-        Seed();
-        Row.Id := 1;
-        P.SetRecord(Row);
-        P.RunModal();
-        Log.Add('-');
-        P.Run();
         Log.Add('-');
         if Log.Get() <> 'open 1/0;left 3;shows 1;-;open 1/3;left 1;shows 1;-;' then
             Error('OBS %1', Log.Get());
@@ -360,6 +328,38 @@ codeunit 65906 "NRF HC Handed ST Tests"
         if Log.Get() <> 'open 2/3;left 2;shows 2;-;' then
             Error('OBS %1', Log.Get());
     end;
+    [Test]
+    [HandlerFunctions('MST,RST')]
+    procedure ST_g0_mr()
+    var
+        P: Page "NRF HC Card ST";
+        Row: Record "NRF HC Card Row";
+    begin
+        Seed();
+        P.RunModal();
+        Log.Add('-');
+        P.Run();
+        Log.Add('-');
+        if Log.Get() <> 'open 0/0;left 3;shows 3;-;open 3/3;left 3;shows 3;-;' then
+            Error('OBS %1', Log.Get());
+    end;
+    [Test]
+    [HandlerFunctions('MST,RST')]
+    procedure ST_g1_mr()
+    var
+        P: Page "NRF HC Card ST";
+        Row: Record "NRF HC Card Row";
+    begin
+        Seed();
+        Row.Id := 1;
+        P.SetRecord(Row);
+        P.RunModal();
+        Log.Add('-');
+        P.Run();
+        Log.Add('-');
+        if Log.Get() <> 'open 1/0;left 3;shows 1;-;open 1/3;left 1;shows 1;-;' then
+            Error('OBS %1', Log.Get());
+    end;
     [ModalPageHandler]
     procedure MST(var P: TestPage "NRF HC Card ST")
     begin
@@ -450,21 +450,6 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
-    procedure TT_g0_mr()
-    var
-        P: Page "NRF HC Card TT";
-        Row: Record "NRF HC Card TRow";
-    begin
-        Seed();
-        P.RunModal();
-        Log.Add('-');
-        P.Run();
-        Log.Add('-');
-        if Log.Get() <> 'open 0/0;left 3;shows 3;-;open 3/3;left 3;shows 3;-;' then
-            Error('OBS %1', Log.Get());
-    end;
-    [Test]
     [HandlerFunctions('RTT')]
     procedure TT_g0_rr()
     var
@@ -522,23 +507,6 @@ codeunit 65907 "NRF HC Handed TT Tests"
         P.RunModal();
         Log.Add('-');
         P.RunModal();
-        Log.Add('-');
-        if Log.Get() <> 'open 1/0;left 3;shows 1;-;open 1/3;left 1;shows 1;-;' then
-            Error('OBS %1', Log.Get());
-    end;
-    [Test]
-    [HandlerFunctions('MTT,RTT')]
-    procedure TT_g1_mr()
-    var
-        P: Page "NRF HC Card TT";
-        Row: Record "NRF HC Card TRow";
-    begin
-        Seed();
-        Row.Id := 1;
-        P.SetRecord(Row);
-        P.RunModal();
-        Log.Add('-');
-        P.Run();
         Log.Add('-');
         if Log.Get() <> 'open 1/0;left 3;shows 1;-;open 1/3;left 1;shows 1;-;' then
             Error('OBS %1', Log.Get());
@@ -710,6 +678,38 @@ codeunit 65907 "NRF HC Handed TT Tests"
         if Log.Get() <> 'open 2/0;left 3;shows 3;-;' then
             Error('OBS %1', Log.Get());
     end;
+    [Test]
+    [HandlerFunctions('MTT,RTT')]
+    procedure TT_g0_mr()
+    var
+        P: Page "NRF HC Card TT";
+        Row: Record "NRF HC Card TRow";
+    begin
+        Seed();
+        P.RunModal();
+        Log.Add('-');
+        P.Run();
+        Log.Add('-');
+        if Log.Get() <> 'open 0/0;left 3;shows 3;-;open 3/3;left 3;shows 3;-;' then
+            Error('OBS %1', Log.Get());
+    end;
+    [Test]
+    [HandlerFunctions('MTT,RTT')]
+    procedure TT_g1_mr()
+    var
+        P: Page "NRF HC Card TT";
+        Row: Record "NRF HC Card TRow";
+    begin
+        Seed();
+        Row.Id := 1;
+        P.SetRecord(Row);
+        P.RunModal();
+        Log.Add('-');
+        P.Run();
+        Log.Add('-');
+        if Log.Get() <> 'open 1/0;left 3;shows 1;-;open 1/3;left 1;shows 1;-;' then
+            Error('OBS %1', Log.Get());
+    end;
     [ModalPageHandler]
     procedure MTT(var P: TestPage "NRF HC Card TT")
     begin
@@ -796,21 +796,6 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
-    procedure S_g0_mr()
-    var
-        P: Page "NRF HC Card S";
-        Row: Record "NRF HC Card Row";
-    begin
-        Seed();
-        P.RunModal();
-        Log.Add('-');
-        P.Run();
-        Log.Add('-');
-        if Log.Get() <> 'open 0/3;left 3;shows 3;-;open 3/3;left 3;shows 3;-;' then
-            Error('OBS %1', Log.Get());
-    end;
-    [Test]
     [HandlerFunctions('RS')]
     procedure S_g0_rr()
     var
@@ -868,23 +853,6 @@ codeunit 65908 "NRF HC Handed S Tests"
         P.RunModal();
         Log.Add('-');
         P.RunModal();
-        Log.Add('-');
-        if Log.Get() <> 'open 1/3;left 3;shows 1;-;open 1/3;left 3;shows 1;-;' then
-            Error('OBS %1', Log.Get());
-    end;
-    [Test]
-    [HandlerFunctions('MS,RS')]
-    procedure S_g1_mr()
-    var
-        P: Page "NRF HC Card S";
-        Row: Record "NRF HC Card Row";
-    begin
-        Seed();
-        Row.Id := 1;
-        P.SetRecord(Row);
-        P.RunModal();
-        Log.Add('-');
-        P.Run();
         Log.Add('-');
         if Log.Get() <> 'open 1/3;left 3;shows 1;-;open 1/3;left 3;shows 1;-;' then
             Error('OBS %1', Log.Get());
@@ -1054,6 +1022,38 @@ codeunit 65908 "NRF HC Handed S Tests"
         Page.Run(Page::"NRF HC Card S", Row);
         Log.Add('-');
         if Log.Get() <> 'open 2/3;left 3;shows 2;-;' then
+            Error('OBS %1', Log.Get());
+    end;
+    [Test]
+    [HandlerFunctions('MS,RS')]
+    procedure S_g0_mr()
+    var
+        P: Page "NRF HC Card S";
+        Row: Record "NRF HC Card Row";
+    begin
+        Seed();
+        P.RunModal();
+        Log.Add('-');
+        P.Run();
+        Log.Add('-');
+        if Log.Get() <> 'open 0/3;left 3;shows 3;-;open 3/3;left 3;shows 3;-;' then
+            Error('OBS %1', Log.Get());
+    end;
+    [Test]
+    [HandlerFunctions('MS,RS')]
+    procedure S_g1_mr()
+    var
+        P: Page "NRF HC Card S";
+        Row: Record "NRF HC Card Row";
+    begin
+        Seed();
+        Row.Id := 1;
+        P.SetRecord(Row);
+        P.RunModal();
+        Log.Add('-');
+        P.Run();
+        Log.Add('-');
+        if Log.Get() <> 'open 1/3;left 3;shows 1;-;open 1/3;left 3;shows 1;-;' then
             Error('OBS %1', Log.Get());
     end;
     [ModalPageHandler]
