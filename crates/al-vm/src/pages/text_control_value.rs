@@ -32,8 +32,10 @@ impl Session {
     ///   (assumption setvalue-whole-number-into-text-control; WhseItemTrackingPageHandler of SCM RTAM Item Tracking-II sets a Decimal);
     /// - a Boolean (`Yes`, `YES` on a Code control), a Duration, an Option and an Enum value are their Format text:
     ///   `1 minute 30 seconds`, `B`, the caption `First Kind` (Y80_ST_Card_TxtCtl_Others, _TxtCtl_Enums, and the _CdCtl_ twins);
-    /// - any value whose text is longer than the field is not refused at the SetValue: the control shows it and the save at Close
-    ///   raises the error with the code TestWrapped (Y80_ST_*_ShortCtl_*, and a Guid on a Text[30] control in Y80_ST_*_TxtCtl_Others).
+    /// - a value whose text is longer than the field is taken as that text, and `overlong_set_value` decides: unvalidated on a
+    ///   record field, the control shows it and the save at Close raises the error with the code TestWrapped (Y80_ST_*_ShortCtl_*,
+    ///   and a Guid on a Text[30] control in Y80_ST_*_TxtCtl_Others); validated, it raises at the SetValue (assumption
+    ///   overlong-entry-held-for-save).
     pub(super) fn text_control_value(
         &mut self,
         st: &St,

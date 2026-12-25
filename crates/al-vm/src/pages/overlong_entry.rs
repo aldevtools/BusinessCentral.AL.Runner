@@ -127,6 +127,13 @@ impl Session {
         (len > max).then(|| (length_message(&t, max), t))
     }
 
+    /// A control bound to a field of the page's record.
+    fn record_field_control(&self, st: &St, idx: usize) -> bool {
+        let engine = self.engine();
+        let ctl = &page_of(&engine, st).controls[idx];
+        matches!(ctl.binding, ir::Binding::Field(_)) && ctl.var_field.is_none()
+    }
+
     /// A control bound to a field of a global record, on a page with no source table.
     pub(super) fn global_record_control(&self, st: &St, idx: usize) -> bool {
         page_of(&self.engine(), st).controls[idx].var_field.is_some() && !self.has_source(st)
@@ -677,10 +684,12 @@ impl Session {
         let flow_filter = self.control_field(st, idx).is_some_and(|f| f.flow_filter);
         let (message, text) = self.overlong_entry(st, idx, ty, parsed, refusals.measured)?;
         if validated || !refusals.measured || (from_text && self.is_request_page(st)) {
-            // Main raised a Code entry's length at SetValue for an upper-cased one of a global record only.
-            if matches!(ty, RtType::Code(_))
-                && !(self.global_record_code(st, idx, ty)
-                    && matches!(parsed, Value::Text(raw) | Value::Code(raw) if **raw == *text))
+            // Main held an entry that is no Text or Code on a record field, and raised a Code entry's length at SetValue for
+            // an upper-cased one of a global record only.
+            if (!from_text && self.record_field_control(st, idx))
+                || (matches!(ty, RtType::Code(_))
+                    && !(self.global_record_code(st, idx, ty)
+                        && matches!(parsed, Value::Text(raw) | Value::Code(raw) if **raw == *text)))
             {
                 assume(Assumption::OverlongEntryHeldForSave);
             }
