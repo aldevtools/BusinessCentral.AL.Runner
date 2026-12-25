@@ -9,8 +9,8 @@
 //! holds the new view without rows, a further SetValue of the control on that line, the action, the reads of
 //! First on a page with OnAfterGetRecord and OnAfterGetCurrRecord, `Close` on that line and the read `Close` makes after
 //! First. A step without a rule (`no_rule`) refuses on a page that refused the first filter before these rules
-//! (`FilterLine::main_refuses`); on the other pages it drops the state, and a later filter refresh on that line refuses
-//! (`FilterLine::left_rules`). A row trigger of a page extension or a subscriber counts as the page's own
+//! (`FilterLine::main_refuses`); on the other pages it drops the state, and a later filter refresh on that line below
+//! rows refuses (`FilterLine::left_rules`). A row trigger of a page extension or a subscriber counts as the page's own
 //! (`runs_row_trigger`) and takes the assumption id. Entry points:
 //! `filter_refresh_from_new_line` (by `refresh_after_validate_filter`),
 //! `filter_line_call_begins`, `filter_line_call_ends` (by `dirty_step.rs`), `filter_line_before_action`,
@@ -46,7 +46,7 @@ pub struct FilterLine {
     running: bool,
     /// A SetValue on the line ended without a rule on a page without `main_refuses`: the page goes on as any page on a
     /// new-row line. Only the refresh of a header control's filter still reads this state, and refuses
-    /// (`filter_refresh_from_new_line`).
+    /// below rows (`filter_refresh_from_new_line`).
     left_rules: bool,
     /// The write log when the last call ended.
     writes: WriteLogMark,
@@ -185,21 +185,24 @@ impl Session {
     /// - its calls: `Update(false)` alone; or, on the pinned page (OnAfterGetRecord and OnNewRecord), SaveRecord then
     ///   `Update(false)`, or `Update(true)` alone, to a view with rows.
     ///
-    /// On the line of an earlier such refresh, a refresh these rules do not serve is refused: the page never stood on that
-    /// line before these rules (the cells BothByRank_Three_One_First, Both_Three_TypeB1_One_First and
+    /// On the line below the rows of an earlier such refresh, a refresh these rules do not serve is refused: the page never
+    /// stood on that line before these rules (the cells BothByRank_Three_One_First, Both_Three_TypeB1_One_First and
     /// Both_Three_TypeY1_One_First of corpus pull request 2850 show other steps than the refresh of any other new-row line
-    /// gives).
+    /// gives). On the line of a view without rows the page stands as before these rules and keeps that refresh.
     pub(super) fn filter_refresh_from_new_line(
         &mut self,
         st: &St,
         start: &ValidateStart,
         without_curr: bool,
     ) -> Result<bool, Signal> {
-        let from_line = st.borrow().cursor == Cursor::NewLine && st.borrow().filter_line.is_some();
+        let line_after_rows = {
+            let s = st.borrow();
+            s.cursor == Cursor::NewLine && s.filter_line.is_some() && !s.window.is_empty()
+        };
         if self.filter_line_refresh(st, start, without_curr)? {
             return Ok(true);
         }
-        if from_line && start.ran.as_ref().is_some_and(|r| !r.saves.is_empty()) {
+        if line_after_rows && start.ran.as_ref().is_some_and(|r| !r.saves.is_empty()) {
             return unsupported(UPDATE_ON_NO_ROW);
         }
         Ok(false)
