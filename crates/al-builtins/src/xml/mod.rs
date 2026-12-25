@@ -12,7 +12,7 @@
 //! Submodules: `unassigned_element` (members of an unassigned XmlElement measured by
 //! corpus:"LT UH Unassigned XmlElement"), `dom` (node store), `parse`, `write`, `write_to`, `xpath`,
 //! `end_tag` (the end-tag mark of an element), `select`, `queries`, `read`, `read_tree`, `tree`, `edit`, `attrs`, `names`, `node_types`, `lists`,
-//! `manager`, `name_table` (what an XmlNameTable holds), `format_node` (Format of an XML value), `attr_context` (SelectNodes and SelectSingleNode from an attribute), `cycles` (frees the node-parent cycles no variable reaches), `create_names` (the name check of XmlElement.Create and XmlAttribute.Create: the
+//! `manager`, `name_table` (what an XmlNameTable holds), `format_node` (Format of an XML value), `search_eq` (whether two XML values are equal for a List search), `attr_context` (SelectNodes and SelectSingleNode from an attribute), `cycles` (frees the node-parent cycles no variable reaches), `create_names` (the name check of XmlElement.Create and XmlAttribute.Create: the
 //! invalid names xml/XmlNameValidity.al, XmlElement.al and XmlAttributes.al pin raise BC's error; al-
 //! runner issue 7964 item 1). Entry points: `native_for` (mod.rs), `XmlCell`, `XData` (dom.rs),
 //! `escape_text`, `escape_attr` (write.rs).
@@ -48,6 +48,7 @@ mod queries;
 mod read;
 mod read_stream_states;
 mod read_tree;
+mod search_eq;
 mod select;
 mod space;
 mod tree;
@@ -89,6 +90,7 @@ pub(crate) use name_table::{cleared as cleared_name_table, note_collected};
 pub(crate) use parse::UNDECLARED_PREFIX;
 pub(crate) use queries::variant_node_is_element;
 pub(crate) use read_tree::{read_broken_tree, read_tree, read_tree_in, unused_prefix_document_measured};
+pub(crate) use search_eq::{SearchEq, empty_list_search, is_searched_type, list_search_equal};
 pub use unassigned_element::is_node_of_unassigned_element;
 pub(crate) use write::{escape_attr, escape_text};
 use write_to::*;
