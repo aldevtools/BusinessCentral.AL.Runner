@@ -69,9 +69,7 @@ impl Session {
             let mode = matches!(s.mode, PageMode::View | PageMode::Edit);
             mode && s.cursor == Cursor::Row && !s.draft && !s.dirty
         };
-        let measured = self
-            .miss_page(st)
-            .is_some_and(|p| !p.parts && !p.ext_row_triggers);
+        let measured = self.miss_page(st).is_some_and(|p| !p.parts && !p.ext_row_triggers);
         let rec = self.page_rec(st);
         if !(standing && measured && !rec.borrow().temporary) {
             return Ok(None);
