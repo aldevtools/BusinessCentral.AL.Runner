@@ -53,3 +53,6 @@ RAC Card Variable::Second_AfterOk_TwoRowsOneInView	ASSUMED modal-builtin-ok-canc
 RAC Card Variable::Second_AfterCancel_View	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Card Variable::Second_AfterLeft_View	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Close Trigger::SetRecordInOnClosePage	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Statement Runs::Cancel_Dialog_UnstoredValue	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Statement Runs::Cancel_Dialog_CopyReadsMark	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Statement Runs::Cancel_Dialog_SameValues	ASSUMED modal-builtin-ok-cancel-shapes

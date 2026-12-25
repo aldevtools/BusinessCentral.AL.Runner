@@ -232,7 +232,9 @@ impl Session {
 
     /// Whether the page has a repeater of its own (not one in a part) the user can type a new row in: neither the repeater nor
     /// the page is `Editable = false` and the page allows an insert (corpus PRs 2804 and 2700 for the page). `ShowCaption` and
-    /// `Visible` of the repeater change nothing. `None`, not measured: another property of it, and such a repeater on a page
+    /// `Visible` of the repeater change nothing. `Editable = false` on it decides whatever else it declares, in any order
+    /// (corpus PR 2804, the `PLR Repeater Props` codeunits). `None`, not measured: another property of a repeater that is not
+    /// `Editable = false`, and a repeater one can type in on a page
     /// with `DeleteAllowed = false` or whose open triggers set `CurrPage.Editable`.
     fn typable_repeater(&self, st: &St) -> Result<Option<bool>, Signal> {
         let engine = self.engine();
@@ -249,13 +251,18 @@ impl Session {
             !flag_denied(&engine, object, "DeleteAllowed")? && st.borrow().open_editable == OpenEditable::Unset;
         let controls = &page_of(&engine, st).controls;
         for c in controls.iter().filter(|c| c.kind == ir::ControlKind::Repeater) {
-            let deciding = |n: &str| !n.eq_ignore_ascii_case("ShowCaption") && !n.eq_ignore_ascii_case("Visible");
-            match c.props.iter().find(|(n, _)| deciding(n)) {
-                None => return Ok(page_measured.then_some(true)),
-                Some((n, ir::PropVal::Lit(v)))
-                    if n.eq_ignore_ascii_case("Editable") && v.eq_ignore_ascii_case("false") => {}
-                Some(_) => measured = None,
+            let not_editable = c.props.iter().any(|(n, v)| {
+                n.eq_ignore_ascii_case("Editable")
+                    && matches!(v, ir::PropVal::Lit(v) if v.eq_ignore_ascii_case("false"))
+            });
+            if not_editable {
+                continue;
             }
+            let decides_nothing = |n: &str| n.eq_ignore_ascii_case("ShowCaption") || n.eq_ignore_ascii_case("Visible");
+            if c.props.iter().all(|(n, _)| decides_nothing(n)) {
+                return Ok(page_measured.then_some(true));
+            }
+            measured = None;
         }
         Ok(measured)
     }
@@ -312,15 +319,18 @@ impl Session {
     }
 
     /// Notes the record a closing page hands back. `Page.RunModal(Id, Rec)` called as a statement leaves `Rec` alone
-    /// (corpus:"LT Y41 RunModal Stmt Rec", corpus:"TPARPR Tests"/PageRunModalTargetMovingItsRecAndTheCallersRecord). With its return value
-    /// used `Rec` gets the row the page shows (corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerGoToKeyCThenOk and
+    /// (`keep_statement_rec`). With its return value used `Rec` gets the row the page shows (corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerGoToKeyCThenOk and
     /// siblings), blank for a line New() started or no row. Cancel of a lookup whose row left the view hands back a blank
     /// record, `Rec` and `GetRecord` alike; on a page without a line to type in it holds the value of each field the view
     /// filters to a single one, and a page that reads `Rec` by its key hands back the stored row instead.
     /// A row changed or deleted while the page shows it comes back as the page read it
     /// (corpus:"LT Y68 Pg Tests"/Q6_LookupRunModal_RowChangedOutOfView, corpus:"LT Y68 Pg Tests"/Q6_LookupRunModal_RowDeleted).
     pub(in crate::pages) fn note_left_record(&mut self, st: &St, action: &str, via_action: bool) -> Result<(), Signal> {
-        if !self.has_source(st) || st.borrow().statement_run {
+        if !self.has_source(st) {
+            return Ok(());
+        }
+        if st.borrow().statement_run {
+            self.note_statement_cancel(st, action, via_action);
             return Ok(());
         }
         let own_set_record = std::mem::take(&mut st.borrow_mut().own_set_record);
@@ -416,6 +426,53 @@ impl Session {
         Ok(())
     }
 
+    /// The row of a statement run that the test's Cancel, or a `CurrPage.Close()` answering LookupCancel, closed on a row or a
+    /// New() line. `selection_assumed`: the test's Cancel of a StandardDialog run by `Page.RunModal(Id, Rec)`, which
+    /// corpus-pr2804:"BA StandardDialog Actions 2" measures (the SRStmt cells).
+    fn note_statement_cancel(&mut self, st: &St, action: &str, via_action: bool) {
+        let (cancelled, shown, of_id) = {
+            let s = st.borrow();
+            let cancelled =
+                (action == "LookupCancel" && (via_action || s.field_run)) || (action == "Cancel" && via_action);
+            let shown = (s.cursor == Cursor::Row && !s.draft) || (s.draft && s.new_by_call);
+            (cancelled, shown, s.static_run_record_only && !s.lookup_page_from_table)
+        };
+        if !cancelled || !shown {
+            return;
+        }
+        let object = st.borrow().object as usize;
+        let measured = via_action
+            && of_id
+            && self.engine.object_facts[object].page_type_lower() == "standarddialog"
+            && self.modal_record_rule(st);
+        let row = self.page_rec(st).borrow().fields.clone().into_vec();
+        let mut s = st.borrow_mut();
+        s.selection = Some(row);
+        s.selection_assumed = measured;
+    }
+
+    /// `Page.RunModal(Id, Rec)` called as a statement leaves `Rec` alone after OK and after a close by the platform
+    /// (corpus:"LT Y41 RunModal Stmt Rec", corpus:"TPARPR Tests"/PageRunModalTargetMovingItsRecAndTheCallersRecord), and
+    /// after a Cancel where the row the page showed differs from `Rec`: `Rec` is marked for the measured Cancel
+    /// (corpus-pr2804:"BA StandardDialog Actions 2"/StandardDialog_SRStmt_true_plain_ModOut `Cancel>rec=A/caller`), else
+    /// a later use of it refuses.
+    fn keep_statement_rec(st: &St, r: &Rec, answer: &Value) {
+        let Some(row) = st.borrow_mut().selection.take() else {
+            return;
+        };
+        let cancelled = Self::action_is(answer, "Cancel") || Self::action_is(answer, "LookupCancel");
+        if !cancelled || r.borrow().fields.len() != row.len() || Self::same_values(&r.borrow().fields, &row) {
+            return;
+        }
+        if st.borrow().selection_assumed {
+            crate::records::handed_back::mark(&mut r.borrow_mut());
+        } else {
+            r.borrow_mut().unpinned_buffer = Some(
+                "Rec after Page.RunModal(Id, Rec) called as a statement, closed on another row (whether Rec takes that row is not pinned)",
+            );
+        }
+    }
+
     /// Whether a TableRelation lookup writes the row its page `related` shows into the field: on LookupOK; from a plain field of a
     /// Card (`from_card`) only while that row is still stored, and then also when the handler invoked nothing, although the page
     /// reports LookupCancel.
@@ -464,12 +521,13 @@ impl Session {
             let s = st.borrow();
             s.modal_run == ModalRun::Variable && s.selection_assumed
         };
-        let Some(r) = handed
-            .as_ref()
-            .filter(|_| !st.borrow().statement_run && !for_get_record)
-        else {
+        let Some(r) = handed.as_ref().filter(|_| !for_get_record) else {
             return;
         };
+        if st.borrow().statement_run {
+            Self::keep_statement_rec(st, r, answer);
+            return;
+        }
         let picked = st.borrow_mut().selection.take();
         let (lookup_ok, lookup_cancel) = (
             Self::action_is(answer, "LookupOK"),
