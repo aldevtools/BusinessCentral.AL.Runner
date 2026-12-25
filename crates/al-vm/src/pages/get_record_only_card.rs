@@ -12,16 +12,37 @@ use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// S before OnOpenPage runs: the stored row Rec stands on, on a modal Card or ListPlus over a temporary record. A page without a
-    /// repeater only with SourceTableTemporary: without it the probe has no value of Business Central.
+    /// repeater only with SourceTableTemporary: without it the probe has no value of Business Central. A page with a repeater only
+    /// where `shows_only_fields_and_constants` holds: every other control can show a variable that OnAfterGetRecord sets, and with
+    /// S the page ends its reads on another row than the one Business Central shows it for (al-runner issue 11905).
     pub(super) fn start_row_before_open(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
         if !st.borrow().modal || !self.has_source(st) || !self.get_record_only_reads_start_row(st) {
             return Ok(None);
         }
         let rec = self.page_rec(st);
-        if !rec.borrow().temporary || !(self.is_list(st) || self.page_property_true(st, "SourceTableTemporary")) {
+        let served = if self.is_list(st) {
+            self.shows_only_fields_and_constants(st)
+        } else {
+            self.page_property_true(st, "SourceTableTemporary")
+        };
+        if !rec.borrow().temporary || !served {
             return Ok(None);
         }
         self.stored_row(&rec)
+    }
+
+    /// Whether every control and action of page `st`, its own or one of an extension, shows a field of the source table or its
+    /// caption, or nothing, and has only literal properties; and the page has no DataCaptionExpression. What OnAfterGetRecord
+    /// writes is not read: the page alone decides.
+    fn shows_only_fields_and_constants(&self, st: &St) -> bool {
+        let engine = self.engine();
+        self.data_caption_routine(st).is_none()
+            && page_of(&engine, st).controls.iter().all(|c| {
+                matches!(
+                    c.binding,
+                    ir::Binding::Field(_) | ir::Binding::Caption | ir::Binding::None
+                ) && c.props.iter().all(|(_, v)| matches!(v, ir::PropVal::Lit(_)))
+            })
     }
 
     /// Notes S after OnOpenPage: only where OnOpenPage left S stored and Rec on a stored row. No cell has a blank S or an S that is
