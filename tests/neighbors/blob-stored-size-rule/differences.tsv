@@ -30,9 +30,12 @@ NB BSS Tests::HeldInIntegerField	REFUSED a record filter or sort on a field hold
 NB BSS Tests::LargeMixedText	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
 NB BSS Tests::LargeMixedText	REFUSED a comparison that the known range does not decide	27
 NB BSS Tests::LargeMixedText	REFUSED a comparison that the known range does not decide	28
-NB BSS Tests::OneByte	ASSUMED blob-stored-size-rule (corpus PR 2813)	27
-NB BSS Tests::OneByte	ASSUMED blob-stored-size-rule (corpus PR 2813)	28
-NB BSS Tests::RandomLikeBytes	ASSUMED blob-stored-size-rule (corpus PR 2813)
+NB BSS Tests::OneByte	ASSUMED blob-stored-size-rule,ran-after-refused-step (corpus PR 2813)	27
+NB BSS Tests::OneByte	ASSUMED blob-stored-size-rule,ran-after-refused-step (corpus PR 2813)	28
+NB BSS Tests::OneByte	PINNED corpus:"LT PnA Blob Length"/Length_ByStoredSize	29
+NB BSS Tests::RandomLikeBytes	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::RandomLikeBytes	ASSUMED blob-stored-size-rule,ran-after-refused-step (corpus PR 2813)	27
+NB BSS Tests::RandomLikeBytes	ASSUMED blob-stored-size-rule,ran-after-refused-step (corpus PR 2813)	28
 NB BSS Tests::ReadByFindSet	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
 NB BSS Tests::ReadByFindSet	REFUSED a comparison that the known range does not decide	27
 NB BSS Tests::ReadByFindSet	REFUSED a comparison that the known range does not decide	28
@@ -58,7 +61,9 @@ NB BSS Tests::SmallText	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
 NB BSS Tests::SmallText	REFUSED a comparison that the known range does not decide	27
 NB BSS Tests::SmallText	REFUSED a comparison that the known range does not decide	28
 NB BSS Tests::TemporaryRow	PINNED corpus:"LT PnA Blob Length"/Length_InMemoryAndFindVariants	29
-NB BSS Tests::TextWithoutRepeat	ASSUMED blob-stored-size-rule (corpus PR 2813)
+NB BSS Tests::TextWithoutRepeat	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::TextWithoutRepeat	ASSUMED blob-stored-size-rule,ran-after-refused-step (corpus PR 2813)	27
+NB BSS Tests::TextWithoutRepeat	ASSUMED blob-stored-size-rule,ran-after-refused-step (corpus PR 2813)	28
 NB BSS Tests::ThreeMegabytes	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
 NB BSS Tests::ThreeMegabytes	REFUSED a comparison that the known range does not decide	27
 NB BSS Tests::ThreeMegabytes	REFUSED a comparison that the known range does not decide	28
