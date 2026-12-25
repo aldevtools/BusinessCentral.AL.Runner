@@ -31,7 +31,7 @@ mod changed_system_id;
 mod delete_all;
 mod delete_all_cursor;
 mod delete_all_flow;
-mod delete_all_media;
+pub(crate) mod delete_all_media;
 pub(crate) mod delete_all_order;
 mod delete_all_shape;
 pub(crate) mod demo_written;
@@ -39,7 +39,6 @@ mod empty_find_origin;
 mod enum_filter_error;
 pub(crate) mod field_direction;
 mod filter_error;
-mod filter_writer;
 mod flowfield_key;
 mod followed_target;
 mod insert_buffer;
@@ -2467,7 +2466,6 @@ impl Session {
         self.assumed_value_after_op(stored, rec, &r);
         self.show_queued_to_test_session(hidden);
         if r.is_ok() {
-            self.note_filter_writer(method, rec, args);
             self.shared_view_after(method, rec, args, partners);
         }
         if let Some(tally) = self.pages.action_tally.as_mut() {
