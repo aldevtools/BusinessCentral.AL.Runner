@@ -184,11 +184,7 @@ impl Session {
             })
         };
         let before = generation();
-        let lookup_calls = st.borrow().lookup_calls;
         let r = self.page_trigger(st, "oninit", vec![]);
-        if st.borrow().lookup_calls != lookup_calls {
-            st.borrow_mut().lookup_called_by_oninit = true;
-        }
         st.borrow_mut().init_wrote_filters = generation() != before;
         r.map(drop)
     }
@@ -395,16 +391,13 @@ impl Session {
         })
     }
 
-    /// OnOpenPage, noting what it did to the lookup mode: how often it called `LookupMode`, and the mode before it where
-    /// it switched the mode (`builtin_enabled`).
+    /// OnOpenPage, noting the lookup mode the page was opened in where the trigger switched it (`opened_as_lookup`).
     fn on_open_page_noting_lookup(&mut self, st: &St) -> Result<Option<Value>, Signal> {
-        let lookup_before = st.borrow().lookup;
-        let calls_before = st.borrow().lookup_calls;
+        let opened_in = st.borrow().lookup;
         let opened = self.page_trigger(st, "onopenpage", vec![]);
         let mut s = st.borrow_mut();
-        s.lookup_calls_by_on_open_page = s.lookup_calls - calls_before;
-        if s.lookup != lookup_before {
-            s.lookup_before_open_trigger = Some(lookup_before);
+        if s.lookup != opened_in {
+            s.lookup_before_open_trigger = Some(opened_in);
         }
         opened
     }

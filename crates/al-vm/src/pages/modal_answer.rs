@@ -1,10 +1,10 @@
-//! The `Action` a modal page reports: the built-in action a close asks for, mapped for lookup mode, and what a page reports when its
-//! handler invoked nothing (moved out of `rows.rs`).
-//!
-//! The `Action` a modal page reports: `close_action` (the built-in action a close asks for, mapped
-//! for lookup mode) and `unattended_action` (a handler that invoked nothing).
+//! What a modal page offers and answers, one rule for every page type and run form (assumption `modal-builtin-ok-cancel-shapes`):
+//! the lookup mode is the one the page was opened in; which built-in actions exist follows from the page type, that mode and
+//! what the page shows (`modal_builtin_found`); the `Action` it returns (`close_action`, `unattended_action`); and the record
+//! the caller gets back (`note_left_record`, `hand_back_selection`).
 
 use super::*;
+use al_builtins::assumptions::{assume, Assumption};
 
 impl Session {
     /// The built-in action name `close_with` is asked for, as the `Action` the page reports. A
@@ -12,9 +12,10 @@ impl Session {
     /// (`CurrPage.Close()`) reads as OK in a plain modal and as LookupCancel in lookup mode (corpus
     /// corpus:"MQC Tests", corpus:"MQC Self Close Tests").
     pub(super) fn close_action(&self, st: &St, requested: &str) -> String {
-        let (modal, lookup, object) = {
+        let lookup = self.opened_in_lookup(st);
+        let (modal, object) = {
             let s = st.borrow();
-            (s.modal, s.lookup, s.object as usize)
+            (s.modal, s.object as usize)
         };
         // A confirmation dialog stays Cancel even where the lookup form reads Cancel as LookupCancel (misc/lt-probes-needed-7/
         // corpus:"LT PnG Action Ordinals"/ModalResultsOfAConfirmationDialog `nothing-invoked`).
@@ -38,16 +39,262 @@ impl Session {
     /// What a modal page reports when its handler invoked nothing: the page type decides (corpus
     /// corpus:"TBA Tests" (i)-(k), corpus:"MQC Tests" (b) and (e)).
     pub(super) fn unattended_action(&self, st: &St) -> &'static str {
-        let (lookup, object) = {
-            let s = st.borrow();
-            (s.lookup, s.object as usize)
-        };
+        let lookup = self.opened_in_lookup(st);
+        let object = st.borrow().object as usize;
         let page_type = self.engine.object_facts[object].page_type_lower().to_string();
         match page_type.as_str() {
             "standarddialog" | "promptdialog" | "confirmationdialog" => "Cancel",
             _ if lookup && self.lookup_reads_plain_ok(st) => "OK",
             _ if lookup => "LookupCancel",
             _ => "OK",
+        }
+    }
+
+    /// Whether the measured rule covers page `st`: a modal page with a source table, of one of the nine page types, run by the
+    /// static `Page.RunModal`, a Page variable or a TableRelation lookup, answered by a TestPage handler. A TableRelation lookup
+    /// onto a dialog is not measured (BC raises there).
+    fn modal_rule(&self, st: &St) -> bool {
+        let s = st.borrow();
+        let page_type = self.engine.object_facts[s.object as usize].page_type_lower();
+        let dialog = matches!(page_type, "navigatepage" | "confirmationdialog" | "standarddialog");
+        let runs = match s.lookup_kind {
+            LookupKind::Relation => !dialog,
+            _ => matches!(s.modal_run, ModalRun::Static | ModalRun::Variable),
+        };
+        let types = dialog || matches!(page_type, "list" | "card" | "document" | "listplus" | "worksheet" | "");
+        s.modal && runs && types && !s.typed_run_handler && !self.is_request_page(st) && self.has_source(st)
+    }
+
+    /// `modal_rule` for the record the caller gets back: measured over database rows only.
+    pub(super) fn modal_record_rule(&self, st: &St) -> bool {
+        self.modal_rule(st) && !self.page_rec(st).borrow().temporary
+    }
+
+    /// The lookup mode page `st` was opened in: `CurrPage.LookupMode` in its OnOpenPage does not change it.
+    fn opened_in_lookup(&self, st: &St) -> bool {
+        let (now, opened) = {
+            let s = st.borrow();
+            (s.lookup, s.opened_as_lookup())
+        };
+        if now == opened || !self.modal_rule(st) {
+            return now;
+        }
+        assume(Assumption::ModalBuiltinOkCancelShapes);
+        opened
+    }
+
+    /// The built-in actions a page offers by its type and the lookup mode it was opened in (corpus:"TBA Tests",
+    /// the file header of corpus:"TPC Closing Action Tests": a card or a list offers OK and no Cancel; a
+    /// StandardDialog both; a NavigatePage only OK; a PromptDialog Cancel, and OK unless it declares
+    /// systemaction(OK); a ConfirmationDialog neither). A lookup offers OK and Cancel (corpus:"MQC Tests" (b2) and (d)).
+    pub(in crate::pages) fn builtin_offered(&self, st: &St, which: &str) -> bool {
+        if self.is_request_page(st) {
+            return self.request_builtin_offered(st, which);
+        }
+        let engine = self.engine();
+        let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
+        match (page_type, which) {
+            ("confirmationdialog", _) => matches!(which, "Yes" | "No"),
+            (_, "Yes" | "No") => false,
+            ("standarddialog", _) | ("promptdialog", "Cancel") => true,
+            ("navigatepage", _) => which != "Cancel",
+            ("promptdialog", "OK") => !page_of(&engine, st)
+                .controls
+                .iter()
+                .any(|c| c.kind == ir::ControlKind::SystemAction && c.name.eq_ignore_ascii_case("OK")),
+            (_, "Cancel") => {
+                st.borrow().modal && self.opened_in_lookup(st) && !self.lookup_part_without_cancel(st)
+            }
+            _ => true,
+        }
+    }
+
+    /// Whether the page has the built-in action `which` now. A lookup has OK only while it shows a record or an empty new line.
+    pub(in crate::pages) fn modal_builtin_found(&mut self, st: &St, which: &str) -> Result<bool, Signal> {
+        if !self.builtin_offered(st, which) {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
+        let rule = self.modal_rule(st);
+        if which != "OK"
+            || !st.borrow().modal
+            || !self.opened_in_lookup(st)
+            || self.is_request_page(st)
+            || !self.has_source(st)
+            || matches!(page_type, "confirmationdialog" | "promptdialog" | "navigatepage")
+            || (page_type == "standarddialog" && !rule)
+        {
+            return Ok(true);
+        }
+        let pinned = self.lookup_ok_pinned(st, page_type);
+        let measured = if rule { self.shows_record_or_new_line(st, page_type)? } else { None };
+        if measured.is_some() && measured != pinned {
+            assume(Assumption::ModalBuiltinOkCancelShapes);
+        }
+        measured.or(pinned).ok_or_else(|| {
+            Signal::unsupported(format!(
+                "OK of a {page_type} page in lookup mode that shows no row (only a list page is pinned)"
+            ))
+        })
+    }
+
+    /// The pinned answers: a view with rows has OK, and so has a Worksheet left on its new line over an empty view (corpus PR
+    /// 1873 EmptyLookupValidate.al:1210 RunModalWs_Empty_PkFg0); a List or a Card that shows no row from the start has none
+    /// (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow, corpus:"LT Y9 Lookup No Row",
+    /// corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow, corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_Card).
+    fn lookup_ok_pinned(&mut self, st: &St, page_type: &str) -> Option<bool> {
+        if page_type == "standarddialog" || self.page_view_has_rows(st) {
+            return Some(true);
+        }
+        let s = st.borrow();
+        if s.empty_open_line_lookup && s.cursor == Cursor::NewLine {
+            return Some(true);
+        }
+        let row_left_view = s.lookup_kind == LookupKind::StaticRunModal && s.cursor == Cursor::Row;
+        (matches!(page_type, "list" | "card") && !row_left_view).then_some(false)
+    }
+
+    /// The page shows a record (the row under the cursor, also one deleted or changed out of the view meanwhile, or the line
+    /// New() started) or an empty new line: a typable repeater on a page that is no List and no TableRelation lookup.
+    fn shows_record_or_new_line(&mut self, st: &St, page_type: &str) -> Result<Option<bool>, Signal> {
+        let (record, relation) = {
+            let s = st.borrow();
+            let record = s.cursor == Cursor::Row || (s.draft && s.new_by_call);
+            (record, s.lookup_kind == LookupKind::Relation)
+        };
+        if record || (!self.declares(st, "onfindrecord") && self.page_view_has_rows(st)) {
+            return Ok(Some(true));
+        }
+        if page_type == "list" || relation {
+            return Ok(Some(false));
+        }
+        self.typable_repeater(st)
+    }
+
+    /// Whether the page has a repeater of its own (not one in a part) the user can type a new row in: neither the repeater nor
+    /// the page is `Editable = false` and the page allows an insert (corpus PRs 2804 and 2700 for the page). `ShowCaption` and
+    /// `Visible` of the repeater change nothing; `None`: another property of it, not measured.
+    fn typable_repeater(&self, st: &St) -> Result<Option<bool>, Signal> {
+        let engine = self.engine();
+        let (object, preset) = (st.borrow().object as usize, st.borrow().editable_preset);
+        let mut measured = Some(false);
+        let page_editable = !flag_denied(&engine, object, "Editable")?;
+        if !page_editable && preset == Some(true) {
+            return Ok(None);
+        }
+        if !page_editable || preset == Some(false) || flag_denied(&engine, object, "InsertAllowed")? {
+            return Ok(measured);
+        }
+        let controls = &page_of(&engine, st).controls;
+        for c in controls.iter().filter(|c| c.kind == ir::ControlKind::Repeater) {
+            let deciding = |n: &str| !n.eq_ignore_ascii_case("ShowCaption") && !n.eq_ignore_ascii_case("Visible");
+            match c.props.iter().find(|(n, _)| deciding(n)) {
+                None => return Ok(Some(true)),
+                Some((n, ir::PropVal::Lit(v)))
+                    if n.eq_ignore_ascii_case("Editable") && v.eq_ignore_ascii_case("false") => {}
+                Some(_) => measured = None,
+            }
+        }
+        Ok(measured)
+    }
+
+    /// `Enabled` of a built-in action the page has (`modal_builtin_found` answered when the handler named it): true.
+    pub(in crate::pages) fn builtin_enabled(&self, st: &St, which: &str) -> Result<Value, Signal> {
+        if !self.modal_rule(st) {
+            return unsupported(format!("Enabled of the built-in action {which} on this page (not measured)"));
+        }
+        assume(Assumption::ModalBuiltinOkCancelShapes);
+        Ok(Value::Boolean(true))
+    }
+
+    /// Notes the record a closing page hands back. `Page.RunModal(Id, Rec)` called as a statement leaves `Rec` alone
+    /// (corpus:"LT Y41 RunModal Stmt Rec", corpus:"TPARPR Tests"/PageRunModalTargetMovingItsRecAndTheCallersRecord). With its return value
+    /// used `Rec` gets the row the page shows (corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerGoToKeyCThenOk and
+    /// siblings), blank for a line New() started or no row. Cancel of a lookup whose row left the view hands back a blank
+    /// record, `Rec` and `GetRecord` alike.
+    pub(in crate::pages) fn note_left_record(&mut self, st: &St, action: &str, via_action: bool) -> Result<(), Signal> {
+        if !self.has_source(st) || st.borrow().statement_run {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        let (on_row, on_new, on_line, pinned, used) = {
+            let s = st.borrow();
+            let pinned = action == "LookupOK" || (action == "LookupCancel" && (via_action || s.field_run));
+            let on_row = s.cursor == Cursor::Row && !s.draft;
+            let used = s.modal_run == ModalRun::Static && s.lookup_kind == LookupKind::StaticRunModal;
+            (on_row, s.draft && s.new_by_call, s.cursor == Cursor::NewLine, pinned, used)
+        };
+        let row = rec.borrow().fields.clone();
+        if !self.modal_record_rule(st) || st.borrow().lookup_kind == LookupKind::Relation {
+            if pinned && (on_row || on_new) {
+                st.borrow_mut().selection = Some(row.into_vec());
+            }
+            return Ok(());
+        }
+        let has_rows = self.page_view_has_rows(st);
+        let dropped = on_row && !has_rows && via_action && action == "LookupCancel";
+        let blank = self.initial_fields(rec.borrow().table as usize);
+        let (fields, assumed) = if !used {
+            if !dropped {
+                return Ok(());
+            }
+            (blank, true)
+        } else {
+            let engine = self.engine();
+            let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
+            let nothing_shown = !on_row && !on_new;
+            // An unanswered ConfirmationDialog, and one over an empty view, leave Rec alone.
+            if page_type == "confirmationdialog" && (action == "Cancel" || (nothing_shown && !has_rows)) {
+                return Ok(());
+            }
+            // A page that shows one record and no line to type in reads it by its key.
+            let by_key = matches!(page_type, "" | "card" | "document" | "listplus")
+                && self.typable_repeater(st)? == Some(false);
+            let stored = if by_key && (dropped || nothing_shown) { self.stored_row(&rec)? } else { None };
+            match (on_row, dropped) {
+                (true, true) => (stored.map_or(blank, |_| row), true),
+                (true, false) => (row, !pinned),
+                _ if on_new => (row, !pinned),
+                // The new line under the rows the handler walked past, or a row that came in later: not measured.
+                _ if has_rows && (on_line || !self.declares(st, "onfindrecord")) => return Ok(()),
+                _ if self.empty_open_hand_back(st).is_some() => return Ok(()),
+                _ => (stored.map_or(blank, Into::into), true),
+            }
+        };
+        let mut s = st.borrow_mut();
+        s.selection = Some(fields.into_vec());
+        s.selection_assumed = assumed;
+        Ok(())
+    }
+
+    /// Writes what `note_left_record` noted into the record `Page.RunModal(Id, Rec)` was given.
+    pub(in crate::pages) fn hand_back_selection(&mut self, st: &St, handed: &Option<Rec>, answer: &Value) {
+        let Some(r) = handed.as_ref().filter(|_| !st.borrow().statement_run) else {
+            return;
+        };
+        let picked = st.borrow_mut().selection.take();
+        let answered = |a: &str| matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|x| x == a));
+        let (lookup_ok, lookup_cancel) = (answered("LookupOK"), answered("LookupCancel"));
+        if (lookup_ok || lookup_cancel) && Self::empty_open_line_rec_unpinned(st, handed) {
+            return;
+        }
+        // The test's Cancel of `Page.RunModal(0, Rec)` over a served empty view hands back the page's Rec (`empty_view_open.rs`).
+        let left = || (lookup_ok || lookup_cancel).then(|| self.empty_open_hand_back(st)).flatten();
+        let Some(fields) = picked.or_else(left) else {
+            if lookup_ok && self.has_source(st) && !self.page_view_has_rows(st) {
+                r.borrow_mut().unpinned_buffer = Some(
+                    "Rec after Page.RunModal(Id, Rec) answered LookupOK on a page that shows no row (what Rec holds then is not pinned)",
+                );
+            }
+            return;
+        };
+        if r.borrow().fields.len() == fields.len() {
+            if st.borrow().selection_assumed && !Self::same_values(&r.borrow().fields, &fields) {
+                assume(Assumption::ModalBuiltinOkCancelShapes);
+            }
+            r.borrow_mut().fields = fields.into();
+            al_builtins::value::RecordState::copy_buffer_marks(r, &self.page_rec(st));
         }
     }
 }

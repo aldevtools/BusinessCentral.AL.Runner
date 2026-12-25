@@ -883,17 +883,9 @@ impl Session {
                 if matches!(m, PageMethod::Preview | PageMethod::Print) {
                     self.request_preview_print_pinned(st, m.name())?;
                 }
-                if m == PageMethod::OK && self.lookup_ok_on_no_row(st)? {
-                    // A list page variable in lookup mode whose view shows no row has no OK action
-                    // (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow, corpus:"LT P129 Page Misc"/TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow
-                    // TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow).
-                    return Err(error_code(
-                        "The built-in action = OK is not found on the page.".to_string(),
-                        "TestActionNotFound",
-                    ));
-                }
-                if !self.builtin_offered(st, m.name()) {
-                    // Code TestActionNotFound (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_List `af100`).
+                if !self.modal_builtin_found(st, m.name())? {
+                    // Code TestActionNotFound (corpus:"LT P106 Run Instance"/P106_Inst_RunModal_List `af100`; a list lookup that shows no
+                    // row: corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow).
                     return Err(error_code(
                         format!("The built-in action = {m} is not found on the page."),
                         "TestActionNotFound",

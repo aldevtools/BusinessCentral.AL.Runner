@@ -7,6 +7,7 @@
 
 use super::*;
 use crate::records::WholeWriter;
+use al_builtins::assumptions::{assume, Assumption};
 
 impl Session {
     /// `Page.GetRecord(Rec)`: the page's Rec, or for a page that closed on no row the record the cases below pin.
@@ -33,6 +34,16 @@ impl Session {
         };
         if src.borrow().table != dst.borrow().table {
             return unsupported("Page.GetRecord into a record of another table (not pinned)");
+        }
+        // A lookup the test cancelled after its row had left the view (`note_left_record`).
+        let left = {
+            let s = st.borrow();
+            s.selection.clone().filter(|_| s.selection_assumed && s.set_record.is_none())
+        };
+        if let Some(fields) = left {
+            assume(Assumption::ModalBuiltinOkCancelShapes);
+            self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWriter::Page);
+            return Ok(Value::Null);
         }
         if st.borrow().cursor != Cursor::Row {
             // A page that ran over a table with no row at all hands back the blank record, whatever the record held
@@ -76,9 +87,12 @@ impl Session {
             }
             let pinned_no_row = st.borrow().cursor == Cursor::None && self.plain_list_with_rows(st);
             if !src_blank && !pinned_no_row {
-                return unsupported(
-                    "Page.GetRecord of a page that closed on no row of a table that has rows (not pinned)",
-                );
+                if !self.modal_record_rule(st) {
+                    return unsupported(
+                        "Page.GetRecord of a page that closed on no row of a table that has rows (not pinned)",
+                    );
+                }
+                assume(Assumption::ModalBuiltinOkCancelShapes);
             }
             self.replace_record_fields(dst, &mut dst.borrow_mut(), initial, WholeWriter::Page);
             return Ok(Value::Null);
