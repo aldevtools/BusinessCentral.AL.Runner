@@ -36,7 +36,7 @@ mod window;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
 pub use caption_set::CaptionSet;
-pub use close::{CloseOutcome, veto_error};
+pub use close::{CloseOutcome, ShownRow, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
@@ -428,6 +428,18 @@ impl ValidateStart {
             ran: None,
         }
     }
+}
+
+/// What the runner did at a `CurrPage.Close()` in an action before the restore was served.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MainClose {
+    /// Left Rec and read nothing more.
+    #[default]
+    Nothing,
+    /// Read the shown row back, with one more read after the action.
+    Read,
+    /// Refused a moved Rec on a page without both row triggers.
+    Refused,
 }
 
 /// The test client's state for one page (ADR-012). Fields grow with the
@@ -1015,14 +1027,21 @@ pub struct PageState {
     pub lookup_page_from_table: bool,
     /// Page triggers (the page's or an extension's) run on this page so far.
     pub triggers_run: u64,
-    /// The fields of the row a list showed when the running action started (None outside an action): an action that put another
-    /// row into Rec and called CurrPage.Close() gets this row back (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction).
-    pub action_shown_row: Option<Vec<Value>>,
+    /// The row and view a list showed when the running action started (None outside an action): CurrPage.Close() in the action
+    /// puts them back (`pages/close_in_action.rs`).
+    pub action_shown_row: Option<Box<ShownRow>>,
     /// The action left another row (another primary key) in Rec: the list reads that row again from the table, unsaved values
     /// dropped (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_ThenClose `P.AGR(B,changed B);P.AGR(B,orig B)`).
     pub rec_moved_other: bool,
     /// CurrPage.Close() in the running action put the shown row back into Rec (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction): one more read follows the action.
     pub close_restored_row: bool,
+    /// The read after the action gets the shown row from the table first (`pages/close_in_action.rs`).
+    pub close_rereads_row: bool,
+    /// What main did at the close the restore now serves: an unmeasured shape keeps that (`pages/close_in_action.rs`).
+    pub close_main_did: MainClose,
+    /// The running action's CurrPage.Close() is a measured one, on either path: the primary key of the shown row
+    /// (`pages/close_in_action.rs`).
+    pub close_measured: Option<Vec<Value>>,
     /// A card closed by its deleted row moved to another row and read it before OnQueryClosePage: the read of the row that
     /// follows a close in the action is not made for it (corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_last).
     pub gone_closed_on_row: bool,
