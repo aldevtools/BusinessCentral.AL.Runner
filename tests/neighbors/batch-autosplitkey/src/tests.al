@@ -50,6 +50,118 @@ codeunit 50110 "ANS Tests"
             Error('Another error: %1', GetLastErrorText());
     end;
 
+    // These run first: main flags every test after its first refused one, which would differ from the head by the flag only.
+
+    [Test]
+    procedure TwoKeys_ThreeLinesAtTheEnd()
+    var
+        P: TestPage "ANS List";
+    begin
+        SeedOfHead(20);
+        P.OpenEdit();
+        P.Last();
+        P.New();
+        P.Name.SetValue('a');
+        P.New();
+        P.Name.SetValue('b');
+        P.New();
+        P.Name.SetValue('c');
+        P.Close();
+        Stored('10020a 20020b 30020c H1/10i H1/20i');
+    end;
+
+    [Test]
+    procedure List_UpdateThenNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +20000');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        P.Shown.SetValue('X');
+        P.Refresh.Invoke();
+        P.New();
+        P.Name.SetValue('b');
+        P.Close();
+        Stored('10000i 15000a 17500b 20000i');
+    end;
+
+    [Test]
+    procedure DelayedList_UpdateThenNew()
+    var
+        P: TestPage "ANS Delayed List";
+    begin
+        Seed('+10000 +20000');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        P.Refresh.Invoke();
+        P.New();
+        P.Name.SetValue('b');
+        P.Close();
+        Stored('10000i 15000a 17500b 20000i');
+    end;
+
+    /// <summary>An action that calls no Update lists the rows again too.</summary>
+    [Test]
+    procedure List_ActionWithoutUpdateThenNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +20000');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        P.Shown.SetValue('X');
+        P.Nothing.Invoke();
+        P.New();
+        P.Name.SetValue('b');
+        P.Close();
+        Stored('10000i 15000a 17500b 20000i');
+    end;
+
+    /// <summary>The rollback removes the saved line, and its number still counts for the line below it.</summary>
+    [Test]
+    procedure List_RollbackThenValue_AfterLast()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000');
+        P.OpenEdit();
+        P.Last();
+        P.New();
+        P.Name.SetValue('a');
+        asserterror begin
+            P.New();
+            Error('back');
+        end;
+        P.Name.SetValue('b');
+        P.Close();
+        Stored('10000i 30000b');
+    end;
+
+    [Test]
+    procedure List_RollbackThenValue_EmptyList()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.New();
+        P.Name.SetValue('a');
+        asserterror begin
+            P.New();
+            Error('back');
+        end;
+        P.Name.SetValue('b');
+        P.Close();
+        Stored('30000b');
+    end;
+
     [Test]
     procedure List_EmptyListTypedWithoutNew()
     var
@@ -387,24 +499,6 @@ codeunit 50110 "ANS Tests"
     end;
 
     [Test]
-    procedure TwoKeys_ThreeLinesAtTheEnd()
-    var
-        P: TestPage "ANS List";
-    begin
-        SeedOfHead(20);
-        P.OpenEdit();
-        P.Last();
-        P.New();
-        P.Name.SetValue('a');
-        P.New();
-        P.Name.SetValue('b');
-        P.New();
-        P.Name.SetValue('c');
-        P.Close();
-        Stored('10020a 20020b 30020c H1/10i H1/20i');
-    end;
-
-    [Test]
     procedure TwoKeys_ThreeLinesBetweenRows()
     var
         P: TestPage "ANS List";
@@ -495,41 +589,6 @@ codeunit 50110 "ANS Tests"
         Stored('11a H1/10i H1/12i');
     end;
 
-    [Test]
-    procedure List_UpdateThenNew()
-    var
-        P: TestPage "ANS List";
-    begin
-        Seed('+10000 +20000');
-        P.OpenEdit();
-        P.First();
-        P.New();
-        P.Name.SetValue('a');
-        P.Shown.SetValue('X');
-        P.Refresh.Invoke();
-        P.New();
-        P.Name.SetValue('b');
-        P.Close();
-        Stored('10000i 15000a 17500b 20000i');
-    end;
-
-    [Test]
-    procedure DelayedList_UpdateThenNew()
-    var
-        P: TestPage "ANS Delayed List";
-    begin
-        Seed('+10000 +20000');
-        P.OpenEdit();
-        P.First();
-        P.New();
-        P.Name.SetValue('a');
-        P.Refresh.Invoke();
-        P.New();
-        P.Name.SetValue('b');
-        P.Close();
-        Stored('10000i 15000a 17500b 20000i');
-    end;
-
     /// <summary>An action lists the rows again: the saved line stands before line 10 of head H1.</summary>
     [Test]
     procedure TwoKeys_UpdateThenNew()
@@ -562,24 +621,35 @@ codeunit 50110 "ANS Tests"
         NoRoom();
     end;
 
-    /// <summary>The rollback removes the saved line, and its number still counts for the line below it.</summary>
     [Test]
-    procedure List_RollbackThenValue_AfterLast()
+    procedure TwoKeys_ActionWithoutUpdateThenNew()
     var
         P: TestPage "ANS List";
     begin
-        Seed('+10000');
+        SeedOfHead(20);
         P.OpenEdit();
-        P.Last();
+        P.First();
         P.New();
         P.Name.SetValue('a');
-        asserterror begin
-            P.New();
-            Error('back');
-        end;
-        P.Name.SetValue('b');
-        P.Close();
-        Stored('10000i 30000b');
+        P.Shown.SetValue('X');
+        P.Nothing.Invoke();
+        asserterror P.New();
+        NoRoom();
+    end;
+
+    [Test]
+    procedure DelayedTwoKeys_ActionWithoutUpdateThenNew()
+    var
+        P: TestPage "ANS Delayed List";
+    begin
+        SeedOfHead(20);
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        P.Nothing.Invoke();
+        asserterror P.New();
+        NoRoom();
     end;
 
     [Test]
@@ -599,24 +669,6 @@ codeunit 50110 "ANS Tests"
         P.Name.SetValue('b');
         P.Close();
         Stored('17b H1/10i H1/20i');
-    end;
-
-    [Test]
-    procedure List_RollbackThenValue_EmptyList()
-    var
-        P: TestPage "ANS List";
-    begin
-        Seed('');
-        P.OpenEdit();
-        P.New();
-        P.Name.SetValue('a');
-        asserterror begin
-            P.New();
-            Error('back');
-        end;
-        P.Name.SetValue('b');
-        P.Close();
-        Stored('30000b');
     end;
 
     /// <summary>What New() reads is not measured on a page whose triggers see it: refused on main and on the head.</summary>
