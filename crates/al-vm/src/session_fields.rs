@@ -66,6 +66,8 @@
 //! - `crates/al-builtins/src/xml/emptied.rs` `static EMPTIED`, `static PRUNE_AT`: run, weak handles of the empty XmlNode
 //!   cells that Clear, ClearAll or a SelectSingleNode that found nothing left, and the length at which dead ones are dropped.
 //! - `crates/al-data/src/memory.rs` `static STORE_OPS`: follows, `SqlCounters::restore_left` reads it again.
+//! - `crates/al-data/src/memory/row_marks.rs` `static HELD`: transient (scoped by `hold_row_marks` to the code that opens
+//!   the company; what nobody took is raised into `HITS` when it ends, also after a panic).
 //! - `crates/al-builtins/src/filter.rs` `static DATE_CONTEXT`, `crates/al-builtins/src/placeholder_output.rs`
 //!   `static UNANSWERED`, `crates/al-builtins/src/stream.rs` `static OBSERVED`, `static OBSERVED_ANY`,
 //!   `crates/al-builtins/src/text.rs` `static UNAUDITED`: transient (scoped by `with_date_context`; taken by the builtin
@@ -156,6 +158,7 @@ macro_rules! session_fields {
                 // A record's own read is current against it (state_render.rs `own_read`).
                 commits: u64,
                 blob_sources: crate::blob_transfer::Sources,
+                marks: crate::tables::SessionMarks,
                 application_areas: String,
                 company_unknown: HashMap<(String, u32), String>,
                 full_copies: BTreeSet<String>,
@@ -407,7 +410,7 @@ macro_rules! session_fields {
                 permission_opening_source => |s: &Session| s.permission_opening_source.is_none(),
                 permission_caller => |s: &Session| s.permission_caller.is_none(),
                 permission_run_object => |s: &Session| s.permission_run_object.is_none(),
-                keyref_receiver_local => |s: &Session| !s.keyref_receiver_local,
+                ref_receiver_local => |s: &Session| !s.ref_receiver_local,
                 bulk_modify => |s: &Session| !s.bulk_modify,
                 set_value_from_variant => |s: &Session| !s.set_value_from_variant,
                 written_arg => |s: &Session| s.written_arg.is_none(),

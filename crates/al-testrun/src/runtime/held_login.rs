@@ -308,6 +308,22 @@ pub(super) fn in_own_session(host: al_host::Host, own: Option<al_vm::OwnLogin>) 
     }
 }
 
+/// What the OnRun of the codeunit `name` leaves for the later codeunits (`left` and `start` as for
+/// [`onrun_rows_rolled_back`]): under `run`, whose OnRun does not carry, as `discovery::run_onrun_left` has it.
+pub(super) fn onrun_carried(
+    scratch: &Scratch,
+    session: &Session,
+    isolation: TestIsolation,
+    left: Carried,
+    start: &al_vm::Baseline,
+    name: &str,
+) -> Carried {
+    if !scratch.driver.run_onrun_carries() {
+        return super::discovery::run_onrun_left(left, start, name);
+    }
+    onrun_rows_rolled_back(session.login_held().as_deref(), scratch.hub_leg, isolation, left, start)
+}
+
 /// What the OnRun trigger of a codeunit that runs its own login on the run's one login (`held`, `runs_own_login`, runner
 /// 130450) leaves for the later codeunits (`left`, as `numbers_taken::onrun_left` made it; `start` is the state before
 /// OnRun): what it did to rows of the tables that login wrote is rolled back when the codeunit ends, with or without a

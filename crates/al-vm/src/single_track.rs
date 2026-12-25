@@ -576,6 +576,8 @@ pub struct MovedSingles {
     /// :133) and runs the codeunits in one (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft), so a later codeunit
     /// takes the answer and its insert asks nothing: corpus PR 2755, LgnHeldLoginAfterChange.al:586, :641, :696.
     setups: HashMap<usize, GlobalSetup>,
+    /// Per single instance: the marks of assumed tables of the tests that used it (`Session::marks_of_singles`).
+    marks: std::collections::BTreeMap<usize, al_builtins::assumptions::HitBits>,
 }
 
 impl MovedSingles {
@@ -622,7 +624,9 @@ impl Session {
             .filter(|i| self.events.login_bindings.iter().any(|l| std::rc::Weak::ptr_eq(i, l)))
             .cloned()
             .collect();
+        let marks = self.marks_of_singles();
         MovedSingles {
+            marks,
             bindings,
             login_bindings,
             singletons: std::mem::take(&mut self.singletons),
@@ -658,6 +662,11 @@ impl Session {
             self.blob_sources.records_marked();
             self.blob_sources.table_copy_made();
         }
+        // A moved subscription runs its instance without a use of the single instance that holds it.
+        if !moved.bindings.is_empty() {
+            self.marks.later = moved.marks.values().fold(self.marks.later, |all, &m| all | m);
+        }
+        self.marks.singles = moved.marks;
         self.singles_unclaimed.extend(moved.singletons.keys().copied());
         (self.pages.unlinked_part_unserved).extend(moved.unlinked_part_unserved);
         self.singletons.extend(moved.singletons);
@@ -682,7 +691,12 @@ impl Session {
         if self.singles_unclaimed.remove(&object)
             && let Some(inst) = self.singletons.get(&object)
         {
-            inst.borrow_mut().born = al_builtins::value::Born::default();
+            if self.marks.in_install_routine {
+                self.claim_install_single_marks(object);
+            } else {
+                inst.borrow_mut().born = al_builtins::value::Born::default();
+                self.claim_single_marks(object);
+            }
         }
     }
 }
