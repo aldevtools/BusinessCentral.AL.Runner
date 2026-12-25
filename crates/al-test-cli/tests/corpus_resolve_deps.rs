@@ -12,7 +12,7 @@
 /// Same files as KNOWN_UNPARSED in al-syntax/tests/corpus_parse.rs.
 const KNOWN_UNPARSED: &[&str] = &["types/variant/VaTTextConst.al", "types/variant/LTP89TextConst.al"];
 
-use al_test_cli::{coverage, main_apps::MainApps, runtime};
+use al_test_cli::{coverage, deps, main_apps::MainApps, runtime};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
