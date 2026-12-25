@@ -146,6 +146,7 @@ NB Dependency Items Item Start::StoredFilter_LoadedIntoGroup2	ASSUMED report-ext
 NB Dependency Items Item Start::StoredFilter_LoadedIntoGroup3	ASSUMED report-ext-save-values (corpus PR 2736)
 NB Dependency Items Item Start::SaveAsXml_BodySetsAFilterAndLeavesGroup2_StoresThePagesEmptyView	ASSUMED report-ext-save-values (corpus PR 2736)
 NB Dependency Items Item Start::SaveAsXml_Twice_FirstBodyAlsoFiltersInGroup2_NextSaveAsStartsEmpty	ASSUMED report-ext-save-values (corpus PR 2736)
+NB Dependency Items Item Start::SaveAsXml_BodyLeavesGroup2_ThenOnInitReportFiltersInIt_NextSaveAsStartsEmpty	ASSUMED report-ext-save-values (corpus PR 2736)
 NB Dependency Items Item Start::SaveAsXml_BodyFiltersInGroup2_NextPageShowsThePagesFilter	ASSUMED report-ext-save-values (corpus PR 2736)
 NB Dependency Items Item Start::SaveAsXml_BodyFiltersInGroup2_NextPageRunStartsInGroup0	ASSUMED report-ext-save-values (corpus PR 2736)
 NB Dependency Items Item Start::SaveAsXml_BodyLeavesGroup2_NextPageRunStartsInGroup0	ASSUMED report-ext-save-values (corpus PR 2736)

@@ -283,6 +283,8 @@ report 50911 "SIS Xml Report"
                             SetRange(Grp, 2);
                             FilterGroup(0);
                         end;
+                    'Nothing':
+                        ;
                     else
                         SetRange("No.", 2, 4);
                 end;
@@ -304,10 +306,12 @@ report 50911 "SIS Xml Report"
 
     trigger OnInitReport()
     begin
-        if State.InitCode() = 'FilterInGroup2' then begin
+        if State.InitCode() in ['FilterInGroup2', 'FilterInGroup2Back0'] then begin
             Plain.FilterGroup(2);
             Plain.SetRange(Grp, 2);
         end;
+        if State.InitCode() = 'FilterInGroup2Back0' then
+            Plain.FilterGroup(0);
     end;
 
     var
@@ -782,6 +786,18 @@ codeunit 50912 "T"
         XmlReportStartsWith('', '0[]/');
     end;
 
+    // Not measured: the first body leaves group 2 active, and OnInitReport of the second run sets a filter in it. No page held one in
+    // its own group.
+    [Test]
+    [HandlerFunctions('XmlPageHandler')]
+    procedure SaveAsXml_BodyLeavesGroup2_ThenOnInitReportFiltersInIt_NextSaveAsStartsEmpty()
+    begin
+        ForgetXmlReports();
+        RunXmlReport('', 'Leave2');
+        RunXmlReportWithInit('FilterInGroup2Back0', '', 'Nothing');
+        XmlReportStartsWith('', '0[]/');
+    end;
+
     // Not measured: the second page opens with the filter of the first report body, and OK stores it again.
     [Test]
     [HandlerFunctions('XmlOKPageHandler')]
@@ -850,12 +866,17 @@ codeunit 50912 "T"
     end;
 
     local procedure RunXmlReport(NewPageFilter: Text; InBody: Text)
+    begin
+        RunXmlReportWithInit('', NewPageFilter, InBody);
+    end;
+
+    local procedure RunXmlReportWithInit(AtInit: Text; NewPageFilter: Text; InBody: Text)
     var
         Saved: Report "SIS Xml Report";
     begin
         Store('');
         PageFilter := NewPageFilter;
-        State.SetCode('', '');
+        State.SetCode(AtInit, '');
         State.SetBodyCode(InBody);
         Saved.RunModal();
         Commit();

@@ -215,10 +215,17 @@ impl Session {
                     stored.borrow_mut().filter_group = page.filter_group;
                 }
             }
-            // The page opened with what an earlier report body left, and stores it again.
-            let same = |held: Rec| stores_same(&View::of(&stored.borrow()), &View::of(&held.borrow()));
+            // The page opened with what an earlier report body left, and stores it again. The filter group that body left can hold
+            // other filters now, such as one OnInitReport set.
+            let now = View::of(&stored.borrow());
+            let same = |held: Rec| stores_same(&now, &View::of(&held.borrow()));
             if left.is_none() && stored_item(before, slot, true).is_some_and(same) {
-                left = before.body_left(slot);
+                left = before.body_left(slot).map(|mut left| {
+                    let mut in_left = now.clone();
+                    in_left.filter_group = left.group;
+                    left.changed |= !stores_same(&in_left, &now);
+                    left
+                });
             }
             saved.body_left.extend(left);
         }
