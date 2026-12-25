@@ -182,6 +182,7 @@ impl Session {
             // `OpenView_CardFindFirst_PartNext_Close` `R31;`, `OpenEdit_PlusFindFirst_PartFirst_Close` nothing).
             OpenRead::ForwardSecond => self.refill_part(&part, RefillFrom::OpenForward),
             OpenRead::SecondHostMoves => self.refill_part(&part, RefillFrom::OpenHostMoves),
+            OpenRead::CloseOnly => self.refill_part(&part, RefillFrom::OpenCloseOnly),
             // A part without OnFindRecord reads again as it opened, from its first row
             // (`OpenEdit_PlainPart_ReadsAgainFromFirstRow` `U(G);P1;...;P20;P1;P1;...;P20;P1;`, the close reads nothing).
             OpenRead::Plain => {
@@ -634,6 +635,7 @@ impl Session {
                     && moves.host_value_changes == 0
                     && measured.without_no_writes_or_ok()
             }
+            RefillFrom::OpenCloseOnly => moves == Moves::default(),
             RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => true,
             RefillFrom::Validate => false,
         }

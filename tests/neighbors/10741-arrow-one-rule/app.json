@@ -1,0 +1,11 @@
+{
+  "id": "5a1d7c30-4f2b-4b8e-9a6d-10741a0b0c03",
+  "name": "Neighbors part first read one rule",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 70400, "to": 70449 }],
+  "dependencies": []
+}

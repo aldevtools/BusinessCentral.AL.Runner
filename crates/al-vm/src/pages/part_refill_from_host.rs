@@ -233,6 +233,8 @@ pub enum RefillFrom {
     /// The same on a `=>` cell (`OpenRead::ForwardSecond`): its host's moves, OK and typed value after it were measured
     /// on the host's one row (probe PR 2768).
     OpenForward,
+    /// The same on a cell that measured the open and Close alone (`OpenRead::CloseOnly`).
+    OpenCloseOnly,
     /// `OpenForward`, served by the host's read of the move running now, as `HostMoveRunning` is for `OpenHostMoves`.
     ForwardMoveRunning,
     /// The same on the cell whose host's moves after it were measured (`part_open_pins.rs` `OpenRead::SecondHostMoves`).
@@ -1019,6 +1021,10 @@ impl Session {
             // any other call, as on main, where nothing refilled it (review of runner PR 10543, round 6, HIGH 4: no
             // refusal main did not have).
             if moved_rec && (!Self::after_open_calls_measured(host, from) || !multi_calls_measured) {
+                continue;
+            }
+            // So does a part of a cell that measured the open and Close alone: main read nothing here either.
+            if from == RefillFrom::OpenCloseOnly && !Self::after_open_calls_measured(host, from) {
                 continue;
             }
             if from != RefillFrom::Validate && !Self::after_open_calls_measured(host, from) {
