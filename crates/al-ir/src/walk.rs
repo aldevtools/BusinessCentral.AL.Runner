@@ -1219,6 +1219,7 @@ fn walk_report_column<V: RefVisitor>(c: &mut ReportColumn, table: TableOf, v: &m
         option_caption_ml: _,
         auto_format_type: _,
         auto_format_expression: _,
+        format_routine: _,
         source_syntax: _,
         source_calls_procedure: _,
         places_table,

@@ -27,6 +27,7 @@ const ALLOWED_AT_ARG0: &[&str] = &[
     "BigText.AddText#1",
     "BigText.AddText#2",
     "System.Format#1",
+    "System.FormatVariant#1",
     "List.Add#1",
     "Session.LogMessage#1",
     "Session.LogMessage#2",

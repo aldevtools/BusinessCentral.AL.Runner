@@ -606,6 +606,9 @@ impl Session {
                 return Ok(false);
             }
         }
+        if self.worksheet_no_row_has_no_ok(st)? {
+            return Ok(true);
+        }
         // A Card that the static Page.RunModal(Id, Rec) opened on a record filtered to no row is the same (pages/lt-y61-page-probes/
         // corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow: OK is not found, the answer is LookupCancel), and so is a
         // Card page variable with LookupMode(true) over a view filtered to no row (pages/run-modal/
