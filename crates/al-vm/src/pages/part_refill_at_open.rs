@@ -36,7 +36,7 @@
 //! (`after_open_calls_measured`); a close after any other call is refused. Every other shape keeps main's path (one read). A find part whose OnOpenPage ends with FindFirst
 //! or Get asks `=>` at its open read too (probe PR 2071 `OpenView_CardHost_PartFindFirst`,
 //! `OpenEdit_ListPlus_PartFindFirst`, `OpenView_CardHost_PartGetDay29`; with no earlier open of the host, probe PR 2694);
-//! after it the calls are those of the cells above (probe PR 2747).
+//! after it the calls are those of the cells above, and one host Next answering No or the host's OK alone (probe PR 2747).
 //!
 //! A part that opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`, al-runner
 //! issue 10534) reads again from that row after one ask of its host's read, measured by probe PRs 2071 and 2119 on any
@@ -603,7 +603,8 @@ impl Session {
     /// (`part_refill_from_host.rs` `read_refilled_parts_on_close`): every cell's `close`. Not measured, so refused: any
     /// other write or action, a move that failed, a part's GoToKey that answered No; on the cells above but the
     /// moved-Rec part, a part move or a GoToKey of the host that answered No, a value typed into the host or a part and
-    /// its OK.
+    /// its OK. A `=>` cell (`RefillFrom::OpenForward`) also measured one host Next answering No and the host's OK,
+    /// each alone, with no call of the part before it (probe PR 2747).
     pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
         let Some(moves) = host.borrow().calls_after_open.moves() else {
             return false;

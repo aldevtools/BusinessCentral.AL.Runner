@@ -392,6 +392,18 @@ codeunit 70430 "NB PF Tests"
         ExpectLogs(CallLog, 'U(G);R30;F(=>)=Y:30;' + WindowFromDay30(), Walker.Take(), 'R30;');
     end;
 
+    // BC's read after a host Previous that answers No was not measured (probe PR 2747 measured Next).
+    [Test]
+    procedure After_HostPreviousNo()
+    var
+        Host: TestPage "NB PF First ListPlus";
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        Host.Previous();
+        Host.Close();
+    end;
+
     [Test]
     procedure After_HostOk()
     var
