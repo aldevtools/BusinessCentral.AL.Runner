@@ -1,0 +1,43 @@
+// Every test fails on purpose: its message lists the cells of its group.
+codeunit 50102 "R4 Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Install()
+    begin
+        Show('install');
+    end;
+
+    [Test]
+    procedure PerCompany()
+    begin
+        Show('percompany');
+    end;
+
+    // Control: the same named reads from a normal test session
+    [Test]
+    procedure TestSession()
+    var
+        Company: Record Company;
+        Reads: Codeunit "R4 Reads";
+    begin
+        Company.FindFirst();
+        Reads.Named('session', Company.Name);
+        Show('session');
+    end;
+
+    local procedure Show(Grp: Text)
+    var
+        Log: Record "R4 Log";
+        Out: TextBuilder;
+    begin
+        Log.SetRange(Grp, Grp);
+        if Log.FindSet() then
+            repeat
+                Out.Append(StrSubstNo('##%1|%2|%3|%4|%5', Log.Grp, Log.Cell, Log.Facts, Log."Error Code", Log."Error Text"));
+            until Log.Next() = 0;
+        Error('CELLS %1 n=%2 %3 ##END', Grp, Log.Count(), Out.ToText());
+    end;
+}

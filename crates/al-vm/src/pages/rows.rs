@@ -2533,6 +2533,8 @@ impl Session {
         let mut st = st.clone();
         let mut trapped = false;
         if !modal {
+            // On the variable: a trapped or typed-handler Run leaves the rest of its state as the run before it did.
+            st.borrow_mut().ran_non_modal = true;
             if let Some(trap) = self.take_trap(object) {
                 trap.borrow_mut().trapping = false;
                 super::page_run_close::PageRun::catch_by_trap(&trap, &st);

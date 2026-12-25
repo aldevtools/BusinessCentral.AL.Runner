@@ -330,13 +330,16 @@ impl crate::Session {
     }
 
     /// The marks `finish_call` (`raise_to_subscribers` for the last) left for the frame of a routine with `var` Option
-    /// parameters, each empty for a routine without such parameters: `option_hops_of` and `hand_on_origins_of` (with members),
+    /// parameters, each empty for a routine without such parameters: `option_shown_of` and `hand_on_origins_of` (with members),
     /// `option_carried_of` (memberless).
-    pub(crate) fn take_option_marks(&mut self, facts: &crate::RoutineFacts) -> (Vec<bool>, Vec<bool>, Vec<Carried>) {
+    pub(crate) fn take_option_marks(
+        &mut self,
+        facts: &crate::RoutineFacts,
+    ) -> (Vec<Option<super::Shown>>, Vec<bool>, Vec<Carried>) {
         let e = &mut self.events;
         let (hops, origins) = if facts.option_hops {
             (
-                std::mem::take(&mut e.next_option_hops),
+                std::mem::take(&mut e.next_option_shown),
                 std::mem::take(&mut e.next_hand_on_origins),
             )
         } else {
