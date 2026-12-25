@@ -293,7 +293,7 @@ impl Session {
         from_card: bool,
         outcome: &Value,
     ) -> Result<bool, Signal> {
-        if Self::answered(outcome, "LookupOK") {
+        if Self::action_is(outcome, "LookupOK") {
             return Ok(true);
         }
         let left_alone = {
@@ -303,7 +303,7 @@ impl Session {
                 && s.cursor == Cursor::Row
                 && !s.draft
         };
-        if !from_card || !left_alone || !Self::answered(outcome, "LookupCancel") || !self.modal_record_rule(related) {
+        if !from_card || !left_alone || !Self::action_is(outcome, "LookupCancel") || !self.modal_record_rule(related) {
             return Ok(false);
         }
         let row = self.page_rec(related);
@@ -315,7 +315,7 @@ impl Session {
     }
 
     /// The `Action` a page answered is `name`.
-    fn answered(answer: &Value, name: &str) -> bool {
+    fn action_is(answer: &Value, name: &str) -> bool {
         matches!(answer, Value::Option(n, members) if members.get(*n as usize).is_some_and(|m| m == name))
     }
 
@@ -326,8 +326,8 @@ impl Session {
         };
         let picked = st.borrow_mut().selection.take();
         let (lookup_ok, lookup_cancel) = (
-            Self::answered(answer, "LookupOK"),
-            Self::answered(answer, "LookupCancel"),
+            Self::action_is(answer, "LookupOK"),
+            Self::action_is(answer, "LookupCancel"),
         );
         if (lookup_ok || lookup_cancel) && Self::empty_open_line_rec_unpinned(st, handed) {
             return;
