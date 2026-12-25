@@ -307,7 +307,11 @@ fn calls_across_the_held_login(first: &[&str], then: &[&str]) {
         s.commit_transaction();
     };
     let mut holder = Session::new(engine.clone());
-    holder.hold_login(Err("none".into()), Box::new(login_opened(&l)));
+    let opened = HeldOpened {
+        wrote: CompanyOpenWrites::default(),
+        hits: Default::default(),
+    };
+    holder.hold_login(Err("none".into()), Box::new(opened));
     first.iter().for_each(|name| call(&mut holder, name));
     let mut later = Session::new(engine.clone());
     later.restore_baseline(&holder.capture_baseline());
