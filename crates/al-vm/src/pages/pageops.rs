@@ -721,6 +721,7 @@ impl Session {
         Self::note_part_update_in_host_validate(st, save);
         self.note_part_update_after_refill(st, save);
         self.note_part_update_in_host_open_read(st, save);
+        self.drop_shown_vars(st, save);
         self.keep_part_view(st)?;
         self.validate_view_update(st, save);
         self.note_view_left(st)?;
@@ -1361,6 +1362,9 @@ impl Session {
                 // CurrPage.Update() without an argument saves (the parameter defaults to true).
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
+                if method == PageOp::PageSaveRecord {
+                    self.shown_vars_unmeasured(st);
+                }
                 if !(method == PageOp::PageSaveRecord) {
                     self.ask_update_refresh(st, save, args.first())?;
                 }
