@@ -21,13 +21,15 @@
 //!   `RunRecordTrapRoSrc`), its `RunModal` with a handler (`VarRunModalRo*`), and OpenEdit then the View action
 //!   (`ViewActionRo*`);
 //! - the host's record (`host_record_measured`): a host over a table stands on a row (OpenNew: its new record), or was
-//!   opened with OpenEdit or OpenView and shows none (`NoRowRoSrc`, `BareSrc_OpenView_NoRow`); the test's calls on it are
+//!   opened with OpenEdit or OpenView and shows none, also after a filter that leaves no row (`NoRowRoSrc`,
+//!   `BareSrc_OpenView_NoRow`, `Two_*_FilterNone`); the test's calls on it are
 //!   reads of the page and its controls, the View action, and after OpenEdit or OpenView `Next`, `GoToKey` and a filter
-//!   (`HostReadsRo*`, `NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`, `BareSrc_Open*`; `Last` only as `BareSrc_Open*_Last`);
+//!   (`HostReadsRo*`, `NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`, `BareSrc_Open*`, `Two_*`, also a move that fails;
+//!   `Last` only as `BareSrc_Open*_Last` and `Two*_Last`);
 //! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
 //!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but PageType, SourceTable,
 //!   InsertAllowed, DeleteAllowed, Editable, ApplicationArea and UsageCategory. InsertAllowed and DeleteAllowed change
-//!   nothing: each absent, true or false (corpus PR 2759, al-runner issue 11681, same file, `Bare*`);
+//!   nothing: each absent, true or false (corpus PR 2759, al-runner issue 11681, same file, `Bare*`, `Two*`);
 //! - the part control (`PART_CONTROL_PROPS`): no property, `Editable = true` (`CellsEdOn`), ApplicationArea All, a
 //!   Caption, `UpdatePropagation = Both`, a SubPageLink, Visible, Enabled and Editable from a variable that is true,
 //!   `Enabled = false` (`*_RoPropHost`: `AaCells`, `CapCells`, `UpdCells`, `Linked`, `VisCells`, `EnVarCells`,
@@ -190,7 +192,7 @@ impl Session {
         let moved = calls.page_any(moves_host);
         // Still as opened: after the View action `test_open_view` is true too, and no cell moves such a host.
         let opened = h.still_as_opened() && (h.test_open_edit() || h.test_open_view());
-        let stands = !over_table || h.test_open_new() || h.cursor == Cursor::Row || (opened && !moved);
+        let stands = !over_table || h.test_open_new() || h.cursor == Cursor::Row || opened;
         stands
             && (!moved || opened)
             && calls.all(|part, c| {

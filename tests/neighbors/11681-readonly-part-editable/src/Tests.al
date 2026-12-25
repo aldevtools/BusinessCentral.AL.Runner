@@ -181,6 +181,45 @@ page 81910 "NB Host Doc"
     }
 }
 
+page 81912 "NB Both"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Qty; Rec.Qty) { ApplicationArea = All; }
+                field(Plain; PlainCell) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        PlainCell: Decimal;
+}
+
+page 81913 "NB Host Both"
+{
+    PageType = Card;
+    SourceTable = "NB Head";
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NB Both") { ApplicationArea = All; }
+        }
+    }
+}
+
 codeunit 81911 "NB Tests"
 {
     Subtype = Test;
@@ -332,6 +371,67 @@ codeunit 81911 "NB Tests"
     begin
         Initialize(2);
         Host.OpenEdit();
+        if Host.Lines.Plain.Editable() then
+            Error('page variable reads Editable() Yes');
+    end;
+
+    [Test]
+    procedure Both_OpenEdit()
+    var
+        Host: TestPage "NB Host Both";
+    begin
+        Initialize(2);
+        Host.OpenEdit();
+        if Host.Lines.Plain.Editable() then
+            Error('page variable reads Editable() Yes');
+    end;
+
+    [Test]
+    procedure Both_OpenEdit_NextPastEnd()
+    var
+        Host: TestPage "NB Host Both";
+    begin
+        Initialize(2);
+        Host.OpenEdit();
+        Host.Next();
+        if Host.Next() then;
+        if Host.Lines.Plain.Editable() then
+            Error('page variable reads Editable() Yes');
+    end;
+
+    [Test]
+    procedure Bare_OpenView_FilterNone()
+    var
+        Host: TestPage "NB Host Bare";
+    begin
+        Initialize(2);
+        Host.OpenView();
+        Host.Filter.SetFilter("No.", 'NONE');
+        if Host.Lines.Plain.Editable() then
+            Error('page variable reads Editable() Yes');
+    end;
+
+    [Test]
+    procedure Bare_ViewAction_Next()
+    var
+        Host: TestPage "NB Host Bare";
+    begin
+        Initialize(2);
+        Host.OpenEdit();
+        Host.View().Invoke();
+        Host.Next();
+        if Host.Lines.Plain.Editable() then
+            Error('page variable reads Editable() Yes');
+    end;
+
+    [Test]
+    procedure Bare_ViewAction_NoRow()
+    var
+        Host: TestPage "NB Host Bare";
+    begin
+        Initialize(0);
+        Host.OpenEdit();
+        Host.View().Invoke();
         if Host.Lines.Plain.Editable() then
             Error('page variable reads Editable() Yes');
     end;
