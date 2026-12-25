@@ -665,9 +665,10 @@ pub struct PageState {
     /// The page's source is temporary and its OnOpenPage left Rec as it stood before (key, order, filters and row): the row
     /// was set before the open, for example by a procedure of the page variable (see `rec_moved_by_onopenpage`).
     pub onopenpage_kept_rec: bool,
-    /// A record was handed to the page (Page.Run(Id, Rec)) and its OnOpenPage left Rec on a primary key other than the handed one
-    /// (`handed_moved.rs`).
-    pub handed_rec_moved_by_onopenpage: bool,
+    /// Until the page has its first row, a Card's Rec as it stood when OnOpenPage started; and whether OnOpenPage left Rec on
+    /// another primary key (`handed_moved.rs`).
+    pub rec_before_onopenpage: Option<Rc<RefCell<RecordState>>>,
+    pub rec_moved_from_before_onopenpage: bool,
     /// The value the page's DataCaptionExpression returned at its last evaluation, which happens when a row arrives
     /// (`data_caption_run.rs`); a TestPage's Caption() shows it without evaluating the expression again.
     pub data_caption_value: Option<String>,
@@ -828,6 +829,14 @@ pub struct PageState {
     pub code_called_but_caption: bool,
     /// Whether the last run of this variable was modal (`None` before the first run): a second non-modal Run runs OnInit again.
     pub last_run_modal: Option<bool>,
+    /// The run's handler has the page, or the platform closes it: the run has not returned (`page_held_bindings.rs`).
+    pub run_answering: bool,
+    /// What the last run left of a Page variable's form (`platform_close.rs`).
+    pub variable_form: crate::pages::platform_close::VariableForm,
+    /// Rec stands on a row the variable's new form gave it, not on the one SetRecord gave the released form (`platform_close.rs`).
+    pub row_assumed: bool,
+    /// The runs of the variable so far (`platform_close.rs`).
+    pub variable_runs: crate::pages::platform_close::VariableRuns,
     /// The rows of a tree (a repeater with ShowAsTree) expanded with `Expand(true)`, by primary key.
     pub expanded: Vec<Vec<Value>>,
     /// The rows a tree shows (its cut), by primary key, as last computed (`apply_tree_cut`).
@@ -1329,9 +1338,13 @@ pub struct PageState {
     pub view_number_fields: Vec<usize>,
     /// The record `Page.SetRecord` handed a page variable, shown when the page runs.
     pub set_record: Option<Rc<RefCell<RecordState>>>,
+    /// The page is caught by a trap: `set_record` of the Page variable that ran it, and whether SetRecord alone gave it.
+    pub trapped_set_record: Option<(Rc<RefCell<RecordState>>, bool)>,
     /// `Page.SetTableView` gave `set_record` its filters and order: a later `SetRecord` moves the position only
     /// (pages/currpage/PageVarSetRecordTableView.al:P157_List_SetTableViewThenSetRecord_*).
     pub set_view: bool,
+    /// SetRecord gave `set_record` its row after the last run: the next run of a kept form opens there (platform_close.rs).
+    pub row_handed: bool,
     /// The line the page stands on was started by a `New()` call, not reached by moving onto the blank line.
     pub new_by_call: bool,
     /// How the page came onto the line not stored yet it stands on (`draft`), set by every entry to one, so it describes the

@@ -1,0 +1,13 @@
+{
+  "id": "5c0d1a7e-2b4f-4c3a-9d10-111804000001",
+  "name": "Neighbors CopyFilters disabled key r1",
+  "publisher": "AL Runner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [ { "from": 50000, "to": 99999 } ],
+  "dependencies": [
+    { "id": "5c0d1a7e-2b4f-4c3a-9d10-111804000002", "name": "Neighbor CopyFilters DKS Base", "publisher": "alrunner", "version": "1.0.0.0" }
+  ]
+}
