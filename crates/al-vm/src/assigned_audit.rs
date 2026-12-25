@@ -37,6 +37,7 @@ use crate::hostvalues::{
 };
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
+use al_builtins::stream_cleared::CallMoment;
 use al_builtins::value::{OwnRead, OwnReadAt, RowOrigin, Value};
 
 /// What a write knows beyond the fields, as it starts.
@@ -388,18 +389,19 @@ impl Session {
 
     /// Follows `OwnRead` of `rec` as record method `method` starts. Only the methods the measured cells name keep it: a Get
     /// after the Insert, a Clear between the two (corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay), and the write that reads it (Modify, Rename). Returns the store's
-    /// change counter when `method` is an `Insert()` with no argument (corpus:"REC Audit Assign Tests"/Seed, corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay) AL code called on a
+    /// change counter and the call of a statement when `method` is an `Insert()` with no argument (corpus:"REC Audit Assign Tests"/Seed, corpus:"REC Audit Assign Tests"/Temporary_AssignedValuesStay) AL code called on a
     /// Record variable, for `own_read_after`.
     pub(crate) fn own_read_before(
         &mut self,
         method: RecordOp,
         rec: &crate::records::Rec,
         args: &[Value],
-    ) -> Option<u64> {
+    ) -> Option<(u64, Option<CallMoment>)> {
         if method == RecordOp::Insert {
             rec.borrow_mut().own_read = OwnRead(None);
             let plain = args.is_empty() && self.tx.insert_from_al && !self.through_recordref;
-            return plain.then(|| self.store_changes(rec));
+            let statement = (!self.ret_used && self.tx.try_depth == 0).then(|| self.call_moment());
+            return plain.then(|| (self.store_changes(rec), statement));
         }
         let mut r = rec.borrow_mut();
         let m = r.own_read.0.as_mut()?;
@@ -421,12 +423,12 @@ impl Session {
         &mut self,
         method: RecordOp,
         rec: &crate::records::Rec,
-        inserted: Option<u64>,
+        inserted: Option<(u64, Option<CallMoment>)>,
         ok: bool,
     ) {
         match method {
             RecordOp::Insert => {
-                let Some(before) = inserted else { return };
+                let Some((before, statement)) = inserted else { return };
                 let store_changes = self.store_changes(rec);
                 if !ok || store_changes == before {
                     return;
@@ -455,6 +457,7 @@ impl Session {
                     version,
                     commits: self.commits,
                     store_changes,
+                    statement,
                 }));
             }
             RecordOp::Get => {
