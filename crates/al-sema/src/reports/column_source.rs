@@ -183,7 +183,7 @@ fn option_caption_measured(f: &FieldInfo, t: usize, column: &ast::Section) -> bo
     plain_own_field(f, t)
         && field_prop(f, "Caption").is_some()
         && field_prop(f, "OptionCaptionML").is_none()
-        && !f.option_caption_modified
+        && f.option_caption_modified_by.is_empty()
         && field_formats(f) == (None, None, None)
         && members.len() == captions.len()
         && captions.iter().all(|c| c.chars().count() > 0)
