@@ -116,3 +116,5 @@ P2 H5 agr view::H5_agr_view_04	ASSUMED list-validate-filter-get-record-only (cor
 P2 H5 agr view::H5_agr_view_08	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 P2 H5 agr view::H5_agr_view_19	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 P2 H5 agr view::H5_agr_view_20	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
+P2 H1 Card::H1_Card_OrdP2	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
+P2 H1 ListPlus::H1_ListPlus_OrdP2	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
