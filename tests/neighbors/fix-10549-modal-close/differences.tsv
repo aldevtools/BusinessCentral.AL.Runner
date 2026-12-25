@@ -624,3 +624,5 @@ NRF HP Pos TT Tests::TT1L_f1_mm	ASSUMED card-opens-on-handed-record (corpus PR 2
 NRF HP Pos TT Tests::TT1L_g_mr	ASSUMED dialog-close-refused (corpus PR 2701)
 NRF HP Pos TT Tests::TT1L_r1f_rr	ASSUMED dialog-close-refused (corpus PR 2701)
 NRF HP Pos TT Tests::TT1L_v_mm	ASSUMED dialog-close-refused (corpus PR 2701)
+NRF HP Pos ST Tests::ST0L_v_mkr	REFUSED a Page variable run modal after a non-modal run (as on main; the first RunModal is flagged; al-runner issue 11749)
+NRF HP Pos ST Tests::ST0L_v_mr	REFUSED a Page variable run modal after a non-modal run (as on main; the first RunModal is flagged; al-runner issue 11749)
