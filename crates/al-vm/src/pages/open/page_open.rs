@@ -184,7 +184,11 @@ impl Session {
             })
         };
         let before = generation();
+        let lookup_calls = st.borrow().lookup_calls;
         let r = self.page_trigger(st, "oninit", vec![]);
+        if st.borrow().lookup_calls != lookup_calls {
+            st.borrow_mut().lookup_called_by_oninit = true;
+        }
         st.borrow_mut().init_wrote_filters = generation() != before;
         r.map(drop)
     }
@@ -347,9 +351,14 @@ impl Session {
         let none_before = self.no_filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
         let lookup_before = st.borrow().lookup;
+        let calls_before = st.borrow().lookup_calls;
         let opened = self.page_trigger(st, "onopenpage", vec![]);
-        if st.borrow().lookup != lookup_before {
-            st.borrow_mut().lookup_before_open_trigger = Some(lookup_before);
+        {
+            let mut s = st.borrow_mut();
+            s.lookup_calls_by_on_open_page = s.lookup_calls - calls_before;
+            if s.lookup != lookup_before {
+                s.lookup_before_open_trigger = Some(lookup_before);
+            }
         }
         // A caption OnOpenPage replaces (set in OnInit, say) stays `Elsewhere`: only OnOpenPage's own is measured.
         if caption_before.is_none() && st.borrow().caption.is_some() {
@@ -431,6 +440,9 @@ impl Session {
             s.mode_switched_since_open = false;
             s.forget_pinned_scenario();
             s.lookup_before_open_trigger = None;
+            s.lookup_calls = 0;
+            s.lookup_calls_by_on_open_page = 0;
+            s.find_trigger_hid_rows = false;
             s.closed_by = None;
             s.never_stored = false;
             s.dirty = false;

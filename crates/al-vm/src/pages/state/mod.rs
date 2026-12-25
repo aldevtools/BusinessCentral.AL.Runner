@@ -809,6 +809,14 @@ pub struct PageState {
     pub lookup_kind: LookupKind,
     /// OnOpenPage switched `lookup`: the value it had when the trigger started (`builtin_enabled`).
     pub lookup_before_open_trigger: Option<bool>,
+    /// `LookupMode(on)` calls since the current open started its triggers, and how many of them OnOpenPage made
+    /// (`lookup_mode_switched_unmeasured`).
+    pub lookup_calls: u32,
+    pub lookup_calls_by_on_open_page: u32,
+    /// OnInit called `LookupMode(on)`: it runs once per page instance, so every later open keeps the mark.
+    pub lookup_called_by_oninit: bool,
+    /// OnFindRecord answered that there is no row while the view of a modal lookup held one (`nav_find`).
+    pub find_trigger_hid_rows: bool,
     /// For a relation's lookup page: the pinned place of the control that opened it, and what closed it
     /// (`pages/relation_lookup_close.rs`).
     pub relation_origin: Option<crate::pages::relation_lookup_close::RelationOrigin>,
@@ -1724,10 +1732,16 @@ impl PageState {
     /// (`open_as_lookup`) keeps its kind, also when its code switches the mode off.
     pub(crate) fn set_lookup_mode(&mut self, on: bool) {
         self.lookup = on;
-        self.lookup_before_open_trigger = None;
+        self.lookup_calls += 1;
         if self.lookup_kind == LookupKind::None {
             self.lookup_kind = LookupKind::Variable;
         }
+    }
+
+    /// Page code called `LookupMode` at this open outside OnOpenPage (OnInit, a later trigger, an action): the probes
+    /// measure the call in OnOpenPage only (corpus PR 2700, BuiltinActionEnabledLookupShapes.al).
+    pub(crate) fn lookup_mode_switched_unmeasured(&self) -> bool {
+        self.lookup_called_by_oninit || self.lookup_calls != self.lookup_calls_by_on_open_page
     }
 
     /// A page that was never opened. Every field starts at its type's default except these (`mode` and `cursor`

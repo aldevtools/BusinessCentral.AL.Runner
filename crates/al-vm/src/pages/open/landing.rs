@@ -127,7 +127,12 @@ impl Session {
     pub(in crate::pages) fn nav_find(&mut self, st: &St, which: &str) -> Result<bool, Signal> {
         if self.declares(st, "onfindrecord") {
             let v = self.page_trigger(st, "onfindrecord", vec![Value::Text(which.into())])?;
-            return Ok(matches!(v, Some(Value::Boolean(true))));
+            let found = matches!(v, Some(Value::Boolean(true)));
+            // Read only where it decides something: the OK of a modal lookup (`lookup_ok_on_no_row`).
+            let modal_lookup = st.borrow().modal && st.borrow().lookup;
+            let hid = !found && modal_lookup && self.page_view_has_rows(st);
+            st.borrow_mut().find_trigger_hid_rows = hid;
+            return Ok(found);
         }
         let rec = self.page_rec(st);
         self.ret_used = true;

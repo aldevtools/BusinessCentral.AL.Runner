@@ -58,6 +58,76 @@ page 78948 "NB BE ReadOnly"
     layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { } } } }
 }
 
+page 78950 "NB BE Later Trigger"
+{
+    PageType = List;
+    SourceTable = "NB BE Row";
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { } } } }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.LookupMode(true);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.LookupMode(true);
+    end;
+}
+
+page 78951 "NB BE Init Mode"
+{
+    PageType = List;
+    SourceTable = "NB BE Row";
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { } } } }
+
+    trigger OnInit()
+    begin
+        CurrPage.LookupMode(true);
+    end;
+}
+
+page 78952 "NB BE Find Nothing"
+{
+    PageType = List;
+    SourceTable = "NB BE Row";
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { } } } }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        exit(false);
+    end;
+}
+
+page 78953 "NB BE Sheet"
+{
+    PageType = Worksheet;
+    SourceTable = "NB BE Row";
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { } } } }
+}
+
+page 78954 "NB BE Sheet No Insert"
+{
+    PageType = Worksheet;
+    SourceTable = "NB BE Row";
+    InsertAllowed = false;
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { } } } }
+}
+
+page 78955 "NB BE Sheet ReadOnly"
+{
+    PageType = Worksheet;
+    SourceTable = "NB BE Row";
+    Editable = false;
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { } } } }
+}
+
+page 78956 "NB BE Plain"
+{
+    SourceTable = "NB BE Row";
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { } } } }
+}
+
 codeunit 78945 "NB BE Tests"
 {
     Subtype = Test;
@@ -165,6 +235,122 @@ codeunit 78945 "NB BE Tests"
     procedure RequestPageOK()
     begin
         Report.RunModal(Report::"NB BE Report");
+    end;
+
+    [Test]
+    [HandlerFunctions('LaterHandler')]
+    procedure LookupModeSetAgainByARowTrigger()
+    var
+        Row: Record "NB BE Row";
+    begin
+        Seed();
+        Require(Page.RunModal(Page::"NB BE Later Trigger", Row) <> Action::None);
+    end;
+
+    [ModalPageHandler]
+    procedure LaterHandler(var P: TestPage "NB BE Later Trigger")
+    begin
+        Require(P.OK().Enabled());
+    end;
+
+    [Test]
+    [HandlerFunctions('InitHandler')]
+    procedure LookupModeSetByOnInit()
+    var
+        Row: Record "NB BE Row";
+    begin
+        Seed();
+        Require(Page.RunModal(Page::"NB BE Init Mode", Row) <> Action::None);
+    end;
+
+    [ModalPageHandler]
+    procedure InitHandler(var P: TestPage "NB BE Init Mode")
+    begin
+        Require(P.OK().Enabled());
+    end;
+
+    [Test]
+    [HandlerFunctions('FindNothingHandler')]
+    procedure LookupListWhoseFindTriggerAnswersNoRow()
+    var
+        Row: Record "NB BE Row";
+    begin
+        Seed();
+        Require(Page.RunModal(Page::"NB BE Find Nothing") <> Action::None);
+    end;
+
+    [ModalPageHandler]
+    procedure FindNothingHandler(var P: TestPage "NB BE Find Nothing")
+    begin
+        asserterror Require(P.OK().Enabled());
+        RequireNotFound();
+    end;
+
+    [Test]
+    [HandlerFunctions('SheetHandler')]
+    procedure EmptyWorksheetLookup()
+    var
+        Row: Record "NB BE Row";
+    begin
+        Row.DeleteAll();
+        Require(Page.RunModal(Page::"NB BE Sheet", Row) <> Action::None);
+    end;
+
+    [ModalPageHandler]
+    procedure SheetHandler(var P: TestPage "NB BE Sheet")
+    begin
+        Require(P.OK().Enabled());
+    end;
+
+    [Test]
+    [HandlerFunctions('SheetNoInsertHandler')]
+    procedure EmptyWorksheetLookupWithoutInsert()
+    var
+        Row: Record "NB BE Row";
+    begin
+        Row.DeleteAll();
+        Require(Page.RunModal(Page::"NB BE Sheet No Insert", Row) <> Action::None);
+    end;
+
+    [ModalPageHandler]
+    procedure SheetNoInsertHandler(var P: TestPage "NB BE Sheet No Insert")
+    begin
+        asserterror Require(P.OK().Enabled());
+        RequireNotFound();
+    end;
+
+    [Test]
+    [HandlerFunctions('SheetReadOnlyHandler')]
+    procedure EmptyWorksheetLookupNotEditable()
+    var
+        Row: Record "NB BE Row";
+    begin
+        Row.DeleteAll();
+        Require(Page.RunModal(Page::"NB BE Sheet ReadOnly", Row) <> Action::None);
+    end;
+
+    [ModalPageHandler]
+    procedure SheetReadOnlyHandler(var P: TestPage "NB BE Sheet ReadOnly")
+    begin
+        asserterror Require(P.OK().Enabled());
+        RequireNotFound();
+    end;
+
+    [Test]
+    [HandlerFunctions('PlainHandler')]
+    procedure EmptyNoPageTypeLookup()
+    var
+        Row: Record "NB BE Row";
+    begin
+        Row.DeleteAll();
+        Require(Page.RunModal(Page::"NB BE Plain", Row) <> Action::None);
+    end;
+
+    [ModalPageHandler]
+    procedure PlainHandler(var P: TestPage "NB BE Plain")
+    begin
+        asserterror Require(P.OK().Enabled());
+        RequireNotFound();
     end;
 
     local procedure Require(Value: Boolean)

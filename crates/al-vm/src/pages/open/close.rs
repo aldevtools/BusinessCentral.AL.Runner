@@ -552,9 +552,9 @@ impl Session {
     /// StandardDialog both; a NavigatePage only OK; a PromptDialog Cancel, and OK unless it declares
     /// systemaction(OK); a ConfirmationDialog neither).
     /// Whether `OK` of a lookup-mode modal page that shows no row is missing. Pinned for a list page variable with
-    /// LookupMode(true) (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow, corpus:"LT P129 Page Misc"/TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow
-    /// TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow): the action is not found. The lookup of `Page.RunModal(Id, Rec)`
-    /// and other page types are not pinned and are refused.
+    /// LookupMode(true) (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow, corpus:"LT P129 Page Misc"/TV_GetRecord_AfterSetRecordAndLookupOk_FilteredToNoRow):
+    /// the action is not found. Which page types keep it is `missing_ok_without_row`. A page has no row when its view
+    /// holds none, or OnFindRecord answered that there is none (`find_trigger_hid_rows`).
     pub(in crate::pages) fn lookup_ok_on_no_row(&mut self, st: &St) -> Result<bool, Signal> {
         let (modal, lookup, static_lookup) = {
             let s = st.borrow();
@@ -575,8 +575,25 @@ impl Session {
         ) {
             return Ok(false);
         }
-        if self.page_view_has_rows(st) {
+        let hidden_by_find = {
+            let s = st.borrow();
+            s.find_trigger_hid_rows && s.cursor == Cursor::None
+        };
+        if !hidden_by_find && self.page_view_has_rows(st) {
             return Ok(false);
+        }
+        // Worksheet, no PageType and OnFindRecord answering no row: measured on the static Page.RunModal(Id, Rec) and a
+        // page variable's RunModal (corpus PR 2700, BuiltinActionEnabledTriggers{L,C,W,N}.al), not pinned.
+        let by_probe = hidden_by_find
+            || page_type.is_empty()
+            || (page_type == "worksheet" && !st.borrow().empty_open_line_lookup);
+        if by_probe && self.built_in_run_measured(st) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalBuiltinOkCancelShapes);
+            // A line the handler started with New() counts as a row: OK is found (the same file, `*_NewRecEmpty_SNo`).
+            if st.borrow().new_by_call {
+                return Ok(false);
+            }
+            return self.missing_ok_without_row(st, &page_type);
         }
         // A Worksheet a measured open over an empty view left on its new line offers OK (empty_view_open.rs, corpus PR 1873
         // EmptyLookupValidate.al:1210 RunModalWs_Empty_PkFg0 `action` = `LookupOK`).
@@ -728,32 +745,65 @@ impl Session {
         }
     }
 
+    /// The runs the built-in OK/Cancel probes measure: a modal page run by the static `Page.RunModal` of its id or a Page
+    /// variable's `RunModal`, whose variable did not set `Editable(false)`.
+    fn built_in_run_measured(&self, st: &St) -> bool {
+        let s = st.borrow();
+        s.modal
+            && s.editable_preset.is_none()
+            && !s.lookup_page_from_table
+            && matches!(s.modal_run, ModalRun::Static | ModalRun::Variable)
+    }
+
+    /// Whether a lookup that shows no row has no OK: every page type but a Worksheet, and a Worksheet whose `Editable` or
+    /// `InsertAllowed` property is false (corpus PR 2700, BuiltinActionEnabledTriggersW.al, not pinned).
+    /// `CurrPage.Editable(false)`, `ModifyAllowed` and `DeleteAllowed` keep it.
+    fn missing_ok_without_row(&self, st: &St, page_type: &str) -> Result<bool, Signal> {
+        if page_type != "worksheet" {
+            return Ok(true);
+        }
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        Ok(super::super::flag_denied(&engine, object, "Editable")?
+            || super::super::flag_denied(&engine, object, "InsertAllowed")?)
+    }
+
     /// `Enabled` of a built-in action the page offers: OK and Cancel of a modal List, Card, Worksheet or no-PageType page,
     /// run by the static `Page.RunModal` or a Page variable's `RunModal`, are enabled. BC offers them by the lookup mode at
     /// the open, so where OnOpenPage switched it the action it does not offer is not found: Cancel of a page that was no
-    /// lookup, and OK of a lookup without a row on any of these but a Worksheet (corpus PR 2700, not pinned). The shapes
-    /// `pinned_builtin_enabled` does not name run under an assumption.
+    /// lookup, and OK of a lookup without a row (`missing_ok_without_row`; corpus PR 2700, not pinned). `LookupMode`
+    /// called anywhere else is not measured. The shapes `pinned_builtin_enabled` does not name run under an assumption.
     pub(in crate::pages) fn builtin_enabled(&self, st: &St, which: &str) -> Result<Value, Signal> {
         let object = st.borrow().object as usize;
         let engine = self.engine();
         let page_type = engine.object_facts[object].page_type_lower();
-        let s = st.borrow();
         let measured = matches!(which, "OK" | "Cancel")
             && matches!(page_type, "list" | "card" | "worksheet" | "")
             && !self.is_request_page(st)
-            && s.modal
-            && matches!(s.modal_run, ModalRun::Static | ModalRun::Variable);
+            && st.borrow().modal
+            && matches!(st.borrow().modal_run, ModalRun::Static | ModalRun::Variable);
         if !measured {
             return unsupported(format!(
                 "Enabled of the built-in action {which} on this page (measured for OK and Cancel of a modal List, Card or Worksheet)"
             ));
         }
+        if st.borrow().lookup_mode_switched_unmeasured() {
+            return unsupported(format!(
+                "Enabled of the built-in action {which} on a page whose code calls LookupMode outside OnOpenPage (not measured)"
+            ));
+        }
         if !self.pinned_builtin_enabled(st, page_type) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalBuiltinOkCancelShapes);
         }
-        let missing = match s.lookup_before_open_trigger {
+        let (switched_from, on_row) = {
+            let s = st.borrow();
+            (s.lookup_before_open_trigger, s.cursor == Cursor::Row)
+        };
+        // A page the platform opened as no lookup or lookup, whose OnOpenPage did not switch it, is answered by `OK()` and
+        // `Cancel()` themselves (`builtin_offered`, `lookup_ok_on_no_row`).
+        let missing = match switched_from {
             Some(false) => which == "Cancel",
-            Some(true) => which == "OK" && page_type != "worksheet" && s.cursor != Cursor::Row,
+            Some(true) => which == "OK" && !on_row && self.missing_ok_without_row(st, page_type)?,
             None => false,
         };
         if missing {
@@ -766,9 +816,10 @@ impl Session {
     }
 
     /// The shapes of corpus:"PGA BA Builtin Action Enabled" (pages/run-modal/BuiltinActionEnabled.al:201-367): a page on
-    /// a row with no trigger, extension, subscriber, `Editable` or temporary source; a List run by `Page.RunModal` of its
-    /// id with its return value used, with or without Rec, or by a variable; a Card or Worksheet run with Rec and the
-    /// value used, or by a variable with `LookupMode(true)`.
+    /// a row with no trigger, extension, subscriber, `Editable`, `SourceTableView` or temporary source and no
+    /// `SetRecord`, `SetTableView` or `Editable` call on its variable; a List run by `Page.RunModal` of its id with its
+    /// return value used, with or without Rec, or by a variable; a Card or Worksheet run with Rec and the value used, or
+    /// by a variable with `LookupMode(true)`. No field argument.
     fn pinned_builtin_enabled(&self, st: &St, page_type: &str) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, st);
@@ -778,13 +829,19 @@ impl Session {
             && !engine.program.objects[st.borrow().object as usize]
                 .properties
                 .iter()
-                .any(|(k, _)| k.eq_ignore_ascii_case("Editable") || k.eq_ignore_ascii_case("SourceTableTemporary"));
+                .any(|(k, _)| {
+                    ["Editable", "SourceTableTemporary", "SourceTableView"]
+                        .iter()
+                        .any(|p| k.eq_ignore_ascii_case(p))
+                });
         let s = st.borrow();
         let used_static = s.modal_run == ModalRun::Static
             && s.lookup_kind == LookupKind::StaticRunModal
             && s.lookup
+            && !s.field_run
             && !s.lookup_page_from_table;
-        let variable = s.modal_run == ModalRun::Variable;
+        let variable =
+            s.modal_run == ModalRun::Variable && s.set_record.is_none() && !s.set_view && s.editable_preset.is_none();
         plain
             && s.cursor == Cursor::Row
             && match page_type {
