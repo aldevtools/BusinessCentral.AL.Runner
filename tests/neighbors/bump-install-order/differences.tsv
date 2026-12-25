@@ -1,4 +1,0 @@
-# key	entry
-NIO Order Tests::Names_ByCharacterCodes	ASSUMED install-order-in-one-codeunit (corpus PR 2614)
-NIO Order Tests::Trigger_AtItsName	ASSUMED install-order-in-one-codeunit (corpus PR 2614)
-NIO Order Tests::Database_TriggerAtItsName	ASSUMED install-order-in-one-codeunit (corpus PR 2614)
