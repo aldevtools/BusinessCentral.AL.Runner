@@ -1549,13 +1549,8 @@ impl Lowerer<'_> {
         {
             return self.call(&kids[0], &kids[0], &kids[1..2]).map(ir::Stmt::Expr);
         }
-        // `B.Append := 'abc'` is the call statement `B.Append('abc')` (`is_assign_call`); `Sleep := 1` too.
-        if matches!(kids[0].kind(), SyntaxKind::MemberExpr | SyntaxKind::NameRef)
-            && sig_tokens(n).iter().any(|t| t.kind() == SyntaxKind::Assign)
-            && matches!(self.res(&kids[0]), Some(Res::Builtin(id))
-                if self.catalog.by_id(id).is_some_and(|s| super::is_assign_call(&s.receiver, &s.name)))
-        {
-            return self.call(&kids[0], &kids[0], &kids[1..2]).map(unused_result);
+        if let Some(stmt) = self.assign_call(n, kids) {
+            return stmt;
         }
         // `Proc := value` calls a procedure of this object that takes one value parameter (Base Application's Service
         // Line writes `SetHideWarrantyWarning := true`; corpus:"LT Assign One"). The checker leaves the
@@ -2301,7 +2296,7 @@ fn note_platform_option(p: &ast::Param, slot: &mut ir::Slot) {
 }
 
 /// A call as a statement: its result is not used.
-fn unused_result(e: ir::Expr) -> ir::Stmt {
+pub(super) fn unused_result(e: ir::Expr) -> ir::Stmt {
     match e {
         ir::Expr::Builtin { id, receiver, args, .. } => ir::Stmt::Expr(ir::Expr::Builtin {
             id,
@@ -2579,7 +2574,8 @@ fn subscriber_publisher_parts(text: &str) -> Option<Vec<String>> {
 /// The `FieldRef.Value` writes of an `asserterror begin ... end` block run as `FieldRef.Value#1`: corpus PR 1984 measured the
 /// bare statement (`asserterror FR0.Value(X);`, FvcIntegerIntoDateAssertError.al:48), and a block lowers to the same
 /// statements, so only the id tells al-vm `fieldref_value_into::lone_write` the two forms apart
-/// (`Lowerer::fieldref_value_written_id`).
+/// (`Lowerer::fieldref_local_value_id`). `FieldRef.ValueBoolean#1` stays: its answer does not depend on the error frame (al-vm
+/// `typed_boolean_write`).
 fn plain_fieldref_value_writes(body: &mut [ir::Stmt]) {
     use al_builtins::builtin_id::ids::FIELDREF_VALUE_1;
     for s in body.iter_mut() {
