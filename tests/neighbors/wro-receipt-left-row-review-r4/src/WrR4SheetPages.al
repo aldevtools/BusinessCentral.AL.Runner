@@ -1823,3 +1823,78 @@ page 50163 "WR4 HeaderListAlias"
         Names: List of [Text];
         Spare: List of [Text];
 }
+
+page 50164 "WR4 HeaderListExt"
+{
+    PageType = Worksheet;
+    SourceTable = "WR4 Line";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(OrderNoFld; OrderNo)
+            {
+                ApplicationArea = All;
+                trigger OnValidate()
+                begin
+                    if OrderNo = 'F' then
+                        CurrPage.Update(false);
+                    if OrderNo = 'U' then
+                        CurrPage.Update(true);
+                end;
+            }
+            field(OtherFld; Other) { ApplicationArea = All; }
+            repeater(Lines)
+            {
+                field(Tag; Rec.Tag) { ApplicationArea = All; Editable = false; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Names.Add('');
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec.Tag);
+        Names.Set(1, Rec.Tag);
+    end;
+
+    protected var
+        HeaderTxt: Text;
+        Names: List of [Text];
+
+    var
+        Held: Record "WR4 Line";
+        Log: Codeunit "WR4 Log";
+        OrderNo: Code[20];
+        Other: Code[20];
+        RowOn: Boolean;
+}
+
+pageextension 50147 "WR4 HeaderListExt Ext" extends "WR4 HeaderListExt"
+{
+    layout
+    {
+        addfirst(Content)
+        {
+            field(HV; ExtNames.Get(1)) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        ExtNames := Names;
+    end;
+
+    var
+        ExtNames: List of [Text];
+}

@@ -22,6 +22,10 @@ struct PageVars {
     set: HashSet<usize>,
     /// A `ClearAll()` resets every variable.
     clear_all: bool,
+    /// `set` holds a variable of the page whose type `shares_object`, other than Rec.
+    sets_shared: bool,
+    /// A variable that a page extension declares, whose type `shares_object`, is read: `read` does not list it.
+    reads_shared_of_extension: bool,
 }
 
 impl PageVars {
@@ -41,6 +45,15 @@ impl PageVars {
                 Place::BaseGlobal(n) if object != page => Some(*n),
                 _ => None,
             };
+            // The lowering refuses such a type behind `ExtGlobal` today, a variable of another extension.
+            let shared_of_extension = |p: &Place| {
+                let (owner, n) = match crate::capture::root_place(p) {
+                    Place::Global(n) if object != page => (object, *n),
+                    Place::ExtGlobal(owner, n) => (*owner, *n),
+                    _ => return false,
+                };
+                shares_object(&program.objects[owner].globals[n].ty)
+            };
             let body = program.objects[object].routines[routine].body.stmts();
             out.clear_all |= crate::effects::calls_clear_all(body);
             al_ir::types::stmt_assigns(body, &mut |p, _| out.set.extend(var(p)));
@@ -48,10 +61,12 @@ impl PageVars {
                 al_ir::types::expr_refs(e, &mut |p| {
                     out.set.extend(var(p));
                     out.read.extend(var(p));
+                    out.reads_shared_of_extension |= shared_of_extension(p);
                 });
                 match e {
                     Expr::Load(p) => {
                         out.read.extend(var(p));
+                        out.reads_shared_of_extension |= shared_of_extension(p);
                         // A field of a record is loaded as a value of its own.
                         let whole = !matches!(p, Place::Field(..));
                         out.set
@@ -70,7 +85,8 @@ impl PageVars {
         // other. Rec is left out: the trigger sets it only as itself.
         let rec = program.objects[page].rec_slot;
         let shared = |n: usize| Some(n) != rec && shares_object(&globals[n].ty);
-        if out.set.iter().any(|n| shared(*n)) {
+        out.sets_shared = out.set.iter().any(|n| shared(*n));
+        if out.sets_shared {
             out.set.extend((0..globals.len()).filter(|n| shared(*n)));
         }
         out
@@ -201,7 +217,10 @@ impl Session {
                 ir::PropVal::Ext(o, r) => Some((*o, *r)),
             }));
         }
-        !PageVars::of(&engine.program, object, shown).read.is_disjoint(&row.set)
+        let header = PageVars::of(&engine.program, object, shown);
+        // An extension variable may hold the object of a page variable (`ExtNames := Names` in its OnOpenPage).
+        let through_extension = row.sets_shared && header.reads_shared_of_extension;
+        through_extension || !header.read.is_disjoint(&row.set)
     }
 
     /// Every filter of `filters` stands in filter group 0 on a stored field: the filters the WR cells set.

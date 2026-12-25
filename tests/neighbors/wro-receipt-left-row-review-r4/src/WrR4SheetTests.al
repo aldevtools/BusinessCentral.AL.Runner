@@ -454,6 +454,18 @@ codeunit 50121 "WR4 Sheet Tests"
         Check();
     end;
 
+    // The same List, held by a variable of a page extension that shows it in a header control of its own.
+    // Not measured on Business Central; the page keeps the result of main.
+    [Test]
+    [HandlerFunctions('HeaderListExtHandler')]
+    procedure HeaderListExt()
+    begin
+        Row(Page::"WR4 HeaderListExt", 'B1', 'xnx', 'open= B1/B1:B1 B2 B3 B1|x= B1/B1:|n= B2/B1:|x= B2/B1:|end=');
+        Row(Page::"WR4 HeaderListExt", 'B1', 'nf', 'open= B1/B1:B1 B2 B3 B1|n= B2/B1:|f=B2 B2/B2:|end=');
+        Row(Page::"WR4 HeaderListExt", 'B1', 'nnn', 'open= B1/B1:B1 B2 B3 B1|n= B2/B1:|n= B3/B1:|n= B3/B1:|end=');
+        Check();
+    end;
+
     local procedure Row(PageId: Integer; Start: Text; NewSteps: Text; Expected: Text)
     var
         TempLine: Record "WR4 Line" temporary;
@@ -1232,6 +1244,28 @@ codeunit 50121 "WR4 Sheet Tests"
 
     [ModalPageHandler]
     procedure HeaderListAliasHandler(var P: TestPage "WR4 HeaderListAlias")
+    var
+        Reads: Text;
+        I: Integer;
+    begin
+        Note('open=', P.Tag.Value() + '/' + P.HV.Value());
+        for I := 1 to StrLen(Steps) do begin
+            case Steps[I] of
+                'n':
+                    P.Next();
+                'x':
+                    P.OtherFld.SetValue('Y');
+                'f':
+                    P.OrderNoFld.SetValue('F');
+            end;
+            Reads := Log.Take();
+            Note('|' + Format(Steps[I]) + '=' + Reads, P.Tag.Value() + '/' + P.HV.Value());
+        end;
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HeaderListExtHandler(var P: TestPage "WR4 HeaderListExt")
     var
         Reads: Text;
         I: Integer;
