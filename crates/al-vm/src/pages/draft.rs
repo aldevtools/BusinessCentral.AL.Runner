@@ -478,7 +478,7 @@ impl Session {
     }
 
     /// Whether two images read from the store hold the same row (`value_codec::same_stored` per field).
-    pub(super) fn same_stored_images(a: &[Value], b: &[Value]) -> bool {
+    pub(crate) fn same_stored_images(a: &[Value], b: &[Value]) -> bool {
         a.len() == b.len() && a.iter().zip(b).all(|(x, y)| value_codec::same_stored(x, y))
     }
 

@@ -2,7 +2,7 @@
 //! what such a copy holds), and the copy that moves into the session company after ChangeCompany
 //! (`Session::by_value_session_company`).
 
-use super::{Rec, default_read_isolation, normal_field, primary_view};
+use super::{Rec, default_read_isolation, normal_field, primary_view, session_table_view};
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
@@ -20,11 +20,17 @@ pub(crate) fn fresh_copy(st: &mut RecordState) {
     primary_view(st);
     st.filters = kept;
     default_read_isolation(st);
+    drop_auto_calc(st);
+    st.load.list.replace(None);
+}
+
+/// A by-value copy does not take its caller's SetAutoCalcFields. A row read of it rests on `by-value-record-no-auto-calc`
+/// (`RecordState::auto_calc_dropped`).
+pub(crate) fn drop_auto_calc(st: &mut RecordState) {
     if !st.auto_calc.is_empty() {
         st.auto_calc.clear();
         st.auto_calc_dropped = true;
     }
-    st.load.list.replace(None);
 }
 
 impl Session {
@@ -146,6 +152,29 @@ impl Session {
             && (s.ascending || s.filters.is_empty())
             && s.load.list.request().is_none()
             && (s.auto_calc.is_empty() || self.measured_auto_calc(s))
+    }
+
+    /// Whether a copy of `s` for a procedure of object `callee`, called by name or through an interface, is one the cells of
+    /// assumption `by-value-record-copy` measure (`tests/neighbors/by-value-record-copy`, tests `*_StoredToStored` and
+    /// `*_TemporaryToStored`; receivers `own`, `oth`, `tab`, `rep`, `pag`): Business Central gives it [`fresh_copy`]. Each
+    /// fact by equality: a procedure of a codeunit, a table, a report or a page; a record of an application table in the
+    /// session company with no page link; every filter on a Normal field in filter group 0, 2 or 4, the caller standing in one of
+    /// them; the primary or a declared key. Its order, marks, MarkedOnly, SetAutoCalcFields, SetLoadFields and ReadIsolation are
+    /// no facts: a cell has each.
+    pub(super) fn record_copy_measured(&self, callee: usize, s: &RecordState) -> bool {
+        let objects = &self.engine.program.objects;
+        let table = objects[s.table as usize].table.as_ref();
+        matches!(
+            objects[callee].kind,
+            ObjKind::Codeunit | ObjKind::Table | ObjKind::Report | ObjKind::Page
+        ) && self.application_table(s.table as usize)
+            && session_table_view(s)
+            && s.unpinned_buffer.is_none()
+            && s.filters
+                .iter()
+                .all(|f| matches!(f.group, 0 | 2 | 4) && normal_field(table, f.field))
+            && matches!(s.filter_group, 0 | 2 | 4)
+            && s.adhoc.is_none()
     }
 
     /// Whether `st`, the copy of a temporary record for a stored parameter, holds the view of the measured cell

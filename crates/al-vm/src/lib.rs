@@ -2686,7 +2686,9 @@ impl Session {
                 (a, true) if let Some(v) = crate::var_option::var_binding(&a, &r.locals[i].ty, subscriber) => v?,
                 (a, _) => ops::convert_plain(a, &r.locals[i].ty)?,
             };
-            self.by_value_session_company(&bound, &r.locals[i].ty, by_var || subscriber)?;
+            // A subscriber's copy in a parameter that is not temporary has its own rule (`subscriber_view`).
+            let own_rule = subscriber && !matches!(&bound, Value::Record(rc) if rc.borrow().temporary);
+            self.by_value_session_company(&bound, &r.locals[i].ty, by_var || own_rule)?;
             locals[i] = self.bind_blobs(argument, bound)?;
         }
         self.return_vec(args);

@@ -49,6 +49,46 @@ pub(crate) struct EventCall<'a> {
     pub sender: Option<Value>,
 }
 
+/// The Record arguments an event publisher takes by value (not a Variant's, which is copied once, at the raise). Business
+/// Central copies such an argument anew for each subscriber, from the record the publisher's caller holds at that moment:
+/// what an earlier subscriber changed in that record, through a `var` parameter, a global or the sender, is in the copy the
+/// next one gets.
+#[derive(Default)]
+pub(crate) struct EventCopies {
+    /// The parameter and the caller's record.
+    sources: Vec<(usize, crate::records::Rec)>,
+    /// The publisher is one `blob_transfer::measured_publisher` names.
+    blob_publisher: bool,
+    /// The first subscriber has its copies.
+    raised: bool,
+}
+
+impl EventCopies {
+    fn new(sources: Vec<(usize, crate::records::Rec)>, blob_publisher: bool) -> EventCopies {
+        EventCopies {
+            sources,
+            blob_publisher,
+            raised: false,
+        }
+    }
+
+    /// Puts a copy for the next subscriber into `args`. A copy whose field values are not the ones the subscriber before got
+    /// rests on `by-value-record-copy`.
+    fn renew(&mut self, session: &mut Session, args: &mut [Value]) {
+        for (i, source) in &self.sources {
+            let copy = session.record_by_value_unmeasured(source);
+            crate::blob_transfer::publisher_copy(self.blob_publisher, source, &copy);
+            if let (true, Value::Record(before), Value::Record(now)) = (self.raised, &args[*i], &copy)
+                && !Session::same_stored_images(&before.borrow().fields, &now.borrow().fields)
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordCopy);
+            }
+            args[*i] = copy;
+        }
+        self.raised = true;
+    }
+}
+
 /// The manual bindings as a check read them ([`Session::bound_at`]).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct BoundAt(u64);
@@ -123,6 +163,7 @@ impl Session {
         let blob_publisher = crate::blob_transfer::measured_publisher(engine.program.objects[object].kind, r);
         let mut values = Vec::with_capacity(r.params);
         let mut item_row = false;
+        let mut by_value_sources = Vec::new();
         for (i, a) in args.into_iter().enumerate().take(r.params) {
             values.push(match (a, r.by_var.get(i).copied().unwrap_or(false)) {
                 (Value::Record(rc), false) => {
@@ -131,16 +172,16 @@ impl Session {
                         r.locals.get(i).map(|l| &l.ty),
                         Some(al_builtins::value::RtType::Variant)
                     );
-                    let copy = if variant {
-                        self.record_into_variant(&rc)
-                    } else {
-                        self.record_by_value_unmeasured(&rc)
-                    };
-                    crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
                     if variant {
+                        let copy = self.record_into_variant(&rc);
+                        crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
                         crate::consistent_marks::page_view_into_variant(&rc, &copy);
+                        copy
+                    } else {
+                        // Copied before each subscriber, not here (`EventCopies`).
+                        by_value_sources.push((i, rc.clone()));
+                        Value::Record(rc)
                     }
-                    copy
                 }
                 // A Notification handed by value to an event is the caller's own notification: a subscriber's SetData and Message
                 // reach the publisher's caller (corpus:"LT NBV Tests"/Event_ByValueArgument_SubscriberChanges).
@@ -240,6 +281,7 @@ impl Session {
         });
         self.profile_enter(object, routine, true);
         self.events.publish_frame = true;
+        self.events.by_value_copies = EventCopies::new(by_value_sources, blob_publisher.is_some());
         self.events.blob_publisher = blob_publisher;
         let raise_args = std::mem::take(&mut self.events.raise_args);
         self.events.by_value_publisher = Some((object, routine, raise_args, item_row));
@@ -318,6 +360,7 @@ impl Session {
         let blob_publisher = std::mem::take(&mut self.events.blob_publisher);
         let by_value_publisher = self.events.by_value_publisher.take();
         let by_value_publisher = self.event_publisher(by_value_publisher);
+        let mut by_value_copies = std::mem::take(&mut self.events.by_value_copies);
         let origins = std::mem::take(&mut self.events.var_origins);
         // The declared lengths of the publisher's `var` Text and Code arguments: a subscriber's `var` parameter reports the
         // length of the publisher's argument (text/text-methods/MaxStrLen.Codeunit.al:172-201,
@@ -364,6 +407,7 @@ impl Session {
                 ));
             }
             refresh(args);
+            by_value_copies.renew(self, args);
             let r = &engine.program.objects[s.object].routines[s.routine];
             let mut map: Vec<Option<usize>> = Vec::with_capacity(r.params);
             let mut sender_taken = false;

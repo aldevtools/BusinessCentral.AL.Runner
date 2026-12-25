@@ -85,7 +85,7 @@ mod fresh_call;
 mod fresh_copy;
 mod hand_on;
 mod ref_source;
-pub(crate) use fresh_copy::fresh_copy;
+pub(crate) use fresh_copy::{drop_auto_calc, fresh_copy};
 pub(crate) use ref_source::RefStep;
 
 /// The `RecordState::unpinned_buffer` reason of a by-value copy whose view [`Session::by_value_view`] does not decide.
@@ -1596,9 +1596,9 @@ impl Session {
             && matches!(callee_kind, ObjKind::Codeunit | ObjKind::Report);
         let session_caller = self.session_caller_fresh(call.callee, call.dispatch == Dispatch::Direct, &s);
         let mut c = copy.borrow_mut();
-        if auto_calc_dropped {
-            c.auto_calc.clear();
-            c.auto_calc_dropped = true;
+        let copy_measured = self.record_copy_measured(call.callee, &s);
+        if auto_calc_dropped || copy_measured {
+            drop_auto_calc(&mut c);
         }
         // A SetLoadFields and a Get of a row the session read fully before, handed to a procedure of the table
         // (corpus record/filters/ByValueOwnTableViewFacts.al:758 and :779, `AreFieldsLoaded(Kind)=Yes` in the copy): the copy
@@ -1646,11 +1646,15 @@ impl Session {
             // Another callee, or one of `by-value-table-proc-other-table` whose view the probe did not measure: main's view. A
             // report procedure's copy refuses there, whoever calls it: its cells show BC drops a secondary key main kept
             // (record/filters/ByValueRecordView.al:1378 `ByValue_ReportProcedure_FromCodeunit_SecondaryKeyNoFilter`).
-            None if measured != Some(Evidence::Pinned) && callee_kind != ObjKind::Report && plain_view && no_filter => {
-            }
             None if session_caller => {
                 fresh_copy(&mut c);
                 c.view_assumptions = [Assumption::ByValueSessionCompany].into();
+            }
+            None if copy_measured => {
+                fresh_copy(&mut c);
+                c.view_assumptions = [Assumption::ByValueRecordCopy].into();
+            }
+            None if measured != Some(Evidence::Pinned) && callee_kind != ObjKind::Report && plain_view && no_filter => {
             }
             None => c.unpinned_buffer = Some(BY_VALUE_VIEW),
             // A FlowField key with a filter, another order or marks: no cell has it (each cell of PwFlowFieldKeyRule.al and of
@@ -1801,6 +1805,15 @@ impl Session {
         if unmarked && self.temporary_marked_fresh(call.callee, call.dispatch == Dispatch::Direct, &st) {
             fresh_copy(&mut st);
             st.view_assumptions = [Assumption::ByValueSessionCompany].into();
+            return Value::Record(Rc::new(RefCell::new(st)));
+        }
+        let copy_measured = call.dispatch != Dispatch::Subscriber && self.record_copy_measured(call.callee, &st);
+        if copy_measured {
+            drop_auto_calc(&mut st);
+        }
+        if copy_measured && !fresh_view(&st) && !(shape && call.dispatch == Dispatch::Direct) {
+            fresh_copy(&mut st);
+            st.view_assumptions = [Assumption::ByValueRecordCopy].into();
             return Value::Record(Rc::new(RefCell::new(st)));
         }
         match (shape, call.dispatch) {

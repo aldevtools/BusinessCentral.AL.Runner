@@ -12,6 +12,7 @@ impl Session {
         let mut st = rc.borrow().copy_as_new_variable();
         records::primary_view(&mut st);
         records::default_read_isolation(&mut st);
+        records::drop_auto_calc(&mut st);
         st.temporary = true;
         st.temp_id = Some(self.new_by_value_temp_id(rc));
         Value::Record(Rc::new(RefCell::new(st)))

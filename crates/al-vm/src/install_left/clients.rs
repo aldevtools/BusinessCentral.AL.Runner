@@ -186,6 +186,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
     let EventState {
         bindings: _,
         caption_context_revision: _,
+        // Taken by the raise `publish` starts.
+        by_value_copies: _,
         binding_revision: _,
         login_bindings: _,
         page_held,
