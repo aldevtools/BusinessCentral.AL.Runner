@@ -1,0 +1,7 @@
+# key	entry
+NB A Holder::Holder_Runs	PINNED corpus:"LGN HL Memo B"/HL_MemoB_AfterA1 the hub runs the login once and its holder keeps what it left	28
+NB A Holder::Holder_Runs	PINNED corpus:"LGN HL Memo B"/HL_MemoB_AfterA1 the hub runs the login once and its holder keeps what it left	29
+NB ZD Storage Kept::Storage_Writer	ASSUMED test-codeunit-onrun-rows	28
+NB ZD Storage Kept::Storage_Writer	ASSUMED test-codeunit-onrun-rows	29
+NB ZE Storage After Kept::Storage_IdOfThisSession	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	28
+NB ZE Storage After Kept::Storage_IdOfThisSession	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	29
