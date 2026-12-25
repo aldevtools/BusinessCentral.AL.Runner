@@ -1510,45 +1510,6 @@ impl Session {
         Ok(run)
     }
 
-    /// A filter a procedure of the report set on a data item (`RowDi.SetFilter`) before the request page opens is not on the page: the
-    /// page shows the filters of a `SetTableView` and what was stored (reports/request-page/
-    /// corpus:"LT P147 SaveValues Filter"/P147_Filter_ProcedureFilterVsStored, `procedure filter B* code filter = []`; the view of
-    /// P147_Filter_SetTableViewVsStored is shown). The page's own filters replace the item's user filters when it closes with OK, so what a
-    /// procedure set is gone for that run (corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_*); with a cancelled page there is no run.
-    /// The own data items of a SaveValues report get their views from `start_item_views` instead.
-    fn hide_procedure_filters(&mut self, run: &Run) -> Result<bool, Signal> {
-        let saves = self.object_saves_values(run.object);
-        let mut any = false;
-        for r in run.all_items() {
-            if saves && matches!(r, ItemRef::Base(_)) {
-                continue;
-            }
-            let rec = self.report_item_record(run, r)?;
-            let (kept, dropped) = self.without_procedure_filters(&rec)?;
-            rec.borrow_mut().filters = kept;
-            any |= dropped;
-        }
-        Ok(any)
-    }
-
-    /// The filters of data item `rec` without those of group 0 that no `SetTableView` gave it, and whether it held such ones.
-    pub(crate) fn without_procedure_filters(
-        &self,
-        rec: &Rec,
-    ) -> Result<(al_builtins::filter_set::FilterSet, bool), Signal> {
-        let from_view: Vec<crate::state::ViewFilterKey> = self.report.view_filters_of(rec).cloned().unwrap_or_default();
-        let mut kept = Vec::new();
-        let filters = rec.borrow().filters.clone();
-        let all = filters.len();
-        for f in filters {
-            if f.group != 0 || from_view.contains(&(f.field, f.group, self.filter_text(&f.expr)?)) {
-                kept.push(f);
-            }
-        }
-        let dropped = kept.len() != all;
-        Ok((kept.into(), dropped))
-    }
-
     /// The error of a rendering run of a report with columns and no layout of any kind (none of DefaultLayout, the layout properties,
     /// a rendering section), `None` when the report has a layout, is processing only or has no column to render.
     fn no_valid_layout(&self, schema: &Schema) -> Result<Option<al_builtins::native::AlError>, Signal> {

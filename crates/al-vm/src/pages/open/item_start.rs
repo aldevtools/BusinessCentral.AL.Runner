@@ -7,7 +7,7 @@
 //! SaveValues (issue 11879) and the data items a reportextension adds are not measured and stay out.
 //! Entry points: `start_item_views` (by `values.rs`), `ItemViewCopy` (also by `reports.rs`, around OnPreReport).
 
-use super::values::{Saved, user_filters};
+use super::values::{Saved, Taken, user_filters};
 use super::*;
 use al_builtins::filter::FieldFilter;
 use al_builtins::filter_set::FilterSet;
@@ -81,16 +81,24 @@ impl ItemViewCopy {
     }
 }
 
-/// Puts the view a request page stored over the view `r` holds: its filters replace those of group 0, also when it has none, its
-/// key replaces the key, and the direction is descending when either is. The other filter groups, the marks and `MarkedOnly` of `r`
-/// stay; those of the stored record are not kept.
+/// Puts the view a request page stored over the view `r` holds: its filters replace those of group 0, also when it has none, its key
+/// replaces the key, and the direction is descending when either is. The other filter groups, the marks and `MarkedOnly` of `r` stay;
+/// those of the stored record are not kept. Of two filters on one field the request page shows the first: the stored filters go after
+/// what OnInitReport set and before the `DataItemTableView` (Init_G2B_GF_P, Init_N_GF_P), but after both where OnInitReport set a
+/// filter in group 2 (Init_G2_GF_P).
 pub(super) fn merge_stored(r: &mut RecordState, stored: &RecordState) {
-    let user = |f: &&FieldFilter| f.group == 0;
+    let of_view = |f: &&FieldFilter| f.group == crate::reports::ITEM_VIEW_GROUP;
     let over = |held: &[FieldFilter], new: &[FieldFilter]| -> Vec<FieldFilter> {
-        (held.iter().filter(|f| f.group != 0))
-            .chain(new.iter().filter(user))
-            .cloned()
-            .collect()
+        let mut out: Vec<FieldFilter> = (held.iter().filter(|f| f.group != 0 && !of_view(f))).cloned().collect();
+        let view_first = out.iter().any(|f| f.group == 2);
+        let stored = new.iter().filter(|f| f.group == 0).cloned();
+        let view = held.iter().filter(of_view).cloned();
+        if view_first {
+            out.extend(view.chain(stored));
+        } else {
+            out.extend(stored.chain(view));
+        }
+        out
     };
     r.filters = over(&r.filters, &stored.filters).into();
     r.decimal_cut_filters = over(&r.decimal_cut_filters, &stored.decimal_cut_filters);
@@ -99,6 +107,14 @@ pub(super) fn merge_stored(r: &mut RecordState, stored: &RecordState) {
     }
     (r.key, r.adhoc) = (stored.key, stored.adhoc.clone());
     r.ascending &= stored.ascending;
+}
+
+/// The stored record of the report's own data item in global `slot`.
+fn stored_item(stored: &Saved, slot: usize) -> Option<Rc<RefCell<RecordState>>> {
+    match stored.iter().find(|(o, s, _)| o.is_none() && *s == slot) {
+        Some((.., Value::Record(r))) => Some(r.clone()),
+        _ => None,
+    }
 }
 
 /// How a run starts its data items.
@@ -178,6 +194,31 @@ impl Session {
         }
     }
 
+    /// Whether data item `rec` runs descending only because its stored view does, so that `SetAscending(.., false)` on a primary key
+    /// field that follows the key is accepted and changes nothing (cells Proc_SP_D_* and Proc_SPC_D_* of "RPT SVS Item Start Tests"):
+    /// an own item of a SaveValues report variable between its first use and its start, whose `DataItemTableView` sorts, that
+    /// OnInitReport and the caller left alone and that still holds the stored sorting. Rests on assumption `report-ext-save-values`.
+    pub(crate) fn descends_as_stored(&mut self, rec: &Rc<RefCell<RecordState>>) -> bool {
+        let of = |t: &Taken| {
+            let inst = t.inst.upgrade()?;
+            let items = self.own_item_records(&inst);
+            let at = items.iter().position(|(_, own)| Rc::ptr_eq(own, rec))?;
+            let slot = items[at].0;
+            let stored = stored_item(&t.stored, slot)?;
+            let (s, r) = (stored.borrow(), rec.borrow());
+            let as_stored = (s.ascending, r.ascending) == (false, false) && (s.key, &s.adhoc) == (r.key, &r.adhoc);
+            let untouched = t.items.get(at)?.same(&ItemViewCopy::first()) && self.report.view_filters_of(rec).is_none();
+            let sorts = self.item_view_sorts(inst.borrow().object as usize, slot);
+            let not_started = self.item_view_key(rec).is_none();
+            (not_started && as_stored && untouched && sorts).then(|| inst.clone())
+        };
+        let Some(inst) = self.report.stored_taken.iter().find_map(of) else {
+            return false;
+        };
+        self.rests_on_stored(&inst);
+        true
+    }
+
     /// Puts on the report's own data items of `inst` the views its run starts with; `now` is what is stored now, for a variable that
     /// took nothing before. The `DataItemTableView`s are in force already. The run rests on assumption `report-ext-save-values` where a
     /// view then is not the one the pins alone give: what the item holds without the filters a procedure set
@@ -192,10 +233,6 @@ impl Session {
         let taken = self.taken_of(inst).map(|t| (t.items.clone(), t.stored.clone()));
         let mut assumed = false;
         for (at, (slot, rec)) in self.own_item_records(inst).into_iter().enumerate() {
-            let of_slot = |s: &Saved| match s.iter().find(|(o, s, _)| o.is_none() && *s == slot) {
-                Some((.., Value::Record(r))) => Some(r.clone()),
-                _ => None,
-            };
             let by_caller = self.report.view_filters_of(&rec).is_some();
             let mut pinned = ItemViewCopy::of(&rec.borrow());
             if !matches!(
@@ -204,14 +241,14 @@ impl Session {
             ) {
                 pinned.filters = self.without_procedure_filters(&rec)?.0;
             }
-            let stored_now = now.and_then(of_slot);
+            let stored_now = now.and_then(|s| stored_item(s, slot));
             if start == ItemStart::Page && !(by_caller && !rec.borrow().filters.is_empty()) {
                 if let Some(s) = &stored_now {
                     pinned = ItemViewCopy::of(&s.borrow());
                 }
             }
             let (copy, stored) = match &taken {
-                Some((items, stored)) => (items.get(at).cloned(), of_slot(stored)),
+                Some((items, stored)) => (items.get(at).cloned(), stored_item(stored, slot)),
                 None => (None, stored_now),
             };
             let (copy, stored) = match start {
@@ -222,9 +259,16 @@ impl Session {
                 copy.put(&mut rec.borrow_mut());
                 self.first_item_record(object, slot, &rec)?;
             }
+            // A `SetAscending` of OnInitReport does not count on an item whose DataItemTableView sorts (Init_SP_N_*).
+            if !by_caller && self.item_view_sorts(object, slot) {
+                rec.borrow_mut().field_descending = 0;
+            }
             if !by_caller {
                 if let Some(stored) = stored {
+                    let before = ItemViewCopy::of(&rec.borrow());
                     merge_stored(&mut rec.borrow_mut(), &stored.borrow());
+                    // Without the page a stored view counts only by the assumption, also one the item holds since the first use.
+                    assumed |= start != ItemStart::Page && !ItemViewCopy::of(&rec.borrow()).same(&before);
                 }
                 if start == ItemStart::Page {
                     rec.borrow_mut().field_descending = 0;

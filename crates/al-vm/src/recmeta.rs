@@ -933,6 +933,9 @@ impl Session {
                     if ascending && descending != 0 && wanted {
                         return Ok(Value::Null);
                     }
+                    if !ascending && !wanted && self.descends_as_stored(rec) {
+                        return Ok(Value::Null);
+                    }
                     if !((ascending && descending == 0 && !wanted) || (!ascending && wanted)) {
                         return unsupported(format!(
                             "SetAscending({}, {wanted}) on a primary key field that follows the key: the outcome is not pinned",

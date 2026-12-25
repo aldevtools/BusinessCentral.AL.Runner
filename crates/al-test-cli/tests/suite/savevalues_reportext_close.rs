@@ -172,6 +172,35 @@ fn a_data_item_order_is_flagged_where_the_run_shows_it() {
     }
 }
 
+/// A data item starts from what OnInitReport left, with the stored view over it; what a procedure or OnPreReport sets does not count
+/// (corpus pull request 2736, "RPT SVS Item Start Tests"). A procedure's `SetAscending` that follows a stored descending view runs
+/// only between the first use and the start of an untouched item; next to that it stays refused.
+#[test]
+fn a_data_item_starts_from_oninitreport_and_the_stored_view() {
+    let src = include_str!("../fixtures/savevalues-item-start.al");
+    let outcomes = run_isolated(&[(APP_ID, AppKind::Workspace, src)], TestIsolation::Codeunit, false);
+    assert_eq!(outcomes.len(), 18, "{outcomes:?}");
+    let refused = [
+        "OnPreReport_SetAscending_OverAStoredDescending",
+        "SetAscending_OnInitReportDescending_StoredDescending",
+        "SetAscending_AfterRunRequestPage_StoredDescending",
+        "SetAscending_CallersDescendingView",
+    ];
+    for (name, outcome, ids) in &outcomes {
+        if refused.contains(&name.as_str()) {
+            assert!(
+                matches!(outcome, Outcome::NotRun(text) if text.contains("on a primary key field that follows the key")),
+                "{name}: {outcome:?}"
+            );
+            continue;
+        }
+        assert_eq!(outcome, &Outcome::Pass, "{name}");
+        if name.starts_with("Procedure_SetAscending_OverAStoredDescending") {
+            assert_eq!(ids, &[Assumption::ReportExtSaveValues], "{name}");
+        }
+    }
+}
+
 /// The mark of an assumed close stays with a value a later close stores unchanged, also a pinned close.
 #[test]
 fn the_mark_of_an_assumed_close_survives_a_close_that_changes_nothing() {

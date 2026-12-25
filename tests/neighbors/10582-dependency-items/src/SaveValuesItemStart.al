@@ -1,0 +1,473 @@
+// What a data item of a SaveValues report starts a run with. The cells are those of corpus pull request 2736, "RPT SVS Item Start
+// Tests" (BC 28.5). The last four tests are the shapes next to a procedure that calls SetAscending over a stored descending view.
+table 50910 "NB SIS Row Plain"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Grp; Integer) { }
+    }
+    keys
+    {
+        key(PK; "No.") { }
+        key(ByGrp; Grp) { }
+    }
+}
+
+table 50911 "NB SIS Row Sorted"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Grp; Integer) { }
+    }
+    keys
+    {
+        key(PK; "No.") { }
+        key(ByGrp; Grp) { }
+    }
+}
+
+codeunit 50910 "NB SIS State"
+{
+    SingleInstance = true;
+
+    var
+        AtInit: Text;
+        AtPreReport: Text;
+        Rows: Text;
+
+    procedure SetCode(NewAtInit: Text; NewAtPreReport: Text)
+    begin
+        AtInit := NewAtInit;
+        AtPreReport := NewAtPreReport;
+        Rows := '';
+    end;
+
+    procedure InitCode(): Text
+    begin
+        exit(AtInit);
+    end;
+
+    procedure PreReportCode(): Text
+    begin
+        exit(AtPreReport);
+    end;
+
+    procedure Add(NewRows: Text)
+    begin
+        Rows += NewRows;
+    end;
+
+    procedure GetRows(): Text
+    begin
+        exit(Rows);
+    end;
+}
+
+report 50910 "NB SIS Report"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+
+    dataset
+    {
+        dataitem(Plain; "NB SIS Row Plain")
+        {
+            RequestFilterFields = "No.";
+
+            trigger OnPreDataItem()
+            begin
+                State.Add('|');
+            end;
+
+            trigger OnAfterGetRecord()
+            begin
+                State.Add(Format("No."));
+            end;
+        }
+        dataitem(Sorted; "NB SIS Row Sorted")
+        {
+            DataItemTableView = sorting(Grp) where("No." = filter(<> 5));
+            RequestFilterFields = "No.";
+
+            trigger OnPreDataItem()
+            begin
+                State.Add('|');
+            end;
+
+            trigger OnAfterGetRecord()
+            begin
+                State.Add(Format("No."));
+            end;
+        }
+    }
+
+    requestpage
+    {
+        SaveValues = true;
+        layout
+        {
+            area(Content)
+            {
+                field(Qty; Qty) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnInitReport()
+    begin
+        SetItems(State.InitCode());
+    end;
+
+    trigger OnPreReport()
+    begin
+        SetItems(State.PreReportCode());
+    end;
+
+    var
+        State: Codeunit "NB SIS State";
+        Qty: Integer;
+
+    procedure SetItems(What: Text)
+    begin
+        case What of
+            'Key':
+                begin
+                    Plain.SetCurrentKey(Grp);
+                    Sorted.SetCurrentKey(Grp);
+                end;
+            'Descending':
+                begin
+                    Plain.Ascending(false);
+                    Sorted.Ascending(false);
+                end;
+            'SetAscending':
+                begin
+                    Plain.SetAscending("No.", false);
+                    Sorted.SetAscending("No.", false);
+                end;
+            'Filter':
+                begin
+                    Plain.SetRange("No.", 2, 4);
+                    Sorted.SetRange("No.", 2, 4);
+                end;
+            'Group2':
+                begin
+                    Plain.FilterGroup(2);
+                    Plain.SetRange(Grp, 2);
+                    Plain.FilterGroup(0);
+                    Sorted.FilterGroup(2);
+                    Sorted.SetRange(Grp, 2);
+                    Sorted.FilterGroup(0);
+                end;
+        end;
+    end;
+}
+
+codeunit 50912 "NB Dependency Items Item Start"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        State: Codeunit "NB SIS State";
+        Storing: Boolean;
+        Shown: Text;
+
+    // Cell Proc_KG_V_U.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Procedure_Key()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Default');
+        State.SetCode('', '');
+        Saved.SetItems('Key');
+        Shows(Saved, false, '|12345|2413');
+    end;
+
+    // Cell Proc_AD_V_P.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Procedure_Descending()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Default');
+        State.SetCode('', '');
+        Saved.SetItems('Descending');
+        Shows(Saved, true, '|12345|2413');
+    end;
+
+    // Cell Proc_SR_F_U.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Procedure_FilterOverAStoredOne()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Filter');
+        State.SetCode('', '');
+        Saved.SetItems('Filter');
+        Shows(Saved, false, '|345|43');
+    end;
+
+    // Cell Pre_KG_F_U.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure OnPreReport_Key()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Filter');
+        State.SetCode('', 'Key');
+        Shows(Saved, false, '|345|43');
+    end;
+
+    // Cell Init_KG_V_U.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure OnInitReport_KeyUnderAStoredOne()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Default');
+        State.SetCode('Key', '');
+        Shows(Saved, false, '|12345|2413');
+    end;
+
+    // Cell Init_AD_V_U.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure OnInitReport_Descending()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Default');
+        State.SetCode('Descending', '');
+        Shows(Saved, false, '|54321|3142');
+    end;
+
+    // Cell Init_SP_V_U: the DataItemTableView sorts, so SetAscending does not count there.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure OnInitReport_SetAscending()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Default');
+        State.SetCode('SetAscending', '');
+        Shows(Saved, false, '|54321|2413');
+    end;
+
+    // Cell Init_SR_F_U.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure OnInitReport_FilterUnderAStoredOne()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Filter');
+        State.SetCode('Filter', '');
+        Shows(Saved, false, '|345|43');
+    end;
+
+    // Cell Init_G2_F_U.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure OnInitReport_Group2WithAStoredFilter()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Filter');
+        State.SetCode('Group2', '');
+        Shows(Saved, false, '|35|3');
+    end;
+
+    // Cell Init_N_GF_P.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Page_ShowsTheStoredFilter_NotTheDataItemTableView()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Filter');
+        State.SetCode('', '');
+        Shows(Saved, true, '|345|43');
+        if Shown <> '3..5/3..5' then
+            Error('the page shows %1', Shown);
+    end;
+
+    // Cell Init_G2_GF_P.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Page_ShowsTheDataItemTableView_AfterAGroup2Filter()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Filter');
+        State.SetCode('Group2', '');
+        Shows(Saved, true, '|35|3');
+        if Shown <> '3..5/<>5' then
+            Error('the page shows %1', Shown);
+    end;
+
+    // Cell Proc_SP_D_U.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Procedure_SetAscending_OverAStoredDescending()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Descending');
+        State.SetCode('', '');
+        Saved.SetItems('SetAscending');
+        Shows(Saved, false, '|54321|3142');
+    end;
+
+    // Cell Proc_SP_D_P.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Procedure_SetAscending_OverAStoredDescending_Page()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Descending');
+        State.SetCode('', '');
+        Saved.SetItems('SetAscending');
+        Shows(Saved, true, '|54321|3142');
+    end;
+
+    // Cell Proc_SP_V_U.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Procedure_SetAscending_OverAStoredSorting()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Default');
+        State.SetCode('', '');
+        asserterror Saved.SetItems('SetAscending');
+        if GetLastErrorText() <> 'The specified sorting could not be set on field ''No.'' with the key consisting of ''Grp''.' then
+            Error('another error: %1', GetLastErrorText());
+    end;
+
+    // Cell Pre_SPC_D_U: BC accepts it. Refused as on main.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure OnPreReport_SetAscending_OverAStoredDescending()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Descending');
+        State.SetCode('', 'SetAscending');
+        Shows(Saved, false, '|54321|3142');
+    end;
+
+    // Not measured.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure SetAscending_OnInitReportDescending_StoredDescending()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Descending');
+        State.SetCode('Descending', '');
+        Saved.SetItems('SetAscending');
+        Shows(Saved, false, '|54321|3142');
+    end;
+
+    // Not measured.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure SetAscending_AfterRunRequestPage_StoredDescending()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Descending');
+        State.SetCode('', '');
+        Saved.RunRequestPage();
+        Saved.SetItems('SetAscending');
+        Shows(Saved, false, '|54321|3142');
+    end;
+
+    // Not measured.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure SetAscending_CallersDescendingView()
+    var
+        SortedRow: Record "NB SIS Row Sorted";
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Descending');
+        State.SetCode('', '');
+        SortedRow.SetCurrentKey(Grp);
+        SortedRow.Ascending(false);
+        Saved.SetTableView(SortedRow);
+        Saved.SetItems('SetAscending');
+        Shows(Saved, false, '|54321|3142');
+    end;
+
+    [RequestPageHandler]
+    procedure PageHandler(var RequestPage: TestRequestPage "NB SIS Report")
+    begin
+        if not Storing then
+            Shown := RequestPage.Plain.GetFilter("No.") + '/' + RequestPage.Sorted.GetFilter("No.");
+        RequestPage.OK().Invoke();
+    end;
+
+    // Stores a request page whose caller gave both data items a view.
+    local procedure Store(What: Text)
+    var
+        PlainRow: Record "NB SIS Row Plain";
+        SortedRow: Record "NB SIS Row Sorted";
+        Saved: Report "NB SIS Report";
+        ObjectOptions: Record "Object Options";
+        No: Integer;
+    begin
+        ObjectOptions.SetRange("Object ID", Report::"NB SIS Report");
+        ObjectOptions.DeleteAll();
+        for No := 1 to 5 do begin
+            PlainRow."No." := No;
+            PlainRow.Grp := 1 + No mod 2;
+            if PlainRow.Insert() then;
+            SortedRow."No." := No;
+            SortedRow.Grp := 1 + No mod 2;
+            if SortedRow.Insert() then;
+        end;
+        Commit();
+        if What = '' then
+            exit;
+        State.SetCode('', '');
+        case What of
+            'Descending':
+                begin
+                    PlainRow.Ascending(false);
+                    SortedRow.Ascending(false);
+                end;
+            'Filter':
+                begin
+                    PlainRow.SetRange("No.", 3, 5);
+                    SortedRow.SetRange("No.", 3, 5);
+                end;
+        end;
+        if What <> 'Default' then begin
+            Saved.SetTableView(PlainRow);
+            Saved.SetTableView(SortedRow);
+        end;
+        Storing := true;
+        Saved.RunModal();
+        Storing := false;
+        Commit();
+    end;
+
+    local procedure Shows(var Saved: Report "NB SIS Report"; WithPage: Boolean; Expected: Text)
+    begin
+        Saved.UseRequestPage(WithPage);
+        Saved.RunModal();
+        if State.GetRows() <> Expected then
+            Error('rows %1, expected %2', State.GetRows(), Expected);
+    end;
+}
