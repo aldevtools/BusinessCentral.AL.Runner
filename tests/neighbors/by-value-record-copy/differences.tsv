@@ -1,0 +1,68 @@
+# classname::name, a tab, the entry. Every head result below runs through these ids (main differs: it failed, did not run, or had other ids).
+# Two tests fail on BC against this head too: LoadFieldsThenGet_StoredToTemporary (same on main, so no row) and
+# Changed_LoadFieldsGet_Temporary, al-runner issue 11729 (load state of a temporary parameter).
+BVC Refused On Main Tests::Callers_FilterGroup4	ASSUMED by-value-record-copy
+BVC Refused On Main Tests::Callers_FiltersGroup0And2	ASSUMED by-value-record-copy
+BVC Refused On Main Tests::Callers_KeyDescending	ASSUMED by-value-record-copy
+BVC Refused On Main Tests::Callers_MarkedOnly	ASSUMED by-value-record-copy
+BVC Refused On Main Tests::FilterGroup4_StoredToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Refused On Main Tests::FiltersGroup0And2_StoredToStored	ASSUMED by-value-record-copy,by-value-report-procedure,by-value-subscriber-view
+BVC Refused On Main Tests::KeyDescending_StoredToStored	ASSUMED by-value-record-copy,by-value-report-procedure,by-value-subscriber-view
+BVC Refused On Main Tests::MarkedOnly_StoredToStored	ASSUMED by-value-record-copy,by-value-report-procedure,by-value-subscriber-view
+BVC Refused On Main Tests::UpdLockAndFilter_TemporaryToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::ArrayElement	ASSUMED by-value-record-copy
+BVC Tests::AutoCalcThenGet_StoredToStored	ASSUMED by-value-record-no-auto-calc,by-value-subscriber-view
+BVC Tests::AutoCalcThenGet_StoredToTemporary	ASSUMED by-value-record-no-auto-calc
+BVC Tests::AutoCalcThenGet_TemporaryToStored	ASSUMED by-value-record-no-auto-calc,by-value-subscriber-view
+BVC Tests::AutoCalcThenGet_TemporaryToTemporary	ASSUMED by-value-record-no-auto-calc
+BVC Tests::Buffer_AutoCalc	ASSUMED by-value-record-no-auto-calc
+BVC Tests::Callers_AutoCalcThenGet	ASSUMED by-value-record-no-auto-calc
+BVC Tests::Changed_Assign_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_Assign_Temporary	ASSUMED by-value-record-copy
+BVC Tests::Changed_AutoCalcGet_Stored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::Changed_AutoCalcGet_Temporary	ASSUMED by-value-record-copy,by-value-record-no-auto-calc
+BVC Tests::Changed_CalcFields_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_CalcFields_Temporary	ASSUMED by-value-record-copy
+BVC Tests::Changed_Clear_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_Clear_Temporary	ASSUMED by-value-record-copy
+BVC Tests::Changed_FiltersAndKey_Stored	ASSUMED by-value-subscriber-view
+BVC Tests::Changed_Get_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_Get_Temporary	ASSUMED by-value-record-copy
+BVC Tests::Changed_Init_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_Init_Temporary	ASSUMED by-value-record-copy
+BVC Tests::Changed_LoadFieldsGet_Stored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::Changed_LoadFieldsGet_Temporary	ASSUMED by-value-record-copy  al-runner issue 11729: still differs from BC
+BVC Tests::Changed_Marks_Stored	ASSUMED by-value-subscriber-view
+BVC Tests::Changed_OtherCompany_Stored	ASSUMED by-value-subscriber-view
+BVC Tests::Changed_OtherCompany_Temporary	ASSUMED by-value-session-company
+BVC Tests::Changed_ReadIsolation_Stored	ASSUMED by-value-subscriber-view
+BVC Tests::Changed_TransferFields_Stored	ASSUMED by-value-record-copy
+BVC Tests::Changed_TransferFields_Temporary	ASSUMED by-value-record-copy
+BVC Tests::FilterGroup4_TemporaryToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::FiltersGroup0And2_TemporaryToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::GetThenAutoCalc_StoredToStored	ASSUMED by-value-record-no-auto-calc,by-value-subscriber-view
+BVC Tests::GetThenAutoCalc_StoredToTemporary	ASSUMED by-value-record-no-auto-calc
+BVC Tests::GetThenAutoCalc_TemporaryToStored	ASSUMED by-value-record-no-auto-calc,by-value-subscriber-view
+BVC Tests::GetThenAutoCalc_TemporaryToTemporary	ASSUMED by-value-record-no-auto-calc
+BVC Tests::GetThenLoadFields_TemporaryToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::HeldGlobal	ASSUMED by-value-record-copy
+BVC Tests::KeyDescending_TemporaryToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::LoadFieldsThenGet_TemporaryToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::MarkedOnly_TemporaryToStored	ASSUMED by-value-record-copy,by-value-subscriber-view
+BVC Tests::OtherCompany_StoredToTemporary	ASSUMED by-value-session-company
+BVC Tests::OtherCompany_TemporaryToTemporary	ASSUMED by-value-session-company
+BVC Tests::Pair_Business	ASSUMED by-value-record-copy
+BVC Tests::Pair_Codeunit	ASSUMED by-value-record-copy
+BVC Tests::Pair_Forwarded	ASSUMED by-value-record-copy
+BVC Tests::Pair_Internal	ASSUMED by-value-record-copy
+BVC Tests::Pair_Isolated	ASSUMED by-value-record-copy
+BVC Tests::Pair_Manual	ASSUMED by-value-record-copy
+BVC Tests::Pair_Page	ASSUMED by-value-record-copy
+BVC Tests::Pair_Report	ASSUMED by-value-record-copy
+BVC Tests::Pair_Table	ASSUMED by-value-record-copy
+BVC Tests::Pair_TemporaryParameter	ASSUMED by-value-record-copy
+BVC Tests::Pair_TemporarySource	ASSUMED by-value-record-copy
+BVC Tests::Pair_TemporarySourceAndParameter	ASSUMED by-value-record-copy
+BVC Tests::SenderGlobal	ASSUMED by-value-record-copy
+BVC Tests::Together_StoredToTemporary	ASSUMED by-value-record-no-auto-calc,by-value-session-company
+BVC Tests::Together_TemporaryToTemporary	ASSUMED by-value-record-no-auto-calc,by-value-session-company
