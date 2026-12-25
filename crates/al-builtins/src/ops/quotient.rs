@@ -50,10 +50,11 @@ pub(super) fn kept_whole_number(v: &Value, d: Decimal) -> Decimal {
 /// - `div` and `mod` with a Decimal: both sides are kept to 18 digits first and the result is a Decimal. `div` keeps the
 ///   quotient to 18 digits and then truncates it (types/duration/DurationDivModLargeQuotient.al `DurE18 div 2.0`).
 ///
-/// A zero divisor raises `Attempted to divide by zero.` in every shape: with a Duration left of an Integer, a BigInteger or a
-/// Duration, and for `/` by a Decimal (corpus:"LT Dur Div Duration", corpus:"LT Dur Mod Integer",
-/// types/operators-expressions/ExpressionBinaryDivisionByZero.al, datetime/duration/AxDurationDateTime.al); every other shape
-/// under `duration-quotients`.
+/// A zero divisor raises `Attempted to divide by zero.` in every shape. With a Duration left of an Integer, a BigInteger or a
+/// Duration, and for `/` by a Decimal, it needs no assumption, as on main (pinned there: corpus:"LT Dur Div Duration" for two
+/// Durations, corpus:"LT Dur Mod Integer" for `mod` by an Integer, types/operators-expressions/ExpressionBinaryDivisionByZero.al
+/// for `/` by an Integer, datetime/duration/AxDurationDateTime.al for `/` by a Decimal). Every other shape is under
+/// `duration-quotients`.
 ///
 /// `pinned_by_operands` are the shapes that need no assumption, and for `div` and `mod` of whole numbers only with operands of
 /// up to 18 digits (a non-zero divisor). `number` is the list of operand kinds the cells of the assumption cover: Integer,

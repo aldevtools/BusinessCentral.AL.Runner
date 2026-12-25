@@ -744,7 +744,7 @@ codeunit 78710 "Neighbors Dur Quot Tests"
     end;
 
     [Test]
-    procedure DurDivIntZero()
+    procedure DurModIntZero()
     var
         D, E: Duration;
         B: BigInteger;
@@ -754,7 +754,7 @@ codeunit 78710 "Neighbors Dur Quot Tests"
         V: Variant;
     begin
         D := 7;
-        asserterror V := D div 0;
+        asserterror V := D mod 0;
         if GetLastErrorText() <> 'Attempted to divide by zero.' then
             Error('got <%1>', GetLastErrorText());
     end;
