@@ -461,7 +461,7 @@ fn media_id(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Out {
     Ok(Value::Guid(id_of(&r)?))
 }
 
-/// What `of` answers for the InStream an import reads, standing on the buffer that replaced its own like the read of `drain`;
+/// What `of` answers for the InStream an import reads, standing on the buffer that replaced its own like the read of `bytes_to_import`;
 /// false for a source with a pending mark and for one that is no InStream.
 fn source_is(a: &[Value], of: fn(&crate::stream::InState) -> bool) -> Result<bool, Signal> {
     let h = match a.first() {

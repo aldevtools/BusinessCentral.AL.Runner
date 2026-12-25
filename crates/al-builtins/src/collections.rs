@@ -173,8 +173,8 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         })
     }),
     ("List.Insert#1", |_, r, a| {
-        let i = index(&a[0])?;
         with_list(r, |l| {
+            let i = index(&a[0])?;
             if i > l.len() {
                 return out_of_range();
             }
@@ -208,8 +208,8 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             refuse_read_only(&r, "the result of a change")?;
         }
         let done = (|| {
-            let i = index(&a[0])?;
             with_list(r, |l| {
+                let i = index(&a[0])?;
                 if i >= l.len() {
                     // GetLastErrorText(true): the text for an error without a privacy classification
                     // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listremoveat_true`; corpus pull
@@ -227,9 +227,9 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             refuse_read_only(&r, "the result of a change")?;
         }
         let done = (|| {
-            let i = index(&a[0])?;
-            let n = count(&a[1])?;
             with_list(r, |l| {
+                let i = index(&a[0])?;
+                let n = count(&a[1])?;
                 if i + n > l.len() {
                     return range_past_end();
                 }
@@ -248,8 +248,8 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         })
     }),
     ("List.Set#1", |_, r, a| {
-        let i = index(&a[0])?;
         with_list(r, |l| {
+            let i = index(&a[0])?;
             if i >= l.len() {
                 // GetLastErrorText(true): the text for an error without a privacy classification
                 // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listset_true`; corpus pull request 1327).
@@ -274,9 +274,9 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     // P107_ListSetOld; corpus:"LT P107 Collections"/P107_ListSetOldInteger, P107_ListSetOldInteger). The Boolean result is not pinned.
     ("List.Set#2", |c, r, a| {
         refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
-        let i = index(&a[0])?;
         let new = a[1].clone();
         let old = with_list(r, |l| {
+            let i = index(&a[0])?;
             if i >= l.len() {
                 return out_of_range();
             }
@@ -715,7 +715,9 @@ fn with_list<T>(r: Option<&mut Value>, f: impl FnOnce(&mut ListVec) -> Result<T,
     match r {
         // corpus:"LT CS Collections"/EnumOrdinals_Mutations (Reverse, Add, RemoveAt, Insert, Set, Remove, RemoveRange), EnumNames_Mutations.
         Some(Value::List(l)) if l.borrow().read_only => {
-            error_code("The requested operation is not supported.", "NotSupportedOperation")
+            let mut list = l.borrow_mut();
+            list.unchanged_calls = list.unchanged_calls.wrapping_add(1);
+            read_only_error()
         }
         Some(Value::List(l)) => {
             let list = &mut *l.borrow_mut();
@@ -731,6 +733,11 @@ fn with_list<T>(r: Option<&mut Value>, f: impl FnOnce(&mut ListVec) -> Result<T,
 }
 
 /// A change to a read-only list that is not pinned is refused (`ListVec::read_only`).
+/// A change of the read-only list of `Enum.Names()` or `Enum.Ordinals()` ([`ListVec::read_only`]).
+pub(crate) fn read_only_error<T>() -> Result<T, Signal> {
+    error_code("The requested operation is not supported.", "NotSupportedOperation")
+}
+
 fn refuse_read_only(r: &Option<&mut Value>, what: &str) -> Result<(), Signal> {
     match r {
         Some(Value::List(l)) if l.borrow().read_only => Err(Signal::unsupported(format!(

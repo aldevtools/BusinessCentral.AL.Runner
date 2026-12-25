@@ -326,7 +326,7 @@ pub fn writes_nowhere(b: &BlobRef, view: &View) -> bool {
 /// refuses when `s` stands past the end of a Blob whose content was replaced under it: BC returns bytes of freed memory
 /// there, no value is measured. The refusal sits at the read, where those bytes would enter an AL variable, a copy or an output.
 pub(crate) fn refuse_read_past_end(s: &InState, served: bool) -> Result<(), Signal> {
-    if s.view.replaced && !served && s.pos > s.len() {
+    if s.view.replaced && !served && s.cursor() > s.len() {
         return unsupported(
             "use of an InStream that stands past the end of a Blob whose content was replaced under it (BC returns bytes of freed memory; only EOS, Length, Position, ResetPosition and Position := are measured)",
         );

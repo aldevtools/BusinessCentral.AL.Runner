@@ -550,8 +550,16 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
                 if statement || !arr.iter().all(blank) {
                     assume(crate::assumptions::Assumption::HttpGetValuesTarget);
                 }
+                let done = crate::array_builtins::raise_length_mismatch(values.len() as i64, arr.len());
                 if statement {
-                    return crate::array_builtins::raise_length_mismatch(values.len() as i64, arr.len());
+                    return done;
+                }
+                // The call answers false and leaves the CopyArray length error as the last error, also over an earlier one
+                // (corpus PR 2770 HttpHeadersGetValuesShort.al ShortArray_*_LastError). A blank array answering false is
+                // pinned, so only a reader of the last error runs through the assumption.
+                if let Err(Signal::Error(mut error)) = done {
+                    error.read_hits = crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::HttpGetValuesTarget);
+                    c.set_last_error(*error);
                 }
                 return Ok(Value::Boolean(false));
             }
@@ -567,6 +575,15 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         // corpus:"LT P97 Hdr GetValues"/GetValues_List_Overload `prefilled_hit`).
         Some(Value::List(list)) => {
             let mut list = list.borrow_mut();
+            // The read-only list of `Enum.Names()` stays: a used result answers false, a statement raises
+            // (corpus PR 2770 HttpHeadersGetValuesShort.al EnumNames_*).
+            if list.read_only {
+                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+                if statement {
+                    return crate::collections::read_only_error();
+                }
+                return Ok(Value::Boolean(false));
+            }
             if statement && !list.is_empty() {
                 assume(crate::assumptions::Assumption::HttpGetValuesTarget);
             }

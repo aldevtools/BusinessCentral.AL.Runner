@@ -45,7 +45,7 @@ fn a_stream_follows_a_clear_of_the_temp_blob_to_an_empty_buffer() {
 fn a_stream_made_after_the_replace_never_refuses() {
     let buf = blob(b"hello");
     let mut s = InState::live(buf.clone(), Encoding::default());
-    s.pos = 9;
+    s.set_pos(9);
     follow(&mut s);
     assert!(refuse_read_past_end(&s, false).is_ok());
 }
@@ -54,7 +54,7 @@ fn a_stream_made_after_the_replace_never_refuses() {
 fn a_reload_in_place_marks_the_stream_and_a_read_past_the_new_end_refuses() {
     let buf = blob(b"abcdefgh");
     let mut s = InState::live(buf.clone(), Encoding::default());
-    s.pos = 7;
+    s.set_pos(7);
     load_bytes(&mut buf.borrow_mut(), b"hello".to_vec());
     follow(&mut s);
     assert!(s.view.replaced);
@@ -62,7 +62,7 @@ fn a_reload_in_place_marks_the_stream_and_a_read_past_the_new_end_refuses() {
     // EOS, Length, Position, ResetPosition and Position := answer.
     assert!(refuse_read_past_end(&s, true).is_ok());
     // Inside the new content a read is served.
-    s.pos = 5;
+    s.set_pos(5);
     assert!(refuse_read_past_end(&s, false).is_ok());
 }
 
@@ -70,7 +70,7 @@ fn a_reload_in_place_marks_the_stream_and_a_read_past_the_new_end_refuses() {
 fn a_consumer_refuses_where_a_read_does_and_follows_otherwise() {
     let buf = blob(b"abcdefgh");
     let mut s = InState::live(buf.clone(), Encoding::default());
-    s.pos = 7;
+    s.set_pos(7);
     load_bytes(&mut buf.borrow_mut(), b"hello".to_vec());
     assert!(matches!(follow_for_read(&mut s), Err(Signal::Unsupported(_))));
     let mut unread = InState::live(buf, Encoding::default());

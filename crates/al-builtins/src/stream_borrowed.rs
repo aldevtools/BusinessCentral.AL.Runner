@@ -57,7 +57,7 @@ pub(crate) fn used_by_al(s: &mut InState) {
     let Some(blob) = s.live_blob().filter(|b| b.borrow().live_view.dotnet.is_some()).cloned() else {
         return;
     };
-    let (at, token) = (s.pos, s.borrowed.get_or_insert_default().token.clone());
+    let (at, token) = (s.pos(), s.borrowed.get_or_insert_default().token.clone());
     blob.borrow_mut().live_view.dotnet = Some(Stand {
         at,
         reader: Some(token),
@@ -76,13 +76,13 @@ pub fn left(buf: &mut BlobBuf, at: usize) {
 /// [`left`] for a stream at hand.
 pub fn left_in(s: &InState) {
     if let Some(blob) = s.live_blob().filter(|b| b.borrow().live_view.dotnet.is_some()) {
-        left(&mut blob.borrow_mut(), s.pos);
+        left(&mut blob.borrow_mut(), s.cursor());
     }
 }
 
 /// Moves the stream to byte `at` outside `with_in`: .NET stands there too.
 pub fn move_to(s: &mut InState, at: usize) {
-    s.pos = at;
+    s.set_pos(at);
     left_in(s);
 }
 
@@ -93,7 +93,7 @@ pub(crate) fn read_by_base64<T>(
     v: &mut Value,
     read: impl FnOnce(&mut Value) -> Result<T, Signal>,
 ) -> Result<T, Signal> {
-    let before = in_state_of(v, |s| s.pos);
+    let before = in_state_of(v, |s| s.pos());
     let done = read(v)?;
     in_state_of(v, |s| {
         if let Some(blob) = s.live_blob().filter(|b| b.borrow().live_view.dotnet.is_some()) {
@@ -216,11 +216,12 @@ fn dotnet_at(blob: &BlobRef, at: usize) {
 pub fn open(v: &Value) -> Option<Lent> {
     in_state_of(v, |s| {
         let blob = s.live_blob().filter(|b| !b.borrow().file)?.clone();
+        let at = s.pos();
         let b = s.borrowed.get_or_insert_default();
         if b.read {
             assume(Assumption::GZipReadContent);
         }
-        dotnet_at(&blob, s.pos);
+        dotnet_at(&blob, at);
         Some(Lent {
             token: b.token.clone(),
             blob: Arc::downgrade(&blob),
@@ -266,7 +267,7 @@ impl Lent {
             // Its own last call: where the stream stands now.
             let at = match &stand {
                 Some(Stand { at, reader, .. }) if !reader.as_ref().is_some_and(|r| Arc::ptr_eq(r, &self.token)) => *at,
-                _ => s.pos,
+                _ => s.pos(),
             };
             (stand, at, s.borrowed.clone())
         });

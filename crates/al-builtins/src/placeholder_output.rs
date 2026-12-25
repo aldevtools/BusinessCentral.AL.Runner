@@ -195,8 +195,8 @@ pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
     let mark = of(&buf).filter(|m| is_pdf(m))?.clone();
     let single_byte = matches!(s.enc, crate::stream::Encoding::Windows | crate::stream::Encoding::MsDos);
     let (start, end) = match read {
-        PdfRead::Eos | PdfRead::Byte | PdfRead::Char => (s.pos, s.pos + 1),
-        PdfRead::Text(n) => (s.pos, s.pos.saturating_add(n)),
+        PdfRead::Eos | PdfRead::Byte | PdfRead::Char => (s.pos(), s.pos() + 1),
+        PdfRead::Text(n) => (s.pos(), s.pos().saturating_add(n)),
     };
     let decodes_ahead = matches!(read, PdfRead::Text(_) | PdfRead::Char) && !single_byte;
     if !buf.bytes.starts_with(PDF_PREFIX) || end > PDF_PREFIX.len() || decodes_ahead {
@@ -205,11 +205,11 @@ pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
     Some(Ok(match read {
         PdfRead::Eos => PdfAnswer::Eos(false),
         PdfRead::Byte | PdfRead::Char => {
-            s.pos = end;
+            s.set_pos(end);
             PdfAnswer::Byte(PDF_PREFIX[start])
         }
         PdfRead::Text(_) => {
-            s.pos = end;
+            s.set_pos(end);
             PdfAnswer::Text(PDF_PREFIX[start..end].to_vec())
         }
     }))

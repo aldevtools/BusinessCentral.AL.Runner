@@ -25,7 +25,7 @@ pub fn line_break_source(v: &mut Value, out_form: bool) -> Result<Option<Vec<u8>
         if !reads_blob {
             return Ok(None);
         }
-        if out_form && (s.pos, s.after_line_break_call) != (0, false) {
+        if out_form && (s.cursor(), s.after_line_break_call) != (0, false) {
             return unsupported(
                 "Base64Convert.ToBase64(InStream, true, OutStream) on a stream not at position 0 or converted before (not measured)",
             );
@@ -78,13 +78,13 @@ fn measured_source(s: &InState, out_form: bool) -> bool {
     let content = (buf.loaded, buf.file, buf.dotnet_view, buf.dotnet_rewritten);
     let encoding = match s.enc {
         Encoding::MsDos => true,
-        Encoding::Utf8 => (s.pos, out_form, s.after_line_break_call) == (0, false, false),
+        Encoding::Utf8 => (s.cursor(), out_form, s.after_line_break_call) == (0, false, false),
         Encoding::Windows | Encoding::Utf16 => false,
     };
     made == (true, true, buf.content_edits)
         && content == (true, false, 0, false)
-        && (s.text_len_pos, s.moved_by_call) == (s.pos, false)
-        && s.pos < buf.bytes.len()
+        && (s.text_len_pos, s.moved_by_call) == (s.pos(), false)
+        && s.pos() < buf.bytes.len()
         && encoding
 }
 
@@ -92,7 +92,7 @@ fn measured_source(s: &InState, out_form: bool) -> bool {
 /// as it follows `ReadText(Text, Length)` (corpus:"STR B64 Blob Stream History"/ToBase64_ReadWithLengthBeforeCall_LineBreaks).
 pub(crate) fn note_read_len(s: &mut InState, from: usize) {
     if s.text_len_pos == from {
-        s.text_len_pos = s.pos;
+        s.text_len_pos = s.pos();
     }
 }
 
