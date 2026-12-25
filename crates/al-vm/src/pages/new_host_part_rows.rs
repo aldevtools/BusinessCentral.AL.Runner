@@ -50,7 +50,7 @@ impl Session {
     ///   that arm;
     /// - neither page has a page extension, an event subscriber, or a property but the plain ones (`page_declares_within`;
     ///   the part page also the four that make it read-only): no SourceTableView, no `Editable` of the host;
-    /// - one part control: a ListPart over a stored table, linked by one `field(..)` entry of the key to a Code field, without
+    /// - one part control, and none on the part page: a ListPart over a stored table, linked by one `field(..)` entry of the key to a Code field, without
     ///   a SubPageView or a Provider, and neither the control nor a group around it says `Visible`, `Enabled` or `Editable`.
     fn open_new_cell(&self, host: &St, child: &St, control: usize) -> Result<bool, Signal> {
         let engine = self.engine();
@@ -64,6 +64,13 @@ impl Session {
         ) else {
             return Ok(false);
         };
+        let parts_of = |p: &St| {
+            page_of(&engine, p)
+                .controls
+                .iter()
+                .filter(|c| c.kind == ir::ControlKind::Part)
+                .count()
+        };
         let opened_so = {
             let h = host.borrow();
             h.test_open_new() && h.draft_from_open && !h.dirty
@@ -72,7 +79,8 @@ impl Session {
             Some(ir::PageType::Other(t)) if t == "listpart");
         if !(opened_so
             && list_part
-            && controls.iter().filter(|c| c.kind == ir::ControlKind::Part).count() == 1
+            && parts_of(host) == 1
+            && parts_of(child) == 0
             && std::iter::successors(Some(control), |&i| controls[i].parent).all(|i| {
                 controls[i]
                     .props
