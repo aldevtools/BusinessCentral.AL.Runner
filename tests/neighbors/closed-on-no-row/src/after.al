@@ -322,61 +322,6 @@ codeunit 50172 "PN A Tests"
 
     [Test]
     [HandlerFunctions('HOne')]
-    procedure K1_BefC_AftW()
-    var
-        Line: Record "PN A One";
-        SelLine: Record "PN A One";
-        SetLine: Record "PN A One";
-        SetLine2: Record "PN A One";
-        Pg: Page "PN A One";
-        Result: Action;
-    begin
-        Line.DeleteAll();
-        Obs := '';
-        SetLine.SetRange("No", 'V');
-        Pg.SetTableView(SetLine);
-        Pg.LookupMode(true);
-        Result := Pg.RunModal();
-        Obs += 'result=' + Format(Result) + ';';
-        SetLine2.SetRange("No", 'W');
-        Pg.SetTableView(SetLine2);
-        Pg.Sel(SelLine);
-        Obs += 'filters={' + SelLine.GetFilters() + '};m=' + Format(SelLine.MarkedOnly()) + ';';
-        Obs += 'key=' + SelLine."No" + ';';
-        Obs += 'count=' + Format(SelLine.Count()) + ';';
-        if Obs <> 'first=No;result=LookupCancel;filters={No: V};m=No;key=;count=0;' then
-            Error(Obs);
-    end;
-
-    [Test]
-    [HandlerFunctions('HOne')]
-    procedure K1_BefW_AftC()
-    var
-        Line: Record "PN A One";
-        SelLine: Record "PN A One";
-        SetLine: Record "PN A One";
-        Pg: Page "PN A One";
-        Result: Action;
-    begin
-        Line.DeleteAll();
-        Obs := '';
-        SetLine.SetFilter("No", 'V*');
-        Pg.SetTableView(SetLine);
-        Pg.LookupMode(true);
-        Result := Pg.RunModal();
-        Obs += 'result=' + Format(Result) + ';';
-        SetLine.SetRange("No", 'V');
-        Pg.SetTableView(SetLine);
-        Pg.Sel(SelLine);
-        Obs += 'filters={' + SelLine.GetFilters() + '};m=' + Format(SelLine.MarkedOnly()) + ';';
-        Obs += 'key=' + SelLine."No" + ';';
-        Obs += 'count=' + Format(SelLine.Count()) + ';';
-        if Obs <> 'first=No;result=LookupCancel;filters={No: ''''};m=No;key=;count=0;' then
-            Error(Obs);
-    end;
-
-    [Test]
-    [HandlerFunctions('HOne')]
     procedure K1_BefG_AftC()
     var
         Line: Record "PN A One";
@@ -399,33 +344,6 @@ codeunit 50172 "PN A Tests"
         Obs += 'key=' + SelLine."No" + ';';
         Obs += 'count=' + Format(SelLine.Count()) + ';';
         if Obs <> 'first=No;result=LookupCancel;filters={No: ''''};m=No;key=;count=0;' then
-            Error(Obs);
-    end;
-
-    [Test]
-    [HandlerFunctions('HOne')]
-    procedure K1_BefC_AftSR()
-    var
-        Line: Record "PN A One";
-        SelLine: Record "PN A One";
-        SetLine: Record "PN A One";
-        Pg: Page "PN A One";
-        Result: Action;
-    begin
-        Line.DeleteAll();
-        Obs := '';
-        SetLine.SetRange("No", 'V');
-        Pg.SetTableView(SetLine);
-        Pg.LookupMode(true);
-        Result := Pg.RunModal();
-        Obs += 'result=' + Format(Result) + ';';
-        Line."No" := 'K';
-        Pg.SetRecord(Line);
-        Pg.Sel(SelLine);
-        Obs += 'filters={' + SelLine.GetFilters() + '};m=' + Format(SelLine.MarkedOnly()) + ';';
-        Obs += 'key=' + SelLine."No" + ';';
-        Obs += 'count=' + Format(SelLine.Count()) + ';';
-        if Obs <> 'first=No;result=LookupCancel;filters={No: K};m=No;key=;count=0;' then
             Error(Obs);
     end;
 
@@ -691,6 +609,88 @@ codeunit 50172 "PN A Tests"
         Obs += 'key=' + StrSubstNo('%1,%2', SelLine."No", SelLine."Line") + ';';
         Obs += 'count=' + Format(SelLine.Count()) + ';';
         if Obs <> 'first=No;result=LookupCancel;filters={No: K, Line: 9};m=No;key=,0;count=0;' then
+            Error(Obs);
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure K1_BefC_AftW()
+    var
+        Line: Record "PN A One";
+        SelLine: Record "PN A One";
+        SetLine: Record "PN A One";
+        SetLine2: Record "PN A One";
+        Pg: Page "PN A One";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Obs := '';
+        SetLine.SetRange("No", 'V');
+        Pg.SetTableView(SetLine);
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Obs += 'result=' + Format(Result) + ';';
+        SetLine2.SetRange("No", 'W');
+        Pg.SetTableView(SetLine2);
+        Pg.Sel(SelLine);
+        Obs += 'filters={' + SelLine.GetFilters() + '};m=' + Format(SelLine.MarkedOnly()) + ';';
+        Obs += 'key=' + SelLine."No" + ';';
+        Obs += 'count=' + Format(SelLine.Count()) + ';';
+        if Obs <> 'first=No;result=LookupCancel;filters={No: V};m=No;key=;count=0;' then
+            Error(Obs);
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure K1_BefW_AftC()
+    var
+        Line: Record "PN A One";
+        SelLine: Record "PN A One";
+        SetLine: Record "PN A One";
+        Pg: Page "PN A One";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Obs := '';
+        SetLine.SetFilter("No", 'V*');
+        Pg.SetTableView(SetLine);
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Obs += 'result=' + Format(Result) + ';';
+        SetLine.SetRange("No", 'V');
+        Pg.SetTableView(SetLine);
+        Pg.Sel(SelLine);
+        Obs += 'filters={' + SelLine.GetFilters() + '};m=' + Format(SelLine.MarkedOnly()) + ';';
+        Obs += 'key=' + SelLine."No" + ';';
+        Obs += 'count=' + Format(SelLine.Count()) + ';';
+        if Obs <> 'first=No;result=LookupCancel;filters={No: ''''};m=No;key=;count=0;' then
+            Error(Obs);
+    end;
+
+    [Test]
+    [HandlerFunctions('HOne')]
+    procedure K1_BefC_AftSR()
+    var
+        Line: Record "PN A One";
+        SelLine: Record "PN A One";
+        SetLine: Record "PN A One";
+        Pg: Page "PN A One";
+        Result: Action;
+    begin
+        Line.DeleteAll();
+        Obs := '';
+        SetLine.SetRange("No", 'V');
+        Pg.SetTableView(SetLine);
+        Pg.LookupMode(true);
+        Result := Pg.RunModal();
+        Obs += 'result=' + Format(Result) + ';';
+        Line."No" := 'K';
+        Pg.SetRecord(Line);
+        Pg.Sel(SelLine);
+        Obs += 'filters={' + SelLine.GetFilters() + '};m=' + Format(SelLine.MarkedOnly()) + ';';
+        Obs += 'key=' + SelLine."No" + ';';
+        Obs += 'count=' + Format(SelLine.Count()) + ';';
+        if Obs <> 'first=No;result=LookupCancel;filters={No: K};m=No;key=;count=0;' then
             Error(Obs);
     end;
 }
