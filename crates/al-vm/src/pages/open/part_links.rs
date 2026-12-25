@@ -387,64 +387,98 @@ impl Session {
         Ok(())
     }
 
-    /// The first validation of a part's link value raised an error as the host opened: the error is swallowed, OnNewRecord and
-    /// OnAfterGetCurrRecord run once on the line as stamped and the part runs nothing more; the open goes on (pages/
-    /// corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `open = ok`, `log-open =
-    /// T.Doc.V(H1 x= ln=0) V.NEW(H1 0 x= 0 below=Yes) V.AGCR(H1 0 a=0 x=H1 0)`; corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors QT_ValPartPlain_). The part then answers
-    /// Last() with No and runs nothing, and a write raises TestRowNotFound (`last = ok No`, `log-last` empty, `type|code =
-    /// TestRowNotFound`). Pinned for a part with AutoSplitKey and DelayedInsert and for one with neither, on the first validation
-    /// of the open of a Document host. `failed_link_host.rs` owns the measured Card and ListPlus hosts; another shape is refused,
-    /// and an error elsewhere is raised as before.
+    /// The first validation of a part's link value raised an error as the host opened. An `Error(...)` is swallowed: the line is put
+    /// back as stamped, OnNewRecord and OnAfterGetCurrRecord run once on it and the open goes on
+    /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `open = ok`,
+    /// `log-open = T.Doc.V(H1 x= ln=0) V.NEW(H1 0 x= 0 below=Yes)
+    /// V.AGCR(H1 0 a=0 x=H1 0)`; corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors;
+    /// corpus:"PGA LV Link Validate Hosts"/CardBoth_EmptyLines_LinkValidateFails and the CardSplit_, CardDelayed_ and
+    /// ListPlusBoth_ tests beside it). The part then shows no row (`part_call_after_link_validate_failed`).
+    ///
+    /// Every answer is marked: the pins hold for a few hosts and calls, the other shapes are the cells of
+    /// `Assumption::PartLinkErrorSwallowed`. The shapes BC answers in another way, or that no cell measures, are refused; the
+    /// text names the fact.
     pub(super) fn part_open_link_validate_failed(
         &mut self,
         st: &St,
         e: Box<al_builtins::native::AlError>,
         first: bool,
     ) -> Result<(), Signal> {
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        let on = |name: &str| {
-            engine.program.objects[object]
-                .properties
-                .iter()
-                .any(|(k, v)| k.eq_ignore_ascii_case(name) && is_true(v))
-        };
-        let shape_pinned = on("AutoSplitKey") == on("DelayedInsert");
-        let host_document = st
-            .borrow()
-            .host
-            .as_ref()
-            .and_then(|(h, _)| h.upgrade())
-            .is_some_and(|h| {
-                self.engine.object_facts[h.borrow().object as usize].page_type == Some(al_ir::PageType::Document)
-            });
         if !first || !self.part_open_running {
             return Err(Signal::Error(e));
         }
-        if !(shape_pinned && host_document) {
-            // The Card and ListPlus hosts of corpus:"PGA LV Link Validate Hosts" (`failed_link_host.rs`).
-            if self.measured_failed_link_host(st, &e)? {
-                let ran = self.part_line_after_link_failed(st);
-                return self.failed_link_triggers_measured(st, ran);
-            }
-            return unsupported(
-                "a part's link value failed its validation as the host opened, on a part with only one of AutoSplitKey and DelayedInsert or another host than a Document page (not pinned)",
-            );
+        let Some((host, control)) = st.borrow().host.as_ref().and_then(|(h, c)| Some((h.upgrade()?, *c))) else {
+            return Err(Signal::Error(e));
+        };
+        if let Some(fact) = self.unmeasured_link_error(&host, control, &e) {
+            return unsupported(format!(
+                "a part's link value failed its validation as the host opened, {fact} (not pinned)"
+            ));
         }
-        self.part_line_after_link_failed(st)
-    }
-
-    /// OnNewRecord and OnAfterGetCurrRecord run once on the line as stamped, then the part shows no row.
-    fn part_line_after_link_failed(&mut self, st: &St) -> Result<(), Signal> {
-        self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
-        self.page_event(st, "onnewrecordevent", None, Some(true))?;
-        self.set_xrec(st);
-        self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
-        self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartLinkErrorSwallowed);
+        self.stamp_from_filters(st, false)?;
+        let new_record = self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)]);
+        if Self::part_trigger_went_on(new_record)? {
+            self.page_event(st, "onnewrecordevent", None, Some(true))?;
+            self.set_xrec(st);
+            let current = self.page_trigger(st, "onaftergetcurrrecord", vec![]);
+            if Self::part_trigger_went_on(current)? {
+                self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
+            }
+        }
         // What GetLastErrorText reads after the swallowed error is not pinned.
         self.last_error = al_builtins::native::unpinned_error();
-        st.borrow_mut().link_validate_failed = true;
+        st.borrow_mut().link_failed_on = Some(self.row_key(&self.page_rec(&host))?);
         Ok(())
+    }
+
+    /// The fact of the open of `host` and of the link error `e` that keeps BC from swallowing the error, or that no cell measures
+    /// (`part_open_link_validate_failed`).
+    fn unmeasured_link_error(
+        &self,
+        host: &St,
+        control: usize,
+        e: &al_builtins::native::AlError,
+    ) -> Option<&'static str> {
+        use al_ir::PageType::{Card, Document, List, ListPlus, StandardDialog, Worksheet};
+        let engine = self.engine();
+        let controls = &page_of(&engine, host).controls;
+        let h = host.borrow();
+        let page_type = engine.object_facts[h.object as usize].page_type.as_ref();
+        if !matches!(
+            page_type,
+            Some(Card | Document | List | ListPlus | StandardDialog | Worksheet)
+        ) {
+            Some("on a host of a page type whose sequence differs or is not measured")
+        } else if h.lookup {
+            // BC raises the error to the caller of RunModal.
+            Some("on a host opened for lookup")
+        } else if controls[control].factbox {
+            // BC does not validate the link value of an empty part there.
+            Some("in the FactBoxes area")
+        } else if (controls.iter().enumerate()).any(|(i, c)| i != control && c.kind == ir::ControlKind::Part) {
+            // BC runs the new line of an empty part beside it less often, and that part takes no new line either.
+            Some("beside another part")
+        } else if h.cursor != Cursor::Row || h.draft {
+            Some("on a host that shows no stored row")
+        } else if !raised_by_error_statement(e) {
+            Some("with an error other than Error(...)")
+        } else {
+            None
+        }
+    }
+
+    /// Whether the trigger of a part whose link value failed ran to its end: BC swallows its `Error(...)` too and runs nothing
+    /// after it.
+    fn part_trigger_went_on<T>(ran: Result<T, Signal>) -> Result<bool, Signal> {
+        match ran {
+            Ok(_) => Ok(true),
+            Err(Signal::Error(e)) if raised_by_error_statement(&e) => Ok(false),
+            Err(Signal::Error(_)) => unsupported(
+                "a trigger of a part failed with an error other than Error(...) after the part's link value failed its validation as the host opened (not pinned)",
+            ),
+            Err(other) => Err(other),
+        }
     }
 
     /// `stamp_from_filters` with validation, the validate triggers seeing `before` as xRec: a part's blank line that held no row
@@ -468,7 +502,6 @@ impl Session {
         if self.validating.iter().any(|(h, _)| *h == handle) {
             return self.stamp_from_filters_in(st, true, order);
         }
-        st.borrow_mut().link_stamped_at = Some(self.tx.write_log_mark());
         self.validating.push((handle, (before, None)));
         self.stamp_validating.push(handle);
         let r = self.stamp_from_filters_in(st, true, order);
@@ -664,14 +697,51 @@ pub(in crate::pages) enum StampOrder {
     PrimaryKey,
 }
 
+/// Whether `e` was raised by an `Error(...)` statement, in any of its forms and at any depth.
+fn raised_by_error_statement(e: &al_builtins::native::AlError) -> bool {
+    e.raised_by.call.is_some_and(|id| id.name().starts_with("Dialog.Error"))
+}
+
 /// A call `name` on a part whose link value failed its validation as the host opened (`part_open_link_validate_failed`):
 /// Last() answers No and runs nothing (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors
-/// `last = ok No`, `log-last` empty); any other call is refused.
+/// `last = ok No`, `log-last` empty), and so do First, Next and Previous (`Assumption::PartLinkErrorSwallowed`, marked at the
+/// open); any other call is refused.
 pub(in crate::pages) fn part_call_after_link_validate_failed(name: PageMethod) -> Result<Value, Signal> {
-    if name == PageMethod::Last {
+    if matches!(
+        name,
+        PageMethod::Last | PageMethod::First | PageMethod::Next | PageMethod::Previous
+    ) {
         return Ok(Value::Boolean(false));
     }
     unsupported(format!(
         "TestPart.{name} on a part whose link value failed its validation as the host opened (not pinned)"
     ))
+}
+
+/// A test call `name` on a control of `page` while its link value, or the one of a part on it, failed its validation as the host
+/// opened. A write to the part raises TestRowNotFound (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors
+/// `type|text = The row does not exist on the TestPage.`, `type|code = TestRowNotFound`, nothing logged or stored;
+/// corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors); any other call on it is refused, and so is
+/// Editable of a field of the host, which BC answers with No (the probe of `Assumption::PartLinkErrorSwallowed`).
+pub(in crate::pages) fn control_call_after_link_validate_failed(page: &St, name: PageMethod) -> Result<(), Signal> {
+    let page = page.borrow();
+    if page.link_failed_on.is_some() {
+        if name == PageMethod::SetValue {
+            return Err(row_not_found());
+        }
+        return unsupported(format!(
+            "TestField.{name} on a part whose link value failed its validation as the host opened (not pinned)"
+        ));
+    }
+    if name == PageMethod::Editable
+        && page
+            .parts
+            .iter()
+            .any(|(_, part)| part.borrow().link_failed_on.is_some())
+    {
+        return unsupported(
+            "TestField.Editable on a host after the link value of its part failed its validation as the host opened (not pinned)",
+        );
+    }
+    Ok(())
 }

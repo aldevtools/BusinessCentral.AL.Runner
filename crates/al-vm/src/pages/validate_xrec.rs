@@ -304,7 +304,7 @@ impl Session {
 
 /// Whether routine `r` of page extension `e` reads the page's xRec: it names xRec, passes it to a `var` parameter or calls a
 /// procedure of its own object or of the base page `base` that does.
-pub(in crate::pages) fn reads_xrec(program: &ir::Program, base: usize, e: usize, r: usize) -> bool {
+fn reads_xrec(program: &ir::Program, base: usize, e: usize, r: usize) -> bool {
     let objects = &program.objects;
     let base_slot = objects[base].xrec_slot;
     let mut todo = vec![(e, r)];

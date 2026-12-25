@@ -1220,10 +1220,18 @@ impl Session {
         if self.unlinked_part_keeps_at_host_filter(host, child)? {
             return Ok(());
         }
-        if child.borrow().link_validate_failed {
-            return unsupported(
-                "a part read again after its link value failed its validation as the host opened (not pinned)",
-            );
+        if let Some(failed_on) = child.borrow().link_failed_on.as_deref() {
+            // A host that stays on its row runs nothing on the part (`Assumption::PartLinkErrorSwallowed`, marked at the open).
+            let stays = host.borrow().cursor == Cursor::Row
+                && !host.borrow().draft
+                && Self::same_values(failed_on, &self.row_key(&self.page_rec(host))?);
+            return if stays {
+                Ok(())
+            } else {
+                unsupported(
+                    "a part read again on another row of the host after its link value failed its validation as the host opened (not pinned)",
+                )
+            };
         }
         // What was typed into the row the part stands on is saved before it moves on.
         self.save_row(child)?;

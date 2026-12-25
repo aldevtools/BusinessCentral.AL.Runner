@@ -1331,7 +1331,7 @@ impl Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         self.require_open(&c.page)?;
-        self.control_call_after_failed_link(c, method.method(), args)?;
+        super::open::control_call_after_link_validate_failed(&c.page, method.method())?;
         self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();

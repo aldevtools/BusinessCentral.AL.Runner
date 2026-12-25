@@ -1,8 +1,13 @@
 # key	entry
-NFL Served::CardSplit	PINNED corpus:"PGA LV Link Validate Hosts"/CardSplit_EmptyLines_LinkValidateFails
-NFL Served::CardDelayed	PINNED corpus:"PGA LV Link Validate Hosts"/CardDelayed_EmptyLines_LinkValidateFails
-NFL Served::CardBoth	PINNED corpus:"PGA LV Link Validate Hosts"/CardBoth_EmptyLines_LinkValidateFails
-NFL Served::ListPlusBoth	PINNED corpus:"PGA LV Link Validate Hosts"/ListPlusBoth_EmptyLines_LinkValidateFails
-NFL Served::CardBoth_SecondOpenWithoutError	PINNED corpus:"PGA LV Link Validate Hosts"/CardBoth_EmptyLines_LinkValidateFails for the first open up to Close; the second open is CardBoth_NoError_AsMain
-NFL Served::CardBoth_TrapAfterClose	PINNED corpus:"PGA LV Link Validate Hosts"/CardBoth_EmptyLines_LinkValidateFails for the first open up to Close; the second open validates without an error, as on main
-NFL Left Open::CardNotClosed	PINNED corpus:"PGA LV Link Validate Hosts"/CardBoth_EmptyLines_LinkValidateFails for the open and its log, all the test reads; it ends without Close
+NFL Served::Card	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_CardBoth_LinkFails)
+NFL Served::Document	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_DocumentBoth_LinkFails; the same result as on main)
+NFL Served::DocumentTriggerRaises	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_DocumentPartNewRaises)
+NFL Refused::TestFieldError	REFUSED a part's link value failed its validation as the host opened, with an error other than Error(...)
+NFL Refused::GetError	REFUSED a part's link value failed its validation as the host opened, with an error other than Error(...)
+NFL Refused::BesideAnotherPart	REFUSED a part's link value failed its validation as the host opened, beside another part
+NFL Refused::InFactBoxes	REFUSED a part's link value failed its validation as the host opened, in the FactBoxes area
+NFL Refused::HostForLookup	REFUSED a part's link value failed its validation as the host opened, on a host opened for lookup
+NFL Refused::OpenNew	REFUSED a part's link value failed its validation as the host opened, on a host that shows no stored row
+NFL Refused::TriggerChecks	REFUSED a trigger of a part failed with an error other than Error(...)
+NFL Refused::HostFieldEditable	REFUSED TestField.Editable on a host after the link value of its part failed
+NFL Refused::HostMovesToAnotherRow	REFUSED a part read again on another row of the host

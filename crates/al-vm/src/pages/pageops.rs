@@ -414,8 +414,7 @@ impl Session {
         if let Some(v) = self.host_move_after_swallowed_part_save(st, name) {
             return Ok(v);
         }
-        self.refuse_after_failed_link(st, name, false, args)?;
-        if method.recv() == PageRecv::TestPart && st.borrow().link_validate_failed {
+        if method.recv() == PageRecv::TestPart && st.borrow().link_failed_on.is_some() {
             return super::open::part_call_after_link_validate_failed(name);
         }
         if name != PageMethod::Close || st.borrow().unpinned_close {

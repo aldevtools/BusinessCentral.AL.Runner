@@ -1,0 +1,374 @@
+table 78700 "NFL Head"
+{
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+        field(2; Note; Text[30]) { }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
+}
+
+table 78701 "NFL Line"
+{
+    fields
+    {
+        field(1; "Head Code"; Code[10])
+        {
+            trigger OnValidate()
+            var
+                Head: Record "NFL Head";
+                Log: Codeunit "NFL Log";
+            begin
+                Log.Add('V');
+                case Log.Mode() of
+                    'error':
+                        Error('The link value %1 is refused.', "Head Code");
+                    'testfield':
+                        TestField(Descr);
+                    'get':
+                        Head.Get('NONE');
+                end;
+            end;
+        }
+        field(2; "Line No."; Integer) { }
+        field(3; Descr; Text[30]) { }
+    }
+    keys { key(PK; "Head Code", "Line No.") { Clustered = true; } }
+}
+
+table 78702 "NFL Quiet Line"
+{
+    fields
+    {
+        field(1; "Head Code"; Code[10]) { }
+        field(2; "Line No."; Integer) { }
+        field(3; Descr; Text[30]) { }
+    }
+    keys { key(PK; "Head Code", "Line No.") { Clustered = true; } }
+}
+
+codeunit 78703 "NFL Log"
+{
+    SingleInstance = true;
+
+    var
+        Entries: Text;
+        How: Text;
+
+    procedure Reset(NewMode: Text)
+    begin
+        Entries := '';
+        How := NewMode;
+    end;
+
+    procedure Mode(): Text
+    begin
+        exit(How);
+    end;
+
+    procedure Add(Line: Text)
+    begin
+        Entries += Line + ' ';
+    end;
+
+    procedure Take() Result: Text
+    begin
+        Result := Entries;
+        Entries := '';
+    end;
+}
+
+page 78710 "NFL Part"
+{
+    PageType = ListPart;
+    SourceTable = "NFL Line";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Descr; Rec.Descr) { }
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('NEW');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('AGCR');
+    end;
+}
+
+page 78711 "NFL Quiet Part"
+{
+    PageType = ListPart;
+    SourceTable = "NFL Quiet Line";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Descr; Rec.Descr) { }
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('NEW');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('AGCR');
+    end;
+}
+
+page 78712 "NFL Checking Part"
+{
+    PageType = ListPart;
+    SourceTable = "NFL Line";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Descr; Rec.Descr) { }
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('NEW');
+        Rec.TestField(Descr);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('AGCR');
+    end;
+}
+
+page 78713 "NFL Raising Part"
+{
+    PageType = ListPart;
+    SourceTable = "NFL Line";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Descr; Rec.Descr) { }
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('NEW');
+        Error('The new line is refused.');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('AGCR');
+    end;
+}
+
+page 78720 "NFL Document"
+{
+    PageType = Document;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+            part(Lines; "NFL Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 78721 "NFL Card"
+{
+    PageType = Card;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+            part(Lines; "NFL Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 78722 "NFL Navigate"
+{
+    PageType = NavigatePage;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+            part(Lines; "NFL Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 78723 "NFL Two Parts"
+{
+    PageType = Document;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+            part(Lines; "NFL Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+            part(Quiet; "NFL Quiet Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 78724 "NFL Factbox"
+{
+    PageType = Document;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NFL Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 78725 "NFL Checking"
+{
+    PageType = Document;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+            part(Lines; "NFL Checking Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 78726 "NFL Raising"
+{
+    PageType = Document;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+            part(Lines; "NFL Raising Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+        }
+    }
+}

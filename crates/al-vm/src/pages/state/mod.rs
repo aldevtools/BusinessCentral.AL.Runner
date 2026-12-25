@@ -1056,14 +1056,10 @@ pub struct PageState {
     /// The same for a List with Editable = false over a temporary source (`gone_read_only_temp_list`): a later action is built
     /// (al-runner issue 6664).
     pub gone_temp_list: bool,
-    /// The part's link value failed its validation as the host opened: Last() answers No and reads nothing, a write raises
-    /// TestRowNotFound (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors); anything else on the part is refused.
-    pub link_validate_failed: bool,
-    /// The end of the write log as the values of the page's filters were last stamped on its new line
-    /// (`stamp_from_filters_seen_as_in`), before they validate: `open/failed_link_host.rs` counts the writes since.
-    pub link_stamped_at: Option<crate::state::WriteLogMark>,
-    /// The last call the test made after the part's link failed on a Card or ListPlus host (`open/failed_link_host.rs`).
-    pub(in crate::pages) failed_link_call: Option<super::open::FailedLinkCall>,
+    /// The key of the host's row on which the part's link value failed its validation as the host opened: Last() answers No and reads
+    /// nothing, a write raises TestRowNotFound (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors);
+    /// most other calls on the part, and another row of the host, are refused.
+    pub link_failed_on: Option<Vec<Value>>,
     /// The client's rows were read again from the row a list settled on after an action's filter left its row, with no row before
     /// it: First stays on that row and reads nothing (pages/list-order/AiListOrderTests.al:339, :373 `after_first` empty).
     /// Also set by the refresh of CurrPage.Update on a list with OnFindRecord and OnNextRecord that ends on the first row (:174,

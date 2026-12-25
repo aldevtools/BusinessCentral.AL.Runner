@@ -1,6 +1,6 @@
 {
   "id": "0b8f5a41-6d2e-4c97-9a13-073920000001",
-  "name": "Neighbors: failed part link hosts",
+  "name": "Neighbors: failed part link",
   "publisher": "al-runner neighbors",
   "version": "1.0.0.0",
   "platform": "27.0.0.0",
@@ -9,15 +9,8 @@
   "idRanges": [
     {
       "from": 78700,
-      "to": 78899
+      "to": 78799
     }
   ],
-  "dependencies": [
-    {
-      "id": "0b8f5a41-6d2e-4c97-9a13-073920000002",
-      "name": "NFL Other App",
-      "publisher": "al-runner neighbors",
-      "version": "1.0.0.0"
-    }
-  ]
+  "dependencies": []
 }
