@@ -315,8 +315,7 @@ impl<'a> Lowerer<'a> {
                 Ok(Some(self.text_constant(value.clone(), from)?))
             }
             Some(TextConstFrom::TextConst) => Err(UNPINNED_TEXT_CONST.into()),
-            Some(_) => Ok(None),
-            None => Ok(None),
+            _ => Ok(None),
         }
     }
 

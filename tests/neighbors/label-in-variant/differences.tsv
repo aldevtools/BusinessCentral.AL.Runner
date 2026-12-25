@@ -1,0 +1,13 @@
+# A Label or a one-text TextConst in a Variant (issue 7987)
+LVF Labels::Comment_Assigned	ASSUMED label-property-variant-kind (corpus PR 2825)
+LVF Labels::Locked_Assigned	ASSUMED label-property-variant-kind (corpus PR 2825)
+LVF Labels::Locked_ArgumentOfOtherCodeunit	ASSUMED label-property-variant-kind (corpus PR 2825)
+LVF Labels::MaxLength_Assigned	PINNED corpus:"LT VL Declarations"/Label_Empty_MaxLength_Verbatim
+LVF Labels::Plain_ArgumentOfEvent	PINNED corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests (a Variant parameter keeps the kind)
+LVF Labels::Plain_ArgumentOfInterface	PINNED corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests (a Variant parameter keeps the kind)
+LVF Labels::Plain_ArgumentOfOtherCodeunit	PINNED corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests (a Variant parameter keeps the kind)
+LVF Labels::Plain_ArrayElement	PINNED corpus:"LT Y81 Label Variant 1"/Y81_LabelVariant_1_ArrayElement
+LVF Labels::Plain_GlobalVariant	PINNED corpus:"LT VaM Is Matrix"/Simple_Kinds
+LVF Labels::Plain_ReturnedByOtherCodeunit	PINNED corpus:"LT Y81 Label Variant 1"/Y81_LabelVariant_1_ParameterAndReturn
+LVF TextConst::TextConst_ArgumentOfInterface	PINNED corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests (a Variant parameter keeps the kind)
+LVF TextConst::TextConst_ArgumentOfOtherCodeunit	PINNED corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests (a Variant parameter keeps the kind)

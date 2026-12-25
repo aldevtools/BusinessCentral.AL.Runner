@@ -59,7 +59,6 @@ codeunit 50101 "LVF Labels"
         LockedLbl: Label 'abc', Locked = true;
         CommentLbl: Label 'abc', Comment = 'note';
         EnuTxt: TextConst ENU = 'abc';
-        TwoTxt: TextConst ENU = 'abc', DEU = 'xyz';
         Other: Codeunit "LVF Other";
         GlobalV: Variant;
 
@@ -109,15 +108,6 @@ codeunit 50101 "LVF Labels"
     end;
 
     [Test]
-    procedure TextConstTwoLanguages_Assigned()
-    var
-        V: Variant;
-    begin
-        V := TwoTxt;
-        Check(Other.Kind(V), 'TextConstant');
-    end;
-
-    [Test]
     procedure Plain_ArgumentOfOtherCodeunit()
     begin
         Check(Other.Kind(PlainLbl), 'TextConstant');
@@ -130,27 +120,12 @@ codeunit 50101 "LVF Labels"
     end;
 
     [Test]
-    procedure TextConst_ArgumentOfOtherCodeunit()
-    begin
-        Check(Other.Kind(EnuTxt), 'TextConstant');
-    end;
-
-    [Test]
     procedure Plain_ArgumentOfInterface()
     var
         Reader: Interface "LVF Reader";
     begin
         Reader := Other;
         Check(Reader.Read(PlainLbl), 'TextConstant');
-    end;
-
-    [Test]
-    procedure TextConst_ArgumentOfInterface()
-    var
-        Reader: Interface "LVF Reader";
-    begin
-        Reader := Other;
-        Check(Reader.Read(EnuTxt), 'TextConstant');
     end;
 
     [Test]
@@ -260,14 +235,12 @@ codeunit 50101 "LVF Labels"
     end;
 
     [Test]
-    procedure Plain_ComparedWithText()
+    procedure Plain_ArgumentOfStrSubstNo()
     var
         V: Variant;
-        T: Text;
     begin
         V := PlainLbl;
-        T := 'abc';
-        Check(Format(V = T), Format(true));
+        Check(StrSubstNo('%1', V), 'abc');
     end;
 
     [Test]
@@ -292,6 +265,46 @@ codeunit 50101 "LVF Labels"
         V := PlainLbl;
         Row.Info := V;
         Check(Row.Info, 'abc');
+    end;
+
+    local procedure Check(Got: Text; Expected: Text)
+    begin
+        if Got <> Expected then
+            Error('got %1, expected %2', Got, Expected);
+    end;
+}
+
+codeunit 50103 "LVF TextConst"
+{
+    Subtype = Test;
+
+    var
+        EnuTxt: TextConst ENU = 'abc';
+        TwoTxt: TextConst ENU = 'abc', DEU = 'xyz';
+        Other: Codeunit "LVF Other";
+
+    [Test]
+    procedure TextConst_ArgumentOfOtherCodeunit()
+    begin
+        Check(Other.Kind(EnuTxt), 'TextConstant');
+    end;
+
+    [Test]
+    procedure TextConst_ArgumentOfInterface()
+    var
+        Reader: Interface "LVF Reader";
+    begin
+        Reader := Other;
+        Check(Reader.Read(EnuTxt), 'TextConstant');
+    end;
+
+    [Test]
+    procedure TextConst_TwoLanguages()
+    var
+        V: Variant;
+    begin
+        V := TwoTxt;
+        Check(Other.Kind(V), 'TextConstant');
     end;
 
     local procedure Check(Got: Text; Expected: Text)
