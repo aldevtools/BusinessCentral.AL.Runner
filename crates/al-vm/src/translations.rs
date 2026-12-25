@@ -484,16 +484,18 @@ impl Session {
     /// The en-US file's unit of value `ordinal` of enum `id`, where it gives another text than the value's source caption.
     fn enum_caption_enu(&self, id: u32, ordinal: i32) -> Option<String> {
         let o = self.engine.program.objects.get(id as usize)?;
-        if o.kind != al_ir::ObjKind::Enum || self.extended(id as usize) {
+        if o.kind != al_ir::ObjKind::Enum || !self.engine.program.apps.get(o.app as usize)?.translations {
             return None;
         }
         let (_, name) = o.enum_values.iter().find(|(v, _)| *v == ordinal)?;
         let source = o.enum_captions.iter().find(|(v, _)| *v == ordinal).map(|(_, c)| c)?;
         let text = self.enu_unit(o.app as usize, &enum_value_unit("Enum", &o.name, name), source)?;
-        (text != *source).then(|| {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText);
-            text
-        })
+        // Last, because `extended` walks every object of the program and most reads end before it.
+        if text == *source || self.extended(id as usize) {
+            return None;
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText);
+        Some(text)
     }
 
     /// The app and XLIFF unit that give the caption of value `name` (`ordinal`) of enum `o`, which enum extensions extend:
