@@ -18,6 +18,7 @@
 
 use super::*;
 use crate::caption_in_force::object_caption_unit;
+use al_builtins::assumptions::{HitBits, add_hit_bits, take_hit_bits};
 use al_builtins::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE;
 
 /// Whether app `a` may translate a text in `language`: it ships a translation file of that language (any culture), or one
@@ -138,6 +139,32 @@ pub(crate) fn extensions_of<'a>(
     p.objects
         .iter()
         .filter(|o| o.kind.extended() == Some(base.kind) && o.extends_id == base.id)
+}
+
+/// Whether the file of extension `e`'s app takes part in the read of the text `part` of `o` when it has no unit for it. Not
+/// for an enum value or a field caption of `o` that `e` leaves alone, nor, where the app of `o` ships no file of the
+/// language, for any value of the enum or a field caption the extension modifies: the source or the own app's unit
+/// gives those (corpus:"LT R7184 Base App Caption", corpus:"LT R7187 Page Caption"/R7187_PageControlCaptions_Dutch).
+fn extension_file_decides(p: &al_ir::Program, o: &al_ir::Object, e: &al_ir::Object, part: &str, language: i32) -> bool {
+    let own_file = p.apps.get(o.app as usize).is_none_or(|a| translates_into(a, language));
+    match (o.kind, o.table.as_ref()) {
+        (al_ir::ObjKind::Enum, _) => {
+            let added = |(_, name): &(i32, String)| part == member_part("EnumValue", name, "Caption");
+            own_file && e.enum_values.iter().any(added)
+        }
+        (al_ir::ObjKind::Table, Some(t)) => {
+            let field = t
+                .fields
+                .iter()
+                .find(|f| part == member_part("Field", &f.name, "Caption"));
+            field.is_none_or(|f| {
+                let declared_in = f.declared_in.and_then(|i| p.objects.get(i as usize));
+                declared_in.is_none_or(|d| d.kind != al_ir::ObjKind::Table)
+                    || own_file && (f.caption_modified || has_property(&f.properties, "CaptionClass"))
+            })
+        }
+        _ => true,
+    }
 }
 
 /// A table whose caption the language gate refuses, in a shape `Format` of its RecordId was measured for
@@ -301,7 +328,15 @@ impl Session {
                 let change = part
                     .split_once(' ')
                     .map_or_else(String::new, |(_, rest)| format!("{extension} - Change {rest}"));
-                has(e.app, &own) || has(e.app, &format!("{extension} - {part}")) || has(e.app, &change)
+                let before = take_hit_bits();
+                let found = has(e.app, &own) || has(e.app, &format!("{extension} - {part}")) || has(e.app, &change);
+                let marks = take_hit_bits();
+                add_hit_bits(before);
+                // An irregular file without the unit marks the read only of a text that such a file could decide.
+                if marks != HitBits::EMPTY && (found || extension_file_decides(p, o, e, part, language)) {
+                    add_hit_bits(marks);
+                }
+                found
             })
     }
 

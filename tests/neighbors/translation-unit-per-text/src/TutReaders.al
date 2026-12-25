@@ -214,6 +214,42 @@ codeunit 52105 "TUT Readers Same"
         Same('true11|', A);
     end;
 
+    [Test]
+    procedure FieldCaption_ExtensionFileWithIrregularBody_ModifiedCaption()
+    var
+        R: Record "TUT Empty Base Row";
+    begin
+        GlobalLanguage(1031);
+        Same('Empty ext changed', R.FieldCaption(Changed));
+    end;
+
+    [Test]
+    procedure Enum_AddedValue_ExtensionFileWithIrregularBody_NoUnit()
+    var
+        E: Enum "TUT Enu Base Enum 2";
+    begin
+        GlobalLanguage(1031);
+        Same('Added six', Format(E::Six));
+    end;
+
+    [Test]
+    procedure Enum_OwnFile_ExtensionFileWithIrregularBody_NoUnit()
+    var
+        E: Enum "TUT Own Base Enum";
+    begin
+        GlobalLanguage(1031);
+        Same('Own base one', Format(E::One));
+    end;
+
+    [Test]
+    procedure FieldCaption_OwnFile_ExtensionFileWithIrregularBody_NoUnit()
+    var
+        R: Record "TUT Own Base Row";
+    begin
+        GlobalLanguage(1031);
+        Same('Own base plain', R.FieldCaption(Plain));
+    end;
+
     local procedure Same(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then
@@ -386,6 +422,33 @@ codeunit 52107 "TUT Readers"
         GlobalLanguage(1031);
         R."No." := 1;
         Same('Reader tab US: 1', Format(R.RecordId(), 0, 1));
+    end;
+
+    [Test]
+    procedure Enum_OwnFile_AddedValue_IrregularBodyOfExtension()
+    var
+        E: Enum "TUT Own Base Enum";
+    begin
+        GlobalLanguage(1031);
+        Same('Own added six', Format(E::Six));
+    end;
+
+    [Test]
+    procedure FieldCaption_OwnFile_ModifiedCaption_IrregularBodyOfExtension()
+    var
+        R: Record "TUT Own Base Row";
+    begin
+        GlobalLanguage(1031);
+        Same('Own ext changed', R.FieldCaption(Changed));
+    end;
+
+    [Test]
+    procedure FieldCaption_AddedField_IrregularBodyOfExtension()
+    var
+        R: Record "TUT Empty Base Row";
+    begin
+        GlobalLanguage(1031);
+        Same('Empty ext note', R.FieldCaption(Note));
     end;
 
     local procedure Same(Expected: Text; Actual: Text)

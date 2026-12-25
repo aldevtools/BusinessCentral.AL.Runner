@@ -1,6 +1,20 @@
 tableextension 52150 "TUT Empty Base Row Ext" extends "TUT Empty Base Row"
 {
-    fields { field(52150; Note; Text[30]) { Caption = 'Empty ext note'; } }
+    fields
+    {
+        field(52150; Note; Text[30]) { Caption = 'Empty ext note'; }
+        modify(Changed) { Caption = 'Empty ext changed'; }
+    }
+}
+
+tableextension 52151 "TUT Own Base Row Ext" extends "TUT Own Base Row"
+{
+    fields { modify(Changed) { Caption = 'Own ext changed'; } }
+}
+
+enumextension 52155 "TUT Own Base Ext" extends "TUT Own Base Enum"
+{
+    value(52155; Six) { Caption = 'Own added six'; }
 }
 
 pageextension 52150 "TUT Two Cap Card Ext A" extends "TUT Two Cap Card"

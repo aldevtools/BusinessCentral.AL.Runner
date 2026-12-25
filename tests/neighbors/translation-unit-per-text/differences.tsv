@@ -44,5 +44,8 @@ TUT Readers::GetEnumValueCaptionFromOrdinalValue_BothUnits	ASSUMED xliff-caption
 TUT Readers::OptionCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Readers::OptionCaption_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Readers::RecordIdFormat_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::Enum_OwnFile_AddedValue_IrregularBodyOfExtension	ASSUMED xliff-irregular-body (corpus PR 2733)
+TUT Readers::FieldCaption_OwnFile_ModifiedCaption_IrregularBodyOfExtension	ASSUMED xliff-irregular-body (corpus PR 2733)
+TUT Readers::FieldCaption_AddedField_IrregularBodyOfExtension	ASSUMED xliff-irregular-body (corpus PR 2733)
 TUT Readers Refused::Evaluate_Statement_ReplacedSourceCaption_ErrorText	REFUSED GetLastErrorText of an error whose text is not pinned
 TUT Readers Refused::Evaluate_Statement_ReplacedSourceCaption_OtherValueDeDe	REFUSED the error of Evaluate of `Enum one` into an Enum whose captions a translation file changes

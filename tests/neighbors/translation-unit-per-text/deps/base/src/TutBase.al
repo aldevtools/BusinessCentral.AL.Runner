@@ -29,7 +29,7 @@ table 52132 "TUT Empty Base Row"
 {
     Caption = 'Empty base row caption';
 
-    fields { field(1; "Entry No."; Integer) { } field(2; Plain; Text[30]) { Caption = 'Empty base plain'; } }
+    fields { field(1; "Entry No."; Integer) { } field(2; Plain; Text[30]) { Caption = 'Empty base plain'; } field(3; Changed; Text[30]) { Caption = 'Empty base changed'; } }
     keys { key(PK; "Entry No.") { } }
 }
 
