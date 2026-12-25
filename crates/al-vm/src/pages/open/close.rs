@@ -1,7 +1,16 @@
 use super::*;
 use crate::pages::close_save_failed::Route;
 use crate::pages::page_run_close::PageRunClose;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
+
+/// The edit `request_edit_at_close` handed to the save.
+struct RequestEdit {
+    /// The corpus pins the write: an error of the save goes the way of every page.
+    pinned_write: bool,
+    /// Cancel drops the edit when the save does not write it.
+    dropped_by_cancel: bool,
+}
 
 impl Session {
     /// `TestPage.Close()`: the page closes the way a Cancel does (corpus
@@ -167,39 +176,109 @@ impl Session {
         Ok(())
     }
 
-    /// OK on a request page with a changed row writes the row, and the report reads it through Rec (corpus
-    /// corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ReadInReportTriggers: `typed` set on a control bound to
-    /// Rec, then `rows` `A/20000/typed` and `pre_rec` `[A/20000/typed]`). Pinned for a row of a table that runs no code when it is
-    /// written (no trigger, extension trigger, event subscriber or global trigger) on a page without OnModifyRecord, whose
-    /// ModifyAllowed is not false; whether such code runs, and any other shape, are not pinned and stay refused.
-    pub(super) fn request_ok_writes_changed_row(&mut self, st: &St, action: &str) -> Result<bool, Signal> {
-        let object = st.borrow().object as usize;
-        // Cancel writes it too, when ModifyAllowed is not false, before the row is read again (reports/request-page/
-        // corpus:"LT Y80 RX Tests" Y80_RX_SetTxt_Cancel `rows` = `[10|typed|1]...`); OnModifyRecord of the page and of its
-        // extension run first (`base modify typed | ext modify -`, Y80_RX_SetTxt_OK).
-        if !matches!(action, "OK" | "Cancel")
-            || st.borrow().draft
-            || flag_denied(&self.engine(), object, "ModifyAllowed")?
-        {
-            return Ok(false);
-        }
-        if self.engine().events.is_subscribed(object, "onmodifyrecordevent") {
-            return Ok(false);
+    /// OK or Cancel on a request page whose row the handler edited. The save every page makes at its close
+    /// (`close_save_row`, before OnQueryClosePage) writes the row: a temporary and a database one, after Cancel as after OK, with
+    /// OnModifyRecord and the modify code of the table. Three facts are the request page's own (assumption
+    /// `request-page-edited-row-written`, corpus PR 2814 RequestPageChangedRowSave.al):
+    /// - a field set back to its first value is an edit too (`CloseOutcome::request_edit`, read by `save_row_outcome`);
+    /// - with ModifyAllowed = false nothing is written and nothing is raised;
+    /// - an edit that was not written stays in Rec after OK and is dropped by Cancel (`request_edit_saved`).
+    ///
+    /// Pinned without the assumption: a changed database row of a table without modify code (corpus:"LT Y Request Page
+    /// Tests"/RS_RequestPageRec_ReadInReportTriggers; corpus:"LT Y80 RX Tests" Y80_RX_SetTxt_OK, Y80_RX_SetTxt_Cancel) and
+    /// Cancel with ModifyAllowed = false (corpus:"LT Y Request Page Tests"/DeleteAllowedModifyAllowed_False_Refuse).
+    fn request_edit_at_close(&mut self, st: &St, action: &str) -> Result<Option<RequestEdit>, Signal> {
+        let edited = {
+            let s = st.borrow();
+            s.dirty && s.cursor == Cursor::Row
+        };
+        if !edited || !self.is_request_page(st) || !self.has_source(st) {
+            return Ok(None);
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        if rec.borrow().temporary || self.global_enabled(&table, crate::globaltriggers::GlobalOp::Modify)? {
-            return Ok(false);
+        let differs = !Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st));
+        let denied = flag_denied(&self.engine(), st.borrow().object as usize, "ModifyAllowed")?;
+        let closes = matches!(action, "OK" | "Cancel") && !st.borrow().draft;
+        let temporary = rec.borrow().temporary;
+        let pinned_write = closes
+            && !denied
+            && !temporary
+            && !self.global_enabled(&table, crate::globaltriggers::GlobalOp::Modify)?
+            && !self.has_write_hooks(&table)?;
+        let measured = closes && st.borrow().errors.is_empty() && self.row_field_set(st);
+        if !measured {
+            // Another action, a new row, a refused entry, or an edit no SetValue of a field of the row made: only the pinned
+            // shapes answer.
+            if differs && !pinned_write && !(closes && denied && action == "Cancel") {
+                return unsupported(format!(
+                    "{action} on a request page with a changed row (only OK and Cancel after SetValue on a field of a stored row, with no refused entry, are measured)"
+                ));
+            }
+            if !differs || !pinned_write {
+                st.borrow_mut().dirty = false;
+            }
+            return Ok(None);
         }
-        // The table's own code at that write (OnModify, its extensions', the table events) is not observed by the pinning
-        // cases, and no Microsoft test needs it, so it is refused (needs probe: docs/probes-needed.md
-        // "request page close writes a changed row: table code").
-        if self.has_write_hooks(&table)? {
-            return unsupported(format!(
-                "{action} on a request page with a changed row of a table that runs code when it is written (only a table without OnModify, extension triggers and table events is pinned)"
-            ));
+        if denied {
+            st.borrow_mut().dirty = false;
+        } else {
+            st.borrow_mut().close.request_edit = true;
         }
-        Ok(true)
+        // Cancel with ModifyAllowed = false marks the assumption where code can see the dropped edit.
+        let pinned = if denied {
+            !differs || action == "Cancel"
+        } else {
+            pinned_write && differs
+        };
+        if !pinned {
+            assume(Assumption::RequestPageEditedRowWritten);
+        }
+        Ok(Some(RequestEdit {
+            pinned_write,
+            dropped_by_cancel: differs && action == "Cancel",
+        }))
+    }
+
+    /// Whether the test set a control bound to a field of the page's row since the row was saved last.
+    fn row_field_set(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let controls = &page_of(&engine, st).controls;
+        let s = st.borrow();
+        s.set_value_held
+            && s.set_controls
+                .iter()
+                .any(|&i| matches!(controls[i].binding, al_ir::Binding::Field(_)))
+    }
+
+    /// After the save of `request_edit_at_close`: Cancel puts Rec back to the values the row was read with when the edit was
+    /// not written (ModifyAllowed = false, or OnModifyRecord answered false, which leaves the row dirty).
+    fn request_edit_saved(
+        &mut self,
+        st: &St,
+        edit: Option<RequestEdit>,
+        save: Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        let written = std::mem::take(&mut st.borrow_mut().close.request_edit) && !st.borrow().dirty;
+        let Some(edit) = edit else { return save };
+        if matches!(save, Err(Signal::Error(_))) && !edit.pinned_write {
+            return unsupported(
+                "an error of the code that runs when a request page writes its changed row (not measured)",
+            );
+        }
+        save?;
+        if edit.dropped_by_cancel && !written {
+            if self.runs_close_code(st)
+                || self.declares_or_ext_declares(st, "onaftergetrecord")
+                || self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            {
+                assume(Assumption::RequestPageEditedRowWritten);
+            }
+            let read = self.page_xrec_fields(st);
+            self.page_rec(st).borrow_mut().fields = read.into();
+            st.borrow_mut().dirty = false;
+        }
+        Ok(())
     }
 
     /// Closes the page with `action`. The client first saves what was typed; a save the table
@@ -231,36 +310,7 @@ impl Session {
         let page_run = self.page_run_close(st, action, via_action, test_close)?;
         let mapped = self.close_action(st, action);
         let action = mapped.as_str();
-        // Cancel on a request page whose ModifyAllowed is false drops a changed row: no error, the stored row unchanged
-        // (reports/request-page/YRequestPageTests.al:130-162, `modify = ok changed` then `rows` as seeded). OK writes it in the
-        // shape `request_ok_writes_changed_row` names; with ModifyAllowed true at Cancel, or another shape at OK, what happens to a
-        // changed row of a request page is not pinned.
-        if self.is_request_page(st) && self.has_source(st) {
-            let changed = {
-                let s = st.borrow();
-                s.dirty && s.cursor == Cursor::Row
-            };
-            if changed {
-                let rec = self.page_rec(st);
-                let differs = !Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st));
-                let object = st.borrow().object as usize;
-                // OK that writes the row leaves it changed for the save below (`request_ok_writes_changed_row`).
-                let writes = differs && self.request_ok_writes_changed_row(st, action)?;
-                if differs
-                    && !writes
-                    && (action != "Cancel"
-                        || st.borrow().draft
-                        || !flag_denied(&self.engine(), object, "ModifyAllowed")?)
-                {
-                    return unsupported(format!(
-                        "{action} on a request page with a changed row (only Cancel with ModifyAllowed = false, and OK on a table that runs no code when it is written, are pinned)"
-                    ));
-                }
-                if !writes {
-                    st.borrow_mut().dirty = false;
-                }
-            }
-        }
+        let request_edit = self.request_edit_at_close(st, action)?;
         if st.borrow().refused {
             // The refused line was reported when it was left; closing drops it.
             let mut s = st.borrow_mut();
@@ -330,6 +380,7 @@ impl Session {
         let save = self
             .close_denied_modify(st)
             .and_then(|()| self.close_save_row(st, route));
+        let save = self.request_edit_saved(st, request_edit, save);
         for c in quiet {
             c.borrow_mut().quiet_at_close = false;
         }

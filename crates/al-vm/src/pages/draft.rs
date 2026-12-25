@@ -734,9 +734,11 @@ impl Session {
         // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
         // corpus:"SVM Tests" SetValue_WithTheSameValue_DoesNotRunOnModify). Other steps keep the Close rule.
         // So does the part read after the typed insert after New(): a Name set back to '' still runs OnModify (corpus PR
-        // 2610 "NSI Tests"/*_NameBlank_PartValue).
+        // 2610 "NSI Tests"/*_NameBlank_PartValue), and OK or Cancel on a request page (`request_edit_at_close`).
         let set_value_held = std::mem::take(&mut st.borrow_mut().set_value_held)
-            && (st.borrow().running_action.is_some() || st.borrow().typed_new_row == TypedRow::Saving);
+            && (st.borrow().running_action.is_some()
+                || st.borrow().typed_new_row == TypedRow::Saving
+                || st.borrow().close.request_edit);
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !set_value_held {
             st.borrow_mut().dirty = false;
             return Ok(None);
