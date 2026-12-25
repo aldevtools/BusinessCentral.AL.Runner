@@ -37,8 +37,11 @@ impl Session {
         al_builtins::filter::set_filter_language(language);
     }
 
-    /// Sets the language a session begins with (the host's).
-    pub fn set_start_language(&mut self) {
-        self.set_language(self.host.identity.global_language());
+    /// Sets the language a session begins with (the host's). Whether the session had another one.
+    pub fn set_start_language(&mut self) -> bool {
+        let start = self.host.identity.global_language();
+        let changed = self.global_language() != start;
+        self.set_language(start);
+        changed
     }
 }

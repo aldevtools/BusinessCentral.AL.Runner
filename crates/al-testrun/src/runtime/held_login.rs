@@ -1,5 +1,5 @@
-//! The run's one login on the TestRunnerHub that a codeunit with RequiredTestIsolation = Disabled holds (assumption
-//! `hub-disabled-login-once`, corpus PR 1642; later runners: `hub-login-later-runners`, corpus PR 1644): which codeunit
+//! The run's one login on the TestRunnerHub that a codeunit with RequiredTestIsolation = Disabled holds
+//! (LgnDisabledLoginWrites.al; later runners: LgnHeldLoginRunners.al): which codeunit
 //! holds it (`login_once_on_hub`, `first_login`), how each session logs in (`login_plan`: a later session takes a held
 //! login with `thaw_held`), which later codeunits run their own login (`runs_own_login`), in the one session runner
 //! 130450 runs them in (`own_session_id`; corpus PR 1657), what their tests
@@ -13,8 +13,7 @@ use super::*;
 /// dependency app's login code raised and wrote (`CompanyOpenWrites::login`), with no Company Triggers subscriber of the
 /// apps under test that wrote (`who`): the hub runs every codeunit in one session and the login once, and rows committed
 /// before a codeunit starts survive it, so what the codeunit leaves is where the later codeunits start, the login
-/// rows as it left them (assumption `hub-disabled-login-once`, corpus PR 1642: probe-disabled-isolation-login-writes,
-/// LgnDisabledLoginWrites.al:348, :471, :546, :612, :636).
+/// rows as it left them (LgnDisabledLoginWrites.al:348, :471, :546, :612, :636).
 pub(super) fn login_once_on_hub(
     hub: bool,
     isolation: TestIsolation,
@@ -73,8 +72,7 @@ impl HeldOpened {
 
 /// The data the login of the session runner 130450 runs its codeunits in after the held login ran on, for a later codeunit
 /// of that session (`runner`) when that login left no image to thaw: the login runs again on it, so its SingleInstance
-/// codeunits hold what the session's one login set (assumption `hub-login-later-runners`; corpus PR 1657,
-/// LgnRunnerSessions.al:790 one login row at the session's first login, where a login on the current data counts 2; :791 the
+/// codeunits hold what the session's one login set (LgnRunnerSessions.al:790 one login row at the session's first login, where a login on the current data counts 2; :791 the
 /// SecretText it set is kept; :789 one login call). `None`: not that session, or the login left an image.
 pub(super) fn runner_login_data(held: &al_vm::HeldLogin, runner: bool) -> Option<&al_vm::SharedBaseline> {
     held.ran_on.as_ref().filter(|_| runner)
@@ -144,16 +142,20 @@ fn shared_login(session: &Session, own_login: bool) -> Option<std::sync::Arc<al_
     }
 }
 
-/// What each codeunit of the session runner 130450 runs its codeunits in after the held login starts with, before its
-/// OnRun: the language the session began with, not the one the login or an earlier codeunit set
-/// (HeldStateMoreTests.al HLSM_RunAnchor_First, HLSM_RunAfterSet_First). The WorkDate is the login's, from its image. The
-/// first codeunit's OnRun still reads the login's application area and last error (HLSM_RunAnchor_First); a later one
-/// (`later`) reads neither, since the runner cleared both before the tests in between (HLSM_RunAfterSet_First).
-pub(super) fn before_runner_codeunit(session: &mut Session, later: bool) {
-    session.set_start_language();
-    if later {
-        session.application_areas.clear();
-        session.last_error = Default::default();
+/// What BC sets back in the session between the login and a test codeunit's OnRun. Runner 130450 (`hub_leg` false) starts
+/// each codeunit with the language the session began with, not the one the login set (HeldStateMoreTests.al
+/// HLSM_RunAnchor_First, HLSM_RunAnchor_Second, HLSM_RunAfterSet_Second); the WorkDate stays the login's. On the hub, when
+/// the run's one login is held, OnRun reads no last error, although the login left one (HLSM_HubAnchor_First,
+/// HLSM_AreaNext_First); under runner 130450 it reads the login's (HLSM_RunAnchor_First). The mark of the assumption
+/// `login-state-before-onrun` when the login had changed what is set back.
+pub(super) fn before_onrun(session: &mut Session, hub_leg: bool) -> HitBits {
+    let changed = match hub_leg {
+        false => session.set_start_language(),
+        true => session.login_held().is_some() && std::mem::take(&mut session.last_error) != Default::default(),
+    };
+    match changed {
+        true => HitBits::EMPTY.with(Assumption::LoginStateBeforeOnRun),
+        false => HitBits::EMPTY,
     }
 }
 
@@ -162,7 +164,7 @@ pub(super) fn before_runner_codeunit(session: &mut Session, later: bool) {
 /// login set again. No table: a later codeunit under Codeunit or Function isolation reads the current rows of the tables
 /// the login wrote, whatever an earlier Disabled codeunit did to them (corpus commit ae228e042, LgnLoginSecondTable.al:445,
 /// :476 rows deleted; :525, :556 a row modified; :606, :637 a row inserted; :693, :727 a row of Microsoft's table 1990
-/// modified; assumptions `hub-disabled-login-once`, `hub-login-later-runners`). In the session runner 130450 runs its
+/// modified). In the session runner 130450 runs its
 /// codeunits in after the held login (`own_login`) nothing: a later codeunit sees the committed rows as the codeunits before it left them, with no
 /// second login row (corpus PR 1657, LgnRunnerSessions.al:429-:434, :792-:794; what an earlier codeunit's OnRun wrote
 /// there is rolled back, `onrun_rows_rolled_back`), and without the image the SingleInstance codeunits as the login,
@@ -204,8 +206,7 @@ pub(super) fn carried_company_open(
 
 /// Whether a codeunit that starts from what a Disabled codeunit on the hub left after the run's one login
 /// (`login_once_on_hub`) runs a login of its own: `true` when runner 130450 runs it, in another session than the hub's after every
-/// hub codeunit, whose login runs on what the hub codeunits committed (assumption `hub-login-later-runners`, corpus PR
-/// 1644, LgnHeldLoginRunners.al:608, :656, :697). `false`: a codeunit on the hub (`Scratch::hub_leg`), under Disabled,
+/// hub codeunit, whose login runs on what the hub codeunits committed (LgnHeldLoginRunners.al:608, :656, :697). `false`: a codeunit on the hub (`Scratch::hub_leg`), under Disabled,
 /// Codeunit or Function isolation, which takes the held login's session state (LgnDisabledLoginWrites.al:471, :546;
 /// LgnHeldLoginRunners.al:452, :491, :528).
 pub(super) fn runs_own_login(hub_leg: bool, isolation: TestIsolation) -> bool {
@@ -216,8 +217,7 @@ pub(super) fn runs_own_login(hub_leg: bool, isolation: TestIsolation) -> bool {
 }
 
 /// The session of a codeunit that runs a login of its own on the run's one login (`held`; `runs_own_login`, not a
-/// scratch run: `execute`): runner 130450 runs every such codeunit in one session, another than the hub's (assumption
-/// `hub-login-later-runners`; corpus PR 1657, LgnRunnerSessions.al:423 not the hub's; :436 every earlier such codeunit had
+/// scratch run: `execute`): runner 130450 runs every such codeunit in one session, another than the hub's (LgnRunnerSessions.al:423 not the hub's; :436 every earlier such codeunit had
 /// the same id; :428 the same id in OnRun), whose id is not the hub session's (`host_id`, al-vm `OwnLogin::after`). That
 /// session logs in once, in the first of them; the later ones take that login (`open_company`, al-vm
 /// `Session::runner_login`). `None`: the session answers the host's id.
@@ -248,8 +248,7 @@ pub(super) fn in_own_session(host: al_host::Host, own: Option<al_vm::OwnLogin>) 
 /// What the OnRun trigger of a codeunit that runs its own login on the run's one login (`held`, `runs_own_login`, runner
 /// 130450) leaves for the later codeunits (`left`, as `numbers_taken::onrun_left` made it; `start` is the state before
 /// OnRun): the rows it wrote into the tables that login wrote are rolled back when the codeunit ends, with or without a
-/// Commit() in OnRun, so the next runner codeunit starts from `start`'s rows (assumption `hub-login-later-runners`,
-/// corpus PR 1657, LgnRunnerSessions.al:839, :877, :917: the INSERT row 0 in 87456, 87457, 87458; :839 with the Commit()
+/// Commit() in OnRun, so the next runner codeunit starts from `start`'s rows (LgnRunnerSessions.al:839, :877, :917: the INSERT row 0 in 87456, 87457, 87458; :839 with the Commit()
 /// of 87456 the same). The counters, isolated storage and number sequences stay as `left` has them: not measured here
 /// (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage carries them under runner 130450 without a held login).
 /// `left` as it is, main's answer, when OnRun changed a table the login did not write: not measured.

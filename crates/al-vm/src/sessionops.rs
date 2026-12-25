@@ -192,7 +192,7 @@ impl Session {
         name: Option<&str>,
         args: usize,
     ) -> Result<Value, Signal> {
-        use al_builtins::assumptions::{assume, Assumption};
+        use al_builtins::assumptions::{Assumption, assume};
         let default = self.default_table_connection.get(&ord);
         match (method, name) {
             ("GetDefault", _) => {
@@ -210,9 +210,9 @@ impl Session {
                 "SetDefaultTableConnection of type ExternalSQL with a Scoped argument, an empty name or a name that is not text (not pinned)",
             ),
             // Has and Unregister of the name that is the default: no cell asked.
-            (_, Some(name)) if default.is_some_and(|d| d.to_lowercase() == name.to_lowercase()) => unsupported(format!(
-                "{method}TableConnection of the ExternalSQL connection that is the default (not pinned)"
-            )),
+            (_, Some(name)) if default.is_some_and(|d| d.to_lowercase() == name.to_lowercase()) => unsupported(
+                format!("{method}TableConnection of the ExternalSQL connection that is the default (not pinned)"),
+            ),
             ("Has", _) => Ok(Value::Boolean(false)),
             _ => Ok(Value::Null),
         }

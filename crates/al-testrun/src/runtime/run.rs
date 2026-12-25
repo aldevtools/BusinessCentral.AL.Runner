@@ -259,9 +259,7 @@ fn open_company(
     // Which login the session holds, and whether what it writes is undone (`held_login::LoginPlan`).
     let own_login = steps.own_session.is_some();
     let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, after_refusal);
-    let plan = held_login::login_plan(session, own_login, scratch.hub, isolation);
-    let runner_later = matches!(plan, LoginPlan::Shared { runner: true, .. });
-    let (wrote, hits) = match plan {
+    let (wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
         LoginPlan::Shared { held: shared, runner } => {
             let thawed = thaw_held(session, &shared);
             let thaws = thawed.is_some();
@@ -302,13 +300,7 @@ fn open_company(
         LoginPlan::Run => login(session)?,
     };
     session.note_login_end();
-    if own_login {
-        held_login::before_runner_codeunit(session, runner_later);
-    } else if scratch.hub_leg && session.login_held().is_some() {
-        // The OnRun of a codeunit on the hub reads no last error, although the login left one
-        // (HeldStateMoreTests.al HLSM_HubAnchor_First, HLSM_AreaNext_First, HLSM_HubAfterSet_First).
-        session.last_error = Default::default();
-    }
+    let hits = hits | held_login::before_onrun(session, scratch.hub_leg);
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
     if let Some(shift) = perturb.work_date {

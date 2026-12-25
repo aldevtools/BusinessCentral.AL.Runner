@@ -1,5 +1,4 @@
-//! The refusals around the run's one login a Disabled codeunit on the hub holds (held_login.rs `login_once_on_hub`,
-//! assumption `hub-disabled-login-once`): which later codeunits are not measured, the carry refusal a session that
+//! The refusals around the run's one login a Disabled codeunit on the hub holds (held_login.rs `login_once_on_hub`): which later codeunits are not measured, the carry refusal a session that
 //! starts from what another codeunit left keeps, and what a test of a held session may not read (`held_reads`), and how each session logs in (`login_plan`). The
 //! neighbor apps `disabled-login-writes*` of runner PR 9334 run the same shapes end to end.
 use super::held_login::{

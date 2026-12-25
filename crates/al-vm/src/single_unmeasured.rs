@@ -330,7 +330,7 @@ enum 50102 Shade
     type Call = Box<dyn Fn(&mut Session, &str, Vec<Value>) -> (Result<(Value, Vec<Value>), Signal>, bool)>;
 
     /// A session over [`SRC`] and a call of one of Memo's procedures on its single instance: the result and whether the
-    /// call marked `HubLoginLaterRunners`.
+    /// call marked the entry of [`held`].
     fn memo() -> (Session, Call) {
         let l = al_testkit::compile(SRC);
         let mut s = Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)));
@@ -341,13 +341,13 @@ enum 50102 Shade
                 .expect("routine");
             a::clear_hits();
             let r = s.call(0, ri, inst.clone(), args);
-            (r, a::take_hit_bits().has(Assumption::HubLoginLaterRunners))
+            (r, a::take_hit_bits().has(Assumption::ALL[0]))
         };
         (s, Box::new(call))
     }
 
     fn held() -> HitBits {
-        HitBits::EMPTY.with(Assumption::HubLoginLaterRunners)
+        HitBits::EMPTY.with(Assumption::ALL[0])
     }
 
     // `List.Add` on a global of a marked single instance writes it and reads nothing it held: no mark, no refusal. A later

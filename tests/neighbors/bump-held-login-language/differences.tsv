@@ -1,0 +1,9 @@
+NB Lang Runner First::Language_OnRunAndFirstTest	ASSUMED login-state-before-onrun	27
+NB Lang Runner First::Language_OnRunAndFirstTest	ASSUMED login-state-before-onrun	28
+NB Lang Runner First::Language_OnRunAndFirstTest	ASSUMED login-state-before-onrun	29
+NB Lang Runner First::Language_KeptFromTheTestBefore	ASSUMED login-state-before-onrun	27
+NB Lang Runner First::Language_KeptFromTheTestBefore	ASSUMED login-state-before-onrun	28
+NB Lang Runner First::Language_KeptFromTheTestBefore	ASSUMED login-state-before-onrun	29
+NB Lang Runner Second::Language_AfterACodeunitSetAnother	ASSUMED login-state-before-onrun	27
+NB Lang Runner Second::Language_AfterACodeunitSetAnother	ASSUMED login-state-before-onrun	28
+NB Lang Runner Second::Language_AfterACodeunitSetAnother	ASSUMED login-state-before-onrun	29
