@@ -386,6 +386,59 @@ page 77309 "NB LR Filtering"
     end;
 }
 
+page 77310 "NB LR Keyed"
+{
+    PageType = List;
+    SourceTable = "NB LR Row";
+    ApplicationArea = All;
+
+    layout { area(Content) { repeater(Rows) { field(NoF; Rec."No.") { } field(NameF; Rec.Name) { } } } }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Peek)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('E' + Rec."No.");
+                end;
+            }
+            action(Jump)
+            {
+                trigger OnAction()
+                begin
+                    Log.Add('J' + Rec."No.");
+                    Rec.FindLast();
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB LR Log";
+
+    trigger OnOpenPage()
+    begin
+        if ByName then
+            Rec.SetCurrentKey(Name);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No.");
+    end;
+
+    var
+        ByName: Boolean;
+
+    procedure UseName()
+    begin
+        ByName := true;
+    end;
+}
+
 codeunit 77340 "NB LR Tests"
 {
     Subtype = Test;
@@ -899,6 +952,118 @@ codeunit 77340 "NB LR Tests"
         Seed(3);
         P.OpenView();
         Log.Take();
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure AscendingNoChange()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Filter.Ascending(true);
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure SortFirstLast()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Filter.SetCurrentKey(Name);
+        P.First();
+        P.Last();
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure LastThenSort()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Last();
+        P.Filter.Ascending(false);
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure BothSortNext()
+    var
+        P: TestPage "NB LR Both";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Filter.SetCurrentKey(Name);
+        P.Next();
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure BothSortGoTo()
+    var
+        P: TestPage "NB LR Both";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Filter.SetCurrentKey(Name);
+        P.GoToKey('A');
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure SortedJump()
+    var
+        P: TestPage "NB LR Keyed";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Filter.SetCurrentKey(Name);
+        P.Jump.Invoke();
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure LastJumpAction()
+    var
+        P: TestPage "NB LR Keyed";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Last();
+        P.Jump.Invoke();
         P.Peek.Invoke();
         P.Close();
         Error(Log.Take());

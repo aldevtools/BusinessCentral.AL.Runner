@@ -265,8 +265,9 @@ impl Session {
                 let Some(key) = self.first_key_starting_with(table.object, &table.keys, &wanted) else {
                     return unsupported("TestFilter.SetCurrentKey without a matching key (error text not pinned)");
                 };
+                let before = (rec.borrow().key, rec.borrow().ascending);
                 rec.borrow_mut().key = key;
-                self.note_sort_refill(st);
+                self.note_sort_refill(st, before);
                 self.filter_changed(st, false)?;
                 Ok(Value::Null)
             }
@@ -278,8 +279,9 @@ impl Session {
                     super::sourceless_host_filter::refuse_sourceless_host_filter().map(|()| Value::Null)
                 }
                 Some(v) => {
+                    let before = (rec.borrow().key, rec.borrow().ascending);
                     rec.borrow_mut().ascending = ops::truthy(v)?;
-                    self.note_sort_refill(st);
+                    self.note_sort_refill(st, before);
                     self.filter_changed(st, false)?;
                     Ok(Value::Null)
                 }

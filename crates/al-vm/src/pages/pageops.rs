@@ -430,20 +430,8 @@ impl Session {
         }
         if method.recv() == PageRecv::TestPart {
             self.first_part_access(st, name, None, false, &[])?;
-        } else if st.borrow().new_host_part_rows
-            && st.borrow().host.is_none()
-            && (!matches!(
-                name,
-                PageMethod::Close | PageMethod::New | PageMethod::OK | PageMethod::Next | PageMethod::Last
-            ) || (st.borrow().trapped_blank_part_edit && name != PageMethod::Close))
-        {
-            // A new host whose part shows rows of the blank key: Close and New() are pinned (PartLineBeforeHostKey.al:1944
-            // QH_BlankRows_OpenNew_CloseOnly, :1909 QH_BlankRows_HostNew_ThenClose), and Next and Last, which answer No, run no
-            // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast
-            // QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
-            return unsupported(format!(
-                "TestPage.{name} on a new, unsaved host whose part shows rows of the blank key (not pinned)"
-            ));
+        } else {
+            refuse_new_host_blank_rows(st, name)?;
         }
         unpinned_after_new_row(st, name)?;
         // The row the host stands on before a First, Last, GoToKey or GoToRecord, to tell a move from a stay (see below).
@@ -1516,6 +1504,26 @@ impl Session {
                 Ok(Value::Boolean(true))
             )
     }
+}
+
+/// A call on a new, unsaved host whose part shows rows of the blank key, unless a cell pins it.
+fn refuse_new_host_blank_rows(st: &St, name: PageMethod) -> Result<(), Signal> {
+    if st.borrow().new_host_part_rows
+        && st.borrow().host.is_none()
+        && (!matches!(
+            name,
+            PageMethod::Close | PageMethod::New | PageMethod::OK | PageMethod::Next | PageMethod::Last
+        ) || (st.borrow().trapped_blank_part_edit && name != PageMethod::Close))
+    {
+        // A new host whose part shows rows of the blank key: Close and New() are pinned (PartLineBeforeHostKey.al:1944
+        // QH_BlankRows_OpenNew_CloseOnly, :1909 QH_BlankRows_HostNew_ThenClose), and Next and Last, which answer No, run no
+        // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast
+        // QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
+        return unsupported(format!(
+            "TestPage.{name} on a new, unsaved host whose part shows rows of the blank key (not pinned)"
+        ));
+    }
+    Ok(())
 }
 
 /// Refuses a step after a new row that no cell measures.

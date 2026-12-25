@@ -1777,8 +1777,8 @@ impl Session {
     }
 
     /// The list opened reading each row once more (`reads_once_more_in_its_key`) and Rec is still in that key and order. A key
-    /// or order changed after the open (TestPage.Filter.SetCurrentKey, corpus:"LT PnG Test Filter") keeps the reads
-    /// it had before.
+    /// or order changed after the open (TestPage.Filter.SetCurrentKey, corpus:"LT PnG Test Filter") does not read this way;
+    /// `plain_list_reads.rs` owns the measured shape where the refresh after an action does.
     pub(super) fn still_reads_once_more(&self, st: &St) -> bool {
         let Some(at) = st.borrow().reads_once_more_in else {
             return false;

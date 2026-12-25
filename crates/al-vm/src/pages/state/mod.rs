@@ -896,10 +896,16 @@ pub struct PageState {
     pub unread_step: Option<Option<Vec<Value>>>,
     /// The page reads its rows again because the test set the key or the order (`plain_list_reads.rs` `note_sort_refill`).
     pub sort_refill: bool,
+    /// The read `plain_list_reads.rs` `read_once_more_after_sort` owes.
     pub sort_reads_more: bool,
-    /// The key and order the test set on a plain List, and whether it has not read the row it stands on since.
+    /// The key and order the test set on a List of the measured shape.
     pub sorted_view: Option<(usize, bool)>,
+    /// The test moved the list after setting `sorted_view`.
+    pub sort_moved: bool,
+    /// The rows were read again for a sort and no action has read the row since.
     pub sort_unread: bool,
+    /// The row an action on a sorted plain List started on.
+    pub sort_action_row: Option<Vec<Value>>,
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,
