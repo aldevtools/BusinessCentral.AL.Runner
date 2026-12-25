@@ -96,6 +96,7 @@ codeunit 79855 "NB SL Key After Action"
         Host.Build.Invoke();
         Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
         Host.Lines.First();
+        Host.Lines.Next();
         Host.Build.Invoke();
         Host.Lines.Filter.SetCurrentKey("Component No.");
         Host.Lines.First();
@@ -117,6 +118,7 @@ codeunit 79857 "NB SL View Key After Action"
         Host.Build.Invoke();
         Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
         Host.Lines.First();
+        Host.Lines.Next();
         Host.Build.Invoke();
         Host.Lines.Filter.SetCurrentKey("Component No.");
         Host.Close();
@@ -136,6 +138,7 @@ codeunit 79858 "NB SL Key After Ranged"
         Host.Build.Invoke();
         Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
         Host.Lines.First();
+        Host.Lines.Next();
         Host.Ranged.Invoke();
         Host.Lines.Filter.SetCurrentKey("Component No.");
         Host.Close();
@@ -245,6 +248,64 @@ codeunit 79865 "NB SL View Key After Empty"
         Host.Lines.First();
         Host.Lines.Next();
         Host.Build.Invoke();
+        Host.Lines.Filter.SetCurrentKey("Component No.");
+        Host.Close();
+    end;
+}
+
+codeunit 79870 "NB SL View Refill No Reset"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Extra Host";
+    begin
+        Host.OpenView();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Keep.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Close();
+    end;
+}
+
+codeunit 79871 "NB SL Key After First Alone"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetCurrentKey("Component No.");
+        Host.Close();
+    end;
+}
+
+codeunit 79872 "NB SL Key After Emptied"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Extra Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Empty.Invoke();
         Host.Lines.Filter.SetCurrentKey("Component No.");
         Host.Close();
     end;
@@ -413,6 +474,16 @@ page 79797 "NB SL Extra Part"
         Rec.Insert();
     end;
 
+    procedure Keep()
+    begin
+        Rec.DeleteAll();
+        Rec.Init();
+        Rec."Line No." := 1;
+        Rec."Component No." := 'WHEEL';
+        Rec.Insert();
+        CurrPage.Update(false);
+    end;
+
     procedure Empty()
     begin
         Rec.Reset();
@@ -441,6 +512,7 @@ page 79798 "NB SL Extra Host"
             action(SaveBuild) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.SaveRefill(); end; }
             action(Ranged) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Ranged(); end; }
             action(Quiet) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Quiet(); end; }
+            action(Keep) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Keep(); end; }
             action(Empty) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Empty(); end; }
             action(BuildAndUpdate) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); CurrPage.Update(false); end; }
         }
@@ -1207,7 +1279,8 @@ codeunit 79822 "NB SL Read In Handler"
 "#;
 
 /// The codeunits refused after a served filter.
-const AFTER_SERVED: [&str; 20] = [
+const AFTER_SERVED: [&str; 21] = [
+    "NB SL View Refill No Reset",
     "NB SL View No Look Before Action",
     "NB SL View Value Before First",
     "NB SL View Refill Blank",
@@ -1321,6 +1394,31 @@ fn a_refill_without_an_update_after_the_empty_look_is_refused() {
 #[test]
 fn a_key_after_the_empty_look_is_refused() {
     assert_refused("NB SL View Key After Empty");
+}
+
+#[test]
+fn a_refill_that_keeps_the_filter_after_the_empty_look_is_refused() {
+    assert_refused("NB SL View Refill No Reset");
+}
+
+#[test]
+fn a_key_after_a_first_alone_is_refused() {
+    let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
+    let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL Key After First Alone");
+    assert!(
+        matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why), _)] if why.starts_with("SetCurrentKey() on a part whose view")),
+        "{outcomes:?}"
+    );
+}
+
+#[test]
+fn a_key_over_an_emptied_part_is_refused() {
+    let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
+    let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL Key After Emptied");
+    assert!(
+        matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why), _)] if why.starts_with("SetCurrentKey() on a part whose view")),
+        "{outcomes:?}"
+    );
 }
 
 #[test]

@@ -37,6 +37,7 @@ codeunit 79831 "NB SL Key After Action"
         Host.Build.Invoke();
         Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
         Assert.IsTrue(Host.Lines.First(), 'First before');
+        Assert.IsTrue(Host.Lines.Next(), 'blank row before');
         Host.Build.Invoke();
         // A key right after the second action sorts the refilled rows (corpus PR 2587).
         Host.Lines.Filter.SetCurrentKey("Component No.");

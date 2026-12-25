@@ -61,6 +61,7 @@ impl Session {
                 calls,
                 ProbeCalls::UnfilledFirst
                     | ProbeCalls::UnfilledLooked
+                    | ProbeCalls::Found(Round::Second)
                     | ProbeCalls::Looking(Round::Second)
                     | ProbeCalls::Empty
                     | ProbeCalls::Looked(Round::Second)
@@ -227,6 +228,11 @@ impl Session {
             let r = rec.borrow();
             r.filters.is_empty() && r.key == 0 && r.ascending && !r.marked_only
         };
+        // Both cells of the key have rows: a refill that left none is not measured.
+        let used = self.ret_used;
+        let rows = self.view_rows(&rec, 1);
+        self.ret_used = used;
+        let reset = reset && !rows?.is_empty();
         if reset {
             assume(Assumption::SourcelessHostPartFilter);
             host.borrow_mut().sourceless_filter_served = true;
@@ -264,7 +270,7 @@ impl Session {
         // The probes' calls up to the running SetFilter: an action, a filter and a look, a second action.
         let calls_measured = matches!(
             host.borrow().probe_calls,
-            ProbeCalls::Acted(Round::Second) | ProbeCalls::Refilled
+            ProbeCalls::Acted(Round::Second) | ProbeCalls::ActedOnFirst | ProbeCalls::Refilled
         );
         if !self.sourceless_host_pages_measured(host, st) || !calls_measured {
             return Ok(false);
@@ -402,7 +408,11 @@ pub enum ProbeCalls {
     Acted(Round),
     Filtered(Round),
     Ordered(PageMethod),
-    /// First found a row, and every Next since did.
+    /// First found a row.
+    Found(Round),
+    /// The action after a first look that was First alone, as in the reporter's repro of issue 11239: the cells filter next.
+    ActedOnFirst,
+    /// A Next since found one, and every one after it did.
     Looking(Round),
     /// The second look's First answered No: one Next, which answers No, ends it.
     Empty,
@@ -429,15 +439,18 @@ impl ProbeCalls {
             (UnfilledFirst, true, TestCall::Page(M::Next)) if no => UnfilledLooked,
             (UnfilledLooked, false, TestCall::Other(M::Invoke)) => Refilled,
             (Refilled, true, TestCall::Other(M::SetFilter)) => Filtered(Round::Second),
-            // Also a First alone, as in the reporter's repro of issue 11239.
             (Looking(Round::First) | Looked(Round::First), false, TestCall::Other(M::Invoke)) => Acted(Round::Second),
+            (Found(Round::First), false, TestCall::Other(M::Invoke)) => ActedOnFirst,
+            (ActedOnFirst, true, TestCall::Other(M::SetFilter)) => Filtered(Round::Second),
             (Acted(round), true, TestCall::Other(M::SetFilter)) => Filtered(round),
             (Filtered(Round::Second), true, TestCall::Other(by @ (M::SetCurrentKey | M::Ascending))) => Ordered(by),
             (Acted(Round::Second), true, TestCall::Other(M::SetCurrentKey)) => Ordered(M::SetCurrentKey),
             (Filtered(Round::Second) | Ordered(_), true, TestCall::Page(M::First)) if no => Empty,
             (Empty, true, TestCall::Page(M::Next)) if no => Looked(Round::Second),
-            (Filtered(round), true, TestCall::Page(M::First)) if !no => Looking(round),
-            (Ordered(_), true, TestCall::Page(M::First)) => Looking(Round::Second),
+            (Filtered(round), true, TestCall::Page(M::First)) if !no => Found(round),
+            (Ordered(_), true, TestCall::Page(M::First)) => Found(Round::Second),
+            (Found(round), true, TestCall::Page(M::Next)) if no => Looked(round),
+            (Found(round), true, TestCall::Page(M::Next)) => Looking(round),
             (Looking(round), true, TestCall::Page(M::Next)) if no => Looked(round),
             (Looking(round), true, TestCall::Page(M::Next)) => Looking(round),
             _ => Broken,
