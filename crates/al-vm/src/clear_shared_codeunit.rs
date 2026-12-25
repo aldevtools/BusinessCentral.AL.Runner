@@ -156,6 +156,16 @@ impl Session {
                             kept.push(i);
                             continue;
                         }
+                        // Any other store with rows that nothing else holds: one rule for every owner (`temp_rows.rs`).
+                        let rows_store = holding == Holding::Written && hold == TempHold::Rows;
+                        if rows_store && self.rows_store_unmeasured(owner, v).is_none() {
+                            if let Some(id) = self.rows_store_assumption(owner, rc.borrow().object as usize) {
+                                assume(id);
+                            }
+                            self.reset_keeping_rows(rc)?;
+                            kept.push(i);
+                            continue;
+                        }
                         // The walk's probes share a made instance that is written (Holding::Shared), or, in the
                         // SingleInstance session only, one with nothing written since a ClearAll reset it
                         // (Holding::SharedUnwritten: ClearSharedCodeunitTreeIface.al Setup :363, the session's ClearAll
@@ -175,27 +185,21 @@ impl Session {
                                 self.shared_store_refusal(owner, v, holding, hold)
                             }
                             Holding::Written => {
-                                let why = (self.tableno_why(site, owner, v, rc))
-                                    .unwrap_or_else(|| self.unmeasured_why(owner, v, holding, hold));
+                                let why = self.rows_store_unmeasured(owner, v).unwrap_or_default();
                                 self.temp_rows_refusal(owner, i, v, &why)
                             }
                         });
                     }
-                    let object = rc.borrow().object as usize;
-                    let id = match self.store_kind_in(owner, object) {
-                        Some(Store::Kinds) if holding == Holding::Written => self.rows_store_assumption(owner, object),
-                        Some(Store::Kinds) => Some(Assumption::ClearAllStoreGlobalKinds),
-                        Some(Store::TableNoKinds) => Some(Assumption::ClearAllTableNoRegister),
-                        Some(Store::TableNoSingle) => Some(Assumption::ClearAllRegisterSingleInstance),
-                        Some(Store::TableNoWhse) => Some(Assumption::ClearAllWhseRegisterStore),
-                        Some(Store::Tree) => Some(Assumption::ClearAllRegisterTree),
-                        Some(Store::UncalledTree) => Some(Assumption::ClearAllUncalledRegisterTree),
-                        Some(Store::SelfTree) => Some(Assumption::ClearAllSelfHoldingTree),
-                        _ => Some(Assumption::ClearSharedCodeunit),
-                    };
-                    if let Some(id) = id {
-                        assume(id);
-                    }
+                    assume(match self.store_kind_in(owner, rc.borrow().object as usize) {
+                        Some(Store::Kinds) => Assumption::ClearAllStoreGlobalKinds,
+                        Some(Store::TableNoKinds) => Assumption::ClearAllTableNoRegister,
+                        Some(Store::TableNoSingle) => Assumption::ClearAllRegisterSingleInstance,
+                        Some(Store::TableNoWhse) => Assumption::ClearAllWhseRegisterStore,
+                        Some(Store::Tree) => Assumption::ClearAllRegisterTree,
+                        Some(Store::UncalledTree) => Assumption::ClearAllUncalledRegisterTree,
+                        Some(Store::SelfTree) => Assumption::ClearAllSelfHoldingTree,
+                        _ => Assumption::ClearSharedCodeunit,
+                    });
                     self.reset_keeping_rows(rc)?;
                     kept.push(i);
                 }
@@ -820,7 +824,6 @@ impl Session {
             unreachable!("a store global holds a codeunit")
         };
         let store = rc.borrow().object as usize;
-        let excluded = (holding == Holding::Written).then(|| self.rows_store_excluded(rc)).flatten();
         match (self.owner_kind(owner), self.store_kind_in(owner, store)) {
             (None, _) => "the owner is an object whose ClearAll the corpus does not measure".to_string(),
             (_, None) => match (objects[store].rec_slot, self.kinds_unpinned(store, 0)) {
@@ -866,7 +869,6 @@ impl Session {
             (_, Some(Store::Kinds)) if !self.kinds_instances(rc, 0) => {
                 "an Interface global holds an instance of a codeunit that is no store of the measured kinds".to_string()
             }
-            (_, Some(Store::Kinds)) if excluded.is_some() => excluded.unwrap_or_default().to_string(),
             _ if self.holds_bound_codeunit(v) => "the store holds a codeunit bound by BindSubscription".to_string(),
             (_, Some(Store::SelfTree)) => "a variable or a pair of owner and holder the corpus does not measure holds \
                  the instance or a codeunit nested in it, another instance of the store is written, or a routine of the \
@@ -934,12 +936,7 @@ impl Session {
             && ((s, holding) != (Store::TempRefPlus, Holding::SharedUncalled)
                 || self.implements_no_interface(rc.borrow().object as usize))
             && (s != Store::PriceList || hold != TempHold::SharedTable || self.temp_rows_now(v))
-            // A store with rows that nothing else holds is measured bound and not (`temp_rows.rs`).
-            && if (s, holding) == (Store::Kinds, Holding::Written) {
-                self.rows_store_excluded(rc).is_none()
-            } else {
-                !self.holds_bound_codeunit(v)
-            }
+            && !self.holds_bound_codeunit(v)
             && !self.store_runs(v)
     }
 
@@ -1026,21 +1023,13 @@ impl Session {
             && rc.borrow().globals.iter().all(|g| match g {
                 Value::Codeunit(n) => self.tree_as_measured(n, depth + 1),
                 Value::Record(r) => r.try_borrow().is_ok_and(|r| !r.temporary || temp_inserted_only(&r)),
-                // Besides these only the scalars and Labels of [`tree_kind`]: `tree_node` refuses a node with any other
-                // global, an array among them, before a run (Refused_NodeArrayGlobal, fix-9194-tree of runner PR 9211).
-                _ => self.reference_alone(rc, g),
+                Value::List(l) => Rc::strong_count(l) == 1,
+                Value::Dictionary(d) => Rc::strong_count(d) == 1,
+                Value::Library(_, l) => Rc::strong_count(l) == 1 && self.tree_ref_as_measured(rc, g),
+                // Only the scalars and Labels of [`tree_kind`]: `tree_node` refuses a node with any other global, an
+                // array among them, before a run (Refused_NodeArrayGlobal, fix-9194-tree of runner PR 9211).
+                _ => true,
             })
-    }
-
-    /// Whether only instance `rc` holds its global `g`, when `g` is a List, a Dictionary or an object; a RecordRef,
-    /// FieldRef or KeyRef works on a record only `rc` holds ([`Session::tree_ref_as_measured`]). True for any other value.
-    fn reference_alone(&self, rc: &Rc<RefCell<Instance>>, g: &Value) -> bool {
-        match g {
-            Value::List(l) => Rc::strong_count(l) == 1,
-            Value::Dictionary(d) => Rc::strong_count(d) == 1,
-            Value::Library(_, l) => Rc::strong_count(l) == 1 && self.tree_ref_as_measured(rc, g),
-            _ => true,
-        }
     }
 
     /// Whether global `g` of tree instance `rc`, when a RecordRef, FieldRef or KeyRef, works on a record that read or
@@ -1460,12 +1449,6 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
         // WhseRegister_Primed_NestedHandle :405) and never
         // called (WhseRegister_NeverUsed_Run :363). A store a call made but that wrote nothing is not measured: refused.
         (Plain, Kinds, Shared) | (TableNo, Kinds, Shared | SharedUncalled) => true,
-        // ClearAll() resets a store nothing else holds in place and keeps the rows of its temporary records, whatever the
-        // owner: a codeunit with a TableNo and a plain one, in a procedure, a TryFunction, OnRun and a helper, bound or not
-        // (ClearAllTempStoreOwnerTests.al TableNoTemp_Procedure :60 to Helper_HoldsOwner_ClearAll :539), and the test
-        // codeunit itself (ClearAllTempStoreInTest.al InTest_Rows :43, InLocalHelper_Rows :79, InTest_Bound :97). The
-        // conditions no cell measures are [`Session::kinds_unpinned`]'s and [`Session::rows_store_excluded`]'s.
-        (Plain | TableNo | Test, Kinds, Written) => hold == TempHold::Rows,
         // Merged corpus PR 1596 (assumption clear-all-tableno-register), ClearSharedCodeunitTableNoRegister.al: the owner
         // with a TableNo, the register written (TableNoReg_Primed_OwnerRun :654, TableNoReg_RunBeforeShare_OwnerRun :697,
         // TableNoReg_RunThenPrimed_OwnerRun :711, DeepReg_Primed_OwnerRun :767, CycReg_Primed_OwnerRun :824), only read

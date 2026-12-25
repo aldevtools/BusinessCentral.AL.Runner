@@ -1,11 +1,11 @@
-//! The store cell of `ClearAll()` over a codeunit instance that nothing else holds and whose temporary table holds rows
-//! ([`super::Holding::Written`] of a [`super::Store::Kinds`] store). One rule, pinned by ClearAllTempStoreOwnerTests.al
-//! (codeunit 88037, TableNo and plain owner) and ClearAllTempStoreInTest.al (88038, the test codeunit): BC resets the
-//! instance in place, its temporary rows stay, everything else goes back to its declared value, and a BindSubscription
-//! binding stays. The owners are [`super::measured`]'s. The conditions no cell measures keep the refusal: the kinds of the
-//! globals, a nested SingleInstance or TableNo codeunit and the depth are [`Session::kinds_unpinned`]'s, what another
-//! variable shares and a nested binding [`Session::rows_store_excluded`]'s. Which passes carry an assumption id says
-//! [`Session::rows_store_assumption`]; which bound instances the cell takes [`Session::bound_temp_stores`].
+//! `ClearAll()` over a codeunit instance that nothing else holds and whose temporary table holds rows
+//! ([`super::Holding::Written`]). One rule for every owner: BC resets the instance in place, at any depth. The rows of its
+//! temporary records stay; a Label keeps its text; a nested SingleInstance codeunit is not touched; every other global goes
+//! back to its declared value, a RecordRef is closed; a BindSubscription binding stays. Pinned by ClearAllTempStoreOwnerTests.al
+//! (codeunit 88037, TableNo and plain owner) and ClearAllTempStoreInTest.al (88038, the test codeunit); the other kinds of
+//! globals and owners are assumption clear-all-keeps-temp-rows ([`Session::rows_store_assumption`]).
+//! [`Session::rows_store_unmeasured`] is the gate: what no cell measures keeps the refusal. The stores with a TableNo that
+//! `tableno_temp_store.rs` measures run there first. Which bound instances: [`Session::bound_temp_stores`].
 //! The refusal of every other instance with temporary rows names its shape ([`Session::temp_rows_refusal`], al-runner
 //! issue 9901), bound or not. Entry points: `Session::bound_temp_stores` and `Session::bound_temp_rows_refusal` (from
 //! `interp.rs` `clear_all` and `clear_all_bound_globals`) and `Session::temp_rows_refusal` (from
@@ -14,49 +14,90 @@
 use super::*;
 
 impl Session {
-    /// The first condition of store instance `rc` that no cell measures and that only the instance shows (its declared
-    /// globals are [`Session::kinds_unpinned`]'s): `None` when `ClearAll()` resets it in place. The stores of
-    /// ClearAllTempStoreObjects.al (:244-403) share nothing they hold. A condition a probe measures leaves this list.
-    pub(super) fn rows_store_excluded(&self, rc: &Rc<RefCell<Instance>>) -> Option<&'static str> {
-        if !self.held_alone(rc) {
-            return Some(
-                "another variable shares a codeunit, List, Dictionary or object the store holds, or a RecordRef of the \
-                 store read or wrote a row",
-            );
+    /// Why `ClearAll()` in `owner` does not reset the store `v` in place with its rows kept: `None` when it does. The one
+    /// gate of the rule, for a store nothing else holds: the owner, then every instance the reset reaches, by what the
+    /// instance holds now (an instance no call made, or a SingleInstance one, is not reset, so its globals do not count).
+    pub(super) fn rows_store_unmeasured(&self, owner: usize, v: &Value) -> Option<String> {
+        let Value::Codeunit(rc) = v else {
+            unreachable!("a store global holds a codeunit")
+        };
+        match self.owner_kind(owner) {
+            Some(Owner::Plain | Owner::TableNo | Owner::Test) => {}
+            // "CTW M Tests" measure these two with a store that no BindSubscription binds.
+            Some(Owner::Normal | Owner::SingleInstance) if !self.holds_bound_codeunit(v) => {}
+            Some(o @ (Owner::Normal | Owner::SingleInstance)) => {
+                return Some(format!("a bound store held by {} is not measured", o.describe()));
+            }
+            Some(Owner::Report) | None => {
+                return Some("the owner is an object whose ClearAll the corpus does not measure".to_string());
+            }
         }
-        (rc.borrow().globals.iter())
-            .any(|g| self.nested_bound(g))
-            .then_some("the store holds a codeunit bound by BindSubscription")
+        if self.store_runs(v) {
+            return Some("a routine of the store runs".to_string());
+        }
+        self.reset_unmeasured(rc, 0)
     }
 
-    /// Whether only instance `rc` holds each codeunit instance, List, Dictionary and object its globals reach. An instance
-    /// two globals of the store hold counts as shared, so a cycle ends.
-    fn held_alone(&self, rc: &Rc<RefCell<Instance>>) -> bool {
-        let nested = |n: &Rc<RefCell<Instance>>| Rc::strong_count(n) == 1 && self.held_alone(n);
-        rc.borrow().globals.iter().all(|g| match g {
-            Value::Codeunit(n) => nested(n),
-            Value::Array(items) => (items.borrow().iter()).all(|e| !matches!(e, Value::Codeunit(n) if !nested(n))),
-            _ => self.reference_alone(rc, g),
+    /// The first global that no cell measures in the instances a reset of `rc` reaches.
+    fn reset_unmeasured(&self, rc: &Rc<RefCell<Instance>>, depth: u8) -> Option<String> {
+        let inst = rc.borrow();
+        if !inst.initialized {
+            return None;
+        }
+        let objects = &self.engine.program.objects;
+        let object = inst.object as usize;
+        let shared = |slot: &al_ir::Slot, what: &str| {
+            Some(format!(
+                "another variable shares {what} global \"{}\" of \"{}\" holds (depth {depth})",
+                slot.name, objects[object].name
+            ))
+        };
+        let value = |v: &Value, slot: &al_ir::Slot| match v {
+            Value::Codeunit(n) if !self.plain_codeunit(n.borrow().object as usize) => None,
+            Value::Codeunit(n) if Rc::strong_count(n) != 1 => shared(slot, "the codeunit"),
+            Value::Codeunit(_) if self.holds_bound_codeunit(v) => {
+                Some("the store holds a codeunit bound by BindSubscription".to_string())
+            }
+            Value::Codeunit(n) => self.reset_unmeasured(n, depth.saturating_add(1)),
+            _ if !self.reference_alone(rc, v) => shared(slot, "the value"),
+            _ => None,
+        };
+        (inst.globals.iter().zip(&objects[object].globals).enumerate()).find_map(|(slot, (v, s))| {
+            if !rows_store_kind(s) || s.ty == RtType::Variant && !variant_scalar(v) {
+                return Some(Unpinned::Global { object, slot, depth }.describe(objects));
+            }
+            match v {
+                Value::Array(items) => items.borrow().iter().find_map(|e| value(e, s)),
+                _ => value(v, s),
+            }
         })
     }
 
-    /// Whether `v` is or holds a codeunit instance BindSubscription binds, at any depth ([`Session::held_alone`] holds).
-    fn nested_bound(&self, v: &Value) -> bool {
-        self.holds_bound_codeunit(v)
-            || match v {
-                Value::Codeunit(n) => n.borrow().globals.iter().any(|g| self.nested_bound(g)),
-                Value::Array(items) => items.borrow().iter().any(|e| self.nested_bound(e)),
-                _ => false,
+    /// Whether only instance `rc` holds `v`, when `v` is a List, a Dictionary or an object: no other variable, no other Json
+    /// variable on the same node, and no RecordRef, FieldRef or KeyRef outside `rc` on the same record. True for any other
+    /// value. What a second holder of these reads after the reset is not measured.
+    fn reference_alone(&self, rc: &Rc<RefCell<Instance>>, v: &Value) -> bool {
+        match v {
+            Value::List(l) => Rc::strong_count(l) == 1,
+            Value::Dictionary(d) => Rc::strong_count(d) == 1,
+            Value::Library(_, l) => {
+                Rc::strong_count(l) == 1
+                    && !matches!(&*l.borrow(), LibraryValue::JsonVar(node) if Rc::strong_count(node) != 1)
+                    && ref_record_alone(rc, v)
             }
+            _ => true,
+        }
     }
 
-    /// The assumption id a reset of store `object` in `owner` carries. None for the globals the pinned stores hold: a
-    /// temporary record, Integer, Code and List of [Text] (ClearAllTempStoreObjects.al :244-403). Any other kind is the
-    /// reset of that kind, measured on a store another variable shares.
+    /// The assumption id a reset of store `object` in `owner` carries: none for what 88037 and 88038 pin, a plain, TableNo or
+    /// Test owner over a store with no TableNo whose globals are temporary records, Integer, Code and List of [Text]
+    /// (ClearAllTempStoreObjects.al :244-403).
     pub(super) fn rows_store_assumption(&self, owner: usize, object: usize) -> Option<Assumption> {
-        if self.owner_kind(owner) == Some(Owner::TableNo) && self.temp_text_store(object) {
+        let owner = self.owner_kind(owner);
+        if owner == Some(Owner::TableNo) && self.temp_text_store(object) {
             return Some(Assumption::ClearAllUnsharedTempStore);
         }
+        let store = &self.engine.program.objects[object];
         let pinned = |g: &al_ir::Slot| {
             !g.label
                 && match &g.ty {
@@ -65,8 +106,10 @@ impl Session {
                     _ => false,
                 }
         };
-        (!self.engine.program.objects[object].globals.iter().all(pinned))
-            .then_some(Assumption::ClearAllStoreGlobalKinds)
+        let pinned = matches!(owner, Some(Owner::Plain | Owner::TableNo | Owner::Test))
+            && store.rec_slot.is_none()
+            && store.globals.iter().all(pinned);
+        (!pinned).then_some(Assumption::ClearAllKeepsTempRows)
     }
 
     /// Whether store codeunit `object` is "CTR Log Mgt" (ClearAllTempRowsRun.al:67-89), whose reset under an owner with a
@@ -82,7 +125,7 @@ impl Session {
     }
 
     /// The slots of the globals of `owner` (not in `keep`) whose instance BindSubscription binds and that `ClearAll()` resets
-    /// in place in the measured cell ([`Session::measured_cell`], [`Holding::Written`] with rows now): the instance stays
+    /// in place with its rows kept ([`Session::rows_store_unmeasured`]): the instance stays
     /// bound and its subscriber runs on the reset instance (ClearAllTempRowsRun.al RunBound_ClearAllInOnRun :335 'M:3' and
     /// the second BindSubscription's error; Procedure_ResetState_Bound :416). `clear_all_bound_globals` leaves these to
     /// [`Session::clear_all_in_place`]; every other bound instance keeps its answer there.
@@ -98,7 +141,7 @@ impl Session {
                     && self.temp_hold(v) == TempHold::Rows
                     && match v {
                         Value::Codeunit(rc) if Rc::strong_count(rc) == 2 => {
-                            self.measured_cell(owner, v, Holding::Written, TempHold::Rows, site)
+                            self.rows_store_unmeasured(owner, v).is_none()
                                 || self.tableno_in_store(site, owner)
                         }
                         Value::Codeunit(rc) => self.tableno_owner_alias(site, owner, *i, rc),
@@ -123,7 +166,7 @@ impl Session {
         } else if Rc::strong_count(rc) != 2 {
             "another variable shares the bound store".to_string()
         } else {
-            self.unmeasured_why(owner, v, Holding::Written, TempHold::Rows)
+            self.rows_store_unmeasured(owner, v).unwrap_or_default()
         };
         Some(self.temp_rows_refusal(owner, slot, v, &why))
     }
@@ -184,4 +227,70 @@ impl Session {
             .collect::<Vec<_>>()
             .join(", ")
     }
+}
+
+/// Whether a cell measures a reset of global `g` of a store whose temporary rows stay (assumption
+/// clear-all-keeps-temp-rows). What the value holds is [`Session::reset_unmeasured`]'s.
+fn rows_store_kind(g: &al_ir::Slot) -> bool {
+    use al_builtins::library_kind::LibraryKind as L;
+    let element = |t: &RtType| {
+        matches!(
+            t,
+            RtType::Integer | RtType::Decimal | RtType::Boolean | RtType::Text(_) | RtType::Code(_)
+        )
+    };
+    let texts = |t: &RtType| matches!(t, RtType::List(e) if matches!(**e, RtType::Text(_)));
+    g.label
+        || store_global_kind(&g.ty, &|_| true)
+        || match &g.ty {
+            RtType::DateFormula | RtType::Page(_) | RtType::Query(_) => true,
+            RtType::Library(k) => matches!(
+                k,
+                L::Dialog | L::ErrorInfo | L::JsonToken | L::Notification | L::OutStream | L::RecordId
+            ),
+            RtType::Array(_, e) => {
+                element(e) || matches!(**e, RtType::Record(..) | RtType::Library(L::RecordRef) | RtType::Codeunit(_))
+            }
+            RtType::List(e) => element(e),
+            RtType::Dictionary(k, v) => match &**k {
+                RtType::Text(_) => matches!(**v, RtType::Text(_)),
+                RtType::Integer => texts(v),
+                _ => false,
+            },
+            _ => false,
+        }
+}
+
+/// Whether the value of a Variant is one the cells measure: a scalar, nothing another variable can share.
+fn variant_scalar(v: &Value) -> bool {
+    matches!(
+        v,
+        Value::Null
+            | Value::Boolean(_)
+            | Value::Integer(_)
+            | Value::BigInteger(_)
+            | Value::Decimal(_)
+            | Value::Text(_)
+            | Value::Code(_)
+            | Value::Date(..)
+            | Value::Time(_)
+            | Value::DateTime(_)
+            | Value::Guid(_)
+    )
+}
+
+/// Whether the record a RecordRef, FieldRef or KeyRef `v` of instance `rc` works on is held by globals of `rc` alone.
+fn ref_record_alone(rc: &Rc<RefCell<Instance>>, v: &Value) -> bool {
+    let Some(rec) = crate::blob_transfer::ref_record(v) else {
+        return true;
+    };
+    let same = |h: &Value| usize::from(crate::blob_transfer::ref_record(h).is_some_and(|r| Rc::ptr_eq(&r, &rec)));
+    let held: usize = (rc.borrow().globals.iter())
+        .map(|g| match g {
+            Value::Array(items) => items.borrow().iter().map(same).sum(),
+            _ => same(g),
+        })
+        .sum();
+    // `rec` itself is one more holder.
+    Rc::strong_count(&rec) == held + 1
 }
