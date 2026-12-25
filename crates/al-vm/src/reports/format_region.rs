@@ -11,19 +11,17 @@ impl Session {
         // selected`, ReportFormatCultureNotFound); the log stops after `before=` (corpus:"BD Region Tests":
         // 773-801 BdSetter_ZzZZ and BdSetter_Blank, corpus:"BD Region Tests"/BdSetter_Neutral, corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS BdSetter_Neutral). `zz-ZZ` is fine as the property
         // (corpus:"LT Y Report Props Tests"/FormatRegion_UnknownRegion_XmlOrError); other texts are not pinned. The same in the
-        // OnInitReport that `Language` or `FormatRegion` of a variable runs (assumption `report-variable-culture-first-use`).
+        // OnInitReport that `Language` or `FormatRegion` of a variable runs, there also after a language the trigger set (assumption
+        // `report-variable-culture-first-use`).
         if let Some(Value::Text(t) | Value::Code(t)) = args.first()
             && let Some(error) = region_setter_error(t)
-            && matches!(
-                self.report.report_preview_pinned.last(),
-                Some(
-                    crate::state::ReportStart::Run
-                        | crate::state::ReportStart::SaveAs
-                        | crate::state::ReportStart::Culture
-                )
-            )
-            && !self.report.variable_region
-            && self.report.curr_report_language.is_none()
+            && match self.report.report_preview_pinned.last() {
+                Some(crate::state::ReportStart::Culture) => true,
+                Some(crate::state::ReportStart::Run | crate::state::ReportStart::SaveAs) => {
+                    !self.report.variable_region && self.report.curr_report_language.is_none()
+                }
+                _ => false,
+            }
         {
             return Err(error);
         }
@@ -86,8 +84,7 @@ impl Session {
             // In the OnInitReport that `Language` or `FormatRegion` of the variable runs the region is the one of the formats
             // after it and stays with the variable (`culture_first_use`).
             Some(Value::Text(t) | Value::Code(t))
-                if region_setter_error(t).is_none()
-                    && self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Culture) =>
+                if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Culture) =>
             {
                 self.report.format_region = Some(t.to_string());
                 Ok(Value::Null)

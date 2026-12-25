@@ -79,7 +79,9 @@ report 50230 "LT RFU Data Rpt"
         Mode.Note('init');
         if Mode.Is('preview') then
             Mode.Note('preview ' + Format(CurrReport.Preview(), 0, 9));
-        if Mode.Is('region') or Mode.Is('region then format') or Mode.Is('region then read') then
+        if Mode.Is('language then region') then
+            CurrReport.Language := 1036;
+        if Mode.Is('language then region') or Mode.Is('region') or Mode.Is('region then format') or Mode.Is('region then read') then
             CurrReport.FormatRegion := Mode.GetRegion();
         if Mode.Is('region then format') then
             Mode.Note(Format(1234.5) + ' ' + Format(20261225D));
@@ -503,6 +505,26 @@ codeunit 50231 "LT RFU Tests"
         Mode.Start('region', 'de');
         asserterror Mode.Note(Format(Rpt.Language, 0, 9));
         AreEqual('An unsupported language was selected (''de'' - ''Requested culture is not supported by the current platform'').', GetLastErrorText(), 'error');
+    end;
+
+    [Test]
+    procedure SetLanguage_InitSetsLanguageThenUnknownRegion()
+    var
+        Rpt: Report "LT RFU Data Rpt";
+    begin
+        Mode.Start('language then region', 'zz-ZZ');
+        asserterror Rpt.Language := 1031;
+        AreEqual('An unsupported language was selected (''zz-ZZ'' - ''Requested culture is not supported by the current platform'').', GetLastErrorText(), 'error');
+    end;
+
+    [Test]
+    procedure ReadRegion_InitSetsLanguageThenEnGB()
+    var
+        Rpt: Report "LT RFU Data Rpt";
+    begin
+        Mode.Start('language then region', 'en-GB');
+        AreEqual('en-GB', Rpt.FormatRegion, 'region');
+        AreEqual('1036', Format(Rpt.Language, 0, 9), 'language');
     end;
 
     [Test]
