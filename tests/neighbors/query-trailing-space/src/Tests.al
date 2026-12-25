@@ -378,6 +378,135 @@ codeunit 50110 "NQT Tests"
     end;
 
     [Test]
+    procedure Group_FilterAtOtherAccented()
+    var
+        Q: Query "NQT Grouped";
+        Accented: Text[1];
+    begin
+        Accented[1] := 201;
+        Three();
+        Add(5, 'CAF' + Accented, 16);
+        Q.SetFilter(G, '@a*');
+        Error(Grouped(Q));
+    end;
+
+    [Test]
+    procedure Group_FilterDropsOverflowingGroup()
+    var
+        Q: Query "NQT Grouped";
+    begin
+        Three();
+        Add(5, 'B', 2147483647);
+        Q.SetFilter(G, 'A*');
+        Error(Grouped(Q));
+    end;
+
+    [Test]
+    procedure Group_FilterDropsTabGroup()
+    var
+        Q: Query "NQT Grouped";
+        Tab: Text[1];
+    begin
+        Tab[1] := 9;
+        Three();
+        Add(5, 'B' + Tab, 16);
+        Q.SetFilter(G, 'A*');
+        Error(Grouped(Q));
+    end;
+
+    [Test]
+    procedure Relation_Star_NoSpace()
+    var
+        Ref: Record "NQT Ref";
+    begin
+        Three();
+        Ref.Validate(Star, 2);
+        Error('accepted');
+    end;
+
+    [Test]
+    procedure Relation_Star_Space()
+    var
+        Ref: Record "NQT Ref";
+    begin
+        Three();
+        Ref.Validate(Star, 1);
+        Error('accepted');
+    end;
+
+    [Test]
+    procedure Relation_Plain_NoSpace()
+    var
+        Ref: Record "NQT Ref";
+    begin
+        Three();
+        Ref.Validate(Plain, 2);
+        Error('accepted');
+    end;
+
+    [Test]
+    procedure Relation_Plain_Space()
+    var
+        Ref: Record "NQT Ref";
+    begin
+        Three();
+        Ref.Validate(Plain, 1);
+        Error('accepted');
+    end;
+
+    [Test]
+    procedure Group_BlankExpressionReadsBack()
+    var
+        Q: Query "NQT Grouped";
+    begin
+        Three();
+        Q.SetFilter(G, ' ');
+        Error('<%1><%2>', Q.GetFilter(G), Q.GetFilters());
+    end;
+
+    [Test]
+    procedure Group_BlankElement()
+    var
+        Q: Query "NQT Grouped Element";
+        Out: Text;
+    begin
+        Three();
+        Q.SetFilter(RowG, ' ');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.G + '|' + Format(Q.Cnt) + ']';
+        Error('<%1>%2', Q.GetFilters(), Out);
+    end;
+
+    [Test]
+    procedure Plain_BlankElement()
+    var
+        Q: Query "NQT Plain";
+    begin
+        Three();
+        Q.SetFilter(RowG, ' ');
+        Error(Plain(Q));
+    end;
+
+    [Test]
+    procedure Group_LeftOuterChildFilter()
+    var
+        Head: Record "NQT Head";
+        Q: Query "NQT Left Grouped";
+        Out: Text;
+    begin
+        Three();
+        Head.DeleteAll();
+        Head.Name := 'A';
+        Head.Insert();
+        Q.SetFilter(G, '*A');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.G + '|' + Format(Q.Cnt) + ']';
+        Error('<%1>', Out);
+    end;
+
+    [Test]
     procedure Group_BlankExpression()
     var
         Q: Query "NQT Grouped";

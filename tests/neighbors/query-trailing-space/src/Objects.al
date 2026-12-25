@@ -70,6 +70,7 @@ query 50102 "NQT Plain"
         {
             column(No; "No.") { }
             column(G; G) { }
+            filter(RowG; G) { }
         }
     }
 }
@@ -138,6 +139,36 @@ query 50107 "NQT Grouped Element"
             column(G; G) { }
             column(Cnt) { Method = Count; }
             filter(RowG; G) { }
+        }
+    }
+}
+
+table 50102 "NQT Ref"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Star; Integer) { TableRelation = "NQT Row"."No." where(G = filter('*A')); }
+        field(3; Plain; Integer) { TableRelation = "NQT Row"."No." where(G = filter('A')); }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+query 50108 "NQT Left Grouped"
+{
+    elements
+    {
+        dataitem(Head; "NQT Head")
+        {
+            dataitem(Row; "NQT Row")
+            {
+                DataItemLink = G = Head.Name;
+                SqlJoinType = LeftOuterJoin;
+                column(G; G) { }
+                column(Cnt) { Method = Count; }
+            }
         }
     }
 }

@@ -16,7 +16,8 @@ use crate::query_reopen::ReopenCall;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::collation;
 use al_builtins::describe::Describe;
-use al_builtins::filter::{FieldFilter, FilterExpr};
+use al_builtins::filter::{FieldFilter, FilterExpr, all_match_on};
+
 use al_builtins::native::{AlError, Signal, text_of, unsupported};
 use al_builtins::ops;
 use al_builtins::query_column_filter::{ColumnFilterCall, ColumnFilterState};
@@ -30,6 +31,7 @@ const FIELD_TABLE_QUERY_REFUSAL: &str = "a query over the Field table other than
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -184,6 +186,25 @@ struct Plan {
     /// defaults (corpus:"Probe Query Outer Desc SaveAs":
     /// a filter drops the unmatched parents unless it admits 0).
     outer: Vec<(usize, usize, FilterExpr)>,
+    /// Filters on group columns that act on the value a group returns (`filters_group_value`).
+    group_values: GroupValueFilters,
+}
+
+/// The filters of `filters_group_value`, each checked the way a row filter at its place is: as a store's scan reads a
+/// record (`scan`), or as `Plan::outer` reads a joined row (`outer`). Both index into `sources`.
+#[derive(Default)]
+struct GroupValueFilters {
+    /// (query column, dataitem, field)
+    sources: Vec<(usize, usize, usize)>,
+    scan: Vec<FieldFilter>,
+    outer: Vec<(usize, FilterExpr)>,
+}
+
+impl GroupValueFilters {
+    /// Whether these values, one for each of `sources`, pass every filter.
+    fn pass(&self, values: &[Value]) -> Result<bool, Signal> {
+        Ok(all_match_on(&self.scan, values, true)? && columns_pass(&self.outer, values)?)
+    }
 }
 
 /// The row of a dataitem with no match under a left outer join.
@@ -1263,6 +1284,9 @@ impl Session {
             }
             joined = kept;
         }
+        if !plan.group_values.sources.is_empty() {
+            joined = self.rows_of_passing_values(def, &plan.group_values, joined)?;
+        }
         let aggregated = def.columns.iter().any(|c| c.method.is_some());
         let dirs: Vec<bool> = def.order_by.iter().map(|(_, asc)| *asc).collect();
         let mut rows = if aggregated {
@@ -1308,6 +1332,7 @@ impl Session {
             post: Vec::new(),
             having: Vec::new(),
             outer: Vec::new(),
+            group_values: GroupValueFilters::default(),
         };
         for (i, item) in def.items.iter().enumerate() {
             let fields = &engine.program.objects[item.table].table.as_ref().expect("table").fields;
@@ -1358,8 +1383,22 @@ impl Session {
             }
             let field = c.field.expect("a column over a field");
             let schema = &engine.program.objects[item.table].table.as_ref().expect("table").fields[field];
+            let joined_rows = (item.left_outer && item.parent.is_some()) || has_right;
             if aggregated && filters_group_value(c, schema, &expr) {
-                plan.having.push((ci, expr));
+                let group = &mut plan.group_values;
+                let at = group.sources.len();
+                group.sources.push((ci, c.item, field));
+                if joined_rows {
+                    group.outer.push((at, expr));
+                } else {
+                    group.scan.push(FieldFilter {
+                        typed_equal_ends: false,
+                        lang: al_builtins::filter::filter_language(),
+                        field: at,
+                        expr,
+                        group: 0,
+                    });
+                }
                 continue;
             }
             if c.filter_element && schema.flow_filter {
@@ -1372,7 +1411,7 @@ impl Session {
                     expr,
                     group: 0,
                 });
-            } else if schema.stored && ((item.left_outer && item.parent.is_some()) || has_right) {
+            } else if schema.stored && joined_rows {
                 // With a right or full outer join in the query a filter acts on the joined rows: a root row filtered before the join
                 // would turn the child rows it linked into unlinked ones (corpus:"LT P71 Filter Joined RF").
                 plan.outer.push((c.item, field, expr));
@@ -1999,6 +2038,40 @@ impl Session {
         Ok(out)
     }
 
+    /// The rows a group that passes `filters` can be made of: the rows that pass, and the rows whose filtered values
+    /// differ from a passing row's only in trailing spaces. No other row reaches grouping, sorting or a total.
+    fn rows_of_passing_values(
+        &mut self,
+        def: &ir::Query,
+        filters: &GroupValueFilters,
+        joined: Vec<JoinedRow>,
+    ) -> Result<Vec<JoinedRow>, Signal> {
+        let mut seen = Vec::with_capacity(joined.len());
+        let mut passing = HashSet::new();
+        for j in joined {
+            let mut values = Vec::with_capacity(filters.sources.len());
+            for &(_, item, field) in &filters.sources {
+                let row = self.filled(def.items[item].table, &j[item]);
+                if let Some(why) = row[field].unknown() {
+                    return unsupported(why.to_string());
+                }
+                values.push(row[field].clone());
+            }
+            let trimmed: Vec<String> = values
+                .iter()
+                .map(|v| collation::without_trailing_blanks(&text_of(v).unwrap_or_default()).to_string())
+                .collect();
+            if filters.pass(&values)? {
+                passing.insert(trimmed.clone());
+            }
+            seen.push((trimmed, j));
+        }
+        Ok(seen
+            .into_iter()
+            .filter_map(|(trimmed, j)| passing.contains(&trimmed).then_some(j))
+            .collect())
+    }
+
     /// Groups the joined rows by the non-aggregated columns and aggregates the rest. A group returns the values of
     /// its first joined row, the lowest primary key (assumption `query-text-trailing-blanks`).
     fn group_rows(&mut self, def: &ir::Query, plan: &Plan, joined: Vec<JoinedRow>) -> Result<Vec<QueryRow>, Signal> {
@@ -2039,6 +2112,11 @@ impl Session {
             let mut columns = vec![Value::Null; def.columns.len()];
             for (c, v) in group_cols.iter().zip(&key) {
                 columns[*c] = v.clone();
+            }
+            // Before the totals: a dropped group's rows are never added up.
+            let returned: Vec<Value> = plan.group_values.sources.iter().map(|s| columns[s.0].clone()).collect();
+            if !plan.group_values.pass(&returned)? {
+                continue;
             }
             for (ci, c) in def.columns.iter().enumerate() {
                 let Some(method) = c.method else { continue };
@@ -2176,8 +2254,7 @@ impl Session {
                 columns[ci] = v;
             }
             // HAVING: the filters on aggregated columns see the group's result (corpus
-            // queries/TestQueryAggregation.al:182-221, TestQueryColumnFilter.al:36-100), and so do the filters of
-            // `filters_group_value` on the values the group returns.
+            // queries/TestQueryAggregation.al:182-221, TestQueryColumnFilter.al:36-100).
             if !columns_pass(&plan.having, &columns)? {
                 continue;
             }
@@ -2212,7 +2289,7 @@ fn unfiltered_blank_expression(c: &ir::QueryColumn, qs: &RefCell<QueryState>, co
         && !qs.borrow().filters.iter().any(|(f, _)| *f == col)
 }
 
-/// Whether an aggregated query applies this filter to the value the group returns, after grouping: a wildcard filter
+/// Whether an aggregated query applies this filter to the value the group returns, not row by row: a wildcard filter
 /// (SetFilter or ColumnFilter) on a stored Text group column, the one kind that can answer differently for two values
 /// of one group (assumption `query-text-trailing-blanks`). A filter() element and a DataItemTableFilter filter the
 /// rows before grouping.
