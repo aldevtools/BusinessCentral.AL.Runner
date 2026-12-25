@@ -77,7 +77,8 @@ pub struct RowBlock {
     /// page (see `move_in_client_rows`).
     pub read_to_end: bool,
     /// The cursor stands on the last row because `Last` put it there (`grow_block_last`; `test_move` on the pages of
-    /// `held_view_page`). Every move, New, every new set of rows and, on a part, every call on its host clears it.
+    /// `held_view_page`). Every move, New, every new set of rows, every call no walk has (`walked_call`) and, on a part, every
+    /// call on its host clears it.
     pub by_last: bool,
     /// The untouched line `New()` started below the first row is still there after `First` left it (`rows_client.rs`). Every
     /// test call but a value read, on the page (but `Next`, which goes onto it) or on its host, clears it, and so does every

@@ -118,7 +118,7 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
-    procedure Served_Part_HostFromNoRows()
+    procedure Served_Part_HostThereAndBack()
     var
         T: TestPage "PFN Card";
         X: Text;
@@ -747,6 +747,23 @@ codeunit 71100 "PFN Tests"
         X := 'open ' + L.Take();
         X += ' / HGoToKey B ' + Format(T.GoToKey('B')) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
         X += ' / HGoToKey A ' + Format(T.GoToKey('A')) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
+    procedure Kept_Part_HostUpdateOnNoRows()
+    var
+        T: TestPage "PFN Card";
+        X: Text;
+    begin
+        Seed.Lines('A', 3);
+        Seed.Lines('B', 0);
+        L.Take();
+        T.OpenView();
+        X := 'open ' + L.Take();
+        X += ' / HNext ' + Format(T.Next()) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        T.Refresh.Invoke();
+        X += ' / HUpdate ' + T.Lines."Line No.".Value() + '|' + L.Take();
         Error(X);
     end;
 

@@ -528,6 +528,21 @@ page 71024 "PFN Card"
             }
         }
     }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Refresh)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
 }
 
 pageextension 71030 "PFN Ext Ext" extends "PFN Ext"

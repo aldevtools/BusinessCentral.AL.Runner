@@ -7,6 +7,9 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
+use crate::pages::pinned_shape::TestCall;
+use crate::pages::sourceless_host_filter::ProbeCalls;
+
 /// The refusal of a move that meets a held row the table no longer has, where what BC does is not served.
 fn gone_held_row<T>() -> Result<T, Signal> {
     unsupported("a move onto a row the client holds that the table no longer has (not pinned)")
@@ -74,15 +77,36 @@ fn held_step(how: PageMethod, at: HeldAt, rows: usize, blank_line: bool) -> Opti
 }
 
 impl Session {
+    /// Whether the test call that runs now, on the page or on another page of its tree, is one the walks have (assumption
+    /// `page-moves-in-held-rows`), or the open itself, which forgets the call (`PageState::forget_pinned_scenario`). Every other
+    /// call (GoToKey, GoToRecord, a field search, an action, ...) is not measured.
+    pub(super) fn walked_call(st: &St) -> bool {
+        use PageMethod as M;
+        let (root, _) = Self::tree_root(st);
+        let root = root.borrow();
+        match root.probe_call {
+            None => root.probe_calls == ProbeCalls::Start,
+            Some((_, call)) => matches!(
+                call,
+                TestCall::Page(M::First | M::Last | M::Next | M::Previous | M::New)
+                    | TestCall::Read
+                    | TestCall::Write(_)
+                    | TestCall::Other(M::SetFilter)
+            ),
+        }
+    }
+
+    /// Whether the held-row moves and the landing of a test filter are measured on `st` for the call that runs now.
+    pub(super) fn held_view_page(&self, st: &St) -> bool {
+        Self::walked_call(st) && self.held_page_shape(st)
+    }
+
     /// The pages the held-row moves and the landing of a test filter are measured on: a Worksheet or List of its own, or the only
     /// part of a Card or Document, a ListPart linked by fields without a Provider; opened by the test with OpenEdit or OpenView;
     /// one of the row trigger sets of `HELD_TRIGGER_SETS` and no OnNewRecord, OnInsertRecord or OnDeleteRecord; no page
     /// extension, no subscriber, no SourceTableView, no tree; the primary key, ascending. A stored source without OnOpenPage;
-    /// an OnFindRecord that answers what a find with its Which gives. Not while a field search runs on the page or its host.
-    pub(super) fn held_view_page(&self, st: &St) -> bool {
-        if st.borrow().field_search {
-            return false;
-        }
+    /// an OnFindRecord that answers what a find with its Which gives.
+    pub(super) fn held_page_shape(&self, st: &St) -> bool {
         if !matches!(
             Self::part_host_opened(st),
             Some((true, PageMode::Edit | PageMode::View, false, false))
@@ -122,7 +146,6 @@ impl Session {
                             && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
                     });
                 linked
-                    && !host.borrow().field_search
                     && host.borrow().host.is_none()
                     && host.borrow().parts.len() == 1
                     && matches!(kind(&host), Some(ir::PageType::Card | ir::PageType::Document))
@@ -165,25 +188,6 @@ impl Session {
             st.borrow_mut().window.by_last = by_last;
         }
         Ok(answer)
-    }
-
-    /// Runs `call`, the test call `name` on `st` with the parts that follow it. No walk measures a field search, so the moves of
-    /// one and the reads of the part it moves the host of are not the held-row moves (`held_view_page` reads `field_search`), and
-    /// a `Last` before it is no longer the move before the next.
-    pub(super) fn noting_field_search<T>(&mut self, st: &St, name: PageMethod, call: impl FnOnce(&mut Self) -> T) -> T {
-        if !matches!(
-            name,
-            PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField
-        ) {
-            return call(self);
-        }
-        if self.held_view_page(st) {
-            st.borrow_mut().window.by_last = false;
-        }
-        st.borrow_mut().field_search = true;
-        let answer = call(self);
-        st.borrow_mut().field_search = false;
-        answer
     }
 
     /// Where the cursor stands when the rows the page holds are the rows of its view now, all inside one load; `None` when they
@@ -343,8 +347,15 @@ impl Session {
         self.declares(st, "onfindrecord") && self.held_line_measured(st) && self.held_view_page(st)
     }
 
+    /// A part of `held_find_page` while the test moves its host with one of the moves the `_H` walks have.
     fn held_find_part(&self, st: &St) -> bool {
-        st.borrow().host.is_some() && self.held_find_page(st)
+        use PageMethod as M;
+        let (root, on_part) = Self::tree_root(st);
+        let host_moves = matches!(
+            root.borrow().probe_call,
+            Some((false, TestCall::Page(M::First | M::Next | M::Previous)))
+        );
+        on_part.is_some() && host_moves && self.held_find_page(st)
     }
 
     /// The host moves off a row whose part shows no row and no blank line: Rec is the blank record with the link value of the

@@ -88,7 +88,6 @@ closed_check! {
     landing_first: !*landing_first,
     first_row_landing: untouched(first_row_landing),
     landed_from_view_start: !*landed_from_view_start,
-    field_search: !*field_search,
     find_window_at_view_start: !*find_window_at_view_start,
     open_reads_above: !*open_reads_above,
     opened_on_moved_rec: !*opened_on_moved_rec,

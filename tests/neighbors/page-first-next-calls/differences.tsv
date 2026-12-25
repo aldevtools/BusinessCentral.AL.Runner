@@ -13,7 +13,7 @@ PFN Tests::Served_FindPage_Edit	ASSUMED page-moves-in-held-rows (corpus PR 2821;
 PFN Tests::Served_FindPage_View	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
 PFN Tests::Served_NewOnFirstRow_First_Next	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
 PFN Tests::Served_NextOntoLineAndBack	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
-PFN Tests::Served_Part_HostFromNoRows	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN Tests::Served_Part_HostThereAndBack	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
 PFN Tests::Served_Part_HostMove	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
 PFN Tests::Served_RowTriggersPage	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
 PFN Tests::Served_Temp_OpenOnFirstRow	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
