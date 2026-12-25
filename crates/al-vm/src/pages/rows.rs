@@ -321,6 +321,7 @@ impl Session {
                 continue;
             }
             if view_card && hidden(c) {
+                self.note_view_decides(st);
                 continue;
             }
             positions.push(p);
@@ -2634,12 +2635,7 @@ impl Session {
         } else {
             PageMode::Edit
         };
-        let handler = self.open_page(
-            &st,
-            mode,
-            record.clone(),
-            if trapped { None } else { Some(kind) },
-        )?;
+        let handler = self.open_page(&st, mode, record.clone(), if trapped { None } else { Some(kind) })?;
         let Some(handler) = handler else {
             return Ok(Value::Null);
         };

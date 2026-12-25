@@ -61,6 +61,9 @@ impl Session {
         if self.page_editable(st) {
             return Ok(true);
         }
+        if self.editable_as_a_whole(st) {
+            self.note_view_decides(st);
+        }
         let object = st.borrow().object as usize;
         let worksheet = self.engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet);
         let only_view = {

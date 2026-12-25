@@ -1015,13 +1015,13 @@ impl Session {
                             let open_editable = st.borrow().open_editable.assigned(on);
                             st.borrow_mut().open_editable = open_editable;
                             if !on {
-                                let under_false_control = self.part_control_says_not_editable(st)?;
                                 let mut s = st.borrow_mut();
-                                s.locked_under_false_control = under_false_control;
                                 if !s.editable_off {
                                     s.editable_off_in_open = true;
                                 }
                                 s.editable_off = true;
+                                drop(s);
+                                self.note_part_not_editable(st);
                             }
                         } else {
                             let mut s = st.borrow_mut();
@@ -1037,6 +1037,11 @@ impl Session {
                     // action reads the page's own value (corpus:"LT P82 CurrPage"/Editable_ReadInTrigger). What
                     // `Editable(true)` there reads back is not pinned: on an editable page it reads Yes as before, on a read-only page it is refused.
                     None if st.borrow().editable_set_later == Some(false) => Ok(Value::Boolean(false)),
+                    // A page a relation lookup opened for view answers Yes to its own code (part lock cells
+                    // `OpenedByLookup_Card_*`, first letter); one a drill-down opened answers No (`OpenedByDrillDown_Card_*`).
+                    None if st.borrow().opens_for_view && st.borrow().lookup => {
+                        Ok(Value::Boolean(self.editable_as_a_whole(st)))
+                    }
                     None if st.borrow().editable_set_later == Some(true) && !self.page_editable(st) => unsupported(
                         "CurrPage.Editable() read after CurrPage.Editable(true) on a read-only page (not pinned)",
                     ),
@@ -1045,7 +1050,13 @@ impl Session {
                     None if self.open_lock(st) == Some(PageMode::New) => unsupported(
                         "CurrPage.Editable() read on a page opened with OpenNew whose OnOpenPage called CurrPage.Editable(false) (not pinned)",
                     ),
-                    None => Ok(Value::Boolean(self.page_editable(st))),
+                    None => {
+                        let editable = self.page_editable(st);
+                        if !editable && self.editable_as_a_whole(st) {
+                            self.note_view_decides(st);
+                        }
+                        Ok(Value::Boolean(editable))
+                    }
                 }
             }
             PageMethod::Editable => {

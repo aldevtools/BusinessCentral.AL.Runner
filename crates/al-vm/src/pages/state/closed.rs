@@ -104,7 +104,7 @@ closed_check! {
     static_run_record_only: !*static_run_record_only,
     open_editable: untouched(open_editable),
     editable_set_after_open: !*editable_set_after_open,
-    locked_under_false_control: !*locked_under_false_control,
+    control_was_not_editable: !*control_was_not_editable,
     opens_for_view: !*opens_for_view,
     test_filters: test_filters.is_empty(),
     test_filter_named: test_filter_named.is_none(),

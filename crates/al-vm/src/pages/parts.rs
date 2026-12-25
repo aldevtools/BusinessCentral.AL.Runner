@@ -147,6 +147,8 @@ impl Session {
         } else {
             PageMode::View
         };
+        // Only the platform's open for view makes these parts read-only (`note_view_decides`).
+        let opens_for_view = st.borrow().opens_for_view && self.editable_as_a_whole(st);
         let parts = st.borrow().parts.clone();
         let mut kept = Vec::new();
         let mut hidden = Vec::new();
@@ -170,6 +172,7 @@ impl Session {
                 self.page_rec(&child).borrow_mut().filters.retain(|f| f.group != 0);
             }
             let writes = self.tx.write_counts.all;
+            child.borrow_mut().opens_for_view = opens_for_view;
             self.open_page_as(&child, mode, None, None, true)?;
             child.borrow_mut().part_first_fill = Some(self.tx.write_counts.all - writes);
             self.note_part_opened_view(&child);

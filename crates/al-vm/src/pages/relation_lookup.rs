@@ -16,6 +16,14 @@ impl Session {
         related.borrow_mut().opens_for_view = measured;
     }
 
+    /// The answer the caller gives depends on the mode of `st`: marks it when the platform opened `st` for view.
+    pub(super) fn note_view_decides(&self, st: &St) {
+        let s = st.borrow();
+        if s.opens_for_view && s.mode == PageMode::View {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageOpenedForViewByLookup);
+        }
+    }
+
     /// The closed state of the lookup page a relation opens, in lookup mode, of the kind `LookupKind::Relation`. What is pinned
     /// for that kind: the lookup list has no new-row line, Next from its last row answers false
     /// (corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_FirstArmMatches, corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_SecondArmMatches; `lookup_list`).

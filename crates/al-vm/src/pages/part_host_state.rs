@@ -1,6 +1,6 @@
 //! What the host's state says about `Editable()` and `Enabled()` of a field of a part, whatever the part control's own
 //! properties say (al-runner issues 10734, 10737 and 10744, combined into 10745). Entry: `part_host_says_no`, which
-//! `part_field_gate` asks first, and `part_reads_as_edit`, which it asks last.
+//! `part_field_gate_by_list` asks first, and `part_reads_as_edit`, which it asks last.
 //!
 //! BC's rules, the same on BC 27.5, 28.5 and 29.0 (assumption part-field-under-host-state, until the corpus pins the probes):
 //! - **A group of the host** around the part control whose Editable is false, a literal or an expression evaluated at the
@@ -205,7 +205,7 @@ impl Session {
         let Some(pc) = self.measured_host_part(st, false) else {
             return Ok(false);
         };
-        if self.host_group_says_false(&pc, editable)? {
+        if self.host_group_says_false(&pc.host, pc.idx, editable)? {
             if in_view && self.blocked_view_no_stands(&pc)? {
                 return Ok(false);
             }
@@ -286,16 +286,16 @@ impl Session {
         })
     }
 
-    /// Whether a group of the host around the part control says false, now, for the property the read asks.
-    fn host_group_says_false(&mut self, pc: &PartControl, editable: bool) -> Result<bool, Signal> {
+    /// Whether a group of `host` around its part control `idx` says false, now, for the property the read asks.
+    pub(super) fn host_group_says_false(&mut self, host: &St, idx: usize, editable: bool) -> Result<bool, Signal> {
         let asked = if editable { "editable" } else { "enabled" };
-        let mut at = page_of(&self.engine(), &pc.host).controls[pc.idx].parent;
+        let mut at = page_of(&self.engine(), host).controls[idx].parent;
         while let Some(p) = at {
             let engine = self.engine();
-            let group = page_of(&engine, &pc.host).controls[p].kind == ir::ControlKind::Group;
-            at = page_of(&engine, &pc.host).controls[p].parent;
+            let group = page_of(&engine, host).controls[p].kind == ir::ControlKind::Group;
+            at = page_of(&engine, host).controls[p].parent;
             drop(engine);
-            if group && !self.prop_bool_now(&pc.host, p, asked, true)? {
+            if group && !self.prop_bool_now(host, p, asked, true)? {
                 return Ok(true);
             }
         }
@@ -309,10 +309,7 @@ impl Session {
             return Ok(None);
         }
         assume(Assumption::PartFieldUnderHostState);
-        let mode = std::mem::replace(&mut st.borrow_mut().mode, PageMode::Edit);
-        let answer = self.control_editable(st, read);
-        st.borrow_mut().mode = mode;
-        answer.map(Some)
+        self.editable_as_opened_for_edit(st, read).map(Some)
     }
 
     /// Whether part `st` shows on a host without a source table whose page says `Editable = false`: every field of the
@@ -372,7 +369,7 @@ impl Session {
         if !applies {
             return Ok(false);
         }
-        Ok(!self.host_group_says_false(&pc, true)?)
+        Ok(!self.host_group_says_false(&pc.host, pc.idx, true)?)
     }
 
     /// The host of part `st` and its part control, when the cells measure them (see the module header). A host that
@@ -412,7 +409,7 @@ impl Session {
                     Some(PageRunCall::VariableAfterSetRecord | PageRunCall::VariableRunOnly)
                 ));
         let locked = h.editable_off && !locked_measured;
-        // `CurrPage.Editable(..)` after the open changes no read (`part_field_gate`, "Any route, any lock"). No cell of these
+        // `CurrPage.Editable(..)` after the open changes no read (`part_field_rule`). No cell of these
         // rules has a part page that locks itself in OnOpenPage: it keeps the earlier answer.
         let part = st.borrow();
         let set_by_code = part.editable_off;
