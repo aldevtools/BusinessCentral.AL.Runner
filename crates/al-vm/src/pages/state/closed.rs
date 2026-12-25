@@ -104,6 +104,7 @@ closed_check! {
     open_editable: untouched(open_editable),
     editable_set_after_open: !*editable_set_after_open,
     control_was_not_editable: !*control_was_not_editable,
+    host_step_failed: !*host_step_failed,
     opens_for_view: !*opens_for_view,
     test_filters: test_filters.is_empty(),
     test_filter_named: test_filter_named.is_none(),

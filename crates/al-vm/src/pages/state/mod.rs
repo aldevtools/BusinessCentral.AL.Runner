@@ -673,6 +673,8 @@ pub struct PageState {
     /// This part page locked itself in OnOpenPage (`CurrPage.Editable(false)`), and at that time or since then its part control
     /// or a group of the host around it was not editable (`part_field_rule`).
     pub control_was_not_editable: bool,
+    /// A step of the test on this page that the part rule knows raised an error since the page opened (`host_step_ended`).
+    pub host_step_failed: bool,
     /// The platform opens this page for view (`Session::opens_for_view`).
     pub opens_for_view: bool,
     /// The filters the test's `TestFilter.SetFilter` put on fields of Rec, with the text it typed (`filter.rs`). Read through
@@ -1852,6 +1854,7 @@ impl PageState {
         self.open_editable = OpenEditable::Unset;
         self.editable_set_after_open = false;
         self.control_was_not_editable = false;
+        self.host_step_failed = false;
         self.empty_selection_given = false;
         self.temp_ws_edit = None;
         self.temp_ws_preloaded = false;

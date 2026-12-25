@@ -176,8 +176,52 @@ page 51716 "PG Grouped Mixed"
     var Flag: Boolean;
 }
 
+page 51717 "PG Lines Own Lock"
+{
+    PageType = ListPart;
+    SourceTable = "PG Line";
+    layout { area(Content) { repeater(Rows) { field(Info; Rec.Info) { } } } }
+    trigger OnOpenPage() begin CurrPage.Editable(false); end;
+}
+page 51718 "PG Step Fails"
+{
+    PageType = Card;
+    SourceTable = "PG Head";
+    layout
+    {
+        area(Content)
+        {
+            field(No; Rec."No.") { }
+            field(Turn; TurnText) { trigger OnDrillDown() begin Flag := not Flag; end; }
+            field(TurnFails; TurnText) { trigger OnDrillDown() begin Flag := not Flag; Error('Stop'); end; }
+            part(Ed; "PG Lines Own Lock") { SubPageLink = Head = field("No."); Editable = Flag; }
+        }
+    }
+    var Flag: Boolean; TurnText: Text[10];
+}
+
 codeunit 51707 T
 {
+    procedure OwnLockAfterStep(): Boolean
+    var
+        P: TestPage "PG Step Fails";
+    begin
+        Seed();
+        P.OpenEdit();
+        P.Turn.DrillDown();
+        exit(P.Ed.Info.Editable());
+    end;
+
+    procedure OwnLockAfterFailedStep(): Boolean
+    var
+        P: TestPage "PG Step Fails";
+    begin
+        Seed();
+        P.OpenEdit();
+        asserterror P.TurnFails.DrillDown();
+        exit(P.Ed.Info.Editable());
+    end;
+
     local procedure Seed()
     var
         H: Record "PG Head";
@@ -827,4 +871,15 @@ fn a_false_group_beside_a_true_one_decides_the_fields() {
         "MixedGroupAction",
         "Enabled() of a field on a part whose control has an Editable expression that is false",
     );
+}
+
+// A drill-down of the host turns Flag, and the part's own lock is gone: Yes (corpus PR 2823, PartLockAfterHostSteps.al
+// PartStep_Card_Drill1_Off, second word). One whose trigger then raises an error puts the part out of the rule: No, as before the
+// rule and as on BC, which puts Flag back (al-runner issue 11916).
+#[test]
+fn a_host_step_that_raised_an_error_leaves_the_own_lock() {
+    answers("OwnLockAfterStep", true, true);
+    let (r, f) = run("OwnLockAfterFailedStep");
+    assert!(matches!(r, Ok(Value::Boolean(false))), "{r:?}");
+    assert!(!f, "the part rule answered");
 }

@@ -14,6 +14,7 @@
 //!   Once one of them was not, the lock is gone (`control_was_not_editable`).
 //! - A field of Rec of a CardPart that shows no row reads No.
 //! - `CurrPage.Editable(false)` in an action or a row trigger, on the host or the part, changes no read.
+//! - After a step of the host that raised an error the rule says nothing: the list below answers alone.
 //! - On a host without a source table whose page says `Editable = false` every field reads No.
 //!
 //! Evidence: assumption part-field-under-part-control-property, the part lock cells (`rule_part` has their scope).
@@ -184,8 +185,8 @@ impl Session {
     }
 
     /// Part `st` when the cells of the rule have its shape: a ListPart or a CardPart in the content area of a Card or a
-    /// Document that is no part itself, opened for edit or for view on any route and still in that mode, no property of the
-    /// part control changed by a page extension. On a host with a source table: linked by `field(..)` entries, or not linked
+    /// Document that is no part itself, opened for edit or for view on any route and still in that mode, no step of the test on
+    /// it since then raised an error (`host_step_ended`), no property of the part control changed by a page extension. On a host with a source table: linked by `field(..)` entries, or not linked
     /// on a host that shows a row; the page does not say `Editable = false`. On a host without one: a ListPart, the test's
     /// own OpenEdit or OpenView, no lock in the host's OnOpenPage.
     fn rule_part(&self, st: &St) -> Option<RulePart> {
@@ -218,6 +219,7 @@ impl Session {
             let h = host.borrow();
             let opened = h.host.is_none() && h.mode != PageMode::New && !h.mode_switched_since_open;
             opened
+                && !h.host_step_failed
                 && match host_has_source {
                     true => (linked || h.cursor != Cursor::None) && !self.says_editable_false(&host),
                     false => list_part && !h.editable_off && (h.test_open_edit() || h.test_open_view()),
@@ -301,7 +303,9 @@ impl Session {
     }
 
     /// A call of the test on page `st` ended with `result`: a step of a host the cells measured notes the locked parts, whatever
-    /// the step did. `writes`: the call has an argument (`Value := x`).
+    /// the step did. One that raised an error puts the parts of the page out of the rule (`rule_part`): BC puts the variables of
+    /// the page back or not, by the kind of step (al-runner issues 11916, 11917). `writes`: the call has an argument
+    /// (`Value := x`).
     pub(super) fn host_step_ended(
         &mut self,
         method: PageOp,
@@ -310,8 +314,12 @@ impl Session {
         writes: bool,
         result: &Result<Value, Signal>,
     ) {
-        if result.is_ok() && method.recv() != PageRecv::Page && measured_host_step(method.method(), target, writes) {
-            self.note_locked_parts(st);
+        if method.recv() == PageRecv::Page || !measured_host_step(method.method(), target, writes) {
+            return;
+        }
+        match result {
+            Ok(_) => self.note_locked_parts(st),
+            Err(_) => st.borrow_mut().host_step_failed = true,
         }
     }
 
