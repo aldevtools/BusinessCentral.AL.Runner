@@ -1,7 +1,8 @@
 //! The view a linked nested table element of an XmlPort export starts each pass with ([`ViewStart`]), and the note on a record
 //! ([`XportNote`], carried by its `FilterSet` and so by every copy of the record) that tells which readers see that BC gives the
-//! element this view back and keeps its link in filter group 4, set once before OnPreXmlItem. A reader whose answer is the one the record gave without the two rules passes no
-//! assumption `xmlport-linked-pass-view` (corpus-pr2678:"LT XTN View Tests"; al-vm `xmlports/pass.rs` sets the notes).
+//! element this view back and keeps its link in filter group 4, set once before OnPreXmlItem. A reader whose answer is the one the
+//! record gave without the two rules passes no assumption `xmlport-linked-pass-view` (corpus-pr2678:"LT XTN View Tests"; al-vm
+//! `xmlports/pass.rs` sets the notes, `xmlports/linked_rows.rs` compares the rows a reader gets).
 
 use std::rc::Rc;
 
@@ -89,7 +90,8 @@ pub struct XportNote {
     /// The slots of the link fields that would hold other filters without a group of its own for the link: it would stand in the
     /// current group and be set again before the rows are read. A write of the slot is the same with both and ends its entry.
     without: Vec<Slot>,
-    /// The view this pass started from and the one the record held before, while the pass has not read its rows.
+    /// The view this pass started from and the one the record held before: until the pass read its rows, and after that where the
+    /// record still shows it ([`pass_read`]).
     pub restored: Option<Rc<Restored>>,
 }
 
@@ -146,12 +148,42 @@ pub fn note_without_link_group(r: &mut RecordState, fields: &[usize], filters: &
     r.filters.xport.without = without;
 }
 
-/// The rows the filters of `r` let through are read: assumed when they are others without a group of its own for the link. The
-/// group a filter stands in does not matter, except the OR group.
+/// Rows are read through the filters of `r` by a reader that does not compare them: assumed when the filters are others without a
+/// group of its own for the link.
 pub fn rows_read(r: &RecordState) {
+    if link_filters_differ(r) {
+        assume(Assumption::XmlportLinkedPassView);
+    }
+}
+
+/// Whether an export noted anything on `r`.
+pub fn is_noted(r: &RecordState) -> bool {
+    let note = &r.filters.xport;
+    note.restored.is_some() || !note.without.is_empty()
+}
+
+/// Whether `r` could let other rows through, or the same in another order, without the two rules.
+pub fn view_differs(r: &RecordState) -> bool {
+    link_filters_differ(r) || shows_restored(r)
+}
+
+/// `r` as it would be without the two rules and without a note: the link where it would stand, and what the pass before left where
+/// this pass wrote nothing. `None`: not decided ([`Restored::undone`]).
+pub fn without_rules(r: &RecordState) -> Option<RecordState> {
+    let mut other = r.clone();
+    other.filters = held_without(r).cloned().collect();
+    if let Some(v) = &r.filters.xport.restored {
+        v.undone(&other)?.restore(&mut other);
+    }
+    Some(other)
+}
+
+/// Whether the filters of `r` on the link fields are others without a group of its own for the link. The group a filter stands in
+/// does not matter, except the OR group.
+fn link_filters_differ(r: &RecordState) -> bool {
     let slots = &r.filters.xport.without;
     if slots.is_empty() {
-        return;
+        return false;
     }
     let fields: Vec<_> = slots.iter().map(|s| s.field).collect();
     let without = without_link_group(r, &fields);
@@ -161,9 +193,7 @@ pub fn rows_read(r: &RecordState) {
     };
     let gone = without.iter().any(|w| !now.iter().any(|n| alike(w, n)));
     let new = now.iter().any(|n| !without.iter().any(|w| alike(w, n)));
-    if gone || new {
-        assume(Assumption::XmlportLinkedPassView);
-    }
+    gone || new
 }
 
 /// `start` replaced `left` at the start of a pass; `links` are the fields of the link, which each pass sets anew.
@@ -191,13 +221,11 @@ impl Restored {
     pub fn over(start: &ViewStart, r: &RecordState, links: Vec<usize>) -> Option<Restored> {
         let now = ViewStart::of(r);
         let left = match &r.filters.xport.restored {
-            // The pass before ended without reading a row, on parts of a view that are not decided yet.
-            Some(before) if before.shows(r) => {
-                if Restored::parts(start, &now, &links).any(|p| p) {
-                    assume(Assumption::XmlportLinkedPassView);
-                }
+            // The pass before read no row, or the same rows with the view it had without the rule: that view goes on.
+            Some(before) if before.shows(r) => before.undone(r).unwrap_or_else(|| {
+                assume(Assumption::XmlportLinkedPassView);
                 before.left.clone()
-            }
+            }),
             _ => now,
         };
         let differs = Restored::parts(start, &left, &links).any(|p| p);
@@ -222,6 +250,41 @@ impl Restored {
                 a.field_descending != b.field_descending,
                 a.marked_only != b.marked_only,
             ])
+    }
+
+    /// The view of `r` with what the pass before left in the parts the code of this pass did not write. `None` where the code wrote
+    /// a filter in the group the pass started with and the pass before left another group: the filter could have gone there.
+    fn undone(&self, r: &RecordState) -> Option<ViewStart> {
+        let (start, left, now) = (&self.start, &self.left, ViewStart::of(r));
+        let written = |f: &FieldFilter| !same(start.slot(f.field, f.group), now.slot(f.field, f.group));
+        let in_start_group = |f: &&FieldFilter| f.group == start.filter_group;
+        if start.filter_group != left.filter_group
+            && (start.filters.iter().chain(&now.filters))
+                .filter(in_start_group)
+                .any(written)
+        {
+            return None;
+        }
+        let kept = |f: &&FieldFilter| of_link(f, &self.links) || written(f);
+        let given = |f: &&FieldFilter| !kept(f);
+        let filters = (now.filters.iter().filter(kept)).chain(left.filters.iter().filter(given));
+        fn part<T: PartialEq>(start: &T, left: T, now: T) -> T {
+            if now == *start { left } else { now }
+        }
+        let (key, adhoc) = part(
+            &(start.key, start.adhoc.clone()),
+            (left.key, left.adhoc.clone()),
+            (now.key, now.adhoc.clone()),
+        );
+        Some(ViewStart {
+            filters: filters.cloned().collect(),
+            filter_group: part(&start.filter_group, left.filter_group, now.filter_group),
+            key,
+            adhoc,
+            ascending: part(&start.ascending, left.ascending, now.ascending),
+            field_descending: part(&start.field_descending, left.field_descending, now.field_descending),
+            marked_only: part(&start.marked_only, left.marked_only, now.marked_only),
+        })
     }
 
     /// Whether record `r` shows a part of the restored view that differs from what the pass before left: a part the code of this
@@ -257,9 +320,21 @@ impl Restored {
     }
 }
 
-/// Code or the row read uses the view of `r`.
+/// Whether `r` shows a part of a restored view that the pass before did not leave.
+fn shows_restored(r: &RecordState) -> bool {
+    r.filters.xport.restored.as_ref().is_some_and(|n| n.shows(r))
+}
+
+/// The pass read its rows: a restored view stays noted only where `r` shows it, for the readers after that.
+pub fn pass_read(r: &mut RecordState) {
+    if !shows_restored(r) {
+        r.filters.xport.restored = None;
+    }
+}
+
+/// Code uses the view of `r` itself, not rows.
 pub fn view_used(r: &RecordState) {
-    if r.filters.xport.restored.as_ref().is_some_and(|n| n.shows(r)) {
+    if shows_restored(r) {
         assume(Assumption::XmlportLinkedPassView);
     }
 }

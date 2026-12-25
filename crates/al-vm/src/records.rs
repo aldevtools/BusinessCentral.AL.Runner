@@ -2424,7 +2424,6 @@ impl Session {
         self.appended_key_record_op(method, rec)?;
         self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);
-        Self::note_view_read(method, rec, args);
         let stored = self.relation_field_no_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {
             write_call_xrec::note_buffer_read(rec);
@@ -2446,11 +2445,13 @@ impl Session {
         let recorded = self.cap_write_open(method, rec, args);
         let partners = self.shared_view_before(method, rec);
         let bulk = self.shared_views.bulk_op_starts(method);
+        let noted = self.xp_noted_read(method, rec, args);
         let mut r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
+        Self::xp_noted_read_end(rec, noted);
         self.shared_views.bulk_op_ends(bulk);
         if let Err(Signal::Error(e)) = &mut r {
             e.note_raised_on(&rec.borrow());

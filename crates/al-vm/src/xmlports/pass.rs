@@ -1,5 +1,6 @@
 //! Table element passes of an export: the row loop, key snapshots, link filters.
 
+use super::linked_rows::Taken;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -563,24 +564,7 @@ impl Session {
         let anded = linked_below(schema, node).then_some(XP_LINK_GROUP);
         let links: Vec<usize> = n.link_fields.iter().map(|(own, _)| *own).collect();
         let without = xport_view::without_link_group(&rec.borrow(), &links);
-        let mut link_of_pass = Vec::new();
-        for &(own, other) in &n.link_fields {
-            let v = parent.borrow().fields[other].clone();
-            let value = v.clone();
-            self.ret_used = false;
-            let group = rec.borrow().filter_group;
-            if let Some(anded) = anded {
-                rec.borrow_mut().filter_group = anded;
-            }
-            let set = self.record_op(RecordOp::SetRange, &rec, &mut [Value::Integer(own as i32), v]);
-            rec.borrow_mut().filter_group = group;
-            set?;
-            if let Some(anded) = anded {
-                let r = rec.borrow();
-                let set = r.filters.iter().find(|f| (f.field, f.group) == (own, anded));
-                link_of_pass.extend(set.map(|f| (value, f.clone())));
-            }
-        }
+        let link_of_pass = self.xp_set_link(n, &rec, &parent, anded)?;
         if anded.is_some() {
             // Without a group of its own the link of an Xml export would stand in the current group here, that of a text export only
             // when the rows are read.
@@ -594,6 +578,32 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// Sets the link of element `n` on `rec` from the record `parent` of its LinkTable, in filter group `group` or else the current one.
+    /// Gives the parent's value and the filter for each LinkFields pair of a link with a group.
+    fn xp_set_link(
+        &mut self,
+        n: &ir::XmlNode,
+        rec: &Rec,
+        parent: &Rec,
+        group: Option<i32>,
+    ) -> Result<Vec<(Value, FieldFilter)>, Signal> {
+        let mut link = Vec::new();
+        for &(own, other) in &n.link_fields {
+            let v = parent.borrow().fields[other].clone();
+            let value = v.clone();
+            self.ret_used = false;
+            let current = rec.borrow().filter_group;
+            rec.borrow_mut().filter_group = group.unwrap_or(current);
+            let set = self.record_op(RecordOp::SetRange, rec, &mut [Value::Integer(own as i32), v]);
+            rec.borrow_mut().filter_group = current;
+            set?;
+            let r = rec.borrow();
+            let set = r.filters.iter().find(|f| Some(f.group) == group && f.field == own);
+            link.extend(set.map(|f| (value, f.clone())));
+        }
+        Ok(link)
     }
 
     /// Notes on the record of linked nested element `n` that `without`, with `link` in the group it would stand in, are its filters
@@ -615,28 +625,41 @@ impl Session {
         xport_view::note_without_link_group(r, &links, &without);
     }
 
-    /// The rows of linked nested element `node` are read with the link as OnPreXmlItem left it, set from the parent's record as it
-    /// was before (corpus-pr2678:"LT XTN View Tests"): assumed where the link set again now gives other rows.
-    fn xp_link_as_left(&mut self, inst: &Inst, schema: &Schema, node: usize, rec: &Rec) -> Result<(), Signal> {
+    /// At most `upto` rows of linked nested element `node` are read with the link as OnPreXmlItem left it, set from the parent's
+    /// record as it was before (corpus-pr2678:"LT XTN View Tests"): assumed where the link set again now gives other rows. Takes the
+    /// note off the record for that read.
+    fn xp_link_as_left(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        node: usize,
+        rec: &Rec,
+        upto: usize,
+    ) -> Result<Option<XportNote>, Signal> {
         let n = schema.node(node);
         let addr = Rc::as_ptr(inst) as usize;
         let pass = self.xp_pass_views.iter().find(|(a, i, _)| *a == addr && *i == node);
-        let link = pass.map(|(_, _, p)| p.link.clone()).unwrap_or_default();
+        let mut link = pass.map(|(_, _, p)| p.link.clone()).unwrap_or_default();
         if let Some(l) = n.link_node {
             let parent = self.xp_record(inst, schema.node(l))?;
-            let now = &parent.borrow().fields;
-            if (n.link_fields.iter().zip(&link)).any(|(&(_, other), (then, _))| !now[other].identical(then)) {
-                assume(Assumption::XmlportLinkedPassView);
+            let changed = {
+                let now = &parent.borrow().fields;
+                (n.link_fields.iter().zip(&link)).any(|(&(_, other), (then, _))| !now[other].identical(then))
+            };
+            if changed {
+                let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+                link = self.xp_set_link(n, &probe, &parent, Some(XP_LINK_GROUP))?;
             }
         }
         let mut r = rec.borrow_mut();
         let links: Vec<usize> = n.link_fields.iter().map(|(own, _)| *own).collect();
         let without = xport_view::without_link_group(&r, &links);
         Self::xp_note_link(schema, n, &mut r, without, &link);
-        xport_view::rows_read(&r);
-        xport_view::view_used(&r);
-        r.filters.xport.restored = None;
-        Ok(())
+        drop(r);
+        self.xp_rows_read(rec, Taken::first(upto));
+        let mut r = rec.borrow_mut();
+        xport_view::pass_read(&mut r);
+        Ok(Some(std::mem::take(&mut r.filters.xport)))
     }
 
     /// Whether every link field of the LinkTable record of table element `node` holds its initial value.
@@ -674,7 +697,16 @@ impl Session {
         let rec = self.xp_record(inst, n)?;
         let t = self.table(&rec)?;
         let asc = rec.borrow().ascending;
-        self.scan(&rec, &t, asc, Some(after))
+        let taken = Taken::Rows {
+            after: Some(after.clone()),
+            forward: true,
+            upto: 1,
+        };
+        self.xp_rows_read(&rec, taken);
+        let note = Some(std::mem::take(&mut rec.borrow_mut().filters.xport));
+        let row = self.scan(&rec, &t, asc, Some(after));
+        Self::xp_noted_read_end(&rec, note);
+        row
     }
 
     /// The rows of table element `node` in export order, at most `cap` of them.
@@ -689,11 +721,12 @@ impl Session {
         let n = schema.node(node);
         let rec = self.xp_record(inst, n)?;
         let t = self.table(&rec)?;
-        if linked_below(schema, node) {
-            self.xp_link_as_left(inst, schema, node, &rec)?;
+        let note = if linked_below(schema, node) {
+            self.xp_link_as_left(inst, schema, node, &rec, cap)?
         } else {
             self.xp_link_filter(inst, schema, node)?;
-        }
+            None
+        };
         let (key, asc) = {
             let r = rec.borrow();
             (r.key, r.ascending)
@@ -705,6 +738,7 @@ impl Session {
             after = Some(position(&t, key, &row));
             rows.push(row);
         }
+        Self::xp_noted_read_end(&rec, note);
         Ok(())
     }
 }
