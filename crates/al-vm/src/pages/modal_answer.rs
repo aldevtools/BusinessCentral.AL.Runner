@@ -303,10 +303,7 @@ impl Session {
                         .any(|p| k.eq_ignore_ascii_case(p))
                 });
         let s = st.borrow();
-        let used_static = Self::static_run_modal(&s)
-            && s.lookup
-            && !s.field_run
-            && !s.lookup_page_from_table;
+        let used_static = Self::static_run_modal(&s) && s.lookup && !s.field_run && !s.lookup_page_from_table;
         let variable =
             s.modal_run == ModalRun::Variable && s.set_record.is_none() && !s.set_view && s.editable_preset.is_none();
         plain
@@ -535,11 +532,7 @@ impl Session {
             return;
         }
         // The test's Cancel of `Page.RunModal(0, Rec)` over a served empty view hands back the page's Rec (`empty_view_open.rs`).
-        let left = || {
-            lookup_close
-                .then(|| self.empty_open_hand_back(st))
-                .flatten()
-        };
+        let left = || lookup_close.then(|| self.empty_open_hand_back(st)).flatten();
         // Its answer is pinned and known only once the page closed, so it goes before a noted record that is an assumption.
         let picked = if st.borrow().selection_assumed {
             let pinned = left();
