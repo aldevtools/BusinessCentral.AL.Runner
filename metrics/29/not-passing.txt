@@ -6379,15 +6379,7 @@
 91000 Mock_WCu
 91000 Mock_WData
 91000 Mock_WTable
-91000 Rows_MixTable
-91000 Rows_WAll
-91000 Rows_WCu
-91000 Rows_WData
 91000 Rows_WExcl
-91000 Rows_WInd
-91000 Rows_WMixCu
-91000 Rows_WMixData
-91000 Rows_WTable
 91000 Unfiltered_ExpandedAndPermission
 91000 Unfiltered_MetadataPermission
 91001 Comp_D365BasicGrantsBExcludesB_InsertB
