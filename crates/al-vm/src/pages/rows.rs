@@ -2209,6 +2209,9 @@ impl Session {
         let mut read_first_twice = walk == Some(WalkParts::GoToRecordAgain);
         let mut parts_show = (walk.is_some() && before_cursor == Cursor::Row && !before_draft)
             .then(|| table.primary_key(&before_fields));
+        // The row whose lines the parts hold (`part_held_row.rs`).
+        let mut parts_hold = (before_cursor == Cursor::Row && !before_draft).then(|| table.primary_key(&before_fields));
+        let mut first_row = true;
         st.borrow_mut().walk_synced_parts = false;
         while at {
             st.borrow_mut().cursor = Cursor::Row;
@@ -2243,6 +2246,13 @@ impl Session {
                     parts_show = Some(here.clone());
                 }
             }
+            if let Some(shown) = &parts_hold {
+                if !Self::same_key(shown, &here) {
+                    self.hold_rows_passed(st, first_row)?;
+                    parts_hold = Some(here);
+                }
+            }
+            first_row = false;
             at = self.nav_next(st, 1)?;
         }
         if found {

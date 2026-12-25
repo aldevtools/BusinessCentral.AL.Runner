@@ -462,26 +462,6 @@ impl Session {
         self.sync_parts_with(st, Sync::Move { backward })
     }
 
-    /// [`Self::sync_parts`] after a GoToKey or GoToRecord of the host that stayed on its row (`Sync::Stayed`).
-    /// A host's Next() from a row whose part showed no row: the part's triggers on the row it lands on see as xRec the row the
-    /// part held before it landed on its blank line, not the blank line (corpus:"LT QJ Part Propagation Tests"/QN_EmptyPart_HostNext_ThenNextAgain
-    /// QN_EmptyPart_HostNext_ThenNextAgain `log-move = S.AGCR(50000 r=5 x=3)` from H3 without lines after H2's line 30000 r=3;
-    /// corpus:"LT QJ Part Propagation Tests"/QT_EmptyPart_HostNext_Steps `log-next-3`). Pinned for Next only; the other moves keep the blank xRec as before.
-    pub(super) fn restore_held_xrec_of_empty_parts(&mut self, st: &St) {
-        let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
-        for child in parts {
-            let held = {
-                let c = child.borrow();
-                (c.open && c.cursor == Cursor::NewLine && c.draft && !c.dirty && c.window.is_empty())
-                    .then(|| c.empty_part_xrec.clone())
-                    .flatten()
-            };
-            if let Some(x) = held {
-                self.set_xrec_fields(&child, x);
-            }
-        }
-    }
-
     /// [`Self::sync_parts`] after a host move other than Next, Previous, a First or Last that moved, a GoToKey or GoToRecord that
     /// stayed and New: a GoToKey that left the row (`left_row`) and walked no parts is `Sync::GoToKeyMoved`.
     pub(super) fn sync_parts_after_other_move(
@@ -496,6 +476,7 @@ impl Session {
         self.sync_parts_of_host_rows(st)
     }
 
+    /// [`Self::sync_parts`] after a GoToKey or GoToRecord of the host that stayed on its row (`Sync::Stayed`).
     pub(super) fn sync_parts_stayed(&mut self, st: &St) -> Result<(), Signal> {
         self.sync_parts_with(st, Sync::Stayed)
     }
@@ -654,7 +635,11 @@ impl Session {
                     .then_some(false)
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
+                    if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
+                        self.note_held_row(child);
+                    }
                     let r = self.sync_part(st, *i, child);
+                    self.held_row_landed(child);
                     self.part_sync_keeps_same_link = None;
                     r?;
                     if kept_view_back {
@@ -1287,14 +1272,8 @@ impl Session {
                 .part_link
                 .as_ref()
                 .is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::FieldFilter(..)))));
-        let left_blank_line =
-            {
-                let c = child.borrow();
-                c.cursor == Cursor::NewLine && c.draft && !c.dirty && c.empty_part_xrec.is_some()
-            } && Self::same_values(&self.page_rec(child).borrow().fields, &self.page_xrec_fields(child));
         {
             let mut s = child.borrow_mut();
-            s.left_blank_line = left_blank_line;
             s.cursor = Cursor::None;
             s.draft = false;
             s.dirty = false;
@@ -1319,6 +1298,7 @@ impl Session {
             c.field_captions_fill_first = true;
             c.part_first_fill = first_fill;
         }
+        self.held_row_into_xrec(child)?;
         let loaded = match linked_return {
             Some(rows) => self.load_moved_rec_linked_return(child, rows),
             None => self.load_first_row(child, mode, from_row),

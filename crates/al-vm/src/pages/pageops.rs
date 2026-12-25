@@ -686,9 +686,6 @@ impl Session {
                         false
                     }
                     (PageMethod::Next | PageMethod::Previous, _) => {
-                        if name == PageMethod::Next {
-                            self.restore_held_xrec_of_empty_parts(st);
-                        }
                         self.during_host_move(HostMove::moved(name), |s| s.sync_parts_after_move_fn(st, name))?;
                         self.journal_part_after_host_move(st, name, journal_before.as_ref())?;
                         true
