@@ -57,7 +57,8 @@ impl FilterSet {
     /// its note move as one. With every group covered the set ends equal to `from`, order included.
     pub fn replace_groups(&mut self, from: &FilterSet, covers: impl Fn(i32) -> bool) {
         self.items.retain(|f| !covers(f.group));
-        self.items.extend(from.items.iter().filter(|f| covers(f.group)).cloned());
+        self.items
+            .extend(from.items.iter().filter(|f| covers(f.group)).cloned());
         self.unread_writer.retain(|k| !covers(k.1));
         self.unread_writer
             .extend(from.unread_writer.iter().filter(|k| covers(k.1)));

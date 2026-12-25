@@ -142,9 +142,8 @@ impl Session {
             // (corpus-pr2568:"LT SQX Handed Writer Tests", corpus pull request 2568; assumption testfilter-view-filter-number).
             // Here, before OnOpenPage: what page code writes from now on is noted again.
             if let Some(table) = table {
-                r.filters.forget_unread_writers(|field| {
-                    matches!(table.fields[field].ty, RtType::Boolean | RtType::Integer)
-                });
+                r.filters
+                    .forget_unread_writers(|field| matches!(table.fields[field].ty, RtType::Boolean | RtType::Integer));
             }
             if group_back {
                 r.filter_group = 0;
