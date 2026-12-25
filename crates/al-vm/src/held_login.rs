@@ -5,7 +5,8 @@
 //! of the opening. A later session of the same run starts from the carried data with that login's session state thawed
 //! in place of a second login ([`Session::thaw_held_login`]), or, where that is not possible, runs its login and has its
 //! writes undone ([`Session::undo_login_writes`]). Entry points: [`Session::hold_login`], [`Session::login_held`],
-//! [`Session::hold_runner_login`], [`Session::runner_login`].
+//! [`Session::hold_runner_login`], [`Session::runner_login`]. It also notes, for the marks that ask for it, whether the
+//! session's identity was read ([`Session::follow_identity_reads`]).
 
 use crate::globaltriggers::GlobalSetup;
 use crate::{Baseline, LoginImage, Session};
@@ -115,22 +116,18 @@ impl Session {
     /// (platform/mod.rs `session_table_read`). al-testrun install.rs `CompanyOpenWrites::mark_step_state` asks for it, for
     /// the marks that need such a read (`StepMarks::with_identity`). Each session starts without.
     pub fn follow_identity_reads(&self) {
-        self.set_identity_read_note(Some(false));
+        self.events.event_stats.identity_read.set(Some(false));
     }
 
     /// The code that runs next starts with the identity read (`read`) or not yet read; nothing where it is not followed.
     pub fn set_identity_read(&self, read: bool) {
-        let followed = self.events.event_stats.identity_read.get();
-        self.set_identity_read_note(followed.map(|_| read));
+        let note = &self.events.event_stats.identity_read;
+        note.set(note.get().map(|_| read));
     }
 
     /// Whether the session's identity was read since [`Session::set_identity_read`]; `false` where it is not followed.
     pub fn identity_read(&self) -> bool {
         self.events.event_stats.identity_read.get() == Some(true)
-    }
-
-    fn set_identity_read_note(&self, note: Option<bool>) {
-        self.events.event_stats.identity_read.set(note);
     }
 
     /// Runs `f`, an ask whose answer the session keeps, and says whether it read the session's identity: that read is the
