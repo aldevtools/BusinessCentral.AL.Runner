@@ -12,6 +12,7 @@ use super::*;
 use al_builtins::filter::FieldFilter;
 use al_builtins::filter_set::FilterSet;
 use al_builtins::value::{Instance, RecordState};
+use al_data::TableDef;
 
 /// What the record of a data item holds of a view, without its row.
 #[derive(Clone)]
@@ -70,14 +71,42 @@ impl ItemViewCopy {
     }
 
     /// Whether a run on this view and one on `other` show the same.
-    fn same(&self, other: &Self) -> bool {
+    fn same(&self, other: &Self, t: &TableDef) -> bool {
         crate::records::same_filters(&user_filters(&self.filters), &user_filters(&other.filters))
-            && (self.key, &self.adhoc, self.ascending, self.field_descending)
-                == (other.key, &other.adhoc, other.ascending, other.field_descending)
+            && (self.key, &self.adhoc, self.descends(t)) == (other.key, &other.adhoc, other.descends(t))
             && self.marked_only == other.marked_only
             && self.marks.len() == other.marks.len()
             && (self.marks.iter().zip(&other.marks))
                 .all(|(a, b)| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Session::same_value(a, b)))
+    }
+
+    /// The fields of the sorting that run descending, as bits of `RecordState::field_descending`.
+    fn descends(&self, t: &TableDef) -> u32 {
+        let all = crate::records::field_direction::sorting_bits(t, self.key);
+        if self.ascending {
+            self.field_descending & all
+        } else {
+            all
+        }
+    }
+
+    /// This view, which a record that took the stored view `stored` over `first` holds, without what it took: a filter list, a sort key
+    /// or a direction nothing set since is that of `first` again.
+    fn without_stored(mut self, first: &Self, stored: &Rc<RefCell<RecordState>>, r: &RecordState) -> Self {
+        let mut took = r.clone();
+        first.clone().put(&mut took);
+        merge_stored(&mut took, &stored.borrow());
+        if crate::records::same_filters(&user_filters(&self.filters), &user_filters(&took.filters)) {
+            self.filters = first.filters.clone();
+            self.decimal_cut_filters = first.decimal_cut_filters.clone();
+        }
+        if (self.key, &self.adhoc) == (took.key, &took.adhoc) {
+            (self.key, self.adhoc) = (first.key, first.adhoc.clone());
+        }
+        if (self.ascending, self.field_descending) == (took.ascending, took.field_descending) {
+            (self.ascending, self.field_descending) = (first.ascending, first.field_descending);
+        }
+        self
     }
 }
 
@@ -186,28 +215,31 @@ impl Session {
         rec: &Rc<RefCell<RecordState>>,
         before: ItemViewCopy,
         whole: bool,
-    ) {
+    ) -> Result<(), Signal> {
         rec.borrow_mut().filters = before.filters.clone();
-        if whole && !ItemViewCopy::of(&rec.borrow()).same(&before) {
+        let t = self.table(rec)?;
+        if whole && !ItemViewCopy::of(&rec.borrow()).same(&before, &t) {
             before.put(&mut rec.borrow_mut());
             self.rests_on_stored(inst);
         }
+        Ok(())
     }
 
     /// Whether data item `rec` runs descending only because its stored view does, so that `SetAscending(.., false)` on a primary key
     /// field that follows the key is accepted and changes nothing (cells Proc_SP_D_* and Proc_SPC_D_* of "RPT SVS Item Start Tests"):
     /// an own item of a SaveValues report variable between its first use and its start, whose `DataItemTableView` sorts, that
     /// OnInitReport and the caller left alone and that still holds the stored sorting. Rests on assumption `report-ext-save-values`.
-    pub(crate) fn descends_as_stored(&mut self, rec: &Rc<RefCell<RecordState>>) -> bool {
-        let of = |t: &Taken| {
-            let inst = t.inst.upgrade()?;
+    pub(crate) fn descends_as_stored(&mut self, rec: &Rc<RefCell<RecordState>>, t: &TableDef) -> bool {
+        let of = |taken: &Taken| {
+            let inst = taken.inst.upgrade()?;
             let items = self.own_item_records(&inst);
             let at = items.iter().position(|(_, own)| Rc::ptr_eq(own, rec))?;
             let slot = items[at].0;
-            let stored = stored_item(&t.stored, slot)?;
+            let stored = stored_item(&taken.stored, slot)?;
             let (s, r) = (stored.borrow(), rec.borrow());
             let as_stored = (s.ascending, r.ascending) == (false, false) && (s.key, &s.adhoc) == (r.key, &r.adhoc);
-            let untouched = t.items.get(at)?.same(&ItemViewCopy::first()) && self.report.view_filters_of(rec).is_none();
+            let untouched =
+                taken.items.get(at)?.same(&ItemViewCopy::first(), t) && self.report.view_filters_of(rec).is_none();
             let sorts = self.item_view_sorts(inst.borrow().object as usize, slot);
             let not_started = self.item_view_key(rec).is_none();
             (not_started && as_stored && untouched && sorts).then(|| inst.clone())
@@ -234,6 +266,17 @@ impl Session {
         let mut assumed = false;
         for (at, (slot, rec)) in self.own_item_records(inst).into_iter().enumerate() {
             let by_caller = self.report.view_filters_of(&rec).is_some();
+            let t = self.table(&rec)?;
+            // What a run without the assumption starts from: the item without what it took from the stored view at its first use.
+            let then = taken
+                .as_ref()
+                .and_then(|(items, s)| Some((items.get(at)?, stored_item(s, slot)?)));
+            if let Some((first, stored)) = then.filter(|_| !by_caller) {
+                let mut without = ItemViewCopy::of(&rec.borrow()).without_stored(first, &stored, &rec.borrow());
+                without.filters.retain(|f| f.group != crate::reports::ITEM_VIEW_GROUP);
+                without.put(&mut rec.borrow_mut());
+                self.first_item_record(object, slot, &rec)?;
+            }
             let mut pinned = ItemViewCopy::of(&rec.borrow());
             if !matches!(
                 start,
@@ -242,7 +285,6 @@ impl Session {
                 pinned.filters = self.without_procedure_filters(&rec)?.0;
             }
             let stored_now = now.and_then(|s| stored_item(s, slot));
-            let now_stored = stored_now.is_some();
             if start == ItemStart::Page && !(by_caller && !rec.borrow().filters.is_empty()) {
                 if let Some(s) = &stored_now {
                     pinned = ItemViewCopy::of(&s.borrow());
@@ -266,18 +308,13 @@ impl Session {
             }
             if !by_caller {
                 if let Some(stored) = stored {
-                    let before = ItemViewCopy::of(&rec.borrow());
                     merge_stored(&mut rec.borrow_mut(), &stored.borrow());
-                    // Without the page, or with nothing stored now, a stored view counts only by the assumption, also one the item
-                    // holds since the first use.
-                    let pin_restores = start == ItemStart::Page && now_stored;
-                    assumed |= !pin_restores && !ItemViewCopy::of(&rec.borrow()).same(&before);
                 }
                 if start == ItemStart::Page {
                     rec.borrow_mut().field_descending = 0;
                 }
             }
-            assumed |= !ItemViewCopy::of(&rec.borrow()).same(&pinned);
+            assumed |= !ItemViewCopy::of(&rec.borrow()).same(&pinned, &t);
         }
         if assumed {
             self.rests_on_stored(inst);

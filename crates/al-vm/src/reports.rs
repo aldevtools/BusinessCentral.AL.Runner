@@ -1728,7 +1728,7 @@ impl Session {
             }
         }
         for (rec, view, whole) in kept {
-            self.after_pre_report(&run.base, &rec, view, whole);
+            self.after_pre_report(&run.base, &rec, view, whole)?;
         }
         for (i, item) in report.items.iter().enumerate() {
             if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[], None)? {

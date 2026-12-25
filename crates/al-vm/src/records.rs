@@ -36,6 +36,7 @@ mod delete_all_shape;
 pub(crate) mod demo_written;
 mod empty_find_origin;
 mod enum_filter_error;
+pub(crate) mod field_direction;
 mod filter_error;
 mod filter_writer;
 mod flowfield_key;
