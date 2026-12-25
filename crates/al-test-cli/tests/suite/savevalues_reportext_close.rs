@@ -179,7 +179,7 @@ fn a_data_item_order_is_flagged_where_the_run_shows_it() {
 fn a_data_item_starts_from_oninitreport_and_the_stored_view() {
     let src = include_str!("../fixtures/savevalues-item-start.al");
     let outcomes = run_isolated(&[(APP_ID, AppKind::Workspace, src)], TestIsolation::Codeunit, false);
-    assert_eq!(outcomes.len(), 18, "{outcomes:?}");
+    assert_eq!(outcomes.len(), 21, "{outcomes:?}");
     let refused = [
         "OnPreReport_SetAscending_OverAStoredDescending",
         "SetAscending_OnInitReportDescending_StoredDescending",
@@ -195,12 +195,18 @@ fn a_data_item_starts_from_oninitreport_and_the_stored_view() {
             continue;
         }
         assert_eq!(outcome, &Outcome::Pass, "{name}");
-        // On the request page the run shows what it shows without the assumption, and `SetAscending` is accepted either way.
+        // On the request page the run shows what it shows without the assumption, and `SetAscending` is accepted either way. A
+        // procedure that reads the item there before the run shows the stored view.
         match name.as_str() {
-            "Procedure_SetAscending_OverAStoredDescending" | "Procedure_SetAscending_OverAStoredSorting" => {
+            "Procedure_SetAscending_OverAStoredDescending"
+            | "Procedure_SetAscending_OverAStoredSorting"
+            | "Procedure_ReadsAStoredDescending_Page"
+            | "OnInitReport_AdHocKeyUnderAStoredOne" => {
                 assert_eq!(ids, &[Assumption::ReportExtSaveValues], "{name}")
             }
-            "Procedure_SetAscending_OverAStoredDescending_Page" => assert_eq!(ids, &[], "{name}"),
+            "Procedure_SetAscending_OverAStoredDescending_Page" | "Procedure_FilterOverAStoredDescending_Page" => {
+                assert_eq!(ids, &[], "{name}")
+            }
             _ => {}
         }
     }

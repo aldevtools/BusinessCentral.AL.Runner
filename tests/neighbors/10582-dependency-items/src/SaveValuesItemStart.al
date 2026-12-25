@@ -6,6 +6,7 @@ table 50910 "NB SIS Row Plain"
     {
         field(1; "No."; Integer) { }
         field(2; Grp; Integer) { }
+        field(3; Qty; Integer) { }
     }
     keys
     {
@@ -20,6 +21,7 @@ table 50911 "NB SIS Row Sorted"
     {
         field(1; "No."; Integer) { }
         field(2; Grp; Integer) { }
+        field(3; Qty; Integer) { }
     }
     keys
     {
@@ -137,6 +139,11 @@ report 50910 "NB SIS Report"
                     Plain.SetCurrentKey(Grp);
                     Sorted.SetCurrentKey(Grp);
                 end;
+            'AdHocKey':
+                begin
+                    Plain.SetCurrentKey(Qty);
+                    Sorted.SetCurrentKey(Qty);
+                end;
             'Descending':
                 begin
                     Plain.Ascending(false);
@@ -162,6 +169,11 @@ report 50910 "NB SIS Report"
                     Sorted.FilterGroup(0);
                 end;
         end;
+    end;
+
+    procedure GetViews(): Text
+    begin
+        exit(Plain.GetView(false) + '/' + Sorted.GetView(false));
     end;
 }
 
@@ -214,6 +226,34 @@ codeunit 50912 "NB Dependency Items Item Start"
         Shows(Saved, false, '|345|43');
     end;
 
+    // Cell Proc_SR_D_P.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Procedure_FilterOverAStoredDescending_Page()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Descending');
+        State.SetCode('', '');
+        Saved.SetItems('Filter');
+        Shows(Saved, true, '|54321|3142');
+    end;
+
+    // Cell Proc_SR_D_P of the reader cells.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Procedure_ReadsAStoredDescending_Page()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Descending');
+        State.SetCode('', '');
+        Saved.SetItems('Filter');
+        if Saved.GetViews() <> 'VERSION(1) SORTING(Field1) ORDER(1) WHERE(Field1=1(2..4))/VERSION(1) SORTING(Field2) ORDER(1) WHERE(Field1=1(2..4))' then
+            Error('the data items hold %1', Saved.GetViews());
+        Shows(Saved, true, '|54321|3142');
+    end;
+
     // Cell Pre_KG_F_U.
     [Test]
     [HandlerFunctions('PageHandler')]
@@ -235,6 +275,18 @@ codeunit 50912 "NB Dependency Items Item Start"
     begin
         Store('Default');
         State.SetCode('Key', '');
+        Shows(Saved, false, '|12345|2413');
+    end;
+
+    // Cell Init_KQ_V_U.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure OnInitReport_AdHocKeyUnderAStoredOne()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('Default');
+        State.SetCode('AdHocKey', '');
         Shows(Saved, false, '|12345|2413');
     end;
 
@@ -354,7 +406,7 @@ codeunit 50912 "NB Dependency Items Item Start"
             Error('another error: %1', GetLastErrorText());
     end;
 
-    // Cell Pre_SPC_D_U: BC accepts it. Refused as on main.
+    // Cell Pre_SPC_D_U: BC accepts it. Refused here; main raises an error.
     [Test]
     [HandlerFunctions('PageHandler')]
     procedure OnPreReport_SetAscending_OverAStoredDescending()
@@ -432,9 +484,11 @@ codeunit 50912 "NB Dependency Items Item Start"
         for No := 1 to 5 do begin
             PlainRow."No." := No;
             PlainRow.Grp := 1 + No mod 2;
+            PlainRow.Qty := No * 3 mod 5;
             if PlainRow.Insert() then;
             SortedRow."No." := No;
             SortedRow.Grp := 1 + No mod 2;
+            SortedRow.Qty := No * 3 mod 5;
             if SortedRow.Insert() then;
         end;
         Commit();
