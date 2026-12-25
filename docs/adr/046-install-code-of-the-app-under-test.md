@@ -1417,3 +1417,20 @@ Subscription row) when `install_left` accepts the run; a subscriber that writes 
 entries (ADR-028 decision 11) the install code runs again only for an entry whose texts of the resource files it read
 (al-vm `resource_reads.rs`) differ. The decision 7 argument above holds for both paths.
 
+## Amendment 10 (2026-12-24): the order of the install routines of one codeunit
+
+Accepted under A2's own rule, as amendment 3 was: "When probe Q1 pins a rule, a later amendment replaces the refusals a
+to d with that order." It replaces amendment 3 decision 4 and its "Still not pinned" item on two subscribers of one
+codeunit.
+
+Probe: corpus PR 2614 (`IsInstallOrderNames.al`, codeunit 61376 of `Y8XaInstallOrder.al`, read by
+`IsInstallClockTests.al`). Not in the submodule pin yet, so the rule is the assumption `install-order-in-one-codeunit`.
+
+1. The install routines of one codeunit and part run in the order of the UTF-16 character codes of their names.
+2. The install trigger has the place of its own name, `OnInstallAppPerCompany` or `OnInstallAppPerDatabase`.
+3. Refusals a, b and c no longer apply to such a pair. A test that touches a table they make order-dependent is a
+   flagged pass. Refusal d stays (amendment 3 decision 5).
+4. Refusals a, b and c stay for a trigger spelled another way: not measured. Two routines of the same name do not compile
+   (AL0155; AL1073 for a trigger and a procedure); the runner keeps refusing them.
+5. As for amendment 3, the order is the same for every app (`install.rs` `plan`), and the flags are worked out for the
+   apps under test only (Step A as built, item 2).

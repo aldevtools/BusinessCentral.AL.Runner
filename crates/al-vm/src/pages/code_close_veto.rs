@@ -56,6 +56,14 @@ pub(crate) struct CodeCloseVeto {
 }
 
 impl Session {
+    /// Whether an OnAfterGetRecord of a page runs.
+    pub(super) fn in_after_get_record(&self) -> bool {
+        self.pages
+            .trigger_kinds
+            .iter()
+            .any(|t| t.kind == TriggerKind::AfterGetRecord)
+    }
+
     /// Runs page trigger `name` of `st` with the trigger kind noted, for `note_code_close_veto`.
     pub(super) fn in_page_trigger<T>(
         &mut self,
