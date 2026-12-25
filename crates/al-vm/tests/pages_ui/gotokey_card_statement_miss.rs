@@ -89,7 +89,7 @@ fn refused(routine: &str) {
     match run(routine) {
         Err(Signal::Unsupported(why)) => assert!(
             why.contains("as a statement")
-                && why.contains("nor a card without page triggers")
+                && why.contains("is not a card of the measured kind")
                 && why.contains("not pinned"),
             "{routine}: {why}"
         ),
