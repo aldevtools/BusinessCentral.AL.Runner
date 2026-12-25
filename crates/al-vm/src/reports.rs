@@ -1708,7 +1708,7 @@ impl Session {
         let mut kept = Vec::new();
         for r in run.all_items() {
             let rec = self.report_item_record(run, r)?;
-            let view = crate::pages::ItemViewCopy::of(&rec.borrow());
+            let view = crate::records::View::of(&rec.borrow());
             kept.push((rec, view, saves && matches!(r, ItemRef::Base(_))));
         }
         self.dataset_limit_start(run, schema)?;

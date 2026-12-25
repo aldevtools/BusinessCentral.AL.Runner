@@ -1203,7 +1203,7 @@ impl Session {
             let Value::Record(rec) = inst.borrow().globals[slot].clone() else {
                 continue;
             };
-            let before = crate::pages::ItemViewCopy::of(&rec.borrow());
+            let before = crate::records::View::of(&rec.borrow());
             self.apply_parameter_view(&rec, &view)?;
             self.parameter_view_applied(inst, &rec, before);
         }

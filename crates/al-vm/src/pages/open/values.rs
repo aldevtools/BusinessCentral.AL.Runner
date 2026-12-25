@@ -1,5 +1,6 @@
-use super::item_start::{ItemStart, ItemViewCopy};
+use super::item_start::ItemStart;
 use super::*;
+use crate::records::View;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
 use al_builtins::value::{Instance, RtType};
@@ -19,7 +20,7 @@ pub(crate) struct Taken {
     /// What was stored then.
     pub(super) stored: Saved,
     /// The view of each of the report's own data items before the stored one went over it, or the caller's (`item_start.rs`).
-    pub(super) items: Vec<ItemViewCopy>,
+    pub(super) items: Vec<View>,
     /// Until the variable is started: its variables (owner, slot) that still hold a stored value other than their first one.
     changed: Vec<(Option<usize>, usize)>,
     /// It was started while `changed` named a variable. A later start of the same instance, possible after a failed RunModal,
@@ -451,7 +452,7 @@ impl Session {
             self.report.stored_taken.push(Taken {
                 inst: Rc::downgrade(inst),
                 stored: Saved::default(),
-                items: vec![ItemViewCopy::first(); self.own_item_records(inst).len()],
+                items: vec![View::first(); self.own_item_records(inst).len()],
                 changed: Vec::new(),
                 started_on_stored: false,
             });

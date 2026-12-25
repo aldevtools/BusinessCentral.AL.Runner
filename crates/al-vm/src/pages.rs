@@ -376,7 +376,7 @@ mod ui_caption_translate;
 mod update_refresh_card;
 pub(crate) mod validate_xrec;
 mod validation_text;
-pub(crate) use open::{ExtClose, ItemViewCopy, Saved, SavedRow, Taken, TestEndValues, written_by_routine};
+pub(crate) use open::{ExtClose, Saved, SavedRow, Taken, TestEndValues, written_by_routine};
 pub use open::{FunctionRunner, PageValuesCheckpoint};
 mod action_body;
 mod card_part_new_host;
