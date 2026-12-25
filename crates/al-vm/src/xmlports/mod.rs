@@ -558,7 +558,7 @@ impl Session {
         let unmark = |inst: &Inst| inst.borrow_mut().xp_text.retain(|(k, _)| *k != 13);
         // The view every pass of a linked nested table element starts from is the one before OnPreXmlPort (`xp_linked_views`).
         let linked = match dir {
-            Dir::Export => self.xp_linked_views(inst, &schema),
+            Dir::Export => self.xp_linked_views(inst, &schema)?,
             Dir::Import => Vec::new(),
         };
         if let Some(r) = pre {

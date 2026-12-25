@@ -51,19 +51,19 @@ impl ViewStart {
     /// first export, with the filters of the record's current group, its key, direction and MarkedOnly as the export before left
     /// them. A filter a trigger left in another group is gone, and so is the group it left current (corpus-pr2678:"LT XTN View
     /// Tests", cells Z_*, VV_* and VB_*). Which group the filters of a group that only a trigger made current go to is not
-    /// measured: that record stays as it was left.
-    pub fn after_export(&self, left: ViewStart) -> ViewStart {
+    /// measured: `None`.
+    pub fn after_export(&self, left: ViewStart) -> Option<ViewStart> {
         let current = |f: &&FieldFilter| f.group == left.filter_group;
         let moved = left.filter_group != self.filter_group;
         if moved && self.filters.iter().chain(&left.filters).any(|f| current(&f)) {
-            return left;
+            return None;
         }
         let kept = self.filters.iter().filter(|f| !current(f));
-        ViewStart {
+        Some(ViewStart {
             filters: kept.chain(left.filters.iter().filter(current)).cloned().collect(),
             filter_group: self.filter_group,
             ..left
-        }
+        })
     }
 
     fn slot(&self, field: usize, group: i32) -> Option<&FieldFilter> {

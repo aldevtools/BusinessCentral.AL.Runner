@@ -430,7 +430,7 @@ impl Session {
     /// The view of each linked nested table element's record as SetTableView left it ([`linked_below`]), read before OnPreXmlPort.
     /// A later export of the instance starts from what the last pass before left, and without a SourceTableView from that and the
     /// view of the first export ([`ViewStart::after_export`]).
-    pub(super) fn xp_linked_views(&mut self, inst: &Inst, schema: &Schema) -> Vec<(usize, ViewStart)> {
+    pub(super) fn xp_linked_views(&mut self, inst: &Inst, schema: &Schema) -> Result<Vec<(usize, ViewStart)>, Signal> {
         let again = inst.borrow().xp_text.iter().any(|(k, _)| *k == XP_EXPORTED);
         self.xp_given_views.retain(|(w, _)| w.strong_count() > 0);
         let mut views = Vec::new();
@@ -442,14 +442,22 @@ impl Session {
             if schema.node(node).source_view.is_none() {
                 let own = |(w, _): &(std::rc::Weak<_>, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(&rec));
                 match self.xp_given_views.iter().position(own) {
-                    Some(i) if again => view = self.xp_given_views[i].1.after_export(view),
+                    Some(i) if again => {
+                        let Some(start) = self.xp_given_views[i].1.after_export(view) else {
+                            return unsupported(format!(
+                                "a later XmlPort export of an instance whose first export left another filter group with filters current on table element {} (not measured)",
+                                schema.node(node).name
+                            ));
+                        };
+                        view = start;
+                    }
                     Some(i) => self.xp_given_views[i].1 = view.clone(),
                     None => self.xp_given_views.push((Rc::downgrade(&rec), view.clone())),
                 }
             }
             views.push((node, view));
         }
-        views
+        Ok(views)
     }
 
     /// The view every pass of linked nested element `node` starts from: `before` ([`Session::xp_linked_views`]) with its
@@ -725,7 +733,7 @@ fn assume_link_as_left(schema: &Schema, n: &ir::XmlNode, r: &al_builtins::value:
         on.map(|f| f.group).eq([XP_LINK_GROUP])
     });
     if !alone && !n.link_node.is_some_and(|l| zero_once_root_with_lines(schema, l)) {
-        assume(Assumption::XmlportTextOnceElement);
+        assume(Assumption::XmlportLinkedPassView);
     }
 }
 

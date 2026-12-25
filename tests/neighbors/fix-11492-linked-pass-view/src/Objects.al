@@ -1,0 +1,236 @@
+table 78960 "NV Head"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { } }
+}
+table 78961 "NV Line"
+{
+    fields { field(1; Id; Integer) { } field(2; Parent; Integer) { } field(3; Other; Integer) { } }
+    keys { key(PK; Id) { } key(K2; Other) { } }
+}
+xmlport 78962 "NV Xml"
+{
+    Direction = Export;
+    Format = Xml; Encoding = UTF8;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "NV Head")
+            {
+                fieldattribute(H0; H.Id) { }
+                tableelement(L; "NV Line")
+                {
+                    LinkTable = H;
+                    LinkFields = Parent = field(Id);
+                    MinOccurs = Zero;
+                    fieldattribute(L0; L.Id) { }
+                    trigger OnPreXmlItem()
+                    begin
+                        S.At('P', L);
+                    end;
+
+                    trigger OnAfterGetRecord()
+                    begin
+                        S.Row(L.Id);
+                        S.At('G', L);
+                    end;
+                }
+                trigger OnAfterGetRecord()
+                begin
+                    S.At('A', L);
+                end;
+            }
+        }
+    }
+    trigger OnPreXmlPort()
+    begin
+        S.At('I', L);
+    end;
+
+    var
+        S: Codeunit "NV State";
+}
+xmlport 78963 "NV Text"
+{
+    Direction = Export;
+    Format = VariableText; TextEncoding = UTF8;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "NV Head")
+            {
+                fieldelement(H0; H.Id) { }
+                tableelement(L; "NV Line")
+                {
+                    LinkTable = H;
+                    LinkFields = Parent = field(Id);
+                    MinOccurs = Zero;
+                    fieldelement(L0; L.Id) { }
+                    trigger OnPreXmlItem()
+                    begin
+                        S.At('P', L);
+                    end;
+
+                    trigger OnAfterGetRecord()
+                    begin
+                        S.Row(L.Id);
+                        S.At('G', L);
+                    end;
+                }
+                trigger OnAfterGetRecord()
+                begin
+                    S.At('A', L);
+                end;
+            }
+        }
+    }
+    trigger OnPreXmlPort()
+    begin
+        S.At('I', L);
+    end;
+
+    var
+        S: Codeunit "NV State";
+}
+xmlport 78964 "NV View"
+{
+    Direction = Export;
+    Format = Xml; Encoding = UTF8;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(H; "NV Head")
+            {
+                fieldattribute(H0; H.Id) { }
+                tableelement(L; "NV Line")
+                {
+                    LinkTable = H;
+                    LinkFields = Parent = field(Id);
+                    MinOccurs = Zero;
+                    SourceTableView = sorting(Other) where(Id = filter(<> 120));
+                    fieldattribute(L0; L.Id) { }
+                    trigger OnPreXmlItem()
+                    begin
+                        S.At('P', L);
+                    end;
+
+                    trigger OnAfterGetRecord()
+                    begin
+                        S.Row(L.Id);
+                        S.At('G', L);
+                    end;
+                }
+                trigger OnAfterGetRecord()
+                begin
+                    S.At('A', L);
+                end;
+            }
+        }
+    }
+    trigger OnPreXmlPort()
+    begin
+        S.At('I', L);
+    end;
+
+    var
+        S: Codeunit "NV State";
+}
+codeunit 78965 "NV State"
+{
+    SingleInstance = true;
+
+    var
+        Where: Text;
+        What: Text;
+        Log: Text;
+        Hits: Integer;
+        First: Integer;
+        Last: Integer;
+
+    procedure Start(NewWhere: Text; NewWhat: Text; NewFirst: Integer; NewLast: Integer)
+    begin
+        Where := NewWhere;
+        What := NewWhat;
+        First := NewFirst;
+        Last := NewLast;
+        Hits := 0;
+        Log := '';
+    end;
+
+    procedure Row(Id: Integer)
+    begin
+        Log += Format(Id) + ' ';
+    end;
+
+    procedure At(Here: Text; var L: Record "NV Line")
+    begin
+        if Here <> Where then
+            exit;
+        Hits += 1;
+        if Hits in [First .. Last] then
+            Act(What, L);
+    end;
+
+    procedure Act(Name: Text; var L: Record "NV Line")
+    var
+        Other: Record "NV Line";
+    begin
+        case Name of
+            'Filter':
+                begin
+                    L.SetFilter(Id, '<>220');
+                end;
+            'Group2Filter':
+                begin
+                    L.FilterGroup(2);
+                    L.SetFilter(Id, '<>220');
+                    L.FilterGroup(0);
+                end;
+            'Group2FilterStay':
+                begin
+                    L.FilterGroup(2);
+                    L.SetFilter(Id, '<>220');
+                end;
+            'Group2Stay':
+                begin
+                    L.FilterGroup(2);
+                end;
+            'Key':
+                begin
+                    L.SetCurrentKey(Other);
+                end;
+            'Descending':
+                begin
+                    L.Ascending(false);
+                end;
+            'Reset':
+                begin
+                    L.Reset();
+                end;
+            'LinkField':
+                begin
+                    L.SetRange(Parent, 10);
+                end;
+            'Read':
+                begin
+                    Log += '[' + L.GetFilters() + '|' + Format(L.HasFilter(), 0, 9) + ']';
+                end;
+            'CopyRead':
+                begin
+                    Other.Copy(L);
+                    Log += '[' + Other.GetFilters() + '|' + Format(Other.Count()) + ']';
+                end;
+        end;
+    end;
+
+    procedure Got(): Text
+    begin
+        exit(Log);
+    end;
+}

@@ -129,11 +129,12 @@ fn a_second_export_starts_from_the_given_view_and_the_current_group() {
     check("", &group_2, true, "| 110 120 210 | 110 120 210 ", false);
 }
 
-/// No cell measures a trigger that leaves another group current with filters in it: the record stays as it was left.
+/// No cell measures a trigger that leaves another group current with filters in it.
 #[test]
-fn a_second_export_after_a_group_left_with_filters_starts_as_left() {
+fn a_second_export_after_a_group_left_with_filters_is_refused() {
     let left = format!("if Pass = 2 then begin L.FilterGroup(2); {SET_ID} end;");
-    check(&left, "", true, "| 110 120 210 | 110 120 210 ", false);
+    let (outcome, _) = export(&left, "", true, "");
+    assert!(outcome.contains("left another filter group with filters current"), "{outcome}");
 }
 
 /// A SetTableView between two exports gives a new view.
