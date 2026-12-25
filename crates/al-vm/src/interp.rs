@@ -2746,6 +2746,8 @@ fn is_alias_scalar(v: &Value) -> bool {
             | Value::DateFormula(_)
             | Value::Option(..)
             | Value::Enum(..)
+            // Corpus pull request 2825, LabelInVariantReaders.al Alias_OwnProcedure.
+            | Value::TextConst(..)
     )
 }
 

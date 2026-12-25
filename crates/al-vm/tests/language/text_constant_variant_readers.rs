@@ -187,7 +187,7 @@ fn a_text_constant_goes_into_a_variant_at_every_site() {
             assert_eq!(r, "TC:abc", "{subtype} {attrs} {decl}");
         }
     }
-    // A TextConst of another form is refused, and so is one that `+=` adds to a Variant.
+    // A TextConst of another form is refused.
     for (decl, body) in [
         ("TextConst ENU = 'abc', DEU = 'Hallo'", "V := Simple; Error(Shape(V));"),
         ("TextConst ENU = 'abc', Comment = 'c'", "V := Simple; Error(Shape(V));"),

@@ -11,7 +11,7 @@
 
 use crate::library_kind::LibraryKind;
 use crate::native::{Signal, raise};
-use crate::value::{LibraryValue, RtType, Value};
+use crate::value::{LibraryValue, RtType, Value, TextConstFrom};
 
 /// The source kinds the probe measured.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -22,6 +22,7 @@ enum Src {
     Guid,
     Code,
     Text,
+    Label,
     Integer,
 }
 
@@ -32,6 +33,7 @@ impl Src {
             Value::Guid(_) => Src::Guid,
             Value::Code(_) => Src::Code,
             Value::Text(_) => Src::Text,
+            Value::TextConst(_, TextConstFrom::Label) => Src::Label,
             Value::Integer(_) => Src::Integer,
             Value::Library(name, h) if name.eq_ignore_ascii_case("RecordRef") => {
                 matches!(&*h.borrow(), LibraryValue::RecordRef(_)).then_some(Src::RecordRef)?
@@ -50,6 +52,8 @@ impl Src {
             Src::Guid => "Microsoft.Dynamics.Nav.Runtime.NavGuid",
             Src::Code => "Microsoft.Dynamics.Nav.Runtime.NavCode",
             Src::Text => "Microsoft.Dynamics.Nav.Runtime.NavText",
+            // Corpus pull request 2825, LabelInVariantReaders.al Read_IntoRecord.
+            Src::Label => "Microsoft.Dynamics.Nav.Runtime.NavTextConstant",
             Src::Integer => "Microsoft.Dynamics.Nav.Runtime.NavInteger",
         }
     }

@@ -11,6 +11,7 @@
 //! client that no cell measures, a call that fails, a `CurrPage.SaveRecord` and a host's own Update outside OnAfterGetCurrRecord and actions drop them and stop
 //! the noting, so those reads show the variables as they are. Reads: `shown_var` (from `control_value_read`).
 
+use al_builtins::value::TextConstFrom;
 use super::code_close_veto::TriggerKind;
 use super::no_source_part_pins::parts_of;
 use super::pinned_body::page_table;
@@ -114,7 +115,7 @@ impl Session {
             (PageMethod::AsInteger, Value::Integer(_))
                 | (PageMethod::AsBoolean, Value::Boolean(_))
                 | (PageMethod::AsDecimal, Value::Decimal(_))
-                | (PageMethod::AssertEquals, Value::Text(_))
+                | (PageMethod::AssertEquals, Value::Text(_) | Value::TextConst(_, TextConstFrom::Label))
         )
     }
 

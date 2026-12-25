@@ -172,6 +172,7 @@ fn same(a: &Value, b: &Value) -> bool {
         (Value::Integer(x), Value::Integer(y)) => x == y,
         (Value::BigInteger(x), Value::BigInteger(y)) => x == y,
         (Value::Text(x), Value::Text(y)) | (Value::Code(x), Value::Code(y)) => x == y,
+        (Value::TextConst(x, a), Value::TextConst(y, b)) => x == y && a == b,
         _ => {
             let (mut x, mut y) = (Vec::new(), Vec::new());
             al_builtins::value_codec::encode(a, &mut x) && al_builtins::value_codec::encode(b, &mut y) && x == y
@@ -189,6 +190,7 @@ fn plain(v: &Value) -> bool {
             | Value::BigInteger(_)
             | Value::Text(_)
             | Value::Code(_)
+            | Value::TextConst(..)
             | Value::Date(..)
             | Value::Time(_)
             | Value::DateTime(_)
@@ -208,6 +210,12 @@ fn put(v: &Value, depth: u8, out: &mut Vec<u8>, e: &crate::Engine) -> bool {
             put_u8(out, 200);
             put_u32(out, l.len() as u32);
             l.iter().all(|x| put(x, depth + 1, out, e))
+        }
+        Value::TextConst(text, from) => {
+            put_u8(out, 208);
+            put_u8(out, matches!(from, al_builtins::value::TextConstFrom::TextConst).into());
+            al_builtins::value_codec::put_str(out, text.as_str());
+            true
         }
         Value::Array(a) => {
             let Ok(a) = a.try_borrow() else { return false };

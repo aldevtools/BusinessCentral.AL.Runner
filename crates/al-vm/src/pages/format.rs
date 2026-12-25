@@ -5,6 +5,7 @@
 use super::auto_format_writer_cell::ControlRead;
 use super::*;
 use crate::platform::relation_field_no_readers as rfn;
+use al_builtins::conv::text_constant::{Reader, read_text_constant};
 
 impl Session {
     /// The value a control shows: its binding, read now.
@@ -29,6 +30,12 @@ impl Session {
 
     /// [`Session::control_value`] for a read of kind `read`.
     pub(super) fn control_value_read(&mut self, st: &St, idx: usize, read: rfn::ControlRead) -> Result<Value, Signal> {
+        let held = self.control_value_held(st, idx, read)?;
+        read_text_constant(held, Reader::PageControl)
+    }
+
+    /// The value as the control's source holds it.
+    fn control_value_held(&mut self, st: &St, idx: usize, read: rfn::ControlRead) -> Result<Value, Signal> {
         if let Some(held) = Self::deferred_value_read(st, idx) {
             return Ok(held);
         }

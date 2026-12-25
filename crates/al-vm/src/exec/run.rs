@@ -5,6 +5,7 @@ use crate::interp::int;
 use crate::interp::literal_beside_literal as beside;
 use crate::temp_blob_share::SiteCheck;
 use crate::{Frame, Session};
+use al_builtins::conv::text_constant;
 use al_builtins::describe::Describe;
 use al_builtins::native::{ErrorOrigin, Signal};
 use al_builtins::ops;
@@ -1167,6 +1168,10 @@ impl Session {
                 ir::Arg::Ref(p) => Some(p.clone()),
                 ir::Arg::Value(_) => None,
             });
+        }
+        for v in &mut values {
+            let held = std::mem::replace(v, Value::Null);
+            *v = text_constant::read_text_constant(held, text_constant::Reader::DotNet)?;
         }
         if al_builtins::placeholder_output::sizes_made() {
             al_builtins::placeholder_output::size_guard(self, "a DotNet member", None, &values)?;
