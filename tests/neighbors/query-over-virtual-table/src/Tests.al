@@ -1452,6 +1452,36 @@ codeunit 78716 "QVT Column Tests"
     end;
 
     [Test]
+    procedure FailedOpen_Unread_ReadAnswersNo()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+    begin
+        Start();
+        Q.Open();
+        Switch.Set(false, true);
+        asserterror Q.Open();
+        Check(Format(Q.Read()), Format(false));
+    end;
+
+    [Test]
+    procedure FailedSave_Unread_ReadsFirstRow()
+    var
+        TempBlob: Record "Tenant Media" temporary;
+        Out: OutStream;
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+    begin
+        Start();
+        Q.Open();
+        Switch.Set(false, true);
+        TempBlob.Content.CreateOutStream(Out);
+        asserterror Q.SaveAsCsv(Out);
+        Check(Format(Q.Read()), Format(true));
+        Check(Format(Q.Id), '1');
+    end;
+
+    [Test]
     procedure Field_OrderBy_Open()
     var
         Q: Query "QVT Field Ordered";

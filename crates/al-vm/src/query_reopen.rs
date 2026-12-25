@@ -80,8 +80,9 @@ impl Session {
 
     /// OnBeforeOpen runs again at the second `Open` (corpus:"QRY Reopen Rows Left Tests"/OnBeforeOpen_RowsLeft_Reopen); the
     /// one pinned changes a variable of the query, and the probe has ones that call SetRange, SetFilter or TopNumberOfRows with
-    /// a value. One that calls another method of the query or reads its column refuses here. A save runs the trigger on an
-    /// open query too: that is `query_opening`.
+    /// a value. One that calls another method of the query refuses here. A column read raises instead, and
+    /// `reopening_trigger_ended` refuses after the trigger. A save runs the trigger on an open query too: that is
+    /// `query_opening`.
     pub(crate) fn refuse_in_reopening_trigger(q: &QueryState, what: &str) -> Result<(), Signal> {
         if q.in_before_open && q.run.as_ref().is_some_and(|r| r.reopening) {
             if matches!(what, "SetRange" | "SetFilter" | "TopNumberOfRows") {

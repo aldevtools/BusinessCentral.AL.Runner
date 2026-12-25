@@ -48,3 +48,5 @@ QVT Column Tests::Column_Save_DefaultValueRow	ASSUMED query-save-runs-before-ope
 QVT Column Tests::Column_Save_NotOpen	ASSUMED query-save-runs-before-open
 QVT Column Tests::Column_Save_OpenRow	ASSUMED query-save-runs-before-open
 QVT Column Tests::Field_OrderBy_Open	ASSUMED query-over-virtual-table
+QVT Column Tests::FailedOpen_Unread_ReadAnswersNo	ASSUMED query-change-outlives-close
+QVT Column Tests::FailedSave_Unread_ReadsFirstRow	ASSUMED query-save-runs-before-open
