@@ -70,14 +70,7 @@ impl Session {
     ) -> Result<(), Signal> {
         let deferred = self.report_record_ref(inst, schema, record_ref, parameters.is_some(), call)?;
         self.report.execute_parameters = parameters;
-        let ran = self.report_run(
-            inst,
-            schema,
-            Entry::Execute,
-            false,
-            deferred,
-            super::permission_gates::Call::Other,
-        );
+        let ran = self.report_run(inst, schema, Entry::Execute, false, deferred, false);
         self.report.execute_parameters = None;
         ran
     }
