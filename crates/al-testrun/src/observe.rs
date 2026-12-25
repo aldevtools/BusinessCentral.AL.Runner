@@ -99,6 +99,7 @@ const PURE_SYSTEM: &[&str] = &[
     "DT2Time",
     "DWY2Date",
     "Evaluate",
+    "EvaluateBooleanVariable",
     "EvaluateNumber",
     "EvaluateOtherNumber",
     "Format",
@@ -584,6 +585,10 @@ impl Walk<'_> {
             Expr::CharAt(a, b) | Expr::Binary(_, a, b) => {
                 self.expr(a)?;
                 self.expr(b)
+            }
+            Expr::IndexOf(a, _, idx) => {
+                self.expr(a)?;
+                idx.iter().try_for_each(|x| self.expr(x))
             }
             Expr::Unary(_, a) => self.expr(a),
             Expr::In(a, set) => {

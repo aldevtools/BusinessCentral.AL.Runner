@@ -1322,10 +1322,10 @@ impl Session {
     }
 
     /// The xRec of a `Rename` of `rec` from `old`, the row before it ([`Self::write_call_xrec`]); it keeps Rec's
-    /// RelationFieldNo mark, as a copy of Rec for a `Modify` does ([`Self::modify_xrec`], marks.rs `xrec_copy`).
+    /// value mark, as a copy of Rec for a `Modify` does ([`Self::modify_xrec`], assumed_value.rs `xrec_copy`).
     pub(crate) fn rename_xrec(&mut self, of_al: bool, rec: &Rec, old: Vec<Value>) -> (Rec, Option<WriteCallGuard>) {
         let (xrec, call) = self.write_call_xrec(CallKind::Rename, of_al, rec, old);
-        crate::platform::relation_field_no_readers::xrec_copy(rec, &xrec);
+        crate::platform::assumed_value::xrec_copy(rec, &xrec);
         (xrec, call)
     }
 
@@ -1341,12 +1341,12 @@ impl Session {
         if read_on_rec {
             self.pages.saved_row_xrec = Rc::downgrade(&xrec);
         }
-        // The RelationFieldNo mark goes with the value (marks.rs): a copy of Rec keeps Rec's, as the xRec of a Rename does
+        // The value mark goes with the value (assumed_value.rs): a copy of Rec keeps Rec's, as the xRec of a Rename does
         // (`rename_xrec`); the image a page left takes the mark of its row.
         if from_page {
-            self.relation_field_no_put_back(std::slice::from_ref(&xrec));
+            self.assumed_value_put_back(std::slice::from_ref(&xrec));
         } else {
-            crate::platform::relation_field_no_readers::xrec_copy(rec, &xrec);
+            crate::platform::assumed_value::xrec_copy(rec, &xrec);
         }
         (xrec, call)
     }
@@ -1947,7 +1947,7 @@ impl Session {
         let handle = Rc::as_ptr(rec) as usize;
         let calls = self.write_calls.borrow();
         let xrec_of: Vec<usize> = calls.iter().filter(|c| c.handed_out(rec)).map(|c| c.handle).collect();
-        let trigger_xrec = self.live_xrecs.iter().any(|w| w.as_ptr() == Rc::as_ptr(rec));
+        let trigger_xrec = self.is_live_xrec(rec);
         let xrec_table = table_of(rec);
         let filter_act = matches!(method, Some(RecordOp::SetRange | RecordOp::SetFilter));
         for call in calls.iter() {
