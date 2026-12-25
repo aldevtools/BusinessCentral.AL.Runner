@@ -6,6 +6,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// Whether the client of page `st` reads T besides its rows when `rec` stands on X: a Card or a ListPlus, and a row of the
