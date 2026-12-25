@@ -12,9 +12,10 @@ enum 69960 "ET Kind"
     value(1; Open) { Caption = 'Open'; }
     value(2; Released) { Caption = 'Released'; }
 }
+enum 69961 "ET Plain" { value(0; None) { } value(1; Open) { } value(2; Released) { } }
 table 69960 "ET Row"
 {
-    fields { field(1; Id; Integer) { } field(2; Kind; Enum "ET Kind") { } field(3; Other; Enum "ET Kind") { } field(4; Flag; Boolean) { } }
+    fields { field(1; Id; Integer) { } field(2; Kind; Enum "ET Kind") { } field(3; Other; Enum "ET Kind") { } field(4; Flag; Boolean) { } field(5; Plain; Enum "ET Plain") { } field(6; Plain2; Enum "ET Plain") { } }
     keys { key(PK; Id) { } }
     procedure Fill()
     begin
@@ -32,12 +33,12 @@ codeunit 69960 "ET Log"
 page 69960 "ET List"
 {
     PageType = List; SourceTable = "ET Row";
-    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Kind; Rec.Kind) { } field(Other; Rec.Other) { } field(Flag; Rec.Flag) { } } } }
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Kind; Rec.Kind) { } field(Other; Rec.Other) { } field(Flag; Rec.Flag) { } field(Plain; Rec.Plain) { } field(Plain2; Rec.Plain2) { } } } }
 }
 page 69961 "ET Worksheet"
 {
     PageType = Worksheet; SourceTable = "ET Row"; SourceTableTemporary = true;
-    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Kind; Rec.Kind) { } field(Other; Rec.Other) { } } } }
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Kind; Rec.Kind) { } field(Other; Rec.Other) { } field(Flag; Rec.Flag) { } } } }
     trigger OnOpenPage() begin Rec.Fill(); end;
 }
 page 69962 "ET Card"
@@ -100,7 +101,7 @@ codeunit 69961 C
     end;
 
     procedure BooleanBeside(): Text
-    var P: TestPage "ET List";
+    var P: TestPage "ET Worksheet";
     begin
         P.OpenEdit();
         P.Filter.SetFilter(Flag, 'No');
@@ -108,6 +109,16 @@ codeunit 69961 C
         P.Filter.SetFilter(Kind, 'Open');
         P.Filter.SetFilter(Flag, 'Yes');
         exit(P.Filter.GetFilter(Kind) + ';' + P.Filter.GetFilter(Flag));
+    end;
+
+    procedure AfterAnUnmeasuredStep(): Text
+    var P: TestPage "ET List";
+    begin
+        P.OpenEdit();
+        P.Filter.SetFilter(Plain, 'Open');
+        P.Filter.SetFilter(Plain2, 'Open..Released');
+        P.Filter.SetFilter(Plain, 'Released');
+        exit(P.Filter.GetFilter(Plain));
     end;
 
     procedure Landing(Down: Text; T: Text) R: Text
@@ -168,12 +179,14 @@ fn a_value_that_replaces_a_filter_on_its_enum_field_reads_as_its_number() {
 }
 
 // corpus PR 2713 `G3_cross_nowalk`: the first filter of another Enum field reads as its caption. A Boolean field next to it and an
-// Enum field of a Card are not measured: main's text stays.
+// Enum field with captions on a Card are not measured: main's text stays. An Enum field without captions of a List has main's own reading: a
+// step no cell measures ends it until the page closes, and an Enum filter does not start another one.
 #[test]
 fn only_the_enum_field_of_the_replaced_filter_reads_as_a_number() {
     assert_eq!(text("OtherField", &[]), "<>1;Open");
     assert_eq!(text("BooleanBeside", &[]), "1;Yes");
     assert_eq!(text("OnCard", &["<>Open;Open"]), "<>1;Open;");
+    assert_eq!(text("AfterAnUnmeasuredStep", &[]), "Released");
 }
 
 #[test]
