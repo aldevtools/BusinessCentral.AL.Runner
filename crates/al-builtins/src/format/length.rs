@@ -1139,9 +1139,11 @@ mod tests {
                 [crate::assumptions::Assumption::FormatLengthNumberString]
             );
         }
-        for (region, template) in [("de-DE", "<Integer>x"), ("da-DK", BOTH)] {
+        // da-DK: the cell itself (corpus PR 2711). de-DE `<Integer>x`: its steps, a number element and literal text under
+        // the region (`a.b,c <Integer> d.e,f`) and the fit.
+        for (region, template, want) in [("de-DE", "<Integer>x", "12345"), ("da-DK", BOTH, "1.234")] {
             let r = crate::formatstr::format_with_string(&decimal, -5, template, &Ctx(Some(region)));
-            assert!(refused_by_string(&r), "{region} {template}: {r:?}");
+            assert_eq!(r.as_deref(), Ok(want), "{region} {template}");
         }
     }
 

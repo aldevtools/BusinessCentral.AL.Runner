@@ -12,7 +12,13 @@
 //!   rounded). `<Decimals>`: every digit of the fraction.
 //! - `<Sign>` writes the minus of a negative value; without it no sign is written.
 
+use crate::assumptions::{Assumption, assume};
+use crate::format::FormatCtx;
 use rust_decimal::Decimal;
+
+/// The one string of this family that has both a thousands code and a `<1000Character>`: BC writes en-US commas under
+/// every format region (corpus PR 2711, FormatLengthNumberRegion.al, not yet pinned).
+const THOUSAND_AND_CHARACTER: &str = "<Integer Thousand><1000Character,,>";
 
 /// One code of a template of this family.
 enum Code {
@@ -25,7 +31,12 @@ enum Code {
 
 /// The text of `value` for `template`, or `None` when the template is not one of this family (the caller refuses or reads it
 /// otherwise). `Some(Err(()))` is the invalid-format error.
-pub(super) fn format(value: Decimal, whole_number_type: bool, template: &str) -> Option<Result<String, ()>> {
+pub(super) fn format(
+    value: Decimal,
+    whole_number_type: bool,
+    template: &str,
+    ctx: &dyn FormatCtx,
+) -> Option<Result<String, ()>> {
     let mut codes = Vec::new();
     let mut thousand: Option<char> = None;
     let mut comma: Option<(char, bool)> = None;
@@ -73,8 +84,8 @@ pub(super) fn format(value: Decimal, whole_number_type: bool, template: &str) ->
     let decimals = codes.iter().filter(|c| matches!(c, Code::Decimals(_))).count();
     // One integer code; `<1000Character>` only with `<Integer>`; decimals codes only on a Decimal. The other combinations are not
     // pinned.
-    if integers != 1 || decimals > 1 || (thousand.is_some() && codes.iter().any(|c| matches!(c, Code::IntegerThousand)))
-    {
+    let both = thousand.is_some() && codes.iter().any(|c| matches!(c, Code::IntegerThousand));
+    if integers != 1 || decimals > 1 || (both && template != THOUSAND_AND_CHARACTER) {
         return None;
     }
     // On an Integer or a BigInteger a decimals code with `<Comma>` or a width is the invalid-format error (corpus:"LT FCM Tests":
@@ -84,7 +95,13 @@ pub(super) fn format(value: Decimal, whole_number_type: bool, template: &str) ->
         let width = codes.iter().any(|c| matches!(c, Code::Decimals(Some(_))));
         return (comma.is_some() || width).then_some(Err(()));
     }
+    if both {
+        assume(Assumption::FormatLengthNumberString);
+    }
     let abs = value.abs();
+    // A `<Comma,y>` after the decimals code names the point; `<Integer Thousand>` then takes the format region's
+    // thousands separator. Without it the region's point is not measured, and both stay en-US.
+    let point_named = matches!(comma, Some((_, true)));
     let point = match comma {
         Some((c, true)) => c,
         _ => '.',
@@ -95,7 +112,10 @@ pub(super) fn format(value: Decimal, whole_number_type: bool, template: &str) ->
             Code::Sign if value.is_sign_negative() && !value.is_zero() => out.push('-'),
             Code::Sign => {}
             Code::Integer => out.push_str(&grouped(abs.trunc(), thousand)),
-            Code::IntegerThousand => out.push_str(&grouped(abs.trunc(), Some(','))),
+            Code::IntegerThousand => {
+                let groups = grouped(abs.trunc(), Some(','));
+                out.push_str(&if point_named { super::element(groups, ctx) } else { groups });
+            }
             Code::Decimals(width) => {
                 let digits = abs.fract().normalize().to_string();
                 let digits = digits.strip_prefix("0.").unwrap_or("");

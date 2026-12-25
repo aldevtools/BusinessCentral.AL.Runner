@@ -282,7 +282,7 @@ fn format_pieces(
         ));
     }
     if template.contains("<1000Character,") && !template.contains("<Comma") {
-        if let Some(r) = separators_template(v, template) {
+        if let Some(r) = separators_template(v, template, ctx) {
             return r;
         }
     }
@@ -500,14 +500,14 @@ fn format_pieces(
 }
 
 /// A template with `<1000Character,x>` or `<Comma,y>` on a number, read by [`separators::format`]; `None` when it is not of that family.
-fn separators_template(v: &Value, template: &str) -> Option<Result<String, String>> {
+fn separators_template(v: &Value, template: &str, ctx: &dyn FormatCtx) -> Option<Result<String, String>> {
     let (value, whole) = match v {
         Value::Decimal(d) => (*d, false),
         Value::Integer(i) => (Decimal::from(*i), true),
         Value::BigInteger(i) => (Decimal::from(*i), true),
         _ => return None,
     };
-    Some(match separators::format(value, whole, template)? {
+    Some(match separators::format(value, whole, template, ctx)? {
         Ok(out) => Ok(out),
         Err(()) => Err(format!("{INVALID_FORMAT_MARK}{template}")),
     })
@@ -605,7 +605,7 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
                     return Ok(crate::format::pad(format_with_string(v, 0, plain, ctx)?, length));
                 }
                 _ => {
-                    if let Some(r) = separators_template(v, template) {
+                    if let Some(r) = separators_template(v, template, ctx) {
                         return r;
                     }
                     return Err(format!(
@@ -616,8 +616,8 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
             let out = format_with_string(v, 0, plain, &crate::format::WithoutRegion(ctx))?;
             Ok(crate::format::pad(write_point(out, Some(point), ctx), length))
         }
-        Value::Integer(_) if separators_template(v, template).is_some() => {
-            separators_template(v, template).expect("checked")
+        Value::Integer(_) if separators_template(v, template, ctx).is_some() => {
+            separators_template(v, template, ctx).expect("checked")
         }
         Value::Integer(_) | Value::Text(_) | Value::Date(..) => {
             if template == "<Comma,.>" {
@@ -643,8 +643,8 @@ fn comma_template(v: &Value, length: i32, template: &str, ctx: &dyn FormatCtx) -
             | "<Integer Thousand><Comma,.><Decimals>"
             | "<Integer><Comma,,><Decimals>" => invalid(),
             _ if matches!(v, Value::DateTime(_)) => time_comma(v, length, template, ctx),
-            _ if matches!(v, Value::BigInteger(_)) && separators_template(v, template).is_some() => {
-                separators_template(v, template).expect("checked")
+            _ if matches!(v, Value::BigInteger(_)) && separators_template(v, template, ctx).is_some() => {
+                separators_template(v, template, ctx).expect("checked")
             }
             _ => Err(format!(
                 "format string `{template}`: the `<Comma` element is pinned for six strings only"

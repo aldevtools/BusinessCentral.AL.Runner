@@ -76,8 +76,10 @@ fn region_separators_of_format_strings() {
                 if got != want {
                     wrong.push(format!("{region} {template} {kind} {length}: {got:?}, BC {want:?}"));
                 }
-                // A region that changes the text runs under the assumption.
-                if length == 0 && got == want && want != "!" && want != plain && hits.is_empty() {
+                // A region that changes the text runs under the assumption. `<Standard Format,0>` alone does not: it
+                // is `Format(value)`, which writes the region without one (`format_value`).
+                let marks = template != "<Standard Format,0>";
+                if marks && length == 0 && got == want && want != "!" && want != plain && hits.is_empty() {
                     wrong.push(format!("{region} {template} {kind}: unmarked"));
                 }
             }
