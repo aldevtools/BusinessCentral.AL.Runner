@@ -88,7 +88,7 @@ fn may_have_unit(a: &al_ir::AppInfo, language: i32, xliff: &str, unread: UnreadB
                     of_the_language
                         && match unread {
                             UnreadBody::MayHaveIt => {
-                                let file = consulted_file(a, i);
+                                let file = consulted_file(a, i, xliff);
                                 file.error.is_some() || file.unit(xliff).is_some()
                             }
                             UnreadBody::HasNone => a.translation_file(i).unit(xliff).is_some(),
@@ -98,11 +98,12 @@ fn may_have_unit(a: &al_ir::AppInfo, language: i32, xliff: &str, unread: UnreadB
         })
 }
 
-/// File `i` of app `a` for a read that uses its units: a file with an irregular body flags every such read (assumption
-/// `xliff-irregular-body`). `Session::enu_unit` marks the en-US file itself, only where its unit is another text.
-pub(crate) fn consulted_file(a: &al_ir::AppInfo, i: usize) -> &al_ir::TranslationFile {
+/// File `i` of app `a` for a read of unit `xliff`: a file with an irregular body flags every such read, one that BC drops only
+/// a read that loses the unit (assumption `xliff-irregular-body`). `Session::enu_unit` marks the en-US file itself, only where
+/// its unit is another text.
+fn consulted_file<'a>(a: &'a al_ir::AppInfo, i: usize, xliff: &str) -> &'a al_ir::TranslationFile {
     let file = a.translation_file(i);
-    if file.irregular {
+    if file.irregular && file.dropped.is_none() || file.lost(xliff).is_some() {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffIrregularBody);
     }
     file
@@ -567,15 +568,20 @@ impl Session {
             return refuse("the language's culture is not known");
         };
         let own = files_of_culture(heads, culture);
-        let others =
-            (0..heads.len()).filter(|i| !own.contains(i) && family(&heads[*i].target_language) == family(culture));
+        // A file that BC drops leaves the text to a second file of the culture, or to that of the primary language.
+        let (own, dropped): (Vec<_>, Vec<_>) = own.into_iter().partition(|&i| a.translation_file(i).dropped.is_none());
+        dropped.iter().for_each(|&i| _ = consulted_file(a, i, xliff));
+        let primary = crate::platform::language_names(language)[1].map(|(_, culture)| culture);
+        let others = (0..heads.len()).filter(|i| {
+            !own.contains(i) && !dropped.contains(i) && family(&heads[*i].target_language) == family(culture)
+        });
         // A file of the same language for another culture matters only when it has the unit: without one the source text
         // stays whichever file BC picks (corpus:"LT EL Evaluate Language" EL_Enum_NLB_2067: the enum has no unit in the
         // app's nl-NL file; read under nl-BE).
         let mut others_with_unit = Vec::new();
         let mut fallback = true;
         for i in others {
-            let f = match readable_file(a, i) {
+            let f = match readable_file(a, i, xliff) {
                 Ok(f) => f,
                 Err(why) => return refuse(&why),
             };
@@ -583,15 +589,19 @@ impl Session {
                 others_with_unit.push(unit);
                 fallback &= PINNED_FALLBACKS
                     .iter()
-                    .any(|c| c.eq_ignore_ascii_case(&f.target_language));
+                    .any(|c| c.eq_ignore_ascii_case(&f.target_language))
+                    || !dropped.is_empty() && primary.is_some_and(|c| c.eq_ignore_ascii_case(&f.target_language));
             }
+        }
+        if !dropped.is_empty() && own.len() + others_with_unit.len() > 0 {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffIrregularBody);
         }
         match (own.as_slice(), others_with_unit.as_slice()) {
             ([_, _, ..], _) => refuse(&format!(
                 "two translation files for {culture}, or one that could not be read"
             )),
             ([i], others) => {
-                let file = match readable_file(a, *i) {
+                let file = match readable_file(a, *i, xliff) {
                     Ok(file) => file,
                     Err(why) => return refuse(&why),
                 };
@@ -864,7 +874,8 @@ impl Session {
 
     /// The text of unit `xliff` in the translation file of app `app` for exactly `culture`, `None` without one. A unit whose
     /// source is not the caption the object declares, `declared`, does not count; without a declared caption, or beside an empty
-    /// one, every unit counts (corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_SourceOfTheUnit). Refused: files that
+    /// one, every unit counts (corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_SourceOfTheUnit). A unit without a
+    /// `translate` attribute never counts (corpus-pr2854:"LOC XlfSrc Markup Tests"/ColumnCaption_FlowField_XliffSource_UnitWithoutTranslate). Refused: files that
     /// cannot be read, two files for the culture that have the unit, an outdated unit of an irregular file (a later unit with the
     /// same id may count), and a file whose `original` is not the app's name, where BC takes units by another rule (not pinned).
     pub(crate) fn culture_unit(
@@ -883,8 +894,8 @@ impl Session {
         }
         let mut found = None;
         for i in files_of_culture(heads, culture) {
-            let file = readable_file(a, i)?;
-            if let Some(unit) = file.unit(xliff) {
+            let file = readable_file(a, i, xliff)?;
+            if let Some(unit) = file.unit(xliff).filter(|_| file.has_translate(xliff)) {
                 if found.is_some() {
                     return Err(format!(
                         "the unit {xliff} in two translation files for {culture} (not pinned)"
@@ -967,7 +978,7 @@ impl Session {
             || heads.iter().enumerate().any(|(i, head)| {
                 head.error.is_some()
                     || family(&head.target_language) == family(culture) && {
-                        let file = consulted_file(a, i);
+                        let file = consulted_file(a, i, unit);
                         file.error.is_some() || file.unit(unit).is_some()
                     }
             })
@@ -1424,9 +1435,9 @@ fn files_of_culture(heads: &[al_ir::TranslationFile], culture: &str) -> Vec<usiz
     (0..heads.len()).filter(|&i| of_culture(&heads[i])).collect()
 }
 
-/// Translation file `index` of app `a`; `Err` says why it could not be read.
-fn readable_file(a: &al_ir::AppInfo, index: usize) -> Result<&al_ir::TranslationFile, String> {
-    let file = consulted_file(a, index);
+/// Translation file `index` of app `a` for a read of unit `xliff`; `Err` says why it could not be read.
+fn readable_file<'a>(a: &'a al_ir::AppInfo, index: usize, xliff: &str) -> Result<&'a al_ir::TranslationFile, String> {
+    let file = consulted_file(a, index, xliff);
     match &file.error {
         Some(why) => Err(format!("the translation file {} could not be read: {why}", file.name)),
         None => Ok(file),

@@ -16,8 +16,12 @@ pub struct Xliff {
     pub states: Vec<al_ir::UnitState>,
     /// [`al_ir::TranslationFile::irregular`].
     pub irregular: bool,
+    /// [`al_ir::TranslationFile::dropped`].
+    pub dropped: Option<Vec<(String, String)>>,
     /// The hash of the source text of each unit of `units` (`al_ir::TranslationFile::sources`), in the same order.
     pub sources: Vec<Option<i64>>,
+    /// [`al_ir::TranslationFile::without_translate`].
+    pub without_translate: Vec<String>,
     /// The `original` attribute of `<file>`, empty without one.
     pub original: String,
 }
@@ -85,9 +89,9 @@ pub fn target_language(start: &[u8]) -> Result<String, String> {
 /// Parses an XLIFF 1.2 file, as BC was measured to read it (assumption `xliff-irregular-body` for the forms an app's own
 /// generated file lacks): only the first `<file>` counts, also a self-closed one; of the units with one id the first that
 /// gives a text stands; of a unit's `<target>`s the first outside `<alt-trans>` counts; in a `<target>` with `<g>`, `<x>` or a
-/// comment the last piece of text stands ([`Target`]). A file with no
-/// `<file target-language>` first, or with another element inside a `<target>` or any inside a
-/// `<source>`, is an error.
+/// comment the last piece of text stands ([`Target`]). An element inside the first `<source>` of a unit, outside `<alt-trans>`,
+/// makes BC drop the file; a comment, CDATA and a processing instruction there do not cut the text. A file with no
+/// `<file target-language>` first, or with another element inside a `<target>`, is an error.
 pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
     use quick_xml::events::Event;
     let text = std::str::from_utf8(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes))
@@ -117,8 +121,10 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
     let mut first_file_read = false;
     // The text that target gives the unit, with its state.
     let mut given: Option<(String, al_ir::UnitState)> = None;
-    // The source text of the unit, outside `<alt-trans>`, and whether the reader is inside it.
+    // The first source text of the unit, outside `<alt-trans>`, and whether the reader is inside it.
     let (mut source, mut in_source): (Option<String>, bool) = (None, false);
+    let mut dropped = false;
+    let mut without_translate = Vec::new();
     let mut state = al_ir::UnitState::Absent;
     loop {
         match reader.read_event().map_err(|e| e.to_string())? {
@@ -143,12 +149,7 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
                     t.depth += u32::from(child);
                 }
             }
-            Event::Start(e) | Event::Empty(e) if in_source => {
-                return Err(format!(
-                    "markup <{}> inside a <source>",
-                    String::from_utf8_lossy(e.name().as_ref())
-                ));
-            }
+            Event::Start(_) | Event::Empty(_) if in_source => dropped = true,
             ev @ (Event::Start(_) | Event::Empty(_)) => {
                 let empty = matches!(ev, Event::Empty(_));
                 let (Event::Start(e) | Event::Empty(e)) = ev else {
@@ -164,12 +165,18 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
                     b"alt-trans" => alternative = !empty,
                     b"trans-unit" if !empty => {
                         let id = attr(&e, b"id")?.ok_or("a <trans-unit> without id")?;
-                        let translate = attr(&e, b"translate")?.is_none_or(|v| !v.eq_ignore_ascii_case("no"));
+                        let translate = attr(&e, b"translate")?;
+                        if translate.is_none() {
+                            without_translate.push(id.clone());
+                        }
+                        let translate = translate.is_none_or(|v| !v.eq_ignore_ascii_case("no"));
                         irregular |= !ids.insert(id.clone());
                         unit = Some((id, translate, false));
                         (source, given) = (None, None);
                     }
-                    b"source" if unit.is_some() && !alternative => (source, in_source) = (Some(String::new()), !empty),
+                    b"source" if unit.is_some() && !alternative && source.is_none() => {
+                        (source, in_source) = (Some(String::new()), !empty)
+                    }
                     b"target" => {
                         if let Some((_, _, seen)) = unit.as_mut() {
                             read = !alternative && !*seen;
@@ -243,6 +250,7 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
     }
     let target_language = language.ok_or("no <file target-language>")?;
     units.sort_by(|a, b| a.0.cmp(&b.0));
+    without_translate.sort();
     units.dedup_by(|later, first| later.0 == first.0);
     let stated = units.iter().any(|u| u.2 != al_ir::UnitState::Absent);
     let mut states = Vec::with_capacity(if stated { units.len() } else { 0 });
@@ -257,6 +265,11 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
             (id, text)
         })
         .collect();
+    let (units, dropped) = if dropped {
+        (Vec::new(), Some(units))
+    } else {
+        (units, None)
+    };
     Ok(Xliff {
         target_language,
         units,
@@ -264,6 +277,8 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
         sources,
         original,
         irregular,
+        dropped,
+        without_translate,
     })
 }
 
@@ -280,6 +295,8 @@ pub fn translation_file(name: String, parsed: Result<Xliff, String>) -> al_ir::T
             sources: x.sources,
             original: x.original,
             irregular: x.irregular,
+            dropped: x.dropped,
+            without_translate: x.without_translate,
         },
         Err(e) => al_ir::TranslationFile {
             name,
@@ -372,6 +389,46 @@ mod tests {
         assert!(f.has_source("c", "It's & C") && f.has_source("e", ""));
         assert!(!f.has_source("c", "C") && !f.has_source("c", "Ct") && !f.has_source("n", "None"));
         assert!(!["", "Bt"].iter().any(|s| f.has_source("b", s)));
+    }
+
+    /// Which elements inside a unit make BC drop the file (corpus PR 2854, XliffMarkupInSource).
+    #[test]
+    fn an_element_in_the_first_source_of_a_unit_drops_the_file() {
+        const G: &str = r#"<source>Press <g id="1">a</g> now</source>"#;
+        for (unit, dropped) in [
+            (format!("{G}<target>t</target>"), true),
+            (r#"<source>Press <x id="1"/></source><target>t</target>"#.into(), true),
+            (r#"<source><b>a</b></source><target>t</target>"#.into(), true),
+            (format!("<target>t</target>{G}"), true),
+            (G.into(), true),
+            (format!("<source>s</source>{G}<target>t</target>"), false),
+            (
+                format!("<source>s</source><target>t</target><alt-trans>{G}</alt-trans>"),
+                false,
+            ),
+            (
+                r#"<source>s</source><target>t</target><note>a <g id="1">b</g></note>"#.into(),
+                false,
+            ),
+            (
+                "<source>a<!-- c -->b<![CDATA[c]]><?p i?></source><target>t</target>".into(),
+                false,
+            ),
+        ] {
+            let file = format!(
+                r#"<xliff><file target-language="de-DE"><trans-unit id="a"><source>A</source><target>At</target></trans-unit><trans-unit id="b">{unit}</trans-unit></file></xliff>"#
+            );
+            let f = translation_file("f".into(), parse(file.as_bytes()));
+            assert_eq!(
+                (f.lost("a"), f.target("a").is_none()),
+                (dropped.then_some("At"), dropped),
+                "{unit}"
+            );
+            assert_eq!(f.error, None);
+            assert!(!f.has_translate("b"));
+        }
+        let joined = r#"<xliff><file target-language="de-DE"><trans-unit id="a"><source>Colo<!-- c -->ur</source><target>t</target></trans-unit></file></xliff>"#;
+        assert!(translation_file("f".into(), parse(joined.as_bytes())).has_source("a", "Colour"));
     }
 
     /// The source kept is that of the unit that gives the text, not of an `<alt-trans>` or of a later unit with the same id.
@@ -504,8 +561,6 @@ mod tests {
         assert!(parse(b"<xliff><file></file></xliff>").is_err());
         let markup = r#"<xliff><file target-language="nl-BE"><trans-unit id="a"><target>x<b>y</b></target></trans-unit></file></xliff>"#;
         assert!(parse(markup.as_bytes()).unwrap_err().contains("markup"));
-        let source = markup.replace("target>", "source>");
-        assert!(parse(source.as_bytes()).unwrap_err().contains("inside a <source>"));
         let twice = r#"<xliff><file target-language="nl-BE"><trans-unit id="a"><target>x</target></trans-unit><trans-unit id="a"><target>y</target></trans-unit></file></xliff>"#;
         assert_eq!(
             parse(twice.as_bytes()).unwrap().units,

@@ -67,9 +67,17 @@ pub struct TranslationFile {
     /// `xliff-irregular-body`).
     #[serde(default)]
     pub irregular: bool,
+    /// BC drops the file, because the `<source>` of a unit holds an element: the reads go on as if the app did not ship it, and
+    /// `units` is empty. These are the units it would give, sorted by id; a read that loses one is flagged (assumption
+    /// `xliff-irregular-body`).
+    #[serde(default)]
+    pub dropped: Option<Vec<(String, String)>>,
     /// The [`xliff_hash`] of the `<source>` of each unit of `units`, in the same order; `None` for a unit without one.
     #[serde(default)]
     pub sources: Vec<Option<i64>>,
+    /// The ids of the units without a `translate` attribute, sorted; empty for a generated file.
+    #[serde(default)]
+    pub without_translate: Vec<String>,
     /// The `original` of its `<file>`: the name of the app it was written for. Empty without one, and in a file read only up
     /// to its language.
     #[serde(default)]
@@ -89,10 +97,22 @@ impl TranslationFile {
         Some((self.units[i].1.as_str(), self.states.get(i).unwrap_or(&ABSENT)))
     }
 
+    /// The text of unit `id` that is lost because BC drops the file.
+    pub fn lost(&self, id: &str) -> Option<&str> {
+        let units = self.dropped.as_ref()?;
+        let i = units.binary_search_by(|(k, _)| k.as_str().cmp(id)).ok()?;
+        Some(units[i].1.as_str())
+    }
+
     /// Whether unit `id` was written for the declared text `declared`: its `<source>` is that text.
     pub fn has_source(&self, id: &str, declared: &str) -> bool {
         let source = self.unit_index(id).and_then(|i| *self.sources.get(i)?);
         source == Some(xliff_hash(declared))
+    }
+
+    /// Whether unit `id` has a `translate` attribute, as every unit of a generated file.
+    pub fn has_translate(&self, id: &str) -> bool {
+        self.without_translate.binary_search_by(|k| k.as_str().cmp(id)).is_err()
     }
 
     /// The position of unit `id` in `units`.

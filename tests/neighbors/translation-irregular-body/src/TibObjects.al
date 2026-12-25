@@ -33,6 +33,10 @@ table 52180 "TIB Row"
         field(29; AltAfterSelfClosed; Integer) { Caption = 'AltAfterSelfClosed source'; }
         field(30; AltWithSource; Integer) { Caption = 'AltWithSource source'; }
         field(31; AfterSelfClosedFile; Integer) { Caption = 'AfterSelfClosedFile source'; }
+        field(32; SourceMarkup; Integer) { Caption = 'SourceMarkup source'; }
+        field(33; SourceNoUnit; Integer) { Caption = 'SourceNoUnit source'; }
+        field(34; SourceComment; Integer) { Caption = 'SourceComment source'; }
+        field(35; SourceAlt; Integer) { Caption = 'SourceAlt source'; }
     }
     keys
     {
