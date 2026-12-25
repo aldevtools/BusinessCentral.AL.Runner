@@ -21,5 +21,7 @@ NB V Rows After Modify::Rows_AfterModify_NoLoginTable	PINNED corpus:"LGN RF R Af
 NB V Rows After Modify::Rows_AfterModify_NoLoginTable	PINNED corpus:"LGN RF R After"/RF_ReadAfter_Rows a later runner 130450 codeunit of that session	29
 NB W Rows Mixed::Rows_ItsOwnTestSeesBoth	ASSUMED runner-onrun-login-rows,test-codeunit-onrun-rows (corpus PR 2801)	28
 NB W Rows Mixed::Rows_ItsOwnTestSeesBoth	ASSUMED runner-onrun-login-rows,test-codeunit-onrun-rows (corpus PR 2801)	29
-NB X Rows After Mixed::Rows_AfterMixed	ASSUMED runner-onrun-login-rows (corpus PR 2801) an OnRun that changes a login table and another one is not measured	28
-NB X Rows After Mixed::Rows_AfterMixed	ASSUMED runner-onrun-login-rows (corpus PR 2801) an OnRun that changes a login table and another one is not measured	29
+NB X Rows After Mixed::Rows_AfterMixed	ASSUMED runner-onrun-login-rows (corpus PR 2801, HLSR_Tables_Next_Login)	28
+NB X Rows After Mixed::Rows_AfterMixed_OtherTable	ASSUMED runner-onrun-login-rows (corpus PR 2801, HLSR_Tables_Next_Other)	28
+NB X Rows After Mixed::Rows_AfterMixed	ASSUMED runner-onrun-login-rows (corpus PR 2801, HLSR_Tables_Next_Login)	29
+NB X Rows After Mixed::Rows_AfterMixed_OtherTable	ASSUMED runner-onrun-login-rows (corpus PR 2801, HLSR_Tables_Next_Other)	29

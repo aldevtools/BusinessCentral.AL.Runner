@@ -39,8 +39,8 @@ pub struct HeldLogins {
     pub runner: Option<Arc<HeldLogin>>,
     /// The Global Triggers setups the codeunits asked that ran in the hub's session before ([`Session::held_logins_left`]).
     pub(crate) asked: FirstAnswers,
-    /// The tables whose login rows the OnRun of an earlier codeunit of the session of `runner` changed so that what the later
-    /// ones read rests on an assumption (al-testrun runtime/held_login.rs `onrun_rows_rolled_back`, their one writer).
+    /// The tables whose rows the OnRun of an earlier codeunit of the session of `runner` changed so that what the later ones
+    /// read rests on an assumption (al-testrun runtime/held_login.rs `onrun_rows_rolled_back`, their one writer).
     pub onrun_changed: Arc<std::collections::BTreeSet<u32>>,
 }
 
@@ -175,7 +175,7 @@ impl Session {
     }
 
     /// See [`HeldLogins::onrun_changed`].
-    pub fn login_tables_onrun_changed(&self) -> &std::collections::BTreeSet<u32> {
+    pub fn tables_onrun_changed(&self) -> &std::collections::BTreeSet<u32> {
         &self.held_logins.onrun_changed
     }
 

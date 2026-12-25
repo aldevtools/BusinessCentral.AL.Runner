@@ -310,20 +310,27 @@ fn an_onrun_change_of_login_rows_is_rolled_back_and_only_a_modify_is_noted() {
     assert_eq!(*changed, [login_row].into());
 }
 
-// An OnRun that changed another table too leaves its rows as they are, main's answer, and notes the login table for the
-// readers; one that changed no login table notes nothing.
+// An OnRun that changed another table too has the rows of both rolled back, and both tables noted for the readers
+// (corpus-pr2801:"HLSR R Tables"/HLSR_Tables_Next_Login, HLSR_Tables_Next_Other); one that changed no login table leaves its
+// rows, main's answer, and notes nothing.
 #[test]
-fn an_onrun_change_beside_another_table_stays_and_notes_the_login_table() {
-    let (left, _, login_row) = onrun_leaves(|l, s| {
+fn an_onrun_change_beside_another_table_is_rolled_back_in_both_and_notes_both() {
+    let other = |l: &al_sema::lower::Lowered| object(l, "Other") as u32;
+    let mut other_table = 0;
+    let (left, start, login_row) = onrun_leaves(|l, s| {
+        other_table = other(l);
         write_row(l, s, "Login Row", true);
         write_row(l, s, "Other", false);
     });
-    assert!(left.tables.contains(&login_row));
+    assert!(left.tables.is_empty());
     let b = left.baseline.expect("a baseline");
-    assert!(!b.nonempty_tables().contains(&login_row));
-    assert_eq!(*b.held_logins.onrun_changed, [login_row].into());
+    assert_eq!(b.nonempty_tables(), start.nonempty_tables(), "the rows of both are the ones before OnRun");
+    assert_eq!(*b.held_logins.onrun_changed, [login_row, other_table].into());
     let (left, _, _) = onrun_leaves(|l, s| write_row(l, s, "Other", false));
-    assert!(left.baseline.expect("a baseline").held_logins.onrun_changed.is_empty());
+    assert_eq!(left.tables, [other_table].into());
+    let b = left.baseline.expect("a baseline");
+    assert!(b.nonempty_tables().contains(&other_table));
+    assert!(b.held_logins.onrun_changed.is_empty());
 }
 
 // Without an image and without the data the login ran on, the readers of what the login set carry

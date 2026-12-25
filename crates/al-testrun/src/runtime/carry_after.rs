@@ -291,7 +291,7 @@ pub(super) fn widen_if_partial(partial: bool, set: al_vm::StorageSet) -> al_vm::
     }
 }
 
-/// The tables `carry` left rows in, for `Unit::leak`: a run notes in `leak_hits` the ones it reads. Those whose login rows an
+/// The tables `carry` left rows in, for `Unit::leak`: a run notes in `leak_hits` the ones it reads. Those whose rows an
 /// OnRun changed so that what a later codeunit reads rests on an assumption (al-vm `HeldLogins::onrun_changed`) count too,
 /// also where their rows were rolled back: a reader runs from the carry, where it gets the mark.
 pub(super) fn leak(carry: Option<&Carried>) -> Leak {

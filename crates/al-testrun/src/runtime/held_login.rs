@@ -207,8 +207,8 @@ pub(super) fn held_reads(held: &al_vm::HeldLogin, own_login: bool, thawed: bool)
 /// - `runner-login-data-not-kept`: with no image to thaw and without the data that login ran on ([`runner_login_data`]) the
 ///   login runs again on the current data. A test that touches a table the login wrote or reads one of its SingleInstance
 ///   codeunits rests on it.
-/// - `runner-onrun-login-rows`: a test that touches a login table the OnRun of an earlier codeunit of the session changed
-///   ([`onrun_rows_rolled_back`]).
+/// - `runner-onrun-login-rows`: a test that touches a table whose rows an earlier codeunit of the session changed in OnRun, as
+///   [`onrun_rows_rolled_back`] noted it.
 pub(super) fn runner_login_marks(
     session: &Session,
     held: &al_vm::HeldLogin,
@@ -223,7 +223,7 @@ pub(super) fn runner_login_marks(
             marks: HitBits::EMPTY.with(Assumption::RunnerLoginDataNotKept),
         });
     }
-    let changed = session.login_tables_onrun_changed();
+    let changed = session.tables_onrun_changed();
     if !changed.is_empty() {
         out.push(crate::install::StepMarks {
             tables: changed.clone(),
@@ -306,11 +306,11 @@ pub(super) fn in_own_session(host: al_host::Host, own: Option<al_vm::OwnLogin>) 
 /// :917 (the INSERT row 0 in 87456, 87457, 87458; :839 with the Commit() of 87456 the same). A Delete and a Rename:
 /// corpus:"LGN RF R After"/RF_ReadAfter_Rows ('Delete table: rows of this session' 1, 'Rename table: rows with the renamed
 /// key' 0). A Modify rests on the assumption `runner-onrun-login-rows`: its table is noted for the marks of the later
-/// codeunits (al-vm `HeldLogins::onrun_changed`, [`runner_login_marks`]). The counters, isolated storage and number sequences
-/// stay as `left` has them: not measured here
-/// (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage carries them under runner 130450 without a held login).
-/// Where OnRun changed a table the login did not write too, `left` stays as it is, main's answer, and the login tables it
-/// changed are noted the same way.
+/// codeunits (al-vm `HeldLogins::onrun_changed`, [`runner_login_marks`]). An OnRun that changed a table the login did not
+/// write too has the rows of both rolled back, on the same assumption: every table it changed is noted. The counters,
+/// isolated storage and number sequences stay as `left` has them: not measured here
+/// (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage carries them under runner 130450 without a held login). An
+/// OnRun that changed no table the login wrote keeps `left` as it is, main's answer.
 pub(super) fn onrun_rows_rolled_back(
     held: Option<&al_vm::HeldLogin>,
     hub_leg: bool,
@@ -329,20 +329,18 @@ pub(super) fn onrun_rows_rolled_back(
     if changed.is_empty() {
         return left;
     }
-    let only_login_tables = changed.len() == left.tables.len();
-    let assumed = match only_login_tables {
+    let assumed = match changed.len() == left.tables.len() {
         // Stores that do not compare: any of the tables can hold a modified row.
         true => baseline.tables_with_modified_rows(start).unwrap_or(changed),
-        false => changed,
+        // Beside another table, whatever the change (corpus-pr2801:"HLSR R Tables"/HLSR_Tables_Next_Login, _Next_Other).
+        false => left.tables.clone(),
     };
     if !assumed.is_empty() {
         std::sync::Arc::make_mut(&mut baseline.held_logins.onrun_changed).extend(assumed);
     }
-    if only_login_tables {
-        *baseline = baseline.with_rows_of(start);
-        left.tables.clear();
-        left.unknown.clear();
-        left.as_started = false;
-    }
+    *baseline = baseline.with_rows_of(start);
+    left.tables.clear();
+    left.unknown.clear();
+    left.as_started = false;
     left
 }

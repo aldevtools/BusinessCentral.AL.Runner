@@ -94,8 +94,7 @@ codeunit 52833 "NB V Rows After Modify"
     end;
 }
 
-// OnRun changes a login row and a row of a table no login wrote. The runner does not take the login row back there (main's
-// answer): the test of codeunit 52835 fails, marked, until the corpus measures the shape.
+// OnRun changes a login row and inserts a row of a table no login wrote: the codeunit after it reads neither change.
 codeunit 52834 "NB W Rows Mixed"
 {
     Subtype = Test;
@@ -137,6 +136,15 @@ codeunit 52835 "NB X Rows After Mixed"
         Reader: Codeunit "NB Session Rows";
     begin
         Assert.Equal('DELETE LOGIN;MODIFY LOGIN;RENAME LOGIN;', Reader.List(), 'login rows after a codeunit changed two tables in OnRun');
+    end;
+
+    [Test]
+    procedure Rows_AfterMixed_OtherTable()
+    var
+        Other: Record "NB Other Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('0', Format(Other.Count()), 'rows of the other table after a codeunit changed two tables in OnRun');
     end;
 }
 
