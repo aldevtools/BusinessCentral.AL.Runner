@@ -1,0 +1,12 @@
+{
+  "id": "9c1a0c52-5d0e-4f1b-9a7e-1b2c3d4e1283",
+  "name": "Neighbors Json review r2",
+  "publisher": "LT",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "dependencies": [],
+  "idRanges": [{"from": 50100, "to": 50149}],
+  "runtime": "15.0",
+  "target": "Cloud"
+}
