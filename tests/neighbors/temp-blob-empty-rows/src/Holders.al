@@ -824,105 +824,122 @@ codeunit 78722 "NEB Open Holders"
 
     var
         Lib: Codeunit "NEB Holder Lib";
+        Cells: Codeunit "NEB Holder Cells";
 
     [Test]
     procedure InStreamOpen_NoOther_OneRow()
     begin
-        Lib.Same(StreamCell(0, 1, false), 'I= R=0X');
-    end;
-
-    [Test]
-    procedure InStreamOpen_OneOther_OneRow()
-    begin
-        Lib.Same(StreamCell(1, 1, false), 'I= R=0X');
+        Lib.Same(Cells.StreamCell(0, 1, false), 'I= R=0X');
     end;
 
     [Test]
     procedure InStreamOpen_TwoOthers_OneRow()
     begin
-        Lib.Same(StreamCell(2, 1, false), 'I= R=0X');
+        Lib.Same(Cells.StreamCell(2, 1, false), 'I= R=0X');
     end;
 
     [Test]
     procedure InStreamOpen_ThreeOthers_OneRow()
     begin
-        Lib.Same(StreamCell(3, 1, false), 'I= R=0X');
+        Lib.Same(Cells.StreamCell(3, 1, false), 'I= R=0X');
     end;
 
     [Test]
     procedure InStreamOpen_NoOther_ThreeRows()
     begin
-        Lib.Same(StreamCell(0, 3, false), 'I= R=000X');
+        Lib.Same(Cells.StreamCell(0, 3, false), 'I= R=000X');
     end;
 
     [Test]
     procedure InStreamOpen_TwoOthers_ThreeRows()
     begin
-        Lib.Same(StreamCell(2, 3, false), 'I= R=000X');
+        Lib.Same(Cells.StreamCell(2, 3, false), 'I= R=000X');
     end;
 
     [Test]
     procedure OutStreamOpen_NoOther_OneRow()
     begin
-        Lib.Same(StreamCell(0, 1, true), 'I= R=0X');
-    end;
-
-    [Test]
-    procedure OutStreamOpen_OneOther_OneRow()
-    begin
-        Lib.Same(StreamCell(1, 1, true), 'I= R=0X');
+        Lib.Same(Cells.StreamCell(0, 1, true), 'I= R=0X');
     end;
 
     [Test]
     procedure OutStreamOpen_TwoOthers_OneRow()
     begin
-        Lib.Same(StreamCell(2, 1, true), 'I= R=0X');
+        Lib.Same(Cells.StreamCell(2, 1, true), 'I= R=0X');
     end;
 
     [Test]
     procedure OutStreamOpen_ThreeOthers_OneRow()
     begin
-        Lib.Same(StreamCell(3, 1, true), 'I= R=0X');
+        Lib.Same(Cells.StreamCell(3, 1, true), 'I= R=0X');
     end;
 
     [Test]
     procedure OutStreamOpen_NoOther_ThreeRows()
     begin
-        Lib.Same(StreamCell(0, 3, true), 'I= R=000X');
+        Lib.Same(Cells.StreamCell(0, 3, true), 'I= R=000X');
     end;
 
     [Test]
     procedure OutStreamOpen_TwoOthers_ThreeRows()
     begin
-        Lib.Same(StreamCell(2, 3, true), 'I= R=000X');
-    end;
-
-    [Test]
-    procedure RecordRefOpen_OneRow()
-    begin
-        Lib.Same(RecordRefCell(1), 'R=0X F=0X');
+        Lib.Same(Cells.StreamCell(2, 3, true), 'I= R=000X');
     end;
 
     [Test]
     procedure RecordRefOpen_ThreeRows()
     begin
-        Lib.Same(RecordRefCell(3), 'R=000X F=000X');
+        Lib.Same(Cells.RecordRefCell(3), 'R=000X F=000X');
     end;
 
     [Test]
     procedure TransferredRecord()
     begin
-        Lib.Same(TransferCell(), 'H=0 R=000X');
+        Lib.Same(Cells.TransferCell(), 'H=0 R=000X');
     end;
 
     [Test]
     procedure OldOutStreamWrittenAfterTheWrite()
     begin
-        Lib.Same(OldStreamCell(), 'R=PX');
+        Lib.Same(Cells.OldStreamCell(), 'R=PX');
+    end;
+}
+
+codeunit 78723 "NEB Kept Holders"
+{
+    // Clean passes on main and here: one row, at most one other variable or a RecordRef.
+    Subtype = Test;
+
+    var
+        Lib: Codeunit "NEB Holder Lib";
+        Cells: Codeunit "NEB Holder Cells";
+
+    [Test]
+    procedure InStreamOpen_OneOther_OneRow()
+    begin
+        Lib.Same(Cells.StreamCell(1, 1, false), 'I= R=0X');
     end;
 
+    [Test]
+    procedure OutStreamOpen_OneOther_OneRow()
+    begin
+        Lib.Same(Cells.StreamCell(1, 1, true), 'I= R=0X');
+    end;
+
+    [Test]
+    procedure RecordRefOpen_OneRow()
+    begin
+        Lib.Same(Cells.RecordRefCell(1), 'R=0X F=0X');
+    end;
+}
+
+codeunit 78724 "NEB Holder Cells"
+{
+    var
+        Lib: Codeunit "NEB Holder Lib";
+
     // A stream opened under the old key stays open over the write, with Others more variables on the table.
-    local procedure StreamCell(Others: Integer; Count: Integer; ForWriting: Boolean) Result: Text
+    procedure StreamCell(Others: Integer; Count: Integer; ForWriting: Boolean) Result: Text
     var
         R: Record "NEB Row" temporary;
         Other: array[3] of Record "NEB Row" temporary;
@@ -945,7 +962,7 @@ codeunit 78722 "NEB Open Holders"
         exit('I=' + Result + ' R=' + Lib.Rows(R, Count + 1));
     end;
 
-    local procedure RecordRefCell(Count: Integer): Text
+    procedure RecordRefCell(Count: Integer): Text
     var
         R: Record "NEB Row" temporary;
         RecRef: RecordRef;
@@ -958,7 +975,7 @@ codeunit 78722 "NEB Open Holders"
         exit('R=' + Lib.Rows(R, Count + 1) + ' F=' + Lib.RefRows(RecRef));
     end;
 
-    local procedure TransferCell(): Text
+    procedure TransferCell(): Text
     var
         R: Record "NEB Row" temporary;
         Held: Record "NEB Row" temporary;
@@ -969,7 +986,7 @@ codeunit 78722 "NEB Open Holders"
         exit(Lib.After(Held, R));
     end;
 
-    local procedure OldStreamCell(): Text
+    procedure OldStreamCell(): Text
     var
         R: Record "NEB Row" temporary;
         Old: OutStream;
