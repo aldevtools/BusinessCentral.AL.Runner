@@ -626,3 +626,12 @@ NRF HP Pos TT Tests::TT1L_r1f_rr	ASSUMED dialog-close-refused (corpus PR 2701)
 NRF HP Pos TT Tests::TT1L_v_mm	ASSUMED dialog-close-refused (corpus PR 2701)
 NRF HP Pos ST Tests::ST0L_v_mkr	REFUSED a Page variable run modal after a non-modal run, or the other way round
 NRF HP Pos ST Tests::ST0L_v_mr	REFUSED a Page variable run modal after a non-modal run, or the other way round
+# What a Card shows of the view of the record SetRecord hands it; HandedView.al.
+NRF HC View Tests::TheTestPageReadsTheFilter	ASSUMED card-opens-on-handed-record (corpus PR 2701)
+NRF HC View Tests::ThePageCountsItsRows	ASSUMED card-opens-on-handed-record (corpus PR 2701)
+NRF HC View Tests::TheRowIsOutsideItsFilter	ASSUMED card-opens-on-handed-record (corpus PR 2701)
+NRF HC View Tests::ADeclaredKeyGoes	ASSUMED card-opens-on-handed-record (corpus PR 2701)
+NRF HC View Tests::TheNewRowTakesNoFilterValue	ASSUMED card-opens-on-handed-record (corpus PR 2701)
+NRF HC View Tests::TheFilterGoesAndTheOrderWithoutAKeyStays	ASSUMED card-opens-on-handed-record (corpus PR 2701)
+NRF HC View Tests::SelectionOnANewRow	ASSUMED card-opens-on-handed-record (corpus PR 2701)
+NRF HC View Tests::SelectionOnARowThatIsNotThere	ASSUMED card-opens-on-handed-record (corpus PR 2701)
