@@ -31,6 +31,16 @@ table 50992 "Tbs Code Row"
     fields { field(1; Key1; Code[10]) { } field(2; Data; Blob) { } }
     keys { key(PK; Key1) { } }
 }
+table 50996 "Tbs Text Row"
+{
+    fields { field(1; Key1; Text[10]) { } field(2; Data; Blob) { } }
+    keys { key(PK; Key1) { } }
+}
+table 50997 "Tbs Code Int Row"
+{
+    fields { field(1; Key1; Code[10]) { } field(2; Data; Blob) { } field(3; Key2; Integer) { } }
+    keys { key(PK; Key1, Key2) { } }
+}
 table 50995 "Tbs Two Blobs"
 {
     fields { field(1; Key1; Integer) { } field(2; Data; Blob) { } field(3; Other; Blob) { } }
@@ -303,13 +313,31 @@ codeunit 50994 C
         exit(Lib.ReadGet(R, 1));
     end;
 
-    // Not measured: a Code key (the probe measured Integer keys).
+    // A primary key of one Code field.
     procedure CodeKeyChangeWrite(): Text
     var R: Record "Tbs Code Row" temporary; O: OutStream;
     begin
         R.Key1 := 'A'; R.Insert();
-        R.Key1 := 'B'; R.Data.CreateOutStream(O); O.WriteText('X'); R.Insert();
+        R.Key1 := 'B'; Clear(R.Data); R.Data.CreateOutStream(O); O.WriteText('X'); R.Insert();
         R.Get('A'); R.CalcFields(Data);
+        exit(Format(R.Data.HasValue()));
+    end;
+
+    // Not measured: a primary key of a Text field, and one of a Code and an Integer field.
+    procedure TextKeyChangeWrite(): Text
+    var R: Record "Tbs Text Row" temporary; O: OutStream;
+    begin
+        R.Key1 := 'A'; R.Insert();
+        R.Key1 := 'B'; Clear(R.Data); R.Data.CreateOutStream(O); O.WriteText('X'); R.Insert();
+        R.Get('A'); R.CalcFields(Data);
+        exit(Format(R.Data.HasValue()));
+    end;
+    procedure CodeAndIntegerKeyChangeWrite(): Text
+    var R: Record "Tbs Code Int Row" temporary; O: OutStream;
+    begin
+        R.Key1 := 'A'; R.Insert();
+        R.Key1 := 'B'; Clear(R.Data); R.Data.CreateOutStream(O); O.WriteText('X'); R.Insert();
+        R.Get('A', 0); R.CalcFields(Data);
         exit(Format(R.Data.HasValue()));
     end;
 
@@ -598,8 +626,7 @@ codeunit 50994 C
         exit(Lib.ReadGet(R, 1));
     end;
 
-    // Not measured: three empty rows hold the buffer (the probe measured one row, and two in :283) (main: rows 1-3 read the
-    // write).
+    // Three empty rows hold the buffer.
     procedure ThreeEmptyRowsWrite(): Text
     var R: Record "Tbs Row" temporary;
     begin
@@ -611,7 +638,7 @@ codeunit 50994 C
         exit(Lib.ReadGet(R, 1));
     end;
 
-    // Not measured: the same while a second variable shares the table.
+    // The same while a second variable shares the table.
     procedure ThreeEmptyRowsSharedWrite(): Text
     var R: Record "Tbs Row" temporary; R2: Record "Tbs Row" temporary;
     begin
@@ -623,7 +650,7 @@ codeunit 50994 C
         exit(Lib.ReadGet(R2, 1));
     end;
 
-    // Not measured: two other variables share the table (the probe measured at most one, :426, :527).
+    // Two other variables share the table.
     procedure TwoSharersWrite(): Text
     var R: Record "Tbs Row" temporary; R2: Record "Tbs Row" temporary; R3: Record "Tbs Row" temporary;
     begin
@@ -730,7 +757,9 @@ fn a_write_into_content_shared_with_a_row_under_another_key_refuses() {
 #[test]
 fn a_key_of_another_type_refuses() {
     // Main read Yes: row 'A' shared the write made under 'B'.
-    assert!(refused("CodeKeyChangeWrite").starts_with(REFUSED));
+    for p in ["TextKeyChangeWrite", "CodeAndIntegerKeyChangeWrite"] {
+        assert!(refused(p).starts_with(REFUSED), "{p}");
+    }
 }
 
 #[test]
@@ -818,11 +847,24 @@ fn streams_without_a_row_under_another_key_keep_mains_result() {
     assert_eq!(run("SameKeyStreamWrittenTwice"), "hv:XY");
 }
 
+/// The cells of corpus PR 2847 (open) in codeunits "LT TBS Sequence" and "LT TBS Variants": more than two empty rows, two other
+/// variables on the table, a Code primary key. The pinned cells of the first test reach no assumption.
 #[test]
-fn more_rows_than_the_probe_measured_refuse() {
-    // Main read 'hv:X' in row 1 in each.
-    for p in ["ThreeEmptyRowsWrite", "ThreeEmptyRowsSharedWrite", "TwoSharersWrite"] {
-        assert!(refused(p).starts_with(REFUSED), "{p}");
+fn the_earlier_rows_stay_empty_whatever_their_number() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    take_hits();
+    for (name, want) in [
+        ("ThreeEmptyRowsWrite", "nohv"),
+        ("ThreeEmptyRowsSharedWrite", "nohv"),
+        ("TwoSharersWrite", "nohv"),
+        ("CodeKeyChangeWrite", "No"),
+    ] {
+        assert_eq!(run(name), want, "{name}");
+        assert_eq!(take_hits(), [Assumption::TempBlobManyEmptyRows], "{name}");
+    }
+    for name in ["TwoEmptyRowsThirdWritten", "SharedCopyInsert", "TempTableClear"] {
+        run(name);
+        assert_eq!(take_hits(), [], "{name}");
     }
 }
 

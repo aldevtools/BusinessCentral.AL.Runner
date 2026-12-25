@@ -7,6 +7,7 @@
 //! - every later call that takes an OutStream opened on such a field, against what the stream kept from its open
 //!   ([`al_builtins::stream::OutOpen`]).
 
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::Signal;
@@ -372,7 +373,7 @@ impl Session {
             } else {
                 // A sharer may or may not hold the buffer, so the count does not prove an unvisited row under the key empty.
                 let at_key = store.row_field_holds(&cx, t, &key, pos, is_b);
-                // Counted up to three rows at least, so the measured counts (one row, two rows) are told from more.
+                // Counted up to three rows at least, so the pinned counts (one row, two rows) are told from more (`measured_detach`).
                 let found = counted + usize::from(at_key);
                 let enough = total
                     .saturating_sub(found + sharers - 1)
@@ -459,17 +460,19 @@ fn refusal(t: &TableDef, pos: usize) -> Signal {
     ))
 }
 
-/// The facts of the cells of tests/al-language/streams/TempBlobEmptyInsertShare.al, each required by equality:
+/// The facts of the cells of tests/al-language/streams/TempBlobEmptyInsertShare.al, each required by equality. The number of
+/// empty rows and of record variables on the table is no fact: BC gives the same rows for one, two, three and eight empty rows
+/// and for none, one and two other variables. What the pinned cells do not have (more than two such rows, more than one other
+/// variable, a Code key) runs under assumption `temp-blob-many-empty-rows` (corpus PR 2847).
 /// - the buffer is empty: every cell writes after an empty Insert, with Clear (:142, :167, :206, :283, :366, :426, :447, :465)
 ///   or without (:188, :226, :484), and nothing was written into it since;
-/// - every holder of the buffer is the variable, the operand, rows of the variable's own table under other keys or another
-///   record state that shares the table: `all_found`; one or two such rows, and at most one other record state: the cells
-///   measured one row with no other state (:142 and the rest), one row with one (:426, :447), two rows with none (:283) and
-///   two rows with one (the Excel Buffer cell :527);
-/// - the record is a local, a parameter or a global, not an array element (`Lib.Write(var R)` :66-72, `Rec` in Excel Buffer's
-///   own procedures for :527);
+/// - every holder of the buffer is the variable, the operand, a row of the variable's own table under another key or another
+///   record state that shares the table (`all_found`);
+/// - the record is a local, a parameter or a global (`Lib.Write(var R)` :66-72, `Rec` in Excel Buffer's own procedures for
+///   :527); the array element of corpus PR 2847 is written through that parameter, not in place;
 /// - the table has one Blob field, the one written (tables 75230 and 75231; Excel Buffer in :527);
-/// - the primary key is made of Integer fields (tables 75230 and 75231; Excel Buffer's Row No. and Column No. in :527);
+/// - the primary key is made of Integer fields (tables 75230 and 75231; Excel Buffer's Row No. and Column No. in :527), or is
+///   one Code field (corpus PR 2847, table "ALT Blob");
 /// - no live xRec holds the buffer (`xrec`);
 /// - the record writing is the one whose Insert stored the empty row, and no `RecordRef.SetTable` wrote into a record of the
 ///   table since: every cell writes through the variable that inserted, after its key moved by := or Validate (:142-:484;
@@ -489,15 +492,20 @@ fn measured_detach(
         .temp_id
         .as_ref()
         .is_some_and(|id| id.empty_blob_inserted_by(rc));
-    inserter
+    let integer_key = t.keys[0].iter().all(|&i| matches!(t.fields[i].ty, RtType::Integer));
+    let code_key = matches!(t.keys[0][..], [i] if matches!(t.fields[i].ty, RtType::Code(_)));
+    let measured = inserter
         && b.borrow().bytes.is_empty()
         && h.all_found
-        && matches!((h.elsewhere, h.sharers), (1 | 2, 1 | 2))
         && matches!(base, ir::Place::Local(_) | ir::Place::Global(_))
         && is_blob(&t.fields[pos].ty)
         && t.fields.iter().filter(|f| is_blob(&f.ty)).count() == 1
-        && t.keys[0].iter().all(|&i| matches!(t.fields[i].ty, RtType::Integer))
-        && !xrec
+        && (integer_key || code_key)
+        && !xrec;
+    if measured && !(integer_key && matches!((h.elsewhere, h.sharers), (1 | 2, 1 | 2))) {
+        assume(Assumption::TempBlobManyEmptyRows);
+    }
+    measured
 }
 
 /// Whether record `rc` is on the primary key it had when the stream `open` describes was opened.

@@ -1,0 +1,13 @@
+# key	entry
+NEB Served::ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::FortyRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::ThreeRows_WriteOfText	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::ThreeRows_FallingKeys	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::ThreeRows_OneDeletedBeforeTheWrite	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::ThreeRowsTwice_WrittenRowBetween	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::ThreeOtherVariables_OneRow	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::ArrayOfThree_ElementByVar_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::TableTypeTemporary_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::TwoIntegerKey_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::CodeKey_OneRow	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+NEB Served::CodeKey_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
