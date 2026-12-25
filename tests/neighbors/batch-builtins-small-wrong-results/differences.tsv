@@ -16,5 +16,3 @@ LT List Unchanged Foreach::Foreach_RemoveMissingValue	ASSUMED list-call-that-cha
 LT List Unchanged Foreach::Foreach_RemoveRangeOfNothing	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
 LT List Unchanged Foreach::Foreach_RemoveRangePastEndAnswersFalse	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
 LT List Unchanged Foreach::Foreach_RemoveRangePastEndRaises	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
-LT List Unchanged Foreach::Foreach_InsertAtZeroRaises	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
-LT List Unchanged Foreach::Foreach_RemoveAtZeroRaises	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
