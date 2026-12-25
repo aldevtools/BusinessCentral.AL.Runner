@@ -1,4 +1,5 @@
-//! A key typed on a row that a field outside the key stored with a blank key, on a Card without parts or a host with parts
+//! A key typed on a row that a field outside the key stored with a blank key, on a Card with no open part (hidden ones
+//! count) or a host with parts
 //! linked on the key, where BC writes and then drops it.
 //!
 //! BC drops the key: the card shows the blank key again, nothing is renamed, and the edit still waiting is saved at Close
