@@ -1303,6 +1303,8 @@ impl Session {
             t.marks = v.marks.clone();
             t.marked_only = v.marked_only;
         }
+        drop(t);
+        self.callers_item_view(inst, &target);
         Ok(())
     }
 
@@ -1513,26 +1515,38 @@ impl Session {
     /// corpus:"LT P147 SaveValues Filter"/P147_Filter_ProcedureFilterVsStored, `procedure filter B* code filter = []`; the view of
     /// P147_Filter_SetTableViewVsStored is shown). The page's own filters replace the item's user filters when it closes with OK, so what a
     /// procedure set is gone for that run (corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_*); with a cancelled page there is no run.
+    /// The own data items of a SaveValues report get their views from `start_item_views` instead.
     fn hide_procedure_filters(&mut self, run: &Run) -> Result<bool, Signal> {
+        let saves = self.object_saves_values(run.object);
         let mut any = false;
         for r in run.all_items() {
-            let rec = self.report_item_record(run, r)?;
-            let from_view: Vec<crate::state::ViewFilterKey> =
-                self.report.view_filters_of(&rec).cloned().unwrap_or_default();
-            let mut dropped = false;
-            let mut kept = Vec::new();
-            let filters = rec.borrow().filters.clone();
-            for f in filters {
-                let keep = f.group != 0 || from_view.contains(&(f.field, f.group, self.filter_text(&f.expr)?));
-                dropped |= !keep;
-                if keep {
-                    kept.push(f);
-                }
+            if saves && matches!(r, ItemRef::Base(_)) {
+                continue;
             }
-            rec.borrow_mut().filters = kept.into();
+            let rec = self.report_item_record(run, r)?;
+            let (kept, dropped) = self.without_procedure_filters(&rec)?;
+            rec.borrow_mut().filters = kept;
             any |= dropped;
         }
         Ok(any)
+    }
+
+    /// The filters of data item `rec` without those of group 0 that no `SetTableView` gave it, and whether it held such ones.
+    pub(crate) fn without_procedure_filters(
+        &self,
+        rec: &Rec,
+    ) -> Result<(al_builtins::filter_set::FilterSet, bool), Signal> {
+        let from_view: Vec<crate::state::ViewFilterKey> = self.report.view_filters_of(rec).cloned().unwrap_or_default();
+        let mut kept = Vec::new();
+        let filters = rec.borrow().filters.clone();
+        let all = filters.len();
+        for f in filters {
+            if f.group != 0 || from_view.contains(&(f.field, f.group, self.filter_text(&f.expr)?)) {
+                kept.push(f);
+            }
+        }
+        let dropped = kept.len() != all;
+        Ok((kept.into(), dropped))
     }
 
     /// The error of a rendering run of a report with columns and no layout of any kind (none of DefaultLayout, the layout properties,
@@ -1598,7 +1612,9 @@ impl Session {
                 self.hide_procedure_filters(&run)?;
             }
             if !given {
-                self.restore_values_unshown(inst, start)?;
+                self.restore_values_unshown(inst, start, save_as.is_some())?;
+            } else if start == UnshownStart::Stored {
+                self.items_before_parameters(inst)?;
             }
         }
         if let Some(xml) = save_as.filter(|x| !x.is_empty()) {
@@ -1725,12 +1741,14 @@ impl Session {
             self.run_without_output(schema, why)?;
         }
         // A filter an item gets in OnPreReport is discarded: OnPreDataItem sees the view the item
-        // had before it (reports/TestReportRuntimeContracts.al:371-390).
+        // had before it (reports/TestReportRuntimeContracts.al:371-390). The whole view is, for the own data items of a SaveValues
+        // report (corpus pull request 2736, "RPT SVS Item Start Tests"); another report keeps the rest (issue 11879).
+        let saves = self.object_saves_values(run.object);
         let mut kept = Vec::new();
         for r in run.all_items() {
             let rec = self.report_item_record(run, r)?;
-            let filters = rec.borrow().filters.clone();
-            kept.push((rec, filters));
+            let view = crate::pages::ItemViewCopy::of(&rec.borrow());
+            kept.push((rec, view, saves && matches!(r, ItemRef::Base(_))));
         }
         self.dataset_limit_start(run, schema)?;
         if let Some(r) = report.on_pre {
@@ -1748,8 +1766,8 @@ impl Session {
                 }
             }
         }
-        for (rec, filters) in kept {
-            rec.borrow_mut().filters = filters;
+        for (rec, view, whole) in kept {
+            self.after_pre_report(&run.base, &rec, view, whole);
         }
         for (i, item) in report.items.iter().enumerate() {
             if item.parent.is_none() && self.report_item(run, ItemRef::Base(i), None, &[], None)? {
