@@ -58,6 +58,7 @@ impl Session {
         st.borrow_mut().closed_by = Some(ClosedBy::Other);
         st.borrow_mut().page_run = None;
         st.borrow_mut().test_filters = Vec::new();
+        st.borrow_mut().test_filter_named = None;
         st.borrow_mut().filter_reading = Default::default();
         st.borrow_mut().ws_trigger_order = None;
         st.borrow_mut().factbox_line = Default::default();
@@ -1402,7 +1403,7 @@ impl Session {
                     };
                     let value = ops::convert(value, &ty)?;
                     fresh.push(FieldFilter {
-                        typed_equal_ends: false,
+                        equal_ends: None,
                         lang: al_builtins::filter::filter_language(),
                         field: *pf,
                         expr: FilterExpr::Range(Some(value.clone()), Some(value)),
@@ -1427,7 +1428,7 @@ impl Session {
                     let src_rec = self.page_rec(src_page);
                     if let Some(expr) = self.link_filter_of_host_field(&src_rec, *hf, &ty)? {
                         fresh.push(FieldFilter {
-                            typed_equal_ends: false,
+                            equal_ends: None,
                             lang: al_builtins::filter::filter_language(),
                             field: *pf,
                             expr,
@@ -1451,7 +1452,7 @@ impl Session {
                             .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
                     };
                     fresh.push(FieldFilter {
-                        typed_equal_ends: false,
+                        equal_ends: None,
                         lang: al_builtins::filter::filter_language(),
                         field: *pf,
                         expr,
@@ -2273,7 +2274,8 @@ impl Session {
     /// reached before are refused. The row the SetValue after New() inserted has its own rule (`TypedRow`).
     ///
     /// A part without a link saves the host's edit at any first call corpus PR 2213 measures, on the ListPlus, Card and
-    /// Document hosts of its cells (`save_host_edit_at_unlinked_part_call`).
+    /// Document hosts of its cells, and a part linked to the host's key by SubPageLink at any first call corpus PRs 2245,
+    /// 2508 and 2723 measure (`save_host_edit_at_part_call`).
     ///
     /// Every test call on a part passes here (`test_page_op` with no control target, `test_control_op` with its target and
     /// `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
@@ -2362,15 +2364,17 @@ impl Session {
                 Ok(())
             };
         }
-        // The first call on a part without a link saves the host's edit (`unlinked_part_saves_host_edit.rs`, corpus PRs 2053,
-        // 2142 and 2213).
-        if !other_reached && self.save_host_edit_at_unlinked_part_call(&host, child, m, target)? {
+        // The first call on a part without a link saves the host's edit (`part_call_saves_host_edit.rs`, corpus PRs 2053,
+        // 2142 and 2213), and so does the first call on a part linked to the host's key (`linked_part_saves_host_edit.rs`,
+        // corpus PRs 2245, 2508 and 2723).
+        if !other_reached && self.save_host_edit_at_part_call(&host, child, m, target, field_read)? {
             return Ok(());
         }
         if !field_read {
             // The cells read a field: after another first call on the part, a later read is in none.
             Self::note_new_row_call_unmeasured(&host);
-            // Kept, not pinned: a first New, First, Last or GoToKey on a part while the stored host holds an edit saves
+            // Kept, not pinned, only for shapes outside both part-call gates above (`save_host_edit_at_part_call`): a first
+            // New, First, Last or GoToKey on a part while the stored host holds an edit saves
             // nothing, as before the field read was pinned (baseline cases 60868 OpenNew_NumberAssignedOnInsert_
             // FirstThenWriteCarriesTheNumber, _LinesInsertedInCode_LastThenWriteLandsOnTheLastLine; 71494, 71495 P182b_*;
             // 78622 DocumentHost_HeaderEditAndPartEdit; 60412 HostEdit_SurvivesAPartSavingItsOwnRow).

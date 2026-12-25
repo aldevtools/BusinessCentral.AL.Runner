@@ -1,0 +1,20 @@
+{
+  "id": "7a1f0c64-1006-4a95-b8d2-9c64a0951322",
+  "name": "Option Readers Two Files",
+  "publisher": "alrunner",
+  "version": "1.0.0.0",
+  "dependencies": [],
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "idRanges": [
+    {
+      "from": 91660,
+      "to": 91669
+    }
+  ],
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "features": [
+    "TranslationFile"
+  ]
+}

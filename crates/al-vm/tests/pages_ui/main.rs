@@ -78,6 +78,7 @@ mod handed_record_integer_filter;
 mod held_above_close_code;
 mod hidden_part_journal_shape;
 mod host_save_record_parts;
+mod linked_part_saves_host_edit;
 mod list_caption_expression;
 mod list_caption_filter;
 mod list_caption_relation_where;
