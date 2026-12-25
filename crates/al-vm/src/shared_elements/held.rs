@@ -108,9 +108,7 @@ impl Session {
                 let mut v = self.slot_default(slot);
                 self.reset_held(&slot.ty, &old, &mut v, seen)?;
                 // Measured for a table with such an array (`ClearRecord_OwnTemporaryRows`); in another table the rows go, as before.
-                if keeps_rows
-                    && matches!(&old, Value::Record(r) if r.borrow().temporary && r.borrow().temp_id.is_some())
-                {
+                if keeps_rows && matches!(old, Value::Record(_)) && self.temp_rows_now(&old) {
                     assume(Assumption::ArrayElementsShareOneObject);
                     crate::interp::keep_temp_table(&old, &v);
                 }

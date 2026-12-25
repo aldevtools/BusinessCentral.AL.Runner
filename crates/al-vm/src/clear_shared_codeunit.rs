@@ -323,7 +323,7 @@ impl Session {
     }
 
     /// Whether a temporary table `v` reaches ([`Session::temp_hold`]) holds a row now, shared by a record outside or not.
-    fn temp_rows_now(&self, v: &Value) -> bool {
+    pub(crate) fn temp_rows_now(&self, v: &Value) -> bool {
         self.temp_walk(v).tables.values().any(|t| t.rows > 0)
     }
 
