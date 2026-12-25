@@ -267,3 +267,11 @@ NB LL NoRow Blocks::NoRow_5View_S_N_P	ASSUMED last-long-list-code (corpus PR 263
 NB LL Over Loads::GrpCurr_T	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListStepsOverLoads.al, issue 11786 GrpCurr_T; still differs from BC)
 NB LL Over Loads::GrpRec_T	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListStepsOverLoads.al, issue 11786 GrpRec_T; still differs from BC)
 NB LL Over Loads::Bins25_Count_T	PINNED corpus:"LT TW Block Edge Tests"/GoToKeyLastRowOfFullBlockFullBlockAfter covers only the difference from main: the Next onto the last row held reads the next load at arrival, as that GoToKey step does, and BC agrees. The cell still fails in the read log of the page action, which is the same on main and is not pinned: issue 11786, Bins25_Count_T
+# Rows held around the row of a page action (src/AroundAction.al, BC 28.5). Main refuses the move after the action.
+NB LL AA Tests::Curr_Flt40_N20_Get35	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListAroundAction.al Curr_Flt40_N20_Get35)
+NB LL AA Tests::Curr_Len100_G50_Get25	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListAroundAction.al Curr_Len100_G50_Get25)
+NB LL AA Tests::Curr_Len40_N20_Get40	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListAroundAction.al Curr_Len40_N20_Get40)
+NB LL AA Tests::Curr_Len41_N20_Get21	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListAroundAction.al Curr_Len41_N20_Get21)
+NB LL AA Tests::Curr_Len60_L_Get30	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListAroundAction.al Curr_Len60_L_Get30)
+NB LL AA Tests::Curr_Two_Get25_N5_Ping	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListAroundAction.al Curr_Two_Get25_N5_Ping)
+NB LL AA Tests::Curr_Two_N20_Get25_Get3	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListAroundAction.al Curr_Two_N20_Get25_Get3)
