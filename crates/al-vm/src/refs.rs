@@ -1936,6 +1936,22 @@ impl Session {
         }
     }
 
+    /// Stores `v`, the converted value of `FieldRef.Value := v`, in the field at `pos` of `rec`, a record of table `table`.
+    fn store_fieldref_value(&self, rec: &Rec, table: usize, pos: usize, v: Value) -> Result<(), Signal> {
+        let mut r = rec.borrow_mut();
+        let kind = || self.blob_field_kind(table, pos);
+        let how = BlobMove::FieldRefValue;
+        let cell = crate::records::assigned(&r, self.commits, pos, &v, how, kind);
+        let v = crate::blob_transfer::moved(Some(&r.fields[pos]), v, how, Holder::Other, kind)?;
+        crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
+        self.note_assigned_blob(&mut r, pos, cell);
+        crate::partial::note_buffer_write(&mut r);
+        if r.load.partial {
+            r.load.written(pos);
+        }
+        Ok(())
+    }
+
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         // How this call's value was written. Taken here, before any trigger runs, so that a write a trigger makes does not
         // read it.
@@ -2043,22 +2059,7 @@ impl Session {
                     if let Value::Decimal(d) = &v {
                         self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
                     }
-                    let mut r = rec.borrow_mut();
-                    let kind = || self.blob_field_kind(t.object as usize, pos);
-                    let cell = crate::records::assigned(&r, self.commits, pos, &v, BlobMove::FieldRefValue, kind);
-                    let v = crate::blob_transfer::moved(
-                        Some(&r.fields[pos]),
-                        v,
-                        BlobMove::FieldRefValue,
-                        Holder::Other,
-                        kind,
-                    )?;
-                    crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
-                    self.note_assigned_blob(&mut r, pos, cell);
-                    crate::partial::note_buffer_write(&mut r);
-                    if r.load.partial {
-                        r.load.written(pos);
-                    }
+                    self.store_fieldref_value(&rec, t.object as usize, pos, v)?;
                     Ok(Value::Null)
                 }
             },
