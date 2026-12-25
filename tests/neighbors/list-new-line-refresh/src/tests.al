@@ -20,7 +20,7 @@ codeunit 78702 "NLR Lib"
             for I := 1 to 80 do
                 AddRow('D' + Format(1000 + I, 0, 9), 4);
         Other.DeleteAll();
-        Other."No." := 'O1';
+        Other."No." := 1;
         Other.Insert();
         Line.DeleteAll();
         for I := 1 to 3 do begin
