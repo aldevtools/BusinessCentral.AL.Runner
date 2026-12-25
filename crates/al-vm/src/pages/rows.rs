@@ -2025,6 +2025,19 @@ impl Session {
         Ok(landed)
     }
 
+    /// Raises the error of a GoToKey with `given` values where the primary key has another number of fields.
+    fn go_to_key_value_count(&mut self, st: &St, given: usize) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let wanted = self.table(&rec)?.keys[0].len();
+        if given != wanted && (st.borrow().host.is_some() || given > wanted) {
+            return Err(error_code(
+                "The number of arguments does not match the number of primary key fields.",
+                "TestInvalidNumberOfKeyFieldValues",
+            ));
+        }
+        Ok(())
+    }
+
     /// GoToKey / GoToRecord: a forward scan from the first row of the view, populating every row it
     /// passes, so a row whose population fails stops the search there (corpus
     /// corpus:"AFT Expression Timing Tests", RowFormat_GoToKeyPastTheFailingRow_ReadsAsTheTestPageNotOpen).
@@ -2041,16 +2054,7 @@ impl Session {
         // Texts and codes: corpus:"Probe TestPage Contracts"/TestPart_GoToKey_Arity_AndMissingKey (TestPart_GoToKey_Arity_AndMissingKey).
         // A page too raises for more values than the key has fields (corpus:"LT P82 TestPage"/Navigation_GoToKey
         // `too-many-key-values`); fewer is pinned for a part only.
-        {
-            let rec = self.page_rec(st);
-            let wanted = self.table(&rec)?.keys[0].len();
-            if key.len() != wanted && (st.borrow().host.is_some() || key.len() > wanted) {
-                return Err(error_code(
-                    "The number of arguments does not match the number of primary key fields.",
-                    "TestInvalidNumberOfKeyFieldValues",
-                ));
-            }
-        }
+        self.go_to_key_value_count(st, key.len())?;
         if self.provider_keeps_no_row(st, PageMethod::GoToKey)? {
             return self.go_to_key_miss(st, result_used);
         }
