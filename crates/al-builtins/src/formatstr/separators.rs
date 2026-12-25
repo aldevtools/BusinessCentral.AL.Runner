@@ -93,12 +93,9 @@ pub(super) fn format(
     }
     // On an Integer or a BigInteger a decimals code of this family is the invalid-format error (corpus:"LT FCM Tests":
     // the cells `_0` and `_1000`, whose values are Integer literals; corpus:"LT FM Numeric"/Format_Integer_0_1, corpus:"LT FM Numeric"/Format_Integer_0_2, corpus:"LT FM Numeric"/Format_BigInteger_0_1, corpus:"LT FM Numeric"/Format_BigInteger_0_2).
-    // `<Decimals>` alone with a `<1000Character>` is measured by corpus PR 2711 only (FormatLengthNumberThousand.al).
+    // `<Decimals>` alone with a `<1000Character>` raised the same error unmarked before this function read it, and corpus PR
+    // 2711 measures it (FormatLengthNumberThousand.al): unmarked.
     if whole_number_type && decimals > 0 {
-        let width = codes.iter().any(|c| matches!(c, Code::Decimals(Some(_))));
-        if comma.is_none() && !width {
-            assume(Assumption::FormatLengthNumberString);
-        }
         return Some(Err(()));
     }
     if both {

@@ -312,6 +312,20 @@ const LENGTH_CELLS: &[(&str, i32, &str, &str)] = &[
 
 /// Padding the decimals to a precision is pinned (corpus:"LT FCM Tests" Format_Prec11Std0CommaComma_En): without a
 /// region, or with one whose separators are en-US's, it runs without an assumption.
+/// The invalid-format error of a bare `<Decimals>` with `<1000Character>` on an Integer was unmarked before; it stays so.
+#[test]
+fn a_bare_decimals_error_on_a_whole_number_is_not_assumed() {
+    let _ = take_hits();
+    let got = text(
+        &Value::Integer(1234567),
+        0,
+        "<Integer><1000Character,.><Decimals>",
+        None,
+    );
+    assert_eq!(got, "!");
+    assert_eq!(take_hits(), []);
+}
+
 #[test]
 fn a_padded_precision_without_another_separator_is_not_assumed() {
     let v = Value::Decimal(Decimal::from(1234));

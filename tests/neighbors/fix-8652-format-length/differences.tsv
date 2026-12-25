@@ -24,3 +24,8 @@ Neighbors FmtLen Number Tests::RegionDeDE_S6	ASSUMED format-length-number-string
 Neighbors FmtLen Number Tests::RegionDeDE_S7	ASSUMED format-length-number-string,ran-after-refused-step (corpus PR 2711)
 Neighbors FmtLen Number Tests::RegionDeDE_S9	ASSUMED format-length-number-string,ran-after-refused-step (corpus PR 2711)
 Neighbors FmtLen Number Tests::ThousandAndSeparator_WithoutRegion	ASSUMED format-length-number-string,ran-after-refused-step (corpus PR 2711)
+Neighbors FmtLen Number Tests::Character1000_Decimals	ASSUMED format-length-number-string,ran-after-refused-step (corpus PR 2711)
+Neighbors FmtLen Number Tests::Character1000_Decimals3	ASSUMED format-length-number-string,ran-after-refused-step (corpus PR 2711)
+Neighbors FmtLen Number Tests::CommaBefore_Decimals	ASSUMED format-length-number-string,ran-after-refused-step (corpus PR 2711)
+Neighbors FmtLen Number Tests::IntegerThousand_CommaComma_Negative	ASSUMED format-length-number-string,ran-after-refused-step (corpus PR 2711)
+Neighbors FmtLen Number Tests::IntegerThousand_CommaDot	ASSUMED format-length-number-string,ran-after-refused-step (corpus PR 2711)
