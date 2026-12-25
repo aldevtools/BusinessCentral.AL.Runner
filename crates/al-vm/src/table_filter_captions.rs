@@ -37,15 +37,15 @@ pub(crate) fn table(s: &Session, t: &TableDef) -> Option<String> {
             .map(|(_, v)| v.as_str())
     };
     let ext_over_own = o.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN);
-    if ext_over_own || prop("Caption").is_some() || s.caption_refused(t.object as usize).is_some() {
+    if ext_over_own || prop("Caption").is_some() || s.caption_refusal(t.object as usize, true).is_some() {
         return None;
     }
     entry(s, prop("CaptionML")?)
 }
 
 /// The caption of field `pos` of `t`, with the assumption it is served under (marked by the caller when the field is found):
-/// - under language 1031, a field that declares a CaptionML and no Caption or CaptionClass, with no translation file of the
-///   session language reaching its table: its DEU entry (tablefilter-name-forms; under 1033 `Session::field_caption_written`
+/// - under language 1031, a field that declares a CaptionML and no Caption or CaptionClass, with no unit for it in a file of the
+///   session language (`Session::field_caption_unit_refusal`): its DEU entry (tablefilter-name-forms; under 1033 `Session::field_caption_written`
 ///   already gives the ENU entry, corpus:"LT RcB Init" Props_BlankZero_Option_Caption);
 /// - a field whose CaptionClass the runner reads as a text and that declares no CaptionML: its Caption, else its name, never
 ///   the CaptionClass text (R1.al:574 CaptionClass_Prefix `pre`, `four_name`, `class_text`; tablefilter-name-forms);
@@ -55,7 +55,7 @@ pub(crate) fn field(s: &Session, t: &TableDef, pos: usize) -> (Result<WrittenCap
     let deu = al_builtins::format::FormatCtx::language(s) == 1031
         && !declares("Caption")
         && !declares("CaptionClass")
-        && s.translated_read_refusal(t.object as usize, String::new).is_none();
+        && s.field_caption_unit_refusal(t, pos).is_none();
     if let Some(c) = deu.then(|| entry(s, &s.field_property(t, pos, "CaptionML")?)).flatten() {
         return (Ok(WrittenCaption::Text(c)), Some(Assumption::TablefilterNameForms));
     }

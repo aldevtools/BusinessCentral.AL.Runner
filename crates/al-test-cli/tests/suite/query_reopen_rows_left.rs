@@ -5,7 +5,7 @@
 //! neighbor: a chain of the pinned steps runs clean, a fact only the open probe measures runs on assumption
 //! `query-reopen-rows-left`, and any other refuses.
 
-use al_builtins::assumptions::Assumption::QueryReopenRowsLeft;
+use al_builtins::assumptions::Assumption::{QueryReopenRowsLeft, QuerySaveEndsOpenRows};
 use al_testkit::outcomes_and_marks_in;
 use al_testrun::Outcome;
 
@@ -103,6 +103,8 @@ enum Want {
     Pass,
     /// Runs to its end on the assumption.
     Probed,
+    /// Runs to its end on the assumption of a save that ended the rows, without this one.
+    Saved,
     /// Refuses the second Open.
     Refused,
     /// Refuses in or after the OnBeforeOpen trigger of the second Open.
@@ -168,6 +170,7 @@ codeunit 62812 T
         let ok = match want {
             Want::Pass => *o == Outcome::Pass && !marked,
             Want::Probed => *o == Outcome::Pass && marked,
+            Want::Saved => *o == Outcome::Pass && !marked && marks.contains(&QuerySaveEndsOpenRows),
             Want::Refused => matches!(o, Outcome::NotRun(why) if why.contains("already open and was read from")),
             Want::Trigger => matches!(o, Outcome::NotRun(why) if why.contains("opened again while rows were left")),
         };
@@ -316,7 +319,12 @@ fn a_second_open_with_one_probed_fact_starts_over_on_the_assumption() {
                 ),
             ),
             between("ACommitThenARead", "Commit(); Q.Read();", all),
-            between("ASaveAsXml", "B.Out(O); Q.SaveAsXml(O);", all),
+            // A save that wrote nothing leaves the rows (corpus pull request 2777, "Query Save That Fails").
+            between(
+                "ASaveThatFails",
+                "B.Out(O); if Q.SaveAsCsv(O, 0, '') then Error('saved');",
+                all,
+            ),
             between(
                 "SecurityFilteringSet",
                 "Q.SecurityFiltering(SecurityFilter::Filtered);",
@@ -361,6 +369,26 @@ fn a_second_open_with_one_unmeasured_fact_refuses() {
             "Seed(); T.Open(); T.Read(); T.Again();".into(),
             Want::Refused,
         )],
+    );
+}
+
+/// A save that succeeds ends the rows and runs OnBeforeOpen, so the next `Open` is no second `Open` while rows are left, and
+/// a filter the trigger sets in the save is none that it sets at one (corpus pull request 2777, "Query Save While Open").
+#[test]
+fn an_open_after_a_save_that_ended_the_rows_rests_on_the_save() {
+    let save = |name, method: &str| {
+        let body = format!("Seed(); Q.Open(); Q.Read(); B.Out(O); Q.{method}(O); Q.Open(); {ALL}");
+        (name, body, Want::Saved)
+    };
+    let trigger = "Seed(); T.SetMode(1); T.Open(); T.Read(); B.Out(O); T.SaveAsCsv(O); T.Open(); T.Read(); if T.Id <> 2 then Error('%1', T.Id);";
+    check(
+        "",
+        &[
+            save("Xml", "SaveAsXml"),
+            save("Json", "SaveAsJson"),
+            save("Csv", "SaveAsCsv"),
+            ("ATriggerThatSetsAFilter", trigger.into(), Want::Saved),
+        ],
     );
 }
 
