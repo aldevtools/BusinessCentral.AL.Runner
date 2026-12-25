@@ -2,6 +2,7 @@
 //! (ADR-053 step 2, al-runner issue 7187).
 
 use super::*;
+use crate::caption_in_force::object_caption_unit;
 use crate::translations::{extension_declares_caption, extensions_of, has_property, literal_caption_only, member_part};
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -81,8 +82,8 @@ impl Session {
     }
 
     /// Why the caption of page `object` is refused: a translation file of the page's app, or of the app of an extension of it,
-    /// in the language in force (ADR-053 step 1). Served without a unit only in the measured shapes
-    /// ([`Self::page_caption_without_unit`]).
+    /// in the language in force (ADR-053 step 1). Served only in the measured shapes
+    /// ([`Self::page_caption_in_force`]).
     pub(super) fn page_caption_refusal(&self, st: &St) -> Option<String> {
         let (object, part) = {
             let s = st.borrow();
@@ -91,27 +92,57 @@ impl Session {
         let why = self.translated_read_refusal(object, || {
             format!("the caption of page {}", self.engine.program.objects[object].name)
         })?;
-        if part || !self.page_caption_without_unit(object) {
+        // A part shows a caption on the shapes `part_caption.rs` measures; every other one keeps the refusal.
+        if (part && !self.part_shows_declared_caption(st)) || self.page_caption_in_force(object).is_none() {
             return Some(why);
         }
         assume(Assumption::XliffCaptionWithoutUnit);
         None
     }
 
-    /// Assumption `xliff-caption-without-unit`, the page caption: a page with a literal `Caption` whose extensions set none,
-    /// without a unit for it under 1031 (corpus-pr2733:"TlCaption Without Unit"/PageCaption_NoUnit).
-    fn page_caption_without_unit(&self, object: usize) -> bool {
+    /// The caption in force of page `object` under 1031 (`caption_in_force`, assumption `xliff-caption-without-unit`): a page
+    /// with a literal `Caption` that no extension sets or has a unit for. `None` outside of that shape, and where only the
+    /// en-US file of an app without a file of 1031 has a unit: the caller keeps its own answer.
+    pub(super) fn page_caption_in_force(&self, object: usize) -> Option<String> {
         let p = &self.engine.program;
         let o = &p.objects[object];
-        al_builtins::format::FormatCtx::language(self) == 1031
-            && o.kind == ir::ObjKind::Page
-            && literal_caption_only(o).is_some()
-            && !extensions_of(p, o).any(extension_declares_caption)
-            && !self.text_may_have_unit(object, &ir::xliff_part("Property", "Caption"), 1031)
+        if al_builtins::format::FormatCtx::language(self) != 1031
+            || o.kind != ir::ObjKind::Page
+            || self.extension_decides_caption(object)
+        {
+            return None;
+        }
+        let source = literal_caption_only(o).map(unquote)?;
+        let part = ir::xliff_part("Property", "Caption");
+        if !self.app_translates_into(object, 1031) && self.text_may_have_unit(object, &part, 1033) {
+            return None;
+        }
+        let what = || format!("the caption of page {}", o.name);
+        let read = self
+            .caption_in_force(o.app as usize, &object_caption_unit(o)?, &source, &what)
+            .ok()?;
+        let Some(text) = read else {
+            return Some(source);
+        };
+        assume(Assumption::XliffCaptionWithoutUnit);
+        Some(text)
+    }
+
+    /// What a read of the page's caption gives without the captions of its extensions: the assigned caption, else the one in
+    /// force ([`Self::page_caption_in_force`]), else the page's own.
+    pub(super) fn page_caption_read(&self, st: &St) -> String {
+        let (object, assigned) = {
+            let s = st.borrow();
+            (s.object as usize, s.caption.is_some())
+        };
+        (!assigned)
+            .then(|| self.page_caption_in_force(object))
+            .flatten()
+            .unwrap_or_else(|| self.page_caption(st))
     }
 
     /// What `CurrPage.Caption` reads and a TestPage caption starts with: the assigned caption, else the one the extensions
-    /// of the page give it, else the page's own.
+    /// of the page give it, else [`Self::page_caption_read`].
     pub(super) fn shown_page_caption(&self, st: &St) -> String {
         let (object, assigned) = {
             let s = st.borrow();
@@ -120,7 +151,7 @@ impl Session {
         if !assigned && let Some(c) = self.extension_page_caption(object) {
             return c;
         }
-        self.page_caption(st)
+        self.page_caption_read(st)
     }
 
     /// The caption the extensions of page `object` give it under 1031 and 1033 (assumption `xliff-caption-without-unit`,
@@ -296,16 +327,11 @@ impl Session {
             return Ok(ControlCaption::Source);
         }
         let what = || format!("the caption of control {} of page {}", ctl.name, po.name);
-        match self.app_translation(app as usize, &xliff, &what) {
-            Ok(Some(t)) => Ok(ControlCaption::Text(t)),
-            Ok(None) => {
-                let source = match ctl.prop("caption") {
-                    Some(ir::PropVal::Lit(c)) => Some(unquote(c)),
-                    _ => None,
-                };
-                let enu = source.and_then(|s| self.enu_without_unit(app as usize, &xliff, &s));
-                Ok(enu.map_or(ControlCaption::Source, ControlCaption::Text))
-            }
+        let Some(ir::PropVal::Lit(source)) = ctl.prop("caption") else {
+            return Ok(ControlCaption::Legacy);
+        };
+        match self.caption_in_force(app as usize, &xliff, &unquote(source), &what) {
+            Ok(caption) => Ok(caption.map_or(ControlCaption::Source, ControlCaption::Text)),
             Err(why) => unsupported(why),
         }
     }

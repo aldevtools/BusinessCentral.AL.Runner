@@ -1273,8 +1273,8 @@ impl Session {
         }
     }
 
-    /// The caption of the page in force: what `CurrPage.Caption := x` set, else its `Caption`
-    /// property, else the page name.
+    /// The caption of the page: what `CurrPage.Caption := x` set, else its `Caption` property, else the page name. No
+    /// translation file changes it (`page_caption_read`).
     pub(super) fn page_caption(&self, st: &Rc<RefCell<PageState>>) -> String {
         if let Some(c) = &st.borrow().caption {
             return c.clone();
@@ -1286,11 +1286,6 @@ impl Session {
     pub(super) fn declared_page_caption(&self, object: usize) -> String {
         let engine = self.engine();
         let o = &engine.program.objects[object];
-        if o.kind == ir::ObjKind::Page
-            && let Some(enu) = self.object_caption_without_unit(o)
-        {
-            return enu;
-        }
         o.properties
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("Caption"))
@@ -1367,7 +1362,7 @@ impl Session {
             .flatten();
         let base = match &extended {
             Some(c) => c.clone(),
-            None => self.page_caption(st),
+            None => self.page_caption_read(st),
         };
         let engine = self.engine();
         // A caption a translation file of the page's app could change in the language in force (ADR-053 step 1).

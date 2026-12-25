@@ -22,7 +22,7 @@ impl Session {
         self.caption_refusal_by(object, false, false).is_some()
     }
 
-    /// The caption of a read that is no error text: per text ([`Self::caption_refused`]).
+    /// The source caption of a read that is no error text: per text ([`Self::caption_refused`]).
     pub(crate) fn read_caption(&self, t: &TableDef) -> String {
         if self.caption_refused(t.object as usize).is_some() {
             return al_builtins::native::UNPINNED_ERROR.to_string();
@@ -31,20 +31,26 @@ impl Session {
     }
 
     /// The table's caption as its source declares it: a tableextension's Caption over its own, its Caption, or its name.
-    /// Under 1031, the en-US unit where the file of 1031 has none.
     pub(crate) fn source_caption(&self, t: &TableDef) -> String {
         let o = &self.engine.program.objects[t.object as usize];
         if let Some((_, v)) = o.properties.iter().find(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN) {
             return v.trim().trim_matches('\'').to_string();
-        }
-        if let Some(enu) = self.object_caption_without_unit(o) {
-            return enu;
         }
         o.properties
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("Caption"))
             .map(|(_, v)| v.trim().trim_matches('\'').to_string())
             .unwrap_or_else(|| t.name.clone())
+    }
+
+    /// The table's caption where the file of the language in force gives none: under 1031 the en-US unit, else the source.
+    pub(crate) fn caption_without_unit(&self, t: &TableDef) -> String {
+        let o = &self.engine.program.objects[t.object as usize];
+        let ext_over_own = o.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN);
+        (!ext_over_own)
+            .then(|| self.object_caption_without_unit(o))
+            .flatten()
+            .unwrap_or_else(|| self.source_caption(t))
     }
 
     /// The related table's caption in the TableRelation error of a Validate: [`Self::caption`]. A tableextension's Caption
@@ -59,7 +65,7 @@ impl Session {
     /// extension shape is served (the readers a probe measured) or keeps the step 1 refusal.
     pub(crate) fn caption_checked(&self, t: &TableDef, reader: CaptionReader) -> Result<String, Signal> {
         let Some(why) = self.caption_refused(t.object as usize) else {
-            return Ok(self.source_caption(t));
+            return Ok(self.caption_without_unit(t));
         };
         // A caption a translation file of its app gives in the language in force (ADR-053 step 2), also when only the
         // table's own app extends it without a Caption.
@@ -75,7 +81,7 @@ impl Session {
                 }
                 Ok(text)
             }
-            Ok(None) => Ok(self.source_caption(t)),
+            Ok(None) => Ok(self.caption_without_unit(t)),
             Err(why) => Err(Signal::unsupported(why)),
         }
     }
