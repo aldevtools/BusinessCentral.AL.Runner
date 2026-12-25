@@ -611,9 +611,10 @@ impl Session {
         }
         // Back on the row the cursor is on. A page that serves its rows from triggers steps back
         // through them: the row is not necessarily in the table. After a landing with OnFindRecord(`-`) the window starts at the
-        // first row of the view and the page is asked nothing (corpus PR 2713 "EFK Tests" `Landing_*`: `F-;N1>1;N1>1;N1>0;`).
+        // first row of the view and no OnNextRecord(-1) is asked (corpus PR 2713 "EFK Tests" `Landing_*`: `F-;N1>1;N1>1;N1>0;`).
+        // Only the calls are left out: where the view ended is still noted.
         let from_start = st.borrow().landed_from_view_start;
-        if find_page && !from_start {
+        if find_page {
             let no_row_triggers = !self.declares(st, "onaftergetrecord") && !self.declares(st, "onaftergetcurrrecord");
             if no_row_triggers
                 && view_ended_at_open
@@ -677,18 +678,20 @@ impl Session {
                 if let Some(first) = keys.first() {
                     rec.borrow_mut().fields = first.stored.clone().into();
                 }
-                self.nav_next(st, -1)?;
+                if !from_start {
+                    self.nav_next(st, -1)?;
+                }
                 if ascending_find_list_ended {
                     st.borrow_mut().window.read_to_end = true;
                 }
             } else {
-                for _ in 0..walked {
+                for _ in 0..if from_start { 0 } else { walked } {
                     if !self.nav_next(st, -1)? {
                         return unsupported("OnNextRecord did not step back over the rows it served");
                     }
                 }
             }
-        } else if !find_page {
+        } else {
             self.ret_used = true;
             self.record_op(RecordOp::Get, &rec, &mut start.clone())?;
         }

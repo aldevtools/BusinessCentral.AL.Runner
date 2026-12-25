@@ -150,6 +150,70 @@ page 50182 "EL Find Curr"
     end;
 }
 
+page 50183 "EL Find Where"
+{
+    PageType = Worksheet;
+    SourceTable = "ES Line";
+    SourceTableTemporary = true;
+    SourceTableView = where(Id = filter(<> 0));
+    InsertAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(DocTypeCtl; Rec.DocType) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    I: Integer;
+                begin
+                    for I := 1 to 6 do begin
+                        Rec.Init();
+                        Rec.Id := I;
+                        Rec.DocType := "EA Doc".FromInteger((I - 1) mod 4);
+                        Rec.Insert();
+                    end;
+                    Rec.FindFirst();
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Log: Codeunit "EL Log";
+    begin
+        Log.Add('F' + Which);
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer) Moved: Integer
+    var
+        Log: Codeunit "EL Log";
+    begin
+        Moved := Rec.Next(Steps);
+        Log.Add('N' + Format(Steps) + '>' + Format(Moved));
+    end;
+}
+
 codeunit 50180 "EL Log"
 {
     SingleInstance = true;
@@ -308,6 +372,21 @@ codeunit 50181 "EA Landing Tests"
         Log.Take();
         P.Filter.SetFilter(Id, '2..5');
         Check(Log.Take() + ' at ' + P.IdCtl.Value(), 'F-;N1>1;N1>1;N1>1;N1>0;F=;C2; at 2');
+        P.Close();
+    end;
+
+    // The view has a WHERE part and the page no record trigger: Next() on the last row asks the page nothing, as on main.
+    [Test]
+    procedure L11_Where_View_NextOnLastRow()
+    var
+        P: TestPage "EL Find Where";
+        Log: Codeunit "EL Log";
+    begin
+        P.OpenView();
+        P.Fill.Invoke();
+        P.Filter.SetFilter(Id, '2');
+        Log.Take();
+        Check(Format(P.Next()) + ' ' + Log.Take() + ' at ' + P.IdCtl.Value(), 'No  at 2');
         P.Close();
     end;
 
