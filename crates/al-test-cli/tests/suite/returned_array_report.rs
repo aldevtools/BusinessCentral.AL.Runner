@@ -6,8 +6,8 @@ const SRC: &str = r#"
 codeunit 50102 "X Box" { var V: Text; procedure SetVal(T: Text) begin V := T; end; procedure GetVal(): Text begin exit(V); end; }
 report 50100 "X Report" {
     ProcessingOnly = true;
-    requestpage { }
-    var B: array[3] of Codeunit "X Box";
+    requestpage { layout { area(Content) { field(N; N) { ApplicationArea = All; } } } }
+    var N: Integer; B: array[3] of Codeunit "X Box";
     procedure Seed() begin B[2].SetVal('b'); end;
     procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
 }
