@@ -288,6 +288,7 @@ pub(super) fn count(t: &TableDef, filters: &[FieldFilter]) -> Result<usize, Stor
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::platform::cell;
 
     fn d(y: i32, m: u32, day: u32) -> i64 {
         i64::from(day_from_civil(y, m, day))
@@ -318,14 +319,15 @@ mod tests {
     #[test]
     fn iso_week_numbers_and_names() {
         let t = test_table();
+        let at = |r: &Row, id: u32| cell(&t, r, id).expect("a column of the test table").clone();
         let r = row(&t, 1, d(2026, 1, 19));
-        assert!(matches!(r[pos(&t, PERIOD_NO)], Value::Integer(4)));
-        assert!(matches!(&r[pos(&t, PERIOD_NAME)], Value::Text(n) if n == "4"));
+        assert!(matches!(at(&r, PERIOD_NO), Value::Integer(4)));
+        assert!(matches!(at(&r, PERIOD_NAME), Value::Text(n) if &*n == "4"));
         let r = row(&t, 0, d(2026, 1, 25));
-        assert!(matches!(r[pos(&t, PERIOD_NO)], Value::Integer(7)));
-        assert!(matches!(&r[pos(&t, PERIOD_NAME)], Value::Text(n) if n == "Sunday"));
+        assert!(matches!(at(&r, PERIOD_NO), Value::Integer(7)));
+        assert!(matches!(at(&r, PERIOD_NAME), Value::Text(n) if &*n == "Sunday"));
         let r = row(&t, 2, d(2024, 2, 1));
-        assert!(matches!(r[pos(&t, PERIOD_END)], Value::Date(e, true) if i64::from(e) == d(2024, 2, 29)));
+        assert!(matches!(at(&r, PERIOD_END), Value::Date(e, true) if i64::from(e) == d(2024, 2, 29)));
     }
 
     fn test_table() -> TableDef {
