@@ -67,6 +67,17 @@ pub struct AroundRow {
     pub read_last: Option<Vec<Value>>,
 }
 
+/// Whether an action ended on a row the client did not hold before it.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub enum NotHeldRow {
+    #[default]
+    None,
+    /// The action put Rec on it.
+    PutByAction,
+    /// The list stood on it before the action: a row the test made with New.
+    StoodOn,
+}
+
 /// The loaded rows, read as a `Window`, and what the reads that loaded them showed about the view.
 #[derive(Default)]
 pub struct RowBlock {

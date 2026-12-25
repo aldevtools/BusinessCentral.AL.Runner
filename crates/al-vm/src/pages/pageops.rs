@@ -1,4 +1,5 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
+use super::state::NotHeldRow;
 use super::*;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
@@ -514,7 +515,7 @@ impl Session {
         }
         // See `PageState::action_landed_on_new_row`: a move then is not pinned; Close and the rest leave the mark behind.
         if method.recv() != PageRecv::Page
-            && std::mem::take(&mut st.borrow_mut().action_landed_on_new_row)
+            && std::mem::take(&mut st.borrow_mut().action_landed_on_new_row) != NotHeldRow::None
             && matches!(
                 name,
                 PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous

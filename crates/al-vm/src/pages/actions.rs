@@ -1,4 +1,5 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
+use super::state::NotHeldRow;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -1139,6 +1140,10 @@ impl Session {
                 && !st.borrow().draft
                 && !st.borrow().window.is_empty())
             .then(|| st.borrow().window.iter().map(|w| w.key.clone()).collect::<Vec<_>>());
+            let stood_on = match held_before {
+                Some(_) => Some(self.row_key(&self.page_rec(st))?),
+                None => None,
+            };
             let new_line_start = self.new_line_post_start(st, held_before.as_deref())?;
             if let Some(shape) = empty {
                 self.empty_page_before_action(st, shape)?;
@@ -1219,7 +1224,10 @@ impl Session {
                             self.arrive(st)?;
                         }
                     } else if !held.iter().any(|k| Self::same_key(k, &key)) {
-                        st.borrow_mut().action_landed_on_new_row = true;
+                        st.borrow_mut().action_landed_on_new_row = match stood_on {
+                            Some(before) if Self::same_key(&before, &key) => NotHeldRow::StoodOn,
+                            _ => NotHeldRow::PutByAction,
+                        };
                     }
                 }
             }

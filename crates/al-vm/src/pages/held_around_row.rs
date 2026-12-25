@@ -11,15 +11,15 @@
 //! action's reads) and `move_around_row` (the four moves).
 
 use super::*;
-use crate::pages::state::AroundRow;
+use crate::pages::state::{AroundRow, NotHeldRow};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// Whether the client reads this list again around the row an action left: the page of `page_moves_by_loads`, on a stored
-    /// row with nothing typed, a load of rows or more held, its view as before the action. A row that is neither held nor put into Rec by the action is
-    /// one the test just made with New: its way back goes on to the first row
+    /// row with nothing typed, a load of rows or more held, its view as before the action. A row that is not held and stood on
+    /// before the action is one the test made with New: its way back goes on to the first row
     /// (corpus:"LT ListRows ActionNew"/NewRowThenAction_Ping30Rows_ReadsLogged).
     pub(super) fn reads_around_row(&mut self, st: &St, key: &[Value]) -> bool {
         let stands = {
@@ -27,7 +27,7 @@ impl Session {
             s.cursor == Cursor::Row && !s.draft && !s.dirty && s.parts.is_empty() && s.window.holds_a_load()
         };
         stands
-            && (Self::held_row_at(st, key).is_some() || st.borrow().action_landed_on_new_row)
+            && (Self::held_row_at(st, key).is_some() || st.borrow().action_landed_on_new_row == NotHeldRow::PutByAction)
             && !self.view_changed_by_action(st)
             && self.page_moves_by_loads(st)
     }
@@ -44,7 +44,7 @@ impl Session {
     /// An action left a row the client does not hold: it first reads the list from that row, then as after any action.
     /// `row` was just read once.
     pub(super) fn read_ahead_of_row_not_held(&mut self, st: &St, key: &[Value]) -> Result<(), Signal> {
-        if !std::mem::take(&mut st.borrow_mut().action_landed_on_new_row) {
+        if std::mem::take(&mut st.borrow_mut().action_landed_on_new_row) != NotHeldRow::PutByAction {
             return Ok(());
         }
         assume(Assumption::LastLongListCode);

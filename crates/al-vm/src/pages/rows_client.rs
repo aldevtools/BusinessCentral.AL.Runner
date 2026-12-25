@@ -150,18 +150,17 @@ impl Session {
     }
 
     /// Whether Next onto row `target` makes the client read the next load first (cells Plain_45V_N19 `19..40`, Curr_45V_N19
-    /// `20..40`), and flags it. A find list has no cell for Next, a view that ends with the rows held reads nothing without a
-    /// listener (cell Plain_20V_G20): both keep the older answer.
+    /// `20..40`; a find list `19..40` too), and flags it. A view that ends with the rows held reads nothing without a listener
+    /// (cell Plain_20V_G20): it keeps the older answer.
     pub(super) fn move_loads_on(&mut self, st: &St, target: usize) -> Result<bool, Signal> {
         let loads = st.borrow().window.loads_on_at(target)
             && self.moves_by_loads(st)
-            && !self.declares(st, "onfindrecord")
             && (self.current_record_heard(st) || self.row_follows_the_last_held(st)?);
         // Every step has its pin, so the chain counts as measured: the step loads at arrival as a GoToKey step onto the last
         // row held does (corpus:"LT TW Block Edge Tests"/GoToKeyLastRowOfFullBlockFullBlockAfter) and as Next does on a find
         // list without row triggers (corpus:"LT PnF Find List Moves"/RK_Asc_FindNext_25Rows). The whole chain agrees with
         // cells Curr_45V_N19 and Plain_45V_N19 of corpus PR 2632.
-        if loads && !self.own_listener_or_none(st) {
+        if loads && (self.declares(st, "onfindrecord") || !self.own_listener_or_none(st)) {
             assume(Assumption::LastLongListCode);
         }
         Ok(loads)
