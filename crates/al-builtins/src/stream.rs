@@ -88,7 +88,7 @@ pub struct BlobBuf {
     /// created on it since: the next `CreateOutStream` on the record writes to a copy, and the row keeps its content
     /// (corpus:"LT QR XP Container Tests" TT_ImportTwice_Direct).
     pub temp_inserted: bool,
-    /// The buffer is the unloaded copy a read of a database row handed out (`copy_blob_db_row`): the first stream write
+    /// The buffer is the unloaded copy a read of a database row handed out (`copy_blob_db_row_of`): the first stream write
     /// after `CreateOutStream` replaces the stored content (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_EmptyStoredBlob_Write_Modify, corpus:"LT BlobCalc"/RF_CalcFieldsBeforeWrite_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_TwoWrites, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_OutStreamNotWritten_Modify).
     pub db_row: bool,
     /// `CreateOutStream` was called on an unloaded database-row Blob and nothing was written yet: the next write empties

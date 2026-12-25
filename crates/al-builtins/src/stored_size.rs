@@ -53,7 +53,7 @@ fn by_rule(b: &[u8]) -> i32 {
 fn pinned(b: &[u8], from_29: bool) -> Option<i32> {
     let n = b.len();
     let one_letter = || b.iter().all(|c| *c == b'x');
-    match (b, n) {
+    match (b, b.len()) {
         (b"0123456789012345678901234567890123456789", _) => return Some(19),
         (b"stored" | b"into field" | b"a long stored value", _) => return Some(n as i32 + 6),
         (_, 100) if from_29 && one_letter() => return Some(10),
@@ -64,9 +64,9 @@ fn pinned(b: &[u8], from_29: bool) -> Option<i32> {
     }
     let measured_length = matches!(n, 2..=5 | 8 | 12) || (n == 1 && from_29);
     // Where the host decides, content is stored alike only when no library finds anything to shorten: up to 4 bytes (3 and 4 times
-    // one letter: corpus-pr2813), else no three bytes twice.
-    let any_host = from_29 || n <= 4 || !has_three_bytes_twice(b);
-    (measured_length && any_host && by_rule(b) == n as i32 + 6).then_some(n as i32 + 6)
+    // one letter: corpus-pr2813), else no three bytes twice. Searched only for the measured lengths, so never in a large content.
+    let is_measured = measured_length && (from_29 || n <= 4 || !has_three_bytes_twice(b)) && by_rule(b) == n as i32 + 6;
+    is_measured.then_some(n as i32 + 6)
 }
 
 fn has_three_bytes_twice(b: &[u8]) -> bool {
