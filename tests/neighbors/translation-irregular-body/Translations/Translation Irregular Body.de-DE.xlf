@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="de-DE" original="Translation Irregular Body">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 4190165967 - Field 3117900396 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>NoTarget source</source>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 3117900396 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>NoTarget source</source>
+          <target>NoTarget SECOND</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 3204462058 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>SelfClosed source</source>
+          <target/>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 3204462058 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>SelfClosed source</source>
+          <target>SelfClosed SECOND</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2234896258 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>EmptyTg source</source>
+          <target></target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2234896258 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>EmptyTg source</source>
+          <target>EmptyTg SECOND</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2168834029 - Property 2879900210" size-unit="char" translate="no" xml:space="preserve">
+          <source>TransNo source</source>
+          <target>TransNo FIRST</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2168834029 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TransNo source</source>
+          <target>TransNo SECOND</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2686074238 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>SecondNone source</source>
+          <target>SecondNone FIRST</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2686074238 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>SecondNone source</source>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2776254722 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>EndEl source</source>
+          <target>eA <g id="1">eB</g></target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2240180963 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>StartEl source</source>
+          <target><g id="1">sB</g> sC</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2362301343 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>OnlyEl source</source>
+          <target><g id="1">oB</g></target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 4021148448 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>SelfMid source</source>
+          <target>mA <x id="1"/> mC</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 3818183741 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>SelfEnd source</source>
+          <target>nA <x id="1"/></target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 3935243439 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>TwoEl source</source>
+          <target>tA<g id="1">tB</g>tC<g id="2">tD</g>tE</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 3658314079 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Nested source</source>
+          <target>nA <g id="1">nB <g id="2">nC</g> nD</g> nE</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2790486453 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Comment source</source>
+          <target>cA <!-- c --> cB</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 3044548085 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Cdata source</source>
+          <target>dA <![CDATA[dB]]> dC</target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 2397838112 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Space source</source>
+          <target>pA<g id="1">pB</g> </target>
+        </trans-unit>
+        <trans-unit id="Table 4190165967 - Field 81623120 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>FirstFile source</source>
+          <target>FirstFile translated</target>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+  <file datatype="xml" source-language="en-US" target-language="de-DE" original="Translation Irregular Body">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 4190165967 - Field 3420903906 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>SecondFile source</source>
+          <target>SecondFile translated</target>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+  <file datatype="xml" source-language="en-US" original="Translation Irregular Body">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 4190165967 - Field 582329623 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>NoLanguageFile source</source>
+          <target>NoLanguageFile translated</target>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>
