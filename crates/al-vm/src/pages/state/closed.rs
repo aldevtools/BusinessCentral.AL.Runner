@@ -222,7 +222,7 @@ closed_check! {
     factbox_line: untouched(factbox_line),
     left_view_test_filter: untouched(left_view_test_filter),
     left_view_asked_by: untouched(left_view_asked_by),
-    left_view_row_held: untouched(left_view_row_held),
+    left_view_row_held: !*left_view_row_held,
     saving_update_asked: !*saving_update_asked,
     sourceless_filter_served: !*sourceless_filter_served,
     probe_calls: *probe_calls == Default::default(),

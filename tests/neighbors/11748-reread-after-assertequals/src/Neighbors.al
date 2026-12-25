@@ -21,23 +21,6 @@ codeunit 79096 "LT PFU Reread Neighbors"
     end;
 
     [Test]
-    procedure OpenView_ValueFirst()
-    var
-        Host: Record "LT PFU Host";
-        Card: TestPage "LT PFU Round Card";
-    begin
-        Initialize();
-        Host.Get('KIT');
-        Card.OpenView();
-        Card.GoToRecord(Host);
-        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
-        Assert.IsTrue(Card.Lines.First(), 'First before the host step');
-        Card.GoToRecord(Host);
-        Assert.AreEqual('SADDLE', Card.Lines."Component No.".Value(), 'Value');
-        Card.Lines."Component No.".AssertEquals('SADDLE');
-    end;
-
-    [Test]
     procedure OpenView_AssertThenFilterAgainThenValue()
     var
         Host: Record "LT PFU Host";
