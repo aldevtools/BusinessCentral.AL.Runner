@@ -849,77 +849,13 @@ fn duration_with_number(op: Arith, duration_first: bool, d: i64, k: i64) -> Resu
     .ok_or_else(|| Signal::Unsupported("Duration overflow (error text not pinned yet)".into()))
 }
 
-/// Duration `/`, `div` and `mod` by a whole number, and Duration / Duration (pinned by corpus
-/// corpus:"LT P85 Duration Arith"/Duration_Arithmetic with 90000 ms: `/ 4` is 22500 ms, `div 7` is 12,857, `mod 7` is 1,
-/// Duration / Duration is the Decimal 3, `/ 7` is the Decimal 12857.1428571428571; only assigning it to a Duration raises;
-/// `div` and `mod` of two Durations: corpus:"LT Dur Div Duration").
-#[cold]
-#[inline(never)]
-fn duration_divide(op: Arith, a: i64, r: &Value) -> Result<Value, Signal> {
-    let (b, by_duration) = match r {
-        Value::Duration(ms) => (*ms, true),
-        other => (int_of(other).unwrap_or(0), false),
-    };
-    if b == 0 {
-        return raise("Attempted to divide by zero.", "AL:DivideByZero");
-    }
-    if by_duration {
-        // `div` and `mod` of two Durations are a BigInteger of milliseconds (25 days div 1 ms is 2160000000, which an Integer cannot
-        // hold: Overflow under conversion of System.Int64 value 2160000000 to System.Int32, corpus:"LT Dur Div Dur Overflow"
-        // Div_Duration_QuotientDoesNotFit; Format shows it without separators): 100000 div 30000 is 3, -100000 div 30000 is -3, 100000 mod 30000 is
-        // 10000 and -100000 mod 30000 is -10000 (corpus:"LT Dur Div Duration" Div_TwoDurations,
-        // Mod_TwoDurations; a zero divisor raises above, _ZeroDivisor).
-        if op != Arith::Div {
-            let r = if op == Arith::IntDiv {
-                a.checked_div(b)
-            } else {
-                a.checked_rem(b)
-            };
-            return r
-                .map(Value::BigInteger)
-                .ok_or_else(|| Signal::Unsupported("Duration overflow (error text not pinned yet)".into()));
-        }
-    }
-    // The quotient is a Decimal and never raises (`slash-int` is `22500`, corpus:"LT Binary DateTime Ops":
-    // P195_Binary_DurationOperands); only an assignment into a Duration does when it has a fraction (corpus:"LT P85 Duration Arith"/Duration_Arithmetic
-    // `asserterror D := D1 / 7`, `Dec := D1 / D2`). The milliseconds, and a BigInteger divisor, may have 19 digits.
-    if op == Arith::Div {
-        let keep_r = by_duration || matches!(r, Value::BigInteger(_));
-        let l = (&Value::Duration(a), Decimal::from(a), true);
-        return whole_quotient(l, (r, Decimal::from(b), keep_r)).map(Value::Decimal);
-    }
-    match op {
-        // The result formats as a Decimal (`D1 div 7` is '12,857' in Format; corpus:"LT P85 Duration Arith"/Duration_Arithmetic).
-        Arith::IntDiv => Ok(Value::Decimal(Decimal::from(a / b))),
-        // The remainder is a whole number that formats without a thousands separator: `3600000 mod 1000000` is '600000', not
-        // '600,000' (corpus:"LT DtT Arithmetic"/Duration_Arithmetic `A mod 1000000`, corpus:"LT DtT Arithmetic"/Duration_Arithmetic#'A mod 1000000').
-        Arith::Mod => Ok(Value::BigInteger(a % b)),
-        _ => unsupported("Duration arithmetic (not pinned)".to_string()),
-    }
-}
-
-/// Arithmetic where a side is no number: Duration `/`, `div` and `mod` a whole number, and Duration / Duration (types/duration/
-/// corpus:"LT P85 Duration Arith"/Duration_Arithmetic), Duration / Decimal, else the refusal. Off the path of the numbers.
+/// Arithmetic where a side is no number: `/`, `div` and `mod` with a Duration on a side (`quotient::duration_divide`), else the refusal.
+/// Off the path of the numbers.
 #[cold]
 #[inline(never)]
 fn arith_not_number(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
-    use Value as V;
-    if let V::Duration(d) = l {
-        if matches!(op, Arith::Div | Arith::IntDiv | Arith::Mod) && (int_of(r).is_some() || matches!(r, V::Duration(_)))
-        {
-            return duration_divide(op, *d, r);
-        }
-        // Duration / Decimal: the Duration counts as its milliseconds and the quotient is a Decimal; a zero divisor
-        // raises DivideByZero (format-evaluate/AxDurationDateTime.al:21 Duration_DividedBy_IntegerAndDecimal,
-        // :53 Duration_DividedBy_ZeroDecimal).
-        if op == Arith::Div {
-            if let V::Decimal(b) = r {
-                if b.is_zero() {
-                    return raise("Attempted to divide by zero.", "AL:DivideByZero");
-                }
-                return whole_quotient((l, Decimal::from(*d), true), (r, *b, false)).map(V::Decimal);
-            }
-        }
+    if let Some(result) = quotient::duration_divide(op, l, r) {
+        return result;
     }
     unsupported(format!(
         "{} of {l} and {r}",
@@ -1233,11 +1169,7 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
         Arith::Add => a.checked_add(b),
         Arith::Sub => a.checked_sub(b),
         Arith::Mul => a.checked_mul(b),
-        // A BigInteger beside a whole number (with a Decimal it is kept to 18 digits above).
-        Arith::Div => {
-            let big = |v: &Value| !any_dec && matches!(v, V::BigInteger(_));
-            return whole_quotient((l, a, big(l)), (r, b, big(r))).map(V::Decimal);
-        }
+        Arith::Div => return whole_quotient((l, a), (r, b)).map(V::Decimal),
         Arith::IntDiv => (a / b).trunc().into(),
         Arith::Mod => Some(a % b),
     }

@@ -1,14 +1,15 @@
-//! The quotient `/` of two numbers: one rule for a Decimal, an Integer, a BigInteger and a Duration's milliseconds.
+//! The quotient `/` of two numbers, and `/`, `div` and `mod` with a Duration on a side.
 //!
-//! The one quotient rule of `/` (18 significant digits, normalized) for a Decimal, an Integer, a
-//! BigInteger and a Duration; a quotient that depends on whether a 19-digit BigInteger or Duration is
-//! first kept to 18 digits refuses (issues 8349, 8423). Entry points: `whole_quotient`.
+//! One rule for `/` of a Decimal, an Integer, a BigInteger and a Duration's milliseconds: each side keeps 18 significant
+//! digits, then the quotient does (`whole_quotient`). `duration_divide` adds `div` and `mod`, which are exact between two whole
+//! numbers (assumption `duration-div-mod-exact`).
 
-use super::keep_18_digits;
-use crate::describe::Describe;
-use crate::native::{Signal, unsupported};
+use super::{Arith, keep_18_digits};
+use crate::assumptions::{Assumption, assume};
+use crate::native::{Signal, raise};
 use crate::value::Value;
 use rust_decimal::Decimal;
+use rust_decimal::prelude::ToPrimitive;
 
 /// A quotient keeps 18 significant digits, rounded at the last one
 /// (corpus:"Probe Date Round Format"/Decimal_Division_KeepsEighteenSignificantDigits), and carries no
@@ -16,11 +17,7 @@ use rust_decimal::Decimal;
 /// Decimal is `decimal_overflow::past_decimal_range`'s; one whose round-up passes it, `quotient_at_limit`'s.
 fn quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal)) -> Result<Decimal, Signal> {
     let Some(q) = a.checked_div(b) else {
-        return Err(super::decimal_overflow::past_decimal_range(
-            super::Arith::Div,
-            (l, a),
-            (r, b),
-        ));
+        return Err(super::decimal_overflow::past_decimal_range(Arith::Div, (l, a), (r, b)));
     };
     q.round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
         .map(|q| q.normalize())
@@ -28,92 +25,122 @@ fn quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal)) -> Result<Deci
         .ok_or_else(|| Signal::Unsupported("decimal overflow".into()))
 }
 
-/// The quotient of `l` and `r` (their values `a` and `b`) where a side whose `keep_*` is set is a whole number of up to
-/// 19 digits (a BigInteger, a Duration's milliseconds). Whether BC keeps such a side to 18 digits first is pinned only
-/// where the quotient is the same either way (corpus:"LT P163 Decimal Digits"/QE_Decimal_BigIntegerOperands `b62p1 / 3 back`, a
-/// BigInteger); a quotient that differs refuses (issues 8349, 8423).
-pub(super) fn whole_quotient(
-    (l, a, keep_l): (&Value, Decimal, bool),
-    (r, b, keep_r): (&Value, Decimal, bool),
-) -> Result<Decimal, Signal> {
-    let q = quotient((l, a), (r, b))?;
-    let kept = |keep: bool, d: Decimal| if keep { keep_18_digits(d) } else { d };
-    let (ka, kb) = (kept(keep_l, a), kept(keep_r, b));
-    if (ka, kb) != (a, b) && quotient((l, ka), (r, kb))? != q {
-        return unsupported(format!(
-            "the quotient of {l} and {r}, a number of more than 18 digits (not pinned)",
-            l = l.describe(),
-            r = r.describe()
-        ));
+/// The quotient of `l` and `r` (their values `a` and `b`): a whole number of up to 19 digits (a BigInteger, a Duration's milliseconds)
+/// is first kept to 18, so `9223372036854775807L / 2` is 4611686018427387910 and `/ 3` is 3074457345618258600
+/// (corpus:"FLN Quotient Digits"/BigInteger_Quotients_1, corpus:"FLN Quotient Digits"/Duration_Quotients_1).
+pub(super) fn whole_quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal)) -> Result<Decimal, Signal> {
+    let kept = |v: &Value, d: Decimal| match v {
+        Value::BigInteger(_) | Value::Duration(_) => keep_18_digits(d),
+        _ => d,
+    };
+    quotient((l, kept(l, a)), (r, kept(r, b)))
+}
+
+/// `/`, `div` and `mod` where a side is a Duration and the other a number or a Duration; `None` for any other operation or operand.
+/// - `/`: `whole_quotient`, a Decimal (`90000 ms / 7` is 12857.1428571428571; only assigning it to a Duration raises,
+///   corpus:"LT P85 Duration Arith"/Duration_Arithmetic, corpus:"LT Binary DateTime Ops").
+/// - `div` and `mod` of whole numbers are exact. `mod` is a BigInteger, which formats without separators (corpus:"LT DtT
+///   Arithmetic"/Duration_Arithmetic `A mod 1000000`). `div` of two Durations is a BigInteger (corpus:"LT Dur Div Dur
+///   Overflow"/Div_Duration_QuotientDoesNotFit); any other `div` is a Decimal of the exact quotient kept to 18 digits.
+/// - `div` and `mod` with a Decimal: both sides are kept to 18 digits first, the quotient is too, and the result is a Decimal.
+///
+/// A zero divisor raises for each of them (corpus:"LT Dur Div Duration", its _ZeroDivisor tests).
+pub(super) fn duration_divide(op: Arith, l: &Value, r: &Value) -> Option<Result<Value, Signal>> {
+    let durations = [l, r].iter().filter(|v| matches!(v, Value::Duration(_))).count();
+    if durations == 0 || !matches!(op, Arith::Div | Arith::IntDiv | Arith::Mod) {
+        return None;
     }
-    Ok(q)
+    let (a, b) = (number(l)?, number(r)?);
+    if b.is_zero() {
+        return Some(raise("Attempted to divide by zero.", "AL:DivideByZero"));
+    }
+    if op == Arith::Div {
+        return Some(whole_quotient((l, a), (r, b)).map(Value::Decimal));
+    }
+    if matches!(l, Value::Decimal(_)) || matches!(r, Value::Decimal(_)) {
+        assume(Assumption::DurationDivModExact);
+        let (a, b) = (keep_18_digits(a), keep_18_digits(b));
+        let result = if op == Arith::IntDiv {
+            keep_18_digits((a / b).trunc())
+        } else {
+            a % b
+        };
+        return Some(Ok(Value::Decimal(result)));
+    }
+    let (a, b) = (a.to_i64()?, b.to_i64()?);
+    let whole = if op == Arith::IntDiv {
+        a.checked_div(b)
+    } else {
+        a.checked_rem(b)
+    };
+    let Some(whole) = whole else {
+        return Some(Err(Signal::Unsupported(
+            "Duration overflow (error text not pinned yet)".into(),
+        )));
+    };
+    let quotient = (op == Arith::IntDiv && durations == 1).then(|| keep_18_digits(Decimal::from(whole)));
+    let pinned = matches!(l, Value::Duration(_))
+        && matches!(r, Value::Integer(_) | Value::BigInteger(_) | Value::Duration(_))
+        && quotient.is_none_or(|q| q == Decimal::from(whole));
+    if !pinned {
+        assume(Assumption::DurationDivModExact);
+    }
+    Some(Ok(quotient.map_or(Value::BigInteger(whole), Value::Decimal)))
+}
+
+/// The number a Duration, a whole number or a Decimal counts as next to a Duration.
+fn number(v: &Value) -> Option<Decimal> {
+    match v {
+        Value::Duration(ms) => Some(Decimal::from(*ms)),
+        Value::Option(n, _) => Some(Decimal::from(*n)),
+        other => super::as_decimal(other),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::{Arith, arith};
-    use crate::native::Signal;
     use crate::value::Value;
     use rust_decimal::Decimal;
 
     const MAX: i64 = 9_223_372_036_854_775_807;
     const B62P1: i64 = 4_611_686_018_427_387_905;
 
-    fn refused(r: Result<Value, Signal>) -> bool {
-        matches!(r, Err(Signal::Unsupported(_)))
+    fn text(op: Arith, l: Value, r: Value) -> String {
+        match arith(op, &l, &r) {
+            Ok(Value::Decimal(d)) => format!("Decimal {d}"),
+            Ok(Value::BigInteger(n)) => format!("BigInteger {n}"),
+            other => format!("{other:?}"),
+        }
     }
 
-    /// Issue 8423: a Duration of more than 18 digits divided by a number, where keeping the milliseconds to 18 digits first
-    /// gives another quotient, refuses like the BigInteger (issue 8349); the divisor on either side of the 18 digits.
+    /// The matrix of issue 11715: a Duration of 19 digits next to each kind of number, on either side
+    /// (types/duration/DurationDivModLargeQuotient.al, the corpus file of assumption `duration-div-mod-exact`).
     #[test]
-    fn a_duration_quotient_that_depends_on_the_kept_digits_refuses() {
-        let d = |ms: i64, r: Value| arith(Arith::Div, &Value::Duration(ms), &r);
-        assert!(refused(d(MAX, Value::Integer(2))));
-        assert!(refused(d(-MAX, Value::Integer(2))));
-        assert!(refused(d(MAX, Value::BigInteger(2))));
-        assert!(refused(d(MAX, Value::Decimal(Decimal::from(2)))));
-        assert!(refused(d(999_999_999_999_999_999, Value::Duration(B62P1))));
-        assert!(refused(d(MAX, Value::Duration(2))));
-    }
-
-    /// The same quotient either way, and every Duration of 18 digits or fewer, keep main's answer.
-    #[test]
-    fn a_duration_quotient_the_kept_digits_do_not_change_keeps_its_value() {
-        let d = |ms: i64, r: Value| arith(Arith::Div, &Value::Duration(ms), &r);
-        // corpus:"LT P85 Duration Arith"/Duration_Arithmetic: 90000 ms / 7 and / 4.
-        assert!(
-            matches!(d(90_000, Value::Integer(7)), Ok(Value::Decimal(q)) if q.to_string() == "12857.1428571428571")
-        );
-        assert!(matches!(d(90_000, Value::Integer(4)), Ok(Value::Decimal(q)) if q == Decimal::from(22_500)));
-        assert!(matches!(d(90_000, Value::Duration(30_000)), Ok(Value::Decimal(q)) if q == Decimal::from(3)));
-        let third = Decimal::from(1_537_228_672_809_129_300_i64);
-        assert!(matches!(d(B62P1, Value::Integer(3)), Ok(Value::Decimal(q)) if q == third));
-        assert!(matches!(d(B62P1, Value::Decimal(Decimal::from(3))), Ok(Value::Decimal(q)) if q == third));
-        // `div` and `mod` are not quotients of this rule: main's whole numbers.
-        assert!(arith(Arith::IntDiv, &Value::Duration(MAX), &Value::Integer(2)).is_ok());
-        assert!(arith(Arith::Mod, &Value::Duration(MAX), &Value::Integer(2)).is_ok());
-    }
-
-    /// A BigInteger of more than 18 digits divided by a number: the quotient is answered only where it does not depend
-    /// on whether the BigInteger is first kept to 18 digits (corpus:"LT P163 Decimal Digits"/QE_Decimal_BigIntegerOperands `b62p1 / 3 back`);
-    /// `9223372036854775807L / 2` is not pinned (issue 8349) and refuses.
-    #[test]
-    fn a_biginteger_quotient_that_depends_on_the_kept_digits_refuses() {
-        let q = |a: i64, b: i32| arith(Arith::Div, &Value::BigInteger(a), &Value::Integer(b));
-        assert!(matches!(q(9_223_372_036_854_775_807, 2), Err(Signal::Unsupported(_))));
-        assert!(matches!(q(-9_223_372_036_854_775_807, 2), Err(Signal::Unsupported(_))));
-        let third = rust_decimal::Decimal::from(1_537_228_672_809_129_300_i64);
-        assert!(matches!(q(4_611_686_018_427_387_905, 3), Ok(Value::Decimal(d)) if d == third));
-        assert!(matches!(q(7, 2), Ok(Value::Decimal(d)) if d == rust_decimal::Decimal::new(35, 1)));
-        // The BigInteger of 19 digits on the right side.
-        let r = |a: i64| {
-            arith(
-                Arith::Div,
-                &Value::BigInteger(a),
-                &Value::BigInteger(4_611_686_018_427_387_905),
-            )
-        };
-        assert!(matches!(r(999_999_999_999_999_999), Err(Signal::Unsupported(_))));
-        assert!(matches!(r(500_000_000_000_000_000), Ok(Value::Decimal(_))));
+    fn a_duration_of_19_digits_divides_exactly_by_a_whole_number_and_by_18_digits_next_to_a_decimal() {
+        use Arith::{Div, IntDiv, Mod};
+        use Value::{BigInteger as Big, Duration as Dur, Integer as Int};
+        let dec = |m: i64, scale: u32| Value::Decimal(Decimal::new(m, scale));
+        for (op, l, r, expected) in [
+            (IntDiv, Dur(MAX), Int(2), "Decimal 4611686018427387900"),
+            (Mod, Dur(MAX), Int(2), "BigInteger 1"),
+            (IntDiv, Dur(B62P1), Int(1), "Decimal 4611686018427387910"),
+            (IntDiv, Dur(MAX), Big(2), "Decimal 4611686018427387900"),
+            (IntDiv, Big(MAX), Dur(2), "Decimal 4611686018427387900"),
+            (Mod, Big(MAX), Dur(2), "BigInteger 1"),
+            (IntDiv, Dur(MAX), dec(20, 1), "Decimal 4611686018427387910"),
+            (Mod, Dur(MAX), dec(1_000_000, 1), "Decimal 75810.0"),
+            (Mod, Dur(MAX), Int(100_000), "BigInteger 75807"),
+            (IntDiv, Dur(MAX), Dur(2), "BigInteger 4611686018427387903"),
+            (IntDiv, Int(2), Dur(MAX), "Decimal 0"),
+            (Mod, Int(2), Dur(MAX), "BigInteger 2"),
+            (Mod, dec(25, 1), Dur(MAX), "Decimal 2.5"),
+            (IntDiv, Dur(-MAX), Int(2), "Decimal -4611686018427387900"),
+            (Div, Dur(MAX), Int(-2), "Decimal -4611686018427387910"),
+            (Div, Big(MAX), Int(3), "Decimal 3074457345618258600"),
+        ] {
+            let shape = format!("{op:?} {l:?} {r:?}");
+            assert_eq!(text(op, l, r), expected, "{shape}");
+        }
     }
 }
