@@ -170,6 +170,16 @@ mod tests {
     }
 
     #[test]
+    fn a_later_write_through_an_earlier_outstream_is_refused() {
+        let mut history = crate::stream_line_breaks::LineBreakHistory::cleared(0);
+        history.xml_next_write_unmeasured = Some(3);
+        for opened in [None, Some(2), Some(3)] {
+            assert!(history.refuse_unmeasured_next_write(opened).is_err(), "{opened:?}");
+        }
+        assert!(history.refuse_unmeasured_next_write(Some(4)).is_ok());
+    }
+
+    #[test]
     fn names_that_are_not_measured_name_no_encoding() {
         assert_eq!(E::named("nope"), Some(E::Utf16));
         assert_eq!(E::named("LATIN1"), Some(E::Iso8859_1));

@@ -1,6 +1,6 @@
-// The 44 cells of corpus PR 2447 (XmlWriteToDeclaredEncodings.al, // Tests that main serves come first: after a refused one main flags the rest of the codeunit.
-codeunit 69660), one test per cell, so that each one is
+// The 44 cells of corpus PR 2447 (XmlWriteToDeclaredEncodings.al, codeunit 69660), one test per cell, so that each one is
 // compared on its own. Generated from that file; the values are BC's.
+// Tests that main serves come first: after a refused one main flags the rest of the codeunit.
 codeunit 79601 "WDE Cells"
 {
     Subtype = Test;
