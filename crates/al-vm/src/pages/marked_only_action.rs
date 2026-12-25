@@ -848,13 +848,15 @@ impl Session {
         Ok(Some(self.row_key(&self.page_rec(st))?))
     }
 
-    /// Sets the GoToKey's mark, and notes on it whether the GoToKey was for the row already shown (`from`).
-    pub(super) fn note_go_to_key_moved(&self, st: &St, quiet: bool, from: Option<Vec<Value>>) -> Result<(), Signal> {
+    /// Sets the GoToKey's mark, and notes on it whether the GoToKey was for the row already shown (`from`). It was quiet when no
+    /// page trigger ran since `triggers_before`.
+    pub(super) fn note_go_to_key_moved(&self, st: &St, triggers_before: u64, from: Option<Vec<Value>>) -> Result<(), Signal> {
         let stayed = match from {
             Some(from) => Self::same_key(&self.row_key(&self.page_rec(st))?, &from),
             None => false,
         };
         let mut s = st.borrow_mut();
+        let quiet = s.triggers_run == triggers_before;
         s.after_goto.moved(quiet);
         s.after_goto.stayed_on_row(stayed);
         Ok(())

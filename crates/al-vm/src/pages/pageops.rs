@@ -668,8 +668,7 @@ impl Session {
             && self.declares(st, "onaftergetrecord")
             && !self.declares(st, "onaftergetcurrrecord")
         {
-            let quiet = st.borrow().triggers_run == triggers_before;
-            self.note_go_to_key_moved(st, quiet, goto_from)?;
+            self.note_go_to_key_moved(st, triggers_before, goto_from)?;
         }
         if moved && st.borrow().open {
             if st.borrow().host.is_some() {
@@ -1379,8 +1378,7 @@ impl Session {
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
                     self.shown_vars_unmeasured(st);
-                }
-                if !(method == PageOp::PageSaveRecord) {
+                } else {
                     self.ask_update_refresh(st, save, args.first())?;
                 }
                 if !save {
