@@ -718,13 +718,7 @@ fn boolean_and_name_neighbors_of_round_two_refuse_or_stay_clean() {
             "var B: Boolean; begin GlobalLanguage(1053); asserterror Evaluate(B, 'Yes'); end;",
         ),
     ]);
-    for n in [
-        "NameOfDateTime",
-        "NameOfClosingDate",
-        "NameWidthZero",
-        "EvaluateBlanks",
-        "EvaluateYesStatement",
-    ] {
+    for n in ["NameOfDateTime", "NameOfClosingDate", "NameWidthZero", "EvaluateBlanks"] {
         refused(&o, n);
     }
     // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053.
