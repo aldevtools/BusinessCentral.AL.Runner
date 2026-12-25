@@ -2629,9 +2629,14 @@ impl Session {
         }
         let kind = if modal { UiKind::ModalPage } else { UiKind::Page };
         self.begin_handled_run(&st, modal, trapped);
+        let mode = if st.borrow().opens_for_view {
+            PageMode::View
+        } else {
+            PageMode::Edit
+        };
         let handler = self.open_page(
             &st,
-            PageMode::Edit,
+            mode,
             record.clone(),
             if trapped { None } else { Some(kind) },
         )?;

@@ -1653,7 +1653,9 @@ impl Session {
         let rec_bound = !var_bound
             || (page_says_read_only && !self.is_request_page(st))
             || self.lookup_lock(st) == Some(LookupLock::Everything)
-            || (st.borrow().editable_off && open_lock != Some(PageMode::View))
+            // A lookup page that its OnOpenPage locks reads No for a page variable also when it opened for view (part lock
+            // cells, route Lookup `HostOpen`; a DrillDown with the same lock reads Yes).
+            || (st.borrow().editable_off && (open_lock != Some(PageMode::View) || st.borrow().lookup))
             // A request page that says `Editable = false` makes its variable-bound fields read No too
             // (corpus:"PS Rp Editable Probe" Editable_RequestPageEditableFalse).
             || (self.is_request_page(st) && !self.page_editable(st));

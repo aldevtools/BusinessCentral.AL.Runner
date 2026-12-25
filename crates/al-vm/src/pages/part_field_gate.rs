@@ -19,9 +19,13 @@
 //!   with one and parts linked by `field(...)`), opened by the test's OpenEdit or OpenView, behind any mix of an Editable or
 //!   Enabled expression, the literal `Editable = false`, `Editable = true` or `Enabled = false`; `Enabled()` of an action of
 //!   the part. The facts of the host's state that the probes flip, where they flip them, are `flips_measured`.
-//! - **A host however it opened** (assumption part-field-under-part-control-property; corpus PR 2794
-//!   `pages/parts/PartEditableModalHost.al`, `modal_host_measured`): also a host AL code opened for edit (Page.RunModal,
-//!   Page.Run, a Page variable, an action), and a host that `CurrPage.Editable(false)` or `Editable(false)` locked.
+//! - **Any route, any lock** (assumption part-field-under-part-control-property; corpus PR 2794
+//!   `pages/parts/PartEditableModalHost.al` and the part lock cells next to it): how the host opened, a lock on the host or
+//!   on the part page, and the rows of the part change only the field's own answer, never what a property that is false
+//!   says. The own answer follows the part's mode: for view when the host opened for view or was locked at the open (a page
+//!   variable still reads Yes), else for edit. `CurrPage.Editable(false)` in an action changes no read. A part page that
+//!   locked itself in OnOpenPage behind an Editable expression that was false loses that lock when the expression turns
+//!   true (`own_lock_lifted`).
 //! - **The host's state first and last** (`part_host_state`): a group of the host that says false, a CardPart that shows no
 //!   row, and a host without a source table that the test opened with OpenView, or whose page says `Editable = false`, answer there, before and after the part
 //!   control (al-runner issue 10745).
@@ -34,8 +38,8 @@
 //!   where the runner's own answer is Yes (PartEditableFlips.al `CardLnkCP_Base_EmptyPart`, corpus PR 2169).
 //! - **Every other shape answers as before** (`part_field_gate_unmeasured`): a part further down a chain of parts, a host
 //!   that is no Card or Document, a part that is no ListPart or CardPart, a link other than `field(...)` entries, a literal
-//!   `Enabled = true`, a host the test opened with OpenNew or code opened in another mode, and a state of the host that
-//!   neither `flips_measured` nor `modal_host_measured` takes.
+//!   `Enabled = true`, a host opened for a new record, a part in the FactBoxes area of a host that code opened, and a
+//!   property that is true in a state neither `flips_measured` nor `own_answer_measured` takes.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -67,7 +71,7 @@ struct Layout {
 enum Flip {
     ModeSwitched,
     HostNotEditable,
-    /// `CurrPage.Editable(false)` or a preset: no probe has it.
+    /// `CurrPage.Editable(false)` in OnOpenPage or `Editable(false)` on the page variable (corpus PR 2794).
     HostLockedByCode,
     ExtensionPart,
     HostOnNoRow,
@@ -135,35 +139,39 @@ impl Session {
         // PartUnderGroupState.al Card_View `EdOffEnPart`: an Enabled() read behind a part control whose only property is an
         // Enabled expression, under a group that says Editable = false, opened for view (corpus PR 2163).
         let enabled_expression_read = !editable && ed.is_none() && matches!(en, Some(ir::PropVal::Routine(_)));
-        if !layout.test_opened || !flips_measured(&layout, &flips, enabled_expression_read) {
-            if !field || !modal_host_measured(&layout, &flips, ed, en) {
-                return self.part_field_gate_unmeasured(st, editable);
+        // The rule: a property that is false answers No, whatever the state of the host and the part.
+        let (asked, other) = if editable {
+            ("editable", "enabled")
+        } else {
+            ("enabled", "editable")
+        };
+        if field && !self.prop_bool_now(&host, idx, asked, true)? {
+            if !self.part_control_pinned(&host, idx, &layout, editable, flips.is_empty()) {
+                assume(Assumption::PartFieldUnderPartControlProperty);
             }
-            // With the property true the answer stays the earlier one, under its own assumption.
-            let property = if ed.is_some() { "editable" } else { "enabled" };
-            if self.prop_bool_now(&host, idx, property, true)? {
+            return Ok(Some(false));
+        }
+        if field && editable && self.own_lock_lifted(st) {
+            assume(Assumption::PartFieldUnderPartControlProperty);
+            return self.own_answer_without_lock(st, read).map(Some);
+        }
+        if !layout.test_opened || !flips_measured(&layout, &flips, enabled_expression_read) {
+            // Both properties true: the earlier answer, under its own assumption.
+            if !field || !own_answer_measured(&layout, &flips) || self.prop_bool_now(&host, idx, other, true)? {
                 return self.part_field_gate_unmeasured(st, editable);
             }
             assume(Assumption::PartFieldUnderPartControlProperty);
-            return Ok((editable == ed.is_some()).then_some(false));
+            return Ok(None);
         }
         if field && flips.contains(&Flip::GroupFalse) {
-            // GrpEdOff_Action, GrpEnOff_Action: BC answers No. Behind a part control that says No too, that is the rule's
-            // answer; behind one that says Yes the runner's own answer leaves the group of the host out.
-            let value = self.prop_bool_now(&host, idx, if editable { "editable" } else { "enabled" }, true)?;
-            return match value {
-                false => {
-                    assume(Assumption::PartFieldUnderPartControlProperty);
-                    Ok(Some(false))
-                }
-                true => unsupported(format!(
-                    "{} of a field on a part inside a group of the host that says {} = false, behind a part control whose \
-                     property is true by an expression, or a host `part_host_state` does not take (BC answers No; the \
-                     runner's own answer leaves the group out, al-runner issue 10745)",
-                    if editable { "Editable()" } else { "Enabled()" },
-                    if editable { "Editable" } else { "Enabled" }
-                )),
-            };
+            // GrpEdOff_Action, GrpEnOff_Action: BC answers No; the runner's own answer leaves the group of the host out.
+            return unsupported(format!(
+                "{} of a field on a part inside a group of the host that says {} = false, behind a part control whose \
+                 property is true by an expression, or a host `part_host_state` does not take (BC answers No; the \
+                 runner's own answer leaves the group out, al-runner issue 10745)",
+                if editable { "Editable()" } else { "Enabled()" },
+                if editable { "Editable" } else { "Enabled" }
+            ));
         }
         if !field {
             // An action of the part: Enabled() Yes behind every part control and flip the probes measure, a group that says
@@ -177,17 +185,13 @@ impl Session {
 
     /// The layout of the part control `idx` of `host` that shows `st`, when the probes measure it (see the module header).
     fn part_layout(&self, st: &St, host: &St, idx: usize) -> Option<Layout> {
-        // `test_open_edit` and `test_open_view` also say the host is no part itself.
         let (view, test_opened) = {
             let h = host.borrow();
             let test_opened = h.test_open_edit() || h.test_open_view();
-            // PartEditableModalHost.al: a page AL code opened for edit, not switched since.
-            let code_opened =
-                h.host.is_none() && !h.opened_by_test && h.mode == PageMode::Edit && !h.mode_switched_since_open;
-            if !test_opened && !code_opened {
+            if h.mode == PageMode::New {
                 return None;
             }
-            (h.test_open_view(), test_opened)
+            (h.mode == PageMode::View, test_opened)
         };
         let engine = self.engine();
         let control = &page_of(&engine, host).controls[idx];
@@ -201,6 +205,10 @@ impl Session {
         }
         let host_type = engine.object_facts[host.borrow().object as usize].page_type_lower();
         let part_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
+        // The FactBoxes area says more there (`factbox_part_editable`).
+        if !test_opened && control.factbox {
+            return None;
+        }
         if !matches!(host_type, "card" | "document") || !matches!(part_type, "listpart" | "cardpart") {
             return None;
         }
@@ -283,6 +291,33 @@ impl Session {
             assume(Assumption::PartFieldUnderPartControlProperty);
         }
         Ok((!value).then_some(false))
+    }
+
+    /// Whether the control that shows part `st` has an Editable that is false now; no for a page that is no part.
+    pub(super) fn part_control_says_not_editable(&mut self, st: &St) -> Result<bool, Signal> {
+        let Some((host, idx)) = st.borrow().host.clone() else {
+            return Ok(false);
+        };
+        let Some(host) = host.upgrade() else {
+            return Ok(false);
+        };
+        Ok(!self.prop_bool_now(&host, idx, "editable", true)?)
+    }
+
+    /// Whether part `st`, opened for edit, locked itself in OnOpenPage while its control's Editable was false. Asked where
+    /// that Editable is true now: BC gave the part its Editable back and the lock is gone (part lock cells `PartOpen`,
+    /// controls `EdFlag` and `Both`, read `turned`). With an Editable that was true from the open the lock stays.
+    fn own_lock_lifted(&self, st: &St) -> bool {
+        let s = st.borrow();
+        s.mode == PageMode::Edit && s.editable_off && s.locked_under_false_control
+    }
+
+    /// `Editable()` of control `read` of part `st` as without the lock of its own OnOpenPage.
+    fn own_answer_without_lock(&mut self, st: &St, read: usize) -> Result<bool, Signal> {
+        st.borrow_mut().editable_off = false;
+        let own = self.control_editable(st, read);
+        st.borrow_mut().editable_off = true;
+        own
     }
 
     /// Whether control `read` of part `st` is read-only by its own Editable or that of a group, a repeater or the part page.
@@ -486,24 +521,12 @@ fn literal_false(p: Option<&ir::PropVal>) -> bool {
     matches!(p, Some(ir::PropVal::Lit(v)) if !is_true(v))
 }
 
-/// The cells of PartEditableModalHost.al (corpus PR 2794): a Card or a Document with a source table and its linked
-/// ListPart in the content area, in edit mode; the part control's only property is an Editable or an Enabled expression or the literal
-/// `Editable = false`; the host may be locked by code, the part may show no row. A field only.
-fn modal_host_measured(layout: &Layout, flips: &[Flip], ed: Option<&ir::PropVal>, en: Option<&ir::PropVal>) -> bool {
-    let one_property = match (ed, en) {
-        (Some(ir::PropVal::Routine(_)), None) | (None, Some(ir::PropVal::Routine(_))) => true,
-        (Some(_), None) => literal_false(ed),
-        _ => false,
-    };
-    one_property
-        && layout.content_area
-        && layout.linked
-        && layout.has_source
-        && !layout.card_part
-        && !layout.view
-        && flips
-            .iter()
-            .all(|f| matches!(f, Flip::HostLockedByCode | Flip::PartOnNoRow))
+/// Whether the cells read the field's own answer behind a part control whose other property is false: a Card or a Document
+/// with a source table and its linked ListPart in the content area, locked or not, the part on a row or on none (corpus PR
+/// 2794 and the part lock cells).
+fn own_answer_measured(layout: &Layout, flips: &[Flip]) -> bool {
+    let state = |f: &Flip| matches!(f, Flip::HostLockedByCode | Flip::PartOnNoRow);
+    layout.content_area && layout.linked && layout.has_source && !layout.card_part && flips.iter().all(state)
 }
 
 /// Whether the probes measure `flips` on `layout`. None on every layout, in either mode (PartEditableMatrix.al). On the

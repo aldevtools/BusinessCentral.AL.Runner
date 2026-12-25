@@ -1015,7 +1015,9 @@ impl Session {
                             let open_editable = st.borrow().open_editable.assigned(on);
                             st.borrow_mut().open_editable = open_editable;
                             if !on {
+                                let under_false_control = self.part_control_says_not_editable(st)?;
                                 let mut s = st.borrow_mut();
+                                s.locked_under_false_control = under_false_control;
                                 if !s.editable_off {
                                     s.editable_off_in_open = true;
                                 }

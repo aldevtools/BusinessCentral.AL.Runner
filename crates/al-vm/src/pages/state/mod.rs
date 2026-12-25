@@ -660,6 +660,11 @@ pub struct PageState {
     /// Page code assigned `CurrPage.Editable` after the page opened (a row trigger, an action, a procedure another page
     /// called). Set again at each open.
     pub editable_set_after_open: bool,
+    /// This part page called `CurrPage.Editable(false)` in OnOpenPage while its part control's Editable was false
+    /// (`part_field_gate`, `own_lock_lifted`).
+    pub locked_under_false_control: bool,
+    /// The platform opens this page for view (`Session::opens_for_view`).
+    pub opens_for_view: bool,
     /// The filters the test's `TestFilter.SetFilter` put on fields of Rec, with the text it typed (`filter.rs`). Read through
     /// `PageState::test_typed_filter`, which checks that the filter is still on the field. Cleared at the open and the close.
     pub test_filters: Vec<TestTypedFilter>,
@@ -1811,6 +1816,7 @@ impl PageState {
         self.filter_reading = Default::default();
         self.open_editable = OpenEditable::Unset;
         self.editable_set_after_open = false;
+        self.locked_under_false_control = false;
         self.empty_selection_given = false;
         self.temp_ws_edit = None;
         self.temp_ws_preloaded = false;

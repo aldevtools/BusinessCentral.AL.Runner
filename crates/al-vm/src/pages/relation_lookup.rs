@@ -7,6 +7,15 @@
 use super::*;
 
 impl Session {
+    /// A Card or a Document that the platform opens for a drill-down or a relation lookup opens for view: the page and its
+    /// fields of Rec read `Editable()` No (part lock cells, routes DrillDown and Lookup). Another page type opens for edit as
+    /// before: not measured.
+    pub(super) fn opens_for_view(&self, related: &St) {
+        let object = related.borrow().object as usize;
+        let measured = matches!(self.engine.object_facts[object].page_type_lower(), "card" | "document");
+        related.borrow_mut().opens_for_view = measured;
+    }
+
     /// The closed state of the lookup page a relation opens, in lookup mode, of the kind `LookupKind::Relation`. What is pinned
     /// for that kind: the lookup list has no new-row line, Next from its last row answers false
     /// (corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_FirstArmMatches, corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_SecondArmMatches; `lookup_list`).
@@ -193,6 +202,7 @@ impl Session {
             std::slice::from_ref(&Value::default_for(&field.ty)),
         );
         let related = Self::relation_lookup_page(page_object);
+        self.opens_for_view(&related);
         self.page_instance(&related)?;
         self.refuse_relation_lookup_onto_find_list(&related)?;
         // A field that holds a value: the lookup page opens on the related row that holds it, a value that is no row opens on the
