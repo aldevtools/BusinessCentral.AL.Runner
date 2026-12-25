@@ -319,8 +319,7 @@ impl Session {
         // but for the pinned list parts that read the new view from `-` with no step back (`find_list_part` after a filter, and
         // the measured unlinked parts of `unlinked_part.rs` after a filter, a key or an order).
         // The pages of `held_view_page` do too, wherever the cursor stood.
-        let held_page =
-            set_filter && self.declares(st, "onfindrecord") && self.held_line_measured(st) && self.held_view_page(st);
+        let held_page = set_filter && self.held_find_page(st);
         let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No)
         } else if held_page

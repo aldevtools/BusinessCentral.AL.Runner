@@ -171,7 +171,7 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
-    procedure Kept_NewBelowSecondRow()
+    procedure Served_NewBelowSecondRow()
     var
         T: TestPage "PFN F";
         X: Text;
@@ -190,7 +190,7 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
-    procedure Kept_NewFirstNext_ThenNext()
+    procedure Served_NewFirstNext_ThenNext()
     var
         T: TestPage "PFN F";
         X: Text;
@@ -208,7 +208,7 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
-    procedure Kept_NewFirstNext_ThenPrevious()
+    procedure Served_NewFirstNext_ThenPrevious()
     var
         T: TestPage "PFN F";
         X: Text;
@@ -226,7 +226,7 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
-    procedure Kept_NewFirstNext_ThenLast()
+    procedure Served_NewFirstNext_ThenLast()
     var
         T: TestPage "PFN F";
         X: Text;
@@ -244,7 +244,7 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
-    procedure Kept_New_Last()
+    procedure Served_New_Last()
     var
         T: TestPage "PFN F";
         X: Text;
@@ -261,7 +261,7 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
-    procedure Kept_New_Previous()
+    procedure Served_New_Previous()
     var
         T: TestPage "PFN F";
         X: Text;
@@ -278,7 +278,7 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
-    procedure Kept_NewFirst_Set_Next()
+    procedure Served_NewFirst_Set_Next()
     var
         T: TestPage "PFN F";
         X: Text;
@@ -298,7 +298,7 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
-    procedure Kept_NewFirst_HostCall_Next()
+    procedure Served_NewFirst_HostCall_Next()
     var
         T: TestPage "PFN Card";
         X: Text;
@@ -334,7 +334,7 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
-    procedure Kept_LastReachedByPrevious_Last()
+    procedure Served_LastReachedByPrevious_Last()
     var
         T: TestPage "PFN F";
         X: Text;
@@ -366,7 +366,7 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
-    procedure Kept_OneRow_Last()
+    procedure Served_OneRow_Last()
     var
         T: TestPage "PFN F";
         X: Text;

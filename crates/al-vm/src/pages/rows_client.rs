@@ -315,12 +315,13 @@ impl Session {
         Ok(Some(step.answer))
     }
 
-    /// Whether `st` is a part of `held_view_page` with OnFindRecord.
+    /// Whether `st` is a page of `held_view_page` with OnFindRecord, with its blank line as the walks have it.
+    pub(super) fn held_find_page(&self, st: &St) -> bool {
+        self.declares(st, "onfindrecord") && self.held_line_measured(st) && self.held_view_page(st)
+    }
+
     fn held_find_part(&self, st: &St) -> bool {
-        st.borrow().host.is_some()
-            && self.declares(st, "onfindrecord")
-            && self.held_line_measured(st)
-            && self.held_view_page(st)
+        st.borrow().host.is_some() && self.held_find_page(st)
     }
 
     /// The host moves off a row whose part shows no row and no blank line: Rec is the blank record with the link value of the
