@@ -42,6 +42,23 @@ codeunit 59964 "LT Headers GetValues Target"
     end;
 
     [Test]
+    procedure SecretHeader_AnswersFalse()
+    var
+        Request: HttpRequestMessage;
+        Headers: HttpHeaders;
+        L: List of [Text];
+        Secret: SecretText;
+        Found: Boolean;
+    begin
+        Request.GetHeaders(Headers);
+        Secret := SecretStrSubstNo('s');
+        Headers.Add('X-S', Secret);
+        L.Add('pre');
+        Found := Headers.GetValues('X-S', L);
+        Check(StrSubstNo('%1|%2', Found, J(L)), 'No|pre;');
+    end;
+
+    [Test]
     procedure RequestHeaders_ListKeepsItsItems()
     var
         Request: HttpRequestMessage;
@@ -123,20 +140,6 @@ codeunit 59964 "LT Headers GetValues Target"
         Check(StrSubstNo('%1|%2|%3', J(L), GetLastErrorText(), GetLastErrorCode()), 'pre;|Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNclInvalidHeaderException'' was thrown.|InvalidHeader');
     end;
 
-    [Test]
-    procedure Statement_AddsToList()
-    var
-        Request: HttpRequestMessage;
-        Headers: HttpHeaders;
-        L: List of [Text];
-    begin
-        Request.GetHeaders(Headers);
-        Headers.Add('X-One', 'a');
-        L.Add('pre');
-        Headers.GetValues('X-One', L);
-        Check(J(L), 'pre;a;');
-    end;
-
     local procedure ArrayCell(Count: Integer; Size: Integer; Stmt: Boolean; Expected: Text)
     var
         Request: HttpRequestMessage;
@@ -178,6 +181,20 @@ codeunit 59964 "LT Headers GetValues Target"
     end;
 
     [Test]
+    procedure Statement_AddsToList()
+    var
+        Request: HttpRequestMessage;
+        Headers: HttpHeaders;
+        L: List of [Text];
+    begin
+        Request.GetHeaders(Headers);
+        Headers.Add('X-One', 'a');
+        L.Add('pre');
+        Headers.GetValues('X-One', L);
+        Check(J(L), 'pre;a;');
+    end;
+
+    [Test]
     procedure ArrayLongerThanValues_RestIsBlank()
     begin
         ArrayCell(2, 4, false, 'Yes|v1,v2,,');
@@ -193,22 +210,5 @@ codeunit 59964 "LT Headers GetValues Target"
     procedure ArrayShorterThanValues_StatementRaises()
     begin
         ArrayCell(2, 1, true, 'raised CopyArray: The length parameter 2 does not match the length of the destination array 1. ArrayLengthMismatch|p1');
-    end;
-
-    [Test]
-    procedure SecretHeader_AnswersFalse()
-    var
-        Request: HttpRequestMessage;
-        Headers: HttpHeaders;
-        L: List of [Text];
-        Secret: SecretText;
-        Found: Boolean;
-    begin
-        Request.GetHeaders(Headers);
-        Secret := SecretStrSubstNo('s');
-        Headers.Add('X-S', Secret);
-        L.Add('pre');
-        Found := Headers.GetValues('X-S', L);
-        Check(StrSubstNo('%1|%2', Found, J(L)), 'No|pre;');
     end;
 }

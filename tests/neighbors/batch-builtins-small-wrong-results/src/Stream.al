@@ -164,42 +164,6 @@ codeunit 59965 "LT Media Import Position"
     end;
 
     [Test]
-    procedure REPORT_COPY()
-    begin
-        Cell('report', 'copy', false, false, 'len=Yes|pos=1>1|eos=No|media=full|copy=full|copy2=zero|eos=Yes');
-    end;
-
-    [Test]
-    procedure REPORT_READ()
-    begin
-        Cell('report', 'read', false, false, 'len=Yes|pos=1>1|eos=No|media=full|read=4,%PDF');
-    end;
-
-    [Test]
-    procedure REPORT_READTEXT()
-    begin
-        Cell('report', 'readtext', false, false, 'len=Yes|pos=1>1|eos=No|media=full|readtext>0=Yes,head=%PDF');
-    end;
-
-    [Test]
-    procedure REPORT_IMPORT()
-    begin
-        Cell('report', 'import', false, false, 'len=Yes|pos=1>1|eos=No|media=full|second=Yes,full');
-    end;
-
-    [Test]
-    procedure REPORT_HALF()
-    begin
-        Cell('report', 'copy', true, false, 'len=Yes|pos=5>5|eos=No|media=full-4|copy=full-4|copy2=zero|eos=Yes');
-    end;
-
-    [Test]
-    procedure REPORT_SET()
-    begin
-        Cell('report', 'copy', false, true, 'len=Yes|pos=1>1|eos=No|media=1|copy=full|copy2=zero|eos=Yes');
-    end;
-
-    [Test]
     procedure TEXT_COPY()
     begin
         Cell('text', 'copy', false, false, 'len=Yes|pos=1>1|eos=No|media=full|copy=full|copy2=zero|eos=Yes');
@@ -239,5 +203,41 @@ codeunit 59965 "LT Media Import Position"
     procedure TEXT_SET()
     begin
         Cell('text', 'copy', false, true, 'len=Yes|pos=1>1|eos=No|media=1|copy=full|copy2=zero|eos=Yes');
+    end;
+
+    [Test]
+    procedure REPORT_COPY()
+    begin
+        Cell('report', 'copy', false, false, 'len=Yes|pos=1>1|eos=No|media=full|copy=full|copy2=zero|eos=Yes');
+    end;
+
+    [Test]
+    procedure REPORT_READ()
+    begin
+        Cell('report', 'read', false, false, 'len=Yes|pos=1>1|eos=No|media=full|read=4,%PDF');
+    end;
+
+    [Test]
+    procedure REPORT_READTEXT()
+    begin
+        Cell('report', 'readtext', false, false, 'len=Yes|pos=1>1|eos=No|media=full|readtext>0=Yes,head=%PDF');
+    end;
+
+    [Test]
+    procedure REPORT_IMPORT()
+    begin
+        Cell('report', 'import', false, false, 'len=Yes|pos=1>1|eos=No|media=full|second=Yes,full');
+    end;
+
+    [Test]
+    procedure REPORT_HALF()
+    begin
+        Cell('report', 'copy', true, false, 'len=Yes|pos=5>5|eos=No|media=full-4|copy=full-4|copy2=zero|eos=Yes');
+    end;
+
+    [Test]
+    procedure REPORT_SET()
+    begin
+        Cell('report', 'copy', false, true, 'len=Yes|pos=1>1|eos=No|media=1|copy=full|copy2=zero|eos=Yes');
     end;
 }

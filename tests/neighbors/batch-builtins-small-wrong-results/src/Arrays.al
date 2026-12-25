@@ -118,12 +118,6 @@ codeunit 59962 "LT CopyArray Self"
     end;
 
     [Test]
-    procedure INT_P2L3()
-    begin
-        Cell(2, 3, 'No|7,8,9|CopyArray: The source index 1 is outside the valid range 0..3.');
-    end;
-
-    [Test]
     procedure INT_VARALIAS()
     var
         A: array[3] of Integer;
@@ -170,5 +164,11 @@ codeunit 59962 "LT CopyArray Self"
         A[2].SetV(22);
         CopyArray(A, A, 1);
         Check(StrSubstNo('%1,%2', A[1].GetV(), A[2].GetV()), '11,22');
+    end;
+
+    [Test]
+    procedure INT_P2L3()
+    begin
+        Cell(2, 3, 'No|7,8,9|CopyArray: The source index 1 is outside the valid range 0..3.');
     end;
 }
