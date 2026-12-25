@@ -2237,9 +2237,7 @@ impl Session {
                 let r = self.populate_current(st);
                 self.torn_down_on_error(st, r)?;
             }
-            let r = self.arrive(st);
-            self.torn_down_on_error(st, r)?;
-            self.note_locked_parts(st);
+            self.arrive_passing(st)?;
             let here = self.row_key(&rec)?;
             if here.len() == want.len()
                 && here

@@ -292,6 +292,14 @@ impl Session {
         }
     }
 
+    /// Arrives on a row a GoToKey passes or finds, with the row triggers, and notes the locked parts there.
+    pub(super) fn arrive_passing(&mut self, st: &St) -> Result<(), Signal> {
+        let r = self.arrive(st);
+        self.torn_down_on_error(st, r)?;
+        self.note_locked_parts(st);
+        Ok(())
+    }
+
     /// A call of the test on page `st` ended with `result`: a step of a host the cells measured notes the locked parts, whatever
     /// the step did. `writes`: the call has an argument (`Value := x`).
     pub(super) fn host_step_ended(
