@@ -1,5 +1,5 @@
-// What a Card shows of the view of the record SetRecord hands it (al-runner 10549, 10550): the filters and a SetCurrentKey on a
-// declared key stay behind, another sorting is kept as on main. The shapes of `handed_card_row.rs` and the selection of a Card.
+// What a Card shows of the view of the record SetRecord hands it (al-runner 10549, 10550): its filters and its order
+// stay behind. The shapes of `handed_card_row.rs` and the selection of a Card.
 table 65920 "NRF HC View Row" {
     fields { field(1; Id; Integer) { } field(2; Grp; Integer) { } field(3; NoKey; Integer) { } }
     keys { key(PK; Id) { Clustered = true; } key(G; Grp) { } }
@@ -76,24 +76,24 @@ codeunit 65925 "NRF HC View Tests" {
     [Test] [HandlerFunctions('Orders')] procedure ADeclaredKeyGoes()
     var P: Page "NRF HC View Order"; Row: Record "NRF HC View Row";
     begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); P.SetRecord(Row); P.RunModal(); Is('2 Id true 3;'); end;
-    [Test] [HandlerFunctions('Orders')] procedure AnOrderWithoutAKeyStays()
+    [Test] [HandlerFunctions('Orders')] procedure AnOrderWithoutAKeyGoes()
     var P: Page "NRF HC View Order"; Row: Record "NRF HC View Row";
-    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(NoKey); P.SetRecord(Row); P.RunModal(); Is('2 NoKey true 1;'); end;
-    [Test] [HandlerFunctions('Orders')] procedure ADescendingKeyStays()
+    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(NoKey); P.SetRecord(Row); P.RunModal(); Is('2 Id true 3;'); end;
+    [Test] [HandlerFunctions('Orders')] procedure ADescendingKeyGoes()
     var P: Page "NRF HC View Order"; Row: Record "NRF HC View Row";
-    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); Row.Ascending(false); P.SetRecord(Row); P.RunModal(); Is('2 Grp false 3;'); end;
-    [Test] [HandlerFunctions('Orders')] procedure ADescendingFieldStays()
+    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); Row.Ascending(false); P.SetRecord(Row); P.RunModal(); Is('2 Id true 3;'); end;
+    [Test] [HandlerFunctions('Orders')] procedure ADescendingFieldGoes()
     var P: Page "NRF HC View Order"; Row: Record "NRF HC View Row";
-    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); Row.SetAscending(Grp, false); P.SetRecord(Row); P.RunModal(); Is('2 Grp true 1;'); end;
+    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); Row.SetAscending(Grp, false); P.SetRecord(Row); P.RunModal(); Is('2 Id true 3;'); end;
     [Test] [HandlerFunctions('Adds')] procedure TheNewRowTakesNoFilterValue()
     var P: Page "NRF HC View Card"; Row: Record "NRF HC View Row";
     begin Handed(Row, 2, 2, 2); P.SetRecord(Row); P.RunModal(); Is('2 0;'); end;
     [Test] [HandlerFunctions('Adds')] procedure TheNewRowWithoutAView()
     var P: Page "NRF HC View Card"; Row: Record "NRF HC View Row";
     begin Handed(Row, 2, 2, 2); Row.Reset(); P.SetRecord(Row); P.RunModal(); Is('2 0;'); end;
-    [Test] [HandlerFunctions('Orders')] procedure TheFilterGoesAndTheOrderWithoutAKeyStays()
+    [Test] [HandlerFunctions('Orders')] procedure TheFilterAndTheOrderWithoutAKeyGo()
     var P: Page "NRF HC View Order"; Row: Record "NRF HC View Row";
-    begin Handed(Row, 2, 2, 2); Row.SetCurrentKey(NoKey); P.SetRecord(Row); P.RunModal(); Is('2 NoKey true 1;'); end;
+    begin Handed(Row, 2, 2, 2); Row.SetCurrentKey(NoKey); P.SetRecord(Row); P.RunModal(); Is('2 Id true 3;'); end;
     [Test] [HandlerFunctions('Selects')] procedure SelectionOnTheRow()
     var P: Page "NRF HC View Selecting"; Row: Record "NRF HC View Row";
     begin Handed(Row, 2, 2, 2); P.SetRecord(Row); P.RunModal(); Is('2 Id: 2 of 1;'); end;

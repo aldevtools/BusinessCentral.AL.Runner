@@ -141,15 +141,15 @@ codeunit 61959 "HCV Tests" {
     [Test] [HandlerFunctions('Orders')] procedure Marked_ADeclaredKeyGoes()
     var P: Page "HCV Order"; Row: Record "HCV Row";
     begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); P.SetRecord(Row); P.RunModal(); Is('2 Id true 3;'); end;
-    [Test] [HandlerFunctions('Orders')] procedure Clean_AnOrderWithoutAKeyStays()
+    [Test] [HandlerFunctions('Orders')] procedure Marked_AnOrderWithoutAKeyGoes()
     var P: Page "HCV Order"; Row: Record "HCV Row";
-    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(NoKey); P.SetRecord(Row); P.RunModal(); Is('2 NoKey true 1;'); end;
-    [Test] [HandlerFunctions('Orders')] procedure Clean_ADescendingKeyStays()
+    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(NoKey); P.SetRecord(Row); P.RunModal(); Is('2 Id true 3;'); end;
+    [Test] [HandlerFunctions('Orders')] procedure Marked_ADescendingKeyGoes()
     var P: Page "HCV Order"; Row: Record "HCV Row";
-    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); Row.Ascending(false); P.SetRecord(Row); P.RunModal(); Is('2 Grp false 3;'); end;
-    [Test] [HandlerFunctions('Orders')] procedure Clean_ADescendingFieldStays()
+    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); Row.Ascending(false); P.SetRecord(Row); P.RunModal(); Is('2 Id true 3;'); end;
+    [Test] [HandlerFunctions('Orders')] procedure Marked_ADescendingFieldGoes()
     var P: Page "HCV Order"; Row: Record "HCV Row";
-    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); Row.SetAscending(Grp, false); P.SetRecord(Row); P.RunModal(); Is('2 Grp true 1;'); end;
+    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); Row.SetAscending(Grp, false); P.SetRecord(Row); P.RunModal(); Is('2 Id true 3;'); end;
     [Test] [HandlerFunctions('Adds')] procedure Marked_TheNewRowTakesNoFilterValue()
     var P: Page "HCV Card"; Row: Record "HCV Row";
     begin Handed(Row, 2, 2, 2); P.SetRecord(Row); P.RunModal(); Is('2 0;'); end;
@@ -172,9 +172,9 @@ codeunit 61959 "HCV Tests" {
 }
 "#;
 
-/// SetRecord hands a Card neither the filters of its record nor its SetCurrentKey on a declared key (cells {S,ST,TT}*_rf1_* and
-/// *_rk2_* of corpus PR 2701). The pass is flagged only where the test sees that: a read of the view, the values
-/// a new row takes from it, or a row the record's own filter hides. Another sorting is not measured and stays.
+/// SetRecord hands a Card neither the filters of its record nor its order (cells S*_{fi,fo,k,kfi,kfo,ak,dk,da,d,g2,gf} of corpus
+/// PR 2701). The pass is flagged only where the test sees that: a read of the view, the values a new row takes from it, or a
+/// row the record's own filter hides.
 #[test]
 fn a_card_given_a_filtered_record_is_flagged_only_when_its_view_shows() {
     let all = al_testkit::outcomes_and_marks_alone_in(VIEW_SRC, "HCV Tests");

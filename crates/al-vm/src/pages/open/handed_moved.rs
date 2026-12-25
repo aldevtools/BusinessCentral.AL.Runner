@@ -5,11 +5,10 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 impl Session {
-    /// The record page `st` opens on, of the `record` it is handed: SetRecord hands a Card neither the filters of its record
-    /// nor its SetCurrentKey on a declared key (cells {S,ST,TT}*_rf1_* and *_rk2_* of corpus PR 2701: OnOpenPage counts every
-    /// row and FindLast follows the primary key), so the page takes a copy without them. Another sorting is not measured and
-    /// stays ([`Self::sorted_by_declared_key`]). For another page type, a record of Page.Run and a view of SetTableView the
-    /// record stays as it is.
+    /// The record page `st` opens on, of the `record` it is handed: SetRecord hands a Card the field values of its record and
+    /// nothing of its view, so the page takes a copy without filters (of any group), key, order and direction (cells
+    /// S*_{fi,fo,k,kfi,kfo,ak,dk,d,g2,gf}_* of corpus PR 2701). For another page type, a record of Page.Run and a view of
+    /// SetTableView the record stays as it is.
     ///
     /// A read of Rec's view then marks the assumption (`RecordState::view_assumptions`; the reads outside record methods through
     /// [`Self::mark_handed_view_read`]), and so does a row the filters would hide ([`Self::mark_row_the_view_hid`]).
@@ -18,40 +17,39 @@ impl Session {
             return record;
         }
         let r = record?;
-        let by_set_record = {
-            let s = st.borrow();
-            !s.set_view
-                && !s.variable_runs.record_of_lookup_ok
-                && s.set_record.as_ref().is_some_and(|given| Rc::ptr_eq(given, &r))
-        };
+        let by_set_record = Self::given_by_set_record(st).is_some_and(|given| Rc::ptr_eq(&given, &r));
         let rec = self.page_rec(st);
         let marks = &mut rec.borrow_mut().view_assumptions;
-        let sorted = Self::sorted_by_declared_key(&r.borrow());
-        if !by_set_record || (r.borrow().filters.is_empty() && !sorted) {
+        if !by_set_record || Self::has_no_view(&r.borrow()) {
             marks.remove(&Assumption::CardOpensOnHandedRecord);
             return Some(r);
         }
         marks.insert(Assumption::CardOpensOnHandedRecord);
         let mut row = r.borrow().clone();
         row.filters.clear();
-        if sorted {
-            row.key = 0;
-        }
+        row.key = 0;
+        row.adhoc = None;
+        row.ascending = true;
+        row.field_descending = 0;
         Some(Rc::new(RefCell::new(row)))
     }
 
-    /// Whether `r` runs ascending in a declared key other than its primary key: SetCurrentKey alone, as cells *_rk2_* of corpus
-    /// PR 2701 measure it. Not an order of fields without a key, Ascending(false) or SetAscending(Field, false).
-    fn sorted_by_declared_key(r: &RecordState) -> bool {
-        r.key != 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
+    /// The record SetRecord gave the Page variable that runs page `st`, also where a TestPage's Trap() took the page from the
+    /// variable. `None` where SetTableView gave the view, and for the row a LookupOK left the variable.
+    pub(in crate::pages) fn given_by_set_record(st: &St) -> Option<Rec> {
+        let s = st.borrow();
+        if s.caught_by_trap {
+            return s.trapped_set_record.clone();
+        }
+        let view_or_kept = s.set_view || s.variable_runs.record_of_lookup_ok;
+        s.set_record.clone().filter(|_| !view_or_kept)
     }
 
     /// After OnOpenPage: a Card whose Rec took no filters of the record it was handed shows the row of that record although
     /// the filters hide it, which marks the assumption.
     fn mark_row_the_view_hid(&mut self, st: &St) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let given = st.borrow().set_record.clone();
-        let Some(given) = given.filter(|_| Self::took_no_view(&rec)) else {
+        let Some(given) = Self::given_by_set_record(st).filter(|_| Self::took_no_view(&rec)) else {
             return Ok(());
         };
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -133,42 +131,45 @@ impl Session {
         Ok(true)
     }
 
-    /// A card given a record or a view opens from the row Rec stood on when OnOpenPage started (K), whatever OnOpenPage did
-    /// to Rec: on K's row where the view OnOpenPage left shows it, else `=><` from K (`Some(true)`: the caller finds from Rec).
-    /// Only where the source has a row with K's primary key, in the view or not; else OnOpenPage's Rec stays (`None`). A view
-    /// gives no row, so K is blank then. Run modally over any source, or with Page.Run over a stored one: cells
-    /// {S,ST,TT}{0,1}{L,F,N}_* of corpus PR 2701. `=><` starts from K's own values over a stored source (S0N_kf_mm) and from the
-    /// row's over a temporary one (ST0N_kf_mm). A Run over a temporary source that shows the form a RunModal left follows
-    /// the same rule on Business Central (ST0L_v_mr, TT1L_rf1_mr) and is not served: it refuses where the rule would change
-    /// the row, as every such Run did before. Lookup mode, a part, a trapped page, an action's run, marks and the find and
-    /// next triggers are not measured and keep the open they had.
-    pub(super) fn card_opens_from_row_before_open(&mut self, st: &St) -> Result<Option<bool>, Signal> {
-        self.mark_row_the_view_hid(st)?;
+    /// The row rule of a Card that Page.Run, RunModal or a Page variable opens: it opens from the row Rec stood on when
+    /// OnOpenPage started (K), whatever OnOpenPage did to Rec: on K's row where the view OnOpenPage left shows it (`Some(false)`),
+    /// else `=><` from K (`Some(true)`: the caller finds from Rec). Only where the source has a row with K's primary key, in the
+    /// view or not; else OnOpenPage's Rec stays (`None`). A view gives no row, and neither does a run without a record
+    /// (`with_record` false), so K is blank then. Handed a record or not, in lookup mode or not, trapped or not, with OnFindRecord and
+    /// OnNextRecord or without, run modally over any source or with Run over a stored one: cells
+    /// {S,ST}_{M,R,T,LM,LR,LT,FM,FR,NM,NR,BM,BR,LFM,PR,PM}_* of corpus PR 2701. `=><` starts from K's own values over a
+    /// stored source (S0N_kf_mm) and from the row's over a temporary one (ST0N_kf_mm). `TestPage.OpenEdit` and `OpenView` do not
+    /// follow the rule (S_{OE,OV}_L_0).
+    ///
+    /// A Run over a temporary source that shows the form a RunModal left follows the same rule on Business Central (ST0L_v_mr,
+    /// TT1L_rf1_mr) and is not served: it refuses where the rule would change the row, as every such Run did before. An action's
+    /// run, marks and a Rec that something else than the run placed before OnOpenPage are not measured and keep the open they had.
+    pub(super) fn card_opens_from_row_before_open(
+        &mut self,
+        st: &St,
+        with_record: bool,
+    ) -> Result<Option<bool>, Signal> {
+        if with_record {
+            self.mark_row_the_view_hid(st)?;
+        }
         let rec = self.page_rec(st);
         let (before, moved, served) = {
             let s = st.borrow();
             let served = s.modal || !rec.borrow().temporary;
-            let run = s.host.is_none() && !s.lookup && !s.caught_by_trap;
-            let run = run && (served || s.variable_runs.run_shows_kept_form);
+            let run = s.host.is_none() && !s.opened_by_test && (served || s.variable_runs.run_shows_kept_form);
             let before = s.rec_before_onopenpage.clone().filter(|_| run);
             (before, s.rec_moved_from_before_onopenpage, served)
         };
-        let Some(before) = before else {
+        let Some(before) = before.filter(|_| self.is_card(st)) else {
             return Ok(None);
         };
-        let card = matches!(
-            self.engine.object_facts[st.borrow().object as usize].page_type,
-            Some(al_ir::PageType::Card)
-        );
-        // Unmoved and in the primary key the open reads the same row without this rule.
-        let same_as_main = !moved && rec.borrow().key == 0;
-        if !card
-            || same_as_main
-            || rec.borrow().marked_only
-            || self.pages.lenient_bind
-            || self.declares(st, "onfindrecord")
-            || self.declares(st, "onnextrecord")
-        {
+        // Unmoved, the open reads the same row without this rule, except for a handed record in another key than the primary one.
+        let same_as_main = !moved && (!with_record || rec.borrow().key == 0);
+        if same_as_main || rec.borrow().marked_only || self.pages.lenient_bind {
+            return Ok(None);
+        }
+        let table = self.table(&rec)?;
+        if !with_record && !Self::key_is_blank(&before, &table)? {
             return Ok(None);
         }
         let from = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -176,41 +177,54 @@ impl Session {
         let Some(row) = self.stored_row(&from)? else {
             return Ok(None);
         };
-        let table = self.table(&rec)?;
         let shown = self.row_passes(&rec, &table, &row)?;
-        if !moved && shown {
+        let asks_find = self.declares(st, "onfindrecord");
+        if (!moved && shown) || (asks_find && !shown && !with_record) {
             return Ok(None);
         }
         if !served {
             return al_builtins::native::unsupported(crate::pages::platform_close::OTHER_KIND_RUN);
         }
-        let own_values = !shown && !rec.borrow().temporary;
-        let mut fields = from.borrow().fields.clone();
-        if !own_values {
-            for (field, value) in row.into_iter().enumerate() {
-                fields[field] = value;
-            }
+        if shown || rec.borrow().temporary {
+            Self::take_row(&from, row);
         }
-        if !shown && self.finds_row_of_rec(&rec, &fields)? {
+        if !asks_find && self.opens_on_same_row(&from, &rec)? {
             return Ok(None);
         }
         assume(Assumption::CardOpensOnHandedRecord);
-        rec.borrow_mut().fields = fields;
+        rec.borrow_mut().fields = from.borrow().fields.clone();
         Ok(Some(!shown))
     }
 
-    /// Whether `=><` from `fields` in the view of `rec` finds the row `rec` stands on. The open main had shows that row, so
-    /// [`Self::card_opens_from_row_before_open`] then keeps it, without the assumption: an OnOpenPage that filters the handed
-    /// row away and reads another one (corpus:"TPARPR Tests"/PageRunTargetMovingItsRecAndTheCallersRecord and
-    /// PageRunModalTargetMovingItsRecAndTheCallersRecord run it; they do not read the row shown).
-    fn finds_row_of_rec(&mut self, rec: &Rec, fields: &[Value]) -> Result<bool, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        {
-            let mut p = probe.borrow_mut();
-            p.fields.clone_from_slice(fields);
-            p.view_assumptions.remove(&Assumption::CardOpensOnHandedRecord);
+    fn take_row(rec: &Rec, row: Vec<Value>) {
+        let fields = &mut rec.borrow_mut().fields;
+        for (field, value) in row.into_iter().enumerate() {
+            fields[field] = value;
         }
-        let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=><".to_string().into())])?;
-        Ok(matches!(found, Value::Boolean(true)) && Self::same_key(&self.row_key(&probe)?, &self.row_key(rec)?))
+    }
+
+    /// Whether `=><` from `from` lands on the row the open main had shows, which starts from the row OnOpenPage left `rec` on.
+    /// [`Self::card_opens_from_row_before_open`] then keeps that open, without the assumption
+    /// (corpus:"TPARPR Tests"/PageRunTargetMovingItsRecAndTheCallersRecord and
+    /// PageRunModalTargetMovingItsRecAndTheCallersRecord).
+    fn opens_on_same_row(&mut self, from: &Rec, rec: &Rec) -> Result<bool, Signal> {
+        let main = Rc::new(RefCell::new(rec.borrow().clone()));
+        if let Some(row) = self.stored_row(rec)? {
+            Self::take_row(&main, row);
+        }
+        let mut landed = Vec::new();
+        for start in [from, &main] {
+            let probe = Rc::new(RefCell::new(start.borrow().clone()));
+            probe
+                .borrow_mut()
+                .view_assumptions
+                .remove(&Assumption::CardOpensOnHandedRecord);
+            let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=><".to_string().into())])?;
+            if !matches!(found, Value::Boolean(true)) {
+                return Ok(false);
+            }
+            landed.push(self.row_key(&probe)?);
+        }
+        Ok(Self::same_key(&landed[0], &landed[1]))
     }
 }

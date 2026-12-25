@@ -145,9 +145,11 @@ impl PageRun {
     /// and `trapped_run` keeps how AL code ran it.
     pub(crate) fn catch_by_trap(trap: &St, from: &St) {
         let run = from.borrow().page_run.as_ref().map(|r| r.call);
+        let given = Session::given_by_set_record(from);
         let mut t = trap.borrow_mut();
         t.caught_by_trap = true;
         t.trapped_run = run;
+        t.trapped_set_record = given;
     }
 }
 

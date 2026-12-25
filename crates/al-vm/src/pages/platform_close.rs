@@ -69,6 +69,8 @@ pub struct VariableRuns {
     pub(crate) run_shows_kept_form: bool,
     /// `PageState::set_record` is the row a LookupOK closed on, not a record SetRecord handed.
     pub(crate) record_of_lookup_ok: bool,
+    /// A TestPage's Trap() took the Card of the last run, and neither SetRecord nor SetTableView was called since.
+    pub(crate) taken_by_trap: bool,
 }
 
 /// The refusal of a Page variable's run of the other kind than the one before.
@@ -215,6 +217,9 @@ impl Session {
     /// Page-typed handler's site released it; both keep main.
     pub(crate) fn end_variable_run(&mut self, st: &St) -> Result<(), Signal> {
         self.empty_temp_rec_after_variable_run(st)?;
+        // A Page-typed handler's site leaves no record.
+        let taken = st.borrow().instance.is_none() && st.borrow().set_record.is_some() && self.is_card(st);
+        st.borrow_mut().variable_runs.taken_by_trap = taken;
         let run = self.ended_run(st);
         let ended = !st.borrow().open && st.borrow().instance.is_some();
         if ended && run.measured() {
@@ -222,6 +227,18 @@ impl Session {
             self.release_page_variable(st, evidence);
         }
         Ok(())
+    }
+
+    /// A run of the variable whose last page a Trap() took: the page is a new one, with neither the record nor the view the
+    /// variable gave the last one (cells {S,ST}_{T,LT}_*_*, second run, of corpus PR 2701). What else reads the variable
+    /// in between is not measured and keeps main's answer.
+    pub(crate) fn drop_what_the_trap_took(&self, st: &St) {
+        let mut s = st.borrow_mut();
+        if std::mem::take(&mut s.variable_runs.taken_by_trap) {
+            assume(Assumption::CardOpensOnHandedRecord);
+            s.set_record = None;
+            s.set_view = false;
+        }
     }
 
     /// `page_instance` makes the next form of the variable: any use of a released variable comes here first.

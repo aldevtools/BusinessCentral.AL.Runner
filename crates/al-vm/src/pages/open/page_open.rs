@@ -1150,10 +1150,11 @@ impl Session {
             st.borrow_mut().draft_from_open = true;
             return Ok(());
         }
-        if with_record {
+        let row_before_open = self.card_opens_from_row_before_open(st, with_record)?;
+        if with_record || row_before_open.is_some() {
             // The page opens on the record the caller handed it, when that row exists
             // (corpus:"Test Page Run Handler Tests"/PageHandlerReceivesTheRecordPassedToPageRun).
-            let find_from_rec = self.card_opens_from_row_before_open(st)? == Some(true);
+            let find_from_rec = row_before_open == Some(true);
             let rec = self.page_rec(st);
             // A list that serves its rows from OnFindRecord is asked `=>` for the record it was handed, as the page holds it,
             // and reads on from there as when it opens (corpus:"LT AI List Paging Order"/PageRun_RecordOnFifthRow

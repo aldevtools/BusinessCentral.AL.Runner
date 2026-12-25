@@ -44,6 +44,7 @@ impl Session {
         let mut s = st.borrow_mut();
         s.set_record = Some(copy);
         s.set_view = true;
+        s.variable_runs.taken_by_trap = false;
         drop(s);
         self.seed_unopened_rec(st);
         Ok(Value::Null)
@@ -244,6 +245,7 @@ impl Session {
             return Ok(Value::Null);
         }
         st.borrow_mut().row_handed = true;
+        st.borrow_mut().variable_runs.taken_by_trap = false;
         let kept = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
         if let Some(view) = kept.filter(|v| v.borrow().table == r.borrow().table) {
             al_builtins::value::RecordState::copy_buffer(&view, r);

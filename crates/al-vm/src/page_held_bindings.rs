@@ -149,6 +149,7 @@ impl Session {
         if modal {
             self.note_unpinned_next_use(st);
         }
+        self.drop_what_the_trap_took(st);
         let record = st.borrow().set_record.clone();
         self.note_page_var_run(st, !modal);
         // `CurrPage.Run()` runs from the page's own code; a Page variable's `Run()` from other code.
