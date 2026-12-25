@@ -528,6 +528,11 @@ pub trait Ctx: FormatCtx {
     fn session_op(&mut self, id: crate::builtin_id::BuiltinId, _args: &mut [Value]) -> Result<Value, Signal> {
         Err(Signal::unsupported(format!("builtin {id} needs a session")))
     }
+    /// The language of the text of a refused mocked HTTP status, the only text measured for this rule: the `GlobalLanguage(n)` of the calls that still run, which is not always
+    /// what `GlobalLanguage()` answers. `None` where it is not known. English where the context has no session.
+    fn platform_text_language(&self) -> Option<i32> {
+        Some(1033)
+    }
     /// The language id, locale id and Windows time zone name of the running session, which
     /// `SessionSettings.Init` reads. `None` where the context has no host.
     fn session_locale(&self) -> Option<(i32, i32, String)> {

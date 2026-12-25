@@ -32,6 +32,7 @@ impl Session {
         st.borrow_mut().before_first_open_row = true;
         let r = self.load_first_row(st, mode, with_record);
         st.borrow_mut().before_first_open_row = false;
+        st.borrow_mut().rec_before_onopenpage = None;
         r
     }
 
