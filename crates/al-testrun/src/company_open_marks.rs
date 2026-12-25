@@ -83,7 +83,6 @@ impl Followed {
         wrote.company_open_marks.push(StepMarks {
             tables: self.tables,
             singles: self.singles,
-            with_identity: false,
             marks: self.marks,
         });
     }

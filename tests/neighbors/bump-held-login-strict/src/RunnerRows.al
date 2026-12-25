@@ -165,9 +165,8 @@ codeunit 52836 "NB Session Rows"
 }
 
 // OnRun changes no login table. On BC its row is gone in the codeunit after it, as every row an OnRun wrote there
-// (corpus:"LGN RF R After"/RF_ReadAfter_Rows, 'GLOB rows of this session' 0). The runner keeps it (issue 11837): a
-// test of a later codeunit carries the assumption when the table is touched and the session's id is read, each by the test
-// or by the OnRun of its codeunit.
+// (corpus:"LGN RF R After"/RF_ReadAfter_Rows, 'GLOB rows of this session' 0). The runner keeps it (issue 11837): in
+// the later codeunits every read of the session's id carries the assumption; a read by OnRun marks each test.
 codeunit 52837 "NB Y Rows Kept"
 {
     Subtype = Test;
@@ -217,7 +216,7 @@ codeunit 52838 "NB Z Rows After Kept"
         Assert.Equal('1', Format(Kept.Count()), 'rows after a codeunit added one in OnRun');
     end;
 
-    // Reads the session's id and not the table.
+    // Reads the session's id and not the table: marked too, as an earlier test could have read the row for it.
     [Test]
     procedure Kept_SessionIdOnly()
     var
@@ -277,5 +276,36 @@ codeunit 52840 "NB ZB Rows Read In OnRun"
         Assert: Codeunit "NB Assert";
     begin
         Assert.Equal('Yes', Format(RowId = SessionId(), 0, '<Text>'), 'the row OnRun read is of this session');
+    end;
+}
+
+// An earlier test reads the table, the test after it the session's id.
+codeunit 52841 "NB ZC Row Read In Earlier Test"
+{
+    Subtype = Test;
+    TestPermissions = NonRestrictive;
+
+    var
+        RowId: Integer;
+
+    // Reads the table and not the session's id.
+    [Test]
+    procedure Kept_A_ReadsTheRow()
+    var
+        Kept: Record "NB Kept Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Kept.FindFirst();
+        RowId := Kept."Session Id";
+        Assert.Equal('Yes', Format(RowId > 0, 0, '<Text>'), 'the row has a session id');
+    end;
+
+    // BC has no row of this session.
+    [Test]
+    procedure Kept_B_ComparesTheId()
+    var
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('Yes', Format(RowId = SessionId(), 0, '<Text>'), 'the row the test before read is of this session');
     end;
 }

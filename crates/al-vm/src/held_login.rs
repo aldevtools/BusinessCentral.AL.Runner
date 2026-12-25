@@ -43,8 +43,8 @@ pub struct HeldLogins {
     /// The tables whose rows the OnRun of an earlier codeunit of the session of `runner` changed so that what the later ones
     /// read rests on an assumption (al-testrun runtime/held_login.rs `onrun_rows_rolled_back`, their one writer).
     pub onrun_changed: Arc<std::collections::BTreeSet<u32>>,
-    /// The tables no login wrote whose rows such an OnRun left for the later codeunits (the same writer, issue 11837).
-    pub onrun_kept: Arc<std::collections::BTreeSet<u32>>,
+    /// Such an OnRun left rows of a table no login wrote for the later codeunits (the same writer, issue 11837).
+    pub onrun_kept: bool,
 }
 
 /// Per table (object index) of an asked Global Triggers setup what the first ask answered (`GlobalSetup::for_later_codeunits`).
@@ -114,7 +114,7 @@ impl Session {
     /// From here on the session notes whether its identity was read: by `SessionId()`, `Session.IsSessionActive`, the id
     /// `Session.StartSession` hands out, or a read of the Session or Active Session table, by Record or RecordRef
     /// (platform/mod.rs `session_table_read`). al-testrun install.rs `CompanyOpenWrites::mark_step_state` asks for it, for
-    /// the marks that need such a read (`StepMarks::with_identity`). Each session starts without.
+    /// the marks such a read carries (`CompanyOpenWrites::identity_marks`). Each session starts without.
     pub fn follow_identity_reads(&self) {
         self.events.event_stats.identity_read.set(Some(false));
     }
@@ -214,8 +214,8 @@ impl Session {
     }
 
     /// See [`HeldLogins::onrun_kept`].
-    pub fn tables_onrun_kept(&self) -> &std::collections::BTreeSet<u32> {
-        &self.held_logins.onrun_kept
+    pub fn onrun_kept_rows(&self) -> bool {
+        self.held_logins.onrun_kept
     }
 
     /// See [`Session::hold_runner_login`].

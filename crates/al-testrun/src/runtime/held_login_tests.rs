@@ -3,7 +3,8 @@
 //! neighbor apps `disabled-login-writes*` of runner PR 9334 run the same shapes end to end.
 use super::held_login::{
     HeldOpened, LoginPlan, before_onrun, carried_company_open, first_login, held_reads, login_plan,
-    onrun_rows_rolled_back, own_session_id, runner_login_data, runner_login_marks, runs_own_login,
+    onrun_rows_rolled_back, own_session_id, runner_identity_marks, runner_login_data, runner_login_marks,
+    runs_own_login,
 };
 use super::run::Carried;
 use super::*;
@@ -312,7 +313,7 @@ fn an_onrun_change_of_login_rows_is_rolled_back_and_only_a_modify_is_noted() {
 
 // An OnRun that changed another table too has the rows of both rolled back, and both tables noted for the readers
 // (corpus-pr2801:"HLSR R Tables"/HLSR_Tables_Next_Login, HLSR_Tables_Next_Other); one that changed no login table leaves its
-// rows, main's answer, and notes its table for that answer's mark (issue 11837).
+// rows, main's answer, and notes that for that answer's mark (issue 11837).
 #[test]
 fn an_onrun_change_beside_another_table_is_rolled_back_in_both_and_notes_both() {
     let other = |l: &al_sema::lower::Lowered| object(l, "Other") as u32;
@@ -335,7 +336,7 @@ fn an_onrun_change_beside_another_table_is_rolled_back_in_both_and_notes_both() 
     let b = left.baseline.expect("a baseline");
     assert!(b.nonempty_tables().contains(&other_table));
     assert!(b.held_logins.onrun_changed.is_empty());
-    assert_eq!(*b.held_logins.onrun_kept, [other_table].into());
+    assert!(b.held_logins.onrun_kept);
 }
 
 // Without an image and without the data the login ran on, the readers of what the login set carry
@@ -364,37 +365,29 @@ fn only_a_runner_login_without_its_data_marks_its_readers() {
     assert_eq!((marks.len(), &marks[0].tables), (1, &[7].into()));
     assert!(marks[0].marks.has(Assumption::RunnerOnRunLoginRows));
     assert!(!marks[0].marks.has(Assumption::HubLoginLaterRunners));
-    left.held_logins.onrun_changed = Default::default();
-    left.held_logins.onrun_kept = std::sync::Arc::new([8].into());
-    session.restore_baseline(&left);
-    let marks = runner_login_marks(&session, &kept, false, &wrote);
-    assert_eq!((marks.len(), &marks[0].tables), (1, &[8].into()));
-    assert!(marks[0].marks.has(Assumption::HubLoginLaterRunners));
-    assert!(!marks[0].marks.has(Assumption::RunnerOnRunLoginRows));
-    // The touch of such a table marks only with a read of the session's id, each by the test or by OnRun of its codeunit
-    // (issue 11837); a table an OnRun changed marks without.
-    let marked = |marks: &[crate::install::StepMarks], touched: u32, again: &[u32], identity: bool| {
+    // The touch of a table an OnRun changed marks, with or without a read of the session's id. Once an OnRun left rows of a
+    // table no login wrote, each read of the id marks, whatever tables were touched (issue 11837).
+    let marked = |left: &al_vm::Baseline, touched: u32, identity: bool| {
+        let mut session = with_login_row(&l, &engine);
+        session.restore_baseline(left);
         let wrote = crate::install::CompanyOpenWrites {
-            company_open_marks: marks.to_vec(),
+            company_open_marks: runner_login_marks(&session, &kept, false, &wrote),
+            identity_marks: runner_identity_marks(&session),
             ..Default::default()
         };
         al_builtins::assumptions::clear_hits();
-        wrote.step_hit(&[touched].into(), &again.iter().copied().collect(), identity);
-        al_builtins::assumptions::take_hit_bits() != al_builtins::assumptions::HitBits::EMPTY
+        wrote.step_hit(&[touched].into(), &Default::default(), identity);
+        al_builtins::assumptions::take_hit_bits()
     };
-    assert!(marked(&marks, 8, &[], true));
-    assert!(marked(&marks, 9, &[8], true));
-    assert!(!marked(&marks, 8, &[8], false));
-    assert!(!marked(&marks, 9, &[], true));
-    left.held_logins.onrun_kept = Default::default();
-    left.held_logins.onrun_changed = std::sync::Arc::new([7].into());
-    session.restore_baseline(&left);
-    assert!(marked(
-        &runner_login_marks(&session, &kept, false, &wrote),
-        7,
-        &[],
-        false
-    ));
+    let none = al_builtins::assumptions::HitBits::EMPTY;
+    let changed = none.with(Assumption::RunnerOnRunLoginRows);
+    assert_eq!(marked(&left, 7, false), changed);
+    assert_eq!(marked(&left, 7, true), changed);
+    assert_eq!(marked(&left, 8, true), none);
+    left.held_logins.onrun_changed = Default::default();
+    left.held_logins.onrun_kept = true;
+    assert_eq!(marked(&left, 8, true), none.with(Assumption::HubLoginLaterRunners));
+    assert_eq!(marked(&left, 8, false), none);
 }
 
 // The last error the login left is taken back on the hub either way; only a codeunit with an OnRun trigger can read it.

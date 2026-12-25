@@ -1515,6 +1515,10 @@ pub(crate) struct CompanyOpenWrites {
     pub company_open_marks: Vec<StepMarks>,
     /// The marks of those that a read of the manual event bindings carries too (`company_open_marks`).
     pub company_open_bindings: al_builtins::assumptions::HitBits,
+    /// The marks of a read of the session's identity (al-vm `Session::follow_identity_reads`): a test that makes one
+    /// carries them, and every test of a codeunit whose OnRun makes one (al-testrun runtime/held_login.rs
+    /// `runner_identity_marks`).
+    pub identity_marks: al_builtins::assumptions::HitBits,
     /// The apps under test's own login subscribers ran where what BC's login does is not known (`login::Login::Own`):
     /// the tables they wrote, and why.
     pub watched_login: Option<(BTreeSet<u32>, &'static str)>,
@@ -1574,10 +1578,10 @@ impl CompanyOpenWrites {
 
     /// Marks what the company-open step left in `session` for its readers, before the codeunit's code runs: a global of a
     /// SingleInstance codeunit the step wrote (al-vm `Session::mark_singles_held`), and the manual event bindings; and has
-    /// the reads of the session's identity followed where marks need one ([`StepMarks::with_identity`]). Where one of the codeunits already carries another mark every test carries the step's: they come back.
+    /// the reads of the session's identity followed where they carry marks (`identity_marks`). Where one of the codeunits already carries another mark every test carries the step's: they come back.
     pub fn mark_step_state(&self, session: &mut Session) -> al_builtins::assumptions::HitBits {
         session.mark_binding_reads(self.company_open_bindings);
-        if self.company_open_marks.iter().any(|m| m.with_identity) {
+        if self.identity_marks != al_builtins::assumptions::HitBits::EMPTY {
             session.follow_identity_reads();
         }
         let mut marks_of = std::collections::BTreeMap::<usize, al_builtins::assumptions::HitBits>::new();
@@ -1593,8 +1597,8 @@ impl CompanyOpenWrites {
     }
 
     /// After a test that `began`, of the watched tables it touched (`hits`; `read`: those of them it touched other than by
-    /// an append, al-data `append_watch.rs`; `again`: those an answer it took again was made from, and those OnRun touched,
-    /// read for the company-open step's marks only, [`Self::step_hit`], as is `identity`): the one that decides its outcome ([`CompanyOpenWrites::touched`]), if any. A
+    /// an append, al-data `append_watch.rs`; `again`: those an answer it took again was made from, read for the company-open
+    /// step's marks only, [`Self::step_hit`], as is `identity`): the one that decides its outcome ([`CompanyOpenWrites::touched`]), if any. A
     /// test that touched a table of `own_login` marks `login-own-registration-reads-alone`. The other watched tables (an
     /// earlier Disabled codeunit's, `run.rs`) are the caller's to judge on the whole of `hits`: the first table touched can
     /// be one of `own_login`.
@@ -1646,10 +1650,13 @@ impl CompanyOpenWrites {
 
     /// Code that touched the watched tables `hits` (a test, or OnRun for every test), or took again an answer code made
     /// from the watched tables `again` (al-data `MemStore::watch_again`: a cached Global Triggers setup), carries the marks
-    /// of the company-open step ([`StepMarks`]) when one of them is a table that step wrote, and it read the session's
-    /// identity (`identity`) where the marks need that too.
+    /// of the company-open step ([`StepMarks`]) when one of them is a table that step wrote. Code that read the session's
+    /// identity (`identity`) carries `identity_marks`.
     pub fn step_hit(&self, hits: &BTreeSet<u32>, again: &BTreeSet<u32>, identity: bool) {
-        for m in self.company_open_marks.iter().filter(|m| identity || !m.with_identity) {
+        if identity {
+            al_builtins::assumptions::add_hit_bits(self.identity_marks);
+        }
+        for m in &self.company_open_marks {
             if !m.tables.is_disjoint(hits) || !m.tables.is_disjoint(again) {
                 al_builtins::assumptions::add_hit_bits(m.marks);
             }
@@ -1711,9 +1718,6 @@ pub(crate) struct StepMarks {
     pub tables: BTreeSet<u32>,
     /// The SingleInstance codeunits (object index) whose globals mark a read.
     pub singles: BTreeSet<usize>,
-    /// A touch of one of `tables` marks only with a read of the session's identity, each by the test or by OnRun of its
-    /// codeunit (al-vm `Session::follow_identity_reads`).
-    pub with_identity: bool,
     pub marks: al_builtins::assumptions::HitBits,
 }
 

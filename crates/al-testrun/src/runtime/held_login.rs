@@ -209,9 +209,8 @@ pub(super) fn held_reads(held: &al_vm::HeldLogin, own_login: bool, thawed: bool)
 ///   codeunits rests on it.
 /// - `runner-onrun-login-rows`: a test that touches a table whose rows an earlier codeunit of the session changed in OnRun, as
 ///   [`onrun_rows_rolled_back`] noted it.
-/// - `hub-login-later-runners`: a test that touches a table no login wrote whose rows such an OnRun left, noted there too,
-///   and reads the session's id: BC keeps a row of the discovery session there, so the count of all rows is BC's
-///   (corpus:"LGN RF R After"/RF_ReadAfter_Rows, 'GLOB rows' 1).
+///
+/// The marks of a read of that session's id: [`runner_identity_marks`].
 pub(super) fn runner_login_marks(
     session: &Session,
     held: &al_vm::HeldLogin,
@@ -223,24 +222,30 @@ pub(super) fn runner_login_marks(
         out.push(crate::install::StepMarks {
             tables: written(wrote),
             singles: held.singles.iter().copied().collect(),
-            with_identity: false,
             marks: HitBits::EMPTY.with(Assumption::RunnerLoginDataNotKept),
         });
     }
-    for (tables, with_identity, mark) in [
-        (session.tables_onrun_changed(), false, Assumption::RunnerOnRunLoginRows),
-        (session.tables_onrun_kept(), true, Assumption::HubLoginLaterRunners),
-    ] {
-        if !tables.is_empty() {
-            out.push(crate::install::StepMarks {
-                tables: tables.clone(),
-                singles: Default::default(),
-                with_identity,
-                marks: HitBits::EMPTY.with(mark),
-            });
-        }
+    let changed = session.tables_onrun_changed();
+    if !changed.is_empty() {
+        out.push(crate::install::StepMarks {
+            tables: changed.clone(),
+            singles: Default::default(),
+            marks: HitBits::EMPTY.with(Assumption::RunnerOnRunLoginRows),
+        });
     }
     out
+}
+
+/// The marks each read of the session's id carries in such a codeunit (`CompanyOpenWrites::identity_marks`):
+/// `hub-login-later-runners` once the OnRun of an earlier codeunit of the session left rows in a table no login wrote
+/// ([`onrun_rows_rolled_back`]). After an Insert BC keeps the discovery session's row there, so the count of all rows is
+/// BC's (corpus:"LGN RF R After"/RF_ReadAfter_Rows, 'GLOB rows' 1) and only the session id in the row differs. A read of the
+/// row itself does not decide: an earlier test, or a SingleInstance codeunit, can hold what it read.
+pub(super) fn runner_identity_marks(session: &Session) -> HitBits {
+    match session.onrun_kept_rows() {
+        true => HitBits::EMPTY.with(Assumption::HubLoginLaterRunners),
+        false => HitBits::EMPTY,
+    }
 }
 
 /// Whether what the session wrote when it opened the company meets what a Disabled codeunit carries as measured: `Ok` when
@@ -335,10 +340,10 @@ pub(super) fn onrun_carried(
 /// write too has the rows of both rolled back, on the same assumption: every table it changed is noted. The counters,
 /// isolated storage and number sequences stay as `left` has them: not measured here
 /// (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage carries them under runner 130450 without a held login). An
-/// OnRun that changed no table the login wrote keeps `left` as it is, main's answer, and its tables are noted for the marks
-/// (al-vm `HeldLogins::onrun_kept`): BC rolls these rows back too (corpus:"LGN RF R After"/RF_ReadAfter_Rows, 'GLOB rows of
-/// this session' 0), but a row of the discovery session stays there ('GLOB rows' 1), which this runner does not tell apart
-/// (issue 11837).
+/// OnRun that changed no table the login wrote keeps `left` as it is, main's answer, and that is noted for the marks (al-vm
+/// `HeldLogins::onrun_kept`, [`runner_identity_marks`]): BC rolls an inserted row back too
+/// (corpus:"LGN RF R After"/RF_ReadAfter_Rows, 'GLOB rows of this session' 0), but a row of the discovery session stays there
+/// ('GLOB rows' 1), which this runner does not tell apart (issue 11837).
 pub(super) fn onrun_rows_rolled_back(
     held: Option<&al_vm::HeldLogin>,
     hub_leg: bool,
@@ -355,9 +360,7 @@ pub(super) fn onrun_rows_rolled_back(
     };
     let changed: std::collections::BTreeSet<u32> = left.tables.intersection(&login_tables).copied().collect();
     if changed.is_empty() {
-        if !left.tables.is_empty() {
-            std::sync::Arc::make_mut(&mut baseline.held_logins.onrun_kept).extend(left.tables.iter().copied());
-        }
+        baseline.held_logins.onrun_kept |= !left.tables.is_empty();
         return left;
     }
     let assumed = match changed.len() == left.tables.len() {
