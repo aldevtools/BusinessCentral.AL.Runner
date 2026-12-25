@@ -25,9 +25,10 @@ pub trait FormatCtx {
     fn language(&self) -> i32 {
         1033
     }
-    /// The language a trigger set with `CurrReport.Language` in a running report (SaveAs, Execute, Run, first use), the place
-    /// the Dutch month and weekday names are pinned (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067)
-    /// and [`report_names`] is measured. `GlobalLanguage` is not one.
+    /// The language a trigger set with `CurrReport.Language` in a running report (SaveAs, Execute, Run, first use). Only there
+    /// are the Dutch names pinned (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067,
+    /// corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067) and the names of [`report_names`] measured;
+    /// `GlobalLanguage` does not count.
     fn report_language(&self) -> Option<i32> {
         None
     }
@@ -514,24 +515,28 @@ pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
     ctx.region().filter(|r| !r.is_empty())
 }
 
+/// Whether `Format` of `v` reads the same under a region that is not pinned (`FormatCtx::region_unpinned`): a text, and an
+/// Integer in the standard format, in every region the corpus measured (reports/runtime/YReportPropsTests.al:34-148
+/// `1234567`); any other value is refused.
+fn reads_same_in_an_unpinned_region(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) -> bool {
+    match v {
+        Value::Null | Value::Text(_) | Value::Code(_) => true,
+        Value::Integer(_) | Value::BigInteger(_) => standard == 0,
+        // The caption follows the language only (assumption `report-language-member-column`).
+        Value::Option(..) | Value::Enum(..) if standard == 0 && length == 0 && ctx.report_language_alone() => {
+            hit(Assumption::ReportLanguageMemberColumn)
+        }
+        _ => false,
+    }
+}
+
 /// `Format(Value, Length, Standard)` with BC's own errors kept apart from refusals.
 pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
     if let Some(r) = format_unread(v, length, standard) {
         return r;
     }
     if let Some(why) = ctx.region_unpinned() {
-        // A text, and an Integer in the standard format, read the same in every region the corpus measured
-        // (reports/runtime/YReportPropsTests.al:34-148 `1234567`); any other value is refused.
-        let same_everywhere = match v {
-            Value::Null | Value::Text(_) | Value::Code(_) => true,
-            Value::Integer(_) | Value::BigInteger(_) => standard == 0,
-            // The caption follows the language only (assumption `report-language-member-column`).
-            Value::Option(..) | Value::Enum(..) if standard == 0 && length == 0 && ctx.report_language_alone() => {
-                crate::assumptions::hit(crate::assumptions::Assumption::ReportLanguageMemberColumn)
-            }
-            _ => false,
-        };
-        if !same_everywhere {
+        if !reads_same_in_an_unpinned_region(v, length, standard, ctx) {
             return Err(FormatFail::Unsupported(format!("Format of {} {why}", type_phrase(v))));
         }
     }

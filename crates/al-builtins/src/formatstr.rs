@@ -1583,7 +1583,7 @@ fn date_name(
     let Some(name) = reported else {
         let language = ctx.language();
         let in_report = ctx.report_language() == Some(language);
-        let pinned = code_name(base, date, day_no, language, in_report && language == 2067);
+        let pinned = code_name(base, date, day_no, language, in_report);
         // Measured in a report on a plain Date without a width only.
         return pinned.or_else(|refusal| {
             date.filter(|_| in_report && width.is_none() && matches!(v, Value::Date(_, false)))
@@ -1603,17 +1603,17 @@ fn date_name(
 }
 
 /// The name `<Month Text>` or `<Weekday Text>` shows.
-/// `dutch`: the language 2067 was set by `CurrReport.Language` in a running report (`FormatCtx::report_language`).
+/// `in_report`: `CurrReport.Language` in a running report set `language` (`FormatCtx::report_language`).
 fn code_name(
     base: &str,
     date: Option<(i32, u32, u32)>,
     day_no: Option<i32>,
     language: i32,
-    dutch: bool,
+    in_report: bool,
 ) -> Result<String, String> {
     // The month names follow `GlobalLanguage`: German is pinned (corpus:"LT PlT Session":
     // GlobalLanguage_SetAndRestore, `März`); Dutch only as a report's language (below); another language is not.
-    if !(matches!(language, 1033 | 1031) || language == 2067 && dutch) {
+    if !(matches!(language, 1033 | 1031) || language == 2067 && in_report) {
         return Err(format!("{base} in the language {language} (not pinned)"));
     }
     let weekday = (day_no.unwrap_or(1) - 1).rem_euclid(7);
