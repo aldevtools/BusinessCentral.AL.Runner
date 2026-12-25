@@ -1639,8 +1639,11 @@ impl Session {
     /// the request page's OnInit runs (not its OnOpenPage), then the handler gets the report, and the run ends there; what
     /// the handler does with the report (Run, RunModal, SetTableView, SaveAs, UseRequestPage, an error) is its own
     /// (corpus:"LT AE Report Handler"/Seed, corpus:"LT AE Report Handler"/Run_StaticCall, corpus:"LT AE Report Handler"/PlainHandler, corpus:"LT AE Report Handler"/Run_VariableRun, corpus:"LT AE Report Handler"/Run_VariableRunModal, corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Run_UseRequestPageTrue, corpus:"LT AE Report Handler"/Run_Twice_HandlerCalledTwice, corpus:"LT AE Report Handler"/Execute_WithReportHandler, corpus:"LT AE Report Handler"/SaveAs_WithReportHandler, corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler, corpus:"LT AE Report Handler Calls"). Execute, SaveAs and a run without
-    /// the page do not call it (corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Execute_WithReportHandler, corpus:"LT AE Report Handler"/SaveAs_WithReportHandler). Pinned for a processing-only report with a request page
-    /// only; another report, and a test that binds a [RequestPageHandler] for the same report too, are refused.
+    /// the page do not call it (corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Execute_WithReportHandler, corpus:"LT AE Report Handler"/SaveAs_WithReportHandler).
+    /// The report's kind does not matter: a report with a dataset column is handed over too, with a request page and without
+    /// a declared one, as is a processing-only report without one (corpus:"LT RHK Tests"/RHK_DatasetReportWithRequestPage,
+    /// corpus:"LT RHK Tests"/RHK_DatasetReportWithoutRequestPage, corpus:"LT RHK Tests"/RHK_ProcessingOnlyWithoutRequestPage).
+    /// A test that binds a [RequestPageHandler] for the same report too is refused.
     pub(crate) fn report_handler_answers(&mut self, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
         let object = schema.object as u32;
         if !self.has_page_handler(UiKind::Report, object) {
@@ -1649,12 +1652,6 @@ impl Session {
         if self.has_page_handler(UiKind::RequestPage, object) {
             return unsupported(format!(
                 "a [ReportHandler] and a [RequestPageHandler] for report \"{}\" in one test (which one answers is not pinned)",
-                schema.name()
-            ));
-        }
-        if !schema.report().processing_only || self.engine.program.objects[schema.object].page.is_none() {
-            return unsupported(format!(
-                "a [ReportHandler] for report \"{}\", which is not a processing-only report with a request page (not pinned)",
                 schema.name()
             ));
         }
