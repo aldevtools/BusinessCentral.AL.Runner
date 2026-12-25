@@ -1277,7 +1277,9 @@ pub(crate) fn text_constant_form(t: &ast::TypeRef) -> Option<TextConstFrom> {
     if t.type_name().eq_ignore_ascii_case("label") {
         let property = |w: &[al_syntax::SyntaxToken]| {
             w[1].kind() == SyntaxKind::Eq
-                && ["locked", "comment"].iter().any(|p| w[0].text().eq_ignore_ascii_case(p))
+                && ["locked", "comment"]
+                    .iter()
+                    .any(|p| w[0].text().eq_ignore_ascii_case(p))
         };
         return (!tokens.windows(2).any(property)).then_some(TextConstFrom::Label);
     }
