@@ -3713,7 +3713,7 @@ codeunit 50984 "NB SQZ Trap Tests"
         Writer.PlanMore('OR', '');
         OpenRecList('', '', '', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -3770,7 +3770,7 @@ codeunit 50984 "NB SQZ Trap Tests"
         Writer.PlanMore('OR', '');
         OpenNoneList('', '', '', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -3815,7 +3815,7 @@ codeunit 50984 "NB SQZ Trap Tests"
         Writer.Plan('', '', 'ENM', '', 0);
         OpenViewList('RANGE', 'ENM', 'OR', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -3872,7 +3872,7 @@ codeunit 50984 "NB SQZ Trap Tests"
         Writer.PlanMore('OR', '');
         OpenRecList('', '', '', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -3917,7 +3917,7 @@ codeunit 50984 "NB SQZ Trap Tests"
         Writer.Plan('', '', 'ENM', '', 0);
         OpenRecCard('RANGE', 'ENM', 'OR', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -3962,7 +3962,7 @@ codeunit 50984 "NB SQZ Trap Tests"
         Writer.Plan('', '', 'ENM', '', 0);
         OpenRecTemp('RANGE', 'ENM', 'OR', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -4227,7 +4227,7 @@ codeunit 50984 "NB SQZ Trap Tests"
         Writer.PlanMore('OR', '');
         OpenOviewList('', '', '', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -6985,7 +6985,7 @@ codeunit 50985 "NB SQZ Page Handler Tests"
         Writer.PlanMore('OR', '');
         OpenRecList('', '', '', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -7043,7 +7043,7 @@ codeunit 50985 "NB SQZ Page Handler Tests"
         Writer.PlanMore('OR', '');
         OpenNoneList('', '', '', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -7089,7 +7089,7 @@ codeunit 50985 "NB SQZ Page Handler Tests"
         Writer.Plan('', '', 'ENM', '', 0);
         OpenViewList('RANGE', 'ENM', 'OR', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -7147,7 +7147,7 @@ codeunit 50985 "NB SQZ Page Handler Tests"
         Writer.PlanMore('OR', '');
         OpenRecList('', '', '', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -7193,7 +7193,7 @@ codeunit 50985 "NB SQZ Page Handler Tests"
         Writer.Plan('', '', 'ENM', '', 0);
         OpenRecCard('RANGE', 'ENM', 'OR', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -7239,7 +7239,7 @@ codeunit 50985 "NB SQZ Page Handler Tests"
         Writer.Plan('', '', 'ENM', '', 0);
         OpenRecTemp('RANGE', 'ENM', 'OR', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -10137,7 +10137,7 @@ codeunit 50986 "NB SQZ Modal Tests"
         Writer.PlanMore('OR', '');
         OpenRecList('', '', '', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -10195,7 +10195,7 @@ codeunit 50986 "NB SQZ Modal Tests"
         Writer.PlanMore('OR', '');
         OpenNoneList('', '', '', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -10241,7 +10241,7 @@ codeunit 50986 "NB SQZ Modal Tests"
         Writer.Plan('', '', 'ENM', '', 0);
         OpenViewList('RANGE', 'ENM', 'OR', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -10299,7 +10299,7 @@ codeunit 50986 "NB SQZ Modal Tests"
         Writer.PlanMore('OR', '');
         OpenRecList('', '', '', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -10345,7 +10345,7 @@ codeunit 50986 "NB SQZ Modal Tests"
         Writer.Plan('', '', 'ENM', '', 0);
         OpenRecCard('RANGE', 'ENM', 'OR', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
@@ -10391,7 +10391,7 @@ codeunit 50986 "NB SQZ Modal Tests"
         Writer.Plan('', '', 'ENM', '', 0);
         OpenRecTemp('RANGE', 'ENM', 'OR', 0);
         Obs.Observe('at', Writer.Take());
-        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:Alpha|Beta|Alpha|Beta,Yes|Alpha|Beta,0|0,0;ENM-RNG:0..1|0..1,Yes|0..1,0|0,0;ENM-NE:<>1|<>1,Yes|<>1,0|0,0;ENM-OR:Zero|One|Zero|One,Yes|Zero|One,0|0,0;');
         Obs.Verify();
     end;
 
