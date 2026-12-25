@@ -28,9 +28,9 @@ pub(crate) struct TableFacts {
     pub(crate) insert_unqueued: bool,
     /// The positions of the Blob fields, ascending, each with its kind (`blob_transfer::FieldKind::of`).
     pub(crate) blob_fields: Box<[(usize, FieldKind)]>,
-    /// In the Field table the position of RelationFieldNo, whose value may carry the mark of an assumption
-    /// (`platform::relation_field_no_readers::marks`). `None` in every other table.
-    pub(crate) relation_field_no: Option<usize>,
+    /// The position of the column whose value may carry the mark of an assumption (`platform::assumed_value`): a platform
+    /// table's, known by its object id. `None` in every other table.
+    pub(crate) assumed_column: Option<usize>,
     /// Some routine of the table or of one of its table extensions names the table's xRec (`records/ext_trigger_xrec.rs`
     /// `table_code_names_xrec`). Worked out on first use: it reads routine bodies, which the heads do not hold.
     pub(crate) xrec_named: std::sync::OnceLock<bool>,
@@ -49,7 +49,7 @@ pub(crate) fn of_heads(heads: &[ir::ObjectHead]) -> Vec<TableFacts> {
         .enumerate()
         .map(|(i, o)| TableFacts {
             blob_fields: blob_fields(heads, i),
-            relation_field_no: crate::platform::relation_field_no_readers::relation_field_no_of(o),
+            assumed_column: crate::platform::assumed_value::assumed_column_of(o),
             xrec_named: Default::default(),
             own_xrec_uses: Default::default(),
             same_dep_cell: Default::default(),

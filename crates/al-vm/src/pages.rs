@@ -224,6 +224,7 @@ mod end_move_no_read;
 mod flowfield_hidden;
 pub(crate) use background::BgWorker;
 mod choice_entry;
+mod closed_on_no_row;
 mod document_handler_error;
 mod filter;
 mod filter_enum;
@@ -238,6 +239,7 @@ mod hand_on_cells;
 mod hand_on_page_shape;
 mod hand_on_route;
 mod host_moves_quiet_parts;
+mod line_breaks;
 mod modal_close_outside_lookup;
 mod modal_handler_error;
 mod page_run_close;
@@ -1293,7 +1295,7 @@ impl Session {
         // A routine the page runs reads its row from the server again (`server_row_lag`).
         st.borrow_mut().server_lag = None;
         let records = self.page_records(st);
-        self.relation_field_no_put_back(&records);
+        self.assumed_value_put_back(&records);
         // Page code has one view for its Rec and xRec (`xrec-rec-one-view`).
         if let [rec, x] = records.as_slice() {
             self.share_view_now(rec, x);
