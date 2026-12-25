@@ -27,7 +27,7 @@ pub(super) fn stream_text(c: &mut dyn Ctx, stream: &mut Value, want: Option<&str
     // With a zero byte every type reads a string-first stream like any other text (`Assumption::JsonStreamZeroByte`).
     if text.contains('\0') {
         // A statement read of a whole string has no other unpinned step, so it is flagged here (`parse_at`).
-        if matches!(into, ReadInto::Value | ReadInto::Token) && !c.ret_used() {
+        if text.trim_start().starts_with('"') && matches!(into, ReadInto::Value | ReadInto::Token) && !c.ret_used() {
             assume(Assumption::JsonStreamZeroByte);
         }
         return Ok(text);

@@ -19,6 +19,8 @@ enum Kept {
     InWholeDocument,
     /// A zero byte where a clean corpus case pins it in a whole document; `parse_at` counts it.
     PinnedZero,
+    /// Kept only because the stream holds a zero byte.
+    ForZeroStream,
 }
 
 /// The refusal of a raw control character where the corpus does not measure one.
@@ -64,9 +66,6 @@ impl Parser<'_> {
             (ReadFromStream, Some(Object | Token), Member, 2, b'"', 0)
             | (ReadFromStream, Some(Array), Element, 2, b'"', 0)
             | (ReadFromStream, Some(Value), Root, 1, b'"', 0) => Some(Kept::PinnedZero),
-            // Every other string of a stream with a zero byte keeps it too, in either quote, and every other control
-            // character next to it (`Assumption::JsonStreamZeroByte`, `parse_at`).
-            (ReadFromStream, Some(_), _, _, _, 0..=0x1f) if self.zero_stream => Some(Kept::InAnyText),
             (ReadFromText, Some(Object | Token), Member, 2, b'"' | b'\'', 1..=0x1f)
             | (ReadFromText, Some(Object | Token), Key, 1, b'"', 1..=0x1f)
             | (ReadFromText, Some(Array), Element, 2, b'"' | b'\'', 1..=0x1f)
@@ -74,6 +73,9 @@ impl Parser<'_> {
             | (ReadFromStream, Some(Object | Token), Member, 2, b'"', 1..=0x1f)
             | (ReadFromStream, Some(Array), Element, 2, b'"', 1..=0x1f)
             | (ReadFromStream, Some(Value), Root, 1, b'"', 1..=0x1f) => Some(Kept::InAnyText),
+            // Every other string of a stream with a zero byte keeps every control character too, in either quote
+            // (`Assumption::JsonStreamZeroByte`).
+            (ReadFromStream, Some(_), _, _, _, 0..=0x1f) if self.zero_stream => Some(Kept::ForZeroStream),
             (ReadFromText, Some(Object), Member | Element, _, b'"', 1..=0x1f) if nested => Some(Kept::InWholeDocument),
             _ => None,
         }
@@ -116,6 +118,9 @@ impl Parser<'_> {
                         .ok_or(ParseError::Unsupported(RAW_CONTROL))?;
                     self.whole_document_only |= matches!(kept, Kept::InWholeDocument);
                     self.zeros_pinned += usize::from(matches!(kept, Kept::PinnedZero));
+                    if matches!(kept, Kept::ForZeroStream) {
+                        self.took_zero_form();
+                    }
                     units.push(u16::from(b));
                     self.i += 1;
                 }
@@ -150,6 +155,7 @@ impl Parser<'_> {
 #[cfg(test)]
 mod tests {
     use super::super::{ReadInto, Reader, parse, parse_by, parse_read_from};
+    use crate::assumptions::{Assumption, clear_hits, take_hits};
     use crate::native::Signal;
 
     fn kept(text: &str, reader: Reader, into: ReadInto) -> bool {
@@ -328,6 +334,45 @@ mod tests {
             parse_by("[,1]", S, Some(Token)),
             Err(Signal::Unsupported(_)) | Ok(None)
         ));
+    }
+
+    /// What only a stream with a zero byte takes carries the assumption, also where every zero byte of the text stands in a
+    /// pinned string; a text that reads so without it stays a clean read.
+    #[test]
+    fn a_form_only_a_zero_byte_stream_takes_is_flagged() {
+        use ReadInto::{Array, Object};
+        use Reader::ReadFromStream as S;
+        let flagged = |text: &str, into| {
+            clear_hits();
+            assert!(kept(text, S, into), "{text:?}");
+            take_hits().contains(&Assumption::JsonStreamZeroByte)
+        };
+        for tail in [
+            ".5",
+            "5.",
+            "-.5",
+            "0x10",
+            "Infinity",
+            "-Infinity",
+            "undefined",
+            "[,1]",
+            "{\"c\":\"u\tv\"}",
+            "{\"c\":'u\u{1}v'}",
+            "{\"k\tz\":1}",
+            "'u\tv'",
+        ] {
+            let text = format!("{{\"a\":\"x\0y\",\"b\":{tail}}}");
+            assert!(flagged(&text, Object), "{text:?}");
+        }
+        for tail in [".5", ",1", "[\"u\tv\"]", "'u\tv'"] {
+            let text = format!("[\"x\0y\",{tail}]");
+            assert!(flagged(&text, Array), "{text:?}");
+        }
+        assert!(flagged("{\"a\":\"x\0y\",\"k\tz\":1}", Object));
+        for tail in ["1.5", "\"u\tv\"", "[1]"] {
+            let text = format!("{{\"a\":\"x\0y\",\"b\":{tail}}}");
+            assert!(!flagged(&text, Object), "{text:?}");
+        }
     }
 
     /// A code read only deeper than the root's own values is measured in a text that is one JSON document from end to end.

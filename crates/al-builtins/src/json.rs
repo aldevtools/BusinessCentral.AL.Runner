@@ -1366,7 +1366,7 @@ fn load_text(r: Option<&mut Value>, text: &str, want: Option<&str>, reader: Read
                     "InvalidJsonType",
                 ),
                 _ => Signal::Unsupported(
-                    "ReadFrom of a number with a fraction into an object or array (token type name not pinned)".into(),
+                    "ReadFrom of this JSON value into an object or array (token type name not pinned)".into(),
                 ),
             }
         };

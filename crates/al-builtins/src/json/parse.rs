@@ -26,6 +26,8 @@ pub(super) struct Parser<'a> {
     pub(super) zeros_pinned: usize,
     /// A stream that holds a zero byte: `blank`, `keeps_raw_control` and `tolerated` read it (`Assumption::JsonStreamZeroByte`).
     pub(super) zero_stream: bool,
+    /// Set when the parser took a form that only such a stream allows (`took_zero_form`); `parse_at` reads it.
+    pub(super) zero_form: bool,
     /// Set when a string kept a character that was measured only in a text that is one JSON document from end to end.
     pub(super) whole_document_only: bool,
     /// Who reads the text: what a string may hold raw and where a form feed is a blank were measured per reader.
@@ -82,6 +84,11 @@ impl Parser<'_> {
     /// word, a sign or an escape it stands inside, because none of those readers takes it.
     fn blank(&self, b: u8) -> bool {
         matches!(b, b' ' | b'\t' | b'\n' | b'\r') || b == 0 && self.zero_stream
+    }
+    /// Notes a form that is read here only because the stream holds a zero byte: `tolerated` grants a shape to such a
+    /// stream apart from what it grants a Text, and `keeps_raw_control` has its own arm for one.
+    pub(super) fn took_zero_form(&mut self) {
+        self.zero_form |= self.zero_stream;
     }
     /// Blanks and `/* */` comments (corpus:"LT JsT ReadFrom"/ObjectReadFromErrors `comment`).
     pub(super) fn ws(&mut self) {
@@ -167,12 +174,14 @@ impl Parser<'_> {
                 if self.s[self.i + 1..].starts_with(b"Infinity")
                     && self.tolerated(Tolerated::InfinityWord, Some(at)) =>
             {
+                self.took_zero_form();
                 self.i += 1 + "Infinity".len();
                 new_handle(JsonNode::Scalar(Scalar::Infinite { negative: true }))
             }
             Some(b'-' | b'0'..=b'9') => self.number(at)?,
             Some(b'.') if self.tolerated(Tolerated::LeadingDot, Some(at)) => self.number(at)?,
             Some(b'u') if self.tolerated(Tolerated::UndefinedWord, Some(at)) && self.lit("undefined") => {
+                self.took_zero_form();
                 new_handle(JsonNode::Scalar(Scalar::Undefined))
             }
             // `NaN` reads as the text "NaN" (ReadFrom_Invalid `nan`).
@@ -181,6 +190,7 @@ impl Parser<'_> {
                 if !self.tolerated(Tolerated::InfinityWord, Some(at)) {
                     return Err(ParseError::Unsupported("JSON Infinity (not pinned)"));
                 }
+                self.took_zero_form();
                 self.i += "Infinity".len();
                 new_handle(JsonNode::Scalar(Scalar::Infinite { negative: false }))
             }
@@ -188,6 +198,7 @@ impl Parser<'_> {
             Some(b',')
                 if at == StringAt::Root && self.zero_stream && self.tolerated(Tolerated::EmptyElement, Some(at)) =>
             {
+                self.took_zero_form();
                 new_handle(JsonNode::Scalar(Scalar::Undefined))
             }
             _ => return Err(ParseError::Invalid),
@@ -259,6 +270,7 @@ impl Parser<'_> {
         if !self.eat(b']') {
             loop {
                 if self.s.get(self.i) == Some(&b',') && self.tolerated(Tolerated::EmptyElement, None) {
+                    self.took_zero_form();
                     kids.push(new_handle(JsonNode::Scalar(Scalar::Undefined)));
                 } else {
                     kids.push(self.value(StringAt::Element)?);
@@ -299,6 +311,9 @@ impl Parser<'_> {
         if int_len == 0 && !((start == int_start || signed_dot) && self.s.get(self.i) == Some(&b'.')) {
             return Err(ParseError::Invalid);
         }
+        if int_len == 0 {
+            self.took_zero_form();
+        }
         if start == int_start
             && int_len == 1
             && self.s[int_start] == b'0'
@@ -311,6 +326,7 @@ impl Parser<'_> {
             let v = i64::from_str_radix(digits, 16)
                 .map_err(|_| ParseError::Unsupported("a hexadecimal JSON number beyond a BigInteger (not pinned)"))?;
             self.i = from + n;
+            self.took_zero_form();
             return Ok(new_handle(JsonNode::Scalar(Scalar::Val(Value::BigInteger(v)))));
         }
         // From a stream with a zero byte, `-0x10` is no number (corpus PR 2680, `JsonReadFromZeroByteShapes.al`).
@@ -359,6 +375,9 @@ impl Parser<'_> {
                 && self.tolerated(Tolerated::TrailingDot, Some(at));
             if self.i == f && !trailing_dot {
                 return Err(ParseError::Invalid);
+            }
+            if trailing_dot {
+                self.took_zero_form();
             }
         }
         if int_len == 0 && self.i == int_start + 1 {
@@ -451,6 +470,7 @@ pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
         form_feed: false,
         arrays_outside_members: 0,
         zeros_pinned: 0,
+        zero_form: false,
         whole_document_only: false,
         zero_stream: reader == Reader::ReadFromStream && text.contains('\0'),
         reader,
@@ -460,7 +480,8 @@ pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
         "a form feed in JSON text other than right after the colon of a member in ReadFrom(Text) (not pinned)";
     let root = p.value(StringAt::Root);
     // Zero bytes in a stream (`OutStream.Write(Text)` writes one; UTF-16 bytes read as UTF-8 hold one per character):
-    // `blank` and `keeps_raw_control` are the whole rule. Only one in a pinned string of a whole document is pinned.
+    // Only one in a pinned string of a whole document is pinned, and only where nothing else was read because of it
+    // (`zero_form`).
     let zeros = match reader {
         Reader::ReadFromStream => text.bytes().filter(|b| *b == 0).count(),
         Reader::ReadFromText | Reader::Other => 0,
@@ -482,7 +503,7 @@ pub(super) fn parse_at(text: &str, reader: Reader, into: Option<ReadInto>) -> Re
             if p.whole_document_only && !whole {
                 return unsupported(RAW_CONTROL);
             }
-            if zeros > 0 && (zeros != p.zeros_pinned || !whole) {
+            if zeros > 0 && (zeros != p.zeros_pinned || !whole || p.zero_form) {
                 assume(Assumption::JsonStreamZeroByte);
             }
             Ok(Some((h, whole)))
