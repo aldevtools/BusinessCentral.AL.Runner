@@ -252,13 +252,32 @@ impl Session {
             .expect("a record's table has a schema")
     }
 
-    /// `KeyCount`: the declared keys and, where the table has one (`ObjectFacts::has_system_id_key`), the SystemId key.
-    fn key_count(&self, t: &TableDef) -> usize {
-        let system = self.engine.object_facts[t.object as usize].has_system_id_key();
-        if !system {
+    /// Whether `t` has the key on the SystemId (`ObjectFacts::has_system_id_key`), the one owner for every reader of keys.
+    pub(crate) fn has_system_id_key(&self, t: &TableDef) -> bool {
+        self.engine.object_facts[t.object as usize].has_system_id_key()
+    }
+
+    /// An answer that would differ if `t` had the SystemId key: mark that it has none on an assumption's word.
+    pub(crate) fn answer_without_system_key(&self, t: &TableDef) {
+        if !self.has_system_id_key(t) {
             assume(Assumption::KeyTableDeclaredKeyProperties);
         }
-        t.keys.len() + usize::from(system && key_fields(t, t.keys.len()).is_some())
+    }
+
+    /// Whether a sorting on `wanted` alone is a sorting on the SystemId of a table that has no key on it (marked).
+    pub(crate) fn sorts_on_missing_system_key(&self, rec: &Rec, wanted: &[usize]) -> bool {
+        let table = rec.borrow().table as usize;
+        let t = self.engine.tables[table].clone().expect("a record's table has a schema");
+        let missing = key_fields(&t, t.keys.len()).is_some_and(|f| f == wanted) && !self.has_system_id_key(&t);
+        if missing {
+            self.answer_without_system_key(&t);
+        }
+        missing
+    }
+
+    /// `KeyCount`: the declared keys and, where the table has one, the SystemId key.
+    fn key_count(&self, t: &TableDef) -> usize {
+        t.keys.len() + usize::from(self.has_system_id_key(t) && key_fields(t, t.keys.len()).is_some())
     }
 }
 
@@ -1602,7 +1621,11 @@ impl Session {
                     }
                 }
             }
-            "KeyCount" => Ok(Value::Integer(self.key_count(&self.base_table(&t)) as i32)),
+            "KeyCount" => {
+                let bt = self.base_table(&t);
+                self.answer_without_system_key(&bt);
+                Ok(Value::Integer(self.key_count(&bt) as i32))
+            }
             "CurrentKey" => self.record_meta_op(RecordOp::CurrentKey, &rec, &t, args),
             // corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
             // declaration order and the hidden SystemId key is last; an index outside them raises
@@ -1613,6 +1636,9 @@ impl Session {
                 if let Some(v) = args.first() {
                     let i = int_arg(std::slice::from_ref(v), 0)?;
                     let count = self.key_count(&bt) as i64;
+                    if i > base as i64 {
+                        self.answer_without_system_key(&bt);
+                    }
                     if i < 1 || i > count || self.current_key_disabled(&bt, &rec, (i - 1) as usize) {
                         return Err(self.current_key_index_error(&bt, &t.name, i, count));
                     }
@@ -1631,7 +1657,14 @@ impl Session {
                 Ok(Value::Integer(match &r.adhoc {
                     _ if r.key < base => self.current_key_number(&bt, &rec, r.key),
                     Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => {
-                        self.current_system_key_number(&bt)
+                        match self.has_system_id_key(&bt) {
+                            true => self.current_system_key_number(&bt),
+                            // The sorting on the SystemId of a table without that key is no key of it.
+                            false => {
+                                self.answer_without_system_key(&bt);
+                                -1
+                            }
+                        }
                     }
                     _ => -1,
                 }))

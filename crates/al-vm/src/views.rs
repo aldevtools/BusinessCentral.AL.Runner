@@ -886,6 +886,17 @@ impl Session {
             r.ascending = a;
         }
         drop(r);
+        // SORTING(SystemId) on a table without the SystemId key sorts by the primary key (corpus PR 2781, assumption
+        // key-table-declared-key-properties); SetCurrentKey(SystemId) keeps the field.
+        let adhoc = match adhoc {
+            Some(wanted) if self.sorts_on_missing_system_key(rec, &wanted) => {
+                let mut r = rec.borrow_mut();
+                r.key = 0;
+                r.adhoc = None;
+                None
+            }
+            other => other,
+        };
         if let Some(wanted) = adhoc {
             // SORTING(...) that no key starts with orders by those fields, then by the primary key, as SetCurrentKey does
             // (corpus:"LT SetView Sorting NonKey"/SetView_SortingNonKeyField_Descending, SetView_SortingFieldLists).

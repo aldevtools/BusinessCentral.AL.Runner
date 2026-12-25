@@ -1019,10 +1019,7 @@ impl Lowerer<'_> {
                     // A Removed key is gone: it takes no index position
                     // (corpus the file header of corpus:"Test Key RowVersion Removed", corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_TableWithModifyExtension_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableExtensionKey_OnSystemRowVersion_OverBaseAppTable_IsEnumerated).
                     let args = k.args();
-                    let names: Vec<&str> = args
-                        .get(1)
-                        .map(|a| a.split(',').map(|n| n.trim().trim_matches('"')).collect())
-                        .unwrap_or_default();
+                    let names = args.get(1).map(|a| ir::listed_names(a)).unwrap_or_default();
                     let pos: Vec<usize> = names
                         .iter()
                         .filter_map(|n| m.fields.iter().position(|f| f.name.eq_ignore_ascii_case(n)))

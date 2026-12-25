@@ -757,20 +757,19 @@ fn key_row(
     r[pos(t, 1)] = Value::Integer(tid as i32);
     r[pos(t, 2)] = Value::Integer(no);
     // The fields, comma-separated in declaration order (corpus:"Test Key Virtual Table"/Record_Key_OnTheProbeTable_ReturnsOneRowPerDeclaredKey).
-    r[pos(t, 4)] = Value::Text(
-        key.iter()
-            .map(|&f| schema.fields[f].name.as_str())
-            .collect::<Vec<_>>()
-            .join(",")
-            .into(),
-    );
-    // SumIndexFields: the names of the property, comma-joined without the blanks and quotes
+    let listed = field_list(&schema.fields, key.iter().map(|&f| schema.fields[f].name.as_str()));
+    if listed.contains('"') {
+        assume(Assumption::KeyTableDeclaredKeyProperties);
+    }
+    r[pos(t, 4)] = Value::Text(listed.into());
+    // SumIndexFields: the names of the property
     // (corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_OwnTable, corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_BaseApp).
     if let (Some(col), Some(sum)) = (
         t.fields.iter().position(|x| x.name == "SumIndexFields"),
         kprop("SumIndexFields"),
     ) {
-        r[col] = Value::Text(name_list(sum).into());
+        let names = al_ir::listed_names(sum);
+        r[col] = Value::Text(field_list(&schema.fields, names.iter().map(String::as_str)).into());
     }
     let enabled = kprop("Enabled").is_none_or(truthy);
     r[pos(t, 7)] = Value::Boolean(enabled);
@@ -781,7 +780,8 @@ fn key_row(
     if measured_type {
         let sql_index = kprop("SQLIndex")
             .filter(|_| maintain_sql)
-            .map(name_list)
+            .map(al_ir::listed_names)
+            .map(|names| field_list(&schema.fields, names.iter().map(String::as_str)))
             .unwrap_or_default();
         r[pos(t, 6)] = Value::Text(sql_index.into());
         r[pos(t, 8)] = Value::Boolean(enabled && maintain_sql);
@@ -837,11 +837,20 @@ fn with_sql_columns(row: Entry, t: &TableDef, measured_type: bool) -> Entry {
     }
 }
 
-/// The names of a key property that lists fields (`SumIndexFields`, `SQLIndex`), comma-joined without blanks and quotes.
-fn name_list(value: &str) -> String {
-    value
-        .split(',')
-        .map(|n| n.trim().trim_matches('"'))
+/// The names of a column that lists fields (`Key`, `SumIndexFields`, `SQLIndex`), comma-joined, each as the table declares it
+/// whatever way the property spells it, and quoted when it holds a comma (assumption key-table-declared-key-properties).
+fn field_list<'a>(declared: &[Field], names: impl Iterator<Item = &'a str>) -> String {
+    names
+        .map(|n| {
+            let name = declared
+                .iter()
+                .find(|f| f.name.eq_ignore_ascii_case(n))
+                .map_or(n, |f| f.name.as_str());
+            match name.contains(',') {
+                true => format!("\"{name}\""),
+                false => name.to_string(),
+            }
+        })
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -872,7 +881,11 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             }));
             continue;
         };
-        let measured_type = al_ir::key_rows_measured(prop(o, "TableType"));
+        // SQLIndex, MaintainSQLIndex and the primary key's Clustered value are measured on CRM and CDS tables too (corpus PR
+        // 2781, assumption key-table-declared-key-properties).
+        let table_type = prop(o, "TableType");
+        let measured_type = al_ir::key_rows_measured(table_type)
+            || table_type.is_some_and(|v| ["CRM", "CDS"].iter().any(|t| v.trim().eq_ignore_ascii_case(t)));
         let system_key = engine.object_facts[i].has_system_id_key();
         let declares_clustered = |props: &[(String, String)]| {
             props

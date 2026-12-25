@@ -135,12 +135,9 @@ impl Session {
     }
 
     /// What `RecordRef.CurrentKeyIndex()` reads while the hidden SystemId key is current: its Key table `No.`
-    /// (assumption removed-key-current-key-index). A `TableType = Temporary` table has no such key on BC (runner issue
-    /// 11191): the key the runner counts there reads its position.
+    /// (assumption removed-key-current-key-index). A table without that key reads -1 and does not come here
+    /// (`Session::has_system_id_key`).
     pub(crate) fn current_system_key_number(&self, bt: &TableDef) -> i32 {
-        if self.engine.object_facts[bt.object as usize].temporary() {
-            return bt.keys.len() as i32 + 1;
-        }
         let number = self.key_table_number(bt, bt.keys.len());
         if number != bt.keys.len() as i64 + 1 {
             assume(Assumption::RemovedKeyCurrentKeyIndex);

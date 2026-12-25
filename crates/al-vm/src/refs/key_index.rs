@@ -11,9 +11,11 @@ impl Session {
     pub(super) fn recordref_key_index(&mut self, rec: Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
         let i = int_arg(args, 0)?;
         self.mark_key_order(t.object, true);
-        match usize::try_from(i - 1)
-            .ok()
-            .filter(|k| *k < self.key_count(&self.base_table(t)))
+        let bt = self.base_table(t);
+        if i64::from(i) > bt.keys.len() as i64 {
+            self.answer_without_system_key(&bt);
+        }
+        match usize::try_from(i - 1).ok().filter(|k| *k < self.key_count(&bt))
         {
             Some(k) => Ok(handle("KeyRef", LibraryValue::KeyRef(rec, k))),
             // Any index outside the keys: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `keyindex_99`, through
