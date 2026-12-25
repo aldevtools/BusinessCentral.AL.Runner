@@ -322,12 +322,20 @@ impl Session {
         Err(no_room)
     }
 
-    /// `Last()` on a list whose last row has no room below it, measured for an Integer key on a page whose reads no trigger sees.
+    /// After `Last()`: a list whose last row has no room below it raises, measured for an Integer key on a page whose reads no
+    /// trigger sees.
     pub(in crate::pages) fn split_room_at_last(&mut self, st: &St) -> Result<(), Signal> {
-        if !self.has_auto_split_key(st)
-            || !Self::on_listed_row(st)
-            || !self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"])
+        if !self.has_auto_split_key(st) || !Self::on_listed_row(st) {
+            return Ok(());
+        }
         {
+            // `Last()` passes the blank line below the last row (`page_move_inner`): the client does not keep that one.
+            let rows = &mut st.borrow_mut().split.rows;
+            if matches!(rows.last(), Some(None)) {
+                rows.pop();
+            }
+        }
+        if !self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"]) {
             return Ok(());
         }
         let rec = self.page_rec(st);
