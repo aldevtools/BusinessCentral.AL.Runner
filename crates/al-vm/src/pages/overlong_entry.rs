@@ -613,7 +613,10 @@ impl Session {
             }
         }
         if matches!(name, PageMethod::Next | PageMethod::Previous)
-            && st.borrow().cursor == Cursor::NewLine
+            && {
+                let s = st.borrow();
+                s.draft || s.cursor == Cursor::NewLine
+            }
         {
             return unsupported(format!(
                 "TestPage.{}() of a host on its new line while a part holds an entry longer than its field (not pinned)",

@@ -99,6 +99,7 @@ fn next_on_the_last_row_without_a_new_line_keeps_the_part_entry() {
         None,
         &mut Vec::new(),
         &mut Vec::new(),
+        &mut Vec::new(),
         None,
         al_testrun::host::RunClock::begin(),
     );
