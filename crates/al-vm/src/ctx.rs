@@ -71,7 +71,8 @@ impl al_builtins::format::FormatCtx for Session {
     /// `init=` is the en-US text with `region=[]`). Pinned for the 13 property values of BdRegionReports.al; another region
     /// is refused.
     ///
-    /// Outside a report started by Run, `CurrReport.Language :=` another language changes what `Format` writes
+    /// Outside a report started by Run, and outside the OnInitReport that `Language` or `FormatRegion` of a variable runs
+    /// (assumption `report-variable-culture-first-use`), `CurrReport.Language :=` another language changes what `Format` writes
     /// (reports/W3ReportObjectIdPreviewLanguage.al:546-557 Language_Set1031_FormatAndColumns, a SaveAs: `Format changed=Ja`),
     /// which is not built, except for 2067 inside a SaveAs or an Execute: the words follow the language and the patterns stay
     /// en-US, the same as under Run (reports/runtime/ReportLanguageNotRunFormats.al:228-375; the words themselves are refused
@@ -100,7 +101,10 @@ impl al_builtins::format::FormatCtx for Session {
                             self.report.report_preview_pinned.last(),
                             Some(ReportStart::Execute | ReportStart::SaveAs)
                         ))
-                    && self.report.report_preview_pinned.last() != Some(&ReportStart::Run)
+                    && !matches!(
+                        self.report.report_preview_pinned.last(),
+                        Some(ReportStart::Run | ReportStart::Culture)
+                    )
                     && !self.region_language_pinned_for(n) =>
             {
                 Some(format!(

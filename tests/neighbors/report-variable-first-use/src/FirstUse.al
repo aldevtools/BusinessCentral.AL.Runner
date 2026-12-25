@@ -79,11 +79,11 @@ report 50230 "LT RFU Data Rpt"
         Mode.Note('init');
         if Mode.Is('preview') then
             Mode.Note('preview ' + Format(CurrReport.Preview(), 0, 9));
-        if Mode.Is('language then region') then
+        if Mode.Is('language then region') or Mode.Is('language, region, format') or Mode.Is('language then format') then
             CurrReport.Language := 1036;
-        if Mode.Is('language then region') or Mode.Is('region') or Mode.Is('region then format') or Mode.Is('region then read') then
+        if Mode.Is('language then region') or Mode.Is('language, region, format') or Mode.Is('region') or Mode.Is('region then format') or Mode.Is('region then read') then
             CurrReport.FormatRegion := Mode.GetRegion();
-        if Mode.Is('region then format') then
+        if Mode.Is('region then format') or Mode.Is('language, region, format') or Mode.Is('language then format') then
             Mode.Note(Format(1234.5) + ' ' + Format(20261225D));
         if Mode.Is('region then read') then
             Mode.Note(CurrReport.FormatRegion);
@@ -535,6 +535,28 @@ codeunit 50231 "LT RFU Tests"
         Mode.Start('region', '');
         asserterror Mode.Note(Rpt.FormatRegion);
         AreEqual('Invalid language ID supplied: 0.', GetLastErrorText(), 'error');
+    end;
+
+    [Test]
+    procedure ReadLanguage_InitSetsLanguageThenDeDEThenFormats()
+    var
+        Rpt: Report "LT RFU Data Rpt";
+    begin
+        Mode.Start('language, region, format', 'de-DE');
+        AreEqual('1036', Format(Rpt.Language, 0, 9), 'language');
+        AreEqual('init;1.234,5 25.12.26;', Mode.GetSeen(), 'seen');
+    end;
+
+    [Test]
+    procedure SetRegion_InitSetsLanguageThenFormats()
+    var
+        Rpt: Report "LT RFU Data Rpt";
+    begin
+        Mode.Start('language then format', '');
+        Rpt.FormatRegion := 'de-DE';
+        AreEqual('de-DE', Rpt.FormatRegion, 'region');
+        AreEqual('1036', Format(Rpt.Language, 0, 9), 'language');
+        AreEqual('init;1,234.5 12/25/26;', Mode.GetSeen(), 'seen');
     end;
 
     local procedure SeedRows()
