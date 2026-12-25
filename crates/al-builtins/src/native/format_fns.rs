@@ -473,6 +473,9 @@ pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
         }
     }
     if let Value::Boolean(b) = args[0]
+        && ctx
+            .session_locale()
+            .is_some_and(|l| crate::format::global_language_in_force(ctx, l.0))
         && let Some(text) = crate::format::boolean_call_text(b, len, std, ctx)
     {
         return text.map(|s| Value::Text(s.into())).map_err(format_fail);

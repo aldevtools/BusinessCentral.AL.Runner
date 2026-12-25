@@ -607,9 +607,12 @@ fn boolean_in_language(c: &dyn Ctx, text: &str, number: i64, call: EvaluateCall)
 
 /// How this `Evaluate` into a Boolean is called.
 fn boolean_call(c: &dyn Ctx, place: Place, a: &[Value]) -> EvaluateCall {
+    let global = c.session_locale().map(|l| l.0);
+    let language_in_force = global.is_some_and(|l| crate::format::global_language_in_force(c, l));
     EvaluateCall {
         ret_used: c.ret_used(),
-        measured: place == Place::Variable && a.len() == 2 && matches!(a[1], Value::Text(_)),
+        language_in_force,
+        measured: language_in_force && place == Place::Variable && a.len() == 2 && matches!(a[1], Value::Text(_)),
     }
 }
 

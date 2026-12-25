@@ -17,11 +17,16 @@ impl Session {
         pos: usize,
     ) -> Result<Option<FilterExpr>, Signal> {
         use al_builtins::filter_boolean_words::{FilterText, measured_filter_text};
-        if !matches!(t.fields[pos].ty, RtType::Boolean) {
+        let language = self.global_language();
+        // In a report with another language or a region only the three Danish texts are read, as before.
+        let danish = language == 1030 && matches!(shape.text, "Ja" | "Nej" | "Yes");
+        if !matches!(t.fields[pos].ty, RtType::Boolean)
+            || !(danish || al_builtins::format::global_language_in_force(self, language))
+        {
             return Ok(None);
         }
         let eq = |b: &bool| FilterExpr::Eq(Value::Boolean(*b));
-        match measured_filter_text(self.global_language(), shape.text) {
+        match measured_filter_text(language, shape.text) {
             Some(FilterText::Values(values)) => Ok(Some(match values.as_slice() {
                 [b] => eq(b),
                 several => FilterExpr::Or(several.iter().map(eq).collect()),
@@ -40,7 +45,8 @@ impl Session {
     }
 
     /// `Record.GetFilter` of a Boolean field whose filter holds false, under 1044 and 1053, in the shape measured: the only filter
-    /// of the field, set under the language in force, on a record that is not temporary, in filter group 0; false alone
+    /// of the field, set under the language in force, on a record that is not temporary, in filter group 0, in no report with another
+    /// language or a format region; false alone
     /// (corpus:"LT GL Filter Language"/BooleanRoundTrip by SetRange, corpus:"LT GL Filter Language"/BooleanWords by SetFilter), and
     /// `Ja|Nej` under 1053 (corpus:"LT GL Filter Language"/BoolFilter_Words_Swedish1053), also from `%1|%2`, which GetFilter reads
     /// back as the two words (corpus:"LT ECR Enum Readers"/ECR_FilterTexts_2067). `None` keeps `field_filter_text`, which
@@ -48,7 +54,7 @@ impl Session {
     fn measured_boolean_filter_text(&self, rec: &Rc<RefCell<RecordState>>, pos: usize) -> Option<String> {
         let language = self.global_language();
         let r = rec.borrow();
-        if r.temporary || r.filter_group != 0 {
+        if r.temporary || r.filter_group != 0 || !al_builtins::format::global_language_in_force(self, language) {
             return None;
         }
         let mut own = r.filters.iter().filter(|f| f.field == pos);
@@ -58,12 +64,10 @@ impl Session {
         if f.lang != language || f.group != 0 {
             return None;
         }
-        let word = |b| al_builtins::format_boolean::own_word(b, language);
+        let word = |b| al_builtins::format::boolean_call_text(b, 0, 0, self)?.ok();
         match &f.expr {
             FilterExpr::Eq(Value::Boolean(false))
-            | FilterExpr::Range(Some(Value::Boolean(false)), Some(Value::Boolean(false))) => {
-                word(false).map(str::to_string)
-            }
+            | FilterExpr::Range(Some(Value::Boolean(false)), Some(Value::Boolean(false))) => word(false),
             FilterExpr::Or(sides) if language == 1053 => match sides.as_slice() {
                 [
                     FilterExpr::Eq(Value::Boolean(true)),
@@ -90,17 +94,18 @@ impl Session {
             );
         }
         let (field, table) = (self.field_caption(t, pos), self.caption(t));
+        let in_force = al_builtins::format::global_language_in_force(self, self.global_language());
         let message = match language {
             1031 => format!(
                 "Der Filter '{text}' ist für das Feld '{field}' der Tabelle '{table}' nicht gültig. Der Wert „{word}“ kann nicht in Typ Boolean ausgewertet werden."
             ),
             // corpus:"LT GL Filter Language"/BoolFilter_ForeignWords_Danish1030, corpus:"LT GL Filter Language"/BoolFilter_Words_Norwegian1044,
-            // corpus:"LT GL Filter Language"/BoolFilter_ForeignWords_Swedish1053: 1030, 1044 and 1053 are reached only from
-            // `measured_boolean_filter`.
-            1044 => format!(
+            // corpus:"LT GL Filter Language"/BoolFilter_ForeignWords_Swedish1053: only from `measured_boolean_filter`. A report that
+            // sets one of these languages under another GlobalLanguage is not measured and keeps the English text of 1044 and 1053.
+            1044 if in_force => format!(
                 "Filteret {text} er ikke gyldig for feltet {field} i tabellen {table}. Verdien {word} kan ikke evalueres til typen Boolean."
             ),
-            1053 => format!(
+            1053 if in_force => format!(
                 "Filtret {text} \u{e4}r inte giltigt f\u{f6}r f\u{e4}ltet {field} i tabellen {table}. Det g\u{e5}r inte att utv\u{e4}rdera v\u{e4}rdet {word} till typen Boolean."
             ),
             1030 => format!(

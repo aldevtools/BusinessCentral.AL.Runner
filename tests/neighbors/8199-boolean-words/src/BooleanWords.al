@@ -1018,7 +1018,7 @@ codeunit 50148 "BW R Format_Norwegian_Region"
     end;
 }
 
-codeunit 50163 "BW W St_Norwegian_EnglishNo"
+codeunit 50163 "BW St_Norwegian_EnglishNo"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1033,7 +1033,7 @@ codeunit 50163 "BW W St_Norwegian_EnglishNo"
     end;
 }
 
-codeunit 50164 "BW W St_Swedish_EnglishYes"
+codeunit 50164 "BW St_Swedish_EnglishYes"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1060,5 +1060,88 @@ codeunit 50149 "BW R St_Norwegian_OwnNo"
     procedure Statement_Norwegian_OwnNo()
     begin
         Tool.Same(Tool.Statement(1044, 'Nei'), 'ok|false');
+    end;
+}
+
+report 50104 "BW Language Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Loop; Integer)
+        {
+            DataItemTableView = sorting(Number) where(Number = const(1));
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Row: Record "BW Row";
+        B: Boolean;
+    begin
+        CurrReport.Language := 1033;
+        Row.SetRange(Active, false);
+        Got := Row.GetFilter(Active);
+        B := true;
+        Evaluate(B, 'No');
+        Got += '|' + Format(B, 0, 9);
+        Error('got [%1]', Got);
+    end;
+
+    var
+        Got: Text;
+}
+
+report 50105 "BW Region Filter Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Loop; Integer)
+        {
+            DataItemTableView = sorting(Number) where(Number = const(1));
+        }
+    }
+
+    trigger OnPreReport()
+    var
+        Row: Record "BW Row";
+    begin
+        CurrReport.FormatRegion := 'sv-SE';
+        Row.SetRange(Active, false);
+        Error('got [%1]', Row.GetFilter(Active));
+    end;
+}
+
+codeunit 50165 "BW Kept Report Language"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GetFilter_Norwegian_ReportLanguageEnglish()
+    begin
+        GlobalLanguage(1044);
+        asserterror Report.Run(50104, false);
+        if GetLastErrorText() <> 'got [No|false]' then
+            Error('%1', GetLastErrorText());
+    end;
+}
+
+codeunit 50166 "BW R GetFilter_ReportRegion"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure GetFilter_Norwegian_ReportRegion()
+    begin
+        GlobalLanguage(1044);
+        asserterror Report.Run(50105, false);
+        Error('%1', GetLastErrorText());
     end;
 }

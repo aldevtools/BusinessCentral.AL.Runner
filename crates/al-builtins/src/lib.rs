@@ -11,7 +11,7 @@ mod date_difference;
 pub mod date_filter_forms;
 mod date_formula_language;
 pub mod file_streams;
-pub mod format_boolean;
+mod format_boolean;
 pub mod instance_cycles;
 pub mod library_kind;
 pub mod load_list;

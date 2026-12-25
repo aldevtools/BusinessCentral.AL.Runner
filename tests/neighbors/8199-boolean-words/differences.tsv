@@ -30,5 +30,5 @@ BW Changed::GetFilter_Norwegian_OtherFieldFilteredToo	PINNED corpus:"LT GL Filte
 BW W rwegian_Global_EnglishNo::Statement_Norwegian_Global_EnglishNo	REFUSED Evaluate of the Boolean text
 BW W wedish_Global_EnglishYes::Statement_Swedish_Global_EnglishYes	REFUSED Evaluate of the Boolean text
 BW W rwegian_UpperCaseEnglish::Statement_Norwegian_UpperCaseEnglish	REFUSED Evaluate of the Boolean text
-BW W St_Norwegian_EnglishNo::Statement_Norwegian_EnglishNo	REFUSED Evaluate of the Boolean text
-BW W St_Swedish_EnglishYes::Statement_Swedish_EnglishYes	REFUSED Evaluate of the Boolean text
+BW St_Norwegian_EnglishNo::Statement_Norwegian_EnglishNo	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044
+BW St_Swedish_EnglishYes::Statement_Swedish_EnglishYes	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053

@@ -10,48 +10,44 @@
 //! answers the whole texts [`measured_filter_text`] lists. `Evaluate` into a Boolean reads its words here too
 //! ([`evaluate_boolean_word`]).
 
-/// The words of the session language for true and false, besides `true`, `false`, `1` and `0` (lower case).
-fn language_words(language: Option<i32>) -> Option<(&'static [&'static str], &'static [&'static str])> {
-    Some(match language {
-        None | Some(1033) => (&["yes", "true", "1"], &["no", "false", "0"]),
-        Some(1031) => (&["ja", "true", "1"], &["nein", "false", "0"]),
-        Some(1036) => (&["oui", "true", "1"], &["non", "no", "false", "0"]),
-        _ => return None,
-    })
-}
+use crate::format_boolean::own_words;
 
 /// `Some(value)` for an accepted word, `None` for a word the language does not accept, `Err` for a language not pinned.
 pub(crate) fn boolean_filter_word(language: Option<i32>, text: &str) -> Result<Option<bool>, String> {
-    let word = text.to_lowercase();
-    let Some((yes, no)) = language_words(language) else {
+    let words = match language {
+        None | Some(1033) => Some(("Yes", "No")),
+        Some(l @ (1031 | 1036)) => own_words(l),
+        _ => None,
+    };
+    let Some((yes, no)) = words else {
         return Err(format!(
             "a Boolean filter value under GlobalLanguage {} (the words of that language are not pinned)",
             language.unwrap_or(1033)
         ));
     };
-    Ok(if yes.contains(&word.as_str()) {
+    let is = |w: &str| text.eq_ignore_ascii_case(w);
+    Ok(if [yes, "true", "1"].into_iter().any(is) {
         Some(true)
-    } else if no.contains(&word.as_str()) {
+    } else if [no, "false", "0"].into_iter().any(is) || language == Some(1036) && is("No") {
         Some(false)
     } else {
         None
     })
 }
 
-/// Whether BC reads `text`, one of [`EVALUATE_TEXTS`] or [`FILTER_TEXTS`], as a Boolean under GlobalLanguage 1030, 1031, 1036, 1044
-/// or 1053: the language's own words, `true`, `1`, `False` and `0`, and two texts that are no word of the language, `No` under 1036
-/// and `Nei` under 1031 (corpus:"LT GL Boolean Words", corpus:"LT GL Filter Language" BoolFilter_*). Not a rule for other texts.
-fn measured_value(language: i32, text: &str) -> Option<bool> {
-    let (yes, no): (&[&str], &[&str]) = match language {
-        1030 | 1053 => (&["Ja", "ja", "JA"], &["Nej"]),
-        1031 => (&["Ja", "ja", "JA"], &["Nein", "Nei"]),
-        1036 => (&["Oui"], &["Non", "No"]),
-        1044 => (&["Ja", "ja", "JA"], &["Nei"]),
-        _ => return None,
-    };
-    if matches!(text, "true" | "1") || yes.contains(&text) {
+/// The Boolean of a word under GlobalLanguage 1030, 1031, 1036, 1043, 1044, 1053 or 2067, in any case: the language's own words
+/// ([`own_words`]), `true`, `1`, `false`, `0`, and two words that are not the language's own, `No` under 1036 and `Nei` under 1031
+/// (corpus:"LT GL Boolean Words", corpus:"LT EL Evaluate Language" EL_Words_*). `None` for another word or language. The callers say
+/// which texts and cases are measured.
+fn word_value(language: i32, text: &str) -> Option<bool> {
+    let (yes, no) = own_words(language)?;
+    let is = |w: &str| text.eq_ignore_ascii_case(w);
+    if [yes, "true", "1"].into_iter().any(is) {
         Some(true)
-    } else if matches!(text, "False" | "0") || no.contains(&text) {
+    } else if [no, "false", "0"].into_iter().any(is)
+        || matches!(language, 1036) && is("No")
+        || matches!(language, 1031) && is("Nei")
+    {
         Some(false)
     } else {
         None
@@ -82,13 +78,13 @@ pub fn measured_filter_text(language: i32, text: &str) -> Option<FilterText> {
         return None;
     }
     if text == "Ja|Nej" {
-        return Some(match measured_value(language, "Nej") {
+        return Some(match word_value(language, "Nej") {
             Some(no) => FilterText::Values(vec![true, no]),
             None => FilterText::Rejected("Nej"),
         });
     }
     let word = FILTER_TEXTS.into_iter().find(|w| *w == text)?;
-    Some(measured_value(language, word).map_or(FilterText::Rejected(word), |b| FilterText::Values(vec![b])))
+    Some(word_value(language, word).map_or(FilterText::Rejected(word), |b| FilterText::Values(vec![b])))
 }
 
 /// What `Evaluate` into a Boolean makes of a text under a language other than English.
@@ -105,7 +101,9 @@ pub(crate) enum EvaluateWord {
 pub(crate) struct EvaluateCall {
     /// The call's result is used.
     pub ret_used: bool,
-    /// Two arguments, the text a Text value, the target a Boolean of the routine's `var` section or a `var` parameter
+    /// The call runs in no report that sets another language or a format region (`format::global_language_in_force`).
+    pub language_in_force: bool,
+    /// `language_in_force`, two arguments, the text a Text value, the target a Boolean of the routine's `var` section or a `var` parameter
     /// (`System.EvaluateBooleanVariable#1`): the calls of corpus:"LT GL Boolean Words"/TryEvaluate and
     /// corpus:"LT GL Boolean Words"/TryEvaluateRaise (a `var` parameter) and of corpus:"LT EL Evaluate Language"/Words (a local).
     pub measured: bool,
@@ -125,15 +123,21 @@ fn measured_language(language: i32) -> bool {
 /// The answer corpus:"LT GL Boolean Words" pins for `text` as written, `None` where it pins none. Under 1030, 1031 and 1036 the
 /// words are read alike with the result used and as a statement (corpus:"LT EL Evaluate Language" EL_Words_* and EL_Errors_* for
 /// `Yes`, `Ja` and `Oui`), where a rejected one raises the error corpus:"LT GL Boolean Words"/TryEvaluateRaise pins for `Maybe`.
-/// Under 1044 and 1053 `Maybe` is the only text measured as a statement. How the error writes the empty text is not measured.
+/// Under 1044 and 1053 `Maybe` pins that a rejected text raises as a statement, so the words corpus:"LT GL Boolean Words"/Run
+/// rejects raise too; an accepted word is not measured as a statement there. How the error writes the empty text is not measured.
 fn measured_evaluate(language: i32, text: &str, call: EvaluateCall) -> Option<EvaluateWord> {
     let listed = match text {
         "" => call.ret_used,
         "Maybe" => !call.ret_used,
-        _ => (call.ret_used || !matches!(language, 1044 | 1053)) && EVALUATE_TEXTS.contains(&text),
+        _ => EVALUATE_TEXTS.contains(&text),
     };
-    (call.measured && measured_language(language) && listed)
-        .then(|| measured_value(language, text).map_or(EvaluateWord::Rejected, EvaluateWord::Value))
+    if !(call.measured && measured_language(language) && listed) {
+        return None;
+    }
+    match word_value(language, text) {
+        Some(_) if !call.ret_used && matches!(language, 1044 | 1053) => None,
+        value => Some(value.map_or(EvaluateWord::Rejected, EvaluateWord::Value)),
+    }
 }
 
 /// Whether the statement `Evaluate(B, text)` raises the error of the language ([`measured_evaluate`]).
@@ -154,36 +158,32 @@ pub(crate) fn evaluate_boolean_word(language: i32, text: &str, call: EvaluateCal
         return Some(answer);
     }
     if matches!(language, 1044 | 1053) {
-        // The statement form of every text but `Maybe` is not measured. The English words refuse, as the form with the result used
-        // rejects them; every other text keeps the English reading, and its error under these languages refuses (evaluate.rs).
+        // The statement form of an accepted word, of another text and into another target is not measured. The English words
+        // refuse, as BC rejects them; every other text keeps the English reading, and its error under these languages refuses
+        // (evaluate.rs). In a report with another language only `Yes` refuses.
         if !call.ret_used {
             let word = text.trim();
             let english = word.eq_ignore_ascii_case("yes") || word.eq_ignore_ascii_case("no");
-            return english.then_some(EvaluateWord::NotPinned);
+            return (text == "Yes" || english && call.language_in_force).then_some(EvaluateWord::NotPinned);
         }
         return Some(norwegian_swedish_word(language, text));
     }
-    let (yes, no): (&[&str], &[&str]) = match language {
-        1031 => (&["ja"], &["nein"]),
-        1036 => (&["oui"], &["non", "no"]),
-        1030 => (&["ja"], &["nej"]),
-        1043 | 2067 => (&["ja"], &["nee"]),
-        _ => return None,
-    };
+    own_words(language)?;
     let word = text.trim_matches(' ').to_lowercase();
     let w = word.as_str();
-    Some(if matches!(w, "true" | "1") || yes.contains(&w) {
-        EvaluateWord::Value(true)
-    } else if matches!(w, "false" | "0" | "n") || no.contains(&w) {
-        EvaluateWord::Value(false)
-    } else if matches!(w, "yes" | "no" | "y" | "ja" | "nee" | "nein" | "nej" | "oui" | "non")
-        // The empty text and a blank in German (corpus:"LT FM Eval Boolean"/Evaluate_Boolean_de_1, corpus PR 1256).
-        || (language == 1031 && w.is_empty())
-        || (language == 1031 && matches!(w, "vielleicht" | "wahr" | "falsch" | "x"))
-    {
-        EvaluateWord::Rejected
-    } else {
-        EvaluateWord::NotPinned
+    Some(match word_value(language, w) {
+        // Measured as written only.
+        Some(_) if w == "nei" => EvaluateWord::NotPinned,
+        Some(b) => EvaluateWord::Value(b),
+        None if w == "n" => EvaluateWord::Value(false),
+        None if matches!(w, "yes" | "no" | "y" | "ja" | "nee" | "nein" | "nej" | "oui" | "non")
+            // The empty text and a blank in German (corpus:"LT FM Eval Boolean"/Evaluate_Boolean_de_1, corpus PR 1256).
+            || (language == 1031 && w.is_empty())
+            || (language == 1031 && matches!(w, "vielleicht" | "wahr" | "falsch" | "x")) =>
+        {
+            EvaluateWord::Rejected
+        }
+        None => EvaluateWord::NotPinned,
     })
 }
 
@@ -191,7 +191,7 @@ pub(crate) fn evaluate_boolean_word(language: i32, text: &str, call: EvaluateCal
 /// `False`, `Yes` and the language's own `Nei` (1044) or `Nej` (1053) read as in the measured call. Every other text is not
 /// answered here.
 fn norwegian_swedish_word(language: i32, w: &str) -> EvaluateWord {
-    match (w, measured_value(language, w)) {
+    match (w, word_value(language, w)) {
         ("Ja" | "true" | "1" | "False" | "Nei" | "Nej", Some(b)) => EvaluateWord::Value(b),
         ("Yes", _) => EvaluateWord::Rejected,
         _ => EvaluateWord::NotPinned,
@@ -259,7 +259,12 @@ mod tests {
     }
 
     fn call(language: i32, text: &str, ret_used: bool, measured: bool) -> Option<super::EvaluateWord> {
-        super::evaluate_boolean_word(language, text, super::EvaluateCall { ret_used, measured })
+        let call = super::EvaluateCall {
+            ret_used,
+            language_in_force: true,
+            measured,
+        };
+        super::evaluate_boolean_word(language, text, call)
     }
 
     // The new texts are answered in the measured call only; `Maybe` only as a statement, the empty text only with the result used.
@@ -290,23 +295,29 @@ mod tests {
         assert_eq!(call(1033, "Nei", true, true), None);
     }
 
-    // Under 1044 and 1053 an English word is no word of the language: the statement form, which is not measured for it, refuses
-    // instead of reading it as English. Every other text but `Maybe` keeps the English reading.
+    // Under 1044 and 1053 a word the language rejects raises as a statement in the measured call. An English word in another case or
+    // target refuses instead of reading as English; every other text keeps the English reading.
     #[test]
-    fn english_words_as_a_statement_under_norwegian_and_swedish() {
-        for language in [1044, 1053] {
-            for measured in [true, false] {
-                for text in ["No", "yes", "Yes", "NO"] {
-                    assert_eq!(
-                        call(language, text, false, measured),
-                        Some(NotPinned),
-                        "{language} {text}"
-                    );
-                }
-                for text in ["Ja", "Nei", "Nej", "true", "0"] {
-                    assert_eq!(call(language, text, false, measured), None, "{language} {text}");
-                }
+    fn statements_under_norwegian_and_swedish() {
+        for (language, other) in [(1044, "Nej"), (1053, "Nei")] {
+            for text in ["No", "yes", "Yes", "Sand", other] {
+                assert_eq!(call(language, text, false, true), Some(Rejected), "{language} {text}");
             }
+            for text in ["No", "yes", "Yes", "NO"] {
+                assert_eq!(call(language, text, false, false), Some(NotPinned), "{language} {text}");
+            }
+            assert_eq!(call(language, "NO", false, true), Some(NotPinned));
+            for text in ["Ja", "true", "0", "Y", "N"] {
+                assert_eq!(call(language, text, false, true), None, "{language} {text}");
+            }
+            // In a report with another language `No` keeps the English reading, `Yes` refuses as before.
+            let report = super::EvaluateCall {
+                ret_used: false,
+                language_in_force: false,
+                measured: false,
+            };
+            assert_eq!(super::evaluate_boolean_word(language, "No", report), None);
+            assert_eq!(super::evaluate_boolean_word(language, "Yes", report), Some(NotPinned));
         }
     }
 

@@ -730,5 +730,6 @@ fn boolean_and_name_neighbors_of_round_two_refuse_or_stay_clean() {
     // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053.
     reports(&o, "FormatTrueNumberOne", "Ja", None);
     reports(&o, "EvaluateUpperCase", "Ja", None);
+    assert_eq!(get(&o, "EvaluateYesStatement"), ("Pass", &[][..]));
     reports(&o, "NameOfUndefinedDate", "", None);
 }
