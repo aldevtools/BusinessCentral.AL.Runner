@@ -1230,6 +1230,8 @@ pub struct PageState {
     pub provider_loaded_no_row: bool,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
+    /// A part: AL code took its page (`CurrPage.<part>.Page`) since its host opened (`open/load_lines_which.rs`).
+    pub part_reached_by_code: bool,
     /// What the test did on this page before `New()` (`new_row_focus.rs`).
     pub before_new: super::new_row_focus::BeforeNew,
     /// Set while New() left the focus in the new row and no other call followed: the focus of before (`new_row_focus.rs`).

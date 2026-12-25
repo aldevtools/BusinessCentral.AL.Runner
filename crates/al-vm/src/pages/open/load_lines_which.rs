@@ -1,0 +1,220 @@
+//! The Which of the first OnFindRecord of the load lines of a ListPlus host (al-runner issue 11673): `=>`, not `=><`, for
+//! the parts and hosts of two probes, corpus PR 2039 (merged, not in the corpus pin) and corpus PR 2661 (open), both
+//! pages/extensions/ModifyVariableControlLoadPartReads.al, codeunit "PAG ModVarLP Tests". Served under assumption
+//! `listplus-load-lines-first-read-forward`.
+//!
+//! - 2039, `ModifyVariableControl_AfterLoadPartReads_*_PartTriggersAtOpenAndClose` (`open parts`): host "XA ModVarLP
+//!   ListPlus" opened with OpenEdit, its own lines and the two coded ListParts the extension adds each asked `=>`; the
+//!   extension's other ListPart has no code.
+//! - 2661, the `ModifyVariableControl_AfterChartPartReads_*` cells (`parts at open`): host "XA ModVarCP ListPlus", opened
+//!   with OpenEdit, OpenView and the static `Page.RunModal(Id, Rec)`, whose extension adds CardParts only; its own lines
+//!   asked `=>`.
+//!
+//! The gate reads the structure of the host and its parts (`ext_validate_part_reads.rs` has the lines' facts) and the
+//! state of the part's Rec. It reads no code body but OnFindRecord's: the host's and the lines' code has run by then, so
+//! what it left is read as state. Every other shape keeps main's answer. Entry point:
+//! `Session::load_lines_first_read_forward`.
+
+use super::super::ext_validate_part_reads::{
+    PartShape, lines_extension_measured, load_lines_measured, part_declaration_measured, part_page_measured,
+};
+use super::first_row_which::Held;
+use super::*;
+
+/// The host extension's page triggers in both probes (OnClosePage runs after the open).
+const HOST_EXTENSION_TRIGGERS: [&str; 3] = ["onaftergetrecord", "onclosepage", "onopenpage"];
+/// The page properties the probe's chart cards declare between them.
+const CARD_PROPERTIES: [&str; 7] = [
+    "applicationarea",
+    "caption",
+    "editable",
+    "extensible",
+    "pagetype",
+    "sourcetable",
+    "usagecategory",
+];
+/// The properties of the chart cards' actions.
+const CARD_ACTION_PROPERTIES: [&str; 3] = ["applicationarea", "caption", "image"];
+
+/// The later parts of a host, all of one probe.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LaterParts {
+    /// Corpus PR 2661: CardParts that run nothing as the host opens.
+    Cards,
+    /// Corpus PR 2039: ListParts, with no code or with the lines' facts.
+    Lists,
+}
+
+impl Session {
+    /// Whether the open's first OnFindRecord of the part `st` gets `=>` as the probes of the module header measured.
+    pub(super) fn load_lines_first_read_forward(&mut self, st: &St) -> Result<bool, Signal> {
+        let (host, control) = {
+            let s = st.borrow();
+            // The part's first fill; its own open wrote no database row, and no AL code took its page before.
+            if s.part_first_fill != Some(0) || s.part_reached_by_code {
+                return Ok(false);
+            }
+            let Some((host, control)) = s.host.clone() else {
+                return Ok(false);
+            };
+            let Some(host) = host.upgrade() else { return Ok(false) };
+            (host, control)
+        };
+        if !self.load_lines_host_measured(&host, control) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let pk_ascending = {
+            let r = rec.borrow();
+            r.temporary
+                && r.filters.is_empty()
+                && r.key == 0
+                && r.ascending
+                && r.field_descending == 0
+                && r.marks.is_empty()
+                && !r.marked_only
+        };
+        // The lines' OnOpenPage fills the temporary table and ends on FindFirst.
+        let on_first_row = pk_ascending
+            && self.rec_on_a_stored_row(st)?
+            && matches!(self.rec_holds_its_stored_row(&rec, false)?, Some(Held::Exactly))
+            && self.on_first_row_of_view(&rec)?;
+        let forward = on_first_row
+            && self
+                .first_find_measured(st, Held::Exactly, false)
+                .is_some_and(|served| served.plain_find);
+        if forward {
+            // Not pinned yet: corpus PRs 2039 and 2661.
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ListplusLoadLinesFirstReadForward);
+        }
+        Ok(forward)
+    }
+
+    /// Whether `host` and the part in its control `control` are as in a probe: an unsubscribed ListPlus over a stored
+    /// table, on a row, opened on a route of the probe whose later parts it has, that asked no `CurrPage.Update`; no page
+    /// trigger of its own and one extension of another app; its own controls are groups, fields of page variables and
+    /// the lines; the extension adds the later parts after them. The part asked about is the lines, or a coded ListPart.
+    fn load_lines_host_measured(&self, host: &St, control: usize) -> bool {
+        let engine = self.engine();
+        let h = host.borrow();
+        let object = h.object as usize;
+        let program = &engine.program;
+        let Some(page) = program.objects[object].page.as_ref() else {
+            return false;
+        };
+        let [extension] = page.extensions.as_slice() else {
+            return false;
+        };
+        let extension = *extension;
+        let mut triggers: Vec<&str> = page.ext_triggers.iter().map(|(n, _, _)| n.as_str()).collect();
+        triggers.sort_unstable();
+        if h.host.is_some()
+            || h.cursor != Cursor::Row
+            || h.open_read_asks != state::OpenReadAsks::default()
+            || engine.object_facts[object].page_type != Some(al_ir::PageType::ListPlus)
+            || engine.events.any_subscriber_of(object)
+            || program.objects[extension].app == program.objects[object].app
+            || !page.triggers.is_empty()
+            || triggers != HOST_EXTENSION_TRIGGERS
+            || self.page_rec(host).borrow().temporary
+        {
+            return false;
+        }
+        let mut lines = None;
+        let mut later = None;
+        let mut asked_measured = false;
+        for (i, c) in page.controls.iter().enumerate() {
+            let measured = match (&c.kind, c.owner) {
+                (al_ir::ControlKind::Group, None) => true,
+                (al_ir::ControlKind::Field, None) => matches!(c.binding, al_ir::Binding::Var(_)),
+                // The extension's two actions.
+                (al_ir::ControlKind::Action, Some(owner)) => owner == extension,
+                (al_ir::ControlKind::Part, None) if lines.is_none() => {
+                    lines = Some(i);
+                    asked_measured |= i == control;
+                    c.props.iter().all(|(n, _)| n == "applicationarea")
+                        && c.part_page.is_some_and(|p| self.own_lines_measured(p, object))
+                        && part_declaration_measured(c)
+                }
+                (al_ir::ControlKind::Part, Some(owner)) if lines.is_some() && owner == extension => {
+                    let kind = c.part_page.and_then(|p| self.load_later_part(p, extension));
+                    let as_the_others = kind.is_some() && later.is_none_or(|l| Some(l) == kind);
+                    later = kind;
+                    asked_measured |= i == control && c.part_page.is_some_and(|p| load_lines_measured(&engine, p));
+                    as_the_others && part_declaration_measured(c)
+                }
+                _ => false,
+            };
+            if !measured {
+                return false;
+            }
+        }
+        let route = |edit_only: bool| {
+            h.test_open_edit()
+                || !edit_only
+                    && (h.test_open_view() || h.modal && h.modal_run == ModalRun::Static && h.static_run_record)
+        };
+        asked_measured
+            && h.still_as_opened()
+            && match later {
+                Some(LaterParts::Cards) => route(false),
+                Some(LaterParts::Lists) => {
+                    // 2039 opens its host with OpenEdit only. Its own lines and coded ListParts are served alike.
+                    route(true)
+                }
+                None => false,
+            }
+    }
+
+    /// Whether page `object` is the lines of its host (object `host`): a page of the host's app with the load lines' facts and
+    /// one extension of another app, as both probes have them.
+    fn own_lines_measured(&self, object: usize, host: usize) -> bool {
+        let engine = self.engine();
+        let objects = &engine.program.objects;
+        objects[object].app == objects[host].app
+            && load_lines_measured(&engine, object)
+            && objects[object].page.as_ref().is_some_and(|p| p.extensions.len() == 1)
+            // Corpus PR 2661's added columns declare AutoFormatType, which the part reads of 2039 do not.
+            && lines_extension_measured(&engine, object, &["autoformattype"])
+            && !engine.events.any_subscriber_of(object)
+    }
+
+    /// The probe whose later parts page `object`, added by the host extension `extension`, is one of.
+    fn load_later_part(&self, object: usize, extension: usize) -> Option<LaterParts> {
+        let engine = self.engine();
+        let objects = &engine.program.objects;
+        let o = &objects[object];
+        let page = o.page.as_ref()?;
+        if o.app != objects[extension].app || !page.extensions.is_empty() || engine.events.any_subscriber_of(object) {
+            return None;
+        }
+        if part_page_measured(&engine, object, PartShape::OwnListPart) || load_lines_measured(&engine, object) {
+            return Some(LaterParts::Lists);
+        }
+        // A chart card: no page trigger, and no field that is shown (each is a hidden page variable; a control add-in is no
+        // control of the lowered page), so nothing of it runs or is read as the host opens. Its actions run on a test's
+        // call only.
+        let hidden_variable = |c: &al_ir::Control| {
+            matches!(c.binding, al_ir::Binding::Var(_))
+                && c.triggers.is_empty()
+                && matches!(c.prop("visible"), Some(al_ir::PropVal::Lit(v)) if v.eq_ignore_ascii_case("false"))
+        };
+        let plain_action = |c: &al_ir::Control| {
+            c.props
+                .iter()
+                .all(|(n, v)| CARD_ACTION_PROPERTIES.contains(&n.as_str()) && matches!(v, al_ir::PropVal::Lit(_)))
+        };
+        let card = engine.object_facts[object].page_type == Some(al_ir::PageType::from_text("cardpart"))
+            && o.properties
+                .iter()
+                .all(|(n, _)| CARD_PROPERTIES.contains(&n.to_ascii_lowercase().as_str()))
+            && page.triggers.is_empty()
+            && page.ext_triggers.is_empty()
+            && page.controls.iter().all(|c| match c.kind {
+                al_ir::ControlKind::Field => hidden_variable(c),
+                al_ir::ControlKind::Action => plain_action(c),
+                _ => false,
+            });
+        card.then_some(LaterParts::Cards)
+    }
+}

@@ -130,7 +130,7 @@ impl Session {
 
 /// The two parts the probe of corpus PR 2006 reads: the page's own ListPart, and a CardPart a page extension adds.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum PartShape {
+pub(in crate::pages) enum PartShape {
     OwnListPart,
     ExtensionCardPart,
 }
@@ -139,7 +139,7 @@ enum PartShape {
 /// from the extension's code (ExtCard: `Visible = ShowExtCard`, an extension variable that is false; the load probe's Chart and
 /// CodedChart: `Visible = Flag`); no SubPageLink, SubPageView or Provider (the link is absent or empty), no trigger, and no
 /// `modify()` of the part.
-fn part_declaration_measured(part: &ir::Control) -> bool {
+pub(in crate::pages) fn part_declaration_measured(part: &ir::Control) -> bool {
     part.part_link.as_ref().is_none_or(|l| *l == ir::PartLink::default())
         && part.triggers.is_empty()
         && part.ext_triggers.is_empty()
@@ -171,7 +171,7 @@ fn load_part_read_measured(
         None => {
             objects[part_page].app == objects[host].app
                 && load_lines_measured(engine, part_page)
-                && lines_extension_measured(engine, part_page)
+                && lines_extension_measured(engine, part_page, &[])
                 && column.is_none_or(|i| {
                     page.controls.get(i).is_some_and(|c| {
                         c.kind == ir::ControlKind::Field
@@ -193,7 +193,7 @@ fn load_part_read_measured(
 /// SourceTableTemporary makes temporary, with exactly those properties and triggers and no action, one repeater at the top that
 /// declares ShowCaption = false, and in it only fields of Rec that declare no other property than the measured ones and no
 /// other trigger than OnDrillDown. The columns an extension adds or modifies are `lines_extension_measured`'s.
-fn load_lines_measured(engine: &Engine, object: usize) -> bool {
+pub(in crate::pages) fn load_lines_measured(engine: &Engine, object: usize) -> bool {
     let obj = &engine.program.objects[object];
     let Some(page) = obj.page.as_ref() else {
         return false;
@@ -277,7 +277,8 @@ fn load_lines_measured(engine: &Engine, object: usize) -> bool {
 /// to the repeater, each bound to a variable of the extension or to a field of Rec, with no trigger and no other property than
 /// `LOAD_LINES_ADDED_COLUMN_PROPERTIES`, the `Visible` from the extension's code. The probe's extension adds no action and no
 /// part.
-fn lines_extension_measured(engine: &Engine, object: usize) -> bool {
+/// `also` names the properties of an added column that a caller's own probe declares besides those.
+pub(in crate::pages) fn lines_extension_measured(engine: &Engine, object: usize, also: &[&str]) -> bool {
     let objects = &engine.program.objects;
     let Some(page) = objects[object].page.as_ref() else {
         return false;
@@ -310,7 +311,7 @@ fn lines_extension_measured(engine: &Engine, object: usize) -> bool {
                             && c.triggers.is_empty()
                             && c.ext_triggers.is_empty()
                             && c.props.iter().all(|(n, v)| {
-                                LOAD_LINES_ADDED_COLUMN_PROPERTIES.contains(&n.as_str())
+                                (LOAD_LINES_ADDED_COLUMN_PROPERTIES.contains(&n.as_str()) || also.contains(&n.as_str()))
                                     && (n != "visible" || matches!(v, ir::PropVal::Routine(_)))
                             })
                     }
@@ -325,7 +326,7 @@ fn lines_extension_measured(engine: &Engine, object: usize) -> bool {
 /// ApplicationArea (the ListPart's in one repeater). The table itself is a normal one in both (77676 "XA ModVarPR Line" declares
 /// no TableType, and `TableType = Normal` is the same type): the CardPart's records are temporary through the page's
 /// SourceTableTemporary only. The load probe's plain Chart (78833) is this ListPart, added by an extension.
-fn part_page_measured(engine: &Engine, object: usize, shape: PartShape) -> bool {
+pub(in crate::pages) fn part_page_measured(engine: &Engine, object: usize, shape: PartShape) -> bool {
     let obj = &engine.program.objects[object];
     let Some(page) = obj.page.as_ref() else {
         return false;

@@ -1,0 +1,472 @@
+codeunit 60000 "NB Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Row: Record "NB Row";
+        Log: Codeunit "NB Log";
+
+    local procedure Initialize()
+    var
+        Line: Record "NB Line";
+    begin
+        Row.DeleteAll();
+        Line.DeleteAll();
+        Row."No." := 'ROW';
+        Row.Insert();
+        Log.Take();
+    end;
+
+    local procedure Check(Want: Text)
+    var
+        Got: Text;
+    begin
+        Got := Log.Take();
+        if Got <> Want then
+            Error('asked %1, not %2', Got, Want);
+    end;
+
+    [Test]
+    procedure Cards_OpenEdit()
+    var
+        Host: TestPage "NB Host 0";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=>);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Cards_OpenView()
+    var
+        Host: TestPage "NB Host 1";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=>);';
+        Host.OpenView();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handler2')]
+    procedure Cards_RunModalWithRecord()
+    var
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=>);';
+        Page.RunModal(Page::"NB Host 2", Row);
+        Check(Want);
+    end;
+
+    [ModalPageHandler]
+    procedure Handler2(var Host: TestPage "NB Host 2")
+    begin
+    end;
+
+    [Test]
+    procedure Cards_OneCard()
+    var
+        Host: TestPage "NB Host 3";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=>);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Lists_OpenEdit()
+    var
+        Host: TestPage "NB Host 4";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=>);coded(=>);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Lists_OpenView()
+    var
+        Host: TestPage "NB Host 5";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);coded(=><);';
+        Host.OpenView();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handler6')]
+    procedure Lists_RunModalWithRecord()
+    var
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);coded(=><);';
+        Page.RunModal(Page::"NB Host 6", Row);
+        Check(Want);
+    end;
+
+    [ModalPageHandler]
+    procedure Handler6(var Host: TestPage "NB Host 6")
+    begin
+    end;
+
+    [Test]
+    procedure CardsAndLists()
+    var
+        Host: TestPage "NB Host 7";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);coded(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure ListsAndCards()
+    var
+        Host: TestPage "NB Host 8";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);coded(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handler9')]
+    procedure Cards_RunModalWithoutRecord()
+    var
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Page.RunModal(Page::"NB Host 9");
+        Check(Want);
+    end;
+
+    [ModalPageHandler]
+    procedure Handler9(var Host: TestPage "NB Host 9")
+    begin
+    end;
+
+    [Test]
+    procedure Cards_TrapRun()
+    var
+        Host: TestPage "NB Host 10";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.Trap();
+        Page.Run(Page::"NB Host 10", Row);
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Cards_OpenNew()
+    var
+        Host: TestPage "NB Host 11";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenNew();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Cards_NoHostRow()
+    var
+        Host: TestPage "NB Host 12";
+        Want: Text;
+    begin
+        Initialize();
+        Row.DeleteAll();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure NoAddedPart()
+    var
+        Host: TestPage "NB Host 13";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure CardShownField()
+    var
+        Host: TestPage "NB Host 14";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure CardWithOnOpenPage()
+    var
+        Host: TestPage "NB Host 15";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure CardsBeforeLines()
+    var
+        Host: TestPage "NB Host 16";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesNotExtended()
+    var
+        Host: TestPage "NB Host 17";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure CardHost()
+    var
+        Host: TestPage "NB Host 18";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostOwnTrigger()
+    var
+        Host: TestPage "NB Host 19";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostRecField()
+    var
+        Host: TestPage "NB Host 20";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostCodeCallsLines()
+    var
+        Host: TestPage "NB Host 21";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostCodeUpdates()
+    var
+        Host: TestPage "NB Host 22";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesFiltered()
+    var
+        Host: TestPage "NB Host 23";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesTrueWithoutFind()
+    var
+        Host: TestPage "NB Host 24";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Cards_AutoFormatColumn()
+    var
+        Host: TestPage "NB Host 25";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=>);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesColumnOtherProperty()
+    var
+        Host: TestPage "NB Host 26";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesOpenWritesDatabase()
+    var
+        Host: TestPage "NB Host 27";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesSubscribed()
+    var
+        Host: TestPage "NB Host 28";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure HostSubscribed()
+    var
+        Host: TestPage "NB Host 29";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure CardActionVisible()
+    var
+        Host: TestPage "NB Host 30";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure CardPartLinked()
+    var
+        Host: TestPage "NB Host 31";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesOnLastRow()
+    var
+        Host: TestPage "NB Host 32";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+}
