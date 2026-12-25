@@ -116,16 +116,18 @@ fn held_by(inst: &Rc<RefCell<Instance>>, exts: &Exts, owner: Option<usize>) -> R
 
 impl Session {
     /// Whether a run without its request page puts the stored `v` into variable `slot` of `inst`: another value of a measured type
-    /// (corpus pull request 2736, "RPT SVX Types Tests" RunWithoutPage_AfterOk_AllTypes, "RPT SVX Writer Tests" RunWithoutPage). Another
-    /// type, and a stored filter of a data item, are refused.
-    fn unshown_takes(&self, inst: &Rc<RefCell<Instance>>, slot: usize, v: &Value) -> Result<bool, Signal> {
+    /// (corpus pull request 2736, "RPT SVX Types Tests" RunWithoutPage_AfterOk_AllTypes, "RPT SVX Writer Tests" RunWithoutPage), or a
+    /// stored filter of a data item of the report's own (`own`; "RPT SVX Writer Tests" StoredFilter_WithoutPage). Another type, and a
+    /// filter of a data item of an extension, are refused.
+    fn unshown_takes(&self, inst: &Rc<RefCell<Instance>>, own: bool, slot: usize, v: &Value) -> Result<bool, Signal> {
         let i = inst.borrow();
         if Self::unshown_same(&i, slot, v) {
             return Ok(false);
         }
-        if !ext_type_measured(&self.engine.program.objects[i.object as usize].globals[slot].ty) {
+        let item_filter = own && matches!(v, Value::Record(_));
+        if !item_filter && !ext_type_measured(&self.engine.program.objects[i.object as usize].globals[slot].ty) {
             return unsupported(
-                "a run without its request page, where an earlier run stored another value of a request page field of an unmeasured type, or a filter (not pinned)",
+                "a run without its request page, where an earlier run stored another value of a request page field of an unmeasured type, or a filter of a data item of a reportextension (not pinned)",
             );
         }
         assume(Assumption::ReportExtSaveValues);
@@ -534,7 +536,7 @@ impl Session {
                         ExtWrite::HandedBack | ExtWrite::Unsure | ExtWrite::Nothing => {}
                     }
                 }
-                if reader != Reader::Unshown || self.unshown_takes(&ext, slot, &v)? {
+                if reader != Reader::Unshown || self.unshown_takes(&ext, false, slot, &v)? {
                     ext.borrow_mut().globals[slot] = detached(&v);
                 }
                 continue;
@@ -559,7 +561,7 @@ impl Session {
                 // Only the writes of the procedures the caller ran count (`Session::note_caller_writes`; corpus:"LT SVO Tests" case 2, `run3 no SetLoc`).
                 continue;
             }
-            if reader == Reader::Unshown && !self.unshown_takes(inst, slot, &v)? {
+            if reader == Reader::Unshown && !self.unshown_takes(inst, true, slot, &v)? {
                 continue;
             }
             // A stored data item record is copied into the record the instance holds: a reportextension's triggers reach the base

@@ -58,7 +58,7 @@ SVX Tests::Refuses_RunAfterAHandlerError	REFUSED a second run of a report variab
 SVX Tests::Refuses_RunModalAfterAnErrorInTheRun	REFUSED a second run of a report variable after an error in its run,
 SVX Tests::Refuses_RunWithoutThePage_OverAStoredValue	REFUSED a run without its request page, where an earlier run stored
 SVX Tests::Refuses_SaveAs_AfterABuiltinReadTheVariable	REFUSED a reportextension's request page variable that a var argumen
-SVX Tests::Refuses_SaveAs_OverAStoredDataItemFilter	REFUSED a SaveAs of a report variable, where an earlier run stored a
+SVX Tests::SaveAs_OverAStoredDataItemFilter	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
 SVX Tests::Refuses_SaveAs_OverAStoredDecimal	REFUSED a SaveAs of a report variable, where an earlier run stored a
 SVX Tests::Refuses_StaticSaveAs_OverAStoredValue	REFUSED a run without its request page, where an earlier run stored
 SVX Tests::RunModalAfterAHandlerError_KeepsWhatTheCallerWritesBetween	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)

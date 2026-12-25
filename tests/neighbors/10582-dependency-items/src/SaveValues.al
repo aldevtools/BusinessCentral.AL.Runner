@@ -555,12 +555,20 @@ codeunit 50867 "SVX Tests"
 
     [Test]
     [HandlerFunctions('ViewedHandler')]
-    procedure Refuses_SaveAs_OverAStoredDataItemFilter()
+    procedure SaveAs_OverAStoredDataItemFilter()
     var
+        Row: Record "SVX Row";
         Viewed: Report "SVX Viewed";
+        Data: Text;
     begin
+        Row.DeleteAll();
+        InsertRow(1);
+        InsertRow(3);
         StoreViewed(true, '', 0, true);
-        SaveViewed(Viewed);
+        // The stored filter 1..2 leaves only row 1.
+        Data := SaveViewed(Viewed);
+        if (StrPos(Data, '>1<') = 0) or (StrPos(Data, '>3<') <> 0) then
+            Error('the stored filter does not hold: %1', Data);
     end;
 
     [Test]
@@ -598,13 +606,28 @@ codeunit 50867 "SVX Tests"
         Log.Take();
     end;
 
-    local procedure SaveViewed(var Viewed: Report "SVX Viewed")
+    local procedure InsertRow(No: Integer)
+    var
+        Row: Record "SVX Row";
+    begin
+        Row."No." := No;
+        Row.Insert();
+    end;
+
+    local procedure SaveViewed(var Viewed: Report "SVX Viewed") Data: Text
     var
         Sink: Record "SVX Row";
         Out: OutStream;
+        Source: InStream;
+        Line: Text;
     begin
         Sink.Data.CreateOutStream(Out);
         Viewed.SaveAs('', ReportFormat::Xml, Out);
+        Sink.Data.CreateInStream(Source);
+        while not Source.EOS() do begin
+            Source.ReadText(Line);
+            Data += Line;
+        end;
     end;
 
     [RequestPageHandler]

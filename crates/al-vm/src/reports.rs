@@ -1582,14 +1582,15 @@ impl Session {
         run.dataset = save_as.is_some();
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;
-            if !given {
-                self.restore_values_unshown(inst, start)?;
-            }
             // A plain run without the page ignores the filters a procedure set on a data item too (reports/request-page/
             // corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_NoRequestPage: UseRequestPage(false), RunModal, all rows). Execute and SaveAs
-            // apply parameters of their own and are left as they were.
+            // apply parameters of their own and are left as they were. The stored filters come after, as on the page
+            // (`show_request_page`).
             if save_as.is_none() && execute_parameters.is_none() {
                 self.hide_procedure_filters(&run)?;
+            }
+            if !given {
+                self.restore_values_unshown(inst, start)?;
             }
         }
         if let Some(xml) = save_as.filter(|x| !x.is_empty()) {
