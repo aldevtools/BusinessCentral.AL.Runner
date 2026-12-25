@@ -170,7 +170,12 @@ mod tests {
             (IntDiv, Big(MAX), Dur(2), "Decimal 4611686018427387900"),
             (Mod, Big(MAX), Dur(2), "BigInteger 1"),
             (IntDiv, Dur(MAX), dec(20, 1), "Decimal 4611686018427387910"),
-            (IntDiv, Dur(999_999_999_999_999_999), dec(20, 1), "Decimal 500000000000000000"),
+            (
+                IntDiv,
+                Dur(999_999_999_999_999_999),
+                dec(20, 1),
+                "Decimal 500000000000000000",
+            ),
             (Mod, Dur(MAX), dec(1_000_000, 1), "Decimal 75810.0"),
             (Mod, Dur(MAX), Int(100_000), "BigInteger 75807"),
             (IntDiv, Dur(MAX), Dur(2), "BigInteger 4611686018427387903"),
