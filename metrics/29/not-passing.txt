@@ -1748,11 +1748,6 @@
 73475 NullWriterAndControl
 73475 WriterStates_Errors
 73475 WriterText_AfterScenarios
-73477 BigInteger_Comparison
-73477 BigInteger_Other
-73477 DecimalField_Comparison
-73477 Decimal_Comparison
-73477 Integer_Comparison
 73478 Code1_Opt
 73478 Dec2_Bool
 73482 Card_AfterGetEmpty

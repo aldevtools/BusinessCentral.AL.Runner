@@ -263,6 +263,9 @@ impl al_builtins::native::Ctx for Session {
     fn set_last_error(&mut self, e: AlError) {
         self.set_last_error_of_builtin(e);
     }
+    fn mark_last_error(&mut self, a: al_builtins::assumptions::Assumption) {
+        self.last_error.read_hits = self.last_error.read_hits.with(a);
+    }
     fn field_error_with_form(
         &mut self,
         rec: Option<&mut Value>,
