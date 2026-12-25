@@ -55,6 +55,10 @@ codeunit 78636 "FPN Later Tests"
 
     var
         CallerRef: RecordRef;
+        OtherRef: RecordRef;
+        HeldRef: Variant;
+        CallerField: FieldRef;
+        CallerKey: KeyRef;
         LaterFPB: FilterPageBuilder;
         Mode: Text;
         NotSame: Label 'Expected <%1>, got <%2>.', Locked = true;
@@ -79,6 +83,11 @@ codeunit 78636 "FPN Later Tests"
                 end;
             'Close':
                 RecRef.Close();
+            'SetGroup2':
+                begin
+                    RecRef.FilterGroup(2);
+                    RecRef.Field(1).SetFilter('7');
+                end;
         end;
         exit(true);
     end;
@@ -419,6 +428,185 @@ codeunit 78636 "FPN Later Tests"
         Clear(CallerRef);
         CallerRef.Open(Database::"FPN Row");
         Expect('', CallerRef.GetFilters());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure MoveThenReadAnAlias1()
+    begin
+        OpenCaller(Database::"FPN Row");
+        Run(LaterFPB, 'GetTable');
+        OtherRef := CallerRef;
+    end;
+
+    [Test]
+    procedure MoveThenReadAnAlias2()
+    begin
+        Expect('7', OtherRef.Field(1).GetFilter());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure MoveThenReadAVariant1()
+    begin
+        OpenCaller(Database::"FPN Row");
+        Run(LaterFPB, 'GetTable');
+        HeldRef := CallerRef;
+    end;
+
+    [Test]
+    procedure MoveThenReadAVariant2()
+    begin
+        OtherRef := HeldRef;
+        Expect('7', OtherRef.Field(1).GetFilter());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure MoveThenReadAFieldRef1()
+    begin
+        OpenCaller(Database::"FPN Row");
+        Run(LaterFPB, 'GetTable');
+        CallerField := CallerRef.Field(1);
+    end;
+
+    [Test]
+    procedure MoveThenReadAFieldRef2()
+    begin
+        Expect('7', CallerField.GetFilter());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure MoveThenReadAKeyRef1()
+    begin
+        OpenCaller(Database::"FPN Row");
+        Run(LaterFPB, 'GetTable');
+        CallerKey := CallerRef.KeyIndex(1);
+    end;
+
+    [Test]
+    procedure MoveThenReadAKeyRef2()
+    begin
+        Expect('1', Format(CallerKey.FieldCount()));
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure MoveThenReadADuplicate1()
+    begin
+        OpenCaller(Database::"FPN Row");
+        Run(LaterFPB, 'GetTable');
+        OtherRef := CallerRef.Duplicate();
+    end;
+
+    [Test]
+    procedure MoveThenReadADuplicate2()
+    begin
+        Expect('7', OtherRef.Field(1).GetFilter());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure MoveThenCopy1()
+    begin
+        OpenCaller(Database::"FPN Row");
+        Run(LaterFPB, 'GetTable');
+    end;
+
+    [Test]
+    procedure MoveThenCopy2()
+    begin
+        Clear(OtherRef);
+        OtherRef.Open(Database::"FPN Row");
+        OtherRef.Copy(CallerRef);
+    end;
+
+    [Test]
+    procedure MoveThenCopy3()
+    begin
+        Expect('7', OtherRef.Field(1).GetFilter());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure MoveThenAliasStays1()
+    begin
+        OpenCaller(Database::"FPN Row");
+        Run(LaterFPB, 'GetTable');
+        OtherRef := CallerRef;
+    end;
+
+    [Test]
+    procedure MoveThenAliasStays2()
+    begin
+        CallerRef.Close();
+        CallerRef.Open(Database::"FPN Row");
+        Expect('', CallerRef.GetFilters());
+    end;
+
+    [Test]
+    procedure MoveThenAliasStays3()
+    begin
+        Expect('7', OtherRef.Field(1).GetFilter());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure CloseThenReadAnAlias1()
+    begin
+        OpenCaller(Database::"FPN Row");
+        Run(LaterFPB, 'Close');
+        OtherRef := CallerRef;
+    end;
+
+    [Test]
+    procedure CloseThenReadAnAlias2()
+    begin
+        Expect('0', Format(OtherRef.Number()));
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure CloseThenOpen1()
+    begin
+        OpenCaller(Database::"FPN Row");
+        Run(LaterFPB, 'Close');
+    end;
+
+    [Test]
+    procedure CloseThenOpen2()
+    begin
+        CallerRef.Open(Database::"FPN Row");
+    end;
+
+    [Test]
+    procedure CloseThenOpen3()
+    begin
+        Expect('', CallerRef.GetFilters());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure RestartThenSetView1()
+    begin
+        OpenCaller(Database::"FPN Row");
+        Run(LaterFPB, 'SetGroup2');
+        Run(LaterFPB, '');
+    end;
+
+    [Test]
+    procedure RestartThenSetView2()
+    begin
+        CallerRef.FilterGroup(0);
+        CallerRef.SetView('');
+        CallerRef.FilterGroup(2);
+    end;
+
+    [Test]
+    procedure RestartThenSetView3()
+    begin
+        Expect('1..3', CallerRef.Field(1).GetFilter());
     end;
 
     [Test]

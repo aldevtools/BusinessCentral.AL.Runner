@@ -69,9 +69,9 @@ fn state_of(cell: &Lib) -> Result<std::cell::RefMut<'_, FilterPageState>, Signal
 /// The builder a write stores in a variable. The control collection is copied, the record behind each control is shared
 /// (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*). That a run answered true belongs to
 /// the variable: `:=` gives the value `replaced` of the variable, not the source's (R_AssignFresh_*, R_AssignIntoAnswered_*,
-/// R_CopyAfter_TwoRuns_* of the assumption `filter-page-handler-record-ref`). A write-back into a variable that already
-/// holds this builder leaves it there, so two `var` parameters that got one variable stay one builder
-/// (S_Param_BothThenAdd). A builtin's write-back (`None`) hands a variable its own builder back.
+/// R_CopyAfter_TwoRuns_* of the assumption `filter-page-handler-record-ref`). The write-back of a `var` parameter keeps a run
+/// inside the procedure, also after `Clear` or `:=` gave the parameter a builder of its own there. A write-back into a variable
+/// that already holds this builder leaves it there (S_Param_BothThenAdd). A builtin's write-back (`None`) hands a variable its own builder back.
 pub(crate) fn stored_copy(cell: &Lib, replaced: Option<Replaced>, by_assignment: bool) -> Lib {
     if (replaced.as_ref().and_then(|r| r.cell.as_ref())).is_some_and(|c| Rc::ptr_eq(c, cell)) {
         // In place: two `var` parameters that got the same variable are one builder (W_Self_ByVar_*).
@@ -87,7 +87,11 @@ pub(crate) fn stored_copy(cell: &Lib, replaced: Option<Replaced>, by_assignment:
     let copy = match &*cell.borrow() {
         LibraryValue::FilterPageBuilder(s) => {
             let mut copy = FilterPageState {
-                answered: answered.unwrap_or(s.answered),
+                answered: match answered {
+                    // A `var` parameter is the variable: a run of either counts for both.
+                    Some(answered) => answered || !by_assignment && s.answered,
+                    None => s.answered,
+                },
                 ..s.clone()
             };
             // `:=` alone: not a `var` parameter's write-back, and not a by-value argument (V_ByValueRunTwice_*).
@@ -678,21 +682,25 @@ impl Session {
     }
 }
 
-/// `method` of a RecordRef or FieldRef (`kind`) runs on `rec`: a read of the view that
-/// [`Session::restart_filter_control`] wrote carries the mark. `Reset` and `SetView` give the record a view of its own; a
-/// FieldRef's `SetRange` and `SetFilter` only write.
-pub(crate) fn ref_reads_view(kind: &str, method: &str, rec: &Rec) {
-    const ID: Assumption = Assumption::FilterPageHandlerRecordRef;
-    if !rec.borrow().view_assumptions.contains(&ID) {
-        return;
-    }
-    match (kind, method) {
-        ("RecordRef", "Reset" | "SetView") => {
-            rec.borrow_mut().view_assumptions.remove(&ID);
+impl Session {
+    /// `method` of a RecordRef, FieldRef or KeyRef (`kind`) runs on `rec`: a read of a record that a handler left the caller's
+    /// RecordRef on carries the mark (`filter_page_moved_read`), and so does a read of the view that
+    /// [`Session::restart_filter_control`] wrote. `Reset` gives the record a view of its own, `SetView` only the current filter
+    /// group; a FieldRef's `SetRange` and `SetFilter` only write.
+    pub(crate) fn ref_reads_view(&self, kind: &str, method: &str, rec: &Rec) {
+        const ID: Assumption = Assumption::FilterPageHandlerRecordRef;
+        self.variant_refs.filter_page_moved_read(rec);
+        if !rec.borrow().view_assumptions.contains(&ID) {
+            return;
         }
-        ("FieldRef", "SetRange" | "SetFilter") => {}
-        _ if crate::records::ref_reads_no_view(kind, method) => {}
-        _ => assume(ID),
+        match (kind, method) {
+            ("RecordRef", "Reset") => {
+                rec.borrow_mut().view_assumptions.remove(&ID);
+            }
+            ("RecordRef", "SetView") | ("FieldRef", "SetRange" | "SetFilter") | ("KeyRef", _) => {}
+            _ if crate::records::ref_reads_no_view(kind, method) => {}
+            _ => assume(ID),
+        }
     }
 }
 

@@ -333,6 +333,44 @@ codeunit 78631 "FPN Tests"
         Expect('VERSION(1) SORTING(Field1)', Seen);
     end;
 
+    local procedure ClearThenRun(var FPB: FilterPageBuilder)
+    begin
+        Clear(FPB);
+        FPB.AddTable('Rows', Database::"FPN Row");
+        Run(FPB, 'SetFilter', true);
+    end;
+
+    local procedure AssignThenRun(var FPB: FilterPageBuilder)
+    var
+        Other: FilterPageBuilder;
+    begin
+        Other.AddTable('Rows', Database::"FPN Row");
+        FPB := Other;
+        Run(FPB, 'SetFilter', true);
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure ClearAndRunInAVarProcedureCounts()
+    var
+        FPB: FilterPageBuilder;
+    begin
+        ClearThenRun(FPB);
+        Run(FPB, '', true);
+        Expect('VERSION(1) SORTING(Field1)', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure AssignAndRunInAVarProcedureCounts()
+    var
+        FPB: FilterPageBuilder;
+    begin
+        AssignThenRun(FPB);
+        Run(FPB, '', true);
+        Expect('VERSION(1) SORTING(Field1)', Seen);
+    end;
+
     [Test]
     [HandlerFunctions('StepHandler')]
     procedure ByValueBuilderRunTwice()

@@ -684,7 +684,7 @@ impl Session {
     fn open_ref_by_value(&self, lib: &Lib, method: &str) -> Result<Rec, Signal> {
         let rec = Self::open_ref(lib, &format!("RecordRef.{method}"))?;
         Self::by_value_ref_runs("RecordRef", method, &rec)?;
-        crate::filterpage::ref_reads_view("RecordRef", method, &rec);
+        self.ref_reads_view("RecordRef", method, &rec);
         Ok(rec)
     }
 
@@ -1215,10 +1215,11 @@ impl Session {
 
     fn recordref_op_gated(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         self.appended_key_ref_gate("RecordRef", method, lib)?;
-        match method {
-            "Open" | "Close" | "GetTable" => self.variant_refs.end_filter_page_left(lib),
-            _ => self.variant_refs.filter_page_left_read(lib),
-        }
+        // `Close` and `GetTable` work on every RecordRef: they do not tell what this one is on.
+        let left = !matches!(method, "Close" | "GetTable") && self.variant_refs.filter_page_left_read(lib);
+        let left_argument = (args.iter()).any(
+            |a| matches!(a, Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, l) if self.variant_refs.filter_page_left_read(l)),
+        );
         if let LibraryValue::RecordRef(rec) = &*lib.borrow() {
             self.mark_key_order(rec.borrow().table, method == "CurrentKeyIndex");
         }
@@ -1240,6 +1241,10 @@ impl Session {
             Some((rec, use_)) => self.with_group1(&rec, use_, |s| s.recordref_op_inner(method, lib, args)),
             None => self.recordref_op_inner(method, lib, args),
         };
+        if let Ok(result) = &r {
+            self.variant_refs
+                .filter_page_left_after(method, lib, result, left, left_argument);
+        }
         self.relation_field_no_after_recordref_op(trace, method, &lib.borrow(), &r);
         if unopened_tried {
             crate::unopened_refs::after_open_attempt(method, lib, args, &r);
@@ -1821,6 +1826,7 @@ impl Session {
                 return unsupported(format!("KeyRef.{method} on a KeyRef that was never assigned"));
             }
         };
+        self.ref_reads_view("KeyRef", method, &rec);
         let t = self.table(&rec)?;
         match method {
             // A key with Enabled = false is not active (`key_enabled.rs`); every other key is.
@@ -1996,7 +2002,7 @@ impl Session {
             matches!(field.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Blob)),
             &rec,
         )?;
-        crate::filterpage::ref_reads_view("FieldRef", method, &rec);
+        self.ref_reads_view("FieldRef", method, &rec);
         self.appended_key_ref_op("FieldRef", method, &rec)?;
         match method {
             "Value" => match args.first() {
