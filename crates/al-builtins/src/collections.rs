@@ -3,8 +3,10 @@
 //! existing key raise Unsupported.
 //!
 //! A search (`Contains`, `IndexOf`, `Remove`, a Dictionary key) refuses when `ops::compare` refuses
-//! (`eq`). A List of a JSON type compares by content where corpus PR 1742 (merged, not yet pinned) measures it (`search_eq`).
+//! (`eq`). A List of a JSON type compares by content where corpus PR 1742 (merged, not yet pinned) measures it (`search_eq`), a List
+//! of an XML node type by node (`xml::list_search_equal`).
 
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal};
 use crate::ops::compare;
@@ -16,14 +18,14 @@ use std::rc::Rc;
 pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("List.Add#1", |_, r, a| {
         with_list(r, |l| {
-            l.push(a[0].clone());
+            l.push(kept(&a[0]));
             Ok(Value::Null)
         })
     }),
     ("List.AddRange#1", |_, r, a| {
         refuse_read_only(&r, "List.AddRange")?;
         with_list(r, |l| {
-            l.extend(a.iter().cloned());
+            l.extend(a.iter().map(kept));
             Ok(Value::Null)
         })
     }),
@@ -113,13 +115,17 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             if i > l.len() {
                 return out_of_range();
             }
-            l.insert(i, a[1].clone());
+            l.insert(i, kept(&a[1]));
             Ok(Value::Boolean(true))
         })
     }),
-    ("List.Remove#1", |_, r, a| {
+    ("List.Remove#1", |c, r, a| {
         let dictionary = matches!(a[0], Value::Dictionary(_));
         with_list(r, |l| {
+            // The statement on a list of XML values: only the open probe has it (*_Remove_Statement).
+            if !c.ret_used() && crate::xml::is_searched_type(&a[0]) {
+                assume(Assumption::ListSearchXml);
+            }
             refuse_unmeasured_search(l, &a[0], "Remove")?;
             // A Dictionary is found by identity, any other one cannot be compared (corpus:"LT CS Collections"/DictionaryList_ContainsAndIndexOf).
             let at = if dictionary {
@@ -184,7 +190,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         let i = index(&a[0])?;
         with_list(r, |l| match l.get_mut(i) {
             Some(slot) => {
-                *slot = a[1].clone();
+                *slot = kept(&a[1]);
                 Ok(Value::Boolean(true))
             }
             // GetLastErrorText(true): the text for an error without a privacy classification
@@ -208,7 +214,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("List.Set#2", |c, r, a| {
         refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
         let i = index(&a[0])?;
-        let new = a[1].clone();
+        let new = kept(&a[1]);
         let old = with_list(r, |l| match l.get_mut(i) {
             Some(slot) => Ok(std::mem::replace(slot, new)),
             None => out_of_range(),
@@ -251,7 +257,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
                     )
                 };
             }
-            dict_insert(d, a[0].clone(), a[1].clone());
+            dict_insert(d, a[0].clone(), kept(&a[1]));
             Ok(Value::Boolean(true))
         })
     }),
@@ -313,8 +319,8 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("Dictionary.Set#1", |_, r, a| {
         with_dict(r, |d| {
             match find_key(d, &a[0], "Set")? {
-                Some(i) => d[i].1 = a[1].clone(),
-                None => dict_insert(d, a[0].clone(), a[1].clone()),
+                Some(i) => d[i].1 = kept(&a[1]),
+                None => dict_insert(d, a[0].clone(), kept(&a[1])),
             }
             Ok(Value::Null)
         })
@@ -326,9 +332,9 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         refuse_result(c.ret_used(), "Dictionary.Set(Key, Value, var OldValue)")?;
         let old = with_dict(r, |d| {
             Ok(match find_key(d, &a[0], "Set")? {
-                Some(i) => Some(std::mem::replace(&mut d[i].1, a[1].clone())),
+                Some(i) => Some(std::mem::replace(&mut d[i].1, kept(&a[1]))),
                 None => {
-                    dict_insert(d, a[0].clone(), a[1].clone());
+                    dict_insert(d, a[0].clone(), kept(&a[1]));
                     None
                 }
             })
@@ -380,6 +386,12 @@ fn find_key(d: &[(Value, Value)], key: &Value, member: &str) -> Result<Option<us
     Ok(None)
 }
 
+/// The value a List or a Dictionary keeps of `v`: its own copy of a plain value, the same object of a handle.
+fn kept(v: &Value) -> Value {
+    crate::xml::note_collected(v);
+    v.clone()
+}
+
 /// A new entry goes into the slot freed last, else after the last one.
 fn dict_insert(d: &mut Vec<(Value, Value)>, k: Value, v: Value) {
     let free = d
@@ -395,15 +407,21 @@ fn dict_insert(d: &mut Vec<(Value, Value)>, k: Value, v: Value) {
 }
 
 /// `Contains`, `IndexOf`, `LastIndexOf` and `Remove` refuse when the searched value or an element of the list is of a type
-/// whose comparison no corpus case measures ([`unmeasured_compare`]). A JSON type is not refused here: `search_eq` compares
-/// each element and refuses a pair in no cell (an empty list compares nothing and answers as before); an XML search refuses
-/// on an empty list too, until corpus PR 1422 is pinned (al-runner issue 8165).
-/// This includes the XmlNode that AsXmlNode of an unassigned XmlElement returned (al-builtins `xml/unassigned_element.rs`).
+/// whose comparison no corpus case measures ([`unmeasured_compare`]). A JSON type and the XML node types are not refused
+/// here: `search_eq` compares each element and refuses a pair in no cell. An empty list compares nothing: JSON answers as
+/// before, XML where the probe measures it (`xml::empty_list_search`).
 /// A list holds values of one AL type (a list of Variant does not compile: must-not-compile/cases/2770-list-of-variant.al:1,
-/// 1747-collection-of-variant.al:1), so the searched value and the first element decide.
+/// 1747-collection-of-variant.al:1; an XmlElement searched in a List of XmlNode does not either), so the searched value
+/// and the first element decide.
 fn refuse_unmeasured_search(l: &[Value], v: &Value, member: &str) -> Result<(), Signal> {
-    // A JSON search compares element by element (`search_eq`).
     if is_json(v) {
+        return Ok(());
+    }
+    if l.is_empty() && crate::xml::empty_list_search(v) {
+        assume(Assumption::ListSearchXml);
+        return Ok(());
+    }
+    if !l.is_empty() && crate::xml::is_searched_type(v) {
         return Ok(());
     }
     let kind = match l.first() {
@@ -432,16 +450,33 @@ fn is_json(v: &Value) -> bool {
     )
 }
 
-/// Whether the element `x` equals the searched `v` for `List.{member}`. Two JSON values compare by content in the cells of
+/// Whether the element `x` equals the searched `v` for `List.{member}`. Two XML values are equal when they are the same node
+/// (`xml::list_search_equal`, corpus:"COL List Search Xml" and assumption `list-search-xml`). Two JSON values compare by content in the cells of
 /// corpus PR 1742 (`json::list_search_equal`, assumption `list-search-json`); a pair in no cell refuses, as every JSON search
 /// did before. Any other value: `eq`.
 fn search_eq(x: &Value, v: &Value, member: &str) -> Result<bool, Signal> {
+    if crate::xml::is_searched_type(v) {
+        use crate::xml::SearchEq;
+        return match crate::xml::list_search_equal(x, v) {
+            SearchEq::Assumed(equal) => {
+                assume(Assumption::ListSearchXml);
+                Ok(equal)
+            }
+            SearchEq::AssumedError(e) => {
+                assume(Assumption::ListSearchXml);
+                Err(e)
+            }
+            SearchEq::Refused(why) => Err(Signal::unsupported(format!(
+                "List.{member} on a list of XML handles: {why}"
+            ))),
+        };
+    }
     if !is_json(v) {
         return eq(x, v);
     }
     match crate::json::list_search_equal(x, v)? {
         Some(equal) => {
-            crate::assumptions::assume(crate::assumptions::Assumption::ListSearchJson);
+            assume(Assumption::ListSearchJson);
             Ok(equal)
         }
         None => Err(unmeasured_search(
@@ -451,8 +486,8 @@ fn search_eq(x: &Value, v: &Value, member: &str) -> Result<bool, Signal> {
     }
 }
 
-/// The kinds of value whose comparison no corpus case measures, named for the refusal, where `eq` would answer "not equal":
-/// an XML handle (al-runner issue 8165) and a JSON value of any of the four types (issue 8173; an object, array, value or
+/// The kinds of value whose comparison no corpus case measures as a Dictionary key, or as a List element unless
+/// [`search_eq`] owns the type, named for the refusal, where `eq` would answer "not equal": an XML handle and a JSON value of any of the four types (issue 8173; an object, array, value or
 /// token against itself; probe P2 in docs/probes-needed.md).
 fn unmeasured_compare(v: &Value) -> Option<&'static str> {
     use crate::library_kind::LibraryKind as K;

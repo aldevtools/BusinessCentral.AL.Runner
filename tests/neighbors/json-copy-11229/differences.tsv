@@ -1,0 +1,475 @@
+# key	entry
+# The test files of corpus PR 2578 (values of a BC service tier).
+JQ JA Tests::AsRound_Fresh_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsRound_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsRound_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsRound_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsRound_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsRound_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsRound_Init_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsRound_Init_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsRound_Init_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsRound_Init_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsgElem_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsgElem_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsgElem_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsgElem_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsgElem_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsgElem_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsgElem_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsgElem_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JA Tests::AsgElem_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JA Tests::AsgElem_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::AsgElem_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Assign_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Assign_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Assign_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Assign_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Assign_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByValArr_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByValArr_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByValArr_Fresh_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByValArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JA Tests::ByValArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JA Tests::ByValArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::ByValArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::ByValArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::ByValArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::ByValArr_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByValArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByValArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByValArr_Init_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByValArr_Init_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByValArr_Init_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByValArr_Init_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByVal_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByVal_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByVal_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByVal_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::ByVal_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::CopyArr_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::CopyArr_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::CopyArr_Fresh_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::CopyArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JA Tests::CopyArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JA Tests::CopyArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::CopyArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::CopyArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::CopyArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JA Tests::CopyArr_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::CopyArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::CopyArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::CopyArr_Init_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::CopyArr_Init_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::CopyArr_Init_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::CopyArr_Init_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Dict_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Dict_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Dict_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Dict_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Dict_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Holder_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Holder_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Holder_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Holder_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Holder_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::List_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::List_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::List_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::List_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::List_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::NeverCopied_Att_ClrElement	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::NeverCopied_Init_ClrElement	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Return_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Return_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Return_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Return_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Return_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Variant_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Variant_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Variant_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Variant_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JA Tests::Variant_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsRound_Fresh_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsRound_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsRound_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsRound_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsRound_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsRound_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsRound_Init_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsRound_Init_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsRound_Init_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsRound_Init_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsgElem_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsgElem_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsgElem_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsgElem_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsgElem_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsgElem_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsgElem_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsgElem_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JO Tests::AsgElem_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JO Tests::AsgElem_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::AsgElem_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Assign_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Assign_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Assign_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Assign_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Assign_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByValArr_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByValArr_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByValArr_Fresh_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByValArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JO Tests::ByValArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JO Tests::ByValArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::ByValArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::ByValArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::ByValArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::ByValArr_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByValArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByValArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByValArr_Init_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByValArr_Init_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByValArr_Init_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByValArr_Init_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByVal_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByVal_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByVal_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByVal_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::ByVal_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::CopyArr_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::CopyArr_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::CopyArr_Fresh_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::CopyArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JO Tests::CopyArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JO Tests::CopyArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::CopyArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::CopyArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::CopyArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JO Tests::CopyArr_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::CopyArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::CopyArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::CopyArr_Init_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::CopyArr_Init_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::CopyArr_Init_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::CopyArr_Init_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Dict_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Dict_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Dict_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Dict_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Dict_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Holder_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Holder_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Holder_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Holder_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Holder_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::List_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::List_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::List_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::List_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::List_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::NeverCopied_Att_ClrElement	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::NeverCopied_Init_ClrElement	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Return_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Return_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Return_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Return_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Return_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Variant_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Variant_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Variant_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Variant_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JO Tests::Variant_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsRound_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsRound_Init_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsRound_Init_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsRound_Init_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsRound_Init_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsgElem_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsgElem_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsgElem_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsgElem_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsgElem_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsgElem_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsgElem_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsgElem_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JT Tests::AsgElem_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JT Tests::AsgElem_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::AsgElem_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Assign_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Assign_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Assign_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Assign_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Assign_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByValArr_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByValArr_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByValArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JT Tests::ByValArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JT Tests::ByValArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::ByValArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::ByValArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::ByValArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::ByValArr_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByValArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByValArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByValArr_Init_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByValArr_Init_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByValArr_Init_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByValArr_Init_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByVal_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByVal_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByVal_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByVal_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::ByVal_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::CopyArr_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::CopyArr_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::CopyArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JT Tests::CopyArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JT Tests::CopyArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::CopyArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::CopyArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::CopyArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); a ReadFrom into one of two objects on a never-used array element
+JQ JT Tests::CopyArr_Init_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::CopyArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::CopyArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::CopyArr_Init_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::CopyArr_Init_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::CopyArr_Init_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::CopyArr_Init_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Dict_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Dict_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Dict_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Dict_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Dict_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Holder_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Holder_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Holder_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Holder_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Holder_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::List_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::List_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::List_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::List_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::List_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::NeverCopied_Att_ClrElement	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::NeverCopied_Init_ClrElement	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Return_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Return_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Return_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Return_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Return_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Variant_Att_Child	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Variant_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Variant_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Variant_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JT Tests::Variant_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Att_ClrVarD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Att_ClrVarS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Att_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Att_Read	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Fresh_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Init_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Init_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Init_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Init_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsRound_Init_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsgElem_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsgElem_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsgElem_Att_ClrVarD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsgElem_Att_ClrVarS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsgElem_Att_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::AsgElem_Att_Read	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsgElem_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::AsgElem_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::AsgElem_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::AsgElem_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::AsgElem_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::AsgElem_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::AsgElem_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::AsgElem_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Assign_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Assign_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Assign_Att_ClrVarD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Assign_Att_ClrVarS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Assign_Att_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Assign_Att_Read	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Assign_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Assign_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Assign_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Assign_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::ByValArr_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Att_ClrVarD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Att_ClrVarS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Att_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Att_Read	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::ByValArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::ByValArr_Fresh_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Init_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Init_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Init_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Init_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByValArr_Init_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByVal_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByVal_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByVal_Att_ClrVarD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByVal_Att_ClrVarS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByVal_Att_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::ByVal_Att_Read	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::ByVal_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::ByVal_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::ByVal_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::ByVal_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Clone_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Clone_Att_ClrVarD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Clone_Att_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Clone_Att_Read	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Clone_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Att_ClrVarD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Att_ClrVarS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Att_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Att_Read	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Fresh_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::CopyArr_Fresh_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::CopyArr_Fresh_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Fresh_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Fresh_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Fresh_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Fresh_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Init_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Init_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Init_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Init_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Init_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Init_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::CopyArr_Init_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Dict_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Dict_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Dict_Att_ClrVarD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Dict_Att_ClrVarS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Dict_Att_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Dict_Att_Read	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Dict_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Dict_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Dict_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Dict_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Holder_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Holder_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Holder_Att_ClrVarD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Holder_Att_ClrVarS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Holder_Att_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Holder_Att_Read	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Holder_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Holder_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Holder_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Holder_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::List_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::List_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::List_Att_ClrVarD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::List_Att_ClrVarS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::List_Att_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::List_Att_Read	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::List_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::List_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::List_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::List_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::NeverCopied_Att_ClrElement	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::NeverCopied_Init_ClrElement	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Return_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Return_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Return_Att_ClrVarD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Return_Att_ClrVarS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Return_Att_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Return_Att_Read	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Return_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Return_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Return_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Return_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Variant_Att_ClrD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Variant_Att_ClrS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Variant_Att_ClrVarD	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Variant_Att_ClrVarS	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Variant_Att_MutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Variant_Att_Read	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ JV Tests::Variant_Att_ReplD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Variant_Att_ReplDMutS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Variant_Att_ReplS	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ JV Tests::Variant_Att_ReplSMutD	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ Json Variable Tests::Add_Array	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Add_Clone	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Add_NestedLater	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Add_NeverUsed	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Add_NeverUsedToken	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Add_Null	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Add_Object	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Add_ReadToken	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Add_Remove_AddOther	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Add_SetValue_Add	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Add_TokenOfValue	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Add_TwoContainers	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Add_TwoKeys	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::AsTok_JA_Root_ReplA	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::AsTok_JV_MemA_ReplB	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::AsTyp_JTv_Fresh_ReplB	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::AsgAftC_JV_MemO_ReplC	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::CopyArr_JO_Root_ClearB	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Fmt9_JT_Fresh	ASSUMED format-json-standard-formats (corpus PR 2578)
+JQ Json Variable Tests::Fmt9_JT_FreshTouched	ASSUMED format-json-standard-formats (corpus PR 2578)
+JQ Json Variable Tests::Fmt9_JT_ReadNull	ASSUMED format-json-standard-formats (corpus PR 2578)
+JQ Json Variable Tests::Fmt9_JV_Fresh	ASSUMED format-json-standard-formats (corpus PR 2578)
+JQ Json Variable Tests::Get2Bef_O_obj_ReplA	ASSUMED json-variable-object-and-node (corpus PR 2578); main already passes, only the id is new
+JQ Json Variable Tests::Get2_O_val_ReplC	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::GetAsgAft_O_val_ReplA	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::GetAsg_O_obj_ReplB	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::GetEach_A_val_ReplC	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::GetTyp_O_val_ReplC	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Get_OfAdded	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Idx_Added_AfterNumber	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578); runs after a refused IndexOf cell of the same codeunit
+JQ Json Variable Tests::Idx_Added_First	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578); runs after a refused IndexOf cell of the same codeunit
+JQ Json Variable Tests::Idx_Added_Inserted	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578); runs after a refused IndexOf cell of the same codeunit
+JQ Json Variable Tests::Idx_Added_Twice	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578); runs after a refused IndexOf cell of the same codeunit
+JQ Json Variable Tests::Insert_Array	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Insert_Array_Later	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::List_JO_MemA_ReplB	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Replace_Object	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Set_Array	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::TwoAsTok_JO_Root_Repla	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::TwoPlain_JT_MemO_Replb	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::VarArr_JO_MemO_ReplB	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::VarPar_JO_MemO_ReplB	ASSUMED json-variable-object-and-node (corpus PR 2578)
+JQ Json Variable Tests::Idx_Added_AfterEqual	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578)
+JQ Json Variable Tests::Idx_Added_AfterText	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578)
+JQ Json Variable Tests::Idx_Added_AsToken	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578)
+JQ Json Variable Tests::Idx_Added_TokenBefore	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578)
+JQ Json Variable Tests::Idx_GetOfAdded	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578)
+JQ Json Variable Tests::Idx_GetOfTextAfterEqual	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578)
+JQ Json Variable Tests::Idx_GetOfTextAfterText	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578)
+JQ Json Variable Tests::Idx_Null	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578)
+JQ Json Variable Tests::Idx_Number	ASSUMED json-variable-object-and-node,ran-after-refused-step (corpus PR 2578)

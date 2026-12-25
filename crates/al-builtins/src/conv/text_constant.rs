@@ -23,7 +23,7 @@
 //! `read`, `read_arguments`.
 
 use crate::describe::Describe;
-use crate::native::{Signal, unsupported};
+use crate::native::{Ctx, Signal, unsupported};
 use crate::value::{RtType, TextConstFrom, Value};
 
 /// Who reads the Variant's value.
@@ -85,8 +85,14 @@ fn reads_itself(name: &str, count: usize) -> bool {
 /// The arguments `args` of builtin `name` as it gets them (`read` for each one); `by_ref(i)` says whether argument `i` is
 /// a `var` argument. A Label goes in as a Text either way; a TextConst by reference is refused like any other unpinned
 /// reader of a TextConst (what the Variant holds after the builtin writes it back is not pinned).
-pub fn read_arguments(name: &str, args: &mut [Value], by_ref: impl Fn(usize) -> bool) -> Result<(), Signal> {
+pub fn read_arguments(
+    ctx: &dyn Ctx,
+    name: &str,
+    args: &mut [Value],
+    by_ref: impl Fn(usize) -> bool,
+) -> Result<(), Signal> {
     let text_constant_read_itself = reads_itself(name, args.len());
+    let reads_text = super::option_field_variant::reads_text(name);
     for (i, a) in args.iter_mut().enumerate() {
         let read_itself = match a {
             Value::TextConst(..) => text_constant_read_itself,
@@ -101,7 +107,10 @@ pub fn read_arguments(name: &str, args: &mut [Value], by_ref: impl Fn(usize) -> 
         } else {
             Reader::Builtin(name)
         };
-        let v = std::mem::replace(a, Value::Null);
+        let mut v = std::mem::replace(a, Value::Null);
+        if reads_text {
+            v = super::option_field_variant::read_text(ctx, v);
+        }
         *a = read(v, reader)?;
     }
     Ok(())

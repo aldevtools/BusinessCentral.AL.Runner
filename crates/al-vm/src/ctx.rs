@@ -204,8 +204,12 @@ impl al_builtins::native::Ctx for Session {
     fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {
         Session::translated_option_caption(self, table, field)
     }
-    fn source_option_caption_in_force(&self, table: i32, field: i32) -> bool {
-        Session::source_option_caption_in_force(self, table, field)
+    fn option_captions_in_force(
+        &self,
+        table: i32,
+        field: i32,
+    ) -> Result<Option<al_builtins::conv::option_field_variant::CaptionsInForce>, Signal> {
+        Session::option_captions_in_force(self, table, field)
     }
 
     fn http_send(
@@ -263,6 +267,9 @@ impl al_builtins::native::Ctx for Session {
     fn set_last_error(&mut self, e: AlError) {
         self.set_last_error_of_builtin(e);
     }
+    fn mark_last_error(&mut self, a: al_builtins::assumptions::Assumption) {
+        self.last_error.read_hits = self.last_error.read_hits.with(a);
+    }
     fn field_error_with_form(
         &mut self,
         rec: Option<&mut Value>,
@@ -294,7 +301,10 @@ impl al_builtins::native::Ctx for Session {
                     op: crate::sequence_start::RecordCall::Other,
                     temporary: rc.borrow().temporary,
                 };
-                self.al_table_call(kind, |s| Session::record_validate_variant(s, &rc, args))
+                self.al_table_call(kind, |s| {
+                    s.held_options_into_record(&rc, false, args)?;
+                    Session::record_validate_variant(s, &rc, args)
+                })
             }
             other => Err(Signal::unsupported(format!("Record.Validate on {}", other.describe()))),
         }
@@ -370,6 +380,10 @@ impl al_builtins::native::Ctx for Session {
         self.note_other_tx_call();
         Some(&mut self.media)
     }
+    fn note_media_set_import(&mut self, set: [u8; 16], member: [u8; 16]) {
+        self.bg_note_set_import(set, member);
+    }
+
     fn is_stored_tenant_media_id(&mut self, id: [u8; 16]) -> bool {
         Session::is_stored_tenant_media_id(self, id)
     }
@@ -908,6 +922,9 @@ impl al_builtins::native::Ctx for Session {
     fn ret_used(&self) -> bool {
         self.ret_used
     }
+    fn receiver_holders(&self, object: &Value) -> usize {
+        self.receiver.of(object)
+    }
     fn ui_message(&mut self, text: String) -> Result<(), Signal> {
         Session::ui_message(self, text)
     }
@@ -1122,6 +1139,7 @@ impl Session {
                     _ => None,
                 };
                 self.al_table_call(kind, |s| {
+                    s.held_options_into_record(&rc, matches!(call, Some(Call::RecordSetRange)), args)?;
                     if let Some(call) = call {
                         s.record_setrange_convert(call, &rc, args, written)?;
                     }

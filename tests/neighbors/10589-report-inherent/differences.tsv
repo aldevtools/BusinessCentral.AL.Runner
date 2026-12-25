@@ -1,0 +1,9 @@
+# key	entry
+NB RI No Property Tests::InherentRunWithoutTestPermissions	ASSUMED report-inherent-permissions-execute (corpus PR 2582)
+NB RI Tests::InherentStartedBySubscriber	ASSUMED report-inherent-permissions-execute (corpus PR 2582)
+NB RI Tests::InherentStaticSaveAsRuntimeId	ASSUMED report-inherent-permissions-execute (corpus PR 2582)
+NB RI Tests::InherentVariableRun	ASSUMED report-inherent-permissions-execute (corpus PR 2582)
+NB RI Tests::InherentVariableSaveAs	ASSUMED report-inherent-permissions-execute (corpus PR 2582)
+NB RI Tests::InherentStaticPrint	REFUSED Report.Print of "NB RI Both" (what printing a processing-only report does is not pinned)
+NB RI Tests::InherentRestrictiveMethod	ASSUMED report-inherent-permissions-execute (corpus PR 2582)
+NB RI Tests::InherentNonRestrictiveMethod	ASSUMED report-inherent-permissions-execute (corpus PR 2582)
