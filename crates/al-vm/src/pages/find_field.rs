@@ -45,7 +45,10 @@ impl Session {
     /// row the table no longer has. `None`: the row is there, or the page is not measured (a list with row triggers shows
     /// other rows, al-runner issue 11846; a part that declares a trigger).
     pub(super) fn gone_row_end(&mut self, st: &St, from: &MissFrom) -> Result<Option<GoneRowEnd>, Signal> {
-        let Some(page) = self.miss_page(st).filter(|p| from.settled && !(p.list && p.row_triggers())) else {
+        let Some(page) = self
+            .miss_page(st)
+            .filter(|p| from.settled && !(p.list && p.row_triggers()))
+        else {
             return Ok(None);
         };
         let engine = self.engine();
@@ -61,11 +64,13 @@ impl Session {
         if self.stored_row(&row)?.is_some() {
             return Ok(None);
         }
-        Ok(Some(match (page.list, page.locked || st.borrow().mode == PageMode::View) {
-            (false, _) => GoneRowEnd::LastRow,
-            (true, true) => GoneRowEnd::SameRow,
-            (true, false) => GoneRowEnd::NewLine,
-        }))
+        Ok(Some(
+            match (page.list, page.locked || st.borrow().mode == PageMode::View) {
+                (false, _) => GoneRowEnd::LastRow,
+                (true, true) => GoneRowEnd::SameRow,
+                (true, false) => GoneRowEnd::NewLine,
+            },
+        ))
     }
 
     /// Reads the rows of a card from the first one until the row with key `to`, or to the end of its view, as the client does after a
@@ -166,7 +171,8 @@ impl Session {
             looked |= gone != Some(GoneRowEnd::SameRow) || !self.is_row_of(st, &from)?;
             at = self.page_move(st, step)?;
         }
-        if gone != Some(GoneRowEnd::LastRow) {
+        // A card whose row is gone ends elsewhere, and a list that looked at no row has not moved.
+        if gone.is_none() || on_list && searched {
             let mut key = origin;
             // The runner's own move, not a statement of the test: a miss answers false.
             self.with_page_result_used(true, |s| s.page_go_to_key(st, &mut key))?;
@@ -212,9 +218,11 @@ impl Session {
         let triggers = self.miss_page(st).is_some_and(|p| p.row_triggers());
         let end = match end {
             GoneRowEnd::LastRow if searched && (back || triggers) || first && !searched => end,
-            // No row to look at: the card keeps its row and runs no trigger, where main walks the rows.
+            // No row to look at: the card keeps its row and runs no trigger, where main walks the rows the view has.
             GoneRowEnd::LastRow if !searched && triggers => {
-                assume(Assumption::RowGoneMiss);
+                if self.view_row_count(st)? > 0 {
+                    assume(Assumption::RowGoneMiss);
+                }
                 return Ok(());
             }
             GoneRowEnd::NewLine if back && searched => GoneRowEnd::SameRow,

@@ -76,7 +76,11 @@ impl Session {
     /// Back to the row the walk started from. A card reads the rows from the first one again
     /// (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss`).
     fn go_back_after_miss(&mut self, st: &St, walk: Option<MissWalk>) -> Result<(), Signal> {
-        let Some(MissWalk { before: (fields, cursor, draft), .. }) = walk else {
+        let Some(MissWalk {
+            before: (fields, cursor, draft),
+            ..
+        }) = walk
+        else {
             return Ok(());
         };
         let rec = self.page_rec(st);
