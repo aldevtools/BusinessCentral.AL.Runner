@@ -211,6 +211,7 @@ impl Session {
             f.locals[*i] = v;
             return Ok(());
         }
+        let v = crate::unopened_refs::fieldref_handed_out(v);
         let v = self.rendered_into_place(p, v, f)?;
         let v = if class == al_builtins::builtin_id::Class::InStreamRead {
             self.fit_stream_read(p, v, f)?

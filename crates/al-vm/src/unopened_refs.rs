@@ -263,7 +263,7 @@ impl Session {
 impl Session {
     /// The error of a filter member the corpus measured only on a FieldRef variable never assigned, on that variable itself: a
     /// declared local of a codeunit procedure (`ref_receiver_measured`). `None` to go on: a FieldRef cleared, assigned from one
-    /// that holds no field or handed back by a `var` parameter (`EmptiedRef::FieldRef`), another variable and another form keep
+    /// that holds no field or handed back by a `var` parameter or a builtin (`EmptiedRef::FieldRef`), another variable and another form keep
     /// the answer of `refs.rs`.
     /// - SetRange with one Integer or two Texts (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms) or two Integers
     ///   (corpus:"LT PnD Unassigned FieldRef"/Unassigned_OtherMembers_B `setRange`), each written as a value of that type
@@ -308,6 +308,18 @@ impl Session {
         };
         let object = &self.engine.program.objects[f.object];
         crate::blob_transfer::measured_local(object.kind, &object.routines[f.routine], slot)
+    }
+}
+
+/// The value a builtin leaves in a by-reference argument (`List.Get(1, F)`): a FieldRef never assigned is there as after `:=`
+/// (`recordref_closed::ref_assigned_copy`), since the corpus measured only a variable nothing was stored in.
+pub(crate) fn fieldref_handed_out(v: Value) -> Value {
+    let Value::Library(kind @ al_builtins::library_kind::LibraryKind::FieldRef, cell) = &v else {
+        return v;
+    };
+    match al_builtins::recordref_closed::ref_assigned_copy(kind, &cell.borrow()) {
+        Some(copy) => Value::Library(kind.clone(), std::rc::Rc::new(std::cell::RefCell::new(copy))),
+        None => v.clone(),
     }
 }
 

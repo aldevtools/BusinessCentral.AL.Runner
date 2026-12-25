@@ -210,6 +210,72 @@ codeunit 79649 "FUN Kept Refusals"
     end;
 
     [Test]
+    procedure HandedOutByListGet_SetRangeInteger()
+    var
+        F: FieldRef;
+        G: FieldRef;
+        L: List of [FieldRef];
+    begin
+        L.Add(G);
+        L.Get(1, F);
+        asserterror F.SetRange(1);
+        NotInitialized();
+    end;
+
+    [Test]
+    procedure HandedOutByListSetOldValue_SetRangeInteger()
+    var
+        F: FieldRef;
+        G: FieldRef;
+        L: List of [FieldRef];
+    begin
+        L.Add(G);
+        L.Set(1, G, F);
+        asserterror F.SetRange(1);
+        NotInitialized();
+    end;
+
+    [Test]
+    procedure HandedOutByDictionaryGet_SetRangeInteger()
+    var
+        F: FieldRef;
+        G: FieldRef;
+        D: Dictionary of [Integer, FieldRef];
+    begin
+        D.Add(1, G);
+        D.Get(1, F);
+        asserterror F.SetRange(1);
+        NotInitialized();
+    end;
+
+    [Test]
+    procedure HandedOutByDictionarySetOldValue_SetRangeInteger()
+    var
+        F: FieldRef;
+        G: FieldRef;
+        D: Dictionary of [Integer, FieldRef];
+    begin
+        D.Add(1, G);
+        D.Set(1, G, F);
+        asserterror F.SetRange(1);
+        NotInitialized();
+    end;
+
+    [Test]
+    procedure HandedOutByForEach_SetRangeInteger()
+    var
+        F: FieldRef;
+        G: FieldRef;
+        L: List of [FieldRef];
+    begin
+        L.Add(G);
+        foreach F in L do begin
+            asserterror F.SetRange(1);
+            NotInitialized();
+        end;
+    end;
+
+    [Test]
     procedure Global_SetRangeInteger()
     var
         Dummy: Integer;
