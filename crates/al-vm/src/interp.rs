@@ -854,7 +854,7 @@ impl Session {
                         (crate::records::ProcXrec::PlainMarked(fields, mark, read_under), Some(Some(x))) => {
                             let mut x = x.borrow_mut();
                             x.fields.clone_from(fields);
-                            x.unpinned_buffer = Some(mark);
+                            x.unpinned_buffer = *mark;
                             x.buffer_assumption = Some(*read_under);
                         }
                         (crate::records::ProcXrec::OfWriteCall(call, place), Some(Some(x))) => {

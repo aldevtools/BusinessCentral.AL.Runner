@@ -21,7 +21,9 @@ const UNDER: Assumption = Assumption::XRecExtTriggersPartCaller;
 /// The row a part on its blank line hands to its next landing.
 #[derive(Clone, Debug)]
 pub struct HeldRow {
-    pub(super) row: Vec<Value>,
+    row: Vec<Value>,
+    /// The page's xRec as the host's move left the blank line: a landing that reads the same values is no assumption.
+    blank_line: Vec<Value>,
     /// The host moved with Next, which the merged corpus measures for a held row and for a landing on a blank line.
     pinned: bool,
 }
@@ -37,7 +39,11 @@ impl Session {
                 .flatten()
         };
         let row = row.filter(|_| next || self.linked_list_part(child));
-        child.borrow_mut().held_row = row.map(|row| HeldRow { row, pinned: next });
+        child.borrow_mut().held_row = row.map(|row| HeldRow {
+            row,
+            blank_line: self.page_xrec_fields(child),
+            pinned: next,
+        });
     }
 
     fn on_untouched_blank_line(c: &PageState) -> bool {
@@ -59,8 +65,9 @@ impl Session {
                 row[pos] = value;
             }
         }
+        let measured = held.pinned && !(none && self.linked_list_part(child));
+        self.mark_held_xrec(child, !measured && !Self::same_values(&row, &held.blank_line));
         self.set_xrec_fields(child, row);
-        self.mark_held_xrec(child, !held.pinned || (none && self.linked_list_part(child)));
         Ok(())
     }
 
@@ -70,7 +77,7 @@ impl Session {
         let Some(held) = held else {
             return self.page_xrec_fields(st);
         };
-        self.mark_held_xrec(st, !held.pinned);
+        self.mark_held_xrec(st, !held.pinned && !Self::same_values(&held.row, &held.blank_line));
         held.row
     }
 

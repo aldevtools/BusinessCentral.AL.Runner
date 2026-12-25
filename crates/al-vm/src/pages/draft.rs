@@ -821,10 +821,8 @@ impl Session {
         // The page saves the row on fresh table globals: what an action set in them is gone (corpus
         // record/PWTableGlobals.al:408-431: OnModify reads Counter 0 though the action set 7).
         self.reset_table_globals(&rec)?;
-        self.pages.page_xrec = Some(self.page_xrec_fields(st));
         let changes_before = self.store.change_counter();
-        let modified = self.record_op(RecordOp::Modify, &rec, &mut [Value::Boolean(true)]);
-        self.pages.page_xrec = None;
+        let modified = self.modify_saved_row(st, &rec);
         // The page keeps the row it read; when code behind it has changed that row since, whether the client has read it again
         // first is not pinned (no corpus page test reaches DB:RecordChanged), so the page's own save refuses rather than fails.
         if let Err(Signal::Error(e)) = &modified {

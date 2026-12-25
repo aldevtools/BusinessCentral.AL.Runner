@@ -1334,8 +1334,12 @@ impl Session {
         let page_image = self.pages.page_xrec.take();
         let of_al = page_image.is_none() && statement;
         let from_page = page_image.is_some();
-        let image = page_image.unwrap_or_else(|| rec.borrow().fields.to_vec());
+        let read_on_rec = page_image.as_ref().is_some_and(|i| i.read_on_rec);
+        let image = page_image.map_or_else(|| rec.borrow().fields.to_vec(), |i| i.fields);
         let (xrec, call) = self.write_call_xrec(CallKind::Modify, of_al, rec, image);
+        if read_on_rec {
+            self.pages.saved_row_xrec = Rc::downgrade(&xrec);
+        }
         // The RelationFieldNo mark goes with the value (marks.rs): a copy of Rec keeps Rec's, as the xRec of a Rename does
         // (`rename_xrec`); the image a page left takes the mark of its row.
         if from_page {

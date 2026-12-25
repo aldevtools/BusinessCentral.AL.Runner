@@ -58,10 +58,10 @@ pub(crate) enum ProcXrec {
     /// The xRec of a plain call filled with the copy of a running call of `write_call_xrec.rs` (`WriteCall::fill`), by where
     /// the caller stands in the call.
     OfWriteCall(Rc<super::write_call_xrec::WriteCall>, super::write_call_xrec::CopyPlace),
-    /// The xRec of a plain call holding a copy of these values under this `RecordState::unpinned_buffer` mark, a read of it
-    /// flagging the test under this assumption (`RecordState::buffer_assumption`): the xRec of the extension trigger a
-    /// card's insert runs (`write_call_xrec/ext_trigger_chain.rs`).
-    PlainMarked(Fields, &'static str, al_builtins::assumptions::Assumption),
+    /// The xRec of a plain call holding a copy of these values under this `RecordState::unpinned_buffer` mark (`None`: every use
+    /// runs), a read of it flagging the test under this assumption (`RecordState::buffer_assumption`): the xRec of the
+    /// extension trigger a page's write runs (`write_call_xrec/ext_trigger_chain.rs`, `page_insert_xrec.rs`).
+    PlainMarked(Fields, Option<&'static str>, al_builtins::assumptions::Assumption),
     /// The blank xRec of a plain call, marked with this `RecordState::unpinned_buffer` reason ([`XREC_OF_RUNNING_CALL`], or
     /// an `ext_trigger_xrec.rs` `ExtXrecMiss` mark).
     PlainUnpinned(&'static str),

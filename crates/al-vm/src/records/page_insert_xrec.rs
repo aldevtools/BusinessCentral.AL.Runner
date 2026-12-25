@@ -107,14 +107,21 @@ impl Session {
     }
 
     /// The xRec of a procedure of table extension `object` that its own code in frame `f` calls on Rec (`Rec.Proc()`) while a
-    /// list part's insert of `rec` runs that extension's insert trigger: the values the unqualified call reads (measured with
-    /// the two calls side by side in each insert trigger, assumption `xrec-ext-triggers-part-caller`), under the same mark.
-    pub(super) fn part_insert_proc_xrec(&self, object: usize, rec: &Rec, f: &Frame) -> Option<ProcXrec> {
+    /// list part's insert of `rec` runs that extension's insert trigger, or a page's save of `rec` its modify trigger
+    /// (`pages/modify_record_xrec.rs` `modify_saved_row`): the values the unqualified call reads (measured with the two calls
+    /// side by side in each trigger, assumption `xrec-ext-triggers-part-caller`), under the trigger's own mark.
+    pub(super) fn page_write_proc_xrec(&self, object: usize, rec: &Rec, f: &Frame) -> Option<ProcXrec> {
         let (caller, r, x) = self.instance_rec_xrec(f)?;
+        let saved = (self.pages.saved_row_xrec.upgrade()).is_some_and(|s| std::rc::Rc::ptr_eq(&s, &x));
         let x = x.borrow();
-        let same = caller == object && std::rc::Rc::ptr_eq(&r, rec) && x.unpinned_buffer == Some(XREC_OF_PART_INSERT);
+        let served = match x.unpinned_buffer {
+            Some(mark) => mark == XREC_OF_PART_INSERT,
+            None => saved,
+        };
+        let extension = self.engine.program.objects[object].kind == al_ir::ObjKind::TableExtension;
+        let same = caller == object && extension && std::rc::Rc::ptr_eq(&r, rec) && served;
         let read_under = Assumption::XRecExtTriggersPartCaller;
-        same.then(|| ProcXrec::PlainMarked(x.fields.clone(), XREC_OF_PART_INSERT, read_under))
+        same.then(|| ProcXrec::PlainMarked(x.fields.clone(), x.unpinned_buffer, read_under))
     }
 
     /// Whether `x` is the xRec of an extension's insert trigger that a Validate under the running card insert holds.
