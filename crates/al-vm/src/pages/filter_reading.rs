@@ -37,7 +37,9 @@
 //! The state is `PageState::filter_reading`: [`FilterReading::Main`] (main's text) at the open's start and at the close; the
 //! open's end (`Session::filter_reading_opened`) moves a measured route to `PageSources`; the test's SetFilter
 //! (`Session::filter_reading_test_set`) moves it to `TestSet` while every step is a measured one; anything else goes back
-//! to `Main` until the page closes. Entry points: `filter_reading_opened` (page_open.rs), `filter_reading_text`,
+//! to `Main` until the page closes. An Enum filter also starts `TestSet` on its own, without a route: on a List or Worksheet of
+//! `Session::enum_text_field` (OpenView or OpenEdit), holding the test's filter alone and serving only Enum fields (`enum_only`;
+//! corpus PR 2713 `G3_*`, `G5_*`). Entry points: `filter_reading_opened` (page_open.rs), `filter_reading_text`,
 //! `filter_reading_bool_text`, `filter_reading_option_text` and `filter_reading_test_set` (filter.rs),
 //! `filter_reading_action_started`, `filter_reading_action_ended` and `FilterReading::action_ran` (action_body.rs). `HFS` is HandedFilterSources.al, `HPF` HandedFilterPageFacts.al.
 

@@ -2,7 +2,7 @@
 //! a filter, where a Worksheet with its own OnFindRecord lands, and which extension of the page keeps the refusal of an `=` text
 //! (`filter_reading.rs`, `find_worksheet_lands_at_start`, `extended_reads_measured`). The values are those of the cells each test names.
 
-use al_builtins::assumptions::Assumption;
+use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::value::Value;
 
 const SRC: &str = r#"
@@ -138,13 +138,6 @@ codeunit 69961 C
         exit('[' + P.Filter.GetFilter(Kind) + ']' + P.Id.Value());
     end;
 }
-codeunit 69962 "ET Marks"
-{
-    Subtype = Test;
-    [Test] procedure FirstValue() var P: TestPage "ET List"; T: Text; begin P.OpenEdit(); P.Filter.SetFilter(Kind, 'Open'); T := P.Filter.GetFilter(Kind); end;
-    [Test] procedure Replaced() var P: TestPage "ET List"; T: Text; begin P.OpenEdit(); P.Filter.SetFilter(Kind, '<>Open'); P.Filter.SetFilter(Kind, 'Open'); T := P.Filter.GetFilter(Kind); end;
-    [Test] procedure ReplacedByUnequal() var P: TestPage "ET List"; T: Text; begin P.OpenEdit(); P.Filter.SetFilter(Kind, 'Open'); P.Filter.SetFilter(Kind, '<>Open'); T := P.Filter.GetFilter(Kind); end;
-}
 "#;
 
 fn call(proc: &str, args: &[&str]) -> Result<Value, al_builtins::native::Signal> {
@@ -185,15 +178,11 @@ fn only_the_enum_field_of_the_replaced_filter_reads_as_a_number() {
 
 #[test]
 fn only_a_read_that_differs_from_the_caption_rests_on_the_assumption() {
-    let marked: Vec<(String, bool)> = al_testkit::outcomes_and_marks_in(SRC, "ET Marks")
-        .into_iter()
-        .map(|(name, outcome, marks)| {
-            assert!(matches!(outcome, al_testrun::Outcome::Pass), "{name}: {outcome:?}");
-            (name, marks.contains(&Assumption::TestFilterTestSetFilterReread))
-        })
-        .collect();
-    let expected = [("FirstValue", false), ("Replaced", true), ("ReplacedByUnequal", false)];
-    assert_eq!(marked, expected.map(|(n, m)| (n.to_string(), m)));
+    for (texts, marked) in [("Open", false), ("<>Open;Open", true), ("Open;<>Open", false)] {
+        clear_hits();
+        text("OnList", &[texts]);
+        assert_eq!(take_hits().contains(&Assumption::TestFilterTestSetFilterReread), marked, "{texts}");
+    }
 }
 
 // corpus PR 2827 "WLE Tests": the Worksheet asks its OnFindRecord for `-` after a filter, also from a row further down.
