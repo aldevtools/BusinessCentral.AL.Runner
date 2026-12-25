@@ -1,6 +1,7 @@
-//! A list handed a record whose OnOpenPage then moves Rec (al-runner issue 6924).
+//! A list or card handed a record whose OnOpenPage then moves Rec (al-runner issues 6924 and 11561).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// The primary key Rec holds before OnOpenPage runs (a page with a source table).
@@ -14,8 +15,8 @@ impl Session {
     /// After OnOpenPage of a page: whether OnOpenPage left Rec on a primary key other than the one it was handed.
     pub(super) fn note_handed_rec_moved(&mut self, st: &St, before: Option<Vec<Value>>) -> Result<(), Signal> {
         let moved = match before {
-            Some(before) => !Self::same_key(&before, &self.row_key(&self.page_rec(st))?),
-            None => false,
+            Some(before) if !Self::same_key(&before, &self.row_key(&self.page_rec(st))?) => Some(before),
+            _ => None,
         };
         st.borrow_mut().handed_rec_moved_by_onopenpage = moved;
         Ok(())
@@ -32,7 +33,7 @@ impl Session {
         let rec = self.page_rec(st);
         let shape = {
             let s = st.borrow();
-            s.handed_rec_moved_by_onopenpage && !s.modal && !s.lookup && s.host.is_none()
+            s.handed_rec_moved_by_onopenpage.is_some() && !s.modal && !s.lookup && s.host.is_none()
         };
         if !shape || !self.is_list(st) || self.declares(st, "onnextrecord") || rec.borrow().temporary {
             return Ok(false);
@@ -45,5 +46,50 @@ impl Session {
         // `F:;O:C;R:C;R:C;R:D;R:C;R:B;R:A;R:C;R:C;R:C;C:C;`).
         self.read_rec_in_its_key(st)?;
         Ok(true)
+    }
+
+    /// A card handed a record (SetRecord, Page.Run or Page.RunModal) whose OnOpenPage moved Rec opens on the handed record's
+    /// row: Rec goes back to its key, and the open then reads that row. Run modally over any source, or with Page.Run over a
+    /// stored one (cells {S,ST,TT}_g{1,2}_* and _static*, corpus PR 2701). Page.Run over a temporary source stays on
+    /// OnOpenPage's row, as does a key no row of the source has (cells *_g9_*). A filtered Rec, another key, lookup mode, a
+    /// part, a trapped page, an action's run and the find and next triggers are not measured and keep the open they had.
+    pub(super) fn restore_card_to_handed_row(&mut self, st: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let handed = {
+            let s = st.borrow();
+            let run = s.host.is_none() && !s.lookup && !s.caught_by_trap;
+            s.handed_rec_moved_by_onopenpage
+                .clone()
+                .filter(|_| run && (s.modal || !rec.borrow().temporary))
+        };
+        let Some(handed) = handed else {
+            return Ok(());
+        };
+        let card = matches!(
+            self.engine.object_facts[st.borrow().object as usize].page_type,
+            Some(al_ir::PageType::Card)
+        );
+        let unfiltered = {
+            let r = rec.borrow();
+            r.filters.is_empty() && r.key == 0
+        };
+        if !card
+            || !unfiltered
+            || self.pages.lenient_bind
+            || self.declares(st, "onfindrecord")
+            || self.declares(st, "onnextrecord")
+        {
+            return Ok(());
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let table = self.table(&rec)?;
+        for (&field, value) in table.keys[0].iter().zip(handed) {
+            probe.borrow_mut().fields[field] = value;
+        }
+        if self.stored_row(&probe)?.is_some() {
+            assume(Assumption::CardOpensOnHandedRecord);
+            rec.borrow_mut().fields = probe.borrow().fields.clone();
+        }
+        Ok(())
     }
 }

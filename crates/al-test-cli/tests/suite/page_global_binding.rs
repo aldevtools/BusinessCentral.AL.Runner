@@ -266,8 +266,11 @@ fn a_binding_a_page_holds_follows_the_page_instance() {
     }
 }
 
-/// BC 28.5, probe cells OK_L_r_var_ok_a (corpus PR 2701): after an allowed Run of a Page variable the page's binding is
-/// no longer bound. The runner says so under the assumption `dialog-close-refused`.
+/// After an allowed Run of a Page variable the page's binding is no longer bound, under the assumption
+/// `dialog-close-refused`. M05 is a Card holding the subscriber through a controller codeunit; its steps are measured
+/// separately: a Card, `Run` of a variable, the variable still in scope (cells P7_C_r_var_plat_a and P7_C_r_var_test_a,
+/// corpus PR 2701); the subscriber held through a controller codeunit on a Card (corpus:"Test Event Manual Binding"
+/// ManualSubscriber_Test11d and Test11g, cell P8B_Nested_a); OK in the handler of such a Run (cell OK_L_r_var_ok_a).
 #[test]
 fn a_binding_of_a_page_variable_ends_with_its_run_and_flags() {
     let all = al_testkit::outcomes_and_marks_alone_in(SRC, "LP Modal Tests");

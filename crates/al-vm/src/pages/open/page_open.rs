@@ -1126,6 +1126,7 @@ impl Session {
         if with_record {
             // The page opens on the record the caller handed it, when that row exists
             // (corpus:"Test Page Run Handler Tests"/PageHandlerReceivesTheRecordPassedToPageRun).
+            self.restore_card_to_handed_row(st)?;
             let rec = self.page_rec(st);
             // A list that serves its rows from OnFindRecord is asked `=>` for the record it was handed, as the page holds it,
             // and reads on from there as when it opens (corpus:"LT AI List Paging Order"/PageRun_RecordOnFifthRow
