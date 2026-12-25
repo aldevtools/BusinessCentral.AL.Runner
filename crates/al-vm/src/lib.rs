@@ -43,7 +43,7 @@ mod state;
 pub(crate) use state::*;
 mod baseline;
 mod held_login;
-pub use held_login::{HELD_LOGIN_MARKS, HeldLogin, HeldLogins, OwnLogin, ThreadFollows};
+pub use held_login::{HeldLogin, HeldLogins, OwnLogin};
 mod hub_sequences;
 mod sequence_start;
 mod sequence_tx;
@@ -142,7 +142,7 @@ mod raise_watch;
 pub mod setup_ask_left;
 pub mod stop_left;
 pub use login_image::{
-    BaseShape, ImageSize, KindSize, LoginBase, LoginImage, NODE_KINDS, NotImaged, NotThawed, PortableBase, RestDiffers,
+    BaseShape, ImageSize, KindSize, LoginBase, LoginImage, NODE_KINDS, NotImaged, NotThawed, PortableBase,
 };
 mod interfaces;
 mod isdirty;

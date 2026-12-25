@@ -4,8 +4,7 @@
 //! 1657): the session image of that login, the SingleInstance codeunits it left an instance of, and what the runner noted
 //! of the opening. A later session of the same run starts from the carried data with that login's session state thawed
 //! in place of a second login ([`Session::thaw_held_login`]), or, where that is not possible, runs its login and has its
-//! writes undone ([`Session::undo_login_writes`]). In that runner session a read of the session's identity carries the
-//! held login's marks ([`Session::mark_identity_reads`]). Entry points: [`Session::hold_login`], [`Session::login_held`],
+//! writes undone ([`Session::undo_login_writes`]). Entry points: [`Session::hold_login`], [`Session::login_held`],
 //! [`Session::hold_runner_login`], [`Session::runner_login`].
 
 use crate::globaltriggers::GlobalSetup;
@@ -58,19 +57,10 @@ impl HeldLogins {
     }
 }
 
-/// An ask of a Global Triggers setup that BC does not make ([`Session::second_ask`]): the first ask's answer, which the
-/// session takes ([`GlobalSetup::stands`]), and, where a test carries marks of its own, the marks of who reads what this ask
-/// left and the session before it.
-pub(crate) struct SecondAsk {
-    pub(crate) first: GlobalSetup,
-    left: Option<(al_builtins::assumptions::HitBits, crate::setup_ask_left::BeforeAsk)>,
-}
-
 /// BC asks the subscribers for a table's setup once per session, and every codeunit on the hub runs in one, while each has
-/// a session of its own here that takes only the login's answers (assumption `hub-disabled-login-once`). A later codeunit's
-/// ask of a table an earlier one asked is an ask BC does not make: it runs for what the subscribers set in this session's
-/// SingleInstance codeunits, which start fresh, but the first answer stands ([`GlobalSetup::stands`]), and a test that can read
-/// what it left carries the marks.
+/// a session of its own here that takes only the login's answers. A later codeunit's ask of a table an earlier one asked is
+/// an ask BC does not make: it runs for what the subscribers set in this session's SingleInstance codeunits, which start
+/// fresh, but the first answer stands (corpus PR 2755, LgnHeldLoginAfterChange.al LGH_Codeunit_InsertUnasked).
 impl Session {
     /// The held logins as the later codeunits take them, with the setups this session holds an answer of.
     pub(crate) fn held_logins_left(&self) -> HeldLogins {
@@ -94,55 +84,12 @@ impl Session {
         start.is_some_and(|s| asked.keys().any(|t| !s.held_logins.asked.contains_key(t)))
     }
 
-    /// Whether an earlier codeunit of the hub's session asked a setup this session holds no answer of.
-    pub fn asks_again(&self) -> bool {
-        let held = &self.events.global_setups;
-        self.held_logins.asked.keys().any(|t| !held.contains_key(t))
-    }
-
-    /// Every later ask of a setup an earlier codeunit of the hub's session asked marks what it left with `marks`
-    /// ([`Session::second_ask_left`]). Each session starts without.
-    pub fn mark_second_asks(&self, marks: al_builtins::assumptions::HitBits) {
-        self.events.event_stats.second_ask_marks.set(marks);
-    }
-
-    /// The ask of the setup of `table` that starts now, if BC does not make it: an earlier codeunit of the hub's session asked.
-    /// The codeunits of runner 130450 run in a session of their own ([`Session::own_login`]).
-    pub(crate) fn second_ask(&mut self, table: usize) -> Option<SecondAsk> {
-        let first = self
-            .held_logins
-            .asked
-            .get(&table)
-            .filter(|_| self.own_login().is_none())?;
-        let first = first.clone();
-        let marks = self.events.event_stats.second_ask_marks.get();
-        let marked = marks != al_builtins::assumptions::HitBits::EMPTY;
-        let left = marked.then(|| (marks, crate::setup_ask_left::BeforeAsk::of(self, table)));
-        Some(SecondAsk { first, left })
-    }
-
-    /// The ask `again` ended with the answer `own` (`None`: it raised an error) and read `uses`. A SingleInstance codeunit it
-    /// changed marks its readers; anything else it left, or an error, marks the test that asked, which hands the marks on
-    /// (al-testrun runtime/held_login.rs `handed_on`). Returned are the marks of a take of the first answer: none where `own`
-    /// is equal; that the first one stands where it is not, only corpus PR 2755 measures (`GlobalSetup::stands`).
-    pub(crate) fn second_ask_left(
-        &mut self,
-        again: &SecondAsk,
-        own: Option<&GlobalSetup>,
-        uses: &crate::MarkedUses,
-    ) -> al_builtins::assumptions::HitBits {
-        let Some((marks, before)) = &again.left else {
-            return Default::default();
-        };
-        let (singles, more) = before.left_apart(self, uses, |_| true);
-        let unmarked = (singles.into_iter()).filter(|&o| !self.mark_single_asked_again(o, *marks));
-        if unmarked.count() > 0 || more || own.is_none() {
-            al_builtins::assumptions::add_hit_bits(*marks);
-        }
-        match own.is_some_and(|own| own.answer() == again.first.answer()) {
-            true => Default::default(),
-            false => *marks,
-        }
+    /// The first answer of the setup of `table`, when an earlier codeunit of the hub's session asked it: the ask that starts
+    /// now is one BC does not make. The codeunits of runner 130450 run in a session of their own ([`Session::own_login`]).
+    pub(crate) fn second_ask(&self, table: usize) -> Option<GlobalSetup> {
+        (self.held_logins.asked.get(&table))
+            .filter(|_| self.own_login().is_none())
+            .cloned()
     }
 }
 
@@ -158,15 +105,6 @@ impl Session {
         self.events.event_stats.own_login.get()
     }
 
-    /// Every later read of the session's identity in this session adds `marks` to the marks of the code that reads it
-    /// (al-testrun runtime/held_login.rs `held_marks`, for the session runner 130450 runs its codeunits in after the held
-    /// login, whose id is its own): `SessionId()`, `Session.IsSessionActive`, the id `Session.StartSession` hands out, and a
-    /// read of the Session or Active Session table, by Record or RecordRef (platform/mod.rs `session_table_read`). Each
-    /// session starts without.
-    pub fn mark_identity_reads(&self, marks: al_builtins::assumptions::HitBits) {
-        self.events.event_stats.identity_marks.set(marks);
-    }
-
     /// Every later read of the manual event bindings in this session (a question whether a subscriber codeunit is bound, the
     /// bound instances of one) adds `marks` (al-testrun `company_open_marks.rs`: the step that opened the company read a
     /// marked install table and changed the bindings, which any event raised to a manual subscriber reads).
@@ -179,82 +117,11 @@ impl Session {
         al_builtins::assumptions::add_hit_bits(self.events.event_stats.binding_marks.get());
     }
 
-    /// A read of the session's identity ([`Session::mark_identity_reads`]).
-    pub(crate) fn identity_read(&self) {
-        self.events.event_stats.identity_read();
-    }
-
     /// The SingleInstance codeunits (object index, ascending) the session holds an instance of.
     pub fn single_instances(&self) -> Vec<usize> {
         let mut singles: Vec<usize> = self.singletons.keys().copied().collect();
         singles.sort_unstable();
         singles
-    }
-
-    /// Per SingleInstance codeunit the session holds (object index), what its instance holds as lines that compare across
-    /// sessions (`state_render::Render`, each instance numbered on its own); `Err`: why it has no comparable form (a
-    /// value with none, or a mark on the instance). al-testrun runtime/held_login.rs `against_fresh` compares a held
-    /// login's with a fresh login's.
-    pub fn single_states(&self) -> std::collections::BTreeMap<usize, Result<Vec<String>, String>> {
-        (self.singletons.iter())
-            .map(|(&o, inst)| (o, self.single_state(inst.clone())))
-            .collect()
-    }
-
-    /// The lines of [`Session::single_states`] for one instance.
-    fn single_state(
-        &self,
-        inst: std::rc::Rc<std::cell::RefCell<al_builtins::value::Instance>>,
-    ) -> Result<Vec<String>, String> {
-        let mut render = crate::state_render::Render::new(self);
-        render
-            .value(&al_builtins::value::Value::Codeunit(inst), 0)
-            .map(|_| render.lines)
-    }
-
-    /// What a new instance of the SingleInstance codeunit `object` holds, as [`Session::single_states`] gives it: what a
-    /// read in a session that holds none of it finds. The instance is not kept.
-    pub fn single_new_state(&mut self, object: usize) -> Result<Vec<String>, String> {
-        let inst = self.instance(object);
-        self.single_state(inst)
-    }
-
-    /// The tables (object index) whose Global Triggers setup this session holds and `other` answers otherwise or holds
-    /// none of (the trigger bits only, `GlobalSetup::answer`). al-testrun runtime/held_login.rs `against_fresh` compares a
-    /// session that thawed the held login, whose setups the login image carries (login_image/session_parts.rs
-    /// `EventsPart`), with a fresh login's: there a take of the held answer reads the held login (runner issue 10078).
-    pub fn setups_differing_from(&self, other: &Session) -> std::collections::BTreeSet<usize> {
-        let theirs = &other.events.global_setups;
-        (self.events.global_setups.iter())
-            .filter(|(t, s)| theirs.get(t).is_none_or(|o| o.answer() != s.answer()))
-            .map(|(&t, _)| t)
-            .collect()
-    }
-
-    /// Adds `marks` to what each held setup of `tables` read ([`setups_differing_from`](Session::setups_differing_from)):
-    /// a take of it then carries them ([`Session::reads_again`]).
-    pub fn mark_setups_held(
-        &mut self,
-        tables: &std::collections::BTreeSet<usize>,
-        marks: al_builtins::assumptions::HitBits,
-    ) {
-        for t in tables {
-            if let Some(s) = self.events.global_setups.get_mut(t) {
-                s.held.add_marks(marks);
-            }
-        }
-    }
-
-    /// `Session.StopSession(n)` in the session runner 130450 runs its codeunits in after the held login: refused when `n`
-    /// is the hub session's id, whose stop from there is not measured (assumption `hub-login-later-runners`; the probe
-    /// measures only that the hub session is not active there, corpus PR 1657, LgnRunnerSessions.al:439).
-    pub(crate) fn stop_of_hub_session(&self, n: i32) -> Result<(), Signal> {
-        match self.events.event_stats.own_login.get() {
-            Some(own) if n == own.hub_id => Err(Signal::unsupported(
-                "Session.StopSession of the hub session, from the session runner 130450 runs its codeunits in after the held login: not measured (assumption `hub-login-later-runners`)",
-            )),
-            _ => Ok(()),
-        }
     }
 
     /// The session's data now holds what the run's one login wrote, and `image` (taken right after that login) is its
@@ -374,12 +241,11 @@ const OWN_SESSION_STRIDE: i32 = 1000;
 
 /// The session runner 130450 runs its codeunits in after the held login: one session for all of them, not the hub
 /// session (corpus PR 1657, LgnRunnerSessions.al:423 not the hub's; :436 every earlier such codeunit had the same id).
-/// Its `SessionId()` and the hub session's id. Set by al-testrun ([`Session::set_own_login`]) on each session of such a
+/// Its `SessionId()`. Set by al-testrun ([`Session::set_own_login`]) on each session of such a
 /// codeunit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OwnLogin {
     pub id: i32,
-    hub_id: i32,
 }
 
 impl OwnLogin {
@@ -387,113 +253,7 @@ impl OwnLogin {
     pub fn after(hub_id: i32) -> Self {
         OwnLogin {
             id: hub_id.saturating_add(OWN_SESSION_STRIDE),
-            hub_id,
         }
-    }
-}
-
-/// The marks of the held login. The first two a test carries only where it sees what that login did (al-testrun
-/// runtime/held_login.rs `held_marks`); the last one every test of the codeunit carries, so run.rs `open_company` adds it
-/// after `held_marks` moved the others.
-pub const HELD_LOGIN_MARKS: [al_builtins::assumptions::Assumption; 3] = [
-    al_builtins::assumptions::Assumption::HubDisabledLoginOnce,
-    al_builtins::assumptions::Assumption::HubLoginLaterRunners,
-    al_builtins::assumptions::Assumption::HeldLoginRestState,
-];
-
-/// What code whose answer the session keeps read of the held login ([`Session::held_reads_in`]): the marks of
-/// [`HELD_LOGIN_MARKS`] it carried (a held single instance's global, the session's identity) and the watched tables it
-/// read or wrote (al-data `MemStore::watch_record_begin`; the runner watches the tables the held login wrote). Code that
-/// takes the answer again reads them again ([`AskReads::again`]).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct AskReads {
-    marks: al_builtins::assumptions::HitBits,
-    tables: std::collections::BTreeSet<u32>,
-}
-
-impl AskReads {
-    /// The marks of [`HELD_LOGIN_MARKS`] the ask carried.
-    pub(crate) fn marks(&self) -> al_builtins::assumptions::HitBits {
-        self.marks
-    }
-
-    /// The marks without the tables.
-    pub(crate) fn marks_only(&self) -> AskReads {
-        AskReads {
-            marks: self.marks,
-            ..AskReads::default()
-        }
-    }
-
-    /// A take of the answer carries `marks` too.
-    pub(crate) fn add_marks(&mut self, marks: al_builtins::assumptions::HitBits) {
-        self.marks = self.marks | marks;
-    }
-
-    /// The answer is taken again: its marks are this test's, and its tables are noted as read again (al-data
-    /// `MemStore::note_again`, al-testrun `CompanyOpenWrites::held_hit`).
-    pub(crate) fn again(&self, store: &mut al_data::memory::MemStore) {
-        al_builtins::assumptions::add_hit_bits(self.marks);
-        store.note_again(&self.tables);
-    }
-}
-
-impl Session {
-    /// Runs `f` and gives what it read of the held login ([`AskReads`]). The marks of [`HELD_LOGIN_MARKS`] it made are the
-    /// answer's, not this thread's: the caller adds them where the answer is used ([`AskReads::marks`], [`AskReads::again`]);
-    /// every other mark it made stays this thread's.
-    pub(crate) fn held_reads_in<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> (T, AskReads) {
-        use al_builtins::assumptions::{HitBits, add_hit_bits, take_hit_bits};
-        let before = take_hit_bits();
-        self.store.watch_record_begin();
-        let r = f(self);
-        let tables = self.store.watch_record_end();
-        let made = take_hit_bits();
-        let marks = (HELD_LOGIN_MARKS.into_iter())
-            .filter(|a| made.has(*a))
-            .fold(HitBits::EMPTY, HitBits::with);
-        // Every other mark the ask made stays this thread's; the held login's are the answer's.
-        add_hit_bits(before | made.without(marks));
-        (r, AskReads { marks, tables })
-    }
-}
-
-/// The thread-locals of al-builtins and al-data a session keeps in step with its own state (session_fields.rs, the
-/// "follows" owners: the filter language and the Turkic case rule, `BORN_RESTRICTED`, the store operation count the SQL
-/// counters compare), as a second session run on the same thread left them otherwise: al-testrun runtime/run.rs
-/// `fresh_login` runs a login in the middle of the session's open, after its thaw set them, and before any code of the
-/// session runs. [`ThreadFollows::put_back`] gives them back the values [`ThreadFollows::now`] took.
-pub struct ThreadFollows {
-    language: i32,
-    turkic: bool,
-    born_restricted: bool,
-    store_ops: u64,
-}
-
-impl ThreadFollows {
-    /// The values now.
-    pub fn now() -> ThreadFollows {
-        ThreadFollows {
-            language: al_builtins::filter::filter_language(),
-            turkic: al_builtins::ops::turkic_code(),
-            born_restricted: al_builtins::value::Born::default().0,
-            store_ops: al_data::memory::store_ops(),
-        }
-    }
-
-    /// Sets them back to the values [`ThreadFollows::now`] took.
-    pub fn put_back(self) {
-        al_builtins::filter::set_filter_language(self.language);
-        al_builtins::ops::set_turkic_code(self.turkic);
-        al_builtins::value::set_born_restricted(self.born_restricted);
-        al_data::memory::set_store_ops(self.store_ops);
-    }
-}
-
-impl crate::platform::EventStats {
-    /// A read of the session's identity: adds the marks [`Session::mark_identity_reads`] set.
-    pub(crate) fn identity_read(&self) {
-        al_builtins::assumptions::add_hit_bits(self.identity_marks.get());
     }
 }
 

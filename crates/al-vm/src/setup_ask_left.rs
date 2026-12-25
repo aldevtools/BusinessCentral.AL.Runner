@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 /// The rows of the session field table that always hold something inside a test method, and that code cannot change without another
 /// row, the store or the stamp showing it: what the runner sets around a test, and what a row write (`row_locks`) or a number sequence
 /// (`sequence_tx`) notes besides.
-pub(crate) const HELD_IN_A_TEST: [&str; 7] = [
+const HELD_IN_A_TEST: [&str; 7] = [
     "iso_min",
     "row_locks",
     "runner_host",
@@ -35,10 +35,6 @@ pub struct BeforeAsk {
     tx_but_any_read: String,
     ui: String,
     ended: String,
-    /// The event subscribers running (`EventsState::subscriber_stack`).
-    subscribers: Vec<Option<(usize, usize, usize)>>,
-    /// The queued write whose statement is running (`TxState::queue_pending`).
-    queue_pending: Option<usize>,
 }
 
 impl BeforeAsk {
@@ -53,8 +49,6 @@ impl BeforeAsk {
             tx_but_any_read: session.open_tx_line_but_any_read(),
             ui: session.handlers_line(),
             ended: session.tx_ends_line(),
-            subscribers: session.events.subscriber_stack.clone(),
-            queue_pending: session.tx.queue_pending,
         }
     }
 
@@ -104,29 +98,12 @@ impl BeforeAsk {
     /// The SingleInstance codeunits (object index) the code run since `self` changed, when it left nothing else, reads apart: like
     /// [`BeforeAsk::left_nothing`], inside a test method without handler functions, whose session always holds the rows of
     /// [`HELD_IN_A_TEST`] and the bindings the login left (`only_login_bindings`). `None` when it left anything else, also in a
-    /// global of a codeunit that is not SingleInstance, or when it ran inside an event subscriber or a queued write (not
-    /// measured).
+    /// global of a codeunit that is not SingleInstance.
     pub(crate) fn changed_singles(&self, session: &mut Session, uses: &MarkedUses) -> Option<BTreeSet<usize>> {
-        // With no handler function bound, code that shows a dialog or runs a page raises.
-        let (singles, more) = self.left_apart(session, uses, |s| s.no_handler_bound());
-        (!more && self.subscribers.is_empty() && self.queue_pending.is_none()).then_some(singles)
-    }
-
-    /// The SingleInstance codeunits (object index) the code run since `self` changed, and whether it left anything else that
-    /// [`BeforeAsk::changed_singles`] compares. In a test with handler functions, whose UI rows always hold state, `ui` decides
-    /// whether they may count as unchanged where no handler ran for the first time ([`Session::handlers_line`]); what a handler
-    /// that ran before writes shows as a global of a codeunit that is not SingleInstance.
-    pub(crate) fn left_apart(
-        &self,
-        session: &mut Session,
-        uses: &MarkedUses,
-        ui: fn(&Session) -> bool,
-    ) -> (BTreeSet<usize>, bool) {
         let own = |s: &Session, field: &str| match field {
             "tx.open" => s.open_tx_line_but_any_read() == self.tx_but_any_read,
-            "ui_state" | "pages" => ui(s) && s.handlers_line() == self.ui,
-            "events.subscriber_stack" => s.events.subscriber_stack == self.subscribers,
-            "tx.queue_pending" => s.tx.queue_pending == self.queue_pending,
+            // The handler functions of the test: with none bound, code that shows a dialog or runs a page raises.
+            "ui_state" | "pages" => s.no_handler_bound() && s.handlers_line() == self.ui,
             _ if HELD_IN_A_TEST.contains(&field) => true,
             _ => self.own_effect(s, field),
         };
@@ -140,11 +117,11 @@ impl BeforeAsk {
         let login_bindings = session.only_login_bindings();
         let store = session.store_mut();
         let rows = (store.tables_changed_since(self.since), store.virtual_write_pending());
-        let more = !(nothing_else
+        (nothing_else
             && login_bindings
             && !uses.wrote_not_single
             && rows == (Default::default(), false)
-            && session.tx_ends_line() == self.ended);
-        (singles, more)
+            && session.tx_ends_line() == self.ended)
+            .then_some(singles)
     }
 }

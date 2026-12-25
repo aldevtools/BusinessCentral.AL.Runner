@@ -187,12 +187,7 @@ impl Session {
             (fired, s.in_handler, s.last_unhandled.clone())
         });
         let answered = &self.ui_state.dev_endpoint.answered;
-        crate::state_render::content(&(
-            scope,
-            self.ui_state.page_handler_depth,
-            answered.len(),
-            self.ui_state.sent_notifications.len(),
-        ))
+        crate::state_render::content(&(scope, self.ui_state.page_handler_depth, answered.len()))
     }
 
     /// Checks that routine `routine` of `object` has the signature BC requires

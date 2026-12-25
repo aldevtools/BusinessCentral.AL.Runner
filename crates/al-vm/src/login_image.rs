@@ -29,7 +29,6 @@ use crate::Session;
 
 mod arena;
 pub(crate) mod fields;
-pub use fields::RestDiffers;
 mod freeze;
 mod json;
 mod library;

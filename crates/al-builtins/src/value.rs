@@ -2273,10 +2273,6 @@ pub enum SingleMark {
     /// What the run's held login left in it (al-testrun runtime/held_login.rs `mark_held_singles`): every read of one of
     /// its globals marks these entries.
     Held(crate::assumptions::HitBits),
-    /// What an ask of a Global Triggers setup left in it that BC does not make, as an earlier codeunit of the held login's
-    /// session asked the table (al-vm held_login.rs `Session::second_ask_left`): every read of one of its globals marks these
-    /// entries. The answers that were taken before it read what BC's asks read.
-    AskedAgain(crate::assumptions::HitBits),
 }
 
 thread_local! {

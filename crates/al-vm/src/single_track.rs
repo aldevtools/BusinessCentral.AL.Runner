@@ -555,17 +555,6 @@ pub struct MovedSingles {
     setups: HashMap<usize, GlobalSetup>,
 }
 
-impl GlobalSetup {
-    /// `self`, the first answer of a BC session for a table, in place of any later one of a codeunit of that session: BC asks
-    /// once (`MovedSingles::setups`). Two callers: a session that takes the setups over in BC's order
-    /// (`Session::adopt_setups`), and one that has a session of its own in the default order and asks again
-    /// (`Session::global_setup`). A take of it carries `marks` too.
-    pub(crate) fn stands(mut self, marks: al_builtins::assumptions::HitBits) -> GlobalSetup {
-        self.held.add_marks(marks);
-        self
-    }
-}
-
 impl MovedSingles {
     /// Whether a manual binding moves with the single instances.
     pub fn has_bindings(&self) -> bool {
@@ -660,13 +649,9 @@ impl Session {
     }
 
     /// Takes over the asked setups of the session before (`MovedSingles::setups`), also for a table this session's own login
-    /// asked again ([`GlobalSetup::stands`]). What a take of this session's answer carries stays on it.
+    /// asked again: the first answer of a BC session stands.
     fn adopt_setups(&mut self, moved: HashMap<usize, GlobalSetup>) {
-        for (table, first) in moved.into_iter().filter(|(_, s)| s.answered) {
-            let own = self.events.global_setups.get(&table).map(|s| s.held.marks());
-            let first = first.stands(own.unwrap_or_default());
-            self.events.global_setups.insert(table, first);
-        }
+        (self.events.global_setups).extend(moved.into_iter().filter(|(_, s)| s.answered));
     }
 
     /// The first use in this session of a single instance an earlier test codeunit left.

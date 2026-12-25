@@ -82,75 +82,29 @@ impl Session {
         self.mark_single(object, SingleMark::AssumedInTest(a));
     }
 
-    /// Gives the single instances the session holds the mark [`SingleMark::Held`], per source `(marks, which)`: the instances
-    /// of the codeunits `which` selects (`None`: every one) carry `marks`, and the marks of every source that selects an
-    /// instance carry them together. A read of one of their globals marks those entries. Returned are the marks of the
-    /// sources that marked no instance, because one they select already carries another mark (its reads then do what that
-    /// mark says, so the caller keeps those marks for every test).
+    /// Gives the single instances the session holds of the codeunits `which` the mark [`SingleMark::Held`]: a read of one of
+    /// their globals marks the entries `marks`. Returned are the marks when no instance was marked, because one of them
+    /// already carries another mark (its reads then do what that mark says, so the caller keeps `marks` for every test).
     pub fn mark_singles_held(
         &mut self,
-        sources: &[(
-            al_builtins::assumptions::HitBits,
-            Option<&std::collections::BTreeSet<usize>>,
-        )],
+        marks: al_builtins::assumptions::HitBits,
+        which: &std::collections::BTreeSet<usize>,
     ) -> al_builtins::assumptions::HitBits {
-        use al_builtins::assumptions::HitBits;
-        let other = |i: &Rc<RefCell<Instance>>| {
-            !matches!(
-                i.borrow().unmeasured,
-                None | Some(SingleMark::Held(_) | SingleMark::AskedAgain(_))
-            )
-        };
-        let mut refused = HitBits::EMPTY;
-        let mut marked: std::collections::BTreeMap<usize, HitBits> = Default::default();
-        for &(marks, which) in sources {
-            let chosen = || {
-                (self.singletons.iter())
-                    .filter(|(o, _)| which.is_none_or(|w| w.contains(o)))
-                    .map(|(o, i)| (*o, i))
-            };
-            if chosen().any(|(_, i)| other(i)) {
-                refused = refused | marks;
-                continue;
-            }
-            for (o, _) in chosen() {
-                let held = marked.entry(o).or_default();
-                *held = *held | marks;
-            }
+        let chosen = || self.singletons.iter().filter(|(o, _)| which.contains(o)).map(|(_, i)| i);
+        if chosen().any(|i| !matches!(i.borrow().unmeasured, None | Some(SingleMark::Held(_)))) {
+            return marks;
         }
-        for (o, marks) in marked {
-            let mut inst = self.singletons[&o].borrow_mut();
-            // The lane moved the instance here with what an earlier codeunit's second ask left in it.
-            let asked = match inst.unmeasured {
-                Some(SingleMark::AskedAgain(asked)) => asked,
-                _ => HitBits::EMPTY,
-            };
-            inst.unmeasured = Some(SingleMark::Held(marks | asked));
+        for i in chosen() {
+            i.borrow_mut().unmeasured = Some(SingleMark::Held(marks));
         }
-        refused
-    }
-
-    /// Gives the live instance of `object` the mark [`SingleMark::AskedAgain`] with `marks`, or adds `marks` to the held
-    /// login's ones it carries. `false`: it has none, or carries another mark, whose reads do what that one says.
-    pub(crate) fn mark_single_asked_again(&mut self, object: usize, marks: al_builtins::assumptions::HitBits) -> bool {
-        let Some(inst) = self.singletons.get(&object) else {
-            return false;
-        };
-        let mark = &mut inst.borrow_mut().unmeasured;
-        match mark {
-            None => *mark = Some(SingleMark::AskedAgain(marks)),
-            Some(SingleMark::Held(m) | SingleMark::AskedAgain(m)) => *m = *m | marks,
-            Some(_) => return false,
-        }
-        true
+        al_builtins::assumptions::HitBits::EMPTY
     }
 
     /// A setup of `Global Triggers` the session asked before and now takes again (globaltriggers.rs `global_setup`): what
-    /// that ask read of the held login counts again, as the answer comes from it. Its reads of an instance with the mark
-    /// [`SingleMark::Held`] now (the mark the instance carries in this codeunit, which an earlier codeunit's ask did not
-    /// see), and the held login's marks and watched tables it read ([`crate::held_login::AskReads`]). Not of one with the mark
-    /// [`SingleMark::AskedAgain`]: this ask ran before the one that left it, or carries what it read of it.
-    pub(crate) fn reads_again(&mut self, uses: &MarkedUses, held: &crate::held_login::AskReads) {
+    /// that ask read of the company-open step's writes counts again, as the answer comes from it. Its reads of an instance
+    /// with the mark [`SingleMark::Held`] now (the mark the instance carries in this codeunit, which an earlier codeunit's
+    /// ask did not see), and the watched `tables` it read (al-data `MemStore::note_again`).
+    pub(crate) fn reads_again(&mut self, uses: &MarkedUses, tables: &std::collections::BTreeSet<u32>) {
         for o in &uses.read {
             if let Some(i) = self.singletons.get(o)
                 && let Some(SingleMark::Held(marks)) = i.borrow().unmeasured
@@ -158,7 +112,7 @@ impl Session {
                 al_builtins::assumptions::add_hit_bits(marks);
             }
         }
-        held.again(&mut self.store);
+        self.store.note_again(tables);
     }
 
     /// Gives the live instance of `object` the mark `mark` unless it holds one already.
@@ -321,7 +275,7 @@ pub(crate) fn read(mark: &SingleMark) -> Result<(), Signal> {
             al_builtins::assumptions::assume(*a);
             Ok(())
         }
-        SingleMark::Held(marks) | SingleMark::AskedAgain(marks) => {
+        SingleMark::Held(marks) => {
             al_builtins::assumptions::add_hit_bits(*marks);
             Ok(())
         }

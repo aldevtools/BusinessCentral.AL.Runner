@@ -1576,8 +1576,8 @@ impl CompanyOpenWrites {
     /// one of the codeunits already carries another mark every test carries the step's: they come back.
     pub fn mark_step_state(&self, session: &mut Session) -> al_builtins::assumptions::HitBits {
         session.mark_binding_reads(self.company_open_bindings);
-        let sources = self.company_open_marks.iter().map(|m| (m.marks, &m.singles));
-        session.mark_singles_held(&sources.collect::<Vec<_>>())
+        (self.company_open_marks.as_ref())
+            .map_or(Default::default(), |m| session.mark_singles_held(m.marks, &m.singles))
     }
 
     /// After a test that `began`, of the watched tables it touched (`hits`; `read`: those of them it touched other than by
