@@ -96,7 +96,10 @@ impl<'a> Members<'a> {
     /// The ordinal of `member` as filter text. None when a caption or a name spells it: the parser would read that one.
     fn ordinal_text(&self, member: &Member) -> Option<String> {
         let text = member.ordinal.to_string();
-        let spelled = self.0.iter().any(|m| [m.caption, m.name].iter().any(|t| t.trim() == text));
+        let spelled = self
+            .0
+            .iter()
+            .any(|m| [m.caption, m.name].iter().any(|t| t.trim() == text));
         (!spelled).then_some(text)
     }
 
@@ -189,7 +192,7 @@ impl Session {
     /// - a List or Worksheet that the test opened with its own OpenView or OpenEdit, not on a new row of New() or typing;
     /// - every atom in a measured form;
     /// - no filter on the field, or only the test's own in a measured form, and a control of the page bound to it;
-    /// - for a text with a `=` atom, measured reads after the filter (`rereads_measured`).
+    /// - for a text with a `=` atom, measured reads after the filter (`own_reads_measured`, `extended_reads_measured`).
     ///
     /// A `=` cell that `filter_eq_text.rs` pins stays that module's (no assumption there). An empty text, and a blank one of
     /// which no atom stays, are the caller's: they take the filter off.
@@ -230,13 +233,16 @@ impl Session {
         let filters = rec.borrow().filters.iter().filter(|f| f.field == pos).count();
         let earlier = {
             let (s, r) = (st.borrow(), rec.borrow());
-            s.test_typed_filter(&r, pos).is_some_and(|t| members.earlier_measured(t))
+            s.test_typed_filter(&r, pos)
+                .is_some_and(|t| members.earlier_measured(t))
         };
         let atoms: Vec<&str> = text.split('|').collect();
         let equals = atoms.iter().any(|a| a.starts_with('='));
         // `<>C|=C` keeps the `=C` (corpus PR 2713 `G4_*`): the filter parser's answer.
         let operator = atoms.len() > 1 && atoms.iter().any(|a| a.contains(['<', '>']) || a.contains(".."));
-        if !(filters == 0 || (filters == 1 && earlier)) || (equals && (operator || !self.rereads_measured(st, list))) {
+        let own_reads = !equals || self.own_reads_measured(st);
+        let reads = own_reads || (!list && rec.borrow().temporary && self.extended_reads_measured(st));
+        if !(filters == 0 || (filters == 1 && earlier)) || (equals && operator) || !reads {
             return EnumText::Unchanged;
         }
         let forms: Vec<Atom> = atoms.iter().map(|a| members.atom(a, atoms.len() == 1)).collect();
@@ -267,6 +273,9 @@ impl Session {
             return EnumText::Unchanged;
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEnumTextAtoms);
+        if !own_reads {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEqTextExtendedWorksheet);
+        }
         match kept.is_empty() {
             true => EnumText::Dropped,
             false => EnumText::Replace { filter, shown },
@@ -300,16 +309,17 @@ impl Session {
         measured
     }
 
-    /// Whether the reads after a text with a dropped `=` atom are measured: the page's own record triggers (corpus PR 2713
-    /// `G4_*`), those of a FactBox only on a Worksheet (corpus PR 2669). An extension or a subscriber of either is not.
-    fn rereads_measured(&self, st: &St, list: bool) -> bool {
+    /// Whether the only triggers that see the reads after a text with a dropped `=` atom are the page's own (corpus PR 2713
+    /// `G4_*`): no extension, no FactBox with a record-read trigger, no subscriber. On a temporary Worksheet the reads of
+    /// `extended_reads_measured` are measured too.
+    fn own_reads_measured(&self, st: &St) -> bool {
         let engine = self.engine();
         let mut parts = page_of(&engine, st).controls.iter().filter_map(|c| c.part_page);
         self.unextended_unsubscribed(st)
             && parts.all(|p| {
                 let page = engine.program.objects[p].page.as_ref();
                 !engine.events.any_subscriber_of(p)
-                    && page.is_some_and(|page| page.extensions.is_empty() && (!list || Self::reads_no_trigger(page)))
+                    && page.is_some_and(|page| page.extensions.is_empty() && Self::reads_no_trigger(page))
             })
     }
 
