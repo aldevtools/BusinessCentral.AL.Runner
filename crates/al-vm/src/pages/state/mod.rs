@@ -652,6 +652,9 @@ pub struct PageState {
     /// The page's source is temporary and its OnOpenPage left Rec as it stood before (key, order, filters and row): the row
     /// was set before the open, for example by a procedure of the page variable (see `rec_moved_by_onopenpage`).
     pub onopenpage_kept_rec: bool,
+    /// The page is a part over a temporary source with OnOpenPage and OnFindRecord whose Rec named a stored row when its
+    /// OnOpenPage ended (`part_open_pins.rs` `open_cell_first_read_forward`).
+    pub onopenpage_left_a_row: bool,
     /// A record was handed to the page (Page.Run(Id, Rec)) and its OnOpenPage left Rec on a primary key other than the handed one
     /// (`handed_moved.rs`).
     pub handed_rec_moved_by_onopenpage: bool,

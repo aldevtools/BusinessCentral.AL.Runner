@@ -200,8 +200,8 @@ impl Session {
         Ok(!self.on_first_row_of_view(&rec)?)
     }
 
-    /// Rec's primary key is not blank.
-    pub(in crate::pages) fn rec_holds_a_key(&mut self, st: &St) -> Result<bool, Signal> {
+    /// Rec's primary key is not blank and names a stored row of its view (found on a copy, so Rec does not move).
+    pub(in crate::pages) fn rec_on_a_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let key = self.row_key(&rec)?;
         let table = self.table(&rec)?;
@@ -209,15 +209,9 @@ impl Session {
             .iter()
             .map(|&f| self.default_value(&table.fields[f].ty))
             .collect();
-        Ok(!Self::same_key(&key, &blank))
-    }
-
-    /// Rec's primary key is not blank and names a stored row of its view (found on a copy, so Rec does not move).
-    fn rec_on_a_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
-        if !self.rec_holds_a_key(st)? {
+        if Self::same_key(&key, &blank) {
             return Ok(false);
         }
-        let rec = self.page_rec(st);
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
         self.ret_used = true;
         Ok(matches!(

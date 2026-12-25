@@ -1,7 +1,5 @@
 # key	entry
-# The open read asks => where main asks =><, and the second read follows (probe PR 2747, merged, not yet in the pin).
-NB PF Tests::Body_Empty_CardOpenView	ASSUMED openedit-part-second-read (corpus PR 2747)
-NB PF Tests::Body_Empty_CardOpenView_PartNext	ASSUMED openedit-part-second-read (corpus PR 2747)
+# Each: the open read asks => where main asks =><, and/or the second read follows (probe PR 2747, merged, not yet in the pin).
 NB PF Tests::Body_FindLast	ASSUMED openedit-part-second-read (corpus PR 2747)
 NB PF Tests::Body_GetDay28	ASSUMED openedit-part-second-read (corpus PR 2747)
 NB PF Tests::Route_CardOpenEdit_FindFirst	ASSUMED openedit-part-second-read (corpus PR 2747)
