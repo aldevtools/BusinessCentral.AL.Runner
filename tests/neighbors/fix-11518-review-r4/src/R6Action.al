@@ -33,7 +33,7 @@ codeunit 62900 "R6 Action Tests"
     Subtype = Test;
 
     [Test]
-    [HandlerFunctions('H')]
+    [HandlerFunctions('HandleR6')]
     procedure LookupModeSetByAPageAction()
     var
         Row: Record "R6 Action Row";
@@ -46,7 +46,7 @@ codeunit 62900 "R6 Action Tests"
     end;
 
     [ModalPageHandler]
-    procedure H(var P: TestPage "R6 Action List")
+    procedure HandleR6(var P: TestPage "R6 Action List")
     var
         B: Boolean;
     begin
