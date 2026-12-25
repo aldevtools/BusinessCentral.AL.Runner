@@ -111,8 +111,9 @@ impl Letters {
 
 /// The global language of a call as corpus:"LT GL Date Formula" makes it: the language in force is the GlobalLanguage and no
 /// format region is. `None` in a report that sets another language or a region, which no cell covers. The language counts also when
-/// the procedure that set it has returned, as `Format` of a date follows it there
-/// (corpus:"LT Month Names Languages"/Months_Danish_1030, whose language a TryFunction sets).
+/// the procedure that set it has returned: `Evaluate` and `Format` follow it there
+/// (corpus-pr2835:"LT GL Date Formula"/DateFormula_Evaluate_LanguageSetInReturnedCall_French1036,
+/// corpus-pr2835:"LT GL Date Formula"/DateFormula_Format_LanguageSetInReturnedCall_French1036), unlike the error of CalcDate.
 fn measured_language(ctx: &dyn Ctx) -> Option<i32> {
     let global = ctx.session_locale()?.0;
     let measured =
