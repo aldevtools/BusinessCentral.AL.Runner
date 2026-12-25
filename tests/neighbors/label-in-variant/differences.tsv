@@ -28,3 +28,5 @@ LVF Readers::SingleInstance_FilledFirst	PINNED corpus:"LT VaM Is Matrix"/Simple_
 LVF Readers::Subscriber_AssertError	ASSUMED subscriber-error-keeps-var-writes (corpus pull request 2825)
 LVF Readers::Subscriber_Isolated	ASSUMED subscriber-error-keeps-var-writes (corpus pull request 2825)
 LVF Readers::Subscriber_TryFunction	ASSUMED subscriber-error-keeps-var-writes (corpus pull request 2825)
+LVF Readers::Alias_EmptyNothingWritten	PINNED corpus:"LT QP Alias Host"/P_Int (a var global is one variable; main differs only by its mark after the refused Read_InListTextConst)
+LVF Readers::Read_InListTextConst	ASSUMED text-constant-left-of-in-raises (corpus pull request 2825)
