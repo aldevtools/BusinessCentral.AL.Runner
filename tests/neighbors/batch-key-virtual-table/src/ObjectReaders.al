@@ -1,4 +1,5 @@
-// The readers of a Key row that are objects of their own: a page, a query, an XMLport and a report.
+// The readers of a Key row that are objects of their own: a page, an XMLport and a report. A query over Key is
+// not here: BC raises "A query cannot be based on a virtual table." when it opens (not implemented by the runner).
 codeunit 50105 "KP Object Readers"
 {
     Subtype = Test;
@@ -45,62 +46,6 @@ codeunit 50105 "KP Object Readers"
             until not Keys.Next();
         Keys.Close();
         Assert.AreEqual(17, Rows, 'rows of the page');
-    end;
-
-    [Test]
-    procedure Query_SqlIndexColumn()
-    var
-        Keys: Query "KP Keys";
-    begin
-        Keys.SetRange(TableNo, Database::"KP Spell");
-        Keys.SetRange(No, 2);
-        Keys.Open();
-        if not Keys.Read() then
-            Error('no row');
-        Assert.AreEqual('City,Name', Keys.SqlIdx, 'column over SQLIndex');
-        Keys.Close();
-    end;
-
-    [Test]
-    procedure Query_ClusteredColumn()
-    var
-        Keys: Query "KP Keys";
-    begin
-        Keys.SetRange(TableNo, Database::"KP B");
-        Keys.SetRange(No, 1);
-        Keys.Open();
-        if not Keys.Read() then
-            Error('no row');
-        Assert.AreEqual(false, Keys.IsClustered, 'column over Clustered');
-        Keys.Close();
-    end;
-
-    [Test]
-    procedure Query_RowsOfATemporaryType()
-    var
-        Keys: Query "KP Keys";
-        Rows: Integer;
-    begin
-        Keys.SetRange(TableNo, Database::"KP T");
-        Keys.Open();
-        while Keys.Read() do
-            Rows += 1;
-        Keys.Close();
-        Assert.AreEqual(17, Rows, 'rows of the query');
-    end;
-
-    [Test]
-    procedure Query_FilterOnSqlIndexColumn()
-    var
-        Keys: Query "KP Key Filter";
-    begin
-        Keys.SetRange(TableNo, Database::"KP Spell");
-        Keys.SetRange(SqlIdx, 'City,Name');
-        Keys.Open();
-        if not Keys.Read() then
-            Error('no row');
-        Assert.AreEqual(2, Keys.No, 'row of the filter');
-        Keys.Close();
     end;
 
     [Test]
@@ -193,37 +138,6 @@ page 50100 "KP Keys"
                 field(SqlIdx; Rec.SQLIndex) { ApplicationArea = All; }
                 field(IsClustered; Rec.Clustered) { ApplicationArea = All; }
             }
-        }
-    }
-}
-
-query 50100 "KP Keys"
-{
-    QueryType = Normal;
-
-    elements
-    {
-        dataitem(KeyRow; "Key")
-        {
-            column(TableNo; TableNo) { }
-            column(No; "No.") { }
-            column(SqlIdx; SQLIndex) { }
-            column(IsClustered; Clustered) { }
-        }
-    }
-}
-
-query 50101 "KP Key Filter"
-{
-    QueryType = Normal;
-
-    elements
-    {
-        dataitem(KeyRow; "Key")
-        {
-            column(TableNo; TableNo) { }
-            column(No; "No.") { }
-            filter(SqlIdx; SQLIndex) { }
         }
     }
 }
