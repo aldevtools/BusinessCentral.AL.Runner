@@ -324,7 +324,11 @@ fn an_onrun_change_beside_another_table_is_rolled_back_in_both_and_notes_both() 
     });
     assert!(left.tables.is_empty());
     let b = left.baseline.expect("a baseline");
-    assert_eq!(b.nonempty_tables(), start.nonempty_tables(), "the rows of both are the ones before OnRun");
+    assert_eq!(
+        b.nonempty_tables(),
+        start.nonempty_tables(),
+        "the rows of both are the ones before OnRun"
+    );
     assert_eq!(*b.held_logins.onrun_changed, [login_row, other_table].into());
     let (left, _, _) = onrun_leaves(|l, s| write_row(l, s, "Other", false));
     assert_eq!(left.tables, [other_table].into());
