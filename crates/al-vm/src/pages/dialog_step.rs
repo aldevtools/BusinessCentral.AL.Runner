@@ -72,7 +72,8 @@ impl Session {
     }
 
     /// Whether a SetValue on field control `idx` finds no row on that line: the view holds none
-    /// (corpus-pr2633:"LT OVN Dialog Tests"/T3_OpenNew0_V_Next, T3_OpenNew0_K_Next).
+    /// (corpus-pr2633:"LT OVN Dialog Tests"/T3_OpenNew0_V_Next, T3_OpenNew0_K_Next), over a temporary source table too
+    /// (corpus-pr2633:"LT OVN View Tests"/T4_DlgFlag0_OpenNew_Fit, T4_DlgType0_OpenNew_Fit).
     pub(super) fn opened_line_has_no_row(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
         if !self.dialog_on_opened_line(st) || self.control_field(st, idx).is_none() || self.rows_shown(st, 1)? > 0 {
             return Ok(false);
