@@ -264,7 +264,7 @@ impl Session {
         field_read: bool,
     ) -> Result<(), Signal> {
         if (field_read || matches!(m, PageMethod::AsInteger | PageMethod::AssertEquals))
-            && self.read_right_after_host_step(st, m, target)?
+            && self.read_since_host_step(st, target)?
         {
             assume(Assumption::PartLeftViewTestFilter);
             return Ok(());
@@ -478,19 +478,22 @@ impl Session {
     /// Whether the test opened the host of part `st` as the cells that read the row at each step did: OpenEdit, the host's
     /// action or a GoToRecord having asked the part's Update, over `cell`, the Round Card's (corpus:"LT PFU Tests"/CardPartRefill_RoundsReadAtEachStep_RoundAfterInvokeFilterAndFirst,
     /// corpus:"LT PFG Round GoTo Tests"/OpenEdit_RoundCardGoToRecordReadAtEachStep_RowRefreshed).
-    fn reads_at_each_step(&self, st: &St, cell: &Cell, typed_read: bool) -> bool {
+    fn reads_at_each_step(&self, st: &St, cell: &Cell, on_view: bool) -> bool {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
         let step = matches!(st.borrow().left_view_asked_by, HostStep::Action | HostStep::GoToRecord);
         step && cell.is_round_card()
             && host.is_some_and(|h| {
                 let h = h.borrow();
-                // AsInteger() and AssertEquals() as the first read are also measured on OpenView (corpus:"LT PFU Tests").
-                h.test_open_edit() || (typed_read && h.test_open_view())
+                // The first read right after the step is also measured on OpenView (corpus:"LT PFU Tests" for AsInteger() and
+                // AssertEquals(), corpus PR 2819, pages/parts/PartRefillReread.al, for Value()); right after a second filter
+                // it is not.
+                h.test_open_edit() || (on_view && h.test_open_view())
             })
     }
 
     /// Whether the test made the calls of the cells that read the row at each step and no other (reads aside): the host's
-    /// GoToRecord, the part's filter and First, the host step, and with `refiltered` the filter again.
+    /// GoToRecord, the part's filter and First, the host step, and with `refiltered` the filter again. Without it, any number
+    /// of `AssertEquals` after the step counts as a read, the running one included (corpus PR 2795, pages/parts/PartRefillReread.al).
     fn made_the_step_cells_calls(st: &St, refiltered: bool) -> bool {
         let goto = TestCall::Page(PageMethod::GoToRecord);
         let step = match st.borrow().left_view_asked_by {
@@ -508,9 +511,13 @@ impl Session {
             calls.push(filter);
         }
         Self::part_steps(st).is_some_and(|mut steps| {
-            // The running AssertEquals is no read of `part_steps`.
-            if steps.last() == Some(&PartStep::Own(TestCall::Other(PageMethod::AssertEquals))) {
+            // AssertEquals is no read of `part_steps`. Before a second filter, only the running one was measured.
+            let assert = PartStep::Own(TestCall::Other(PageMethod::AssertEquals));
+            while steps.last() == Some(&assert) {
                 steps.pop();
+                if refiltered {
+                    break;
+                }
             }
             steps == calls
         })
@@ -533,15 +540,10 @@ impl Session {
         Ok(matches!(rows?.as_slice(), [row] if Self::same_key(&table.primary_key(row), held)))
     }
 
-    /// A Value, AsInteger() or AssertEquals() read of part `st` right after the host step, before any other call on the part, in a cell of
+    /// A Value, AsInteger() or AssertEquals() read of part `st` after the host step, with only such reads since it, in a cell of
     /// `reads_at_each_step`: the part shows the row it held, read again, so its Rec goes to it, also where the step's refresh
     /// read the rows from the top. The held rows are the one row the test's filter left, and the test wrote nothing.
-    fn read_right_after_host_step(
-        &mut self,
-        st: &St,
-        m: PageMethod,
-        target: Option<&ControlTarget>,
-    ) -> Result<bool, Signal> {
+    fn read_since_host_step(&mut self, st: &St, target: Option<&ControlTarget>) -> Result<bool, Signal> {
         let Some(&ControlTarget::Control(idx)) = target else {
             return Ok(false);
         };
@@ -564,7 +566,7 @@ impl Session {
             && matches!(f.expr, FilterExpr::Eq(_)));
         if !(filtered
             && Self::made_the_step_cells_calls(st, false)
-            && self.reads_at_each_step(st, cell, m != PageMethod::Value)
+            && self.reads_at_each_step(st, cell, true)
             && cell.value_reads.iter().any(|n| n.eq_ignore_ascii_case(&name))
             && self.writes_measured(st, cell))
         {

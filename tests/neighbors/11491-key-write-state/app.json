@@ -1,1 +1,0 @@
-{"id":"7c3f0e3a-1b5d-4f0e-9d61-10754a0b0001","name":"neighbor 11491","publisher":"neighbor","version":"1.0.0.0","dependencies":[],"platform":"1.0.0.0","application":"27.0.0.0","runtime":"16.0","idRanges":[{"from":50700,"to":50749}],"features":["NoImplicitWith"]}
