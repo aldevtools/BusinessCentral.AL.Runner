@@ -302,16 +302,15 @@ codeunit 61001 "RAC Mark Readers"
     procedure Read_SetRecordOfAPage()
     var
         R: Record "RAC Row";
-        Pg: Page "RAC Card";
-        Other: Record "RAC Row";
+        Pg: Page "RAC List";
     begin
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
             Error('OBS LookupOK');
+        Step := 'show';
         Pg.SetRecord(R);
-        Pg.GetRecord(Other);
-        Error('OBS %1', Data.Show(Other));
+        if Pg.RunModal() = Action::LookupCancel then;
     end;
 
     [Test]
