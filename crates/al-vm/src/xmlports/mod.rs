@@ -41,7 +41,7 @@ use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Instance, LibraryValue, RtType, Value};
 use al_builtins::xmlport::{Elem, Node, ReadFailure};
-use al_builtins::xport_view::{self, Restored, ViewStart};
+use al_builtins::xport_view::{self, Restored, ViewStart, XportNote};
 use al_data::{Store, position};
 use al_ir as ir;
 use legacy_guid::Written;

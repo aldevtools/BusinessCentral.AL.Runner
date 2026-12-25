@@ -3,8 +3,7 @@
 //! (`xmlport-linked-pass-view`). Readers: the export's own passes, and a record method of AL code on the record or a copy of it.
 
 use super::*;
-use al_builtins::assumptions::{add_hit_bits, take_hit_bits};
-use al_builtins::xport_view::XportNote;
+use al_builtins::assumptions::{Assumption, add_hit_bits, assume, take_hit_bits};
 
 /// More rows than this are not compared: the Integer table holds two billion. Such a read counts as assumed.
 const COMPARED: usize = 100_000;
