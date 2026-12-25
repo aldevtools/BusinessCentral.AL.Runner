@@ -1163,10 +1163,6 @@ impl Merges {
             if !self.symbolic[base] || obj_at(objects, base).uncompiled {
                 continue;
             }
-            let mut by_id = exts.clone();
-            let object = |e: usize| objects[e].as_ref().expect("a symbolic object is linked");
-            al_ir::sort_for_captions(&mut by_id, |&e| object(e).app, |&e| object(e).id);
-            let apps: Vec<_> = exts.iter().map(|&e| (e, object(e).app)).collect();
             let obj = obj_at(objects, base);
             let Some(table) = obj.table.as_mut() else {
                 continue;
@@ -1189,7 +1185,7 @@ impl Merges {
                 table.fields.extend(c.fields.iter().cloned());
                 for m in &c.modifies {
                     if let Some(f) = table.fields.iter_mut().find(|f| f.name.eq_ignore_ascii_case(&m.field)) {
-                        for (k, v) in m.properties.iter().filter(|(k, _)| !al_ir::is_caption_property(k)) {
+                        for (k, v) in &m.properties {
                             match f.properties.iter_mut().find(|(pk, _)| pk.eq_ignore_ascii_case(k)) {
                                 Some(slot) => slot.1 = v.clone(),
                                 None => f.properties.push((k.clone(), v.clone())),
@@ -1198,24 +1194,6 @@ impl Merges {
                     }
                 }
             }
-            let captions: Vec<_> = (by_id.iter())
-                .filter_map(|e| adds.iter().find(|(x, _)| x == e))
-                .flat_map(|(e, c)| c.modifies.iter().map(move |m| (*e, m)))
-                .flat_map(|(e, m)| m.properties.iter().map(move |(k, v)| (e, m, k, v)))
-                .filter(|(_, _, property, _)| al_ir::is_caption_property(property))
-                .map(|(e, m, property, value)| al_ir::CaptionChange {
-                    app: apps.iter().find(|(x, _)| *x == e).map(|(_, app)| *app),
-                    field: &m.field,
-                    property,
-                    value,
-                })
-                .collect();
-            al_ir::apply_caption_changes(
-                &mut table.fields,
-                &captions,
-                |f| &f.name,
-                |f| (&mut f.properties, &mut f.caption_merge),
-            );
             for (_, c) in &adds {
                 for m in &c.modifies {
                     for f in table

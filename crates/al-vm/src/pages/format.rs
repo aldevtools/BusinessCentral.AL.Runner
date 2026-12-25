@@ -1065,17 +1065,9 @@ impl Session {
         Ok(Value::Null)
     }
 
-    /// [`Self::control_caption_unmarked`] for a reader that shows it: marks the assumption it is served under.
-    pub(super) fn control_caption(&mut self, st: &St, idx: usize) -> Result<String, Signal> {
-        if self.source_caption_assumed(st, idx) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FieldCaptionMl);
-        }
-        self.control_caption_unmarked(st, idx)
-    }
-
     /// The control's caption: its own `CaptionClass` or `Caption`, else the source field's `CaptionClass` or `Caption`,
-    /// else its name. A caller that shows it marks `source_caption_assumed`.
-    pub(super) fn control_caption_unmarked(&mut self, st: &St, idx: usize) -> Result<String, Signal> {
+    /// else its name.
+    pub(super) fn control_caption(&mut self, st: &St, idx: usize) -> Result<String, Signal> {
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
         match self.control_caption_translation(st, idx)? {
@@ -1126,7 +1118,7 @@ impl Session {
             }
             return self.caption_class_text_for(st, idx, &c);
         }
-        self.control_caption_plain_unmarked(st, idx)
+        self.control_caption_plain(st, idx)
     }
 
     /// A caption a translation file of the page's app, or of the source field's, could change in the language in force
@@ -1153,13 +1145,6 @@ impl Session {
     /// The control's caption with no CaptionClass of its own: its `Caption`, else the source field's `CaptionClass` or
     /// `Caption`, else its name.
     pub(super) fn control_caption_plain(&mut self, st: &St, idx: usize) -> Result<String, Signal> {
-        if self.plain_caption_assumed(st, idx) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FieldCaptionMl);
-        }
-        self.control_caption_plain_unmarked(st, idx)
-    }
-
-    fn control_caption_plain_unmarked(&mut self, st: &St, idx: usize) -> Result<String, Signal> {
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
         let own_caption = match ctl.prop("caption") {
@@ -1228,59 +1213,13 @@ impl Session {
         if let Some(c) = own_caption {
             return Ok(c);
         }
+        if let Some(c) = field_prop("caption") {
+            return Ok(c);
+        }
         if let Some(f) = field {
-            return Ok(self.control_source_caption(f, ctl));
+            return Ok(f.name);
         }
         Ok(ctl.name.clone())
-    }
-
-    /// Whether control `idx` shows a caption of its source field that is served under the assumption field-caption-ml
-    /// (`control_source_caption`).
-    pub(super) fn source_caption_assumed(&self, st: &St, idx: usize) -> bool {
-        let class = page_of(&self.engine(), st).controls[idx].prop("captionclass").is_some();
-        !class && self.plain_caption_assumed(st, idx)
-    }
-
-    /// [`Self::source_caption_assumed`] whatever `CaptionClass` the control has.
-    fn plain_caption_assumed(&self, st: &St, idx: usize) -> bool {
-        let engine = self.engine();
-        let ctl = &page_of(&engine, st).controls[idx];
-        if ctl.prop("caption").is_some() {
-            return false;
-        }
-        self.control_field(st, idx).is_some_and(|f| {
-            let has = |n: &str| f.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(n));
-            let own_ml = || !has("Caption") && has("CaptionML") && self.shows_caption_ml(&f, ctl);
-            !has("CaptionClass") && (f.caption_merge.assumed() || own_ml())
-        })
-    }
-
-    /// The caption a control without one takes from its source field `f`: the `Caption`, else the ENU entry of the `CaptionML`
-    /// (corpus-pr2780:"TableExt Field Modify"/TableExtModify_CaptionAndCaptionML_PageControl), else the name of the field. A
-    /// `CaptionML` without an ENU entry gives the name of the control `control`
-    /// (corpus-pr2780:"TableExt Field Modify"/TableExtModify_CaptionMLWithoutEnu_FieldTableAndPageControl, and
-    /// corpus-pr2780:"TableExt Field Modify"/TableExtField_OwnCaptionAndCaptionML for a field an extension declares). Not measured,
-    /// the name of the field as before: another session language, a caption that extensions of several apps change, and a control
-    /// with a `CaptionML` of its own, which is not read.
-    fn control_source_caption(&self, f: ir::Field, control: &ir::Control) -> String {
-        let prop = |n: &str| {
-            (f.properties.iter())
-                .find(|(k, _)| k.eq_ignore_ascii_case(n))
-                .map(|(_, v)| v.as_str())
-        };
-        if let Some(caption) = prop("Caption") {
-            return unquote(caption);
-        }
-        match prop("CaptionML").filter(|_| self.shows_caption_ml(&f, control)) {
-            Some(ml) => crate::platform::objects::declared_caption(None, Some(ml), "").unwrap_or(control.name.clone()),
-            None => f.name,
-        }
-    }
-
-    /// Whether page control `control` shows the `CaptionML` of its source field `f`.
-    fn shows_caption_ml(&self, f: &ir::Field, control: &ir::Control) -> bool {
-        let plain = f.caption_merge == ir::CaptionMerge::Plain && control.prop("captionml").is_none();
-        f.caption_merge.assumed() || plain && self.global_language() == 1033
     }
 
     /// Resolve a control's CaptionClass as the page fills and keep the caption for `Caption()`. A class text the control

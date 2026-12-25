@@ -26,8 +26,6 @@ pub struct FieldInfo {
     pub modified: bool,
     /// A `modify` block of a table extension sets `Caption` or `CaptionML` of the field.
     pub caption_modified: bool,
-    /// See `al_ir::Field::caption_merge`.
-    pub caption_merge: al_ir::CaptionMerge,
     /// A `modify` block of a table extension sets `OptionCaption` or `OptionCaptionML` of the field.
     pub option_caption_modified: bool,
     /// The `InitValue` property as written.
@@ -251,7 +249,6 @@ fn merged_members(ws: &Workspace, i: usize) -> Members {
                 for (k, v) in props {
                     if k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML") {
                         field.caption_modified = true;
-                        continue; // `merge_captions`
                     }
                     if k.eq_ignore_ascii_case("OptionCaption") || k.eq_ignore_ascii_case("OptionCaptionML") {
                         field.option_caption_modified = true;
@@ -284,36 +281,8 @@ fn merged_members(ws: &Workspace, i: usize) -> Members {
             }
         }
     }
-    merge_captions(ws, i, &mut target);
     drop_moved_duplicates(&mut target);
     target
-}
-
-/// The captions the extensions of table `i` set for its fields (`al_ir::apply_caption_changes`).
-fn merge_captions(ws: &Workspace, i: usize, target: &mut Members) {
-    let mut extensions = ws.extensions_of(i).to_vec();
-    extensions.retain(|&e| ws.usable(e) && ws.objects[e].kind == ObjKind::TableExtension);
-    let app = |&e: &usize| ws.files[ws.objects[e].file].app;
-    al_ir::sort_for_captions(&mut extensions, app, |&e| ws.objects[e].id);
-    let modifies: Vec<_> = (extensions.iter())
-        .flat_map(|e| modify_properties(ws, *e).into_iter().map(move |m| (app(e), m)))
-        .collect();
-    let changes: Vec<_> = (modifies.iter())
-        .flat_map(|(app, (field, props))| props.iter().map(move |(k, v)| (*app, field, k, v)))
-        .filter(|(_, _, property, _)| al_ir::is_caption_property(property))
-        .map(|(app, field, property, value)| al_ir::CaptionChange {
-            app,
-            field,
-            property,
-            value,
-        })
-        .collect();
-    al_ir::apply_caption_changes(
-        &mut target.fields,
-        &changes,
-        |f| &f.name,
-        |f| (&mut f.properties, &mut f.caption_merge),
-    );
 }
 
 /// A field with `ObsoleteState = Moved` has moved to another app, which declares the live one (Business Foundation's
@@ -513,7 +482,6 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     properties: f.properties().map(|p| (p.name(), p.value_text())).collect(),
                     relations: prop("TableRelation").map(|v| vec![(v, None)]).unwrap_or_default(),
                     caption_modified: false,
-                    caption_merge: al_ir::CaptionMerge::Plain,
                     option_caption_modified: false,
                     modified: false,
                 });
@@ -581,7 +549,6 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                 },
                 relations: Vec::new(),
                 caption_modified: false,
-                caption_merge: al_ir::CaptionMerge::Plain,
                 option_caption_modified: false,
                 modified: false,
             });
@@ -608,7 +575,6 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     ],
                     relations: Vec::new(),
                     caption_modified: false,
-                    caption_merge: al_ir::CaptionMerge::Plain,
                     option_caption_modified: false,
                     modified: false,
                 });

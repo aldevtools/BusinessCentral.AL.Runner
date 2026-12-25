@@ -435,9 +435,6 @@ impl Session {
             .as_ref()
             .and_then(|s| s.fields.get(pos))
             .and_then(|f| {
-                if f.caption_merge.assumed() {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FieldCaptionMl);
-                }
                 let prop = |n: &str| {
                     f.properties
                         .iter()

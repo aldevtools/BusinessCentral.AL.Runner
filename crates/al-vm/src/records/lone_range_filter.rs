@@ -87,26 +87,25 @@ impl Session {
     }
 
     /// Whether `error_field_name` gives the name BC shows for field `pos`. Not for a field with a `CaptionClass`: BC names its
-    /// class caption (corpus-pr2754:"Filter Dots Only Types"/SetFilter_DotsOnly_CaptionClass). Not measured: a user name system
-    /// field (SystemCreatedByUserName and the others) and a caption that extensions of more than one app change (those of one app:
-    /// corpus-pr2780:"TableExt Field Modify"/TableExtModify_CaptionOfSeveralExtensions_Three).
+    /// class caption (corpus-pr2754:"Filter Dots Only Types"/SetFilter_DotsOnly_CaptionClass). A caption that a table extension
+    /// changes is served in the pinned shape only, one extension that sets a `Caption` where no `CaptionML` is
+    /// (corpus:"TableExt Field Modify"/TableExtModify_FieldCaption_AnswersTheExtensionsCaption): the runtime does not merge
+    /// `Caption` and `CaptionML`, nor the captions of several extensions, as BC does
+    /// (corpus-pr2780:"TableExt Field Modify"/TableExtModify_CaptionAndCaptionML_ErrorTexts). Not measured: a user name system
+    /// field (SystemCreatedByUserName and the others).
     fn measured_field_name(&self, t: &TableDef, pos: usize) -> bool {
         let program = &self.engine.program;
         let field = &t.fields[pos];
-        let changes_caption = |ext: &&al_ir::Object| {
-            (ext.modified_fields.iter())
-                .filter(|(name, _)| name.eq_ignore_ascii_case(&field.name))
-                .flat_map(|(_, props)| props)
-                .any(|p| p.eq_ignore_ascii_case("Caption") || p.eq_ignore_ascii_case("CaptionML"))
-        };
-        let mut apps = (crate::table_facts::extensions_of(program, t.object as usize).iter())
-            .map(|&ext| &program.objects[ext])
-            .filter(changes_caption)
-            .map(|ext| ext.app);
-        let first = apps.next();
-        self.field_property(t, pos, "CaptionClass").is_none()
+        let declares = |property: &str| self.field_property(t, pos, property).is_some();
+        let mut changes = (crate::table_facts::extensions_of(program, t.object as usize).iter())
+            .flat_map(|&ext| &program.objects[ext].modified_fields)
+            .filter(|(name, _)| name.eq_ignore_ascii_case(&field.name))
+            .flat_map(|(_, properties)| properties)
+            .filter(|p| p.eq_ignore_ascii_case("Caption") || p.eq_ignore_ascii_case("CaptionML"));
+        let changed = changes.next().is_some();
+        !declares("CaptionClass")
             && al_ir::user_name_field_no(field.id).is_none()
-            && apps.all(|app| Some(app) == first)
+            && (!changed || changes.next().is_none() && !declares("CaptionML"))
     }
 }
 

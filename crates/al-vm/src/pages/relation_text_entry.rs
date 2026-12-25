@@ -456,7 +456,7 @@ impl Session {
         };
         let table_ml = declared_caption_ml(&engine.program.objects[*object].properties);
         let key_ml = field_caption_ml(&engine, *object, key);
-        let caption_ml = table_ml.is_some() || field_has_caption_ml(&engine, *object, key);
+        let caption_ml = table_ml.is_some() || key_ml.is_some();
         if !storage || (caption_ml && !text_variable) {
             return Ok(None);
         }
@@ -472,7 +472,10 @@ impl Session {
             (Some(Some(p)), true) if p == key && !caption_ml => Shape::KeyField,
             (Some(Some(p)), true) if table.keys.iter().all(|k| !k.contains(&p)) => {
                 let table_named = self.caption(&table) == table.name;
-                if !(named(p) && named(key) && table_named) || caption_ml || field_has_caption_ml(&engine, *object, p) {
+                if !(named(p) && named(key) && table_named)
+                    || caption_ml
+                    || field_caption_ml(&engine, *object, p).is_some()
+                {
                     return Ok(None);
                 }
                 Shape::NonKey(p)
@@ -587,7 +590,7 @@ impl Session {
         let checked = engine.field_facts[table.object as usize][pos].validate_relation;
         let temporary = engine.object_facts[object].temporary();
         let caption_ml = declared_caption_ml(&engine.program.objects[object].properties).is_some()
-            || field_has_caption_ml(&engine, object, key);
+            || field_caption_ml(&engine, object, key).is_some();
         if !(fits_key && checked)
             || arm.field.is_some_and(|f| f != key)
             || temporary
@@ -614,7 +617,7 @@ impl Session {
                 return Ok(());
             }
             assume(Assumption::TestPageSetValueTableRelation);
-            let caption = self.control_caption_unmarked(st, idx)?;
+            let caption = self.control_caption(st, idx)?;
             let frame = self.validation_frame(st, idx, &caption);
             let suffix = self.validation_suffix(st, idx, true);
             let msg = too_long(&found, Some(field_length));
@@ -655,13 +658,6 @@ fn declared_caption_ml(properties: &[(String, String)]) -> Option<&str> {
 fn field_caption_ml(engine: &Engine, object: usize, pos: usize) -> Option<&str> {
     let field = engine.program.objects[object].table.as_ref()?.fields.get(pos)?;
     declared_caption_ml(&field.properties)
-}
-
-/// Whether field `pos` of table object `object` has a `CaptionML`, or had one before an extension's caption was merged into it.
-fn field_has_caption_ml(engine: &Engine, object: usize, pos: usize) -> bool {
-    let table = engine.program.objects[object].table.as_ref();
-    let merge = table.and_then(|t| t.fields.get(pos)).map(|f| f.caption_merge);
-    merge == Some(ir::CaptionMerge::WithCaptionMl) || field_caption_ml(engine, object, pos).is_some()
 }
 
 /// The text of a key value.

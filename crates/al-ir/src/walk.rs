@@ -716,7 +716,6 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         caption_class,
         caption_class_refusal: _,
         caption_modified: _,
-        caption_merge: _,
         auto_format_expression,
         auto_format_refusal: _,
         properties: _,
