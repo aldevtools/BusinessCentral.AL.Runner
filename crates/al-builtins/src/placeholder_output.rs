@@ -195,8 +195,8 @@ pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
     let mark = of(&buf).filter(|m| is_pdf(m))?.clone();
     let single_byte = matches!(s.enc, crate::stream::Encoding::Windows | crate::stream::Encoding::MsDos);
     let (start, end) = match read {
-        PdfRead::Eos | PdfRead::Byte | PdfRead::Char => (s.pos, s.pos + 1),
-        PdfRead::Text(n) => (s.pos, s.pos.saturating_add(n)),
+        PdfRead::Eos | PdfRead::Byte | PdfRead::Char => (s.pos.get(), s.pos.get() + 1),
+        PdfRead::Text(n) => (s.pos.get(), s.pos.get().saturating_add(n)),
     };
     let decodes_ahead = matches!(read, PdfRead::Text(_) | PdfRead::Char) && !single_byte;
     if !buf.bytes.starts_with(PDF_PREFIX) || end > PDF_PREFIX.len() || decodes_ahead {
@@ -205,11 +205,11 @@ pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
     Some(Ok(match read {
         PdfRead::Eos => PdfAnswer::Eos(false),
         PdfRead::Byte | PdfRead::Char => {
-            s.pos = end;
+            s.pos.set(end);
             PdfAnswer::Byte(PDF_PREFIX[start])
         }
         PdfRead::Text(_) => {
-            s.pos = end;
+            s.pos.set(end);
             PdfAnswer::Text(PDF_PREFIX[start..end].to_vec())
         }
     }))
@@ -226,15 +226,15 @@ pub fn size(mark: &Arc<str>) -> Value {
 
 /// The size of a stream on the placeholder `mark` (`InStream.Length`, a BigInteger): the length of the whole content the stream
 /// reads, wherever the stream stands (corpus:"YFN Yaml Streams"/ReadFromYaml_InStream_State `whole-length`), so the same
-/// range as [`size`]. It is not carried on as unknown: only a comparison with 0 answers (`unknown_number::only_against_zero`). Which
+/// lower end as [`size`]. It is not carried on as unknown: only a comparison answers (`unknown_number::only_compared`). Which
 /// streams get it: [`stream_length`] (assumption `report-output-stream-length`).
 pub fn stream_size(mark: &Arc<str>) -> Value {
     size_as(mark, crate::value::SqlType::BigInteger, true)
 }
 
-fn size_as(mark: &Arc<str>, ty: crate::value::SqlType, only_against_zero: bool) -> Value {
+fn size_as(mark: &Arc<str>, ty: crate::value::SqlType, only_compared: bool) -> Value {
     SIZE_MADE.store(true, std::sync::atomic::Ordering::Relaxed);
-    crate::unknown_number::size(mark, ty, only_against_zero)
+    crate::unknown_number::size(mark, ty, only_compared)
 }
 
 /// Set by [`size`] and never cleared: whether a placeholder's size may exist in this process. A size can be held in a
@@ -256,10 +256,13 @@ std::thread_local! {
     static UNANSWERED: std::cell::RefCell<Vec<Arc<str>>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
+/// The use a refused comparison names.
+const UNDECIDED: &str = "a comparison that the known range does not decide";
+
 /// The refusal of the comparison [`UNANSWERED`] holds, taken.
 fn take_unanswered() -> Option<Signal> {
     let m = UNANSWERED.with(|u| u.borrow_mut().drain(..).next())?;
-    Some(size_refusal(&m, "a comparison other than with 0"))
+    Some(size_refusal(&m, UNDECIDED))
 }
 
 /// `outcome` of a procedure that just ended, or the refusal of a comparison of a size made while it ran and turned into an
@@ -407,7 +410,7 @@ pub fn size_guard(
     }
 }
 
-/// The refusal of a use of a placeholder's size other than a comparison with 0.
+/// The refusal of a use of a placeholder's size that BC's "not empty" does not decide.
 pub fn size_refusal(mark: &str, what: &str) -> Signal {
     Signal::unsupported(size_refusal_text(mark, what))
 }
@@ -416,7 +419,7 @@ pub fn size_refusal(mark: &str, what: &str) -> Signal {
 pub fn size_refusal_text(mark: &str, what: &str) -> String {
     let mark = crate::rendered_text::shown(mark);
     format!(
-        "{what} of the byte size of {mark} (BC's rendering is only known not to be empty: only a comparison of the size with 0 \
+        "{what} of the byte size of {mark} (BC's rendering is only known not to be empty: only a comparison that this decides \
          answers)"
     )
 }
@@ -439,7 +442,7 @@ pub fn size_order(l: &Value, r: &Value) -> Result<Ordering, Signal> {
         return Ok(certain);
     }
     let mark = crate::unknown_number::undecided(l, r).expect("size_order is called with a placeholder size");
-    let refusal = size_refusal(&mark, "a comparison other than with 0");
+    let refusal = size_refusal(&mark, UNDECIDED);
     UNANSWERED.with(|u| {
         let mut u = u.borrow_mut();
         // Two marks are enough to know that one came before the latest.
@@ -488,6 +491,28 @@ pub fn pdf_in(r: Option<&Value>, a: &mut [Value], what: PdfRead) -> Option<Resul
             Value::Integer(n)
         }
     }))
+}
+
+impl crate::stream::InState {
+    /// The bytes of a placeholder report output from the read position on, for a byte copy that does not look at them
+    /// (`placeholder_output`; [`crate::stream::InState::rest`] counts as a read of the content). Empty for any other stream.
+    pub(crate) fn placeholder_rest(&self) -> Vec<u8> {
+        let crate::stream::Source::Live(b) = &self.source else {
+            return Vec::new();
+        };
+        let buf = b.borrow();
+        if of(&buf).is_none() {
+            return Vec::new();
+        }
+        buf.bytes[self.pos.get().min(buf.bytes.len())..].to_vec()
+    }
+
+    /// [`crate::stream::InState::placeholder_rest`], and moves past what it took.
+    pub fn drain_placeholder(&mut self) -> Vec<u8> {
+        let rest = self.placeholder_rest();
+        self.pos.advance(rest.len());
+        rest
+    }
 }
 
 #[cfg(test)]

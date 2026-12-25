@@ -2905,7 +2905,6 @@ impl Session {
                 if filtered {
                     let mut s = st.borrow_mut();
                     (s.placeholder_line, s.cursor, s.draft) = (true, Cursor::NewLine, true);
-                    s.left_opened_shape = true;
                     (s.typed_before_key, s.split) = (false, SplitLines::blank_of_empty_list(true));
                     drop(s);
                     self.failed_step_arrives_on_new_line(st)?;

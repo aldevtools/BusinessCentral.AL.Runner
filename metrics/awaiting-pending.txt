@@ -73,7 +73,6 @@ format-comma-point
 format-json-standard-formats
 format-length-date-string
 format-length-date-string-more
-format-length-integer-string
 get-resource-as-json-object-value
 graph-no-directory-members
 guarded-run-consistent-arg

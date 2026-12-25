@@ -6,7 +6,6 @@ use super::pinned_shape::TestCall;
 use super::*;
 use crate::platform::relation_field_no_readers::ControlRead;
 use crate::records::ValidateSite;
-use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
 
 impl Session {
@@ -207,7 +206,7 @@ impl Session {
     /// The activation of control `idx` by a SetValue (`activate`), with what its insert of the new row may raise: the insert of
     /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), and
     /// the insert on the row OnOpenPage inserted (`set_value_insert_hits_onopenpage_row`, raised once the value is written).
-    fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+    pub(super) fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         let writes = self.write_mark();
         let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
         let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
@@ -1615,7 +1614,7 @@ impl Session {
                         return Ok(shown);
                     }
                 }
-                let text = self.field_value_text(st, idx, &v)?;
+                let text = self.control_text_for(st, idx, &v, super::auto_format_writer_cell::ControlRead::Value)?;
                 Ok(Value::Text(text.into()))
             }
             PageMethod::AsInteger => self.control_as(st, idx, &RtType::Integer),
@@ -1773,11 +1772,8 @@ impl Session {
             // on it raises nothing and leaves the value as it was (corpus:"LT P146 Page Expr SetValue"/QZ_NoSourceTable_SetValue_OnExpressionControls
             // QZ_NoSourceTable_SetValue_OnExpressionControls: GetTotal(), ValA + ValB, UpperCase(PlainText)).
             PageMethod::SetValue if self.read_only_expression_control(st, idx) => Ok(Value::Null),
-            // The key field of a loaded row keeps its value (`stored_key_write.rs`).
-            PageMethod::SetValue if self.stored_key_write_ignored(st, idx)? => {
-                assume(Assumption::TestpageStoredKeySetvalue);
-                Ok(Value::Null)
-            }
+            // The key field of a stored row keeps its value (`stored_key_write.rs`).
+            PageMethod::SetValue if self.ignore_stored_key_write(st, idx, args.first())? => Ok(Value::Null),
             PageMethod::SetValue => {
                 let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
                 let r = self.set_value_reading_held_row(st, idx, args)?;
