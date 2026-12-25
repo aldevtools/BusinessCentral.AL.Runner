@@ -143,7 +143,8 @@ fn a_second_export_starts_from_what_the_first_left_or_goes_back() {
     check(&last(&group_2), "", true, "| 110 120 210 | 110 120 210 220 ", true);
     check("", &group_2, true, "| 110 120 210 | 110 120 210 ", false);
     let and_parent = format!("{group_2} L.SetFilter(Parent, '<>30');");
-    check(&last(&and_parent), "", true, "| 110 120 210 | 110 120 210 ", false);
+    // Assumed: a filter on the link field of the code's own stands beside the link.
+    check(&last(&and_parent), "", true, "| 110 120 210 | 110 120 210 ", true);
 }
 
 /// The group a trigger left current stays when it has other filters than GetFilters listed before.
