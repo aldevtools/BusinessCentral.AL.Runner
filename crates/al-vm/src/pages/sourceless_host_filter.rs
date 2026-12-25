@@ -43,7 +43,7 @@ impl Session {
     }
 
     /// Call `call` of the test after the gate served a filter, on the host (`st` is the root) or on its part. The cells
-    /// only Close the host then; on the part they go on as `ProbeCalls` says and read a value once First ran.
+    /// only Close the host then, or run the refill after a filter on the empty part; on the part they go on as `ProbeCalls` says and read a value once First ran.
     pub(super) fn refuse_after_sourceless_host_filter(
         &self,
         st: &St,
@@ -54,11 +54,15 @@ impl Session {
         let calls = root.borrow().probe_calls;
         let measured = if part.is_none() {
             call == TestCall::Page(PageMethod::Close)
+                || (calls == ProbeCalls::Unfilled && call == TestCall::Other(PageMethod::Invoke))
         } else if Session::call_reads_row(call) {
             // The cells read one column: a Code field outside the primary key, shown after a move.
             matches!(
                 calls,
-                ProbeCalls::Looking(Round::Second) | ProbeCalls::Empty | ProbeCalls::Looked(Round::Second)
+                ProbeCalls::Unfilled
+                    | ProbeCalls::Looking(Round::Second)
+                    | ProbeCalls::Empty
+                    | ProbeCalls::Looked(Round::Second)
             ) && matches!(control, Some(ControlTarget::Control(read))
                 if matches!(page_of(&self.engine(), st).controls[*read].binding,
                     ir::Binding::Field(f) if Some(f) == self.shown_column(st)))
@@ -159,6 +163,68 @@ impl Session {
                 })
     }
 
+    /// The quiet temporary part with one shown column the cells filter and sort.
+    fn sourceless_part_measured(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let temporary = rec.borrow().temporary;
+        Ok(temporary && self.shown_column(st).is_some() && self.table_runs_no_trigger(table.object as usize))
+    }
+
+    /// The test's filter on a part that has no row yet, its first call on an OpenView host without a source table: BC
+    /// finds no row, and the filter after the refill finds its row (corpus PR 2587, NoSrcHostPartFilter.al
+    /// "LT NSPF Test"/ViewHost_FilterWithoutActionBefore_PartEmptyUntilRefill). Answers whether it is that shape.
+    pub(super) fn sourceless_filter_on_empty_part(&mut self, host: &St, st: &St) -> Result<bool, Signal> {
+        let shown = self.shown_column(st);
+        let typed = {
+            let rec = self.page_rec(st);
+            let r = rec.borrow();
+            matches!(r.filters.as_slice(), [f] if f.group == 0 && Some(f.field) == shown && one_value(&f.expr))
+        };
+        // At `Start` no action ran, so the temporary part of these quiet pages has no row.
+        if !typed
+            || host.borrow().probe_calls != ProbeCalls::Start
+            || !self.sourceless_host_pages_shape(host, st)
+            || !self.sourceless_part_measured(st)?
+        {
+            return Ok(false);
+        }
+        assume(Assumption::SourcelessHostPartFilter);
+        let mut h = host.borrow_mut();
+        h.probe_calls = ProbeCalls::Unfilling;
+        h.sourceless_filter_served = true;
+        Ok(true)
+    }
+
+    /// SetCurrentKey as the first part call after the second action, on a part whose view its refill left: BC sorts the
+    /// refilled rows (corpus PR 2587, NoSrcHostPartFilter.al "LT NSPF Test"/EditHost_KeyRightAfterSecondAction_PartSortsByComponent).
+    /// The calls after it go on as after a served filter. Answers whether it is that shape.
+    pub(super) fn sourceless_key_right_after_action(&mut self, st: &St, m: PageMethod) -> Result<bool, Signal> {
+        let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
+            return Ok(false);
+        };
+        if m != PageMethod::SetCurrentKey
+            || host.borrow().host.is_some()
+            || self.has_source(&host)
+            || !host.borrow().test_open_edit()
+            || host.borrow().probe_calls != ProbeCalls::Acted(Round::Second)
+            || !self.sourceless_host_pages_measured(&host, st)
+            || !self.sourceless_part_measured(st)?
+        {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let reset = {
+            let r = rec.borrow();
+            r.filters.is_empty() && r.key == 0 && r.ascending && !r.marked_only
+        };
+        if reset {
+            assume(Assumption::SourcelessHostPartFilter);
+            host.borrow_mut().sourceless_filter_served = true;
+        }
+        Ok(reset)
+    }
+
     /// The column the cells filter, sort and read: the part's one field control, on a stored Code field outside the
     /// primary key (NoSrcHostPartFilter.al:166).
     fn shown_column(&self, st: &St) -> Option<usize> {
@@ -237,6 +303,15 @@ impl Session {
     /// The two pages of the measured shape, and the part's Update that left its view: asked from a host action, with
     /// `false`.
     fn sourceless_host_pages_measured(&mut self, host: &St, st: &St) -> bool {
+        st.borrow().left_view_asked_by == HostStep::Action
+            && !st.borrow().saving_update_asked
+            // No cell's host asks an Update of its own.
+            && host.borrow().updates_asked == 0
+            && self.sourceless_host_pages_shape(host, st)
+    }
+
+    /// The two pages of the measured shape, whatever the calls since the open.
+    fn sourceless_host_pages_shape(&mut self, host: &St, st: &St) -> bool {
         let engine = self.engine();
         let page_type = |page: &St| engine.object_facts[page.borrow().object as usize].page_type.clone();
         // No trigger but the actions', and no control property but the ones the probe's controls declare.
@@ -264,10 +339,6 @@ impl Session {
             && parts == 1
             && !self.part_linked(st)
             && page_type(st) == Some(ir::PageType::Other("listpart".into()))
-            && st.borrow().left_view_asked_by == HostStep::Action
-            && !st.borrow().saving_update_asked
-            // No cell's host asks an Update of its own.
-            && host.borrow().updates_asked == 0
             && self.page_declares_within(host, &[], &[])
             && self.page_declares_within(st, &[], &["sourcetabletemporary"])
             && quiet(host)
@@ -276,9 +347,10 @@ impl Session {
                 .iter()
                 .all(|c| c.kind != ir::ControlKind::Field)
             && quiet(st)
-            && page_of(&engine, st).controls.iter().all(|c| {
-                c.kind != ir::ControlKind::Field || matches!(c.binding, ir::Binding::Field(_))
-            })
+            && page_of(&engine, st)
+                .controls
+                .iter()
+                .all(|c| c.kind != ir::ControlKind::Field || matches!(c.binding, ir::Binding::Field(_)))
     }
 }
 
@@ -306,6 +378,10 @@ pub enum Round {
 pub enum ProbeCalls {
     #[default]
     Start,
+    /// The running call filters a part that has no row yet (`sourceless_filter_on_empty_part`).
+    Unfilling,
+    /// It did: First and Next answer No until the action.
+    Unfilled,
     Acted(Round),
     Filtered(Round),
     Ordered(PageMethod),
@@ -331,10 +407,14 @@ impl ProbeCalls {
             // The open itself.
             (Start, false, TestCall::Page(M::OpenEdit | M::OpenView)) => Start,
             (Start, false, TestCall::Other(M::Invoke)) => Acted(Round::First),
+            (Unfilling, true, TestCall::Other(M::SetFilter)) => Unfilled,
+            (Unfilled, true, TestCall::Page(M::First | M::Next)) if no => Unfilled,
+            (Unfilled, false, TestCall::Other(M::Invoke)) => Acted(Round::Second),
             // Also a First alone, as in the reporter's repro of issue 11239.
             (Looking(Round::First) | Looked(Round::First), false, TestCall::Other(M::Invoke)) => Acted(Round::Second),
             (Acted(round), true, TestCall::Other(M::SetFilter)) => Filtered(round),
             (Filtered(Round::Second), true, TestCall::Other(by @ (M::SetCurrentKey | M::Ascending))) => Ordered(by),
+            (Acted(Round::Second), true, TestCall::Other(M::SetCurrentKey)) => Ordered(M::SetCurrentKey),
             (Filtered(Round::Second) | Ordered(_), true, TestCall::Page(M::First)) if no => Empty,
             (Empty, true, TestCall::Page(M::Next)) if no => Looked(Round::Second),
             (Filtered(round), true, TestCall::Page(M::First)) if !no => Looking(round),

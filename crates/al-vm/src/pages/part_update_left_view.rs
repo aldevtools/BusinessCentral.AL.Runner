@@ -301,6 +301,9 @@ impl Session {
             st.borrow_mut().left_view_test_filter = next;
             return Ok(());
         }
+        if self.sourceless_key_right_after_action(st, m)? {
+            return Ok(());
+        }
         unsupported(format!(
             "{m}() on a part whose view no longer started with the rows it holds when its own CurrPage.Update was asked (which rows it shows then is not pinned)"
         ))

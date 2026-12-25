@@ -11,6 +11,137 @@ const TESTS: &str = include_str!("../../../../tests/neighbors/11239-part-filter-
 /// The extra codeunits: one per refusal of the gates (`measured_reread`, `served`, and the limit after a served filter),
 /// each making one call or starting from one state they refuse, and `NB SL Assert Equals`, which is served.
 const FILTER_AT_OPEN: &str = r#"
+codeunit 79850 "NB SL View Filter At Open"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Close();
+    end;
+}
+
+codeunit 79851 "NB SL View No Refilter"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Build.Invoke();
+        Host.Lines.First();
+        Host.Close();
+    end;
+}
+
+codeunit 79852 "NB SL View Two Open Filters"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.Filter.SetFilter("Component No.", 'WHEEL');
+        Host.Lines.First();
+        Host.Close();
+    end;
+}
+
+codeunit 79854 "NB SL View Open Range"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Lines.Filter.SetFilter("Component No.", 'S*');
+        Host.Close();
+    end;
+}
+
+codeunit 79855 "NB SL Key After Action"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetCurrentKey("Component No.");
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Close();
+    end;
+}
+
+codeunit 79857 "NB SL View Key After Action"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetCurrentKey("Component No.");
+        Host.Close();
+    end;
+}
+
+codeunit 79858 "NB SL Key After Ranged"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Extra Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Ranged.Invoke();
+        Host.Lines.Filter.SetCurrentKey("Component No.");
+        Host.Close();
+    end;
+}
+
 codeunit 79792 "NB SL Previous After"
 {
     Subtype = Test;
@@ -157,6 +288,13 @@ page 79797 "NB SL Extra Part"
         CurrPage.Update(false);
     end;
 
+    procedure Ranged()
+    begin
+        Refill();
+        Rec.SetRange("Component No.", 'WHEEL');
+        CurrPage.Update(false);
+    end;
+
     procedure Empty()
     begin
         Rec.Reset();
@@ -183,6 +321,7 @@ page 79798 "NB SL Extra Host"
         {
             action(Build) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); end; }
             action(SaveBuild) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.SaveRefill(); end; }
+            action(Ranged) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Ranged(); end; }
             action(Empty) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Empty(); end; }
             action(BuildAndUpdate) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); CurrPage.Update(false); end; }
         }
@@ -208,21 +347,6 @@ codeunit 79791 "NB SL Filter After Write"
         Host.Close();
     end;
 }
-codeunit 79790 "NB SL Filter At Open"
-{
-    Subtype = Test;
-
-    [Test]
-    procedure Run()
-    var
-        Host: TestPage "NB SL Host";
-    begin
-        Host.OpenView();
-        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
-        Host.Close();
-    end;
-}
-
 codeunit 79780 "NB SL Action After"
 {
     Subtype = Test;
@@ -964,7 +1088,9 @@ codeunit 79822 "NB SL Read In Handler"
 "#;
 
 /// The codeunits refused after a served filter.
-const AFTER_SERVED: [&str; 12] = [
+const AFTER_SERVED: [&str; 14] = [
+    "NB SL View No Refilter",
+    "NB SL View Two Open Filters",
     "NB SL Read In Handler",
     "NB SL Unshown Key",
     "NB SL Ascending Read",
@@ -996,8 +1122,50 @@ fn assert_refused(codeunit: &str) {
 }
 
 #[test]
-fn a_filter_at_open_is_refused() {
-    assert_refused("NB SL Filter At Open");
+fn a_read_after_the_refill_without_a_new_filter_is_refused() {
+    assert_refused("NB SL View No Refilter");
+}
+
+#[test]
+fn a_second_filter_on_the_empty_part_is_refused() {
+    assert_refused("NB SL View Two Open Filters");
+}
+
+#[test]
+fn a_range_filter_on_the_empty_part_is_refused() {
+    assert_refused("NB SL View Open Range");
+}
+
+#[test]
+fn a_key_right_after_the_second_action_of_another_shape_is_refused() {
+    let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
+    for codeunit in ["NB SL View Key After Action", "NB SL Key After Ranged"] {
+        let outcomes = al_testkit::outcomes_and_marks_in(&app, codeunit);
+        assert!(
+            matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why), _)] if why.starts_with("SetCurrentKey() on a part whose view")),
+            "{codeunit}: {outcomes:?}"
+        );
+    }
+}
+
+#[test]
+fn a_filter_on_a_view_hosts_empty_part_is_served() {
+    let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
+    let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL View Filter At Open");
+    assert!(
+        matches!(outcomes.as_slice(), [(_, Outcome::Pass, marks)] if !marks.is_empty()),
+        "{outcomes:?}"
+    );
+}
+
+#[test]
+fn a_key_right_after_the_second_action_is_served() {
+    let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
+    let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL Key After Action");
+    assert!(
+        matches!(outcomes.as_slice(), [(_, Outcome::Pass, marks)] if !marks.is_empty()),
+        "{outcomes:?}"
+    );
 }
 
 #[test]
