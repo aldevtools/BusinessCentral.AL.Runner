@@ -209,7 +209,7 @@ fn lit_bool(name: &str, s: &str) -> Result<bool, Signal> {
     }
 }
 
-type Handler = (usize, usize, Rc<RefCell<al_builtins::value::Instance>>);
+pub(crate) type Handler = (usize, usize, Rc<RefCell<al_builtins::value::Instance>>);
 
 mod action_enabled_row;
 mod areas;
@@ -256,6 +256,7 @@ mod part_tree_typed;
 mod part_unsettled;
 mod part_view_host_new;
 mod parts;
+mod platform_close;
 mod qualified_name;
 mod read_backwards;
 mod read_only_host_part;
@@ -1121,7 +1122,7 @@ impl Session {
             names: &names,
             sender: None,
         };
-        self.raise_page_event(&call, &mut args)?;
+        self.raise_page_event(st, &call, &mut args)?;
         Ok(match (allow, args.last()) {
             (Some(_), Some(Value::Boolean(b))) => *b,
             _ => true,
@@ -1137,9 +1138,14 @@ impl Session {
     /// Raises a platform event of a page whose subscribers get the page's Rec: the one place that says a page event runs
     /// (`PageClients::page_events_running`). No cell validates from a subscriber, which has no page frame below it
     /// (`Session::validate_rec_measured`).
-    fn raise_page_event(&mut self, call: &crate::dispatch::EventCall, args: &mut [Value]) -> Result<(), Signal> {
+    fn raise_page_event(
+        &mut self,
+        st: &St,
+        call: &crate::dispatch::EventCall,
+        args: &mut [Value],
+    ) -> Result<(), Signal> {
         self.pages.page_events_running += 1;
-        let raised = self.raise(call, args);
+        let raised = self.with_released_row(st, |s| s.raise(call, args));
         self.pages.page_events_running -= 1;
         raised
     }
@@ -1173,7 +1179,7 @@ impl Session {
             names: &names,
             sender: None,
         };
-        self.raise_page_event(&call, &mut args)
+        self.raise_page_event(st, &call, &mut args)
     }
 
     /// `OnBeforeActionEvent` / `OnAfterActionEvent` of the action `element` of the page: raised by `TestAction.Invoke` before
@@ -1209,7 +1215,7 @@ impl Session {
         // An error a subscriber raises stops the action (before) or comes after its OnAction (after) and reaches Invoke
         // with its own text (corpus:"LT Page Action Sub Errors": Act_BeforeSubscriberRaises,
         // Act_AfterSubscriberRaises, Act_BothSubscribersRaise).
-        self.raise_page_event(&call, &mut args)
+        self.raise_page_event(st, &call, &mut args)
     }
 
     /// Refuses a page some subscriber listens to for an event the client does not raise yet.
@@ -1300,7 +1306,7 @@ impl Session {
         if let [rec, x] = records.as_slice() {
             self.share_view_now(rec, x);
         }
-        let result = self.call(object, r, inst, args);
+        let result = self.with_released_row(st, |s| s.call(object, r, inst, args));
         if let Some(saved) = hidden
             && st.borrow().instance.is_some()
         {

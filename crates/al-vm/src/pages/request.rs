@@ -525,15 +525,7 @@ impl Session {
         {
             return refuse("subscribers to the request page's close events");
         }
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let cancel = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .position(|m| *m == "Cancel")
-            .expect("Cancel is an Action member") as i32;
-        match self.query_close_answer(st, vec![Value::Option(cancel, members)]) {
+        match self.query_close_answer(st, vec![crate::pages::platform_close::action_value("Cancel")]) {
             // OnClosePage does not run (assumption `request-page-query-close-false-handler`).
             Ok(Some(false)) if self.handler_error_veto(st, err) => return Ok(()),
             Ok(Some(false)) => return refuse("an OnQueryClosePage that answers false"),
