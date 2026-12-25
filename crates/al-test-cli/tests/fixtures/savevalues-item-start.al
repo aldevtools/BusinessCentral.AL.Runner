@@ -38,6 +38,8 @@ codeunit 50910 "SIS State"
         AtOpenPage: Text;
         AtPreReport: Text;
         Rows: Text;
+        SeenPlain: Text;
+        SeenSorted: Text;
 
     procedure SetCode(NewAtInit: Text; NewAtPreReport: Text)
     begin
@@ -45,6 +47,21 @@ codeunit 50910 "SIS State"
         AtOpenPage := '';
         AtPreReport := NewAtPreReport;
         Rows := '';
+        SeenPlain := '';
+        SeenSorted := '';
+    end;
+
+    procedure See(Item: Text; Group: Integer; Filters: Text)
+    begin
+        if Item = 'Plain' then
+            SeenPlain := Format(Group) + '[' + Filters + ']'
+        else
+            SeenSorted := Format(Group) + '[' + Filters + ']';
+    end;
+
+    procedure Seen(): Text
+    begin
+        exit(SeenPlain + '/' + SeenSorted);
     end;
 
     procedure InitCode(): Text
@@ -91,6 +108,7 @@ report 50910 "SIS Report"
 
             trigger OnPreDataItem()
             begin
+                State.See('Plain', FilterGroup(), GetFilters());
                 State.Add('|');
             end;
 
@@ -106,6 +124,7 @@ report 50910 "SIS Report"
 
             trigger OnPreDataItem()
             begin
+                State.See('Sorted', FilterGroup(), GetFilters());
                 State.Add('|');
             end;
 
@@ -184,6 +203,23 @@ report 50910 "SIS Report"
                     Sorted.SetRange(Grp, 2);
                     Sorted.FilterGroup(0);
                 end;
+            'Leave2':
+                begin
+                    Plain.FilterGroup(2);
+                    Sorted.FilterGroup(2);
+                end;
+            'Leave2Filtered':
+                begin
+                    Plain.FilterGroup(2);
+                    Plain.SetRange(Grp, 2);
+                    Sorted.FilterGroup(2);
+                    Sorted.SetRange(Grp, 2);
+                end;
+            'Leave3':
+                begin
+                    Plain.FilterGroup(3);
+                    Sorted.FilterGroup(3);
+                end;
         end;
     end;
 
@@ -191,6 +227,50 @@ report 50910 "SIS Report"
     begin
         exit(Plain.GetView(false) + '/' + Sorted.GetView(false));
     end;
+}
+
+table 50913 "SIS Blob"
+{
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Content; Blob) { }
+    }
+}
+
+report 50911 "SIS Xml Report"
+{
+    UsageCategory = None;
+
+    dataset
+    {
+        dataitem(Plain; "SIS Row Plain")
+        {
+            column(No; "No.") { }
+
+            trigger OnPreDataItem()
+            begin
+                State.See('Plain', FilterGroup(), GetFilters());
+                SetRange("No.", 2, 4);
+            end;
+        }
+    }
+
+    requestpage
+    {
+        SaveValues = true;
+        layout
+        {
+            area(Content)
+            {
+                field(Qty; Qty) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        State: Codeunit "SIS State";
+        Qty: Integer;
 }
 
 codeunit 50912 "T"
@@ -436,6 +516,167 @@ codeunit 50912 "T"
             Error('another error: %1', GetLastErrorText());
     end;
 
+    // Cell Proc_G_N_U: a group a procedure left active does not stay active in the run.
+    [Test]
+    procedure Procedure_LeavesGroup2()
+    var
+        Saved: Report "SIS Report";
+    begin
+        Store('');
+        State.SetCode('', '');
+        Saved.SetItems('Leave2');
+        Saved.UseRequestPage(false);
+        Saved.RunModal();
+        if State.Seen() <> '0[]/0[]' then
+            Error('the data items start with %1', State.Seen());
+    end;
+
+    // Cell Init_G_N_U.
+    [Test]
+    procedure OnInitReport_LeavesGroup2()
+    var
+        Saved: Report "SIS Report";
+    begin
+        Store('');
+        State.SetCode('Leave2', '');
+        Saved.UseRequestPage(false);
+        Saved.RunModal();
+        if State.Seen() <> '2[]/2[]' then
+            Error('the data items start with %1', State.Seen());
+    end;
+
+    // Cell Pre_G_N_U.
+    [Test]
+    procedure OnPreReport_LeavesGroup2()
+    var
+        Saved: Report "SIS Report";
+    begin
+        Store('');
+        State.SetCode('', 'Leave2');
+        Saved.UseRequestPage(false);
+        Saved.RunModal();
+        if State.Seen() <> '0[]/0[]' then
+            Error('the data items start with %1', State.Seen());
+    end;
+
+    // Cell Open_G_N_P.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure OnOpenPage_LeavesGroup2()
+    var
+        Saved: Report "SIS Report";
+    begin
+        Store('');
+        State.SetCode('', '');
+        State.SetOpenPageCode('Leave2');
+        Saved.UseRequestPage(true);
+        Saved.RunModal();
+        if State.Seen() <> '2[]/2[]' then
+            Error('the data items start with %1', State.Seen());
+    end;
+
+    // Cell Stored_IGS_U: stored with group 2 active, loaded into group 0.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure StoredFromGroup2_LoadedIntoGroup0()
+    var
+        Saved: Report "SIS Report";
+    begin
+        Store('LeftInGroup2');
+        State.SetCode('', '');
+        Saved.UseRequestPage(false);
+        Saved.RunModal();
+        if State.Seen() <> '0[Grp: 2]/0[No.: <>5, Grp: 2]' then
+            Error('the data items start with %1', State.Seen());
+    end;
+
+    // Cell Stored_WGF_U: the caller filters in group 0 and leaves group 2 active, so nothing is stored.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure StoredWithGroup2Active_StoresNothing()
+    var
+        Saved: Report "SIS Report";
+    begin
+        Store('CallerLeftInGroup2');
+        State.SetCode('', '');
+        Saved.UseRequestPage(false);
+        Saved.RunModal();
+        if State.Seen() <> '0[]/0[No.: <>5]' then
+            Error('the data items start with %1', State.Seen());
+    end;
+
+    // Cell Proc_G_V_P: the run shows what it shows without the assumption.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Procedure_LeavesGroup2_UnfilteredStore_Page()
+    var
+        Saved: Report "SIS Report";
+    begin
+        Store('Default');
+        State.SetCode('', '');
+        Saved.SetItems('Leave2');
+        Saved.UseRequestPage(true);
+        Saved.RunModal();
+        if State.Seen() <> '0[]/0[]' then
+            Error('the data items start with %1', State.Seen());
+    end;
+
+    // Cell Init_G_F_U. Sorted: BC also shows its DataItemTableView filter there (issue 11881).
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure StoredFilter_LoadedIntoGroup2()
+    var
+        Saved: Report "SIS Report";
+    begin
+        Store('Filter');
+        State.SetCode('Leave2', '');
+        Saved.UseRequestPage(false);
+        Saved.RunModal();
+        if StrPos(State.Seen(), '2[No.: 3..5]/') <> 1 then
+            Error('the data items start with %1', State.Seen());
+    end;
+
+    // Cell Init_G3_F_U.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure StoredFilter_LoadedIntoGroup3()
+    var
+        Saved: Report "SIS Report";
+    begin
+        Store('Filter');
+        State.SetCode('Leave3', '');
+        Saved.UseRequestPage(false);
+        Saved.RunModal();
+        if State.Seen() <> '3[No.: 3..5]/3[No.: 3..5]' then
+            Error('the data items start with %1', State.Seen());
+    end;
+
+    // Not measured: the page holds no filter as SaveAsXml stores it, the report body sets one. BC stores what the page held.
+    [Test]
+    [HandlerFunctions('XmlPageHandler')]
+    procedure SaveAsXml_BodySetsAFilter_NextSaveAsStartsEmpty()
+    var
+        First: Report "SIS Xml Report";
+        Second: Report "SIS Xml Report";
+        Holder: Record "SIS Blob";
+        Output: OutStream;
+    begin
+        Store('');
+        State.SetCode('', '');
+        First.RunModal();
+        State.SetCode('', '');
+        Holder.Content.CreateOutStream(Output);
+        Second.SaveAs('', ReportFormat::Xml, Output);
+        if State.Seen() <> '0[]/' then
+            Error('the data item starts with %1', State.Seen());
+    end;
+
+    [RequestPageHandler]
+    procedure XmlPageHandler(var RequestPage: TestRequestPage "SIS Xml Report")
+    begin
+        RequestPage.SaveAsXml('sis.xml', 'sisd.xml');
+    end;
+
     // Cell Pre_SPC_D_U: BC accepts it. Refused here; main raises an error.
     [Test]
     [HandlerFunctions('PageHandler')]
@@ -526,6 +767,15 @@ codeunit 50912 "T"
             exit;
         State.SetCode('', '');
         case What of
+            'LeftInGroup2':
+                State.SetCode('Leave2Filtered', '');
+            'CallerLeftInGroup2':
+                begin
+                    PlainRow.SetRange("No.", 3, 5);
+                    SortedRow.SetRange("No.", 3, 5);
+                    PlainRow.FilterGroup(2);
+                    SortedRow.FilterGroup(2);
+                end;
             'Descending':
                 begin
                     PlainRow.Ascending(false);
@@ -539,7 +789,7 @@ codeunit 50912 "T"
                         State.SetOpenPageCode('Group2');
                 end;
         end;
-        if What <> 'Default' then begin
+        if not (What in ['Default', 'LeftInGroup2']) then begin
             Saved.SetTableView(PlainRow);
             Saved.SetTableView(SortedRow);
         end;
