@@ -348,7 +348,7 @@ impl Session {
     /// `PagesState::run_page_link_opening` while the trigger runs.
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
-        let before = self.rec_key_before_open(st)?;
+        let before = self.rec_before_open(st);
         let none_before = self.no_filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
         let opened = self.page_trigger(st, "onopenpage", vec![]);
@@ -360,7 +360,7 @@ impl Session {
         if self.has_source(st) {
             self.note_open_page_filters(st, none_before);
         }
-        self.note_handed_rec_moved(st, before)?;
+        self.note_rec_before_open(st, before)?;
         opened
     }
 
@@ -1152,7 +1152,7 @@ impl Session {
         if with_record {
             // The page opens on the record the caller handed it, when that row exists
             // (corpus:"Test Page Run Handler Tests"/PageHandlerReceivesTheRecordPassedToPageRun).
-            self.restore_card_to_handed_row(st)?;
+            let find_from_rec = self.card_opens_from_row_before_open(st)? == Some(true);
             let rec = self.page_rec(st);
             // A list that serves its rows from OnFindRecord is asked `=>` for the record it was handed, as the page holds it,
             // and reads on from there as when it opens (corpus:"LT AI List Paging Order"/PageRun_RecordOnFifthRow
@@ -1215,7 +1215,7 @@ impl Session {
             if self.handed_rec_list_opens_on_moved_row(st)? {
                 return self.open_on_rec_moved_by_onopenpage(st);
             }
-            if self.stored_row(&rec)?.is_some() {
+            if !find_from_rec && self.stored_row(&rec)?.is_some() {
                 self.ret_used = true;
                 let mut pk = self.table(&rec)?.primary_key(&rec.borrow().fields);
                 if matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true)) {
