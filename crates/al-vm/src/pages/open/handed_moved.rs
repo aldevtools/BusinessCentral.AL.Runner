@@ -4,6 +4,82 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
+    /// The record page `st` opens on, of the `record` it is handed: SetRecord hands a Card neither the filters nor the sorting
+    /// of its record (cells {S,ST,TT}*_rf1_* and *_rk2_* of corpus PR 2701: OnOpenPage counts every row and FindLast follows
+    /// the primary key), so the page takes a copy without them. For another page type, a record of Page.Run and a view of
+    /// SetTableView the record stays as it is.
+    ///
+    /// A read of Rec's view then marks the assumption (`RecordState::view_assumptions`; the TestPage's filter calls through
+    /// [`Self::mark_handed_view_read`]), and so does a row the filters would hide ([`Self::mark_row_the_view_hid`]).
+    pub(super) fn card_record_without_its_view(&self, st: &St, record: Option<Rec>) -> Option<Rec> {
+        if !self.is_card(st) || !self.has_source(st) {
+            return record;
+        }
+        let r = record?;
+        let by_set_record = {
+            let s = st.borrow();
+            !s.set_view
+                && !s.variable_runs.record_of_lookup_ok
+                && s.set_record.as_ref().is_some_and(|given| Rc::ptr_eq(given, &r))
+        };
+        let rec = self.page_rec(st);
+        let marks = &mut rec.borrow_mut().view_assumptions;
+        if !by_set_record || Self::has_no_view(&r.borrow()) {
+            marks.remove(&Assumption::CardOpensOnHandedRecord);
+            return Some(r);
+        }
+        marks.insert(Assumption::CardOpensOnHandedRecord);
+        let mut row = r.borrow().clone();
+        row.filters.clear();
+        row.key = 0;
+        row.ascending = true;
+        row.adhoc = None;
+        row.field_descending = 0;
+        Some(Rc::new(RefCell::new(row)))
+    }
+
+    /// After OnOpenPage: a Card whose Rec took no filters of the record it was handed shows the row of that record although
+    /// the filters hide it, which marks the assumption.
+    fn mark_row_the_view_hid(&mut self, st: &St) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let given = st.borrow().set_record.clone();
+        let Some(given) = given.filter(|_| Self::took_no_view(&rec)) else {
+            return Ok(());
+        };
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        probe.borrow_mut().fields = given.borrow().fields.clone();
+        probe.borrow_mut().filters = given.borrow().filters.clone();
+        let Some(row) = self.stored_row(&probe)? else {
+            return Ok(());
+        };
+        let table = self.table(&probe)?;
+        if !self.row_passes(&probe, &table, &row)? {
+            assume(Assumption::CardOpensOnHandedRecord);
+        }
+        Ok(())
+    }
+
+    /// Whether `r` has no filter and the order of its primary key.
+    pub(in crate::pages) fn has_no_view(r: &RecordState) -> bool {
+        r.filters.is_empty() && r.key == 0 && r.ascending && r.adhoc.is_none() && r.field_descending == 0
+    }
+
+    /// Whether `rec`, the Rec of a page, took neither the filters nor the sorting of the record it was handed
+    /// ([`Self::card_record_without_its_view`]).
+    pub(in crate::pages) fn took_no_view(rec: &Rec) -> bool {
+        rec.borrow()
+            .view_assumptions
+            .contains(&Assumption::CardOpensOnHandedRecord)
+    }
+
+    /// A TestPage's filter call reads the view of its page: it marks a Card's Rec that took no view of the record it was
+    /// handed ([`Self::card_record_without_its_view`]).
+    pub(in crate::pages) fn mark_handed_view_read(rec: &Rec) {
+        if Self::took_no_view(rec) {
+            assume(Assumption::CardOpensOnHandedRecord);
+        }
+    }
+
     /// Rec as it stands when OnOpenPage starts (a page with a source table).
     pub(super) fn rec_before_open(&mut self, st: &St) -> Option<Rec> {
         self.has_source(st)
@@ -58,6 +134,7 @@ impl Session {
     /// the row, as every such Run did before. Lookup mode, a part, a trapped page, an action's run, marks and the find and
     /// next triggers are not measured and keep the open they had.
     pub(super) fn card_opens_from_row_before_open(&mut self, st: &St) -> Result<Option<bool>, Signal> {
+        self.mark_row_the_view_hid(st)?;
         let rec = self.page_rec(st);
         let (before, moved, served) = {
             let s = st.borrow();

@@ -256,27 +256,14 @@ impl Session {
         copy.borrow_mut().temporary = false;
         copy.borrow_mut().temp_id = None;
         Self::without_marked_only(&copy);
-        self.card_record_without_its_view(st, &copy);
         let mut s = st.borrow_mut();
         s.set_record = Some(copy);
         s.set_view = false;
+        s.variable_runs.record_of_lookup_ok = false;
         drop(s);
         self.assume_released_row(st, true);
         self.seed_unopened_rec(st);
         Ok(Value::Null)
-    }
-
-    /// SetRecord hands a Card neither the filters nor the sorting of its record (cells {S,ST,TT}*_rf1_* and *_rk2_* of corpus
-    /// PR 2701: OnOpenPage counts every row and FindLast follows the primary key). For another page type it is not measured.
-    fn card_record_without_its_view(&self, st: &St, copy: &Rec) {
-        let card = self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
-        let mut r = copy.borrow_mut();
-        if card && !(r.filters.is_empty() && r.key == 0 && r.ascending) {
-            assume(Assumption::CardOpensOnHandedRecord);
-            r.filters.clear();
-            r.key = 0;
-            r.ascending = true;
-        }
     }
 
     /// `P.SetRecord(Rec)` with a record whose MarkedOnly is on hands the page neither the marks nor MarkedOnly: the page shows all

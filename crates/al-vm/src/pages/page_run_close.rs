@@ -430,8 +430,7 @@ impl Session {
         let table = self.table(&rec)?;
         // The record of every pinned run: sorted by a primary key of one Code field, with one filter, on that field
         // (corpus:table:"CEM Row"; corpus:"CEM Page Handler Tests"/CardStaticRun_HandlerReturns_NoError `Row.Get('R1'); Row.SetRange("Code", 'R1')`).
-        let view = {
-            let r = rec.borrow();
+        let one_key_filter = |r: &RecordState| {
             r.key == 0
                 && r.adhoc.is_none()
                 && r.ascending
@@ -439,6 +438,12 @@ impl Session {
                 && !r.marked_only
                 && matches!((table.keys[0].as_slice(), r.filters.as_slice()), ([k], [f])
                     if f.group == 0 && f.field == *k && matches!(table.fields[*k].ty, RtType::Code(_)))
+        };
+        // SetRecord hands the Card no view of its record (`card_record_without_its_view`): the filter is on the record as handed.
+        let given = st.borrow().set_record.clone();
+        let view = match given.filter(|_| pinned == PinnedRun::CardVariable && Self::took_no_view(&rec)) {
+            Some(given) => Self::has_no_view(&rec.borrow()) && one_key_filter(&given.borrow()),
+            None => one_key_filter(&rec.borrow()),
         };
         if !view {
             return Ok(None);

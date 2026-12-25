@@ -67,6 +67,8 @@ pub struct VariableRuns {
     pub(crate) handler_raised: bool,
     /// The run now starting is a Run that shows the form a RunModal left the variable.
     pub(crate) run_shows_kept_form: bool,
+    /// `PageState::set_record` is the row a LookupOK closed on, not a record SetRecord handed.
+    pub(crate) record_of_lookup_ok: bool,
 }
 
 /// The refusal of a Page variable's run of the other kind than the one before.

@@ -2685,6 +2685,7 @@ impl Session {
                     let mut copy = src.borrow().clone();
                     copy.filters.clear();
                     st.borrow_mut().set_record = Some(Rc::new(RefCell::new(copy)));
+                    st.borrow_mut().variable_runs.record_of_lookup_ok = true;
                 }
             }
         }
