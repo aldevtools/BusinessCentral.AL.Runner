@@ -18,6 +18,7 @@ NCB Tests::Ins_Calc_TryFunction	PINNED corpus:"LT BACF Matrix"/Assign_Ins_FromCa
 NCB Tests::Ins_Calc_ResultUsed	PINNED corpus:"LT BACF Matrix"/Assign_Ins_FromCalc
 NCB Tests::Ins_Calc_TwoFields	PINNED corpus:"LT BACF Matrix"/Assign_Ins_FromCalc
 NCB Tests::Ins_Calc_OtherSourceField	PINNED corpus:"LT BACF Matrix"/Assign_Ins_FromCalc
+NCB Tests::Loop_Insert_Calc	PINNED corpus:"LT BACF Matrix"/Assign_Ins_FromCalc
 NCB Tests::Temp_TempRow	PINNED corpus:"LT BACF Matrix"/Assign_Temp_FromTmpIns
 NCB Tests::Temp_TempWritten	PINNED corpus:"LT BACF Matrix"/Assign_Temp_FromTmpMem
 NCB Tests::Temp_Calc	PINNED corpus:"LT BACF Matrix"/Assign_Temp_FromCalc

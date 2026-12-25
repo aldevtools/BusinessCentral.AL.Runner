@@ -32,7 +32,7 @@ enum Source {
 /// The measured targets: what the field held before (corpus:"LT BACF Lib"/PrepareTarget).
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Target {
-    /// The empty Blob of a record that holds no row (noins).
+    /// The empty Blob of a record variable that never held a row (noins).
     NoRow,
     /// The empty Blob the variable's Insert saved (ins).
     Inserted,
@@ -83,17 +83,19 @@ fn source(b: &BlobBuf) -> Option<Source> {
 }
 
 fn target(b: &BlobBuf, r: &RecordState, commits: u64) -> Option<Target> {
-    if marked(b) || r.last_modify.is_some() || r.row_origin.is_some_and(|o| o.own_modified) {
+    if marked(b) || r.row_origin.is_some_and(|o| o.own_modified) {
         return None;
     }
     let own_insert = r.inserted
         && r.row_origin
             .is_some_and(|o| o.own_write && !o.read_in_write_tx && o.commits == commits);
+    // The variable ran no method but `Init`: it never held a row.
+    let never_used = r.row_origin.is_none() && (r.methods.others_are(&[]) || r.methods.others_are(&[RecordOp::Init]));
     // A Blob CalcFields loaded, or one emptied after a write, holds nothing too, but was edited: no cell assigns over it.
     let unedited = b.content_edits == 0;
     match (r.temporary, b.loaded, b.db_row, b.bytes.is_empty(), b.written) {
         (false, true, false, true, false) if own_insert && unedited => Some(Target::Inserted),
-        (false, true, false, true, false) if !r.inserted && r.row_origin.is_none() && unedited => Some(Target::NoRow),
+        (false, true, false, true, false) if never_used && unedited => Some(Target::NoRow),
         (false, true, false, false, true) if own_insert && one_write_over_empty(b) => Some(Target::Written),
         (false, false, true, true, false) if read_by_get(r, commits) => Some(Target::UnreadEmpty),
         (false, false, true, false, false) if read_by_get(r, commits) => Some(Target::UnreadContent),
@@ -145,9 +147,7 @@ pub(crate) fn assigned(
         (true, Source::TemporaryRow, Target::UnreadEmpty) => over(false),
         (true, ..) => None,
         // corpus:"LT BACF Matrix"/Assign_NotIns_FromTmpIns, corpus:"LT BACF Matrix"/Assign_NotIns_FromCalc
-        (_, Source::TemporaryRow | Source::LoadedRow, Target::NoRow) => {
-            r.filters.is_empty().then_some(AssignedCell::NoRow)
-        }
+        (_, Source::TemporaryRow | Source::LoadedRow, Target::NoRow) => Some(AssignedCell::NoRow),
         // corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns, corpus:"LT BACF Neighbors"/Assign_ThenOutStreamWrite_ThenCalcFields
         (_, Source::TemporaryRow, Target::Inserted) => over(true),
         // corpus:"LT BACF Matrix"/Assign_Ins_FromCalc, corpus:"LT BACF Neighbors"/Assign_FromVariant_ThenCalcFields,

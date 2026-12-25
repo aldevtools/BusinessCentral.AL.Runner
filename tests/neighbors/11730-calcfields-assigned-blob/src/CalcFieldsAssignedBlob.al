@@ -1,6 +1,6 @@
 // CalcFields of a Blob field that holds a value nothing saved (al-runner issue 11730). The tests whose result is pinned by
 // corpus:"LT BACF Matrix" or corpus:"LT BACF Neighbors" have a line in differences.tsv. Every other test holds a shape no
-// corpus cell measures: it expects main's result, which is no statement about Business Central.
+// corpus cell measures: it ends in an error with the value, so a change of the value shows, and nothing says it is right.
 table 50100 "NCB Row"
 {
     DataClassification = SystemMetadata;
@@ -330,6 +330,31 @@ codeunit 50101 "NCB Tests"
         Expect(Row, 'hello');
     end;
 
+    // The variable used for a second row.
+    [Test]
+    procedure Loop_Insert_Calc()
+    var
+        Row: Record "NCB Row";
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Row.Modify();
+        Clear(Src);
+        Row.Init();
+        Row.Key1 := 3;
+        Row.Insert();
+        Src.Get(2);
+        Src.CalcFields(Content);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
     // The row holds content: unchanged.
     [Test]
     procedure Old_TempRow_ReadsRow()
@@ -343,7 +368,7 @@ codeunit 50101 "NCB Tests"
         PrepTemp(Tmp);
         Row.Content := Tmp.Content;
         Row.CalcFields(Content);
-        Expect(Row, 'old');
+        Report(Row);
     end;
 
     [Test]
@@ -358,7 +383,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Content := Src.Content;
         Row.CalcFields(Content);
-        Expect(Row, 'old');
+        Report(Row);
     end;
 
     [Test]
@@ -374,7 +399,7 @@ codeunit 50101 "NCB Tests"
         PrepTemp(Tmp);
         Row.Content := Tmp.Content;
         Row.CalcFields(Content);
-        Expect(Row, 'old');
+        Report(Row);
     end;
 
     [Test]
@@ -390,7 +415,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Tmp.Content;
         Change('other');
         Row.CalcFields(Content);
-        Expect(Row, 'other');
+        Report(Row);
     end;
 
     // A filter on the target.
@@ -406,7 +431,7 @@ codeunit 50101 "NCB Tests"
         PrepTemp(Tmp);
         Row.Content := Tmp.Content;
         Row.CalcFields(Content);
-        Expect(Row, 'hello');
+        Report(Row);
     end;
 
     // The target row read by FindFirst.
@@ -422,7 +447,7 @@ codeunit 50101 "NCB Tests"
         PrepTemp(Tmp);
         Row.Content := Tmp.Content;
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // The target loaded by CalcFields before.
@@ -439,7 +464,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Content := Src.Content;
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // The target modified after its Insert.
@@ -452,11 +477,12 @@ codeunit 50101 "NCB Tests"
         Reset();
         Row.Key1 := 1;
         Row.Insert();
+        Row.Info := 'x';
         Row.Modify();
         PrepStored(Src);
         Row.Content := Src.Content;
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // Modify between saves the value.
@@ -473,7 +499,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.Modify();
         Row.CalcFields(Content);
-        Expect(Row, 'hello');
+        Report(Row);
     end;
 
     // Another field written between.
@@ -490,7 +516,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.Info := 'x';
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // The key of another stored row with an empty Blob.
@@ -508,7 +534,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.Key1 := 9;
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // The key of another stored row with content.
@@ -526,7 +552,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.Key1 := 9;
         Row.CalcFields(Content);
-        Expect(Row, 'nine');
+        Report(Row);
     end;
 
     // CalcFields of another Blob between.
@@ -543,7 +569,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.CalcFields(Other);
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     [Test]
@@ -559,7 +585,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.SetRange(Info, 'x');
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // Two WriteText after the assignment.
@@ -579,7 +605,7 @@ codeunit 50101 "NCB Tests"
         OutS.WriteText('z');
         OutS.WriteText('y');
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // The record copied after the assignment.
@@ -598,7 +624,7 @@ codeunit 50101 "NCB Tests"
         Other := Row;
         Other.CalcFields(Content);
         Row := Other;
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // A Variant copy of a stored source.
@@ -616,7 +642,7 @@ codeunit 50101 "NCB Tests"
         V := Src.Content;
         Row.Content := V;
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // Clear of the Blob after the assignment.
@@ -633,7 +659,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Clear(Row.Content);
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     [Test]
@@ -648,7 +674,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.TransferFields(Src, false);
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     [Test]
@@ -663,7 +689,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Validate(Content, Src.Content);
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // The FieldRef.Value of a RecordRef that GetTable filled.
@@ -684,7 +710,7 @@ codeunit 50101 "NCB Tests"
         FR.Value := Tmp.Content;
         FR.CalcField();
         RR.SetTable(Row);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // Two WriteText into the unread Blob.
@@ -701,7 +727,7 @@ codeunit 50101 "NCB Tests"
         OutS.WriteText('hel');
         OutS.WriteText('lo');
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // One WriteText over unread content.
@@ -715,7 +741,7 @@ codeunit 50101 "NCB Tests"
         Row.Get(1);
         W(Row, 'hello');
         Row.CalcFields(Content);
-        Expect(Row, 'old');
+        Report(Row);
     end;
 
     // The row read by FindFirst.
@@ -729,7 +755,7 @@ codeunit 50101 "NCB Tests"
         Row.FindFirst();
         W(Row, 'hello');
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // A committed row.
@@ -746,7 +772,7 @@ codeunit 50101 "NCB Tests"
         PrepTemp(Tmp);
         Row.Content := Tmp.Content;
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     [Test]
@@ -762,7 +788,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Commit();
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     [Test]
@@ -841,7 +867,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Content := Src.Content;
         Row.CalcFields(Content);
-        Expect(Row, 'old');
+        Report(Row);
     end;
 
     // Another temporary row with an empty Blob.
@@ -861,7 +887,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.Key1 := 9;
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // The temporary row read by Get.
@@ -878,7 +904,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Content := Src.Content;
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // Loaded by CalcFields before.
@@ -895,7 +921,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Content := Src.Content;
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // A temporary record that holds no row.
@@ -910,7 +936,7 @@ codeunit 50101 "NCB Tests"
         PrepTemp(Tmp);
         Row.Content := Tmp.Content;
         Row.CalcFields(Content);
-        Expect(Row, '');
+        Report(Row);
     end;
 
     // A stream write into the temporary row: unchanged.
@@ -924,7 +950,7 @@ codeunit 50101 "NCB Tests"
         Row.Insert();
         W(Row, 'hello');
         Row.CalcFields(Content);
-        Expect(Row, 'hello');
+        Report(Row);
     end;
 
     local procedure Reset()
@@ -959,6 +985,11 @@ codeunit 50101 "NCB Tests"
         Actual := Read(Row);
         if Actual <> Expected then
             Error('expected <%1>, got <%2>', Expected, Actual);
+    end;
+
+    local procedure Report(var Row: Record "NCB Row")
+    begin
+        Error('value <%1>', Read(Row));
     end;
 
     local procedure Store(NewKey: Integer; T: Text)

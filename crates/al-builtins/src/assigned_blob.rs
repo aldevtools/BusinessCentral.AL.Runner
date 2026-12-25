@@ -78,3 +78,17 @@ impl Clone for AssignedBlobNote {
         AssignedBlobNote(None)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A copy of a record state must not carry the note: the buffer in the copy may still be the noted one.
+    #[test]
+    fn a_copy_of_the_record_state_has_no_note() {
+        let blob = BlobRef::default();
+        let note = AssignedBlob::new(&blob, AssignedCell::NoRow, (0, 0));
+        assert!(note.is_of(&blob) && note.holds_measured_value(&blob) && !note.is_of(&BlobRef::default()));
+        assert!(AssignedBlobNote(Some(Box::new(note))).clone().0.is_none());
+    }
+}
