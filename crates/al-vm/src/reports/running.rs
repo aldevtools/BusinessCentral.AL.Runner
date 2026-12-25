@@ -16,7 +16,7 @@ impl Session {
     /// One that calls the `[ReportHandler]` again does not run the report (`handler_executes`).
     pub(super) fn execute_starts(&mut self, inst: &Inst, schema: &Schema) -> Result<(), Signal> {
         let ran = self.already_ran(inst);
-        if self.handler_executes(inst, schema.object, ran) {
+        if self.handler_executes(inst, schema, ran) {
             return Ok(());
         }
         if ran {
@@ -26,8 +26,8 @@ impl Session {
         Ok(())
     }
 
-    /// `Print` with a text as parameters, in the handler of a run of the report with a MarkedOnly record: the handler is called
-    /// again and the report does not run (assumption `report-handler-record-argument`). Returns whether that is so.
+    /// `Print` with a text as parameters, in the handler of a run of the report: the handler is called again and the report does
+    /// not run (assumption `report-handler-nested-run`). Returns whether that is so.
     pub(super) fn handler_prints(
         &mut self,
         id: BuiltinId,
@@ -40,10 +40,10 @@ impl Session {
             _ => matches!(args, [_, Value::Text(_)]),
         };
         let ran = self.already_ran(inst);
-        if !one_text || schema.report().processing_only || !self.handler_executes(inst, schema.object, ran) {
+        if !one_text || !self.handler_executes(inst, schema, ran) {
             return Ok(false);
         }
-        assume(Assumption::ReportHandlerRecordArgument);
+        assume(Assumption::ReportHandlerNestedRun);
         if id == ids::REPORT_PRINT_2 && self.report_init(inst)? {
             return unsupported("CurrReport.Quit in OnInitReport of a Report.Print (not pinned)");
         }

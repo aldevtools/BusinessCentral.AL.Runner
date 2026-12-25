@@ -134,7 +134,7 @@ impl Session {
             return unsupported("a second SaveAs on one report variable after the first ended early (not pinned)");
         }
         if self.handler_executed(inst) {
-            assume(Assumption::ReportHandlerRecordArgument);
+            assume(Assumption::ReportHandlerNestedRun);
         }
         self.report.report_save_tried.retain(|w| w.strong_count() > 0);
         self.report.report_save_tried.push(Rc::downgrade(inst));
