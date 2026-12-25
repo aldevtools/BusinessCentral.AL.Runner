@@ -1033,9 +1033,13 @@ fn precision_standard(
         text.push_str(&"0".repeat((min - have) as usize));
     }
     text.extend(tail);
-    let text = crate::format::in_region_separators(&text, None, ctx);
-    assume_region_text(&text, &regional);
-    Ok(text)
+    // Padding is pinned (corpus:"LT FCM Tests"/Format_Prec11Std0CommaComma_En): assumed only where the region's
+    // separators change the padded text and it is no longer the region's own text.
+    let written = crate::format::in_region_separators(&text, None, ctx);
+    if written != regional {
+        assume_region_text(&written, &text);
+    }
+    Ok(written)
 }
 
 /// Marks an error string as one to raise with its own code: `<mark><code>\u{2}<message>`.

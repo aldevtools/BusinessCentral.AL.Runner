@@ -278,3 +278,24 @@ const LENGTH_CELLS: &[(&str, i32, &str, &str)] = &[
     ("123", 3, "<Standard Format,0>", "123"),
     ("1234.5", 4, "<Standard Format,1>", "1234"),
 ];
+
+/// Padding the decimals to a precision is pinned (corpus:"LT FCM Tests" Format_Prec11Std0CommaComma_En): without a
+/// region, or with one whose separators are en-US's, it runs without an assumption.
+#[test]
+fn a_padded_precision_without_another_separator_is_not_assumed() {
+    let v = Value::Decimal(Decimal::from(1234));
+    for template in [
+        "<Precision,1:1><Standard Format,0><Comma,,>",
+        "<Precision,2:2><Standard Format,0>",
+        "<Precision,2><Standard Format,1>",
+    ] {
+        for region in [None, Some("en-US")] {
+            take_hits();
+            text(&v, 0, template, region);
+            assert_eq!(take_hits(), [], "{template} {region:?}");
+        }
+    }
+    take_hits();
+    assert_eq!(text(&v, 0, "<Precision,2:2><Standard Format,0>", Some("de-DE")), "1.234,00");
+    assert_eq!(take_hits(), [Assumption::FormatLengthNumberString]);
+}
