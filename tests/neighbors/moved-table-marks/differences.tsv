@@ -5,3 +5,6 @@ MTM Clean Before::ObjectRow_OfAnotherTable	PINNED corpus:"Test AllObj Virtual Ta
 MTM Clean Before::FieldRows_OfAnotherTable	PINNED corpus:"Test Temporary Virtual Tbl Rec"/Record_Field_Temporary_DoesNotAnswerFromRealFieldMetadata
 MTM Value In Global::Global_BeforeTheValueIsRead	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'
 MTM Other Kind::CodeunitRow_WithTheNumberOfThePair	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'
+# BC 27 runs codeunit 50620 under TestIsolation = Codeunit, so 50621 finds no row on main and head. 50621 uses no table of the pair, so the head
+# gives it no id.
+MTM Reads Rows::Disabled_LaterCodeunitReadsTheRow	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'	27
