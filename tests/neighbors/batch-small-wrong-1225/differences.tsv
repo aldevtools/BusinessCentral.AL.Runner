@@ -137,11 +137,11 @@ NBZ Row Gone CG::GoToKey_Deleted_Only_NoSuchRow_Used	ASSUMED row-gone-miss (corp
 NBZ Row Gone CG::GoToKey_Integer_Deleted_Mid_Stmt	ASSUMED card-statement-key-miss,row-gone-miss (corpus PR 2779)
 NBZ Row Gone CG::GoToKey_Integer_Deleted_Only_Used	ASSUMED row-gone-miss (corpus PR 2779)
 NBZ Row Gone CG::GoToKey_Integer_Kept_Mid_Stmt	ASSUMED card-statement-key-miss (corpus PR 2779)
-NBZ Row Gone CG::GoToKey_Integer_Kept_Mid_Used	PINNED corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead A lowercase text or a value of another type is a key no row has (corpus:"LT P82 TestPage"), so a card reads its rows for it as for any miss; corpus PR 2779 "LT FFD Row Gone CG" measures the same cells
+NBZ Row Gone CG::GoToKey_Integer_Kept_Mid_Used	ASSUMED card-statement-key-miss (corpus PR 2779)
 NBZ Row Gone CG::GoToKey_Lowercase_Deleted_Mid_Stmt	ASSUMED card-statement-key-miss,row-gone-miss (corpus PR 2779)
 NBZ Row Gone CG::GoToKey_Lowercase_Deleted_Only_Used	ASSUMED row-gone-miss (corpus PR 2779)
 NBZ Row Gone CG::GoToKey_Lowercase_Kept_Mid_Stmt	ASSUMED card-statement-key-miss (corpus PR 2779)
-NBZ Row Gone CG::GoToKey_Lowercase_Kept_Mid_Used	PINNED corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead A lowercase text or a value of another type is a key no row has (corpus:"LT P82 TestPage"), so a card reads its rows for it as for any miss; corpus PR 2779 "LT FFD Row Gone CG" measures the same cells
+NBZ Row Gone CG::GoToKey_Lowercase_Kept_Mid_Used	ASSUMED card-statement-key-miss (corpus PR 2779)
 NBZ Row Gone CG::GoToKey_OwnLowercase_Deleted_Mid_Stmt	ASSUMED card-statement-key-miss,row-gone-miss (corpus PR 2779)
 NBZ Row Gone CG::GoToKey_OwnLowercase_Deleted_Mid_Used	ASSUMED row-gone-miss (corpus PR 2779)
 NBZ Row Gone CG::GoToKey_Renamed_First_NoSuchRow_Used	ASSUMED row-gone-miss (corpus PR 2779)
@@ -219,10 +219,10 @@ NBZ Row Gone CX::GoToKey_Deleted_Mid_NoSuchRow_Stmt	ASSUMED card-statement-key-m
 NBZ Row Gone CX::GoToKey_Deleted_Only_NoSuchRow_Used	ASSUMED row-gone-miss (corpus PR 2779)
 NBZ Row Gone CX::GoToKey_Integer_Deleted_Mid_Stmt	ASSUMED card-statement-key-miss,row-gone-miss (corpus PR 2779)
 NBZ Row Gone CX::GoToKey_Integer_Kept_Mid_Stmt	ASSUMED card-statement-key-miss (corpus PR 2779)
-NBZ Row Gone CX::GoToKey_Integer_Kept_Mid_Used	PINNED corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead A lowercase text or a value of another type is a key no row has (corpus:"LT P82 TestPage"), so a card reads its rows for it as for any miss; corpus PR 2779 "LT FFD Row Gone CG" measures the same cells
+NBZ Row Gone CX::GoToKey_Integer_Kept_Mid_Used	ASSUMED card-statement-key-miss (corpus PR 2779)
 NBZ Row Gone CX::GoToKey_Lowercase_Deleted_Mid_Stmt	ASSUMED card-statement-key-miss,row-gone-miss (corpus PR 2779)
 NBZ Row Gone CX::GoToKey_Lowercase_Kept_Mid_Stmt	ASSUMED card-statement-key-miss (corpus PR 2779)
-NBZ Row Gone CX::GoToKey_Lowercase_Kept_Mid_Used	PINNED corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead A lowercase text or a value of another type is a key no row has (corpus:"LT P82 TestPage"), so a card reads its rows for it as for any miss; corpus PR 2779 "LT FFD Row Gone CG" measures the same cells
+NBZ Row Gone CX::GoToKey_Lowercase_Kept_Mid_Used	ASSUMED card-statement-key-miss (corpus PR 2779)
 NBZ Row Gone CX::GoToKey_OwnLowercase_Deleted_Mid_Used	ASSUMED row-gone-miss (corpus PR 2779)
 NBZ Row Gone CX::GoToKey_Renamed_Mid_NoSuchRow_Stmt	ASSUMED card-statement-key-miss,row-gone-miss (corpus PR 2779)
 NBZ Row Gone CX::GoToRecord_Deleted_Mid_NoSuchRow_Stmt	ASSUMED card-statement-key-miss,row-gone-miss (corpus PR 2779)

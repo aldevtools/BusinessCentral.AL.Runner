@@ -45,25 +45,26 @@ impl Session {
         walk: Option<MissWalk>,
         result_used: bool,
     ) -> Result<Value, Signal> {
-        self.refuse_statement_miss_off_list(st, from, result_used)?;
+        let gone = self.gone_row_end(st, from)?;
+        self.refuse_statement_miss_off_list(st, from, gone, result_used)?;
         let walk = match walk {
-            None => self.walk_for_no_key(st, from)?,
+            None => self.walk_for_no_key(st, from, gone)?,
             walk => walk,
         };
         let own = match &walk {
             Some(w) => self.is_key_of(st, from, w.want)?,
             None => false,
         };
-        match self.gone_row_end(st, from)? {
+        match gone {
             // A list still holds the gone row, and finds it (assumption row-gone-miss).
-            Some(end) if own && end != GoneRowEnd::LastRow => {
+            Some(GoneRowEnd::NewLine | GoneRowEnd::SameRow) if own => {
                 self.end_on_gone_row(st, from, GoneRowEnd::SameRow)?;
                 return Ok(Value::Boolean(true));
             }
-            Some(end) if end != GoneRowEnd::SameRow => {
+            Some(end @ (GoneRowEnd::LastRow | GoneRowEnd::NewLine)) => {
                 self.end_on_gone_row(st, from, end)?;
             }
-            _ => self.go_back_after_miss(st, walk)?,
+            None | Some(GoneRowEnd::SameRow | GoneRowEnd::NotMeasured) => self.go_back_after_miss(st, walk)?,
         }
         if result_used {
             return Ok(Value::Boolean(false));
@@ -75,11 +76,21 @@ impl Session {
     }
 
     /// The walk of a card for a lowercase text on a Code key or a value of another type. A card reads its rows for such a key as for any
-    /// other key no row has (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss`; corpus-pr2779:"LT FFD Row Gone CG").
-    /// `None`: not a settled card of [`Session::miss_page`]; the page reads nothing.
-    fn walk_for_no_key(&mut self, st: &St, from: &MissFrom) -> Result<Option<MissWalk<'static>>, Signal> {
-        if !from.settled || !self.miss_page(st).is_some_and(|p| !p.list) {
+    /// other key no row has (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss` pins a key of the right type;
+    /// assumption card-statement-key-miss has these two). Only the row triggers show the reads: a card without them has no mark.
+    /// `None`: not a settled card of [`Session::miss_page`] on a row it can go back to; the page reads nothing.
+    fn walk_for_no_key(
+        &mut self,
+        st: &St,
+        from: &MissFrom,
+        gone: Option<GoneRowEnd>,
+    ) -> Result<Option<MissWalk<'static>>, Signal> {
+        let measured = matches!(gone, None | Some(GoneRowEnd::LastRow));
+        let Some(page) = self.miss_page(st).filter(|p| measured && from.settled && !p.list) else {
             return Ok(None);
+        };
+        if gone.is_none() && page.row_triggers() {
+            assume(Assumption::CardStatementKeyMiss);
         }
         let fields = self.page_rec(st).borrow().fields.to_vec();
         self.walk_card_rows(st, None)?;
@@ -113,9 +124,17 @@ impl Session {
 
     /// A page that is neither a list nor a part is pinned for a miss whose result is used only
     /// (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss` `No ... id=4`). The statement form raises the row
-    /// error on the cards `is_measured_card` names (assumption card-statement-key-miss); any other such page is refused.
-    fn refuse_statement_miss_off_list(&self, st: &St, from: &MissFrom, result_used: bool) -> Result<(), Signal> {
-        if result_used || st.borrow().host.is_some() || self.is_list(st) || self.is_measured_card(st, from) {
+    /// error on the cards `is_measured_card` names (assumption card-statement-key-miss); any other such page is refused, and so
+    /// is one whose row is gone in a way no cell measured.
+    fn refuse_statement_miss_off_list(
+        &self,
+        st: &St,
+        from: &MissFrom,
+        gone: Option<GoneRowEnd>,
+        result_used: bool,
+    ) -> Result<(), Signal> {
+        let measured = gone != Some(GoneRowEnd::NotMeasured) && self.is_measured_card(st, from);
+        if result_used || st.borrow().host.is_some() || self.is_list(st) || measured {
             return Ok(());
         }
         unsupported(

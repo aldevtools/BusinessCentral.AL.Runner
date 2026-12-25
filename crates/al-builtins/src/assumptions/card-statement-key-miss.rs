@@ -1,6 +1,6 @@
 CardStatementKeyMiss => {
     id: "card-statement-key-miss",
-    assumed: "GoToKey or GoToRecord whose result is not used, for a key no row has, raises The row does not exist on the TestPage. (TestRowNotFound) on a page of PageType Card without a repeater that is not a part of another page: ModifyAllowed and DeleteAllowed not false, no event subscriber, no field control that takes a procedure AutoFormatExpression from its table, no trigger, or OnAfterGetRecord and OnAfterGetCurrRecord only, both of its own or both from page extensions, and not on a new record with nothing typed. The card may hold parts. A card that is not editable, takes no insert, or declares the two triggers itself: only opened to view or to edit on a row with nothing typed, not with a temporary source. Every other such card may also have a temporary source.",
+    assumed: "GoToKey or GoToRecord whose result is not used, for a key no row has, raises The row does not exist on the TestPage. (TestRowNotFound) on a page of PageType Card without a repeater that is not a part of another page: ModifyAllowed and DeleteAllowed not false, no event subscriber, no field control that takes a procedure AutoFormatExpression from its table, no trigger, or OnAfterGetRecord and OnAfterGetCurrRecord only, both of its own or both from page extensions, and not on a new record with nothing typed. The card may hold parts. A card that is not editable, takes no insert, or declares the two triggers itself: only opened to view or to edit on a row with nothing typed, not with a temporary source. Every other such card may also have a temporary source. The row the card stood on is still stored under its key and inside the filter of the page (assumption row-gone-miss names the cards that may have lost it). On a card with the two triggers, opened to view or to edit on a row with nothing typed, not with a temporary source, a lowercase text on a Code key and a value of another type read the rows as any other key no row has does, also when the result is used and the answer is false.",
     tests: "al-runner pull request 11800.",
     probe: "Corpus pull request 2779 (open). The same answers on a local BC of the 28 series, minor 5 (2026-12-25).",
     awaiting: Awaiting {
@@ -34,8 +34,12 @@ CardStatementKeyMiss => {
             r#"corpus-pr2779:"LT FFD Row Gone CR""#,
             r#"corpus-pr2779:"LT FFD Row Gone CN""#,
             r#"corpus-pr2779:"LT FFD Row Gone CG""#,
+            r#"corpus-pr2779:"LT FFD Row Gone CG"/GoToKey_Lowercase_Kept_Mid_Used"#,
+            r#"corpus-pr2779:"LT FFD Row Gone CG"/GoToKey_Integer_Kept_Mid_Used"#,
             r#"corpus-pr2779:"LT FFD Row Gone CP""#,
             r#"corpus-pr2779:"LT FFD Row Gone CX""#,
+            r#"corpus-pr2779:"LT FFD Row Gone CX"/GoToKey_Lowercase_Kept_Mid_Used"#,
+            r#"corpus-pr2779:"LT FFD Row Gone CX"/GoToKey_Integer_Kept_Mid_Used"#,
         ],
         since: "2026-12-25",
     },
