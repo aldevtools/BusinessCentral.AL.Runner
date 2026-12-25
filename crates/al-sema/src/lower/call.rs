@@ -1,5 +1,4 @@
 //! Lowering of calls.
-use super::option_field_variant::VariantPlace;
 use super::*;
 use al_syntax::ast::NodeText;
 
@@ -365,10 +364,21 @@ impl Lowerer<'_> {
             .then_some("System.FormatRecordId#1")
     }
 
-    /// The id of the implementation for a call whose argument type BC treats apart: a RecordId, then a Variant, then the
+    /// `System.FormatXmlNode#1` for `Format(X)` of an argument typed as one of the XML types corpus:"LT XmT Entities Misc"
+    /// (Format_Of_XmlTypes, Format_Of_Uninitialized) formats; through a Variant, or with a length, it is not measured.
+    fn xml_node_argument_id(&self, id: &str, args: &[SyntaxNode]) -> Option<&'static str> {
+        let [value] = args else { return None };
+        let measured = ["XmlDocument", "XmlElement", "XmlAttribute", "XmlText", "XmlNode"];
+        (id == "System.Format#1"
+            && matches!(self.ty_of(value), Ty::Builtin(b) if measured.iter().any(|m| b.eq_ignore_ascii_case(m))))
+        .then_some("System.FormatXmlNode#1")
+    }
+
+    /// The id of the implementation for a call whose argument type BC treats apart: a RecordId, an XML node, then a Variant, then the
     /// value of `FieldRef.Value(X)` or `FieldRef.Validate(X)` with its `receiver` ([`Self::fieldref_written_id`]).
     fn typed_argument_id(&self, id: &str, receiver: Option<&SyntaxNode>, args: &[SyntaxNode]) -> Option<&'static str> {
         self.record_id_argument_id(id, args)
+            .or_else(|| self.xml_node_argument_id(id, args))
             .or_else(|| self.variant_argument_id(id, args))
             .or_else(|| self.fieldref_written_id(id, receiver, args.first()))
     }
@@ -660,7 +670,7 @@ impl Lowerer<'_> {
                             out.push(ir::Arg::Value(value));
                             continue;
                         }
-                        let place = VariantPlace::of_argument(receiver_kind, object == self.oi, callee_has_attributes);
+                        let place = self.argument_place(receiver_kind, object, routine);
                         out.push(ir::Arg::Value(self.converted_arg(place, &p.ty, a, value)?));
                     }
                 }
@@ -1232,7 +1242,7 @@ impl Lowerer<'_> {
 
     /// Whether routine `routine` of object `object` is local and whether it declares attributes; `(false, true)` for a
     /// routine without a node.
-    fn callee_shape(&self, object: usize, routine: usize) -> (bool, bool) {
+    pub(super) fn callee_shape(&self, object: usize, routine: usize) -> (bool, bool) {
         self.routine_nodes
             .get(object)
             .get(routine)
