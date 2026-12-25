@@ -267,6 +267,29 @@ codeunit 50103 "KVT Unmarked"
     end;
 
     [Test]
+    procedure SumIndexFieldsInTheDeclaredSpelling()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.Get(Database::"KVT Sum", 3);
+        Assert.AreEqual('Amt,Qty', KeyRow.SumIndexFields, 'SumIndexFields');
+        Assert.AreEqual('Name,Id', KeyRow."Key", 'Key');
+    end;
+
+    [Test]
+    procedure ValuesALWroteIntoATemporaryRow()
+    var
+        TempKey: Record "Key" temporary;
+    begin
+        TempKey.TableNo := Database::"KVT Crm";
+        TempKey."No." := 1;
+        TempKey.Insert();
+        TempKey.SetRange(Clustered, false);
+        TempKey.FindFirst();
+        Assert.IsFalse(TempKey.Clustered, 'Clustered');
+    end;
+
+    [Test]
     procedure CountWithAQuotedName()
     var
         KeyRow: Record "Key";
@@ -320,6 +343,66 @@ codeunit 50104 "KVT Clustered"
     end;
 
     [Test]
+    procedure ByAFilterOfATemporaryCopy()
+    var
+        KeyRow: Record "Key";
+        TempKey: Record "Key" temporary;
+    begin
+        KeyRow.Get(Database::"KVT Crm", 1);
+        TempKey := KeyRow;
+        TempKey.Insert();
+        TempKey.SetRange(Clustered, true);
+        Assert.IsTrue(TempKey.IsEmpty(), 'IsEmpty');
+    end;
+
+    [Test]
+    procedure OfATemporaryCopyUnderAnotherNumber()
+    var
+        KeyRow: Record "Key";
+        TempKey: Record "Key" temporary;
+    begin
+        KeyRow.Get(Database::"KVT Crm", 1);
+        TempKey := KeyRow;
+        TempKey."No." := 99;
+        TempKey.Insert();
+        TempKey.FindFirst();
+        Assert.IsFalse(TempKey.Clustered, 'Clustered');
+    end;
+
+    [Test]
+    procedure SqlIndexFilterOfATemporaryCopy()
+    var
+        KeyRow: Record "Key";
+        TempKey: Record "Key" temporary;
+        Ref: RecordRef;
+    begin
+        KeyRow.Get(Database::"KVT S", 2);
+        TempKey := KeyRow;
+        TempKey.Insert();
+        Ref.GetTable(TempKey);
+        Ref.Field(6).SetRange('City,Name');
+        Assert.AreEqual(1, Ref.Count(), 'rows');
+    end;
+
+    [Test]
+    procedure SumIndexFieldsInAnotherCase()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.Get(Database::"KVT Sum", 2);
+        Assert.AreEqual('Amt', KeyRow.SumIndexFields, 'SumIndexFields');
+    end;
+
+    [Test]
+    procedure NameWithAQuote()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.Get(Database::"KVT Sum", 4);
+        Assert.AreEqual('Say "Hi"', KeyRow.SumIndexFields, 'SumIndexFields');
+    end;
+
+    [Test]
     procedure AfterTransferFields()
     var
         KeyRow: Record "Key";
@@ -361,5 +444,24 @@ table 50104 "KVT Other"
     {
         key(PK; Id) { }
         key(K2; Name) { Clustered = true; }
+    }
+}
+
+table 50105 "KVT Sum"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Name; Code[20]) { }
+        field(3; Amt; Decimal) { }
+        field(4; Qty; Decimal) { }
+        field(5; "Say ""Hi"""; Decimal) { }
+    }
+    keys
+    {
+        key(PK; Id) { }
+        key(K2; Name) { SumIndexFields = AMT; }
+        key(K3; Name, Id) { SumIndexFields = Amt, Qty; }
+        key(K4; Id, Name) { SumIndexFields = "Say ""Hi"""; }
     }
 }
