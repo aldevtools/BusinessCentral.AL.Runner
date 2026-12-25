@@ -1487,21 +1487,14 @@ fn compact_bodies(objects: &mut [Option<ir::Object>]) {
 }
 
 /// Works out what the `TableRelation` of each field gives the runtime, from the properties the table and its
-/// extensions leave (a `modify` block can change `TableRelation`): the arms, the arms of a relation with filter
-/// conditions, and the metadata of a relation the runtime does not understand.
+/// extensions leave (a `modify` block can change `TableRelation`): see `FieldRelations`.
 fn derive_relations(
     objects: &mut [Option<ir::Object>],
     shared: &Shared<'_>,
     provided: &(dyn Fn(usize) -> bool + Sync),
     workers: usize,
 ) {
-    type Relations = Vec<(
-        Vec<ir::RelationArm>,
-        Vec<ir::RelationArm>,
-        Vec<ir::MetaRelationArm>,
-        Vec<String>,
-        ir::RelationSetBy,
-    )>;
+    type Relations = Vec<(super::tables::FieldRelations, Vec<String>, ir::RelationSetBy)>;
     let ws = shared.ws;
     let tables: Vec<usize> = (0..objects.len())
         .filter(|&oi| !provided(oi) && objects[oi].as_ref().is_some_and(|o| !o.uncompiled && o.table.is_some()))
@@ -1518,9 +1511,8 @@ fn derive_relations(
                     .fields
                     .iter()
                     .map(|f| {
-                        let (arms, runtime, meta) = lw.field_relations(oi, f);
                         let (texts, set_by) = f.modified_relation();
-                        (arms, runtime, meta, texts, set_by)
+                        (lw.field_relations(oi, f), texts, set_by)
                     })
                     .collect();
                 (oi, relations)
@@ -1534,10 +1526,11 @@ fn derive_relations(
         let Some(table) = objects[oi].as_mut().and_then(|o| o.table.as_mut()) else {
             continue;
         };
-        for (f, (arms, runtime, meta, texts, set_by)) in table.fields.iter_mut().zip(relations) {
-            f.relation_arms = arms;
-            f.relation_runtime = runtime;
-            f.relation_meta = meta;
+        for (f, (relations, texts, set_by)) in table.fields.iter_mut().zip(relations) {
+            f.relation_arms = relations.arms;
+            f.relation_runtime = relations.runtime;
+            f.relation_mixed = relations.mixed;
+            f.relation_meta = relations.meta;
             f.relation_texts = texts;
             f.relation_set_by = set_by;
         }
@@ -1666,6 +1659,7 @@ fn split_tables(
             if !keep_relations {
                 f.relation_arms.clear();
                 f.relation_runtime.clear();
+                f.relation_mixed.clear();
                 f.relation_meta.clear();
             }
             for (is_before, list) in [

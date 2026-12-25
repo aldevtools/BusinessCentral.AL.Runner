@@ -2000,6 +2000,10 @@ pub struct Field {
     /// when a value is validated. Nothing but validation reads them.
     #[serde(default)]
     pub relation_runtime: Vec<RelationArm>,
+    /// The arms of a relation that `modify(..)` blocks mix from arms with and without conditions (`relation_arms` and
+    /// `relation_runtime` empty). A Validate that AL code calls applies them; a rename only asks whether there are any.
+    #[serde(default)]
+    pub relation_mixed: Vec<RelationArm>,
     /// The `TableRelation` texts of a field a tableextension's `modify(..)` extended: the base's first, then each
     /// extension's. Empty when the field has at most one. Only the Field platform table reads them.
     #[serde(default)]

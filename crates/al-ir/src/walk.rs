@@ -728,6 +728,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         relation_arms,
         relation_meta,
         relation_runtime,
+        relation_mixed,
         relation_texts: _,
         relation_set_by: _,
         flow_filter: _,
@@ -758,7 +759,11 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
     if let Some(p) = auto_format_expression {
         pair(v, p);
     }
-    for a in relation_arms.iter_mut().chain(relation_runtime.iter_mut()) {
+    for a in relation_arms
+        .iter_mut()
+        .chain(relation_runtime.iter_mut())
+        .chain(relation_mixed.iter_mut())
+    {
         let RelationArm {
             conditions,
             table,

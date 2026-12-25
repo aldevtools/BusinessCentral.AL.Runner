@@ -149,9 +149,14 @@ impl Session {
                     &f.relation_arms
                 };
                 if arms.is_empty() {
+                    // `properties` holds the last `modify()` text only. A Validate applies the arms of a mixed relation, so a
+                    // rename of a table that an earlier text names must not leave its rows alone without a word.
                     let mentions = f.properties.iter().any(|(k, v)| {
                         k.eq_ignore_ascii_case("TableRelation") && crate::recmeta::mentions_table(v, &name)
-                    });
+                    }) || (!f.relation_mixed.is_empty()
+                        && f.relation_texts
+                            .iter()
+                            .any(|text| crate::recmeta::mentions_table(text, &name)));
                     if mentions {
                         refs.unread.push(unread(format!(
                             "{}.{} relates to it through a TableRelation shape that is not understood yet (TableRelation = {})",
