@@ -17,7 +17,9 @@
 //! | Update(true) | on the row shown | that row, once | the refresh, from the stored values |
 //! | SaveRecord | on the row shown | that row, once | no refresh: the client keeps its rows and reads that row once |
 //!
-//! What code assigns to Rec after the save is not stored.
+//! What code assigns to Rec after the save is not stored, while the stored row is still the one the save left
+//! (`MarkedAction::stored_at_save`). The row order above applies only where Rec has MarkedOnly or the client holds such a view;
+//! another list reads as after any action.
 
 use super::empty_after_action::SettledRow;
 use super::part_field_gate::literal_false;
@@ -124,6 +126,7 @@ impl Session {
         s.marked_action.on_before = marked_only_before;
         s.marked_action.refreshed = false;
         s.marked_action.last_save = LastSave::None;
+        s.marked_action.stored_at_save = None;
         s.marked_action.save_seen = false;
         Ok(())
     }
@@ -252,6 +255,29 @@ impl Session {
         Ok(true)
     }
 
+    /// The save stored the row shown: what the stored row is now (`MarkedAction::stored_at_save`).
+    pub(super) fn note_row_stored_by_save(&mut self, st: &St) -> Result<(), Signal> {
+        let last_save = st.borrow().marked_action.last_save;
+        if matches!(last_save, LastSave::StoredByUpdate | LastSave::StoredBySaveRecord) {
+            let rec = self.page_rec(st);
+            let row = self.stored_row(&rec)?;
+            st.borrow_mut().marked_action.stored_at_save = row;
+        }
+        Ok(())
+    }
+
+    /// The stored row of Rec, when it is still the one the action's save left: code that changed or deleted it afterwards,
+    /// through another record variable, did more than assign to Rec, so the list reads the stored row as after any action.
+    fn stored_row_as_saved(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+        let rec = self.page_rec(st);
+        let row = self.stored_row(&rec)?;
+        let s = st.borrow();
+        Ok(match (row, &s.marked_action.stored_at_save) {
+            (Some(row), Some(saved)) if Self::same_values(&row, saved) => Some(row),
+            _ => None,
+        })
+    }
+
     /// The list the cells save on and then change (`Run_*`, `Full_*`): OpenEdit, no part, its rows in one load, a stored table in
     /// its primary key, and OnAfterGetRecord of its own.
     fn save_measured_on(&self, st: &St) -> bool {
@@ -304,11 +330,11 @@ impl Session {
         let stored = st.borrow().marked_action.last_save == LastSave::StoredBySaveRecord;
         if !(stored && self.save_measured_on(st) && self.rec_on_row_shown(st)?)
             || self.declares_or_ext_declares(st, "onaftergetcurrrecord") && !st.borrow().marked_action.had_view
+            || self.stored_row_as_saved(st)?.is_none()
         {
             return Ok(false);
         }
         assume(Assumption::MarkedOnlyActionRows);
-        st.borrow_mut().marked_action.save_seen = true;
         Ok(true)
     }
 
@@ -332,13 +358,16 @@ impl Session {
         }
         st.borrow_mut().marked_action.last_save = LastSave::None;
         let rec = self.page_rec(st);
-        if let Some(row) = self.stored_row(&rec)? {
+        let row = match by_update {
+            true => self.stored_row_as_saved(st)?,
+            false => self.stored_row(&rec)?,
+        };
+        if let Some(row) = row {
             if by_update {
                 if Self::same_values(&rec.borrow().fields, &row) {
                     return Ok(());
                 }
                 assume(Assumption::MarkedOnlyActionRows);
-                st.borrow_mut().marked_action.save_seen = true;
             }
             rec.borrow_mut().fields = row.into();
         }
@@ -380,6 +409,14 @@ impl Session {
         let Some(at) = st.borrow().window.at(&key) else {
             return Ok(false);
         };
+        let Some(stored) = self.stored_row(&rec)? else {
+            return Ok(false);
+        };
+        // Code changed the stored row after the save, through another record variable: the row read is the stored one (probe
+        // app of the neighbor folder -review-r5, `V_SR_Mod_Nx`, `V_SR_All_Nx` `r=4.mod N1 n=6.t6`).
+        if self.stored_row_as_saved(st)?.is_none() {
+            rec.borrow_mut().fields = stored.clone().into();
+        }
         assume(Assumption::MarkedOnlyActionRows);
         {
             let mut s = st.borrow_mut();
@@ -388,9 +425,8 @@ impl Session {
             s.marked_action.kept = true;
             s.marked_action.view = true;
         }
-        let stored = self.stored_row(&rec)?;
         let mut row = self.read_row_held(st, &rec)?;
-        row.stored = stored.unwrap_or(row.stored);
+        row.stored = stored;
         st.borrow_mut().window.replace(at, row);
         Ok(true)
     }

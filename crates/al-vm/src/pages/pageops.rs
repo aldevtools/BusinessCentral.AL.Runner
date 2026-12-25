@@ -766,6 +766,7 @@ impl Session {
         // What `CurrPage.Update(true)` saved (al-vm pages/leave_new_line.rs, corpus:page:"PNL NR List").
         st.borrow_mut().saved_by_update = method != PageOp::PageSaveRecord;
         self.code_inserted_saved(st)?;
+        self.note_row_stored_by_save(st)?;
         Ok(Value::Null)
     }
 
