@@ -96,19 +96,12 @@ codeunit 50867 T
 }}
 "#
         );
-        let o = run_isolated(
-            &[(APP_ID, AppKind::Workspace, &src)],
-            TestIsolation::Codeunit,
-            false,
-        );
+        let o = run_isolated(&[(APP_ID, AppKind::Workspace, &src)], TestIsolation::Codeunit, false);
         for (name, outcome, _) in &o {
             assert_eq!(outcome, &Outcome::Pass, "{name}");
         }
         o.into_iter().find(|(name, ..)| name == "B_Reads").unwrap().2
     };
     assert_eq!(read_held_by_a_later_test(false), []);
-    assert_eq!(
-        read_held_by_a_later_test(true),
-        [Assumption::ReportExtSaveValues]
-    );
+    assert_eq!(read_held_by_a_later_test(true), [Assumption::ReportExtSaveValues]);
 }
