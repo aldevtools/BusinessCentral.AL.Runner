@@ -1364,3 +1364,54 @@ codeunit 77200 "NB CIA BothCloseDrop"
     var
         Log: Codeunit "NB CIA Log";
 }
+
+codeunit 77201 "NB CIA CloseFails"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('CloseMessage')]
+    procedure CloseFails()
+    var
+        Page1: TestPage "NB CIA CloseFails";
+    begin
+        Initialize();
+        Page1.OpenEdit();
+        Log.Take();
+        Page1.CloseOnly.Invoke();
+        Error('OBS %1 stored=%2', Log.Take(), Stored());
+    end;
+
+    [MessageHandler]
+    procedure CloseMessage(Message: Text[1024])
+    begin
+        Log.Add('M ' + Message);
+    end;
+
+    local procedure Initialize()
+    var
+        Row: Record "NB CIA Row";
+        No: Text;
+    begin
+        Row.DeleteAll();
+        foreach No in 'A,B,C'.Split(',') do begin
+            Row."No." := CopyStr(No, 1, 10);
+            Row.Name := CopyStr(No, 1, 30);
+            Row.Insert();
+        end;
+        Log.Take();
+    end;
+
+    local procedure Stored() Result: Text
+    var
+        Row: Record "NB CIA Row";
+    begin
+        if Row.FindSet() then
+            repeat
+                Result += Row."No." + '.' + Row.Name + ' ';
+            until Row.Next() = 0;
+    end;
+
+    var
+        Log: Codeunit "NB CIA Log";
+}

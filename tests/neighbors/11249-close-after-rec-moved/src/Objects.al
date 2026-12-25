@@ -1014,3 +1014,75 @@ page 77200 "NB CIA BothClose"
         Log.Add('P ' + Rec."No.");
     end;
 }
+
+page 77201 "NB CIA CloseFails"
+{
+    PageType = List;
+    SourceTable = "NB CIA Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(CloseOnly)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No.");
+                end;
+            }
+            action(Walk)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    Log: Codeunit "NB CIA Log";
+                begin
+                    Rec.FindLast();
+                    CurrPage.Close();
+                    Log.Add('E ' + Rec."No." + '.' + Rec.Name + ' x=' + xRec."No." + '.' + xRec.Name);
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('R ' + Rec."No." + '.' + Rec.Name);
+    end;
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Log: Codeunit "NB CIA Log";
+    begin
+        Log.Add('Q ' + Rec."No.");
+        if Log.FirstTime() then
+            Error('query close');
+        exit(true);
+    end;
+
+    trigger OnClosePage()
+    begin
+        Error('close page');
+    end;
+}
