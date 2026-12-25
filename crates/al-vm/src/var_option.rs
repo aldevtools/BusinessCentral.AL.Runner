@@ -239,14 +239,24 @@ pub(crate) struct HeardArg {
 
 impl HeardArg {
     /// Argument `i`, holding `value`, of a hop to a publisher with members `declared`. The pins hand a number inside them
-    /// (OVMD:611). A number outside them runs under the assumption when any subscribers are served (`any`: `Pin::Any`,
-    /// corpus PR 2651 `Hop_Numbers`), whatever the event's contract; `None` otherwise.
-    fn hop(i: usize, value: Option<&Value>, declared: &[String], any: bool) -> Option<Self> {
+    /// (OVMD:611). From a variable measured for any subscribers (`any`: `Pin::Any`) such a number is clean under any event,
+    /// and a number outside them runs under the assumption (corpus PR 2651 `MemberlessVariableAndHop_*`,
+    /// `HopNumberOutside_BusinessEventPublisher`). Otherwise a number inside them is clean only under the event of the
+    /// one-static-subscriber pins (`pinned_event`, asked for no other hop) and runs under the assumption under another one
+    /// (PR 2651 `OVM Cell Hop Tests`); a number outside them is left to the contract gate (`None`).
+    fn hop(
+        i: usize,
+        value: Option<&Value>,
+        declared: &[String],
+        any: bool,
+        pinned_event: impl FnOnce() -> bool,
+    ) -> Option<Self> {
         let Some(Value::Option(handed, _)) = value else {
             return None;
         };
-        let pinned = usize::try_from(*handed).is_ok_and(|o| o < declared.len());
-        if !pinned && !any {
+        let inside = usize::try_from(*handed).is_ok_and(|o| o < declared.len());
+        let pinned = inside && (any || pinned_event());
+        if !inside && !any {
             return None;
         }
         if !pinned {
@@ -520,7 +530,7 @@ impl crate::Session {
     /// The rule of a subscriber's `var` Option parameter without members (issues 11408, 11444): it shows what the variable
     /// handed to the publisher shows. The member list place `p` of frame `f`, whose value holds the members `held`, shows; `None`:
     /// a place no cell measures. A record field shows its captions, also those a table extension's `modify` sets, whatever
-    /// record it belongs to (OVMD:345; corpus PR 2651 `Captions_*`, `Places_*`); a `var` parameter shows what its caller's
+    /// record it belongs to (OVMD:345; corpus PR 2651 `CaptionFields_*`, `Places_*`); a `var` parameter shows what its caller's
     /// variable shows (`Frame::option_shown`; OVMD:569, PR 2651 `via1`, `via2`); every other variable shows its members: a
     /// by-value parameter lost the captions of the field handed to it (PR 2651 `byvalue`).
     fn shown_members(&self, p: &al_ir::Place, held: &Arc<[String]>, f: &crate::Frame) -> Option<Arc<[String]>> {
@@ -568,7 +578,7 @@ impl crate::Session {
     /// Per parameter of procedure `routine` of `object`, called from frame `f` with `args` (`values`): what the variable its
     /// caller hands to its `var` Option parameter declared with members shows a subscriber without members
     /// (`shown_members`); `None`: not measured. The variable has the parameter's members, or is a variable of the `var`
-    /// section without members, which shows the parameter's (OVMD:611; corpus PR 2651 `Hop_Numbers`).
+    /// section without members, which shows the parameter's (OVMD:611; corpus PR 2651 `MemberlessVariableAndHop_*`).
     pub(crate) fn option_shown_of(
         &mut self,
         object: usize,
@@ -678,9 +688,13 @@ impl crate::Session {
                     || pin == Some(Pin::OneStatic) && self.sole_static_subscriber(object, routine);
                 let to_memberless =
                     !other && !memberless(&declared) && self.memberless_subscriber_param(object, routine, &slot.name);
-                // A hop never goes through the contract gate (`heard_contract`); `heard_finals` checks what comes back.
+                // A hop is refused by no contract; `heard_finals` checks what comes back.
                 let hopped = (to_memberless && hop)
-                    .then(|| HeardArg::hop(i, values.get(i), &declared, pin == Some(Pin::Any)))
+                    .then(|| {
+                        HeardArg::hop(i, values.get(i), &declared, pin == Some(Pin::Any), || {
+                            self.one_static_pinned_event(object, routine, i, f)
+                        })
+                    })
                     .flatten();
                 if hopped.is_some() {
                     heard.extend(hopped);
@@ -812,8 +826,9 @@ impl crate::Session {
     /// bound by BindSubscription, that take parameter `i` by `var` with the publisher's member list or do not take it.
     /// The subscribers that take the parameter all declare it with the publisher's list, or all without members (the
     /// result's flag; a codeunit publisher only, raised also from a procedure of a table). They are any number, static or
-    /// `Manual` and bound, and run one after another on the same variable (corpus PR 2651 `Multi_*`, `Manual_*`); a `Manual`
-    /// subscriber that is not bound hears nothing and is never counted (PR 2651 `Manual_*_unbound`).
+    /// `Manual` and bound, and run one after another on the same variable (corpus PR 2651 `TwoStaticSubscribers_*`, `ThreeStaticSubscribers_*`, `StaticAndManual_*`,
+    /// `ManualOnly_*`); a `Manual`
+    /// subscriber that is not bound hears nothing and is never counted (PR 2651 `*_NeverBound_*`, `*_UnboundAgain_*`).
     fn heard_contract(&self, object: usize, routine: usize, i: usize, f: &crate::Frame) -> Option<(HeardPlace, bool)> {
         let program = &self.engine.program;
         let events = &self.engine.events;
@@ -1043,8 +1058,9 @@ impl crate::Session {
 
     /// [`Session::heard_place`] for a parameter without members, or with the caller's members and subscribers without:
     /// what place `p`, declared with `members` and holding ordinal `o`, shows them (`shown_members`). It takes back any
-    /// number a subscriber leaves (corpus PR 2651 `Places_*`, `Table_*`, `Hop_Numbers`: 7 and -1 from every place). A number
-    /// outside the members is measured as handed only by a `var` parameter (`Hop_Numbers` `memberless-local=7`).
+    /// number a subscriber leaves (corpus PR 2651 `Places_*`, `TableProcedureRaisesItsGlobal`,
+    /// `MemberlessVariableAndHop_*`: 7 and -1 from every place). A number
+    /// outside the members is measured as handed only by a `var` parameter (`MemberlessVariableAndHop_*`, `memberless-local=7`).
     fn shown_place(
         &self,
         p: &al_ir::Place,
@@ -1097,6 +1113,14 @@ impl crate::Session {
             && usize::try_from(o).is_ok_and(|o| o < d.len())
             && pinned_place(p, r)
             && !matches!(p, al_ir::Place::Field(base, _) if self.temporary_record(base, f))
+    }
+
+    /// Whether argument `i` of event publisher `routine` of `object`, raised from frame `f`, has the event and the raising
+    /// object of the one-static-subscriber hop pins (OVMD:548, :590, :611): `heard_contract`'s codeunit contract, raised
+    /// from a codeunit.
+    fn one_static_pinned_event(&self, object: usize, routine: usize, i: usize, f: &crate::Frame) -> bool {
+        self.engine.program.objects[f.object].kind == al_ir::ObjKind::Codeunit
+            && self.heard_contract(object, routine, i, f) == Some((HeardPlace::Codeunit, true))
     }
 
     /// Whether event publisher `routine` of `object` is heard by one subscriber, a static one.

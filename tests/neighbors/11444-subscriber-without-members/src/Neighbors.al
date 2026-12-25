@@ -209,6 +209,128 @@ codeunit 78647 "SWM Two"
     end;
 }
 
+codeunit 78649 "SWM Hop Pub"
+{
+    [BusinessEvent(false)]
+    procedure HB(var Value: Option First,Second,Third; Mode: Integer; var Seen: Text)
+    begin
+    end;
+
+    [InternalEvent(false)]
+    procedure HI(var Value: Option First,Second,Third; Mode: Integer; var Seen: Text)
+    begin
+    end;
+
+    [IntegrationEvent(true, false)]
+    procedure HS(var Value: Option First,Second,Third; Mode: Integer; var Seen: Text)
+    begin
+    end;
+
+    [IntegrationEvent(false, false, true)]
+    procedure HX(var Value: Option First,Second,Third; Mode: Integer; var Seen: Text)
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    procedure H2(var Value: Option First,Second,Third; var Other: Option First,Second,Third; Mode: Integer; var Seen: Text)
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    procedure HT(var Value: Option First,Second,Third; Mode: Integer; var Seen: Text)
+    begin
+    end;
+}
+
+page 78650 "SWM Hop Page"
+{
+    procedure HopOwnLocal(var Seen: Text) Res: Text
+    var
+        L: Option;
+    begin
+        L := 1;
+        Hop(L, Seen);
+        Res := Format(L);
+    end;
+
+    local procedure Hop(var Value: Option First,Second,Third; var Seen: Text)
+    begin
+        HG(Value, 2, Seen);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure HG(var Value: Option First,Second,Third; Mode: Integer; var Seen: Text)
+    begin
+    end;
+}
+
+table 78651 "SWM Hop Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+
+    procedure Hop(var Value: Option First,Second,Third; Mode: Integer; var Seen: Text)
+    var
+        Pub: Codeunit "SWM Hop Pub";
+    begin
+        Pub.HT(Value, Mode, Seen);
+    end;
+}
+
+codeunit 78652 "SWM Hop Static"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"SWM Hop Pub", 'HB', '', false, false)]
+    local procedure OnHB(var Value: Option; Mode: Integer; var Seen: Text)
+    begin
+        Act(Value, Mode, Seen);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"SWM Hop Pub", 'HI', '', false, false)]
+    local procedure OnHI(var Value: Option; Mode: Integer; var Seen: Text)
+    begin
+        Act(Value, Mode, Seen);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"SWM Hop Pub", 'HS', '', false, false)]
+    local procedure OnHS(var Value: Option; Mode: Integer; var Seen: Text)
+    begin
+        Act(Value, Mode, Seen);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"SWM Hop Pub", 'HX', '', false, false)]
+    local procedure OnHX(var Value: Option; Mode: Integer; var Seen: Text)
+    begin
+        Act(Value, Mode, Seen);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"SWM Hop Pub", 'HT', '', false, false)]
+    local procedure OnHT(var Value: Option; Mode: Integer; var Seen: Text)
+    begin
+        Act(Value, Mode, Seen);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"SWM Hop Pub", 'H2', '', false, false)]
+    local procedure OnH2(var Value: Option; Mode: Integer; var Seen: Text)
+    begin
+        Act(Value, Mode, Seen);
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"SWM Hop Page", 'HG', '', false, false)]
+    local procedure OnHG(var Value: Option; Mode: Integer; var Seen: Text)
+    begin
+        Act(Value, Mode, Seen);
+    end;
+
+    local procedure Act(var Value: Option; Mode: Integer; var Seen: Text)
+    begin
+        Seen += 's:' + Format(Value) + '|' + Format(Value, 0, 2) + ';';
+        if Mode = 2 then
+            Value := 2;
+    end;
+}
+
 codeunit 78645 "SWM Tests"
 {
     Subtype = Test;
@@ -663,5 +785,135 @@ codeunit 78645 "SWM Tests"
         V := 7;
         HopTwoOptions(V, Seen);
         Check(Seen + 'after=' + Format(V, 0, 2), 's:7|7;after=7');
+    end;
+
+    [Test]
+    procedure HopOneStaticBusinessEvent()
+    var
+        L: Option;
+        Seen: Text;
+    begin
+        L := 1;
+        ViaBusinessEvent(L, Seen);
+        Check(Seen + 'after=' + Format(L), 's:Second|1;after=2');
+    end;
+
+    local procedure ViaBusinessEvent(var Value: Option First,Second,Third; var Seen: Text)
+    var
+        Pub: Codeunit "SWM Hop Pub";
+    begin
+        Pub.HB(Value, 2, Seen);
+    end;
+
+    [Test]
+    procedure HopOneStaticInternalEvent()
+    var
+        L: Option;
+        Seen: Text;
+    begin
+        L := 1;
+        ViaInternalEvent(L, Seen);
+        Check(Seen + 'after=' + Format(L), 's:Second|1;after=2');
+    end;
+
+    local procedure ViaInternalEvent(var Value: Option First,Second,Third; var Seen: Text)
+    var
+        Pub: Codeunit "SWM Hop Pub";
+    begin
+        Pub.HI(Value, 2, Seen);
+    end;
+
+    [Test]
+    procedure HopOneStaticIncludeSender()
+    var
+        L: Option;
+        Seen: Text;
+    begin
+        L := 1;
+        ViaIncludeSender(L, Seen);
+        Check(Seen + 'after=' + Format(L), 's:Second|1;after=2');
+    end;
+
+    local procedure ViaIncludeSender(var Value: Option First,Second,Third; var Seen: Text)
+    var
+        Pub: Codeunit "SWM Hop Pub";
+    begin
+        Pub.HS(Value, 2, Seen);
+    end;
+
+    [Test]
+    procedure HopOneStaticIsolated()
+    var
+        L: Option;
+        Seen: Text;
+    begin
+        L := 1;
+        ViaIsolated(L, Seen);
+        Check(Seen + 'after=' + Format(L), 's:Second|1;after=2');
+    end;
+
+    local procedure ViaIsolated(var Value: Option First,Second,Third; var Seen: Text)
+    var
+        Pub: Codeunit "SWM Hop Pub";
+    begin
+        Pub.HX(Value, 2, Seen);
+    end;
+
+    [Test]
+    procedure HopOneStaticSecondVarOption()
+    var
+        L: Option;
+        Seen: Text;
+    begin
+        L := 1;
+        ViaSecondVarOption(L, Seen);
+        Check(Seen + 'after=' + Format(L), 's:Second|1;after=2');
+    end;
+
+    local procedure ViaSecondVarOption(var Value: Option First,Second,Third; var Seen: Text)
+    var
+        Pub: Codeunit "SWM Hop Pub";
+        Other: Option First,Second,Third;
+    begin
+        Pub.H2(Value, Other, 2, Seen);
+    end;
+
+    [Test]
+    procedure HopOneStaticPagePublisher()
+    var
+        Pg: Page "SWM Hop Page";
+        Seen: Text;
+        After: Text;
+    begin
+        After := Pg.HopOwnLocal(Seen);
+        Check(Seen + 'after=' + After, 's:Second|1;after=2');
+    end;
+
+    [Test]
+    procedure HopOneStaticTableRaiser()
+    var
+        L: Option;
+        Seen: Text;
+    begin
+        L := 1;
+        ViaTableRaiser(L, Seen);
+        Check(Seen + 'after=' + Format(L), 's:Second|1;after=2');
+    end;
+
+    local procedure ViaTableRaiser(var Value: Option First,Second,Third; var Seen: Text)
+    var
+        Row: Record "SWM Hop Row";
+    begin
+        Row.Hop(Value, 2, Seen);
+    end;
+
+    [Test]
+    procedure HopOneStaticGlobalFieldBusinessEvent()
+    var
+        Seen: Text;
+    begin
+        GRow.Opt := 1;
+        ViaBusinessEvent(GRow.Opt, Seen);
+        Check(Seen + 'after=' + Format(GRow.Opt, 0, 2), 's:Second|1;after=2');
     end;
 }
