@@ -353,6 +353,7 @@ impl Session {
         }
         let both = self.declares(st, "onaftergetrecord") && self.declares(st, "onaftergetcurrrecord");
         if both {
+            assume(Assumption::ListHeaderFilterNewLine);
             self.read_row_off_new_line(st)?;
         }
         Ok(both)
