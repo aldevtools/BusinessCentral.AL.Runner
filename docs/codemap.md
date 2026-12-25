@@ -118,6 +118,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stream_copy_cut.rs`: Where CopyStream ends the Blob. Entry: `cut`.
 - `stream_position.rs`: Stream offset. Entry: `Position`.
 - `stream_self_copy.rs`: Position of one Blob's streams. Entry: `shared_start`.
+- `stream_write_len.rs`: OutStream.Write(Text, Length). Entry: `text`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
 - `unknown_number.rs`: Arithmetic on its unknown size. Entry: `arith`.
