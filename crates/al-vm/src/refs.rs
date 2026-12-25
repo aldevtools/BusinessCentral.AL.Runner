@@ -1143,7 +1143,10 @@ impl Session {
             }
             match ops::compare(&fields[i], &base[i]) {
                 Ok(std::cmp::Ordering::Equal) => {}
-                Ok(_) => return Ok(Value::Boolean(true)),
+                Ok(_) => {
+                    crate::records::note_dirty_without(&rec.borrow(), Some(i));
+                    return Ok(Value::Boolean(true));
+                }
                 Err(_) => {
                     return unsupported(format!(
                         "RecordRef.IsDirty on field {} of a type that cannot be compared (not pinned)",
@@ -1152,6 +1155,7 @@ impl Session {
                 }
             }
         }
+        crate::records::note_dirty_without(&rec.borrow(), None);
         Ok(Value::Boolean(false))
     }
 
@@ -1897,7 +1901,7 @@ impl Session {
             }
         }
         // A read loads a field the partial buffer left out (corpus:"LT RecRef IsDirty Edges"/IsDirty_SetLoadFields_ReadUnloadedThenCompare).
-        if rec.borrow().load.partial {
+        if rec.borrow().load.tracks_fields() {
             rec.borrow_mut().load.touch(pos);
         }
         let v = match (v, self.members_of_field(t, pos)) {
@@ -2050,7 +2054,7 @@ impl Session {
                     )?;
                     crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
                     crate::partial::note_buffer_write(&mut r);
-                    if r.load.partial {
+                    if r.load.tracks_fields() {
                         r.load.written(pos);
                     }
                     Ok(Value::Null)

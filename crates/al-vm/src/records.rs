@@ -81,8 +81,8 @@ mod by_value_view;
 mod codeunit_read;
 pub(crate) mod row_source;
 pub(crate) use by_value_view::{
-    ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation, drop_auto_calc,
-    keep_first_view, primary_view,
+    ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, buffer_without, by_value_mark, default_read_isolation,
+    drop_auto_calc, keep_first_view, keep_loaded_without, note_dirty_without, primary_view,
 };
 pub(crate) mod appended_key;
 mod no_company;
@@ -1837,7 +1837,7 @@ impl Session {
                 b.row_cache.0 = cached.map(|request| (Rc::downgrade(rec), request));
             }
         } else {
-            crate::partial::note_full_fetch(&mut rec.borrow_mut());
+            self.note_full_fetch_of(rec, &t, &row, via_get);
         }
         let pk = t.primary_key_shared(&row);
         // The record remembers the row as its own only when the row passed its filters when it was read; a filter set later forgets it

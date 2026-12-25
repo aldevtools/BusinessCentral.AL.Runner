@@ -527,6 +527,9 @@ impl Session {
                 }
             }
         }
+        if !dirty {
+            crate::records::note_dirty_without(&rec.borrow(), None);
+        }
         Ok(Value::Boolean(dirty))
     }
 }

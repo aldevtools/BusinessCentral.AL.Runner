@@ -41,7 +41,7 @@ pub(crate) fn drop_auto_calc(st: &mut RecordState) {
 
 /// A copy [`Session::record_copy_measured`] or [`Session::other_event_measured`] names does not take its caller's
 /// SetLoadFields request. What reads the request or the fields the copy then fetches rests on `by-value-record-copy`
-/// (`LoadList::left_request`, `LoadState::loaded_otherwise`).
+/// (`LoadList::left_request`, `LoadState::loaded_without`).
 pub(super) fn drop_load_request(st: &mut RecordState) {
     st.load.list.leave_with_caller();
 }

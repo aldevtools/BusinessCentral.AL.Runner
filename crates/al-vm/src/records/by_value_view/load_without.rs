@@ -1,0 +1,198 @@
+//! What a by-value copy would have loaded without assumption `by-value-record-copy` (`LoadState::loaded_without`), and the
+//! uses it would answer otherwise: each of them records the assumption. Such a copy fetched a whole row where the request it
+//! left with its caller names some fields, or a later subscriber's copy holds the loaded fields of the caller's record now and
+//! not the first copy's. Without the assumption the fields left out are read from the row when AL reads them, so the answer
+//! is another one where the row changed or is gone since the fetch (al-test-cli suite `by_value_load_marks`, acts `Stale*`,
+//! `Gone`, `RenameGone`, `RefDirtySame`).
+
+use super::Rec;
+use crate::Session;
+use crate::partial::{blob_or_media, in_hand, note_full_fetch, partial_buffer, row_id};
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::native::Signal;
+use al_builtins::value::{Buffer, FetchedRow, FieldSet, LoadState, LoadedWithout, RecordState, Value};
+use al_data::{Store, TableDef};
+use std::rc::Rc;
+
+const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
+
+/// The buffer of `load` with the loaded fields it would have without the assumption.
+pub(crate) fn buffer_without(load: &LoadState) -> Option<Buffer> {
+    let mut b = load.buffer.clone()?;
+    if let Some(w) = &load.loaded_without {
+        b.have = w.have.clone();
+    }
+    Some(b)
+}
+
+/// `now`, a later subscriber's copy, has other loaded fields than the first copy had (`first`, without the assumption).
+pub(crate) fn keep_loaded_without(first: &LoadState, now: &mut RecordState) {
+    let without = LoadedWithout {
+        have: buffer_without(first).map_or(FieldSet::Of(Vec::new()), |b| b.have),
+        assigned: Vec::new(),
+    };
+    let fields = now.fields.len();
+    now.load.set_loaded_without(Some(without), fields);
+    if now.load.loaded_without.is_some()
+        && let Some(b) = &mut now.load.buffer
+        && b.fetched.0.is_none()
+    {
+        b.fetched = FetchedRow(Some(Rc::new(now.fields.to_vec())));
+    }
+}
+
+/// IsDirty of `r` answers No (`changed` is `None`), or Yes because field `changed` differs. A field assigned while not
+/// loaded makes the record dirty whatever it holds, and one neither loaded nor assigned is not compared.
+pub(crate) fn note_dirty_without(r: &RecordState, changed: Option<usize>) {
+    let Some(w) = &r.load.loaded_without else { return };
+    let same = match changed {
+        None => w.assigned.is_empty(),
+        Some(p) => w.have.contains(p) || !w.assigned.is_empty(),
+    };
+    if !same {
+        assume(Assumption::ByValueRecordCopy);
+    }
+}
+
+/// A use that loads missing fields with or without the assumption, but not with both or not the same fields.
+struct OtherLoad {
+    t: std::sync::Arc<TableDef>,
+    with: bool,
+    without: bool,
+    state: LoadedWithout,
+    held: Buffer,
+    fetched: Rc<Vec<Value>>,
+    fields: Vec<Value>,
+    /// The row now, `None` where it is gone.
+    stored: Option<Vec<Value>>,
+}
+
+impl Session {
+    /// A whole row was read into `rec`: every field is loaded. One that left its caller's request behind would have loaded
+    /// the fields of that request; a temporary record loads every field whatever its request is.
+    pub(crate) fn note_full_fetch_of(&mut self, rec: &Rec, t: &TableDef, row: &[Value], via_get: bool) {
+        let mut r = rec.borrow_mut();
+        let without = (r.load.list.left_request()).filter(|_| !r.temporary).map(|request| {
+            let old = buffer_without(&r.load);
+            let have = partial_buffer(t, &r, request, old.as_ref(), &row_id(t, row), via_get).have;
+            LoadedWithout {
+                have,
+                assigned: Vec::new(),
+            }
+        });
+        note_full_fetch(&mut r);
+        r.load.set_loaded_without(without, t.fields.len());
+        if r.load.loaded_without.is_some()
+            && let Some(b) = &mut r.load.buffer
+        {
+            b.fetched = FetchedRow(Some(Rc::new(row.to_vec())));
+        }
+    }
+
+    /// The load of a read of field `read`, or of every missing field, where `rec` has other loaded fields without the
+    /// assumption; `None` where nothing is loaded either way. It reads the row and marks no reader of it: BC reads none.
+    fn other_load(&mut self, rec: &Rec, read: Option<usize>) -> Result<Option<OtherLoad>, Signal> {
+        let (state, held, fetched, fields) = {
+            let r = rec.borrow();
+            match (&r.load.loaded_without, &r.load.buffer) {
+                (Some(w), Some(b)) if !b.cleared && !b.init && !r.temporary => {
+                    let Some(fetched) = b.fetched.0.clone() else {
+                        return Ok(None);
+                    };
+                    ((**w).clone(), b.clone(), fetched, r.fields.to_vec())
+                }
+                _ => return Ok(None),
+            }
+        };
+        let t = self.table(rec)?;
+        let loads = |have: &FieldSet| match read {
+            Some(p) => normal(&t, p) && !have.contains(p),
+            None => (0..t.fields.len()).any(|p| normal(&t, p) && !have.contains(p)),
+        };
+        let (with, without) = (loads(&held.have), loads(&state.have));
+        if !with && !without {
+            return Ok(None);
+        }
+        let pk = Self::sql_key(rec, &t, &fetched);
+        let cx = self.cx.clone();
+        let mut stored = (self.store_for(rec)?.get(&cx, &t, &pk)).map_err(|e| Signal::unsupported(format!("{e}")))?;
+        if let Some(row) = &mut stored {
+            crate::sqltime::read_back(row);
+        }
+        Ok(Some(OtherLoad {
+            t,
+            with,
+            without,
+            state,
+            held,
+            fetched,
+            fields,
+            stored,
+        }))
+    }
+
+    /// `rec` is about to load its missing fields (`load_missing_fields`), for a read of field `read` or all of them.
+    pub(crate) fn note_load_without(&mut self, rec: &Rec, read: Option<usize>) -> Result<(), Signal> {
+        let Some(l) = self.other_load(rec, read)? else {
+            return Ok(());
+        };
+        let one_loads = l.with != l.without;
+        let differs = match &l.stored {
+            None => one_loads,
+            Some(row) => {
+                // A field only one of the two loads: the row's value now against the one the record holds.
+                let loaded = (0..l.t.fields.len()).any(|p| {
+                    let (a, b) = (l.held.have.contains(p), l.state.have.contains(p));
+                    let assigned = if a { &l.state.assigned } else { &l.held.assigned };
+                    normal(&l.t, p)
+                        && a != b
+                        && !(one_loads && l.with != b)
+                        && !in_hand(&FieldSet::Of(Vec::new()), assigned, Some(&l.fetched), p, &l.fields[p])
+                        && !row[p].identical(&l.fields[p])
+                });
+                let have = if l.with { &l.held.have } else { &l.state.have };
+                loaded
+                    || match read {
+                        Some(p) if one_loads => (self)
+                            .jit_inconsistent_read(&l.t, (&l.fields, &l.fetched, have), row, p)?
+                            .is_some(),
+                        _ => false,
+                    }
+            }
+        };
+        if differs {
+            assume(Assumption::ByValueRecordCopy);
+        }
+        if l.without {
+            let mut r = rec.borrow_mut();
+            let all = LoadedWithout {
+                have: FieldSet::All,
+                assigned: Vec::new(),
+            };
+            r.load.set_loaded_without(Some(all), l.t.fields.len());
+            if let Some(p) = read.filter(|_| r.load.list.left_request().is_some()) {
+                r.load.list.add([p]);
+            }
+        }
+        Ok(())
+    }
+
+    /// A Validate of field `read`, or a Rename, of `rec`: it raises where the row of a record with missing fields is gone
+    /// (`validate_jit_gone`, `rename_jit_gone`).
+    pub(crate) fn note_gone_without(&mut self, rec: &Rec, read: Option<usize>) -> Result<(), Signal> {
+        if let Some(l) = self.other_load(rec, read)?
+            && l.stored.is_none()
+            && l.with != l.without
+            && row_id(&l.t, &l.fields) == row_id(&l.t, &l.fetched)
+        {
+            assume(Assumption::ByValueRecordCopy);
+        }
+        Ok(())
+    }
+}
+
+/// A stored field AL code declares, no Blob or Media: a read of it loads the missing fields.
+fn normal(t: &TableDef, p: usize) -> bool {
+    let f = &t.fields[p];
+    f.stored && f.id < FIRST_SYSTEM_FIELD && !blob_or_media(t, p)
+}
