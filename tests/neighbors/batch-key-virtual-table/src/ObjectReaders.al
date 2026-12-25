@@ -1,5 +1,5 @@
 // The readers of a Key row that are objects of their own: a page, a query, an XMLport and a report.
-// A query over Key raises at Open (corpus PR 2781, KeyTablePropertyReaders.al Query_*).
+// A query over Key raises at Open, as every query over a virtual table does (assumption query-over-virtual-table).
 codeunit 50105 "KP Object Readers"
 {
     Subtype = Test;

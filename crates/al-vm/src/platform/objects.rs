@@ -12,6 +12,7 @@
 use super::mat::Entry;
 use super::{Blank, Providers, ids, option, pos};
 use crate::Engine;
+use al_builtins::assumptions::Assumption;
 use al_builtins::value::Value;
 use al_data::{Row, TableDef};
 use al_ir::{Object, ObjectHead, ObjectInfo};
@@ -497,6 +498,8 @@ fn subtype_text(o: &ObjectHead) -> Result<String, String> {
     Ok(match kind {
         al_ir::ObjKind::Table => match prop(o, "TableType") {
             None => "Normal".into(),
+            // Assumption `cds-table-object-subtype`: the value carries the mark ([`object_subtype_assumption`]).
+            Some(v) if is_cds(v) => CDS_SUBTYPE.into(),
             Some(v) => member(TABLE_TYPES, v).ok_or_else(|| unknown("TableType", v))?.into(),
         },
         al_ir::ObjKind::Page => match prop(o, "PageType") {
@@ -681,11 +684,44 @@ pub(super) fn all_obj_with_caption_rows(p: &Providers, t: &TableDef) -> Vec<Entr
             .flatten()
     };
     out.extend(entries(&c, t, tables, |o, r| caption_row(&c, t, o, r)));
-    out
+    let subtype = pos(t, OBJECT_SUBTYPE);
+    // A scan that filters or orders on the column reads it in every row; one that does not, counts the row only.
+    let marked = |e: Entry| match object_subtype_assumption(&engine, t, &e.row) {
+        Some(a) => e.assuming_only_in(a, vec![subtype]),
+        None => e,
+    };
+    out.into_iter().map(marked).collect()
+}
+
+/// What Object Subtype holds for a table with `TableType = CDS` (assumption `cds-table-object-subtype`).
+pub(super) const CDS_SUBTYPE: &str = "CRM";
+
+fn is_cds(table_type: &str) -> bool {
+    member(&["CDS"], table_type).is_some()
+}
+
+/// The assumption Object Subtype of `row`, a row of the database table AllObjWithCaption (`t`), rests on, if any. Told by
+/// its key: the Table or the TableData row of a table with `TableType = CDS`. A buffer or a temporary row carries its own
+/// mark (`assumed_value.rs`).
+pub(super) fn object_subtype_assumption(engine: &Engine, t: &TableDef, row: &[Value]) -> Option<Assumption> {
+    let (Value::Text(subtype), Value::Integer(id)) = (&row[pos(t, OBJECT_SUBTYPE)], &row[pos(t, 3)]) else {
+        return None;
+    };
+    // Of the objects with a subtype only a table has `CRM`: the text tells the row's Object Type too.
+    if &**subtype != CDS_SUBTYPE {
+        return None;
+    }
+    let c = Catalog::new(engine);
+    let table = c.table_by_id(u32::try_from(*id).ok()?)?;
+    prop(table, "TableType")
+        .is_some_and(is_cds)
+        .then_some(Assumption::CdsTableObjectSubtype)
 }
 
 const ALL_OBJ: u32 = 2_000_000_038;
-const ALL_OBJ_WITH_CAPTION: u32 = 2_000_000_058;
+pub(crate) const ALL_OBJ_WITH_CAPTION: u32 = 2_000_000_058;
+/// Object Subtype of AllObjWithCaption.
+pub(super) const OBJECT_SUBTYPE: u32 = 30;
 /// Object Type and Object ID: the key of both tables.
 const OBJECT_KEY: [u32; 2] = [1, 3];
 
@@ -722,9 +758,9 @@ fn all_obj_value(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Va
 fn caption_column(apps: &[al_ir::AppInfo], o: &ObjectHead, col: u32) -> Option<Value> {
     Some(match col {
         20 => caption_value(o, 249),
-        // A subtype the runtime has no pinned text for (a CDS table) leaves only that column unknown: the other
+        // A subtype the runtime has no text for leaves only that column unknown: the other
         // columns still answer a filter or a count (corpus:"LT CM Install"/CountOwnObjects).
-        30 => match subtype_text(o) {
+        OBJECT_SUBTYPE => match subtype_text(o) {
             Ok(s) => Value::Text(s.into()),
             Err(why) => Value::Unknown(format!("AllObjWithCaption: {why}").into()),
         },

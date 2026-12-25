@@ -1355,7 +1355,7 @@ impl Session {
         let mut sums = vec![Decimal::ZERO; positions.len()];
         let cx = self.cx_for(rec, &t)?;
         // A database Field table's CalcSums of RelationFieldNo is refused above (`relation_field_no_calc_sum`).
-        let stored = self.relation_field_no_stored_rows(rec);
+        let stored = self.assumed_value_stored_rows(rec);
         let mut add = |row: &[Value]| -> Result<(), Signal> {
             for (s, &p) in sums.iter_mut().zip(positions) {
                 al_builtins::placeholder_output::size_read(&row[p], "CalcSums of a record field holding the value")?;
@@ -1389,7 +1389,7 @@ impl Session {
         let out = self.cached_calc_sums(rec, &cx, &t, positions, fresh)?;
         let mut r = rec.borrow_mut();
         for (&p, v) in positions.iter().zip(out) {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, p, v);
+            crate::platform::assumed_value::al_write(&mut r.fields, p, v);
         }
         Ok(())
     }

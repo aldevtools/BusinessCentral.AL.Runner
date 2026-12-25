@@ -7,7 +7,8 @@
 //! (`pages/format.rs`), an XMLport field element (`xmlports/export_xml.rs`), a query column (`queries.rs`), TransferFields into
 //! another table (`recmeta.rs`) and a FlowField's CalcFormula (`flowfields.rs`).
 
-use super::relation_field_no_readers::{Reader, relation_field_no_database_row_read};
+use super::assumed_value::assumed_value_database_read;
+use super::relation_field_no_readers::Reader;
 use crate::{Engine, Session, Signal};
 use al_builtins::assumptions::assume;
 use al_builtins::value::{RecordState, Value};
@@ -37,7 +38,7 @@ impl Session {
 /// The value at `at` of `row`, a row of the table of program object `object` as the database holds it, is read.
 pub(crate) fn database_row_value_read(engine: &Engine, object: usize, row: &[Value], at: usize) {
     column_read(engine, object, at);
-    relation_field_no_database_row_read(engine, object, row, at);
+    assumed_value_database_read(engine, object, row, at);
     if let (true, Some(t)) = (engine.table_facts[object].key_table, &engine.tables[object])
         && let Some(m) = super::fields::key_row_mark(engine, t, row).filter(|m| m.covers(at))
     {

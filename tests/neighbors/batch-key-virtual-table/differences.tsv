@@ -123,7 +123,3 @@ KP Table Keys::Crm_SortedBySystemId	ASSUMED key-table-declared-key-properties (c
 KP Table Keys::Temp_GetTable	ASSUMED key-table-declared-key-properties,last-error-flag-runtime-errors (corpus PR 2781)
 KP Table Keys::Temp_OpenTemporary	ASSUMED key-table-declared-key-properties,last-error-flag-runtime-errors (corpus PR 2781)
 KP Table Keys::Temp_SortedBySystemId	ASSUMED key-table-declared-key-properties (corpus PR 2781)
-KP Object Readers::Query_ClusteredColumn	ASSUMED key-table-declared-key-properties (corpus PR 2781)
-KP Object Readers::Query_FilterOnSqlIndexColumn	ASSUMED key-table-declared-key-properties (corpus PR 2781)
-KP Object Readers::Query_RowsOfATemporaryType	ASSUMED key-table-declared-key-properties (corpus PR 2781)
-KP Object Readers::Query_SqlIndexColumn	ASSUMED key-table-declared-key-properties (corpus PR 2781)

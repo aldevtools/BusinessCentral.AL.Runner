@@ -1008,7 +1008,7 @@ impl Session {
                 .get_filters(rec, t, crate::views::FiltersOf::Record)
                 .map(|s| Value::Text(s.into())),
             RecordOp::GetFilter => self
-                .field_filter_text(rec, arg_pos(args, 0)?)
+                .record_filter_text(rec, arg_pos(args, 0)?)
                 .map(|s| Value::Text(s.into())),
             RecordOp::GetView => {
                 let use_names = match args.first() {
@@ -1606,7 +1606,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (pos, v) in values {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
+            crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
         }
         Ok(())
     }
@@ -1678,9 +1678,9 @@ impl Session {
             };
             if let Some(v) = self.transfer_field(&cx, (dp, sp), &updates)? {
                 // Into another table the value leaves the Field table: it is read here. Into a Field record it keeps its mark
-                // (`relation_field_no_readers::transferred`, below).
+                // (`assumed_value::transferred`, below).
                 if src_table != t.object as usize {
-                    crate::platform::relation_field_no_readers::marked_value_read(&src_fields, sp);
+                    crate::platform::assumed_value::assumed_value_read(&src_fields, sp);
                     crate::platform::value_read::column_read(&self.engine, src_table, sp);
                 }
                 updates.push((dp, v));
@@ -1726,7 +1726,7 @@ impl Session {
             r.take_buffer_marks(&src.borrow());
             r.row_id = row_id;
         }
-        crate::platform::relation_field_no_readers::transferred(&mut r.fields, &updates, &src_fields, same_table);
+        crate::platform::assumed_value::transferred(&mut r.fields, &updates, &src_fields, same_table);
         for (dp, v) in updates {
             r.fields[dp] = v;
         }

@@ -203,7 +203,7 @@ pub(super) fn field_key_rows(p: &Providers, t: &TableDef, pk: &[Value]) -> Optio
 
 /// The assumption RelationFieldNo of `row`, a row of the database Field table, rests on, if any: what [`table_entries`] marked
 /// the row with. Told by its key, since a row of the database table is the field it describes; a buffer or a temporary row
-/// carries its own mark (`relation_field_no_readers::marks`).
+/// carries its own mark (`assumed_value`).
 pub(super) fn relation_field_no_assumption(
     engine: &crate::Engine,
     t: &TableDef,
@@ -283,7 +283,7 @@ fn table_entries(
             // RelationTableNo and RelationFieldNo of a relation whose condition rests on an assumption carry its flag
             // (corpus PR 1437, merged, not pinned yet: table-objects/extensions/ExtRelationEnumNamespace_Tests.al:353). Of a
             // relation without a field that `field_relation` assumes only RelationFieldNo does (issue 10396): a buffer that takes
-            // the row carries the mark with the value, and a read of it marks the assumption (`relation_field_no_readers::marks`).
+            // the row carries the mark with the value, and a read of it marks the assumption (`assumed_value`).
             Ok(relation) => out.push(match (f.relation_condition_assumption(), relation) {
                 (Some(a), _) => Entry::ok(r).assuming_in(a, vec![pos(t, 21), pos(t, 22)]),
                 (None, Some(rest)) if rest.table_too => {
