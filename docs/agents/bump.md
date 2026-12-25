@@ -29,7 +29,9 @@ merge train and a corpus bump):
 - The assumptions table in `docs/probes-needed.md`
   (`al-test-cli --assumptions-doc`). The merge train regenerates it, so another
   pull request does not change it: the row text a reviewer reads is the entry
-  file itself. The text outside the table is still yours to edit.
+  file itself. A corpus bump is the exception: no train regenerates it, so after
+  any registry or refusal key change the bump runs `--assumptions-doc` and
+  `--refusals-doc` itself. The text outside the tables is still yours to edit.
 
 The coverage maps (`docs/corpus-coverage.md` and `.json`, `--coverage-map`;
 `docs/corpus-behavior-coverage.md` and `.json`, `--behavior-coverage-map`) are

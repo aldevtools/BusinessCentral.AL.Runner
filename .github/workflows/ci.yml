@@ -246,7 +246,7 @@ jobs:
           fi
           # A note, not a failure: the file has hand-written rows too, and older branches carry the generated tables.
           if [ "$PROBES_TABLE_MUST_BE_CURRENT" != 1 ] && grep -qxF docs/probes-needed.md <<<"$files"; then
-            echo "::notice file=docs/probes-needed.md::The merge train regenerates the tables of this file, and a change to them conflicts with other pull requests. Unless you edited text outside the tables, drop the change: git checkout origin/main -- docs/probes-needed.md (then commit)."
+            echo "::notice file=docs/probes-needed.md::The merge train regenerates the tables of this file, and a change to them conflicts with other pull requests. Unless you edited text outside the tables, drop the change: git restore --source=origin/main...HEAD --staged --worktree docs/probes-needed.md (then commit)."
           fi
           while IFS= read -r f; do
             case "$f" in
@@ -403,20 +403,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           components: rustfmt, clippy
-      # The tree this pull request run tests (the merge commit checked out). The job merge-check of the push to main
-      # compares it with the tree of the new main commit (header, owner decision 2026-11-04). Not on a draft: a draft
-      # runs only this job, so its run did not test the tree with the full set and must not let main skip that set.
-      - name: Record the tested tree
-        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
-        run: |
-          mkdir -p "$RUNNER_TEMP/tested-tree"
-          git rev-parse 'HEAD^{tree}' > "$RUNNER_TEMP/tested-tree/tree.txt"
-      - uses: actions/upload-artifact@v4
-        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
-        with:
-          name: tested-tree
-          path: ${{ runner.temp }}/tested-tree/tree.txt
-          retention-days: 14
       - run: cargo fmt --all --check
       # Default features: clippy also lints the two corpus-wide test files.
       - run: cargo clippy --all-targets -- -D warnings
@@ -428,6 +414,33 @@ jobs:
       # ones), so that step does not compile it again.
       - name: Build the debug binary
         run: cargo build --workspace --no-default-features --bin al-test-cli
+      - name: Are the generated tables of docs/probes-needed.md current?
+        id: tables
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft != true
+        run: |
+          ./target/debug/al-test-cli --root . --assumptions-doc
+          ./target/debug/al-test-cli --root . --refusals-doc
+          if git diff --quiet -- docs/probes-needed.md; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            git checkout -q -- docs/probes-needed.md
+            echo "::notice::A generated table of docs/probes-needed.md is stale: this run records no tested tree, so the push to main runs the tests again."
+          fi
+      # The tree this pull request run tests (the merge commit checked out). The job merge-check of the push to main
+      # compares it with the tree of the new main commit (header, owner decision 2026-11-04). Not on a draft: a draft
+      # runs only this job, so its run did not test the tree with the full set and must not let main skip that set.
+      # Not with a stale generated table either: this run let it pass, and the push to main has to run `test` to fail on it.
+      - name: Record the tested tree
+        if: steps.tables.outputs.current == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/tested-tree"
+          git rev-parse 'HEAD^{tree}' > "$RUNNER_TEMP/tested-tree/tree.txt"
+      - uses: actions/upload-artifact@v4
+        if: steps.tables.outputs.current == 'true'
+        with:
+          name: tested-tree
+          path: ${{ runner.temp }}/tested-tree/tree.txt
+          retention-days: 14
       - name: Microsoft apps of every pinned BC build
         uses: ./.github/actions/bc-artifacts
         with:

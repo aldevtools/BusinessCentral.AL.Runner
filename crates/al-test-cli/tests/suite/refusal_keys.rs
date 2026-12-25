@@ -131,6 +131,19 @@ fn every_entry_is_used_somewhere() {
     );
 }
 
+/// Without this line of `ci.yml` both table tests pass a stale table everywhere, `main` included.
+#[test]
+fn ci_requires_current_tables_outside_ordinary_pull_requests() {
+    let ci = std::fs::read_to_string(repo().join(".github/workflows/ci.yml")).expect("ci.yml");
+    let name = format!("{PROBES_TABLE_MUST_BE_CURRENT}:");
+    let line = ci.lines().map(str::trim).find(|l| l.starts_with(&name));
+    let want = format!(
+        "{name} ${{{{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train-') || \
+         startsWith(github.head_ref, 'corpus-bump/')) && '1' || '0' }}}}"
+    );
+    assert_eq!(line, Some(want.as_str()));
+}
+
 #[test]
 fn the_refusal_keys_table_of_probes_needed_is_current() {
     let path = repo().join("docs/probes-needed.md");
