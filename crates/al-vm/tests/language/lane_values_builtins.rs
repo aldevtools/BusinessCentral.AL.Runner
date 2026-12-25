@@ -557,8 +557,9 @@ fn the_stored_length_of_a_blob_is_given_only_for_the_pinned_sizes() {
     assert_eq!(r("29.0", "Hundred"), "10");
     // 6 `x`: 9 (corpus PR 2813, Blob_LengthBeforeCalcFields_SameLetter6_IsDeflatePlus4), by `blob-stored-size-rule`.
     assert_eq!(r("29.0", "Six"), "9");
-    // In the 27 and 28 series these contents have no number (ADR-040, amendment of 2026-12-25). 5 `x` is 9 on Windows and 11 on
-    // Linux there (corpus PR 2813, Blob_LengthBeforeCalcFields_SameLetter5_IsDeflatePlus4 and its Windows run).
+    // In the 27 and 28 series these contents have no number (ADR-040, amendment of 2026-12-25). 5 `x` is 9 on Windows (the run
+    // made for corpus codeunit 95042, LTBSSProbe.Codeunit.al) and 11 on Linux there (corpus PR 2813,
+    // Blob_LengthBeforeCalcFields_SameLetter5_IsDeflatePlus4, which now asserts it from the 29 series only).
     for (bc, routine) in [("27.5", "One"), ("28.5", "One"), ("27.5", "Five"), ("27.5", "Hundred")] {
         let shown = r(bc, routine);
         assert!(shown.parse::<i32>().is_err(), "{bc} {routine}: {shown}");
