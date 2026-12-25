@@ -14,3 +14,4 @@ TV Tests::Served_HiddenRowNoKeyFieldTells	ASSUMED tree-page-rows-cut-by-keys (co
 TV Tests::Served_RowsCutPageCodeSeesAllRows	ASSUMED tree-page-rows-cut-by-keys (corpus PR 2761)
 TV Tests::Refused_WriteOnRowsCut	REFUSED a call on a tree whose rows no key field tells apart
 TV Tests::Refused_PageEventOnRowsCut	REFUSED a subscriber of a page event on a tree whose rows no key field tells apart
+TV Tests::Served_StyledTableWithCode	ASSUMED tree-page-variable-long-view (corpus PR 2627)
