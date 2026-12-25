@@ -1,8 +1,8 @@
 //! The refusal key lists of every crate that refuses, together (ADR-071; owner decision 2026-11-10: one list per crate,
 //! checked together by one test, `tests/suite/refusal_keys.rs`). Each list is the `ALL` its crate's
 //! `refusal_keys!` call makes from `src/refusals/<key>.rs`. A crate that starts a list adds a row to [`LISTS`].
-//! `docs/probes-needed.md` holds a table generated from these lists (`--refusals-doc` writes it; the test fails while
-//! it is stale).
+//! `docs/probes-needed.md` holds a table generated from these lists (`--refusals-doc` writes it; the merge train keeps
+//! it current, `al_builtins::assumptions::check_probes_table`).
 //!
 //! The refusal key lists of every crate that refuses, together (ADR-071, `LISTS`), and the generated
 //! table of `docs/probes-needed.md` (`--refusals-doc`; the suite test `refusal_keys` checks the lists

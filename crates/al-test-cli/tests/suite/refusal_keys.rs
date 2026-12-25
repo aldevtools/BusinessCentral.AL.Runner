@@ -1,9 +1,11 @@
 //! The refusal key lists of all crates together (ADR-071 conformance; owner decision 2026-11-10: one list per crate
 //! that refuses, checked together here): unique, lower case and dotted, a known area, no entry named `legacy`, one
-//! file per key named by it, every key used, and the generated table of `docs/probes-needed.md` current.
+//! file per key named by it, every key used, and the generated table of `docs/probes-needed.md` current where it must be.
 
+use al_builtins::assumptions::{PROBES_TABLE_MUST_BE_CURRENT, check_probes_table};
 use al_builtins::refusal::{AREAS, LEGACY};
 use al_test_cli::refusal_keys::{LISTS, all, probes_needed_doc};
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 fn repo() -> PathBuf {
@@ -138,8 +140,10 @@ fn the_refusal_keys_table_of_probes_needed_is_current() {
         std::fs::write(&path, &new).expect("write docs/probes-needed.md");
         return;
     }
-    assert!(
-        new == text,
-        "the refusal keys table of docs/probes-needed.md is stale: run al-test-cli --root . --refusals-doc"
-    );
+    let strict = std::env::var_os(PROBES_TABLE_MUST_BE_CURRENT).is_some_and(|v| v == "1");
+    let command = "al-test-cli --root . --refusals-doc";
+    if let Some(note) = check_probes_table(&text, &new, strict, command).unwrap_or_else(|e| panic!("{e}")) {
+        // Written to the stream itself: the test harness captures `eprintln!` of a passing test.
+        let _ = writeln!(std::io::stderr(), "{note}");
+    }
 }

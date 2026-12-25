@@ -126,6 +126,10 @@ permissions:
   contents: read
 
 env:
+  # '1' where the generated tables of docs/probes-needed.md must be current: every event but a pull request (main,
+  # release, a corpus bump branch, the nightly and release checks), a merge train and a corpus bump pull request.
+  # Elsewhere a stale table passes: the merge train regenerates it.
+  PROBES_TABLE_MUST_BE_CURRENT: ${{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train-') || startsWith(github.head_ref, 'corpus-bump/')) && '1' || '0' }}
   # The built sidecar, for the sidecar tests and the corpus run. A missing .NET fails, not skips.
   ALRT_DOTNET_SIDECAR: ${{ github.workspace }}/target/dotnet-sidecar/AlDotNetSidecar.dll
   ALRT_REQUIRE_DOTNET: "1"
@@ -239,6 +243,10 @@ jobs:
           if [ "$count" -eq 0 ] || [ "$count" -ge 3000 ]; then
             echo "Every job runs: $count changed files read." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
+          fi
+          # A note, not a failure: the file has hand-written rows too, and older branches carry the generated tables.
+          if [ "$PROBES_TABLE_MUST_BE_CURRENT" != 1 ] && grep -qxF docs/probes-needed.md <<<"$files"; then
+            echo "::notice file=docs/probes-needed.md::The merge train regenerates the tables of this file, and a change to them conflicts with other pull requests. Unless you edited text outside the tables, drop the change: git checkout origin/main -- docs/probes-needed.md (then commit)."
           fi
           while IFS= read -r f; do
             case "$f" in
