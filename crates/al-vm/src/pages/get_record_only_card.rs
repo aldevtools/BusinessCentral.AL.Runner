@@ -112,7 +112,7 @@ impl Session {
         Ok(None)
     }
 
-    /// The reads of `CurrPage.Update` before its read of the row, on a page without a repeater: S and X (handed B2, on B1 `[B1 ]B1 B2
+    /// The reads of `CurrPage.Update(false)` before its read of the row, on a page without a repeater: S and X (handed B2, on B1 `[B1 ]B1 B2
     /// B1 B1`), or for an X that is gone the row the page then stands on (S: `[B1 ]B1 B2 B2`; X was S, the next row of the
     /// view, else the one before it: `[B2 ]B2 B3`, `[B3 ]B3 B2`). The cells are "LT WR3 S CardPlain Tests" and its ListPlus
     /// sister. A view without rows and a page with an edit keep the answer of every other page.

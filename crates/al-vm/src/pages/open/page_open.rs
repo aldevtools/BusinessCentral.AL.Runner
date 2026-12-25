@@ -466,7 +466,6 @@ impl Session {
             s.row_exprs = Default::default();
             s.row_exprs_live = false;
             s.row_prop_vars = Default::default();
-            s.row_read_vars = Default::default();
             s.agcr_after_new = false;
             reset_host_row_flags(&mut s);
             s.expanded = Vec::new();

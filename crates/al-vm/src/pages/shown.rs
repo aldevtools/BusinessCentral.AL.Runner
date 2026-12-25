@@ -448,7 +448,7 @@ impl Session {
                 continue;
             };
             // What BC shows for an expression that fails when the page refreshes is not pinned: its reads are refused.
-            shown.push((idx, self.with_row_read_vars(st, |s| s.control_routine(st, idx, r)).ok()));
+            shown.push((idx, self.control_routine(st, idx, r).ok()));
         }
         let mut s = st.borrow_mut();
         s.shown_exprs = shown;
@@ -517,9 +517,6 @@ impl Session {
         }
         let now = live(self)?;
         if ops::compare(&now, &kept).is_ok_and(|o| o.is_eq()) {
-            return Ok(now);
-        }
-        if self.shown_follows_variables(st, idx)? {
             return Ok(now);
         }
         unsupported(format!(
@@ -756,12 +753,9 @@ pub(super) fn shown_tree(root: &St) -> Vec<St> {
     out
 }
 
-/// The codeunit procedures `pure_routine` follows one inside the other. From this depth on it accepts no call at all.
-pub(super) const PURE_CALLS: usize = 4;
-
 /// Routine `r` of `object` only returns a value computed by `pure_expr`.
-pub(super) fn pure_routine(program: &ir::Program, object: usize, r: usize, depth: usize) -> bool {
-    if depth > PURE_CALLS {
+fn pure_routine(program: &ir::Program, object: usize, r: usize, depth: usize) -> bool {
+    if depth > 4 {
         return false;
     }
     let Some(routine) = program.objects[object].routines.get(r) else {
