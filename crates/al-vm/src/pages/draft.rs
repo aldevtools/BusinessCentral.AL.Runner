@@ -719,6 +719,7 @@ impl Session {
 
     /// `save_row`, with what it did to a stored row: `Some` when the page's own Modify of the row ran, after OnModifyRecord.
     pub(super) fn save_row_outcome(&mut self, st: &St) -> Result<Option<PageModify>, Signal> {
+        self.early_store_ends(st);
         let (cursor, draft, dirty) = {
             let s = st.borrow();
             (s.cursor, s.draft, s.dirty)

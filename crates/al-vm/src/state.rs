@@ -741,6 +741,8 @@ pub(crate) struct PageClients {
     /// The depth of the call stack at which the parts of a page read their rows past a waiting Insert error
     /// (`parts_read_past_waiting_insert`).
     pub(crate) parts_read_past_insert: Option<usize>,
+    /// The hosts whose edit the first call on a part stored earlier than the runner did before (`pages/early_stored_host.rs`).
+    pub(crate) early_stored_hosts: Vec<crate::pages::EarlyStoredHost>,
     /// The open that starts next is a TestPage's own OpenEdit, OpenView or OpenNew (taken by `open_page_as`).
     pub(crate) test_open: bool,
     /// How many test methods the runner started in this session (`Session::start_test_method`): a page records it at each open

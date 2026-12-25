@@ -2110,6 +2110,7 @@ impl Session {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(());
         };
+        self.early_store_ends(&host);
         if !host.borrow().open
             || !host.borrow().dirty
             || host.borrow().draft
@@ -2302,7 +2303,11 @@ impl Session {
         if let (PageMethod::SetValue, Some(target)) = (m, target) {
             self.note_test_write_on_part(child, target, args)?;
         }
-        let Some(host) = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
+        let Some(host) = host_of else {
+            // A top-level page: a call other than a field read or Close can see that its edit is stored already.
+            if !(m == PageMethod::Close || (args.is_empty() && Self::field_read(m))) {
+                self.assume_early_stored(child);
+            }
             return Ok(());
         };
         let reached_before = std::mem::replace(&mut child.borrow_mut().part_accessed, true);

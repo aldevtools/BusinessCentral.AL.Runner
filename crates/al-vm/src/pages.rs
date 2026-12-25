@@ -220,6 +220,7 @@ mod background;
 mod builtin_mode_action;
 mod card_action_body;
 mod card_action_landing;
+mod early_stored_host;
 mod end_move_no_read;
 mod flowfield_hidden;
 pub(crate) use background::BgWorker;
@@ -451,11 +452,13 @@ mod validate_view_refresh;
 mod walk_parts;
 pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
+pub(crate) use early_stored_host::EarlyStoredHost;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
     ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
-    LiteralClassesAtOpen, LookupKind, MainClose, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards, ReadUpFromLast,
-    SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
+    LiteralClassesAtOpen, LookupKind, MainClose, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards,
+    ReadUpFromLast, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control,
+    test_control_by_id,
 };
 
 impl Session {

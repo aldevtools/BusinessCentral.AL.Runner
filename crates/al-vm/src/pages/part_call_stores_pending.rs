@@ -59,6 +59,9 @@ impl Session {
         target: Option<&ControlTarget>,
         field_read: bool,
     ) -> Result<bool, Signal> {
+        if field_read {
+            self.assume_early_stored(host);
+        }
         if !self.measured_first_part_call(host, child) {
             return Ok(false);
         }
@@ -85,28 +88,42 @@ impl Session {
         if host.borrow().part_save_swallowed.is_some() || Self::held_until_close(host) {
             return Ok(true);
         }
-        let linked = self.part_is_linked(host, child);
+        if edited && m == PageMethod::Invoke {
+            // An action of a part has its own pinned rule (`save_before_action`: pages/actions/Y45SaveBeforeAction.al:714
+            // Doc_SetName_LineAction, :1029 CardPart_SetName_LineAction). When the host's OnModify raises there, Close runs no
+            // trigger of the page (:1487 Doc_ModifyError_LineAction `close`), unlike after the other first calls.
+            return Ok(false);
+        }
         let typed = host.borrow().typed_new_row;
         let factbox = self.part_in_factboxes(host, child);
-        if new {
-            if !factbox && !self.new_host_insert_pinned(host, child, m, target) {
-                assume(Assumption::FirstPartCallStoresPendingRow);
-            }
+        let assumption = if new {
+            (!factbox && !self.new_host_insert_pinned(host, child, m, target))
+                .then_some(Assumption::FirstPartCallStoresPendingRow)
         } else if !self.host_edit_save_pinned(host, child, m, target, field_read)?
             // The read after the SetValue that follows New() runs under `new-row-focus-stays-in-row`.
             && !(typed != TypedRow::None && m == PageMethod::Value)
             && !(factbox && !field_read)
         {
-            assume(if linked {
+            Some(if self.part_is_linked(host, child) {
                 Assumption::LinkedPartCallSavesHostEdit
             } else {
                 Assumption::UnlinkedPartCallSavesHostEdit
-            });
+            })
+        } else {
+            None
+        };
+        match assumption {
+            Some(a) if edited && !factbox => self.store_host_edit_flagged(host, a, field_read)?,
+            _ => {
+                if let Some(a) = assumption {
+                    assume(a);
+                }
+                if factbox {
+                    return Ok(true);
+                }
+                self.save_at_part_call(host, host)?;
+            }
         }
-        if factbox {
-            return Ok(true);
-        }
-        self.save_at_part_call(host, host)?;
         if typed != TypedRow::None {
             // A later part write keeps its answer for the row the SetValue after New() inserted.
             host.borrow_mut().typed_new_row = TypedRow::AsMain;
@@ -372,7 +389,7 @@ impl Session {
 
     /// Saves the pending row of `st`, which is `host` or a part of it, at a part call. The call's own answer stays: the triggers
     /// of the save do not replace it.
-    fn save_at_part_call(&mut self, host: &St, st: &St) -> Result<(), Signal> {
+    pub(super) fn save_at_part_call(&mut self, host: &St, st: &St) -> Result<(), Signal> {
         let before = self.page_rec(st).borrow().fields.clone();
         let used = self.ret_used;
         let pending = self.tx.open.deferred_insert.is_some();
