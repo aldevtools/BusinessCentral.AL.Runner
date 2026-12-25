@@ -114,6 +114,7 @@ impl Providers {
             .into_iter()
             .filter_map(|r| all.entry_of(t, &t.primary_key(r)))
             .collect();
+        // Entries of a list, marked already.
         Some(Listed::Own(Rc::new(Mat::new(t, entries))))
     }
 
