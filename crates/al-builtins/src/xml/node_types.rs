@@ -257,15 +257,25 @@ pub(super) fn attribute_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
         return unsupported("XmlAttribute.Create with a namespace and a colon in the name (not pinned)");
     }
     check_name(&local)?;
-    Ok(tagged(
-        "XmlAttribute",
-        new_node(XData::Attribute {
-            prefix: String::new(),
-            local,
-            ns,
-            value,
-        }),
-    ))
+    let origin = match reserved_prefix(&ns) {
+        Some(_) => Origin::Reserved,
+        None => Origin::Create,
+    };
+    if origin == Origin::Reserved {
+        assume(Assumption::XmlCreatedAttributePrefix);
+        if ns == XMLNS_URI && !is_declarable(&local, &value) {
+            return Err(nav_argument());
+        }
+    }
+    let prefix = reserved_prefix(&ns).unwrap_or_default();
+    let attr = new_node(XData::Attribute {
+        prefix: prefix.into(),
+        local,
+        ns,
+        value,
+    });
+    set_origin(&attr, origin);
+    Ok(tagged("XmlAttribute", attr))
 }
 
 pub(super) fn attribute_create_ns_decl(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
@@ -278,22 +288,30 @@ pub(super) fn attribute_create_ns_decl(_: &mut dyn Ctx, _: Option<&mut Value>, a
     if uri.is_empty() {
         return Err(nav_argument());
     }
-    if prefix == "xmlns" || prefix == "xml" {
+    // `xml` can be declared for its own namespace, which no other prefix can stand for (corpus PR 2676,
+    // XmlAttribute_Name_XmlNamespaceDeclared_HasPrefixXml, XmlAttribute_CreateNamespaceDeclaration_XmlNamespaceOtherPrefix_Throws).
+    if uri == XML_URI {
+        assume(Assumption::XmlCreatedAttributePrefix);
+        if prefix != "xml" {
+            return Err(nav_argument());
+        }
+    } else if prefix == "xmlns" || prefix == "xml" {
         if uri != "urn:x" {
             return unsupported("CreateNamespaceDeclaration with the prefix xml or xmlns (only urn:x is pinned)");
         }
         return Err(nav_argument());
     }
-    let (p, l) = ("xmlns".to_string(), prefix);
-    Ok(tagged(
-        "XmlAttribute",
-        new_node(XData::Attribute {
-            prefix: p,
-            local: l,
-            ns: XMLNS_URI.into(),
-            value: uri,
-        }),
-    ))
+    let declares_xml = uri == XML_URI;
+    let attr = new_node(XData::Attribute {
+        prefix: "xmlns".into(),
+        local: prefix,
+        ns: XMLNS_URI.into(),
+        value: uri,
+    });
+    if declares_xml {
+        set_origin(&attr, Origin::Reserved);
+    }
+    Ok(tagged("XmlAttribute", attr))
 }
 
 pub(super) fn text_like_create(tag: &'static str, a: &[Value]) -> NResult {
@@ -517,6 +535,15 @@ pub(super) fn value_prop(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
     let h = recv_or_uninit(r, &own)?;
     if let Some(v) = a.first() {
         let t = crate::native::text_of(v).ok_or_else(|| Signal::Unsupported("non-text XML value".into()))?;
+        let undeclarable = origin_of(&h) == Origin::Reserved
+            && with(
+                &h,
+                |d| matches!(d, XData::Attribute { local, ns, .. } if ns == XMLNS_URI && !is_declarable(local, &t)),
+            );
+        if undeclarable {
+            // BC stops the test (corpus PR 2676, the comment on these calls in XmlAttributes.al).
+            return unsupported("a declaration given the value of a namespace its prefix cannot stand for");
+        }
         with(&h, |d| match d {
             XData::Attribute { value, .. } => *value = t.to_string(),
             XData::Text(s) | XData::CData(s) | XData::Comment(s) => *s = t.to_string(),

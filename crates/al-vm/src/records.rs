@@ -102,7 +102,9 @@ pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
+mod uncreated_import;
 mod write_notes;
+pub(crate) use uncreated_import::{reads_imported_media, uncreated_import_end_for_operands};
 mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
@@ -972,7 +974,7 @@ impl Session {
         id: [u8; 16],
     ) -> Result<bool, Signal> {
         let filters = [FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field: pos,
             expr: FilterExpr::Eq(Value::Guid(id)),
@@ -1317,7 +1319,7 @@ impl Session {
             let filters: Vec<FieldFilter> = t.keys[k]
                 .iter()
                 .map(|&f| FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: f,
                     expr: FilterExpr::Eq(row[f].clone()),
@@ -2201,6 +2203,11 @@ impl Session {
     /// ([`RUN_PAGE_LINK_OPEN`]) is narrower, see [`Self::run_page_link_open_op`].
     fn unpinned_buffer_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         let why = rec.borrow().unpinned_buffer.unwrap_or_default();
+        if why == al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER
+            && let Some(answer) = self.uncreated_import_write(method, rec, args)?
+        {
+            return Ok(answer);
+        }
         if why == RUN_PAGE_LINK_OPEN || why == RUN_PAGE_LINK_OPEN_FILLED {
             return self.run_page_link_open_op(method, rec, args);
         }
@@ -2428,6 +2435,9 @@ impl Session {
         self.probed_source_before(method, rec, args);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);
+        if method == RecordOp::DeleteAll {
+            self.uncreated_import_before_delete_all(rec, args)?;
+        }
         // On the store as it is: a view without the queued rows would show a change of the table (`bg_watched_read`).
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
@@ -2456,6 +2466,9 @@ impl Session {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }
         self.own_read_after(method, rec, inserted, matches!(r, Ok(Value::Boolean(true))));
+        if method == RecordOp::DeleteAll {
+            self.uncreated_import_after_delete_all(rec, r.is_ok())?;
+        }
         self.end_record_op_for_query_cache();
         r
     }
