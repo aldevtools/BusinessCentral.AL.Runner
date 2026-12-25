@@ -397,7 +397,7 @@ impl Session {
 
     /// OnOpenPage, noting what it did to the lookup mode: how often it called `LookupMode`, and the mode before it where
     /// it switched the mode (`builtin_enabled`).
-    fn on_open_page_noting_lookup(&mut self, st: &St) -> Result<Value, Signal> {
+    fn on_open_page_noting_lookup(&mut self, st: &St) -> Result<Option<Value>, Signal> {
         let lookup_before = st.borrow().lookup;
         let calls_before = st.borrow().lookup_calls;
         let opened = self.page_trigger(st, "onopenpage", vec![]);
