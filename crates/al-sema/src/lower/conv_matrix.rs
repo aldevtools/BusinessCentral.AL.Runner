@@ -155,14 +155,9 @@ impl super::Lowerer<'_> {
 impl super::Lowerer<'_> {
     /// The shapes refused for an argument handed to a Variant parameter; `Ok(Some(textconst))` when the argument goes in as a
     /// TextConstant (`text_constant_into_variant`).
-    pub(super) fn refuse_variant_argument(
-        &self,
-        target: &Ty,
-        node: &al_syntax::SyntaxNode,
-        site: super::convert::TextConstantSite,
-    ) -> super::L<Option<bool>> {
+    pub(super) fn refuse_variant_argument(&self, target: &Ty, node: &al_syntax::SyntaxNode) -> super::L<Option<bool>> {
         self.refuse_session_ending_ternary(target, node)?;
-        self.text_constant_into_variant(target, node, site)
+        self.text_constant_into_variant(target, node)
     }
 
     /// `Cond ? Label : 'literal'` (a Label before the colon, a text literal after it) as the exit value of a Variant function

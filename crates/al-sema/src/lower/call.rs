@@ -638,19 +638,7 @@ impl Lowerer<'_> {
                             out.push(ir::Arg::Value(value));
                             continue;
                         }
-                        let (callee_local, callee_has_attributes) = self.callee_shape(object, routine);
-                        let site = if receiver_node.is_none()
-                            && ir::is_same_object_procedure_argument(
-                                object == self.oi,
-                                instance.is_none(),
-                                callee_local,
-                                callee_has_attributes,
-                            ) {
-                            super::convert::TextConstantSite::ArgumentOfSameObjectProcedure
-                        } else {
-                            super::convert::TextConstantSite::Other
-                        };
-                        if let Some(textconst) = self.refuse_variant_argument(&p.ty, a, site)? {
+                        if let Some(textconst) = self.refuse_variant_argument(&p.ty, a)? {
                             out.push(ir::Arg::Value(self.text_constant(value, textconst)?));
                             continue;
                         }
