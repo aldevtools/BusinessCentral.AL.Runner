@@ -679,6 +679,8 @@ const SECOND_ASK_SRC: &str = "table 50100 A { fields { field(1; No; Integer) { }
         procedure RaisesAWrite() var R: Codeunit Raises; begin R.Raise(false); end;
         procedure RaisesALoggedWrite() var R: Codeunit Raises; begin R.Raise(true); end;
         procedure WritesA() var R: Record A; begin R.No := 7; if R.Insert() then; end;
+        procedure QueuesAWrite() var R: Record A; begin R.No := 8; R.Insert(); end;
+        procedure QueuesALoggedWrite() var R: Record Logged; begin R.No := 8; R.Insert(); end;
         procedure WritesB() var R: Record B; begin R.No := 7; if R.Insert() then; end;
         procedure WritesByWorkDate() var R: Record \"By Work Date\"; begin R.No := 7; if R.Insert() then; end;
         procedure WritesLogged() var R: Record Logged; begin R.No := 7; if R.Insert() then; end;
@@ -774,6 +776,16 @@ fn a_second_ask_inside_an_event_subscriber_marks_only_what_it_left() {
     );
 }
 
+// So does the Insert statement whose write is queued: it runs when its ask comes and after it.
+#[test]
+fn a_second_ask_of_a_queued_insert_marks_only_what_it_left() {
+    assert!(marked_after_asks(&["WritesA"], &["QueuesAWrite", "WritesA"]).is_empty());
+    assert_eq!(
+        marked_after_asks(&["WritesLogged"], &["QueuesALoggedWrite", "WritesLogged"]),
+        ["QueuesALoggedWrite"]
+    );
+}
+
 // A codeunit that asks a setup for the first time in the held login's session asks as BC does.
 #[test]
 fn a_setup_no_earlier_codeunit_asked_marks_nothing() {
@@ -788,6 +800,7 @@ const HAND_ON_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Int
     table 50103 \"By Kept\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     table 50104 \"By Setup\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     table 50105 Setup { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    table 50109 \"By Sequence\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     codeunit 50106 Flag { SingleInstance = true; var On: Boolean; Asks: Integer; Kept: Boolean;
         procedure SetOn() begin On := true; end; procedure IsOn(): Boolean begin exit(On); end;
         procedure Count() begin Asks += 1; end;
@@ -802,6 +815,7 @@ const HAND_ON_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Int
                 Database::\"By Flag\": OnDatabaseInsert := F.IsOn();
                 Database::\"By Kept\": begin F.Count(); OnDatabaseInsert := F.IsKept(); end;
                 Database::\"By Setup\": begin F.Count(); OnDatabaseInsert := F.IsOn() or S.IsEmpty(); end;
+                Database::\"By Sequence\": begin F.Count(); OnDatabaseInsert := NumberSequence.Exists('Drawn'); end;
             end;
         end; }
     codeunit 50108 Calls { var N: Integer;
@@ -810,6 +824,8 @@ const HAND_ON_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Int
         procedure KeepsTheLoginRows() var R: Record \"Login Row\"; begin N := R.Count(); end;
         procedure UsesWhatItKept() begin if N = 7 then Error('x'); end;
         procedure WritesCounted() var R: Record Counted; begin R.No += 1; if R.Insert() then; end;
+        procedure DrawsAndWrites() var R: Record Counted; begin NumberSequence.Insert('Drawn'); if NumberSequence.Next('Drawn') = 0 then R.Insert(); end;
+        procedure WritesBySequence() var R: Record \"By Sequence\"; begin if R.Insert() then; end;
         procedure WritesByFlag() var R: Record \"By Flag\"; begin R.No := 7; if R.Insert() then; end;
         procedure KeepsAndWrites() var F: Codeunit Flag; R: Record \"By Kept\"; begin F.Keep(); if R.Insert() then; end;
         procedure SetsUpAndWrites() var S: Record Setup; R: Record \"By Setup\"; begin if S.Insert() then; if R.Insert() then; end; }";
@@ -856,6 +872,8 @@ fn flagged<'a>(held: &[&str], own: &[&str], tests: &[&'a str]) -> Vec<&'a str> {
     let mut test = |name: &str| {
         al_builtins::assumptions::clear_hits();
         al_builtins::assumptions::add_hit_bits(every);
+        // As the runner starts every test method.
+        session.seed_test_method(50108, name, true, true);
         session.store_mut().watch(tables.clone());
         call(&mut session, name);
         let (hit, again) = (session.store_mut().watch_hits(), session.store_mut().watch_again());
@@ -883,6 +901,17 @@ fn a_setup_that_a_login_of_its_own_answers_alike_marks_only_the_test_that_asks()
     assert_eq!(
         flagged(&held, &["LoginAsks"], &tests),
         ["WritesCounted", "WritesCounted"]
+    );
+}
+
+// A number sequence a test drew from is the database's: a login of the codeunit's own holds it too when the ask comes.
+#[test]
+fn a_setup_asked_after_a_number_sequence_was_drawn_marks_only_the_test_that_asks() {
+    let held = ["LoginAsks", "LoginAsks"];
+    let tests = ["DrawsAndWrites", "UsesWhatItKept", "WritesBySequence", "UsesWhatItKept"];
+    assert_eq!(
+        flagged(&held, &["LoginAsks"], &tests),
+        ["DrawsAndWrites", "WritesBySequence"]
     );
 }
 
