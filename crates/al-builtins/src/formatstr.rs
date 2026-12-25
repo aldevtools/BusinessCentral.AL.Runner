@@ -17,6 +17,7 @@ mod separators;
 mod std_comma;
 mod text_codes;
 use crate::describe::Describe;
+use crate::format::report_names::report_name;
 use crate::format::{FormatCtx, civil_from_day, format_value};
 use crate::value::Value;
 use rust_decimal::{Decimal, RoundingStrategy};
@@ -1580,7 +1581,16 @@ fn date_name(
         _ => None,
     };
     let Some(name) = reported else {
-        return code_name(base, date, day_no, ctx.language(), ctx.dutch_report_language());
+        let language = ctx.language();
+        let in_report = ctx.report_language() == Some(language);
+        let pinned = code_name(base, date, day_no, language, in_report && language == 2067);
+        // Measured in a report on a plain Date without a width only.
+        return pinned.or_else(|refusal| {
+            date.filter(|_| in_report && width.is_none() && matches!(v, Value::Date(_, false)))
+                .and_then(|(_, m, _)| report_name(base, language, m, weekday))
+                .map(str::to_string)
+                .ok_or(refusal)
+        });
     };
     let measured_width = if base == "Month Text" { 3 } else { 2 };
     if let Some(w) = width.filter(|w| *w != measured_width) {
@@ -1593,7 +1603,7 @@ fn date_name(
 }
 
 /// The name `<Month Text>` or `<Weekday Text>` shows.
-/// `dutch`: the language 2067 was set by `CurrReport.Language` in a running report (`FormatCtx::dutch_report_language`).
+/// `dutch`: the language 2067 was set by `CurrReport.Language` in a running report (`FormatCtx::report_language`).
 fn code_name(
     base: &str,
     date: Option<(i32, u32, u32)>,
@@ -1608,14 +1618,8 @@ fn code_name(
     }
     let weekday = (day_no.unwrap_or(1) - 1).rem_euclid(7);
     Ok(match (base, date) {
-        ("Month Text", Some((_, 3, _)))
-            if language == 2067
-                && crate::assumptions::hit(crate::assumptions::Assumption::ReportRegionLanguageWords) =>
-        {
-            "maart".to_string()
-        }
         // Dutch (Belgium): December `december` and Wednesday `woensdag` are pinned (reports/runtime/
-        // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067 `mw=december woensdag`); March is assumed above, the other months and days are refused.
+        // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067 `mw=december woensdag`); the other months and days refuse here (`report_name`).
         ("Month Text", Some((_, 12, _))) if language == 2067 => "december".to_string(),
         ("Weekday Text", Some(_)) if language == 2067 && weekday == 2 => "woensdag".to_string(),
         (_, Some((_, m, _))) if language == 2067 => {

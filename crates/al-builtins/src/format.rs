@@ -12,6 +12,7 @@ use std::sync::Arc;
 pub(crate) mod length;
 mod recordid_number;
 mod region;
+pub(crate) mod report_names;
 pub use region::{Region, region_column};
 #[cfg(test)]
 mod region_tests;
@@ -24,11 +25,11 @@ pub trait FormatCtx {
     fn language(&self) -> i32 {
         1033
     }
-    /// Whether the language in force is a `CurrReport.Language := 2067` set in a running report (SaveAs, Execute, Run), the one
-    /// place the Dutch month and weekday names are pinned (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
-    /// `GlobalLanguage(2067)` is not.
-    fn dutch_report_language(&self) -> bool {
-        false
+    /// The language a trigger set with `CurrReport.Language` in a running report (SaveAs, Execute, Run, first use), the place
+    /// the Dutch month and weekday names are pinned (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067)
+    /// and [`report_names`] is measured. `GlobalLanguage` is not one.
+    fn report_language(&self) -> Option<i32> {
+        None
     }
     /// The format region a report set with `CurrReport.FormatRegion` while it runs (None: the session's own).
     fn region(&self) -> Option<String> {
@@ -117,8 +118,8 @@ impl FormatCtx for WithoutRegion<'_> {
     fn language(&self) -> i32 {
         self.0.language()
     }
-    fn dutch_report_language(&self) -> bool {
-        self.0.dutch_report_language()
+    fn report_language(&self) -> Option<i32> {
+        self.0.report_language()
     }
     fn record_id_table(&self, table: u32) -> Option<(String, Option<String>)> {
         self.0.record_id_table(table)
