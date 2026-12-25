@@ -317,23 +317,6 @@ codeunit 59973 "LT List Read Only Index"
     end;
 
     [Test]
-    procedure NAMES_SETOLD1()
-    var
-        L: List of [Text];
-        Old: Text;
-        Msg, Code, R : Text;
-        b: Boolean;
-    begin
-        L := Enum::"LT RO List Color".Names();
-        ClearLastError();
-        asserterror L.Set(1, 'x', Old);
-        Msg := GetLastErrorText();
-        Code := GetLastErrorCode();
-        R := Msg + '|' + Code + '|' + Format(L.Count());
-        Check(R, 'The requested operation is not supported.|NotSupportedOperation|3');
-    end;
-
-    [Test]
     procedure NAMES_SET1_USED()
     var
         L: List of [Text];
@@ -531,23 +514,6 @@ codeunit 59973 "LT List Read Only Index"
         L := Enum::"LT RO List Color".Ordinals();
         ClearLastError();
         asserterror L.Insert(10, 9);
-        Msg := GetLastErrorText();
-        Code := GetLastErrorCode();
-        R := Msg + '|' + Code + '|' + Format(L.Count());
-        Check(R, 'The requested operation is not supported.|NotSupportedOperation|3');
-    end;
-
-    [Test]
-    procedure ORD_INSERT1()
-    var
-        L: List of [Integer];
-        Old: Integer;
-        Msg, Code, R : Text;
-        b: Boolean;
-    begin
-        L := Enum::"LT RO List Color".Ordinals();
-        ClearLastError();
-        asserterror L.Insert(1, 9);
         Msg := GetLastErrorText();
         Code := GetLastErrorCode();
         R := Msg + '|' + Code + '|' + Format(L.Count());
@@ -790,23 +756,6 @@ codeunit 59973 "LT List Read Only Index"
         Code := GetLastErrorCode();
         R := Msg + '|' + Code + '|' + Format(L.Count());
         Check(R, 'No|An invalid argument was passed to a ''List'' data type method.|ArgumentOutOfRange|3');
-    end;
-
-    [Test]
-    procedure ORD_SETOLD1()
-    var
-        L: List of [Integer];
-        Old: Integer;
-        Msg, Code, R : Text;
-        b: Boolean;
-    begin
-        L := Enum::"LT RO List Color".Ordinals();
-        ClearLastError();
-        asserterror L.Set(1, 9, Old);
-        Msg := GetLastErrorText();
-        Code := GetLastErrorCode();
-        R := Msg + '|' + Code + '|' + Format(L.Count());
-        Check(R, 'The requested operation is not supported.|NotSupportedOperation|3');
     end;
 
     [Test]

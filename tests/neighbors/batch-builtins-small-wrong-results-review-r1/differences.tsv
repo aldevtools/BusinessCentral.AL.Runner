@@ -16,7 +16,6 @@ LT Headers GetValues Short::ShortArray_RequestHeaders_BlankArray_LastError	ASSUM
 LT Headers GetValues Short::ShortArray_RequestHeaders_FilledArray_LastError	ASSUMED http-get-values-target (corpus PR 2770)
 LT Headers GetValues Short::ShortArray_RequestHeaders_PriorError_LastError	ASSUMED http-get-values-target (corpus PR 2770)
 LT List Unchanged Index::Foreach_EnumNames_Add	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
-LT List Unchanged Index::Foreach_EnumNames_RemoveAtZero	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
 LT List Unchanged Index::Foreach_EnumNames_Set	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
 LT List Unchanged Index::Foreach_RemoveRangeAtZeroAnswersFalse	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
 LT List Unchanged Index::Foreach_RemoveRangeAtZeroRaises	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
@@ -58,3 +57,4 @@ LT R1 Import Uses::SavedPdf_ReadByte_AfterImport	ASSUMED media-import-keeps-posi
 LT R1 Import Uses::SavedPdf_ReadText4_AfterImport	ASSUMED media-import-keeps-position (corpus PR 2770)
 LT R1 Import Uses::SavedReport_ImportStream_ThenCopyStream	ASSUMED media-import-keeps-position (corpus PR 2770)
 LT R1 Import Uses::SavedReport_ImportStream_Twice	ASSUMED media-import-keeps-position (corpus PR 2770)
+LT List Unchanged Index::Foreach_EnumNames_RemoveAtZero	ASSUMED list-call-that-changed-nothing,list-read-only-change (corpus PR 2770)
