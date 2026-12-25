@@ -85,7 +85,7 @@ impl Session {
         let typed = host.borrow().typed_new_row;
         let factbox = self.part_in_factboxes(host, child);
         if new {
-            if !factbox {
+            if !factbox && !self.new_host_insert_pinned(host, child, m, target) {
                 assume(Assumption::FirstPartCallStoresPendingRow);
             }
         } else if !self.host_edit_save_pinned(host, child, m, target, field_read)
@@ -158,6 +158,17 @@ impl Session {
         in_content && (read || visible)
     }
 
+    /// Whether the pinned corpus itself holds this insert of the new host, so that it needs no assumption: New() as the first
+    /// call on a linked content part of a Document no other part of which was reached (corpus:"LT DL Tests"
+    /// PartLine_EnteredAfterHostKey_Baseline `new_line_log`).
+    fn new_host_insert_pinned(&self, host: &St, child: &St, m: PageMethod, target: Option<&ControlTarget>) -> bool {
+        self.engine.object_facts[host.borrow().object as usize].page_type == Some(al_ir::PageType::Document)
+            && m == PageMethod::New
+            && target.is_none()
+            && self.part_is_linked(host, child)
+            && !Self::other_part_reached(host, child)
+    }
+
     fn part_in_factboxes(&self, host: &St, child: &St) -> bool {
         let control = child.borrow().host.as_ref().map(|&(_, i)| i);
         control.is_some_and(|i| page_of(&self.engine(), host).controls[i].factbox)
@@ -180,6 +191,25 @@ impl Session {
             assume(Assumption::FirstPartCallStoresPendingRow);
         }
         held
+    }
+
+    /// Close of page `st` stores its held edit before the pending row of a part (F_Card_Name_Name_ExtrasSetValue,
+    /// H_Card_Name_Name_LinesSetValue `close`); every other host edit follows its parts. `true`: the host's row was stored.
+    pub(super) fn close_saves_held_edit_first(&mut self, st: &St) -> Result<bool, Signal> {
+        let part_pending = st
+            .borrow()
+            .parts
+            .iter()
+            .any(|(_, c)| c.borrow().open && c.borrow().dirty);
+        if !part_pending || !Self::held_until_close(st) {
+            return Ok(false);
+        }
+        match self.save_row(st) {
+            Err(Signal::Error(_)) => unsupported(
+                "a Close that stores a host edit and then a row of a part, where the host's save raises an error (not pinned)",
+            ),
+            r => r.map(|()| true),
+        }
     }
 
     /// The test types into control `idx` of `st`: the focus leaves the control another page of the tree, or `st`, was saved at.

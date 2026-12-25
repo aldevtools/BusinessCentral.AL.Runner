@@ -303,6 +303,7 @@ impl Session {
         }
         // BC's client saves the child forms before the form's own record on a saving close
         // (corpus:"OKP Ok Part Row Tests"/OkInvoke_HeaderOnModifySeesThePartRowSavedFirst).
+        let held_saved = self.close_saves_held_edit_first(st)?;
         let saved = self.save_parts(st);
         if let Some(end) = self.document_part_save_error(st, &saved, via_action)? {
             return end;
@@ -319,7 +320,7 @@ impl Session {
             inserted?;
         }
         self.rename_changed_key_at_close(st, action)?;
-        let host_saves = st.borrow().dirty || st.borrow().draft;
+        let host_saves = held_saved || st.borrow().dirty || st.borrow().draft;
         let quiet = self.quiet_parts_at_new_host_close(st)?;
         let route = match (test_close, swallow_save_errors && via_action) {
             (true, _) => Route::TestClose,
