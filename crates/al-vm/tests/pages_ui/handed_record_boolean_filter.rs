@@ -672,6 +672,32 @@ codeunit 50142 T
         exit(Got);
     end;
 
+    procedure HandedInGroupThree(): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec List"; Got: Text;
+    begin
+        E."Entry No." := 1; E.Open := true; E.Insert();
+        E.FilterGroup(3);
+        E.SetRange(Open, true);
+        E.FilterGroup(0);
+        P.Trap();
+        Page.Run(Page::"Bool Rec List", E);
+        Got := P.Filter.GetFilter(Open);
+        P.Close();
+        exit(Got);
+    end;
+
+    procedure ActionOnACardTheTestFilteredToNoRow(): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card"; Got: Text;
+    begin
+        E."Entry No." := 1; E.Insert();
+        P.OpenView();
+        P.Filter.SetFilter(Tag, 'X');
+        P.SetOpen.Invoke();
+        Got := P.Filter.GetFilter(Open);
+        P.Close();
+        exit(Got);
+    end;
+
     procedure ActionAfterTestPageSetFilter(): Text
     var P: TestPage "Bool Rec List"; Got: Text;
     begin
@@ -955,6 +981,26 @@ fn a_value_the_test_page_set_reads_yes_until_a_filter_is_replaced() {
     take_hits();
     // `yes` on a field without a filter applies nothing; the replaced Open reads its number.
     assert_eq!(text(run_in(SRC, "T", "TestPageSteps")), "Yes||1");
+    assert!(take_hits().contains(&Assumption::TestFilterTestSetFilterReread));
+}
+
+#[test]
+fn a_read_that_equals_the_plain_read_runs_under_no_assumption() {
+    // A handed filter in group 3 reads `1` without the rule too.
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", "HandedInGroupThree")), "1");
+    assert!(!take_hits().contains(&Assumption::TestFilterViewFilterNumber));
+}
+
+#[test]
+fn an_action_on_a_card_that_had_no_row_keeps_the_rule() {
+    // The action filtered nothing away: the Card stays open and reads on
+    // (corpus-pr2568:"LT SQZ Trap Tests"/SQZ_trap_card_step_action).
+    take_hits();
+    assert_eq!(
+        text(run_in(SRC, "T", "ActionOnACardTheTestFilteredToNoRow")),
+        "1"
+    );
     assert!(take_hits().contains(&Assumption::TestFilterTestSetFilterReread));
 }
 
