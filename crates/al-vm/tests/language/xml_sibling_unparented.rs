@@ -74,17 +74,18 @@ fn an_integer_argument_of_a_sibling_operation_becomes_its_text() {
 }
 
 #[test]
-fn an_integer_of_four_digits_as_sibling_content_is_refused() {
-    // Only 42 is pinned; Format would group the digits of 1000 and .NET would not, so 0..=999 is all that runs.
-    let src = "codeunit 50100 C { procedure F(): Text var E: XmlElement; N: XmlNode; begin
-        E := XmlElement.Create('r'); E.Add(XmlComment.Create('a')); E.GetChildNodes().Get(1, N); N.AddAfterSelf(1000); exit('ok'); end; }";
-    let r = al_testkit::run_with(src, "C", "F", vec![]).map(|(v, _)| v);
-    assert!(matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
-    // An element receiver is not pinned for an Integer (its empty text is served, corpus-pr2393:"LT PnA Xml Empty Text").
-    let src = "codeunit 50100 C { procedure F(): Text var E: XmlElement; N: XmlNode; begin
-        E := XmlElement.Create('r'); E.Add(XmlElement.Create('a')); E.GetChildNodes().Get(1, N); N.AddAfterSelf(42); exit('ok'); end; }";
-    let r = al_testkit::run_with(src, "C", "F", vec![]).map(|(v, _)| v);
-    assert!(matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+fn an_integer_of_four_digits_and_one_next_to_an_element_become_their_text() {
+    // BC 28.5 standalone app (al-runner pull request 11781): AddAfterSelf(1000) on a comment writes `1000`, with no digit
+    // grouping; AddAfterSelf(42) on an element child writes `42` behind it. Both under `xml-content-of-values`.
+    for (child, value, expected) in [
+        ("XmlComment.Create('a')", "1000", "<r>\r\n  <!--a-->1000</r>"),
+        ("XmlElement.Create('a')", "42", "<r>\r\n  <a />42</r>"),
+    ] {
+        let r = run(&format!(
+            "E := XmlElement.Create('r'); E.Add({child}); E.GetChildNodes().Get(1, N); N.AddAfterSelf({value}); E.WriteTo(S); exit(S);"
+        ));
+        assert_eq!(r, expected);
+    }
 }
 
 #[test]

@@ -310,6 +310,13 @@ pub(super) fn sibling_content_nodes(
     Ok((Content { nodes, empty_string }, refused))
 }
 
+/// The sibling operation `cut_at_refused` cut: what stands before the refused argument goes into `parent` at `at`, then
+/// the call raises.
+fn write_cut(used: bool, parent: &Handle, at: usize, nodes: Vec<Handle>, refused: &str) -> NResult {
+    insert(parent, Some(at), nodes)?;
+    raise_cut(used, Writes::Sibling, refused)
+}
+
 fn is_attribute(a: &Value) -> bool {
     matches!(a, Value::Library(_, v) if is_xml(v) && kind(v) == "XmlAttribute")
 }
@@ -397,8 +404,7 @@ pub(super) fn add_after_self(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
     let (p, i) = position_in_parent(&h, a)?;
     let (Content { nodes, .. }, refused) = sibling_content_nodes(&h, &p, i + 1, a)?;
     if let Some(refused) = refused {
-        insert(&p, Some(i + 1), nodes)?;
-        return raise_cut(c.ret_used(), Writes::Sibling, refused);
+        return write_cut(c.ret_used(), &p, i + 1, nodes, refused);
     }
     if kind(&h) == "XmlElement" && kind(&p) == "XmlElement" && attribute_refused(&h, &nodes, a) {
         // Main raised for the attribute as the only argument: the statement form is its answer (the arguments as written).
@@ -415,8 +421,7 @@ pub(super) fn add_before_self(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [V
     let (p, i) = position_in_parent(&h, a)?;
     let (Content { nodes, .. }, refused) = sibling_content_nodes(&h, &p, i, a)?;
     if let Some(refused) = refused {
-        insert(&p, Some(i), nodes)?;
-        return raise_cut(c.ret_used(), Writes::Sibling, refused);
+        return write_cut(c.ret_used(), &p, i, nodes, refused);
     }
     insert_siblings(&h, &p, i, nodes)?;
     Ok(Value::Boolean(true))
@@ -504,8 +509,7 @@ pub(super) fn replace_with(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
         detach(&h);
         let (Content { nodes, .. }, refused) = sibling_content_nodes(&h, &p, i, a)?;
         if let Some(refused) = refused {
-            insert(&p, Some(i), nodes)?;
-            return raise_cut(c.ret_used(), Writes::Sibling, refused);
+            return write_cut(c.ret_used(), &p, i, nodes, refused);
         }
         insert_siblings(&h, &p, i, nodes)?;
         if in_element && children_of(&p).is_empty() && as_content(&p, a)?.iter().any(is_empty_string) {
