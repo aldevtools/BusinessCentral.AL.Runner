@@ -652,11 +652,7 @@ impl Session {
             // numeric form is not pinned.
             if mask == key_bits {
                 // Every field descending reads as the one direction (corpus:"LT SA Edges"/GetView_AllKeyFieldsDescending).
-                out.push_str(if use_names {
-                    " ORDER(Descending)"
-                } else {
-                    " ORDER(1)"
-                });
+                out.push_str(if use_names { " ORDER(Descending)" } else { " ORDER(1)" });
             } else {
                 // The numeric form of a record: 1 descending, 0 ascending (corpus:"LT SA Edges"/GetView_MixedDirections).
                 let dirs: Vec<&str> = (0..fields)
@@ -670,11 +666,7 @@ impl Session {
                 out.push_str(&format!(" ORDER({})", dirs.join(",")));
             }
         } else if !ascending && !only_ties_descending {
-            out.push_str(if use_names {
-                " ORDER(Descending)"
-            } else {
-                " ORDER(1)"
-            });
+            out.push_str(if use_names { " ORDER(Descending)" } else { " ORDER(1)" });
         }
         let filters = Self::filters_in_field_order(rec);
         if !filters.is_empty() {
