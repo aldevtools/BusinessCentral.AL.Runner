@@ -150,19 +150,16 @@ impl Session {
                 return false;
             }
         }
-        let route = |edit_only: bool| {
-            h.test_open_edit()
-                || !edit_only
-                    && (h.test_open_view() || h.modal && h.modal_run == ModalRun::Static && h.static_run_record)
-        };
         asked_measured
             && h.still_as_opened()
             && match later {
-                Some(LaterParts::Cards) => route(false),
-                Some(LaterParts::Lists) => {
-                    // 2039 opens its host with OpenEdit only. Its own lines and coded ListParts are served alike.
-                    route(true)
+                Some(LaterParts::Cards) => {
+                    h.test_open_edit()
+                        || h.test_open_view()
+                        || h.modal && h.modal_run == ModalRun::Static && h.static_run_record
                 }
+                // 2039 opens its host with OpenEdit only.
+                Some(LaterParts::Lists) => h.test_open_edit(),
                 None => false,
             }
     }
