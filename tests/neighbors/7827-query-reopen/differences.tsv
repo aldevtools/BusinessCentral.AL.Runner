@@ -67,3 +67,4 @@ NRO Probed Tests::Probed_InTableOnInsert	ASSUMED query-reopen-rows-left corpus p
 NRO Probed Tests::Probed_InPageOnAfterGetRecord	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::Probed_InReportOnAfterGetRecord	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::Probed_InXmlportTrigger	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Kept Tests::Kept_TriggerCatchesTheErrorOfARowLimit	ASSUMED query-reopen-rows-left corpus pull request 2750

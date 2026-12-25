@@ -46,6 +46,8 @@ query 62820 "QR Trig" { QueryType = Normal; elements { dataitem(Row; "QR Row") {
             9: CurrQuery.SetRange(Id);
             10: CurrQuery.SetFilter(Id, '2..');
             11: CurrQuery.TopNumberOfRows(1);
+            13: if TryFail() then;
+            14: if TryLimit() then;
             12: Seen := CurrQuery.TopNumberOfRows();
             2: if CurrQuery.Read() then;
             3: Seen := CurrQuery.Id;
@@ -57,6 +59,8 @@ query 62820 "QR Trig" { QueryType = Normal; elements { dataitem(Row; "QR Row") {
         end;
     end;
     var Opens: Integer; Mode: Integer; Seen: Integer; Filter: Text;
+    [TryFunction] local procedure TryFail() begin Error('stop'); end;
+    [TryFunction] local procedure TryLimit() begin CurrQuery.TopNumberOfRows(-1); end;
     procedure SetMode(M: Integer) begin Mode := M; end;
     procedure Count(): Integer begin exit(Opens); end;
     procedure Again() begin CurrQuery.Open(); end;
@@ -370,6 +374,8 @@ fn an_on_before_open_that_does_more_refuses_at_the_second_open() {
         ("Commits", 6),
         ("ReadsTheFilters", 7),
         ("ReadsTheRowLimit", 12),
+        ("CatchesAnError", 13),
+        ("CatchesTheErrorOfARowLimit", 14),
     ];
     let cases: Vec<_> = modes
         .iter()

@@ -68,12 +68,28 @@ query 50103 "NRO Trigger"
             CurrQuery.TopNumberOfRows(1);
         if Mode = 6 then
             Limit := CurrQuery.TopNumberOfRows();
+        if Mode = 7 then
+            if TryFail() then;
+        if Mode = 8 then
+            if TryNegativeLimit() then;
     end;
 
     var
         Limit: Integer;
         Mode: Integer;
         Opens: Integer;
+
+    [TryFunction]
+    local procedure TryFail()
+    begin
+        Error('stop');
+    end;
+
+    [TryFunction]
+    local procedure TryNegativeLimit()
+    begin
+        CurrQuery.TopNumberOfRows(-1);
+    end;
 
     procedure SetMode(NewMode: Integer)
     begin
