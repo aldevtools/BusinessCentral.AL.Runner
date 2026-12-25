@@ -584,7 +584,11 @@ impl Session {
                     None => Self::report_shows_page(&inst, &schema)?,
                 };
                 if let Some(rec) = args.get(3) {
-                    self.report_set_view(&inst, &schema, Some(rec))?;
+                    if !quit && self.report_handler_drops_record(&schema, window, rec) {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHandlerRecordArgument);
+                    } else {
+                        self.report_set_view(&inst, &schema, Some(rec))?;
+                    }
                 }
                 if quit {
                     return Ok(Value::Null);

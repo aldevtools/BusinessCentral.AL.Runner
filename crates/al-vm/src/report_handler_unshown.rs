@@ -11,7 +11,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use al_builtins::value::{Instance, Value};
+use al_builtins::value::{Instance, LibraryValue, Value};
 
 use crate::reports::Schema;
 use crate::ui::UiKind;
@@ -32,8 +32,7 @@ impl Session {
             return self.report_handler_answers(inst, schema);
         }
         let plain_run = !save_as && self.report.execute_parameters.is_none();
-        if !plain_run || schema.report().processing_only || !self.has_page_handler(UiKind::Report, schema.object as u32)
-        {
+        if !plain_run || !self.report_handler_gets_run(schema, shows_page) {
             return Ok(false);
         }
         if self.has_page_handler(UiKind::RequestPage, schema.object as u32) {
@@ -43,6 +42,24 @@ impl Session {
             )));
         }
         self.hand_run_to_report_handler(inst, schema)
+    }
+
+    /// Whether the bound `[ReportHandler]` gets a Run or RunModal of this report: with the request page every report
+    /// (corpus:"LT RHK Tests"), without it only one that is not processing-only (the module comment).
+    fn report_handler_gets_run(&self, schema: &Schema, shows_page: bool) -> bool {
+        self.has_page_handler(UiKind::Report, schema.object as u32) && (shows_page || !schema.report().processing_only)
+    }
+
+    /// Whether the record argument of a static `Report.Run` or `RunModal` is dropped because the handler gets the run:
+    /// its filter does not reach the report, and a record of another table raises no error
+    /// (`report-handler-record-argument`). Any other value keeps its own answer (`report_set_view`).
+    pub(crate) fn report_handler_drops_record(&self, schema: &Schema, shows_page: bool, record: &Value) -> bool {
+        let is_record = match record {
+            Value::Record(_) => true,
+            Value::Library(_, held) => matches!(&*held.borrow(), LibraryValue::RecordRef(_)),
+            _ => false,
+        };
+        is_record && self.report_handler_gets_run(schema, shows_page)
     }
 
     /// The request page's OnInit, then the handler gets the report, and the run ends there.
