@@ -1783,7 +1783,7 @@ codeunit 50666 "NB Numbers Reader"
     };
     // `WritesBoth` itself carries it.
     let rt = run_marks_with(apps, None, &opts);
-    let flagged: Vec<_> = (rt.results().into_iter())
+    let flagged: Vec<_> = (rt.results().iter())
         .map(|r| {
             (
                 r.test.clone(),
