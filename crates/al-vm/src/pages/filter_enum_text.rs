@@ -241,7 +241,8 @@ impl Session {
         // `<>C|=C` keeps the `=C` (corpus PR 2713 `G4_*`): the filter parser's answer.
         let operator = atoms.len() > 1 && atoms.iter().any(|a| a.contains(['<', '>']) || a.contains(".."));
         let own_reads = !equals || self.own_reads_measured(st);
-        let reads = own_reads || (!list && rec.borrow().temporary && self.extended_reads_measured(st));
+        let reads = (own_reads || (!list && rec.borrow().temporary && self.extended_reads_measured(st)))
+            && (!equals || !self.declares(st, "onfindrecord") || self.find_worksheet_lands_at_start(st));
         if !(filters == 0 || (filters == 1 && earlier)) || (equals && operator) || !reads {
             return EnumText::Unchanged;
         }

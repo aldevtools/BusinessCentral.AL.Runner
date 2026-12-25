@@ -5,6 +5,7 @@
 use super::filter_enum_text::EnumText;
 use super::part_filter_find::FindPartAt;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
@@ -305,6 +306,21 @@ impl Session {
         }
     }
 
+    /// Whether page `st` is as the Worksheets of corpus PR 2827 ("WLE Tests"), which ask their own OnFindRecord for the first row
+    /// (`-`) after every `Filter.SetFilter` of the test, also from a row further down: a Worksheet over a temporary table that
+    /// the test opened itself (OpenEdit or OpenView), with its own OnFindRecord and OnNextRecord.
+    pub(super) fn find_worksheet_lands_at_start(&self, st: &St) -> bool {
+        let opened = {
+            let s = st.borrow();
+            s.test_open_view() || s.test_open_edit()
+        };
+        opened
+            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet)
+            && self.page_rec(st).borrow().temporary
+            && self.declares(st, "onfindrecord")
+            && self.declares(st, "onnextrecord")
+    }
+
     /// The page reads its rows again after the filter or the key changed, and stands on the first
     /// match (corpus testpage/TestPageFilterPosition_Tests.al:SetFilter_ExcludingTheCurrentRow_*,
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
@@ -332,12 +348,18 @@ impl Session {
         let r = self.apply_tree_cut(st);
         self.torn_down_on_error(st, r)?;
         // A card with OnFindRecord asks `-` after a TestPage filter, not `=><` as it opens (corpus:"LT DCE Tests"/DCE_TestPage_OpenEdit_Rows
-        // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty); a list keeps `=><`,
+        // DCE_TestPage_OpenView_Rows `OnFindRecord(-)`, DCE_TestPage_OpenEdit_Rows, DCE_TestPage_OpenView_Empty), and so does the
+        // Worksheet of `find_worksheet_lands_at_start`. Every other list keeps `=><` (no cell of the pin sees its `Which`),
         // but for the pinned list parts that read the new view from `-` with no step back (`find_list_part` after a filter, and
         // the measured unlinked parts of `unlinked_part.rs` after a filter, a key or an order).
+        let find_worksheet = set_filter && self.find_worksheet_lands_at_start(st);
+        if find_worksheet {
+            assume(Assumption::TestfilterFindWorksheetLandsAtStart);
+        }
         let r = if !self.is_list(st) && self.declares(st, "onfindrecord") {
             self.page_first_row_from(st, "-", false, crate::pages::open::Forward::No)
-        } else if (set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
+        } else if find_worksheet
+            || (set_filter && Self::find_part_calls(st, FindPartAt::FilterLanding) && self.find_list_part(st)?)
             || self.unlinked_part_view_lands_at_start(st)?
         {
             st.borrow_mut().landed_from_view_start = true;

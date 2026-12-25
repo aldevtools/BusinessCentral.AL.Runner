@@ -412,8 +412,8 @@ impl Session {
     }
 
     /// Whether the reads of page `st` after a dropped text are those of a measured page:
-    /// - an extension of the page declares no trigger but OnOpenPage, OnAfterGetRecord and OnAfterGetCurrRecord (corpus PR
-    ///   2822 `CtlExt_*`, `TrigExt_*`);
+    /// - an extension of the page declares no trigger but OnOpenPage (corpus PR 2822 `CtlExt_*`; `TrigExt_*` also has
+    ///   OnAfterGetRecord and OnAfterGetCurrRecord, whose number of runs after a filter is wrong here: al-runner issue 8230);
     /// - a FactBox declares no trigger outside `FACTBOX_TRIGGERS` (corpus PR 2669), an extension of it none but
     ///   OnAfterGetCurrRecord (corpus PR 2822 `PartExt_*`);
     /// - no event subscriber of either.
@@ -423,7 +423,7 @@ impl Session {
             |page: &ir::Page, names: &[&str]| page.ext_triggers.iter().all(|(n, ..)| names.contains(&n.as_str()));
         let host = page_of(&engine, st);
         let mut parts = host.controls.iter().filter_map(|c| c.part_page);
-        within(host, &["onopenpage", "onaftergetrecord", "onaftergetcurrrecord"])
+        within(host, &["onopenpage"])
             && !engine.events.any_subscriber_of(st.borrow().object as usize)
             && parts.all(|p| {
                 let page = engine.program.objects[p].page.as_ref();

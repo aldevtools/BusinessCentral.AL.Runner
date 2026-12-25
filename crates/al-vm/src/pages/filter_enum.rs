@@ -8,6 +8,7 @@
 //! - `<>` parts joined by `&` read as ordinals (`<>0&<>1&<>2`, corpus:"LT Y76 TF Tests"/Y76_SetFilter_ListsAndNegations).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
 
 /// The group of a SourceTableView's filters.
@@ -60,6 +61,15 @@ impl Session {
                                 texts.push(format!("{x}..{y}"));
                             }
                             _ => return Ok(None),
+                        },
+                        // `<>Open|=Closed` reads `<>0|1` (corpus PR 2713 `G4_*`).
+                        FilterExpr::Ne(v) => match ord(v) {
+                            Some(x) => {
+                                assume(Assumption::TestfilterEnumTextAtoms);
+                                has_range = true;
+                                texts.push(format!("<>{x}"));
+                            }
+                            None => return Ok(None),
                         },
                         _ => return Ok(None),
                     }
