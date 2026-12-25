@@ -702,13 +702,9 @@ impl Session {
         // window or not (corpus:"LT ListRows OpenAG"/OpenView_OnlyRec5Rows_ReadsAtOpen `1-5,1`,
         // OpenView_OnlyRec30Rows_ReadsAtOpen `1-20,1`; with both triggers: `1-5,1,1` then the current-record read).
         let agcr = self.current_record_heard(st);
-        // A listener outside the page's own code: the open reads a row more than without it (corpus PR 2632).
-        if opening
-            && agcr
-            && !self.declares(st, "onaftergetcurrrecord")
-            && self.declares(st, "onaftergetrecord")
-        {
-            assume(Assumption::LastLongListCode);
+        // Only a static subscriber listens: the open reads a row more than without it (corpus PR 2632).
+        if opening && agcr {
+            self.assume_subscriber_heard(st);
         }
         // A part on the row its OnOpenPage left Rec on reads the row again before the rows above, also when its view
         // ends inside the window (probe PR 2119 pages/parts/PartOpenOnGetRowShapes.al
@@ -1648,7 +1644,7 @@ impl Session {
             && st.borrow().host.is_none()
             && !find_page
             && !self.declares(st, "onnextrecord")
-            && self.declares(st, "onaftergetcurrrecord")
+            && self.current_record_heard(st)
         {
             return Ok(Some(true));
         }
@@ -1664,7 +1660,7 @@ impl Session {
             && !st.borrow().new_line
             && !find_page
             && !self.declares(st, "onnextrecord")
-            && self.declares(st, "onaftergetcurrrecord")
+            && self.current_record_heard(st)
             && self.declares(st, "onaftergetrecord")
             && (rec.borrow().key == 0 || window.len() == 1)
         {
@@ -2097,7 +2093,7 @@ impl Session {
         // GoToKey onto the first row while standing on it reads nothing and runs no trigger (testpage/
         // corpus:"LT ListRows GoToFirst"/GoToKeyFirstWhileOnIt_Both5Rows_ReadsLogged, corpus:"LT ListRows GoToFirst"/GoToKeyFirstWhileOnIt_OnlyCurr30Rows_ReadsLogged: `first-on-first-total = 0`,
         // also the second time).
-        if self.declares(st, "onaftergetcurrrecord")
+        if self.current_record_heard(st)
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord")
             && self.is_list(st)
@@ -2110,6 +2106,7 @@ impl Session {
             let cur = self.row_key(&rec)?;
             let first_is_cur = st.borrow().window.first().is_some_and(|w| Self::same_key(&w.key, &cur));
             if first_is_cur && Self::same_key(&cur, &want) {
+                self.assume_subscriber_heard(st);
                 return Ok(Value::Boolean(true));
             }
         }

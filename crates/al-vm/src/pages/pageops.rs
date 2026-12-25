@@ -588,7 +588,7 @@ impl Session {
                 | PageMethod::Editable
                 | PageMethod::ValidationErrorCount
                 | PageMethod::GetValidationError => keep(st, left.with_doubt()),
-                step if self.held_after_goto(st, step) => {}
+                step if self.held_after_goto(st, step, args) => {}
                 _ => {
                     return unsupported(format!(
                         "TestPage.{} right after a GoToKey moved a list without OnAfterGetCurrRecord (whether the row is read again is not pinned)",

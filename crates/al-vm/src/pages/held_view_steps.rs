@@ -243,9 +243,9 @@ impl Session {
         let page_type = al_ir::PageType::from_text(if part { "listpart" } else { "list" });
         if !self.is_page_type(st, &page_type)
             || self.tree_indentation(st).is_some()
-            || row_triggers
-                .iter()
-                .any(|t| self.declares(st, t) != self.declares_or_ext_declares(st, t))
+            || self.declares(st, "onaftergetrecord") != self.declares_or_ext_declares(st, "onaftergetrecord")
+            // A listener outside the page's code: the moves in `rows_client.rs` answer (`current_record_listener`).
+            || !matches!(self.current_record_listener(st), CurrentListener::Nobody | CurrentListener::Page)
         {
             return None;
         }
@@ -290,7 +290,10 @@ impl Session {
         }
         // The other kinds are measured with a row trigger, without function columns and without parts.
         let bare = st.borrow().parts.is_empty() && self.expression_columns(st, true).is_empty();
-        let measured = kind == HeldKind::Plain || (bare && row_triggers.iter().any(|t| self.declares(st, t)));
+        // A view of one row is measured on the plain list only (corpus PR 2632).
+        let rows_measured = st.borrow().window.len() > 1;
+        let measured = kind == HeldKind::Plain
+            || (bare && rows_measured && row_triggers.iter().any(|t| self.declares(st, t)));
         measured.then_some(kind)
     }
 
@@ -446,7 +449,10 @@ impl Session {
             // A find page without row triggers is asked nothing: `walk_log`, `last_log`, `previous_log`, `first_log` are empty in
             // corpus:"LT QC Find View Tests"/ViewList_FirstNextLastPrevious (pages/triggers). The open and GoToKey on an unfiltered
             // one: corpus:"LT ListRows OpenNone"/OpenView_FindNext5Rows_ReadsAtOpen.
-            HeldStep::Next | HeldStep::Previous | HeldStep::First | HeldStep::Last if !current && !loaded => true,
+            // An unfiltered one with both find triggers and no row trigger is measured by the probe only.
+            HeldStep::Next | HeldStep::Previous | HeldStep::First | HeldStep::Last if !current && !loaded => {
+                !finds || reads_rows
+            }
             HeldStep::FindPrevious if !current && pos.at.is_none() => !reads_rows,
             HeldStep::FindPrevious if !current && finds && loaded => false,
             HeldStep::Previous if !current && finds && loaded => false,
@@ -484,7 +490,6 @@ impl Session {
         let finds = self.declares(st, "onfindrecord");
         let loaded = st.borrow().window.holds_a_load();
         let backwards = step == HeldStep::FindPrevious;
-        let plain = pos.kind == HeldKind::Plain;
         let pinned = match pos.at {
             Some(_) if pos.kind == HeldKind::Part => false,
             Some(0) if finds => reads_rows && !loaded && !backwards && !pos.blank_line && pos.rows > 1,
@@ -495,8 +500,8 @@ impl Session {
             // corpus:"LT PnG GoTo Scan"/GoToKeyMiss `log-miss` (both row triggers) and "LT Y61 GoToKey Edges"/
             // G613_Current_Miss_FromLaterRow `unused log` = C:001;C:002;C:003;C:002. From the last row there is no way back
             // (its `miss log`, and G613_Current_Miss_OneRow `miss log`, which is empty).
-            // On the other kinds the older way back read other rows.
-            Some(_) => plain && !loaded && !backwards && !pos.blank_line,
+            // Both show a missed GoToKey; the same way back of a missed field search is measured by the probe only.
+            Some(_) => false,
             None => false,
         };
         let moves_back = self.current_record_heard(st) || (backwards && pos.at.is_none());
@@ -572,16 +577,26 @@ impl Session {
     }
 
     /// Whether a search or GoToRecord right after a GoToKey on a list without OnAfterGetCurrRecord goes over a held view:
-    /// the client reads nothing for the GoToKey (corpus PR 2632, the G cells).
-    pub(super) fn held_after_goto(&mut self, st: &St, step: PageMethod) -> bool {
-        let walks = matches!(
-            step,
-            PageMethod::GoToRecord
-                | PageMethod::FindFirstField
-                | PageMethod::FindNextField
-                | PageMethod::FindPreviousField
-        );
-        let held = walks && self.holds_view(st);
+    /// the client reads nothing for the GoToKey (corpus PR 2632, the G cells). The step itself must answer: GoToRecord onto a
+    /// held row, a search with a noted value of every function column on every row. Any other keeps main's refusal.
+    pub(super) fn held_after_goto(&mut self, st: &St, step: PageMethod, args: &[Value]) -> bool {
+        let answers = match step {
+            PageMethod::GoToRecord => match args.first() {
+                Some(Value::Record(target)) => {
+                    let key = self.row_key(target);
+                    key.is_ok_and(|key| Self::held_row_at(st, &key).is_some())
+                }
+                _ => false,
+            },
+            PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField => {
+                let columns = self.expression_columns(st, true);
+                let s = st.borrow();
+                let noted = |c: &usize| s.window.iter().all(|w| Self::noted_row_value(st, &w.key, *c).is_some());
+                columns.iter().all(noted)
+            }
+            _ => false,
+        };
+        let held = answers && self.holds_view(st);
         if held {
             assume(Assumption::LastLongListCode);
         }

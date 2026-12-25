@@ -13,6 +13,20 @@ pub(in crate::pages) enum Landing {
     NewRecordEventFailed(Box<al_builtins::native::AlError>),
 }
 
+/// Who hears a row become the current one (`Session::current_record_listener`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::pages) enum CurrentListener {
+    Nobody,
+    /// The page's own OnAfterGetCurrRecord.
+    Page,
+    /// Only a page extension's.
+    Extension,
+    /// Only a static subscriber of OnAfterGetCurrRecordEvent.
+    Subscriber,
+    /// A page extension or a subscriber on a shape BC was not measured on, a manual subscriber included.
+    Unmeasured,
+}
+
 impl Session {
     /// Whether the page carries the blank line past its data: an editable,
     /// insert-allowed repeater opened with OpenEdit (corpus
@@ -106,24 +120,51 @@ impl Session {
         page.triggers.iter().any(|(n, _)| n == name) || page.ext_triggers.iter().any(|(n, _, _)| n == name)
     }
 
-    /// Whether something runs when a row of list page `st` becomes the current one: its own OnAfterGetCurrRecord and, on a
-    /// list page that is not a part, a page extension's or a static subscriber of OnAfterGetCurrRecordEvent. The client then
-    /// reads as for a declared trigger (assumption `last-long-list-code`, corpus PR 2632, LastOnLongListPageShapes.al: the
-    /// open, the moves and `Last`). A manually bound subscriber alone keeps main's answer.
-    pub(in crate::pages) fn current_record_heard(&self, st: &St) -> bool {
+    /// Who runs when a row of page `st` becomes the current one: the one owner of this question for the open, the moves, GoToKey
+    /// and `Last`. An outside listener counts on the shape BC was measured on: a List page of its own, not a tree, that serves its
+    /// rows from the table in the primary key, ascending, not temporary, no marks, with OnAfterGetRecord. There the client reads as
+    /// for a declared trigger: with a page extension corpus:"PG6 XT Extension Triggers"/List_ExtensionOnly_MovesActionsClose
+    /// (`open`, `previous`, `gotokey-a`) and corpus:"PG6 XT Extension Triggers"/List_ExtensionOnly_OpenView_LastPreviousGoToKey
+    /// (`last`), with a static subscriber the Heard cells of corpus PR 2632 (`last-long-list-code`).
+    pub(in crate::pages) fn current_record_listener(&self, st: &St) -> CurrentListener {
         if self.declares(st, "onaftergetcurrrecord") {
-            return true;
+            return CurrentListener::Page;
         }
-        if st.borrow().host.is_some() || !self.is_list_page(st) {
-            return false;
-        }
+        let extension = self.declares_or_ext_declares(st, "onaftergetcurrrecord");
         let engine = self.engine();
         let object = st.borrow().object as usize;
-        self.declares_or_ext_declares(st, "onaftergetcurrrecord")
-            || engine
-                .events
-                .subscribers_at(object, "onaftergetcurrrecordevent")
-                .is_some_and(|s| s.iter().any(|s| !s.manual))
+        let subscribers = engine.events.subscribers_at(object, "onaftergetcurrrecordevent");
+        let subscribers = subscribers.map_or(&[][..], |s| &s[..]);
+        if !extension && subscribers.is_empty() {
+            return CurrentListener::Nobody;
+        }
+        let measured = st.borrow().host.is_none()
+            && self.is_list_page(st)
+            && self.tree_indentation(st).is_none()
+            && !self.declares(st, "onfindrecord")
+            && !self.declares(st, "onnextrecord")
+            && self.declares_or_ext_declares(st, "onaftergetrecord")
+            && Self::plain_order(&self.page_rec(st));
+        match (measured, extension) {
+            (true, true) => CurrentListener::Extension,
+            (true, false) if subscribers.iter().any(|s| !s.manual) => CurrentListener::Subscriber,
+            _ => CurrentListener::Unmeasured,
+        }
+    }
+
+    /// Whether the client reads the row that becomes the current one. An unmeasured listener keeps the answer of a page without one.
+    pub(in crate::pages) fn current_record_heard(&self, st: &St) -> bool {
+        !matches!(
+            self.current_record_listener(st),
+            CurrentListener::Nobody | CurrentListener::Unmeasured
+        )
+    }
+
+    /// Flags a read that only a static subscriber causes: corpus PR 2632 measures it, no merged test does.
+    pub(in crate::pages) fn assume_subscriber_heard(&self, st: &St) {
+        if self.current_record_listener(st) == CurrentListener::Subscriber {
+            assume(Assumption::LastLongListCode);
+        }
     }
 
     /// The page has no page extension and no event subscriber: nothing outside its own code observes or changes its triggers.

@@ -75,6 +75,7 @@ impl Session {
             self.set_xrec(st);
             return Ok(());
         }
+        self.assume_subscriber_heard(st);
         // The function columns of a list whose `Last` walked them run after the row's last read and after the current-record
         // trigger, on every step onto a held row (`held_view_steps.rs`: `R<p>;R<p>;F<p>;C<p>;F<p>`).
         let columns = self.walk_columns(st);
@@ -84,6 +85,10 @@ impl Session {
             self.populate_current(st)?;
         }
         if self.declares(st, "onfindrecord") {
+            if once_more {
+                // Only corpus PR 2632 (the KeyFind cells) measures the extra read before OnFindRecord('=').
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
+            }
             self.nav_find(st, "=")?;
         }
         self.populate_current(st)?;
@@ -97,7 +102,7 @@ impl Session {
     }
 
     pub(super) fn go_to_key_in_client_rows(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
-        if !self.declares(st, "onaftergetcurrrecord")
+        if !self.current_record_heard(st)
             || !self.declares(st, "onaftergetrecord")
             || self.declares(st, "onfindrecord")
             || self.declares(st, "onnextrecord")

@@ -74,7 +74,7 @@ impl Session {
                 .window
                 .last()
                 .is_some_and(|w| Self::same_values(&w.shown, &w.stored));
-            let heard_outside = self.current_record_heard(st) && !self.declares(st, "onaftergetcurrrecord");
+            let heard_outside = !matches!(self.current_record_listener(st), CurrentListener::Nobody | CurrentListener::Page);
             if !columns.is_empty() || blank_end || !(1..load_size()).contains(&new_rows) || !unchanged || heard_outside {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
             }
@@ -125,7 +125,7 @@ impl Session {
     /// reads that row first, unless it is the first row of the view (corpus PR 2632, LastOnLongListPageShapes.al
     /// View45NextThenLast_T `[3 20 21 .. 45]`; with a listener the move itself read it).
     fn read_moved_row_before_the_walk(&mut self, st: &St) -> Result<(), Signal> {
-        if self.current_record_heard(st) || st.borrow().cursor != Cursor::Row {
+        if self.current_record_listener(st) != CurrentListener::Nobody || st.borrow().cursor != Cursor::Row {
             return Ok(());
         }
         let rec = self.page_rec(st);
@@ -329,6 +329,7 @@ impl Session {
             && self.is_list_page(st)
             && self.tree_indentation(st).is_none()
             && st.borrow().host.is_none()
+            && self.current_record_listener(st) != CurrentListener::Unmeasured
             // A list with the blank line and OnNewRecord keeps main's answer: the cells have no OnNewRecord.
             && !(st.borrow().new_line && self.declares(st, "onnewrecord"))
             && Self::test_calls_since_open_only(
