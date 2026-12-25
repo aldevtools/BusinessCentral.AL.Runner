@@ -1365,8 +1365,8 @@ gone. After `Clear` of a `Temp Blob` the stream reads the empty content, and its
 A `CopyStream` from a source that shows nothing from its position on (at its end, not read with CalcFields, cleared) copies
 nothing and leaves no mark on the target, so the target's `Blob.Length` is 0 and `HasValue` is No; before this amendment the
 empty target carried the mark and its `Blob.Length` answered greater than 0 (corpus:"LT StT CopyStream"/CopyFromMidPosition,
-corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty). A stream `Media.ImportStream` took to its end is
-not such a source: where BC leaves it is not measured, and the copy carries the mark as before.
+corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty). `Media.ImportStream` leaves the stream's
+position where it was (assumption `media-import-keeps-position`), so a `CopyStream` after it takes the content and its mark.
 
 Every read of the bytes stays refused. It runs through assumption `report-output-stream-length` (corpus PR 2600).
 
