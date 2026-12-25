@@ -291,6 +291,10 @@ impl Walker<'_> {
         if *failed_insert_id {
             return Err(refuse("Record whose SystemId a failed Insert nulled on an assumption"));
         }
+        // The frozen fields are values alone: the thaw would lose the mark (al-vm `platform/assumed_value.rs`).
+        if fields.value_mark().is_some() {
+            return Err(refuse("Record holding a value that rests on an assumption"));
+        }
         if run_page_link.is_some() {
             return Err(refuse("Record with a page link"));
         }
