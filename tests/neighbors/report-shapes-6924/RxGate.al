@@ -225,7 +225,7 @@ codeunit 98773 "RX Gate Tests"
     end;
 
     // How often one save raises OnSelectReportLayoutCode: BC reads no layout selection for Xml
-    // (corpus:"PeVTests"/ChangeVarArguments_XmlSaveAs_First), and a save reads it at most once.
+    // (corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_First), and a save reads it at most once.
     local procedure SelectsOnSave(Mode: Text; F: ReportFormat; Expected: Integer)
     var
         Selected: Codeunit "RX Gate Selections";

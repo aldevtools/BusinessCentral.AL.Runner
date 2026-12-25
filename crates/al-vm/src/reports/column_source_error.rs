@@ -200,8 +200,8 @@ impl Session {
     /// Whether a Word or Custom layout renders the save of `schema` that `output` plans: the layout the selection facts name (a
     /// temporary selection's user-defined Word layout, the company's RDLC row, the built-in layout of the other kind), else the
     /// default layout. `None`: a Custom default layout under a selection of another layout ([`Session::custom_layout_renders`]),
-    /// and every Xml save (`xml`), where BC reads no layout selection (corpus:"PeVTests"/ChangeVarArguments_XmlSaveAs_First,
-    /// PW_RaisedEvents_SaveAsForms).
+    /// and every Xml save (`xml`), where BC reads no layout selection
+    /// (corpus:"LT V Platform Event Tests"/ChangeVarArguments_XmlSaveAs_First, PW_RaisedEvents_SaveAsForms).
     pub(crate) fn layout_evaluates_once(
         &mut self,
         output: Option<&SaveOutput>,
