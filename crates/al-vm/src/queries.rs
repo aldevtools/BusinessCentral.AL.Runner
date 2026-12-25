@@ -244,7 +244,9 @@ impl Session {
             self.refuse_query_read_while_deferred(def, method)?;
         }
         if qs.borrow().in_before_open {
-            Self::refuse_in_reopening_trigger(&qs.borrow(), method)?;
+            let row_limit_read = method == "TopNumberOfRows" && args.is_empty();
+            let what = if row_limit_read { "TopNumberOfRows()" } else { method };
+            Self::refuse_in_reopening_trigger(&qs.borrow(), what)?;
             match method {
                 // CurrQuery.Open and CurrQuery.Close inside OnBeforeOpen raise; the trigger does not run again
                 // (corpus:"LT CH Query Leads"/OnBeforeOpen_CallsOpen, corpus:"LT CH Query Leads"/OnBeforeOpen_CallsSaveAsXml, corpus:"LT CH Query Leads"/OnBeforeOpen_CallsClose, OnBeforeOpen_CallsOpen / _CallsClose).

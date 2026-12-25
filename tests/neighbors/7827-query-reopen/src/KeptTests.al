@@ -66,4 +66,51 @@ codeunit 50104 "NRO Kept Tests"
         X.Read();
         X.Open();
     end;
+
+    [Test]
+    procedure Kept_TriggerReadsTheRowLimit()
+    var
+        X: Query "NRO Trigger";
+    begin
+        Seed();
+        X.SetMode(6);
+        X.Open();
+        X.Read();
+        X.Open();
+    end;
+
+    [Test]
+    procedure Kept_ObsoleteQuery()
+    var
+        X: Query "NRO Obsolete";
+    begin
+        Seed();
+        X.Open();
+        X.Read();
+        X.Open();
+    end;
+
+    [Test]
+    procedure Kept_TriggerCatchesAnError()
+    var
+        X: Query "NRO Trigger";
+    begin
+        Seed();
+        X.SetMode(7);
+        X.Open();
+        X.Read();
+        X.Open();
+    end;
+
+    [Test]
+    procedure Kept_TriggerCatchesTheErrorOfARowLimit()
+    var
+        X: Query "NRO Trigger";
+    begin
+        Seed();
+        X.SetMode(8);
+        X.Open();
+        X.Read();
+        X.Open();
+    end;
 }

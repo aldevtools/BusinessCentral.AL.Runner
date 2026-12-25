@@ -44,6 +44,11 @@ query 62820 "QR Trig" { QueryType = Normal; elements { dataitem(Row; "QR Row") {
         case Mode of
             1: CurrQuery.SetRange(Id, 2);
             9: CurrQuery.SetRange(Id);
+            10: CurrQuery.SetFilter(Id, '2..');
+            11: CurrQuery.TopNumberOfRows(1);
+            13: if TryFail() then;
+            14: if TryLimit() then;
+            12: Seen := CurrQuery.TopNumberOfRows();
             2: if CurrQuery.Read() then;
             3: Seen := CurrQuery.Id;
             4: Error('stop');
@@ -54,6 +59,8 @@ query 62820 "QR Trig" { QueryType = Normal; elements { dataitem(Row; "QR Row") {
         end;
     end;
     var Opens: Integer; Mode: Integer; Seen: Integer; Filter: Text;
+    [TryFunction] local procedure TryFail() begin Error('stop'); end;
+    [TryFunction] local procedure TryLimit() begin CurrQuery.TopNumberOfRows(-1); end;
     procedure SetMode(M: Integer) begin Mode := M; end;
     procedure Count(): Integer begin exit(Opens); end;
     procedure Again() begin CurrQuery.Open(); end;
@@ -366,6 +373,9 @@ fn an_on_before_open_that_does_more_refuses_at_the_second_open() {
         ("Writes", 5),
         ("Commits", 6),
         ("ReadsTheFilters", 7),
+        ("ReadsTheRowLimit", 12),
+        ("CatchesAnError", 13),
+        ("CatchesTheErrorOfARowLimit", 14),
     ];
     let cases: Vec<_> = modes
         .iter()
@@ -377,7 +387,14 @@ fn an_on_before_open_that_does_more_refuses_at_the_second_open() {
     check("", &cases);
     let body = "Seed(); T.SetMode(1); T.Open(); T.Read(); T.Open(); T.Read(); if T.Id <> 2 then Error('%1', T.Id);";
     let clears = "Seed(); T.SetMode(9); T.SetRange(Id, 2); T.Open(); T.Read(); T.Open(); T.Read(); if T.Id <> 1 then Error('%1', T.Id);";
-    let cases = [("SetsAFilter", body), ("ClearsAFilter", clears)];
+    let text = "Seed(); T.SetMode(10); T.Open(); T.Read(); T.Open(); T.Read(); if T.Id <> 2 then Error('%1', T.Id);";
+    let limit = "Seed(); T.SetMode(11); T.Open(); T.Read(); T.Open(); T.Read(); if T.Id <> 1 then Error('%1', T.Id); if T.Read() then Error('limit');";
+    let cases = [
+        ("SetsAFilter", body),
+        ("ClearsAFilter", clears),
+        ("SetsATextFilter", text),
+        ("SetsTheRowLimit", limit),
+    ];
     check("", &cases.map(|(name, body)| (name, body.to_string(), Want::Probed)));
 }
 

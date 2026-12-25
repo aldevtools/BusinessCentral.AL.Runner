@@ -21,12 +21,13 @@ use al_builtins::value::{QueryState, RtType};
 use al_ir as ir;
 use std::cell::RefCell;
 
-/// An `Open` that starts a query over while rows are left: the store's change counter and the ended transactions when it
-/// began, which its OnBeforeOpen trigger must leave as they were.
+/// An `Open` that starts a query over while rows are left: the store's change counter, the ended transactions and
+/// the errors AL code had caught when it began, which its OnBeforeOpen trigger must leave as they were.
 #[derive(Clone, Copy)]
 pub(crate) struct RowsLeft {
     changes: u64,
     ended: u64,
+    caught_errors: u64,
 }
 
 impl Session {
@@ -64,15 +65,16 @@ impl Session {
         Ok(Some(RowsLeft {
             changes: self.store.change_counter(),
             ended: self.tx.ended,
+            caught_errors: self.caught_errors(),
         }))
     }
 
     /// OnBeforeOpen runs again at the second `Open` (corpus:"QRY Reopen Rows Left Tests"/OnBeforeOpen_RowsLeft_Reopen); the
-    /// one pinned changes a variable of the query, and the probe has one that calls SetRange. One that calls another method of
-    /// the query or reads its column refuses here.
+    /// one pinned changes a variable of the query, and the probe has ones that call SetRange, SetFilter or TopNumberOfRows with
+    /// a value. One that calls another method of the query or reads its column refuses here.
     pub(crate) fn refuse_in_reopening_trigger(q: &QueryState, what: &str) -> Result<(), Signal> {
         if q.in_before_open && q.run.as_ref().is_some_and(|r| r.started) {
-            if what == "SetRange" {
+            if matches!(what, "SetRange" | "SetFilter" | "TopNumberOfRows") {
                 assume(Assumption::QueryReopenRowsLeft);
                 return Ok(());
             }
@@ -83,8 +85,8 @@ impl Session {
         Ok(())
     }
 
-    /// OnBeforeOpen has ended with `result`: at a second `Open` while rows are left, one that raised, wrote, or ended the
-    /// transaction refuses.
+    /// OnBeforeOpen has ended with `result`: at a second `Open` while rows are left, one that raised or caught an error, wrote,
+    /// or ended the transaction refuses.
     pub(crate) fn reopening_trigger_ended<T>(
         &self,
         rows_left: Option<RowsLeft>,
@@ -93,10 +95,12 @@ impl Session {
         let (Some(began), Ok(_) | Err(Signal::Error(_))) = (rows_left, result) else {
             return Ok(());
         };
-        let changed = began.changes != self.store.change_counter() || began.ended != self.tx.ended;
+        let changed = began.changes != self.store.change_counter()
+            || began.ended != self.tx.ended
+            || began.caught_errors != self.caught_errors();
         if changed || result.is_err() {
             return unsupported(
-                "OnBeforeOpen of a query opened again while rows were left raised an error, wrote or ended the transaction (not pinned)",
+                "OnBeforeOpen of a query opened again while rows were left raised or caught an error, wrote or ended the transaction (not pinned)",
             );
         }
         Ok(())
@@ -117,13 +121,11 @@ impl Session {
             if n.eq_ignore_ascii_case("QueryType") {
                 return named(v.trim(), &["Normal", "API"]);
             }
-            named(
-                n,
-                &["TopNumberOfRows", "OrderBy", "Caption", "DataAccessIntent", "ReadState"],
-            ) || named(
-                n,
-                &["APIPublisher", "APIGroup", "APIVersion", "EntityName", "EntitySetName"],
-            )
+            const ROWS: [&str; 4] = ["TopNumberOfRows", "OrderBy", "DataAccessIntent", "ReadState"];
+            const API: [&str; 5] = ["APIPublisher", "APIGroup", "APIVersion", "EntityName", "EntitySetName"];
+            const TEXTS: [&str; 5] = ["Caption", "Description", "UsageCategory", "AboutTitle", "AboutText"];
+            const RIGHTS: [&str; 4] = ["Access", "Permissions", "InherentPermissions", "InherentEntitlements"];
+            [&ROWS[..], &API, &TEXTS, &RIGHTS].iter().any(|names| named(n, names))
         });
         let items = def.items.iter().all(|i| {
             let table = objects[i.table]

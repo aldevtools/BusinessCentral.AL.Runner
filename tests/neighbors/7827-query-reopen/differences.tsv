@@ -57,3 +57,14 @@ NRO Probed Tests::Probed_ReadStateProperty	ASSUMED query-reopen-rows-left corpus
 NRO Probed Tests::Probed_ReverseSign	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::MainRuns_PinnedOrderWithAWriteBeforeTheFirstRead	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::Probed_ModifyThenRead	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_TriggerSetsATextFilter	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_TriggerSetsTheRowLimit	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_SecurityFilteringIgnored	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_SecurityFilteringDisallowed	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_ReadShared	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_PropertiesThatChangeNoRow	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_InTableOnInsert	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_InPageOnAfterGetRecord	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_InReportOnAfterGetRecord	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Probed Tests::Probed_InXmlportTrigger	ASSUMED query-reopen-rows-left corpus pull request 2750
+NRO Kept Tests::Kept_TriggerCatchesTheErrorOfARowLimit	ASSUMED query-reopen-rows-left corpus pull request 2750

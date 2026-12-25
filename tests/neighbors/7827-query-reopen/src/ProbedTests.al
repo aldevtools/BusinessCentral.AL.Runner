@@ -570,4 +570,137 @@ codeunit 50103 "NRO Probed Tests"
             Got := Got * 10 + Plain.Id;
         Expect(Got, 13);
     end;
+
+    [Test]
+    procedure Probed_TriggerSetsATextFilter()
+    var
+        X: Query "NRO Trigger";
+    begin
+        Seed();
+        X.SetMode(4);
+        X.Open();
+        X.Read();
+        X.Open();
+        X.Read();
+        Expect(X.Id, 2);
+    end;
+
+    [Test]
+    procedure Probed_TriggerSetsTheRowLimit()
+    var
+        X: Query "NRO Trigger";
+    begin
+        Seed();
+        X.SetMode(5);
+        X.Open();
+        X.Read();
+        X.Open();
+        X.Read();
+        Expect(X.Id, 1);
+        if X.Read() then
+            Error('row limit');
+    end;
+
+    [Test]
+    procedure Probed_SecurityFilteringIgnored()
+    var
+        X: Query "NRO Rows";
+    begin
+        Seed();
+        X.SecurityFiltering(SecurityFilter::Ignored);
+        X.Open();
+        X.Read();
+        X.Open();
+        X.Read();
+        Expect(X.Id, 1);
+    end;
+
+    [Test]
+    procedure Probed_SecurityFilteringDisallowed()
+    var
+        X: Query "NRO Rows";
+    begin
+        Seed();
+        X.SecurityFiltering(SecurityFilter::Disallowed);
+        X.Open();
+        X.Read();
+        X.Open();
+        X.Read();
+        Expect(X.Id, 1);
+    end;
+
+    [Test]
+    procedure Probed_ReadShared()
+    var
+        X: Query "NRO Read Shared";
+    begin
+        Seed();
+        X.Open();
+        X.Read();
+        X.Open();
+        X.Read();
+        Expect(X.Id, 1);
+    end;
+
+    [Test]
+    procedure Probed_PropertiesThatChangeNoRow()
+    var
+        X: Query "NRO Properties";
+    begin
+        Seed();
+        X.Open();
+        X.Read();
+        X.Open();
+        X.Read();
+        Expect(X.Id, 1);
+    end;
+
+    [Test]
+    procedure Probed_InTableOnInsert()
+    var
+        R: Record "NRO Trigger Row";
+    begin
+        Seed();
+        R.Insert(true);
+        if R.GetRows() <> '1,2,3,' then
+            Error('%1', R.GetRows());
+    end;
+
+    [Test]
+    procedure Probed_InPageOnAfterGetRecord()
+    var
+        Card: TestPage "NRO Card";
+    begin
+        Seed();
+        Card.OpenView();
+        if Card.Rows.Value() <> '1,2,3,' then
+            Error('%1', Card.Rows.Value());
+    end;
+
+    [Test]
+    procedure Probed_InReportOnAfterGetRecord()
+    var
+        Rep: Report "NRO Report";
+    begin
+        Seed();
+        Rep.UseRequestPage(false);
+        Rep.RunModal();
+        if Rep.GetRows() <> '1,2,3,' then
+            Error('%1', Rep.GetRows());
+    end;
+
+    [Test]
+    procedure Probed_InXmlportTrigger()
+    var
+        B: Record "NRO Blob";
+        Port: XmlPort "NRO Xmlport";
+        Out: OutStream;
+    begin
+        Seed();
+        B.Data.CreateOutStream(Out);
+        Port.SetDestination(Out);
+        Port.Export();
+        if Port.GetRows() <> '1,2,3,' then
+            Error('%1', Port.GetRows());
+    end;
 }
