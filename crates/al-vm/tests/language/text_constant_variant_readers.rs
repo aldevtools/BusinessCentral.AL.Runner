@@ -351,6 +351,8 @@ fn a_label_is_read_by_in_and_case() {
     ] {
         for value in ["Src", "'abc'"] {
             let body = format!("T := 'abc'; V := {value}; {body}");
+            // A Text in the Variant on the left of `in` answers as before (issue 11966).
+            let want = if want == RAISES && value != "Src" { "yes" } else { want };
             assert_eq!(run("Label 'abc'", &body), want, "{body}");
         }
     }
