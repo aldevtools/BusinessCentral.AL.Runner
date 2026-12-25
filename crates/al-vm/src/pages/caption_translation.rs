@@ -68,13 +68,7 @@ impl Session {
         let Some(def) = self.table_def(table_id) else {
             return Ok(ControlCaption::Legacy);
         };
-        // An extension's caption merged into the field's (assumption field-caption-ml) can leave the ENU text in `CaptionML`.
-        let merged = (engine.program.objects[table].table.as_ref())
-            .and_then(|t| t.fields.get(pos))
-            .is_some_and(|f| f.caption_assumed);
-        let ml = self.field_property(&def, pos, "CaptionML").filter(|_| merged);
-        let has_enu = ml.is_some_and(|ml| crate::platform::objects::declared_caption(None, Some(&ml), "").is_ok());
-        if !has_enu && self.field_property(&def, pos, "Caption").is_none() {
+        if self.field_property(&def, pos, "Caption").is_none() {
             return Ok(ControlCaption::Legacy);
         }
         match self.field_caption_translation(&def, pos, false) {

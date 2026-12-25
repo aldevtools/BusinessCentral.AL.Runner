@@ -57,6 +57,12 @@ pub(crate) fn field(s: &Session, t: &TableDef, pos: usize) -> (Result<WrittenCap
         && !declares("CaptionClass")
         && s.translated_read_refusal(t.object as usize, String::new).is_none();
     if let Some(c) = deu.then(|| entry(s, &s.field_property(t, pos, "CaptionML")?)).flatten() {
+        if (s.engine.program.objects[t.object as usize].table.as_ref())
+            .and_then(|table| table.fields.get(pos))
+            .is_some_and(|f| f.caption_assumed)
+        {
+            al_builtins::assumptions::assume(Assumption::FieldCaptionMl);
+        }
         return (Ok(WrittenCaption::Text(c)), Some(Assumption::TablefilterNameForms));
     }
     let written = s.field_caption_written(t, pos, false);
