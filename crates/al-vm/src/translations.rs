@@ -60,6 +60,7 @@ enum UnreadBody {
     MayHaveIt,
     /// The two readers that only ask whether an extension's file has a unit ([`Session::extension_decides_caption`],
     /// [`Session::only_foreign_translating_extensions_enum`]): such a file counts as one without units, as before this rule.
+    /// They read no text of the file, so an irregular body leaves no mark.
     HasNone,
 }
 
@@ -82,17 +83,21 @@ fn may_have_unit(a: &al_ir::AppInfo, language: i32, xliff: &str, unread: UnreadB
             match &f.error {
                 Some(_) => of_the_language || f.target_language.is_empty(),
                 None => {
-                    of_the_language && {
-                        let file = consulted_file(a, i);
-                        (file.error.is_some() && unread == UnreadBody::MayHaveIt) || file.unit(xliff).is_some()
-                    }
+                    of_the_language
+                        && match unread {
+                            UnreadBody::MayHaveIt => {
+                                let file = consulted_file(a, i);
+                                file.error.is_some() || file.unit(xliff).is_some()
+                            }
+                            UnreadBody::HasNone => a.translation_file(i).unit(xliff).is_some(),
+                        }
                 }
             }
         })
 }
 
-/// File `i` of app `a` for a read that uses its units: the one way to them, so that a file with an irregular body flags
-/// every such read (assumption `xliff-irregular-body`).
+/// File `i` of app `a` for a read that uses its units: a file with an irregular body flags every such read (assumption
+/// `xliff-irregular-body`). `Session::enu_unit` marks the en-US file itself, only where its unit is another text.
 pub(crate) fn consulted_file(a: &al_ir::AppInfo, i: usize) -> &al_ir::TranslationFile {
     let file = a.translation_file(i);
     if file.irregular {

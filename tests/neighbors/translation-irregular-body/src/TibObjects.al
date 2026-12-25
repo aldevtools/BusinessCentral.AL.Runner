@@ -39,3 +39,10 @@ table 52180 "TIB Row"
         key(PK; "Entry No.") { }
     }
 }
+
+// The en-US file repeats the id of one value and has no unit of the other.
+enum 52182 "TIB Enum"
+{
+    value(0; Plain) { Caption = 'Plain source'; }
+    value(1; Enu) { Caption = 'Enu source'; }
+}

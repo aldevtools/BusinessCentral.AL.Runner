@@ -29,4 +29,5 @@ TUT Enu Unit::ControlCaptions_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (c
 TUT Enu Unit::PageCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Enu Unit::TableAndFieldCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Tests::RecordIdFormat_EnUsUnitOnly_1031	ASSUMED xliff-caption-without-unit (corpus PR 2733)
-TUT Tests::Enum_NoUnit	ASSUMED translated-option-fieldref-value-text
+TUT Tests::Enum_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Refused::PageCaption_WithUnit	ASSUMED xliff-caption-without-unit,ran-after-refused-step (corpus PR 2733)

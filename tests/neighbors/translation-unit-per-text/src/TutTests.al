@@ -715,3 +715,52 @@ codeunit 52103 "TUT Enu Unit"
             Error('expected <%1>, got <%2>', Expected, Actual);
     end;
 }
+
+// A caption that reads the same with and without the files: a read main serves carries no assumption. In a codeunit of its
+// own, so that no refused test before it leaves a mark.
+codeunit 52104 "TUT Same Text"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure CurrPage_UnitRepeatsSource()
+    var
+        P: TestPage "TUT Same Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Seen.Value();
+        P.Close();
+        Same('Same caption', A);
+    end;
+
+    [Test]
+    procedure ClosedPage_UnitRepeatsSource()
+    var
+        P: Page "TUT Same Card";
+    begin
+        GlobalLanguage(1031);
+        Same('Same caption', P.Caption());
+    end;
+
+    [Test]
+    procedure ExtensionRepeatsPageCaption_1033()
+    var
+        P: TestPage "TUT Same Ext Card";
+        A: Text;
+    begin
+        GlobalLanguage(1033);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Same ext caption', A);
+    end;
+
+    local procedure Same(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('expected <%1>, got <%2>', Expected, Actual);
+    end;
+}

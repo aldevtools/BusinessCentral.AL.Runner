@@ -1358,7 +1358,7 @@ impl Session {
         let assigned = st.borrow().caption.is_some();
         // An assigned caption stands, so the extensions' caption is not read (and leaves no assumption).
         let extended = (extensions && !assigned)
-            .then(|| self.extension_page_caption(object))
+            .then(|| self.extension_caption_shown(object, &self.page_caption(st)))
             .flatten();
         let base = match &extended {
             Some(c) => c.clone(),

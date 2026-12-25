@@ -6,8 +6,21 @@
 //! (`record_id_caption_text`).
 
 use super::*;
-use crate::translations::{consulted_file, literal_caption_only, translates_into, unit_text};
-use al_builtins::assumptions::{Assumption, assume};
+use crate::translations::{literal_caption_only, translates_into, unit_text};
+use al_builtins::assumptions::{Assumption, add_hit_bits, assume, take_hit_bits};
+
+/// The answer of `read`, whose marks stay only where it is another text than `plain`, the caller's answer without a
+/// translation file: the same text rests on no assumption.
+pub(crate) fn marked_where_it_differs(plain: &str, read: impl FnOnce() -> Option<String>) -> Option<String> {
+    let before = take_hit_bits();
+    let text = read();
+    let marks = take_hit_bits();
+    add_hit_bits(before);
+    if text.as_deref().is_some_and(|t| t != plain) {
+        add_hit_bits(marks);
+    }
+    text
+}
 
 impl Session {
     /// The text a caption with source text `source` and XLIFF unit `xliff` of app `app` reads in the language in force:
@@ -44,7 +57,7 @@ impl Session {
 
     /// The target of unit `xliff` in app `app`'s en-US file; `None` without exactly one readable file of that culture, or
     /// without the unit (the source text then holds). A unit that repeats `source` gives that text whatever its state says,
-    /// so it carries no `xliff-unit-state`.
+    /// so it carries no `xliff-unit-state`. An irregular body is an assumption (`xliff-irregular-body`) only of another text.
     pub(crate) fn enu_unit(&self, app: usize, xliff: &str, source: &str) -> Option<String> {
         let a = self.engine.program.apps.get(app).filter(|a| a.translations)?;
         let mut enu = a
@@ -56,14 +69,18 @@ impl Session {
         let (Some(i), None) = (enu.next(), enu.next()) else {
             return None;
         };
-        let file = consulted_file(a, i);
+        let file = a.translation_file(i);
         if file.error.is_some() {
             return None;
         }
-        match file.unit(xliff) {
-            Some((text, _)) if text == source => Some(text.to_string()),
-            unit => unit_text(unit).ok().flatten(),
+        let text = match file.unit(xliff) {
+            Some((text, _)) if text == source => return Some(text.to_string()),
+            unit => unit_text(unit).ok().flatten()?,
+        };
+        if file.irregular {
+            assume(Assumption::XliffIrregularBody);
         }
+        Some(text)
     }
 }
 

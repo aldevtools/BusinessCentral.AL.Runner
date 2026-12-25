@@ -213,3 +213,34 @@ table 52111 "TUT Field Unit"
     }
     keys { key(PK; "No.") { } }
 }
+
+// A page whose de-DE unit repeats the source caption: the text is the one without a translation file.
+page 52127 "TUT Same Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Row";
+    Caption = 'Same caption';
+
+    layout { area(Content) { field(Seen; SeenCaption) { ApplicationArea = All; Caption = 'Seen'; } } }
+
+    trigger OnOpenPage()
+    begin
+        SeenCaption := CurrPage.Caption;
+    end;
+
+    var
+        SeenCaption: Text;
+}
+
+// A page whose extension repeats its caption.
+page 52128 "TUT Same Ext Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Row";
+    Caption = 'Same ext caption';
+}
+
+pageextension 52129 "TUT Same Ext" extends "TUT Same Ext Card"
+{
+    Caption = 'Same ext caption';
+}

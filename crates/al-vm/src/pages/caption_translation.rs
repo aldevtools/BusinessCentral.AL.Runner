@@ -2,7 +2,7 @@
 //! (ADR-053 step 2, al-runner issue 7187).
 
 use super::*;
-use crate::caption_in_force::object_caption_unit;
+use crate::caption_in_force::{marked_where_it_differs, object_caption_unit};
 use crate::translations::{extension_declares_caption, extensions_of, has_property, literal_caption_only, member_part};
 use al_builtins::assumptions::{Assumption, assume};
 
@@ -129,16 +129,18 @@ impl Session {
     }
 
     /// What a read of the page's caption gives without the captions of its extensions: the assigned caption, else the one in
-    /// force ([`Self::page_caption_in_force`]), else the page's own.
+    /// force ([`Self::page_caption_in_force`]), else the page's own, which carries no mark (a TestPage takes the marks of a
+    /// refused read in [`Self::page_caption_refusal`]).
     pub(super) fn page_caption_read(&self, st: &St) -> String {
         let (object, assigned) = {
             let s = st.borrow();
             (s.object as usize, s.caption.is_some())
         };
+        let plain = self.page_caption(st);
         (!assigned)
-            .then(|| self.page_caption_in_force(object))
+            .then(|| marked_where_it_differs(&plain, || self.page_caption_in_force(object)))
             .flatten()
-            .unwrap_or_else(|| self.page_caption(st))
+            .unwrap_or(plain)
     }
 
     /// What `CurrPage.Caption` reads and a TestPage caption starts with: the assigned caption, else the one the extensions
@@ -148,10 +150,20 @@ impl Session {
             let s = st.borrow();
             (s.object as usize, s.caption.is_some())
         };
-        if !assigned && let Some(c) = self.extension_page_caption(object) {
+        let extended = || marked_where_it_differs(&self.page_caption(st), || self.extension_page_caption(object));
+        if !assigned && let Some(c) = extended() {
             return c;
         }
         self.page_caption_read(st)
+    }
+
+    /// [`Self::extension_page_caption`] for a TestPage, whose read a file of the language refuses: there it always carries
+    /// its mark, elsewhere only where it is another text than `plain`, the page's own caption.
+    pub(super) fn extension_caption_shown(&self, object: usize, plain: &str) -> Option<String> {
+        if self.translated_read_refusal(object, String::new).is_some() {
+            return self.extension_page_caption(object);
+        }
+        marked_where_it_differs(plain, || self.extension_page_caption(object))
     }
 
     /// The caption the extensions of page `object` give it under 1031 and 1033 (assumption `xliff-caption-without-unit`,

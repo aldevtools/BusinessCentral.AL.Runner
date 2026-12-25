@@ -395,3 +395,34 @@ codeunit 52181 "TIB Tests"
             Error('expected [%1], got [%2]', Expected, Actual);
     end;
 }
+
+// The en-US file repeats an id. In a codeunit of its own, so that no refused test before it leaves a mark.
+codeunit 52183 "TIB Enu File"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Enum_NoUnit_1033()
+    var
+        E: Enum "TIB Enum";
+    begin
+        GlobalLanguage(1033);
+        Same('Plain source', Format(E::Plain));
+    end;
+
+    [Test]
+    procedure Enum_Unit_1033()
+    var
+        E: Enum "TIB Enum";
+    begin
+        GlobalLanguage(1033);
+        Same('Enu US', Format(E::Enu));
+    end;
+
+    local procedure Same(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('expected [%1], got [%2]', Expected, Actual);
+    end;
+}

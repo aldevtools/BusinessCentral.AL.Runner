@@ -52,6 +52,10 @@
           <source>Field unit fld</source>
           <target>Feld mit Einheit</target>
         </trans-unit>
+        <trans-unit id="Page 3618833325 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Same caption</source>
+          <target>Same caption</target>
+        </trans-unit>
       </group>
     </body>
   </file>
