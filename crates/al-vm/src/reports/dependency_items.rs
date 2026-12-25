@@ -120,7 +120,7 @@ impl Session {
                 return unsupported("a SaveAs on a report variable that an Execute ran (not pinned)");
             }
             if !result_used {
-                if self.handler_report_with_record(inst) {
+                if self.handler_got(inst) {
                     assume(Assumption::ReportHandlerRecordArgument);
                     return Err(running::already_run());
                 }

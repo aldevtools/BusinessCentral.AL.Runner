@@ -17,6 +17,7 @@ use al_ir::Place;
 
 use crate::named_places::{stmts_name, stmts_read_marks};
 use crate::reports::{Schema, report_view_record};
+use crate::transactions::TxModel;
 use crate::ui::UiKind;
 use crate::{Session, Signal};
 
@@ -210,10 +211,9 @@ impl Session {
         self.report.handed_over.iter().any(|h| h.executed(&inst))
     }
 
-    /// Whether `inst` is the report a running handler got, in a run with a MarkedOnly record.
-    pub(crate) fn handler_report_with_record(&self, inst: &Inst) -> bool {
-        let report = inst.borrow().object as usize;
-        self.handler_with_record(report).is_some_and(|h| h.is_of(inst))
+    /// Whether `inst` is the report the innermost running handler got.
+    pub(crate) fn handler_got(&self, inst: &Inst) -> bool {
+        (self.report.handed_over.last()).is_some_and(|h| h.is_of(inst))
     }
 
     /// A SaveAs of a report starts, by a variable or static. As a statement of the handler's own body it reads the MarkedOnly
@@ -350,7 +350,7 @@ impl Session {
         });
         // In the handler of a RunRequestPage of a processing-only report no write is measured: it writes, as before.
         let no_transaction = match started {
-            HandedRun::NoPage => false,
+            HandedRun::NoPage => self.tx_model == TxModel::None,
             HandedRun::WithPage => true,
             HandedRun::RequestPageOnly => !schema.report().processing_only,
         };
