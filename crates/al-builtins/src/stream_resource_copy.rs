@@ -7,7 +7,7 @@
 //! its likes: `EOS` Yes) is not this rule: the stream is then not at its start and keeps the end-of-stream position of main.
 //!
 //! The pin names the stream's maker, its encoding argument, its position and its use. An image resource is not in it
-//! ([`starts_as_image`]): a PNG or JPEG resource, and an `HttpContent` stream of a PNG, a JPEG or a ZIP package, at their start
+//! ([`starts_as_image`]): a PNG or JPEG resource, and an `HttpContent` stream of a PNG, a JPEG or bytes with the ZIP signature, at their start
 //! stay there under `Assumption::CopyStreamResourceContentStays` (corpus PR 2770). A stream that does not match keeps main's
 //! result: the copy drains it.
 //!

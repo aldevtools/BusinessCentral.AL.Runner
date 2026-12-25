@@ -174,15 +174,18 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             Ok(Value::Integer(at))
         })
     }),
-    ("List.Insert#1", |_, r, a| {
-        with_list(r, |l| {
+    ("List.Insert#1", |c, r, a| {
+        let read_only = is_read_only(&r);
+        let fits = |len| index(&a[0]).is_ok_and(|i| i <= len);
+        let done = with_list_checked(r, fits, read_only_error, |l| {
             let i = index(&a[0])?;
             if i > l.len() {
                 return out_of_range();
             }
             l.insert(i, kept(&a[1]));
             Ok(Value::Boolean(true))
-        })
+        });
+        read_only_false_when_used(c, read_only, done)
     }),
     ("List.Remove#1", |c, r, a| {
         let dictionary = matches!(a[0], Value::Dictionary(_));
@@ -210,10 +213,9 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     // With the result used a bad index or range answers false and removes nothing (corpus:"LT ClT List Int"/Int_Remove
     // `removeat 10 ret`, Int_RemoveRange `removerange 4,3`); the statement form raises.
     ("List.RemoveAt#1", |c, r, a| {
-        if c.ret_used() {
-            refuse_read_only(&r, "the result of a change")?;
-        }
-        let done = with_list(r, |l| {
+        let read_only = is_read_only(&r);
+        let fits = |len| index(&a[0]).is_ok_and(|i| i < len);
+        let done = with_list_checked(r, fits, read_only_error, |l| {
             let i = index(&a[0])?;
             if i >= l.len() {
                 // GetLastErrorText(true): the text for an error without a privacy classification
@@ -224,13 +226,12 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             l.remove(i);
             Ok(Value::Boolean(true))
         });
-        false_when_used(c.ret_used(), done)
+        false_when_used(c.ret_used(), read_only_false_when_used(c, read_only, done))
     }),
     ("List.RemoveRange#1", |c, r, a| {
-        if c.ret_used() {
-            refuse_read_only(&r, "the result of a change")?;
-        }
-        let done = with_list(r, |l| {
+        let read_only = is_read_only(&r);
+        let fits = |len| matches!((index(&a[0]), count(&a[1])), (Ok(i), Ok(n)) if i + n <= len);
+        let done = with_list_checked(r, fits, read_only_error, |l| {
             let i = index(&a[0])?;
             let n = count(&a[1])?;
             if i + n > l.len() {
@@ -241,7 +242,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             }
             Ok(Value::Boolean(true))
         });
-        false_when_used(c.ret_used(), done)
+        false_when_used(c.ret_used(), read_only_false_when_used(c, read_only, done))
     }),
     ("List.Reverse#1", |_, r, _| {
         with_list(r, |l| {
@@ -249,8 +250,10 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             Ok(Value::Null)
         })
     }),
-    ("List.Set#1", |_, r, a| {
-        with_list(r, |l| {
+    ("List.Set#1", |c, r, a| {
+        let read_only = is_read_only(&r);
+        let fits = |len| index(&a[0]).is_ok_and(|i| i < len);
+        let done = with_list_checked(r, fits, read_only_error, |l| {
             let i = index(&a[0])?;
             if i >= l.len() {
                 // GetLastErrorText(true): the text for an error without a privacy classification
@@ -259,7 +262,8 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             }
             l[i] = kept(&a[1]);
             Ok(Value::Boolean(true))
-        })
+        });
+        read_only_false_when_used(c, read_only, done)
     }),
     ("List.GetRange#1", |_, r, a| {
         let i = index(&a[0])?;
@@ -273,19 +277,30 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     }),
     // `Set(Index, NewValue, var OldValue)`: the item is replaced and OldValue gets what it held; an index outside the list
     // raises ArgumentOutOfRange and leaves OldValue (corpus:"LT P107 Collections"/P107_ListSetOld,
-    // P107_ListSetOld; corpus:"LT P107 Collections"/P107_ListSetOldInteger, P107_ListSetOldInteger). The Boolean result is not pinned.
+    // P107_ListSetOld; corpus:"LT P107 Collections"/P107_ListSetOldInteger, P107_ListSetOldInteger). The Boolean result is
+    // pinned for no list; a read-only list answers false (`read_only_false_when_used`).
     ("List.Set#2", |c, r, a| {
-        refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
+        let read_only = is_read_only(&r);
+        if !read_only {
+            refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
+        }
         let new = kept(&a[1]);
-        let old = with_list(r, |l| {
+        let fits = |len| index(&a[0]).is_ok_and(|i| i < len);
+        // A read-only list checks the index first here, unlike the other changes.
+        let done = with_list_checked(r, fits, out_of_range, |l| {
             let i = index(&a[0])?;
             if i >= l.len() {
                 return out_of_range();
             }
             Ok(std::mem::replace(&mut l[i], new))
-        })?;
-        a[2] = old;
-        Ok(Value::Null)
+        });
+        match done {
+            Ok(old) => {
+                a[2] = old;
+                Ok(Value::Null)
+            }
+            Err(e) => read_only_false_when_used(c, read_only, Err(e)),
+        }
     }),
     // `GetRange(Index, Count, var Result)`: Result holds the items and nothing else, also when it is the list itself; the
     // errors are those of the other form, and an error leaves Result (corpus:"LT P107 Collections"/P107_ListGetRangeVar, P107_ListGetRangeVar; corpus:"LT P107 Collections"/P107_ListGetRangeVarSelf,
@@ -743,12 +758,28 @@ fn read_list<T>(r: Option<&mut Value>, f: impl FnOnce(&[Value]) -> Result<T, Sig
 /// false or has nothing to add or remove leaves the loop running (corpus PR 2491, merged, not pinned yet:
 /// ListSetForeachAssert.al; the other such calls: `Assumption::ListCallThatChangedNothing`).
 fn with_list<T>(r: Option<&mut Value>, f: impl FnOnce(&mut ListVec) -> Result<T, Signal>) -> Result<T, Signal> {
+    with_list_checked(r, |_| true, read_only_error, f)
+}
+
+/// [`with_list`] for a call with an index or a count: `fits` says whether its arguments are inside a list of that
+/// length. A read-only list raises NotSupportedOperation; with arguments that do not fit it answers `unfit`
+/// (`Assumption::ListReadOnlyChange`).
+fn with_list_checked<T>(
+    r: Option<&mut Value>,
+    fits: impl FnOnce(usize) -> bool,
+    unfit: fn() -> Result<T, Signal>,
+    f: impl FnOnce(&mut ListVec) -> Result<T, Signal>,
+) -> Result<T, Signal> {
     match r {
         // corpus:"LT CS Collections"/EnumOrdinals_Mutations (Reverse, Add, RemoveAt, Insert, Set, Remove, RemoveRange), EnumNames_Mutations.
         Some(Value::List(l)) if l.borrow().read_only => {
             let mut list = l.borrow_mut();
             list.unchanged_calls = list.unchanged_calls.wrapping_add(1);
-            read_only_error()
+            if fits(list.len()) {
+                return read_only_error();
+            }
+            assume(Assumption::ListReadOnlyChange);
+            unfit()
         }
         Some(Value::List(l)) => {
             let list = &mut *l.borrow_mut();
@@ -760,6 +791,27 @@ fn with_list<T>(r: Option<&mut Value>, f: impl FnOnce(&mut ListVec) -> Result<T,
             done
         }
         other => Err(Signal::unsupported(format!("list method on {}", other.describe()))),
+    }
+}
+
+fn is_read_only(r: &Option<&mut Value>) -> bool {
+    matches!(r, Some(Value::List(l)) if l.borrow().read_only)
+}
+
+/// With the result used, Insert, RemoveAt, RemoveRange and Set on a read-only list answer false and leave the error
+/// they would raise as the last error (`Assumption::ListReadOnlyChange`).
+fn read_only_false_when_used(
+    c: &mut dyn Ctx,
+    read_only: bool,
+    done: Result<Value, Signal>,
+) -> Result<Value, Signal> {
+    match done {
+        Err(Signal::Error(e)) if read_only && c.ret_used() => {
+            assume(Assumption::ListReadOnlyChange);
+            c.set_last_error(*e);
+            Ok(Value::Boolean(false))
+        }
+        other => other,
     }
 }
 

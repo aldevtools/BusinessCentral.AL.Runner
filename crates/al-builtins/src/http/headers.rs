@@ -524,8 +524,16 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
             // header (corpus:"LT AY Header Add Result" `get=E` after every refused Add, corpus:"LT AY Header Add Result"/Add_AsExpression_BadTypedValues_1 through corpus:"LT AY Header Add Result"/Add_TypedResponseHeaders_ValidAndInvalid_4). The text and code are
             // measured on content headers only: the error carries none, and any read of them is refused (probe
             // http-get-values-missing-error in docs/probes-needed.md). With the result used nothing about the last error is
-            // measured there; it is left as it was.
+            // measured on request and response headers; it is left as it was.
             if c.ret_used() {
+                // DefaultRequestHeaders leave the missing-name error as the last error, as content headers do (corpus PR
+                // 2770, MISS_*_USED cells). Only a reader of the last error runs through it.
+                if kind == HeaderKind::Default && !restricted {
+                    let mut error = error;
+                    error.read_hits =
+                        crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::HttpGetValuesTarget);
+                    c.set_last_error(error);
+                }
                 return Ok(Value::Boolean(false));
             }
             return Err(Signal::Error(Box::new(crate::native::unpinned_error_for(
@@ -580,10 +588,15 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
             // (corpus PR 2770 HttpHeadersGetValuesShort.al EnumNames_*).
             if list.read_only {
                 assume(crate::assumptions::Assumption::HttpGetValuesTarget);
-                if statement {
-                    return crate::collections::read_only_error();
-                }
-                return Ok(Value::Boolean(false));
+                // A used result answers false and leaves that error as the last error, also over an earlier one.
+                let done = crate::collections::read_only_error();
+                return match done {
+                    Err(Signal::Error(error)) if !statement => {
+                        c.set_last_error(*error);
+                        Ok(Value::Boolean(false))
+                    }
+                    other => other,
+                };
             }
             if statement && !list.is_empty() {
                 assume(crate::assumptions::Assumption::HttpGetValuesTarget);
