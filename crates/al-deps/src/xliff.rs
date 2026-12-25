@@ -407,7 +407,11 @@ mod tests {
             (&*format!("<target></target>{ALT}"), None, true),
             (&*format!("<target/>{ALT}"), None, true),
             (&*format!("{ALT}<target></target>"), None, true),
-            ("<target>own</target><alt-trans><source>s</source></alt-trans>", Some("own"), false),
+            (
+                "<target>own</target><alt-trans><source>s</source></alt-trans>",
+                Some("own"),
+                false,
+            ),
         ] {
             let file = format!(
                 r#"<xliff><file target-language="de-DE"><trans-unit id="u">{body}</trans-unit></file></xliff>"#
@@ -430,7 +434,11 @@ mod tests {
             assert!(x.units.is_empty(), "{language}");
             assert!(x.irregular);
         }
-        assert!(!parse(br#"<xliff><file target-language="de-DE"/></xliff>"#).unwrap().irregular);
+        assert!(
+            !parse(br#"<xliff><file target-language="de-DE"/></xliff>"#)
+                .unwrap()
+                .irregular
+        );
     }
 
     #[test]
