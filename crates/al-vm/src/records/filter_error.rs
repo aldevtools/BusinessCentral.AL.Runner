@@ -13,10 +13,14 @@ impl Session {
     /// `The filter "<shown>" is not valid for the <field> field on the <table> table. <reason>` with code Filter:CSide (the
     /// reasons and their pins are at the callers in `op_inner.rs` and `setfilter_empty_or_side.rs`).
     pub(crate) fn filter_error(&self, t: &TableDef, pos: usize, shown: &str, reason: &str) -> Signal {
+        self.filter_error_naming(t, &self.field_caption(t, pos), shown, reason)
+    }
+
+    /// `filter_error` with the name `field` for the field.
+    pub(super) fn filter_error_naming(&self, t: &TableDef, field: &str, shown: &str, reason: &str) -> Signal {
         Signal::Error(Box::new(AlError {
             message: format!(
-                "The filter \"{shown}\" is not valid for the {} field on the {} table. {reason}",
-                self.field_caption(t, pos),
+                "The filter \"{shown}\" is not valid for the {field} field on the {} table. {reason}",
                 self.caption(t)
             ),
             code: "Filter:CSide".into(),
@@ -112,18 +116,23 @@ impl Session {
         }))
     }
 
-    /// The error of a Text filter text `Record.SetFilter` and `FieldRef.SetFilter` reject in an English session
-    /// (`al_builtins::filter::set_filter_text_error`, corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid).
+    /// The error of a filter text that Record.SetFilter and FieldRef.SetFilter reject before the parser reads it, in an English
+    /// session: a Text field's whole texts of `al_builtins::filter::set_filter_text_error`
+    /// (corpus:"LT RcA SetFilter"/SetFilter_Text_Invalid), and a lone range (`lone_range_filter.rs`; `from_al`, `args` there) on `rec`.
     pub(crate) fn check_set_filter_text(
         &self,
         t: &TableDef,
         pos: usize,
+        rec: &Rec,
         text: &str,
-        ty: &RtType,
+        from_al: bool,
+        args: &[Value],
     ) -> Result<(), Signal> {
-        match al_builtins::filter::set_filter_text_error(text, ty) {
+        match al_builtins::filter::set_filter_text_error(text, &t.fields[pos].ty) {
             Some(reason) if self.global_language() == 1033 => Err(self.filter_error(t, pos, text, reason)),
-            _ => Ok(()),
+            _ => self
+                .lone_range_error(from_al, rec.borrow().filter_group, t, pos, args)
+                .map_or(Ok(()), Err),
         }
     }
 }
