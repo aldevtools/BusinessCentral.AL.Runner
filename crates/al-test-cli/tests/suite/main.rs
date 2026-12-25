@@ -34,6 +34,7 @@ mod bucket_service_misc;
 mod bump21_unbuilt;
 mod by_value_auto_calc;
 mod by_value_dispatch;
+mod by_value_event_load_request;
 mod by_value_hand_on_cells;
 mod by_value_hand_on_item_row;
 mod by_value_hand_on_reads;

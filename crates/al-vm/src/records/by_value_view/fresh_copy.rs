@@ -34,12 +34,12 @@ pub(crate) fn drop_auto_calc(st: &mut RecordState) {
     }
 }
 
-/// A copy [`Session::record_copy_measured`] names does not take its caller's SetLoadFields request. `AreFieldsLoaded` of it
+/// A copy [`Session::record_copy_measured`] or [`Session::other_event_measured`] names does not take its caller's SetLoadFields request. `AreFieldsLoaded` of it
 /// rests on `by-value-record-copy` after its own fetch (`LoadState::by_value_load`).
 pub(super) fn drop_load_request(st: &mut RecordState) {
     if st.load.list.request().is_some() {
         st.load.list.replace(None);
-        st.load.by_value_load = al_builtins::value::ByValueLoad::RequestDropped;
+        st.load.by_value_load = st.load.by_value_load.after_request_dropped();
     }
 }
 
@@ -192,7 +192,8 @@ impl Session {
     /// `by-value-record-copy` measure (`tests/neighbors/by-value-record-copy`, tests `*_StoredToStored` and
     /// `*_TemporaryToStored`): Business Central gives it [`fresh_copy`]. The object of the procedure is no fact: the cells
     /// `<kind>_Load*` and `<kind>_AutoCalc*` have the same answers for a codeunit, an interface, a table, a page, a report,
-    /// their extensions, an XmlPort and a query. Each fact by equality: a record of an application table in the session
+    /// their extensions, an XmlPort and a query, and `Prepared_<kind>_*` have a filter, key, order and marks for the last three.
+    /// Each fact by equality: a record of an application table in the session
     /// company with no page link; every filter on a Normal field in filter group 0, 2 or 4, the caller standing in one of
     /// them. Its key (the primary, a declared or an ad hoc one), order, marks, MarkedOnly, SetAutoCalcFields, SetLoadFields and
     /// ReadIsolation are no facts: cells have each (`Load_*` and `Key*` of the same app for SetLoadFields and an ad hoc key).
@@ -208,7 +209,8 @@ impl Session {
     }
 
     /// Whether `s`, handed to a by-value Record parameter of an event of a page, a report, their extensions, an XmlPort or a
-    /// query, is a record the cells `Event_<kind>_*` of assumption `by-value-record-copy` measure: Business Central gives
+    /// query, is a record the cells `Event_<kind>_*` and `Prepared_<kind>Event_*` (the
+    /// record prepared before the raise) of assumption `by-value-record-copy` measure: Business Central gives
     /// each subscriber the view of [`fresh_copy`], as for a codeunit's event. Each fact by equality: a stored record of an
     /// application table, of the session company or after ChangeCompany, with no page link; every filter on a Normal field in
     /// filter group 0, 2 or 4, the caller standing in group 0; the primary or a declared key; ReadIsolation Default. Its

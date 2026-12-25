@@ -11,11 +11,20 @@ pub enum ByValueLoad {
     RequestDropped,
     /// A later subscriber's copy with other loaded fields than the copy of the first one, until its own fetch.
     OtherAsHanded,
-    /// The copy fetched a whole row where the caller's request names some fields.
+    /// The copy fetched a whole row where the caller's request names some fields. Also a copy that is both of the two above:
+    /// its loaded fields are other ones as handed and after its own fetch.
     OtherSinceFetch,
 }
 
 impl ByValueLoad {
+    /// After the copy did not take its caller's `SetLoadFields` request.
+    pub fn after_request_dropped(self) -> ByValueLoad {
+        match self {
+            ByValueLoad::Same | ByValueLoad::RequestDropped => ByValueLoad::RequestDropped,
+            ByValueLoad::OtherAsHanded | ByValueLoad::OtherSinceFetch => ByValueLoad::OtherSinceFetch,
+        }
+    }
+
     /// After the copy fetched a whole row.
     pub fn after_full_fetch(self) -> ByValueLoad {
         match self {

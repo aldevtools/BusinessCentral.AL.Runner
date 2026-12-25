@@ -70,6 +70,16 @@ tableextension 50150 "BVX Row Ext" extends "BVX Row"
         Log.Look('tabx', R);
     end;
 
+    procedure RaiseOneX(var Given: Record "BVX Row")
+    begin
+        OnTabExtOne(Given, Given);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnTabExtOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
+    end;
+
     procedure RaiseX(var Given: Record "BVX Row"; ToTemp: Boolean)
     begin
         if ToTemp then
@@ -109,6 +119,16 @@ page 50150 "BVX Page"
         Log.Look('pag', R);
     end;
 
+    procedure RaiseOne(var Given: Record "BVX Row")
+    begin
+        OnPagOne(Given, Given);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPagOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
+    end;
+
     procedure Raise(var Given: Record "BVX Row"; ToTemp: Boolean)
     begin
         if ToTemp then
@@ -142,6 +162,16 @@ pageextension 50150 "BVX Page Ext" extends "BVX Page"
         Log: Codeunit "BVX Log";
     begin
         Log.Look('pagx', R);
+    end;
+
+    procedure RaiseOneX(var Given: Record "BVX Row")
+    begin
+        OnPagExtOne(Given, Given);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnPagExtOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
     end;
 
     procedure RaiseX(var Given: Record "BVX Row"; ToTemp: Boolean)
@@ -182,6 +212,16 @@ report 50150 "BVX Report"
         Log.Look('rep', R);
     end;
 
+    procedure RaiseOne(var Given: Record "BVX Row")
+    begin
+        OnRepOne(Given, Given);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRepOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
+    end;
+
     procedure Raise(var Given: Record "BVX Row"; ToTemp: Boolean)
     begin
         if ToTemp then
@@ -215,6 +255,16 @@ reportextension 50150 "BVX Report Ext" extends "BVX Report"
         Log: Codeunit "BVX Log";
     begin
         Log.Look('repx', R);
+    end;
+
+    procedure RaiseOneX(var Given: Record "BVX Row")
+    begin
+        OnRepExtOne(Given, Given);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnRepExtOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
     end;
 
     procedure RaiseX(var Given: Record "BVX Row"; ToTemp: Boolean)
@@ -254,6 +304,16 @@ xmlport 50150 "BVX Port"
         Log.Look('xml', R);
     end;
 
+    procedure RaiseOne(var Given: Record "BVX Row")
+    begin
+        OnXmlOne(Given, Given);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnXmlOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
+    end;
+
     procedure Raise(var Given: Record "BVX Row"; ToTemp: Boolean)
     begin
         if ToTemp then
@@ -289,6 +349,16 @@ query 50150 "BVX Query"
         Log: Codeunit "BVX Log";
     begin
         Log.Look('que', R);
+    end;
+
+    procedure RaiseOne(var Given: Record "BVX Row")
+    begin
+        OnQueOne(Given, Given);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnQueOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
     end;
 
     procedure Raise(var Given: Record "BVX Row"; ToTemp: Boolean)
@@ -382,7 +452,15 @@ codeunit 50151 "BVX Log"
     /// The state of the copy, then what its own reads give. AreFieldsLoaded goes first: reading a field can load it.
     procedure Look(Who: Text; var R: Record "BVX Row")
     begin
+        if Act = 21 then begin
+            R.Get(1);
+            R.Reset();
+            Buffer += Who + '(' + Loaded(R) + ') ';
+            exit;
+        end;
         State(Who, R);
+        if Act = 20 then
+            Groups(R);
         if OwnLoad then
             R.SetLoadFields(Qty);
         if R.IsTemporary() then begin
@@ -395,6 +473,21 @@ codeunit 50151 "BVX Log"
         if R.FindFirst() then
             Buffer += ' first:' + Format(R.Id) + Loaded(R) + ' tot=' + Format(R.Total);
         Buffer += ') ';
+    end;
+
+    /// The filter group the record stands in, then the filters of the groups the prepared cells set.
+    local procedure Groups(var R: Record "BVX Row")
+    var
+        Standing: Integer;
+        Group: Integer;
+    begin
+        Standing := R.FilterGroup();
+        Buffer += ' fg=' + Format(Standing);
+        for Group := 0 to 2 do begin
+            R.FilterGroup(2 * Group);
+            Buffer += ' g' + Format(2 * Group) + '=' + R.GetFilters();
+        end;
+        R.FilterGroup(Standing);
     end;
 
     /// The state of the caller's record after the call, without a read of its own.
@@ -624,6 +717,48 @@ codeunit 50152 "BVX Sub A"
     begin
         Log.Look('A', Got);
         Log.Change(Given);
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"BVX Page", 'OnPagOne', '', false, false)]
+    local procedure TakeOnPagOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
+        Log.Look('A', Got);
+    end;
+
+    [EventSubscriber(ObjectType::Report, Report::"BVX Report", 'OnRepOne', '', false, false)]
+    local procedure TakeOnRepOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
+        Log.Look('A', Got);
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"BVX Row", 'OnTabExtOne', '', false, false)]
+    local procedure TakeOnTabExtOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
+        Log.Look('A', Got);
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"BVX Page", 'OnPagExtOne', '', false, false)]
+    local procedure TakeOnPagExtOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
+        Log.Look('A', Got);
+    end;
+
+    [EventSubscriber(ObjectType::Report, Report::"BVX Report", 'OnRepExtOne', '', false, false)]
+    local procedure TakeOnRepExtOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
+        Log.Look('A', Got);
+    end;
+
+    [EventSubscriber(ObjectType::XmlPort, Xmlport::"BVX Port", 'OnXmlOne', '', false, false)]
+    local procedure TakeOnXmlOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
+        Log.Look('A', Got);
+    end;
+
+    [EventSubscriber(ObjectType::Query, Query::"BVX Query", 'OnQueOne', '', false, false)]
+    local procedure TakeOnQueOne(var Given: Record "BVX Row"; Got: Record "BVX Row")
+    begin
+        Log.Look('A', Got);
     end;
 }
 

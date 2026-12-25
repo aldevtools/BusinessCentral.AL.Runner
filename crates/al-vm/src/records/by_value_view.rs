@@ -542,7 +542,11 @@ fn subscriber_view(s: &RecordState, c: &mut RecordState, arg: EventArg, pinned: 
     c.change_company_called = false;
     c.run_page_link = None;
     c.auto_calc.clear();
-    c.load.list.replace(None);
+    if arg == EventArg::PublisherByValueOther {
+        drop_load_request(c);
+    } else {
+        c.load.list.replace(None);
+    }
     if !changed || (arg == EventArg::CodeunitEvent && pinned && s.unpinned_buffer.is_none() && !assumed_source) {
         return;
     }
