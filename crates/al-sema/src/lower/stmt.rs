@@ -1,9 +1,9 @@
 //! Lowering of routines and statements.
 //!
 //! Entry points: `routine`, `stmt`, `assign`, `place`.
-use al_builtins::value::TextConstFrom;
 use super::*;
 use crate::workspace::Subscription;
+use al_builtins::value::TextConstFrom;
 use al_syntax::ast::NodeText;
 
 /// Where the captions `Evaluate` into an Option field reads come from (`option_field_captions`).
