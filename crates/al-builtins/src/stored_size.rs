@@ -205,7 +205,7 @@ mod tests {
         }
     }
 
-    /// Ten large contents, measured in a standalone extension on a local BC of the 28 series, minor 5 (Linux), not in the corpus: the
+    /// Ten contents, seven of them 4000 bytes or more, measured in a standalone extension on a local BC of the 28 series, minor 5 (Linux), not in the corpus: the
     /// backend gives zlib-ng's lengths beyond the sizes of the corpus cells too.
     #[test]
     fn the_rule_gives_the_sizes_of_large_contents() {
