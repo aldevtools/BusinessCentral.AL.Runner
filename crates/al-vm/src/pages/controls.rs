@@ -1995,7 +1995,7 @@ impl Session {
     }
 
     /// Whether the OnOpenPage of page `st` reads as that of the page of cells `R04` and `R05` (local probe, assumption
-    /// `by-value-hand-on-view`; corpus PR 1790, merged, not pinned yet, record/filters/ByValueTriggerHandlerScopePage.al:204-215),
+    /// `by-value-hand-on-view`; corpus PR 1790, pinned, record/filters/ByValueTriggerHandlerScopePage.al:204-215),
     /// which is also the OnOpenPage of Base Application's page 7501 "Item Attribute Values": the filter on the Integer field
     /// `Attribute ID` of the source table, the first field of its primary key (as in the cells' table `BTS Value`, :75, and in
     /// table 7502), copied into filter group 2, calling no procedure. Any other body or table keeps main's answer (review of

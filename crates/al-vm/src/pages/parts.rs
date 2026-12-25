@@ -31,6 +31,8 @@ enum Sync {
     /// A row the host's walk passes: the parts read as at `HostRows`. A part that holds an entry keeps it, `move_with_held_parts`
     /// decides about it at the end of the walk.
     PassedRow,
+    /// As `Plain`, at a row the host's walk passes: a part that holds an entry keeps it, as at `PassedRow`.
+    PlainPassedRow,
     /// The host's GoToKey moved it to another row: as `Plain`, except a part without a link that serves its rows from
     /// OnFindRecord and OnNextRecord (`find_list_part`), which keeps what it shows and runs no trigger
     /// (corpus:"TP PF Part Filter Expression"/Periods_ReadBeforeFilter_ThenFilter_ThenFirst `before`
@@ -60,6 +62,7 @@ impl Session {
         st.borrow_mut().closed_by = Some(ClosedBy::Other);
         st.borrow_mut().page_run = None;
         st.borrow_mut().test_filters = Vec::new();
+        st.borrow_mut().test_filter_named = None;
         st.borrow_mut().filter_reading = Default::default();
         st.borrow_mut().ws_trigger_order = None;
         st.borrow_mut().factbox_line = Default::default();
@@ -448,6 +451,11 @@ impl Session {
         self.sync_parts_with(st, Sync::PassedRow)
     }
 
+    /// [`Self::sync_parts`] at a row the host's walk passes (`Sync::PlainPassedRow`).
+    pub(super) fn sync_parts_at_passed_row(&mut self, st: &St) -> Result<(), Signal> {
+        self.sync_parts_with(st, Sync::PlainPassedRow)
+    }
+
     /// [`Self::sync_parts`] as the host opens: the parts hidden by a Visible expression read their rows too, in the order of the
     /// controls (corpus:"LT P99 InvisiblePart"/P99_FlagFalseAtOpen).
     pub(super) fn sync_parts_at_open(&mut self, st: &St) -> Result<(), Signal> {
@@ -535,7 +543,7 @@ impl Session {
                 let s = st.borrow();
                 !(s.draft && s.draft_from_new)
             }
-            Sync::Open | Sync::Stayed | Sync::PassedRow => false,
+            Sync::Open | Sync::Stayed | Sync::PassedRow | Sync::PlainPassedRow => false,
         };
         let mut reading = Vec::with_capacity(parts.len());
         for (i, child) in parts {
@@ -661,13 +669,17 @@ impl Session {
                     // A FactBox part of a Provider chain does not read again when the host it stands on is inserted by the first
                     // call on a part (corpus:"LT PV Provider Matrix" Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew `new`
                     // ends at `detail-row()`, the read follows with the key: `keyed` `lines-row(0)`).
-                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::PassedRow | Sync::GoToKeyMoved)
-                        && child.borrow().chain_refill == ChainRefill::Skipped
+                    if matches!(
+                        how,
+                        Sync::Plain | Sync::PlainPassedRow | Sync::HostRows | Sync::PassedRow | Sync::GoToKeyMoved
+                    ) && child.borrow().chain_refill == ChainRefill::Skipped
                     {
                         continue;
                     }
-                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::PassedRow | Sync::GoToKeyMoved)
-                        && self.chain_part_back_walk(st, *i, child)
+                    if matches!(
+                        how,
+                        Sync::Plain | Sync::PlainPassedRow | Sync::HostRows | Sync::PassedRow | Sync::GoToKeyMoved
+                    ) && self.chain_part_back_walk(st, *i, child)
                     {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
                     }
@@ -1428,7 +1440,7 @@ impl Session {
                     };
                     let value = ops::convert(value, &ty)?;
                     fresh.push(FieldFilter {
-                        typed_equal_ends: false,
+                        equal_ends: None,
                         lang: al_builtins::filter::filter_language(),
                         field: *pf,
                         expr: FilterExpr::Range(Some(value.clone()), Some(value)),
@@ -1453,7 +1465,7 @@ impl Session {
                     let src_rec = self.page_rec(src_page);
                     if let Some(expr) = self.link_filter_of_host_field(&src_rec, *hf, &ty)? {
                         fresh.push(FieldFilter {
-                            typed_equal_ends: false,
+                            equal_ends: None,
                             lang: al_builtins::filter::filter_language(),
                             field: *pf,
                             expr,
@@ -1477,7 +1489,7 @@ impl Session {
                             .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
                     };
                     fresh.push(FieldFilter {
-                        typed_equal_ends: false,
+                        equal_ends: None,
                         lang: al_builtins::filter::filter_language(),
                         field: *pf,
                         expr,
@@ -2299,7 +2311,8 @@ impl Session {
     /// reached before are refused. The row the SetValue after New() inserted has its own rule (`TypedRow`).
     ///
     /// A part without a link saves the host's edit at any first call corpus PR 2213 measures, on the ListPlus, Card and
-    /// Document hosts of its cells (`save_host_edit_at_unlinked_part_call`).
+    /// Document hosts of its cells, and a part linked to the host's key by SubPageLink at any first call corpus PRs 2245,
+    /// 2508 and 2723 measure (`save_host_edit_at_part_call`).
     ///
     /// Every test call on a part passes here (`test_page_op` with no control target, `test_control_op` with its target and
     /// `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
@@ -2388,15 +2401,17 @@ impl Session {
                 Ok(())
             };
         }
-        // The first call on a part without a link saves the host's edit (`unlinked_part_saves_host_edit.rs`, corpus PRs 2053,
-        // 2142 and 2213).
-        if !other_reached && self.save_host_edit_at_unlinked_part_call(&host, child, m, target)? {
+        // The first call on a part without a link saves the host's edit (`part_call_saves_host_edit.rs`, corpus PRs 2053,
+        // 2142 and 2213), and so does the first call on a part linked to the host's key (`linked_part_saves_host_edit.rs`,
+        // corpus PRs 2245, 2508 and 2723).
+        if !other_reached && self.save_host_edit_at_part_call(&host, child, m, target, field_read)? {
             return Ok(());
         }
         if !field_read {
             // The cells read a field: after another first call on the part, a later read is in none.
             Self::note_new_row_call_unmeasured(&host);
-            // Kept, not pinned: a first New, First, Last or GoToKey on a part while the stored host holds an edit saves
+            // Kept, not pinned, only for shapes outside both part-call gates above (`save_host_edit_at_part_call`): a first
+            // New, First, Last or GoToKey on a part while the stored host holds an edit saves
             // nothing, as before the field read was pinned (baseline cases 60868 OpenNew_NumberAssignedOnInsert_
             // FirstThenWriteCarriesTheNumber, _LinesInsertedInCode_LastThenWriteLandsOnTheLastLine; 71494, 71495 P182b_*;
             // 78622 DocumentHost_HeaderEditAndPartEdit; 60412 HostEdit_SurvivesAPartSavingItsOwnRow).
