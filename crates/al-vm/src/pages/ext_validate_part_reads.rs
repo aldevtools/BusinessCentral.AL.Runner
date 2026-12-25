@@ -291,19 +291,19 @@ fn chart_card_measured(engine: &Engine, object: usize) -> bool {
         && controls_measured
 }
 
-/// The chart cards whose `Editable()` corpus PR 2661 reads (78839, 78840, 78843): a temporary table, actions, one field and
-/// at most one usercontrol.
+/// The chart cards whose `Editable()` corpus PR 2661 reads (78839, 78840, 78843 and the copies with another count or
+/// without procedures, 78846 to 78851): a temporary table and actions.
 fn chart_card_editable_measured(engine: &Engine, object: usize) -> bool {
     let obj = &engine.program.objects[object];
     let temporary = obj.rec_slot.and_then(|s| obj.globals.get(s)).is_some_and(|g| {
         matches!(g.ty, al_builtins::value::RtType::Record(t, _)
             if engine.object_facts[t as usize].table_type == Some(al_ir::TableType::Temporary))
     });
-    let count = |p: &ir::Page, kind| p.controls.iter().filter(|c| c.kind == kind).count();
     temporary
-        && obj.page.as_ref().is_some_and(|p| {
-            count(p, ir::ControlKind::Action) > 0 && count(p, ir::ControlKind::Field) == 1 && p.user_controls <= 1
-        })
+        && obj
+            .page
+            .as_ref()
+            .is_some_and(|p| p.controls.iter().any(|c| c.kind == ir::ControlKind::Action))
 }
 
 /// The page `object` has the load lines' facts (`LOAD_LINES`), every one by equality: a ListPart over a normal table that

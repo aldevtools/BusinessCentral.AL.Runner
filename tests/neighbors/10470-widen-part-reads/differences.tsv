@@ -14,3 +14,6 @@ NB Part Read Tests::Part_TwoAddIns	ASSUMED ext-validate-variable-control-after-c
 NB Part Read Tests::Lines_Column_Editable	ASSUMED ext-validate-variable-control-after-chart-part-reads,ran-after-refused-step (corpus PR 2661)
 NB Part Read Tests::Lines_Editable_OpenView	ASSUMED ext-validate-variable-control-after-chart-part-reads,ran-after-refused-step (corpus PR 2661)
 NB Part Read Tests::Part_TwoFields_OpenView	ASSUMED ext-validate-variable-control-after-chart-part-reads,ran-after-refused-step (corpus PR 2661)
+NB Part Read Tests::Part_TwoFields_Editable	ASSUMED ext-validate-variable-control-after-chart-part-reads,ran-after-refused-step (corpus PR 2661)
+NB Part Read Tests::Part_TwoAddIns_Editable	ASSUMED ext-validate-variable-control-after-chart-part-reads,ran-after-refused-step (corpus PR 2661)
+NB Part Read Tests::Part_NoField_Editable	ASSUMED ext-validate-variable-control-after-chart-part-reads,ran-after-refused-step (corpus PR 2661)

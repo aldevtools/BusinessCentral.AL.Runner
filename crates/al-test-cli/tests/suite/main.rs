@@ -99,6 +99,7 @@ mod erm_builtins_7;
 mod erm_builtins_8;
 mod erm_lowering_gaps;
 mod explain_site;
+mod ext_validate_chart_part_reads_modal;
 mod failure_after_left_binding;
 mod field_extension_package_ids;
 mod field_relation_field_no;
