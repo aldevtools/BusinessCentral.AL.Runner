@@ -43,7 +43,13 @@ impl Session {
         let table = self.table(&rec)?;
         let r = rec.borrow();
         let view = Self::primary_key_view(&r) && Self::group_0_on_stored_fields(&table, &r.filters);
-        Ok(view)
+        drop(r);
+        // A row that is gone from a view that still fills a load is in no cell.
+        let on_row = st.borrow().cursor == Cursor::Row;
+        if !view || (on_row && self.stored_row(&rec)?.is_none() && fills_a_load(self.view_row_count(st)? as usize)) {
+            return Ok(false);
+        }
+        Ok(!self.get_record_only_reads_top(st) || self.get_record_only_card_view(st, &rec)?)
     }
 
     /// Every filter of `filters` stands in filter group 0 on a stored field: the filters the WR cells set.

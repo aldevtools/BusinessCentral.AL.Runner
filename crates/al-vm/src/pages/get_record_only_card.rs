@@ -26,6 +26,29 @@ impl Session {
         )
     }
 
+    /// The views of a Card or a ListPlus that the cells hold; every other view keeps the answer of every other list:
+    /// - no filter (H1_none_nochg, H3_delcur_middle);
+    /// - filters that leave T out, with X in the view (H1_rows_nochg, `P2`), with no row in the view and no stored X
+    ///   (H1_norow_nochg), or with X = T and rows left in the view (corpus pull request 2703, H1_Card_OrdP2).
+    ///
+    /// Every other one is in no cell or, for an emptied view with X = T, not served yet (H1_Card_NoneBlank).
+    pub(super) fn get_record_only_card_view(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        if rec.borrow().filters.is_empty() {
+            return Ok(true);
+        }
+        if let Some(top) = self.table_top(rec)?
+            && self.in_view(rec, &top)?
+        {
+            return Ok(false);
+        }
+        let empty = self.view_row_count(st)? == 0;
+        if self.stored_row(rec)?.is_none() {
+            return Ok(empty);
+        }
+        let row = rec.borrow().fields.to_vec();
+        Ok(self.in_view(rec, &row)? || (!empty && !self.steps_back(&Self::without_filters(rec))?))
+    }
+
     /// The read of T between the read of X and the rows of a refresh, `rec` standing on X:
     /// - X stored: T, then X again; `None` (H1_rows_nochg `val=[B1 ]B1 A1 B1 B1..B5 B1` against `[B1 ]B1 B1..B5 B1`);
     /// - X gone: T alone, and the page stands on it: `Some(T)` (H3_delcur_middle `val=ok:A1:A5 [A5 ]A5 A1 A1..B5 A1`,
@@ -84,17 +107,10 @@ impl Session {
     /// on the Worksheet, `all=A1:A5 S(..) A1 A1..B5 A1` on the Card; H3_noupd_delcur_only, no row left: `all=:S()`).
     pub(super) fn gone_row_before_action(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        if self.stored_row(&rec)?.is_some() || !self.get_record_only_cell(st)? || self.view_row_count(st)? == 0 {
+        if self.stored_row(&rec)?.is_some() || !self.get_record_only_cell(st)? {
             return Ok(false);
         }
-        if !self.get_record_only_has_table_top(st, &rec)? {
-            return Ok(true);
-        }
-        // A Card or ListPlus whose filters leave the first row of the table out is not measured.
-        match self.table_top(&rec)? {
-            Some(top) => self.in_view(&rec, &top),
-            None => Ok(false),
-        }
+        Ok(self.view_row_count(st)? > 0)
     }
 
     /// The refresh after that action (`gone_row_before_action`), as after a header OnValidate that deleted the row
