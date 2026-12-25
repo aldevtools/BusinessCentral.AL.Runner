@@ -13,6 +13,7 @@ codeunit 76411 "REC MarkedMoves Tests"
         Scenario: Text;
         Seen: Text;
         Res: Text;
+
     local procedure Initialize(Total: Integer; PresetMarks: Text)
     var
         Row: Record "REC MarkedMoves Row";
@@ -40,18 +41,12 @@ codeunit 76411 "REC MarkedMoves Tests"
             until Row.Next() = 0;
     end;
 
+    // The labels of the app that measured the cells (`>next1`, `>goto61`).
     local procedure StepLabel(Op: Text; Arg: Integer): Text
     begin
-        case Op of
-            'goto':
-                exit('>goto' + Format(Arg) + ':');
-            'setVal':
-                exit('>setVal');
-            'first', 'next', 'prev', 'last', 'nextn':
-                exit('>' + Op + ':');
-            else
-                exit('>' + Op);
-        end;
+        if Arg = 0 then
+            exit('>' + Op);
+        exit('>' + Op + Format(Arg));
     end;
 
     [Test]
