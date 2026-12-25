@@ -170,7 +170,11 @@ impl Session {
             self.var_decimal_builtin_back(id, args, values, f)?;
         }
         if let Some((p, v, unchanged)) = recv {
-            let how = if unchanged { Store::HandedBack } else { Store::Receiver };
+            let how = if unchanged {
+                Store::HandedBack
+            } else {
+                Store::Builtin(id)
+            };
             self.write_native_back(p, v, f, id, how)?;
         }
         if !f.declared_reports.is_empty() {
@@ -990,9 +994,7 @@ impl Session {
             // The global a `var` parameter of this frame stands for gets the parameter's value: a write (ADR-066
             // amendment 3, R1).
             self.marked_wrote(inst);
-            // Whether the frame wrote its parameter at all is judged when the parameter goes back to the caller.
-            self.note_ext_store(inst, *g, &f.locals[*slot], Store::CallBack { var_recordref: false });
-            self.single_modified(inst, *g);
+            self.single_wrote(inst, *g);
             inst.borrow_mut().globals[*g] = f.locals[*slot].clone();
             self.single_written(inst, *g);
         }
@@ -1918,24 +1920,15 @@ impl Session {
 
     /// Global `i` of the running instance takes `v` as it is: the end of [`Self::write_as`] (and of a Variant's shared record,
     /// `variant_copy.rs`). `assign` is false for a builtin's write-back.
-    pub(crate) fn put_global(&mut self, i: usize, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
+    pub(crate) fn put_global(&mut self, i: usize, v: Value, f: &mut Frame, assign: bool) -> Result<(), Signal> {
         self.alias_access(i, f)?;
         self.marked_wrote(&f.instance);
         // A builtin's write-back of the value the global holds is no write (`D.ContainsKey(K)` on a global).
-        let noted = match how {
-            Store::Builtin(_) | Store::Receiver | Store::HandedBack => {
-                self.note_ext_store(&f.instance, i, &v, how);
-                self.single_wrote_back(&f.instance, i, &v)
-            }
-            Store::CallBack { .. } => {
-                self.note_ext_store(&f.instance, i, &v, how);
-                self.single_modified(&f.instance, i);
-                true
-            }
-            _ => {
-                self.single_wrote(&f.instance, i);
-                true
-            }
+        let noted = if assign {
+            self.single_wrote(&f.instance, i);
+            true
+        } else {
+            self.single_wrote_back(&f.instance, i, &v)
         };
         f.instance.borrow_mut().globals[i] = v;
         if noted {
@@ -2247,7 +2240,7 @@ impl Session {
         };
         match p {
             ir::Place::Local(i) => f.locals[*i] = self.option_param_store(*i, v, f),
-            ir::Place::Global(i) => self.put_global(*i, v, f, how)?,
+            ir::Place::Global(i) => self.put_global(*i, v, f, assign)?,
             ir::Place::BaseGlobal(i) => {
                 let base = self.base_instance(f)?;
                 self.alias_access_of(&base, *i, f)?;
@@ -2260,7 +2253,6 @@ impl Session {
             ir::Place::ExtGlobal(e, i) => {
                 let ext = self.sibling_instance(f, *e)?;
                 self.alias_access_of(&ext, *i, f)?;
-                self.note_ext_store(&ext, *i, &v, how);
                 let mut b = ext.borrow_mut();
                 match b.globals.get_mut(*i) {
                     Some(slot) => *slot = v,

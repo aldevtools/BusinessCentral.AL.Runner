@@ -209,11 +209,8 @@ pub(crate) enum Store {
     /// The value a procedure's or an event publisher's `var` parameter hands back to its argument (`Session::write_back`).
     /// `var_recordref`: the callee declares that parameter `var RecordRef` (`recordref_variant::hands_back_handle`).
     CallBack { var_recordref: bool },
-    /// A builtin's write-back of its `var` argument.
+    /// A builtin's write-back of its `var` argument, or of a receiver it changed.
     Builtin(BuiltinId),
-    /// A builtin's write-back of its receiver. A method of a value type (`Text.Contains`) answers a new value and leaves the
-    /// receiver as it is.
-    Receiver,
     /// The write-back of a field receiver the builtin left as it was: no write (`load-fields-written`).
     HandedBack,
 }
@@ -221,7 +218,7 @@ pub(crate) enum Store {
 impl Store {
     /// Whether the store is an assignment: every store but a builtin's write-back.
     pub(crate) fn assigns(self) -> bool {
-        !matches!(self, Store::Builtin(_) | Store::Receiver | Store::HandedBack)
+        !matches!(self, Store::Builtin(_) | Store::HandedBack)
     }
 }
 

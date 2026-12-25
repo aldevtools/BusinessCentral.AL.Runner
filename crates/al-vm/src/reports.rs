@@ -908,8 +908,7 @@ impl Session {
         // CalcLines := true (Tests-SCM 137402 CapacityCostPostedToGLForTwoItemsInOneProductionOrder). A page variable's procedure
         // before its open runs OnInit first in the same way (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives).
         self.request_page_init_at_first_use(inst)?;
-        // A procedure the caller runs on the variable before the run (`SetParameters`) may set what the request page
-        // shows (`restore_page_values`).
+        self.take_stored_values(inst)?;
         if self.report.report_trigger.is_none()
             && self.engine.program.objects[inst.borrow().object as usize]
                 .report
@@ -933,6 +932,10 @@ impl Session {
             self.report
                 .prepared
                 .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
+            let of = Rc::as_ptr(inst);
+            self.report
+                .stored_taken
+                .retain(|t| t.inst.strong_count() > 0 && t.inst.as_ptr() != of);
             self.report
                 .rp_init_done
                 .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
@@ -1578,6 +1581,7 @@ impl Session {
         let execute_parameters = self.report.execute_parameters.take();
         let given = execute_parameters.is_some() || save_as.is_some_and(|xml| !xml.is_empty());
         self.refuse_ext_saved_values_start(inst, shows_page)?;
+        self.taken_starts(inst);
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
         if !shows_page {

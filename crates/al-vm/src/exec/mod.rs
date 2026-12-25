@@ -533,12 +533,9 @@ pub(crate) enum SingleWriteKind {
     Replace,
     /// As `Modify`, only when the global holds a temporary record (`Insert`, `Delete`).
     ModifyTemp,
-    /// A write that may keep or use what the global held: `List.Add`, `Dictionary.Set` (the other
+    /// A write that may keep or use what the global held: a `var` argument, `List.Add`, `Dictionary.Set` (the other
     /// entries stay, so it is never the refill of a guard).
     Modify,
-    /// As `Modify`, for a global handed to a procedure's `var` parameter: whether the procedure writes it is seen when the
-    /// value comes back (`Session::write_backs`).
-    VarArg,
 }
 
 pub(crate) struct BuiltinSite {

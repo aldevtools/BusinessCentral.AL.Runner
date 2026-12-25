@@ -243,15 +243,12 @@ impl Session {
         }
     }
 
-    pub(super) fn report_extension_state(&mut self, base: &Inst, ext: usize) -> Inst {
+    pub(crate) fn report_extension_state(&mut self, base: &Inst, ext: usize) -> Inst {
         if let Some((_, inst)) = base.borrow().exts.iter().find(|(e, _)| *e as usize == ext) {
             return inst.clone();
         }
         let inst = self.extension_instance(ext, base);
         base.borrow_mut().exts.push((ext as u32, inst.clone()));
-        if self.object_saves_values(base.borrow().object as usize) {
-            self.watch_ext_writes(&inst);
-        }
         inst
     }
 }

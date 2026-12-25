@@ -1033,13 +1033,10 @@ pub(crate) struct ReportState {
     /// Report variables a `SaveAs` was called on: a second `SaveAs` on one whose first ended before it was marked
     /// executed is refused (what BC does then is not pinned).
     pub(crate) report_save_tried: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// Report variables a procedure of the caller initialized before their run (`SetParameters` and the like).
+    /// Report variables a procedure of the caller initialized before their run (`SetParameters` and the like; `permission_gates.rs`).
     pub(crate) prepared: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// For each of those: the global slots the procedures the caller ran on it can write (`Session::note_caller_writes`).
-    pub(crate) caller_writes: Vec<(std::rc::Weak<RefCell<Instance>>, std::collections::HashSet<usize>)>,
-    /// The writes that ran on the variables of a reportextension before the run restores its stored request page values
-    /// (`caller_writes.rs`).
-    pub(crate) ext_writes: Vec<crate::caller_writes::ExtWrites>,
+    /// Report variables that took the stored request page values at their first use (`Session::take_stored_values`).
+    pub(crate) stored_taken: Vec<crate::pages::Taken>,
     /// The runs whose request page closed with stored values of a reportextension in play, until they end without an error
     /// (`pages/open/values.rs`).
     pub(crate) ext_closes: Vec<crate::pages::ExtClose>,

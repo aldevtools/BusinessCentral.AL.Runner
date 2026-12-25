@@ -497,9 +497,7 @@ impl Session {
                     if let Some(Some((inst, g))) = origins.get(*j) {
                         // A write of the publisher's global through a subscriber's `var` parameter (ADR-066 amendment 3, R1).
                         self.marked_wrote(inst);
-                        let how = crate::var_option::Store::CallBack { var_recordref: false };
-                        self.note_ext_store(inst, *g, &finals[i], how);
-                        self.single_modified(inst, *g);
+                        self.single_wrote(inst, *g);
                         inst.borrow_mut().globals[*g] = finals[i].clone();
                         self.single_written(inst, *g);
                     }

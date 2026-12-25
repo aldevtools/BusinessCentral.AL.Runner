@@ -114,6 +114,7 @@ impl Session {
         if self.request_page_only_starts(inst, schema, &call)? {
             return Ok(String::new());
         }
+        self.parameters_page_starts(inst, matches!(call.form, PageForm::Variable));
         let run = self.report_prepare(inst, schema, false)?;
         let before = self.pages.saved_values.get(&(schema.object as u32)).cloned();
         let ext: Vec<(usize, Inst)> = run.exts.iter().map(|(i, e)| (*e, i.clone())).collect();

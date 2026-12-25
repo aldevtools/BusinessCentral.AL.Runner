@@ -40,7 +40,7 @@ mod tree;
 mod tree_var;
 mod values;
 pub(in crate::pages) use values::HANDLER_ERROR;
-pub(crate) use values::{ExtClose, Saved};
+pub(crate) use values::{ExtClose, Saved, Taken};
 mod values_test_end;
 pub(crate) use values_test_end::TestEndValues;
 pub use values_test_end::{FunctionRunner, PageValuesCheckpoint};

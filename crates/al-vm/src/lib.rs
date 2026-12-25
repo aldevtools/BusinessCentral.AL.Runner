@@ -91,7 +91,6 @@ pub use test_runner_host::TestCodeunitHost;
 pub mod app_graph;
 mod assigned_audit;
 mod auto_format_writer;
-mod caller_writes;
 mod callstack;
 mod caught_errors;
 mod clear_all_page_ext;
@@ -2521,7 +2520,7 @@ impl Session {
             self.tap_cells(object, routine, &instance);
         }
         self.first_use(&instance, routine)?;
-        self.note_caller_writes(&instance, object, routine)?;
+        self.note_taken_shown(&instance, object, routine);
         let engine = self.engine.clone();
         let r = &engine.program.objects[object].routines[routine];
         // The bytecode, if the mode asks for it. Whether a capture watches the routine is only known once its frame is
