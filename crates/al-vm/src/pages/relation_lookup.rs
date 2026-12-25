@@ -436,6 +436,8 @@ impl Session {
                         "systempart",
                         "runobject",
                         "runpagelink",
+                        "showcaption",
+                        "image",
                     ]),
                     action_props: Some(&[]),
                     part_props: None,
@@ -457,7 +459,21 @@ impl Session {
                         || matches!(v, ir::PropVal::Lit(text) if text.trim().eq_ignore_ascii_case("false"))
                 })
             });
+        // `ShowCaption = false` on the repeater and `Image` on an action or action group, nowhere else (awaiting their cell).
+        let captions_and_images = definition.controls.iter().all(|c| {
+            c.props.iter().all(|(k, v)| {
+                if k.eq_ignore_ascii_case("showcaption") {
+                    c.kind == ir::ControlKind::Repeater
+                        && matches!(v, ir::PropVal::Lit(text) if text.trim().eq_ignore_ascii_case("false"))
+                } else if k.eq_ignore_ascii_case("image") {
+                    matches!(c.kind, ir::ControlKind::Action | ir::ControlKind::ActionGroup)
+                } else {
+                    true
+                }
+            })
+        });
         engine.object_facts[page_object].page_type == Some(ir::PageType::List)
+            && captions_and_images
             && property("editable").is_some_and(|v| v.eq_ignore_ascii_case("false"))
             && property("sourcetable").is_some_and(|t| named(&engine.program.objects[related.object as usize], t))
             && triggers_measured
