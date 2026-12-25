@@ -4,6 +4,7 @@
 //! Measured, not yet pinned: corpus-pr2633:"LT OVL Tests" (corpus PR 2633, BC 28.5).
 
 use super::first_last_stays::RowBefore;
+use super::parts::Sync;
 use super::*;
 use crate::pages::array_element_editable::NewLineEntry;
 use al_builtins::assumptions::{Assumption, assume};
@@ -412,6 +413,14 @@ impl Session {
             return Ok(());
         };
         assume(Assumption::OverlongEntryHeldForSave);
+        // The parts take no new line any more, New() on them is refused: Next() on a part's last row answers No
+        // (corpus-pr2633:"LT OVN Own Row Tests", "LT OVN Part Call Tests").
+        for part in Self::parts_that_are_open(st) {
+            let mut p = part.borrow_mut();
+            if p.cursor == Cursor::Row && !p.draft {
+                p.new_line = false;
+            }
+        }
         {
             let mut s = st.borrow_mut();
             s.held_entries.fail(FailedBy::Step);
@@ -469,6 +478,9 @@ impl Session {
         if !st.borrow().open {
             return None;
         }
+        if let Err(e) = self.first_part_call_fails_host(st, name) {
+            return Some(Err(e));
+        }
         let failed = st.borrow().held_entries.failed();
         if let Some(answer) = self.call_on_part_of_failed_host(st, name, false) {
             return Some(answer);
@@ -489,11 +501,24 @@ impl Session {
             // Every other step goes on and drops the entry with the edit (`save_left_row`).
             return None;
         }
-        Some(match self.step_with_own_entry(st, name, args, answer) {
-            Ok((true, answer)) => self.fail_at_step(st).map(|()| answer),
-            Ok((false, answer)) => Ok(answer),
-            Err(e) => Err(e),
-        })
+        let result_used = self.ret_used;
+        Some(
+            self.step_with_own_entry(st, name, args, answer)
+                .and_then(|(fails, answer)| {
+                    if fails {
+                        self.fail_at_step(st)?;
+                    }
+                    // A call that finds nothing raises when its result is not used, whether the save failed or not;
+                    // FindNextField and FindPreviousField raise nothing (standalone-r15-host-entry-first-part-calls-11383).
+                    match (name, &answer) {
+                        (
+                            PageMethod::FindFirstField | PageMethod::GoToKey | PageMethod::GoToRecord,
+                            Value::Boolean(false),
+                        ) => Self::find_field_miss(result_used),
+                        _ => Ok(answer),
+                    }
+                }),
+        )
     }
 
     /// Whether the call `name` fails the save of page `st`, which holds an entry itself, and what it answers; `answer` is that of
@@ -529,7 +554,6 @@ impl Session {
         if !on_row || !(looks_for_row || one_step) || !self.has_source(st) {
             return Ok((true, answer));
         }
-        let result_used = self.ret_used;
         let rec = self.page_rec(st);
         let own = self.row_key(&rec)?;
         let found = match args.first() {
@@ -550,14 +574,6 @@ impl Session {
             return Ok((true, answer));
         }
         assume(Assumption::OverlongEntryHeldForSave);
-        if looks_for_row && !found {
-            let miss = if name == PageMethod::FindFirstField {
-                Self::find_field_miss(result_used)
-            } else {
-                self.go_to_key_miss(st, result_used)
-            };
-            return Ok((false, miss?));
-        }
         Ok((false, answer))
     }
 
@@ -574,14 +590,49 @@ impl Session {
         Ok(Self::variant_matches(&self.control_value(st, idx)?, wanted))
     }
 
-    /// The first call on a part since its host opened saves the host, whatever the call is. On an entry the host holds the save
-    /// fails, nothing is raised and the call goes on (corpus-pr2633:"LT OVN Part Call Tests"). Whether that is what happened; a
-    /// later call on the part saves nothing (corpus-pr2633:"LT OVH Part Tests"/C_HostHeld_PartNext).
-    pub(super) fn first_part_call_fails_host(&mut self, host: &St) -> Result<bool, Signal> {
-        if !Self::holds_unsaved(host) {
-            return Ok(false);
+    /// The first call on part `part` since its host opened saves the host, whatever the call `name` is. On an entry the host holds
+    /// for its stored row the save fails, nothing is raised and the call goes on (corpus-pr2633:"LT OVN Part Call Tests"); a later
+    /// call on the part saves nothing (corpus-pr2633:"LT OVH Part Tests"/C_HostHeld_PartNext). A SetValue saves the whole tree
+    /// (`fail_tree_of_part`).
+    fn first_part_call_fails_host(&mut self, part: &St, name: PageMethod) -> Result<(), Signal> {
+        let host = Self::top_page(part);
+        if name == PageMethod::SetValue
+            || part.borrow().part_accessed
+            || Rc::ptr_eq(&host, part)
+            || !Self::holds_unsaved(&host)
+            || !self.has_source(part)
+            || !self.edits_stored_row(&host)?
+        {
+            return Ok(());
         }
-        self.fail_at_step(host).map(|()| true)
+        self.fail_at_step(&host)
+    }
+
+    /// The parts of `st` that [`Self::sync_parts_with`] reads for `how`: a part that holds an entry keeps what it shows.
+    pub(super) fn parts_without_held_entry(
+        &mut self,
+        st: &St,
+        how: Sync,
+        parts: Vec<(usize, St)>,
+    ) -> Result<Vec<(usize, St)>, Signal> {
+        // Whether the call can leave the row a part's held entry belongs to. Every kind chooses.
+        let left_row = match how {
+            Sync::Move { .. } | Sync::GoToKeyMoved | Sync::Plain => !st.borrow().draft,
+            // Only New() keeps the part's save: a filter that leaves no row also stands on a new line, and fails it
+            // (standalone-r6-host-moves-11383, `FiltNone`).
+            Sync::HostRows => {
+                let s = st.borrow();
+                !(s.draft && s.draft_from_new)
+            }
+            Sync::Open | Sync::Stayed | Sync::PassedRow | Sync::PlainPassedRow => false,
+        };
+        let mut reading = Vec::with_capacity(parts.len());
+        for (i, child) in parts {
+            if !self.keeps_held_part(st, &child, left_row)? {
+                reading.push((i, child));
+            }
+        }
+        Ok(reading)
     }
 
     /// The [`Walk`] of the call `name` on page `st` from the row with key `start`. Only a GoToKey or GoToRecord, which finds the
@@ -660,6 +711,9 @@ impl Session {
         let st = &c.page;
         if !st.borrow().open {
             return None;
+        }
+        if let Err(e) = self.first_part_call_fails_host(st, m) {
+            return Some(Err(e));
         }
         if let Some(answer) = self.call_on_part_of_failed_host(st, m, true) {
             return Some(answer);
@@ -897,7 +951,7 @@ impl Session {
     /// save fails when the host left the row, but not at New() (corpus-pr2633:"LT OVH Part Tests"/C_Host_Next, C_Host_First, C_Host_New).
     /// First() on the first row leaves it held. Once the part has failed, a parts read that finds the host on another row is refused;
     /// a move of the host is decided in `part_at_host_step`.
-    pub(super) fn keeps_held_part(&mut self, host: &St, child: &St, saves_parts: bool) -> Result<bool, Signal> {
+    fn keeps_held_part(&mut self, host: &St, child: &St, saves_parts: bool) -> Result<bool, Signal> {
         if child.borrow().held_entries.is_untouched() {
             return Ok(false);
         }

@@ -290,6 +290,22 @@ impl Session {
         }
     }
 
+    /// Whether the open top page `st` holds an unsaved edit of the row it stands on, which is not a new one.
+    pub(super) fn edits_its_row(st: &St) -> bool {
+        let s = st.borrow();
+        s.open && s.host.is_none() && s.dirty && !s.draft && s.cursor == Cursor::Row
+    }
+
+    /// As [`Self::edits_its_row`], where the row is in a table that is not temporary.
+    pub(super) fn edits_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
+        if !Self::edits_its_row(st) || !self.has_source(st) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let temporary = rec.borrow().temporary;
+        Ok(!temporary && self.stored_row(&rec)?.is_some())
+    }
+
     /// A top-level Card or List whose table's OnValidate refused the last entry (SetValue raised TestValidation): an action
     /// and Next run nothing and raise nothing, Next answers No (Y45SaveBeforeAction.al:1296 Card_ValidateError_Action and :1427
     /// List_ValidateError_Action `step` empty, :1342 Card_ValidateError_Next `next` No).

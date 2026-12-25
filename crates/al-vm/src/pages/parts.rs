@@ -20,18 +20,17 @@ pub(super) const LINK_GROUP: i32 = 4;
 
 /// Which parts [`Session::sync_parts_with`] re-points, and how they read.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Sync {
+pub(super) enum Sync {
     /// The host opens: hidden parts read too.
     Open,
     /// Every visible part, first to last.
     Plain,
-    /// As `Plain`, for the parts of a host that moves: after a move of its own, a filter set on it. Only this call leaves parts without a source table out, never a `Plain` one of another page that runs
-    /// inside the move.
+    /// As `Plain`, for the parts of a host that moves: after a move of its own, a filter set on it. Only this call leaves
+    /// parts without a source table out, never a `Plain` one of another page that runs inside the move.
     HostRows,
-    /// A row the host's walk passes: the parts read as at `HostRows`. A part that holds an entry keeps it, `move_with_held_parts`
-    /// decides about it at the end of the walk.
+    /// As `HostRows`, at a row the host's walk passes: `move_with_held_parts` decides about a part that holds an entry.
     PassedRow,
-    /// As `Plain`, at a row the host's walk passes: a part that holds an entry keeps it, as at `PassedRow`.
+    /// As `Plain`, at a row the host's walk passes.
     PlainPassedRow,
     /// The host's GoToKey moved it to another row: as `Plain`, except a part without a link that serves its rows from
     /// OnFindRecord and OnNextRecord (`find_list_part`), which keeps what it shows and runs no trigger
@@ -46,6 +45,14 @@ enum Sync {
     /// corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH1: OpenEdit, GoToKey('H1'), `part_log = find(=><)=Yes:10000;`
     /// once).
     Stayed,
+}
+
+impl Sync {
+    /// A read at a row the host came to, and not with First, Last, Next or Previous.
+    fn at_host_row(self) -> bool {
+        use Sync::*;
+        matches!(self, Plain | PlainPassedRow | HostRows | PassedRow | GoToKeyMoved)
+    }
 }
 
 impl Session {
@@ -446,16 +453,6 @@ impl Session {
         self.sync_parts_with(st, Sync::HostRows)
     }
 
-    /// [`Self::sync_parts_of_host_rows`] at a row the host's walk passes (`Sync::PassedRow`).
-    pub(super) fn sync_parts_of_passed_row(&mut self, st: &St) -> Result<(), Signal> {
-        self.sync_parts_with(st, Sync::PassedRow)
-    }
-
-    /// [`Self::sync_parts`] at a row the host's walk passes (`Sync::PlainPassedRow`).
-    pub(super) fn sync_parts_at_passed_row(&mut self, st: &St) -> Result<(), Signal> {
-        self.sync_parts_with(st, Sync::PlainPassedRow)
-    }
-
     /// [`Self::sync_parts`] as the host opens: the parts hidden by a Visible expression read their rows too, in the order of the
     /// controls (corpus:"LT P99 InvisiblePart"/P99_FlagFalseAtOpen).
     pub(super) fn sync_parts_at_open(&mut self, st: &St) -> Result<(), Signal> {
@@ -514,7 +511,7 @@ impl Session {
         self.sync_parts_with(st, Sync::Stayed)
     }
 
-    fn sync_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
+    pub(super) fn sync_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
         // Every part reads its rows now, so the reload a drilldown's Update left (`part_reload_two_parts.rs`) is done.
         st.borrow_mut().part_pass.deferred = false;
         Self::clear_write_marks(st);
@@ -534,24 +531,7 @@ impl Session {
                 .filter(|(i, c)| !self.part_eliminated(st, *i) && (opening || c.borrow().open)),
         );
         parts.sort_by_key(|(i, _)| *i);
-        // Whether this call can leave the row a part's held entry belongs to (`keeps_held_part`). Every kind chooses.
-        let left_row = match how {
-            Sync::Move { .. } | Sync::GoToKeyMoved | Sync::Plain => !st.borrow().draft,
-            // Only New() keeps the part's save: a filter that leaves no row also stands on a new line, and fails it
-            // (standalone-r6-host-moves-11383, `FiltNone`).
-            Sync::HostRows => {
-                let s = st.borrow();
-                !(s.draft && s.draft_from_new)
-            }
-            Sync::Open | Sync::Stayed | Sync::PassedRow | Sync::PlainPassedRow => false,
-        };
-        let mut reading = Vec::with_capacity(parts.len());
-        for (i, child) in parts {
-            if !self.keeps_held_part(st, &child, left_row)? {
-                reading.push((i, child));
-            }
-        }
-        let mut parts = reading;
+        let mut parts = self.parts_without_held_entry(st, how, parts)?;
         if opening {
             self.refuse_factbox_vs_extension_chain(st)?;
             self.read_blank_before_parts_turning_visible(st)?;
@@ -669,18 +649,10 @@ impl Session {
                     // A FactBox part of a Provider chain does not read again when the host it stands on is inserted by the first
                     // call on a part (corpus:"LT PV Provider Matrix" Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew `new`
                     // ends at `detail-row()`, the read follows with the key: `keyed` `lines-row(0)`).
-                    if matches!(
-                        how,
-                        Sync::Plain | Sync::PlainPassedRow | Sync::HostRows | Sync::PassedRow | Sync::GoToKeyMoved
-                    ) && child.borrow().chain_refill == ChainRefill::Skipped
-                    {
+                    if how.at_host_row() && child.borrow().chain_refill == ChainRefill::Skipped {
                         continue;
                     }
-                    if matches!(
-                        how,
-                        Sync::Plain | Sync::PlainPassedRow | Sync::HostRows | Sync::PassedRow | Sync::GoToKeyMoved
-                    ) && self.chain_part_back_walk(st, *i, child)
-                    {
+                    if how.at_host_row() && self.chain_part_back_walk(st, *i, child) {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
                     }
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
@@ -2357,26 +2329,14 @@ impl Session {
             }
             return Ok(());
         }
-        let edited = {
-            let h = host.borrow();
-            h.open && h.host.is_none() && h.dirty && !h.draft && h.cursor == Cursor::Row
-        };
-        // No cell calls a second part after a served call (PR 2646). The mark stays when the host saves in between, so a later
-        // edit is refused the same way.
-        if edited && !self.has_source(child) && Self::any_part_served_unsaved(&host) {
+        // No cell calls a second part after a served call (PR 2646), also when the host saves in between and is edited again.
+        if Self::edits_its_row(&host) && !self.has_source(child) && Self::any_part_served_unsaved(&host) {
             return unsupported(
                 "a first call on a second part without a source table while its host holds a typed, unsaved edit (whether \
                  the host saves is not measured)",
             );
         }
-        if !edited || !self.has_source(&host) || m == PageMethod::SetValue {
-            return Ok(());
-        }
-        let hrec = self.page_rec(&host);
-        if hrec.borrow().temporary
-            || self.stored_row(&hrec)?.is_none()
-            || (self.has_source(child) && self.first_part_call_fails_host(&host)?)
-        {
+        if m == PageMethod::SetValue || !self.edits_stored_row(&host)? {
             return Ok(());
         }
         // A part write, a restore or a served read leaves nothing of its own once main has inserted the row.

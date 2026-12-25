@@ -9,6 +9,7 @@
 //! `sync_parts_passed` (by `rows.rs` `page_go_to_key`), `sync_parts_stepped` (by `gotokey_find.rs`
 //! `go_to_key_current_only`).
 
+use super::parts::Sync;
 use super::*;
 use al_builtins::page_op::PageMethod;
 
@@ -56,18 +57,18 @@ impl Session {
     /// reads nothing, as before. Sets `walk_synced_parts` when the parts read.
     pub(super) fn sync_parts_passed(&mut self, st: &St, walk: Option<WalkParts>) -> Result<(), Signal> {
         let synced = match walk {
-            Some(WalkParts::DocumentHost) => self.sync_parts_of_passed_row(st).map(|()| true)?,
+            Some(WalkParts::DocumentHost) => self.sync_parts_with(st, Sync::PassedRow).map(|()| true)?,
             // The kept view comes back at each passed row, as at the row found
             // (`GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_LogsRowTriggersAgain`, corpus:"PG PRC Tests").
             Some(WalkParts::GoToRecordAgain | WalkParts::GoToRecordForward) => self
                 .during_host_move(HostMove::moved(PageMethod::GoToRecord), |s| {
-                    s.sync_parts_at_passed_row(st).map(|()| true)
+                    s.sync_parts_with(st, Sync::PlainPassedRow).map(|()| true)
                 })?,
             Some(WalkParts::TriggerCellList) => {
                 self.during_host_move(HostMove::passing(PageMethod::GoToRecord), |s| {
                     let cell = s.passed_row_cell(st)?;
                     if cell {
-                        s.sync_parts_of_passed_row(st)?;
+                        s.sync_parts_with(st, Sync::PassedRow)?;
                     }
                     Ok(cell)
                 })?
