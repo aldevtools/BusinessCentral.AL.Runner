@@ -200,6 +200,11 @@ pub fn take_hit_bits() -> HitBits {
     HITS.with(|h| h.replace(HitBits::EMPTY))
 }
 
+/// The marks of this thread since the last [`clear_hits`] or `take_hits`, kept.
+pub fn hit_bits() -> HitBits {
+    HITS.with(Cell::get)
+}
+
 /// Adds the marks of the bit set `bits` (from [`take_hit_bits`]) to this thread's marks.
 pub fn add_hit_bits(bits: HitBits) {
     HITS.with(|h| h.set(h.get() | bits));
@@ -207,7 +212,11 @@ pub fn add_hit_bits(bits: HitBits) {
 
 /// The marks of this thread since the last [`clear_hits`] or `take_hits`, in registry order; clears them.
 pub fn take_hits() -> Vec<Assumption> {
-    let bits = HITS.with(|h| h.replace(HitBits::EMPTY));
+    listed(take_hit_bits())
+}
+
+/// The assumptions of `bits`, in registry order.
+pub fn listed(bits: HitBits) -> Vec<Assumption> {
     Assumption::ALL.iter().copied().filter(|a| bits.has(*a)).collect()
 }
 

@@ -411,6 +411,7 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         page.assumes.iter().for_each(|a| al_builtins::assumptions::assume(*a));
+        engine.tables.mark(st.borrow().object as usize);
         engine.events.apps.mark_reached(st.borrow().object as usize);
         self.page_instance_gated(st, (as_part, mode, test_open), page)?;
         let language = al_builtins::format::FormatCtx::language(&*self);

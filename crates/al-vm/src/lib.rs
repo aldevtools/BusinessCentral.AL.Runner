@@ -222,6 +222,7 @@ mod state_stamp;
 mod stream_holder;
 mod table_facts;
 mod table_filter_captions;
+pub mod tables;
 mod tasks;
 mod temp_blob_impl_field;
 mod temp_blob_share;
@@ -270,8 +271,8 @@ pub struct Engine {
     pub program: Arc<ir::Program>,
     /// Per object, per routine: why it cannot run, if it cannot.
     pub blocked: Vec<Vec<Option<String>>>,
-    /// Store schema per table object.
-    pub tables: Arc<[Option<Arc<al_data::TableDef>>]>,
+    /// Store schema per table object; a look-up marks the table's assumption (`tables.rs`).
+    pub tables: tables::Tables,
     /// Event publishers and their subscribers, resolved by name.
     /// Shared with the engine's siblings ([`Engine::sibling`]): it does not change once the engine is set up.
     pub events: Arc<events::Registry>,
@@ -643,10 +644,11 @@ impl Engine {
                 }
             }
         }
+        let tables = tables::Tables::new(tables, &program.assumed_objects);
         Arc::new(Engine {
             program,
             blocked,
-            tables: tables.into(),
+            tables,
             events: Arc::new(events),
             target,
             dotnet,
@@ -1311,6 +1313,8 @@ pub struct Session {
     pub commits: u64,
     /// Whether a record of the session may be a measured Blob source (`blob_transfer::Sources`).
     pub(crate) blob_sources: blob_transfer::Sources,
+    /// What the assumed tables the session used mark later tests and rows with (`tables.rs`).
+    pub(crate) marks: tables::SessionMarks,
     /// The `[ErrorBehavior(Collect)]` scopes on the call stack and the errors they hold (see `errorcollect.rs`).
     pub(crate) error_scopes: errorcollect::Scopes,
     /// The field values of a fresh record, by table: see `Session::initial_fields`.
@@ -1733,6 +1737,7 @@ impl Session {
             stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             commits: 0,
             blob_sources: Default::default(),
+            marks: Default::default(),
             error_scopes: Default::default(),
             initial_cache: Default::default(),
             adhoc_tables: Default::default(),

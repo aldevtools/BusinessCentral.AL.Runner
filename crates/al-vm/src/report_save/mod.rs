@@ -431,7 +431,7 @@ fn refuse_unmeasured_data_items_before_false(
     rows: &[&Cell],
     facts: &Facts,
     schema: &Schema,
-    tables: &[Option<std::sync::Arc<al_data::TableDef>>],
+    tables: &crate::tables::Tables,
 ) -> Result<(), Signal> {
     let Some(row) = rows.iter().find(|c| matches!(c.answer, Answer::FalseAfterRun(_))) else {
         return Ok(());
