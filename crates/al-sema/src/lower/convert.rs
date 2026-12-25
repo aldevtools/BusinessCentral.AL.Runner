@@ -280,6 +280,7 @@ impl<'a> Lowerer<'a> {
     ///
     /// A TextConst of another form (several languages, a language other than ENU) is refused: no case puts one into a Variant.
     /// `Some` with what the declaration is (`shared::text_constant_form`).
+    /// A Label with `Locked` or `Comment` has no form there and stays a Text.
     pub(crate) fn text_constant_into_variant(&self, target: &Ty, node: &SyntaxNode) -> L<Option<TextConstFrom>> {
         if !matches!(target, Ty::Variant) {
             return Ok(None);
@@ -326,7 +327,7 @@ impl<'a> Lowerer<'a> {
             receiver: None,
             args: vec![
                 ir::Arg::Value(value),
-                ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(from.code()))),
+                ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(from == TextConstFrom::TextConst))),
             ],
             ret_used: true,
         })

@@ -1,7 +1,4 @@
 # A Label or a one-text TextConst in a Variant (issue 7987)
-LVF Labels::Comment_Assigned	ASSUMED label-property-variant-kind (corpus PR 2825)
-LVF Labels::Locked_Assigned	ASSUMED label-property-variant-kind (corpus PR 2825)
-LVF Labels::Locked_ArgumentOfOtherCodeunit	ASSUMED label-property-variant-kind (corpus PR 2825)
 LVF Labels::MaxLength_Assigned	PINNED corpus:"LT VL Declarations"/Label_Empty_MaxLength_Verbatim
 LVF Labels::Plain_ArgumentOfEvent	PINNED corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests (a Variant parameter keeps the kind)
 LVF Labels::Plain_ArgumentOfInterface	PINNED corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests (a Variant parameter keeps the kind)

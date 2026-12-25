@@ -3,7 +3,7 @@
 //! corpus:"LT VaM Is Matrix"/Simple_Kinds); every other reader of a Label gets the Text it got before the TextConstant
 //! existed; every other reader of a TextConst is refused.
 
-use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
+use al_builtins::assumptions::{clear_hits, take_hits};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 
@@ -204,24 +204,18 @@ fn a_text_constant_goes_into_a_variant_at_every_site() {
     assert_eq!(run(TEXTCONST, "Error(Simple);"), "abc");
 }
 
-/// A Label with `Locked` or `Comment` answers the kind tests as any Label does, and only a test that asks them runs
-/// through the assumption (corpus PR 2825 LabelInVariantSources.al Label_GlobalLocked, Label_GlobalComment).
+/// A Label with `Locked` or `Comment` stays a Text in a Variant, as on main; BC makes it a TextConstant (corpus PR 2825
+/// LabelInVariantSources.al Label_GlobalLocked, Label_GlobalComment; #7987).
 #[test]
-fn a_label_with_locked_or_comment_is_flagged_only_when_its_kind_is_asked() {
-    let run = |decl: &str, body: &str| {
-        clear_hits();
-        (sites("Subtype = Test;", "[Test]", decl, body), take_hits())
-    };
+fn a_label_with_locked_or_comment_stays_a_text() {
     for decl in ["Label 'abc', Locked = true", "Label 'abc', Comment = 'c'"] {
-        let (r, ids) = run(decl, "V := Simple; Error(Shape(V));");
-        assert_eq!(r, "TC:abc", "{decl}");
-        assert!(ids.contains(&Assumption::LabelPropertyVariantKind), "{decl}: {ids:?}");
-        let (r, ids) = run(decl, "V := Simple; if V.IsCode() then Error('code'); Error(Format(V));");
-        assert_eq!(r, "abc", "{decl}");
-        assert!(!ids.contains(&Assumption::LabelPropertyVariantKind), "{decl}: {ids:?}");
+        for body in ["V := Simple; Error(Shape(V));", "Error(Take(Simple));"] {
+            clear_hits();
+            let r = sites("Subtype = Test;", "[Test]", decl, body);
+            assert_eq!(r, "T:abc", "{decl} {body}");
+            assert!(take_hits().is_empty(), "{decl} {body}");
+        }
     }
-    let (_, ids) = run(LABEL, "V := Simple; Error(Shape(V));");
-    assert!(ids.is_empty(), "{ids:?}");
 }
 
 #[test]

@@ -1268,9 +1268,10 @@ pub(crate) fn label_maxlength(t: &ast::TypeRef) -> Option<u32> {
         .and_then(|w| w[2].text().parse().ok())
 }
 
-/// What a declaration is when its variable goes into a Variant (`Lowerer::text_constant_into_variant`): a Label, or a
-/// TextConst with one text, in ENU, empty or not (text/verbatim-literals/VerbatimLiteralDeclarations.al:160-165). `None` for
-/// a TextConst of any other form and for every other type.
+/// What a declaration is when its variable goes into a Variant (`Lowerer::text_constant_into_variant`): a Label with no
+/// `Locked` and no `Comment`, or a TextConst with one text, in ENU, empty or not
+/// (text/verbatim-literals/VerbatimLiteralDeclarations.al:160-165). `None` for every other declaration: a Label with one of
+/// those two properties stays a Text in a Variant (BC: a TextConstant, corpus PR 2825 LabelInVariantSources.al; #7987).
 pub(crate) fn text_constant_form(t: &ast::TypeRef) -> Option<TextConstFrom> {
     let tokens = type_tokens(t);
     if t.type_name().eq_ignore_ascii_case("label") {
@@ -1278,10 +1279,7 @@ pub(crate) fn text_constant_form(t: &ast::TypeRef) -> Option<TextConstFrom> {
             w[1].kind() == SyntaxKind::Eq
                 && ["locked", "comment"].iter().any(|p| w[0].text().eq_ignore_ascii_case(p))
         };
-        return Some(match tokens.windows(2).any(property) {
-            true => TextConstFrom::PropertyLabel,
-            false => TextConstFrom::Label,
-        });
+        return (!tokens.windows(2).any(property)).then_some(TextConstFrom::Label);
     }
     matches!(tokens.as_slice(), [kw, lang, eq, text]
         if kw.text().eq_ignore_ascii_case("textconst")

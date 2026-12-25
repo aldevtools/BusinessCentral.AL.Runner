@@ -80,22 +80,24 @@ codeunit 50101 "LVF Labels"
         Check(Other.Kind(V), 'TextConstant');
     end;
 
+    // Main's answer. BC: TextConstant (corpus PR 2825); #7987.
     [Test]
     procedure Locked_Assigned()
     var
         V: Variant;
     begin
         V := LockedLbl;
-        Check(Other.Kind(V), 'TextConstant');
+        Check(Other.Kind(V), 'Text');
     end;
 
+    // Main's answer. BC: TextConstant (corpus PR 2825); #7987.
     [Test]
     procedure Comment_Assigned()
     var
         V: Variant;
     begin
         V := CommentLbl;
-        Check(Other.Kind(V), 'TextConstant');
+        Check(Other.Kind(V), 'Text');
     end;
 
     [Test]
@@ -113,10 +115,11 @@ codeunit 50101 "LVF Labels"
         Check(Other.Kind(PlainLbl), 'TextConstant');
     end;
 
+    // Main's answer. BC: TextConstant (corpus PR 2825); #7987.
     [Test]
     procedure Locked_ArgumentOfOtherCodeunit()
     begin
-        Check(Other.Kind(LockedLbl), 'TextConstant');
+        Check(Other.Kind(LockedLbl), 'Text');
     end;
 
     [Test]

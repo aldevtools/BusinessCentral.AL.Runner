@@ -115,29 +115,10 @@ impl std::ops::DerefMut for ListVec {
 /// the two apart (`conv::text_constant::read`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextConstFrom {
-    /// A variable declared `Label`, with no property other than `MaxLength`.
+    /// A variable declared `Label`.
     Label,
-    /// A variable declared `Label` with `Locked` or `Comment`: the kind tests of the Variant ask
-    /// `conv::text_constant::is_kind`.
-    PropertyLabel,
     /// A variable declared `TextConst`.
     TextConst,
-}
-
-impl TextConstFrom {
-    /// The second argument of `Variant.FromTextConstant#1`, which the lowering writes and the builtin reads.
-    pub fn code(self) -> i32 {
-        self as i32
-    }
-
-    /// The declaration [`Self::code`] stands for; none (a Label in a conditional expression) is `Label`.
-    pub fn from_code(code: Option<&Value>) -> Self {
-        match code {
-            Some(Value::Integer(n)) if *n == Self::TextConst.code() => Self::TextConst,
-            Some(Value::Integer(n)) if *n == Self::PropertyLabel.code() => Self::PropertyLabel,
-            _ => Self::Label,
-        }
-    }
 }
 
 /// The read that put an Option field's value into a Variant (`CaptionedOption::source`): each has its own measured readers
