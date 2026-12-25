@@ -6,7 +6,6 @@ use crate::hostvalues::SYSTEM_ID;
 use crate::pages::blank_record::NoRow;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
-use al_builtins::record_op::RecordOp;
 
 /// What a call of the test that moves the page started from, read before the page saves or moves.
 pub(super) struct MissFrom {
@@ -29,7 +28,7 @@ pub(super) enum GoneRowEnd {
     NewLine,
     /// A list with no new line (opened to view, not editable, or taking no insert): the row it stood on.
     SameRow,
-    /// No cell measured the page with its row gone, or the row is stored outside the view of the page. The page goes back to the
+    /// No cell measured the page with its row gone, or the row is stored outside the filter of the page. The page goes back to the
     /// row it stood on, and GoToKey or GoToRecord as a statement on a page that is neither a list nor a part is refused.
     NotMeasured,
 }
@@ -72,8 +71,10 @@ impl Session {
         }
         let row = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
         row.borrow_mut().fields = from.fields.clone().into();
-        if self.stored_row(&row)?.is_some() {
-            return Ok((!self.in_view(&row)?).then_some(GoneRowEnd::NotMeasured));
+        if let Some(stored) = self.stored_row(&row)? {
+            let table = self.table(&row)?;
+            let in_view = self.row_passes(&row, &table, &stored)?;
+            return Ok((!in_view).then_some(GoneRowEnd::NotMeasured));
         }
         if !measured {
             return Ok(Some(GoneRowEnd::NotMeasured));
@@ -85,16 +86,6 @@ impl Session {
                 (true, false) => GoneRowEnd::NewLine,
             },
         ))
-    }
-
-    /// Whether the view of `rec` holds the stored row with its key.
-    fn in_view(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        if rec.borrow().filters.is_empty() && !rec.borrow().marked_only {
-            return Ok(true);
-        }
-        self.ret_used = true;
-        let found = self.record_op(RecordOp::Find, rec, &mut [Value::Text("=".into())])?;
-        Ok(matches!(found, Value::Boolean(true)))
     }
 
     /// Reads the rows of a card from the first one until the row with key `to`, or to the end of its view, as the client does after a
