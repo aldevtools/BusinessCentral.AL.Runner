@@ -354,3 +354,20 @@ TBL QXP Stamp Tests::NestTwice_NoLines_Open_DocumentHost	ASSUMED xrec-ext-trigge
 TBL QXP Stamp Tests::NestTwice_NoLines_Open_CardHost	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
 TBL QXP Stamp Tests::BlankHost_GoToKey_Nest_CardHost	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
 TBL QXP Stamp Tests::BlankHost_GoToKey_Nest_DocumentHost	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+# 16 cells of corpus PR 2803, codeunit "TBL QXL Tests": the flagged cells that equal BC. The 14 other cells in XRecPartLastLanding.al equal BC on main too.
+TBL QXL Tests::Land_Last_NoLines_GoToKey_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Land_Last_LineOnFirst_GoToKey_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Land_Last_LineOnFirst_Next_Card	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Land_Last_LineOnFirst_Next_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Land_First_NoLines_GoToKey_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Land_First_LineOnFirst_GoToKey_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Land_First_LineOnFirst_Next_Card	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Land_First_LineOnFirst_Next_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Land_Next_NoLines_GoToKey_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Land_Next_LineOnFirst_GoToKey_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Land_Next_LineOnFirst_Next_Card	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Land_Next_LineOnFirst_Next_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Three_NoLines_GoToKey_Card	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Three_NoLines_GoToKey_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Three_LineOnFirst_GoToKey_Card	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
+TBL QXL Tests::Three_LineOnFirst_GoToKey_Doc	ASSUMED xrec-ext-triggers-part-caller corpus PR 2803
