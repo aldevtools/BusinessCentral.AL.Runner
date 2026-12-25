@@ -67,7 +67,6 @@ QFNB Setter Danish Tests::NormalNUnitDanish	ASSUMED query-flowfield-column-name 
 QFNB Setter Danish Tests::FlowNOwnDanish	ASSUMED query-flowfield-column-name (corpus PR 2809)
 QFNB Setter Danish Tests::NormalNOwnDanish	ASSUMED query-flowfield-column-name (corpus PR 2809)
 QFNB Setter Danish Tests::FlowNPlainDanish	ASSUMED query-flowfield-column-name (corpus PR 2809)
-QFNB Setter Danish Tests::NormalNPlainDanish	ASSUMED query-flowfield-column-name (corpus PR 2809)
 QFNB Setter Danish Tests::FlowBAddedDanish	ASSUMED query-flowfield-column-name (corpus PR 2809)
 QFNB Setter Danish Tests::NormalBAddedDanish	ASSUMED query-flowfield-column-name (corpus PR 2809)
 QFNB Setter Danish Tests::FlowBPlainDanish	ASSUMED query-flowfield-column-name (corpus PR 2809)

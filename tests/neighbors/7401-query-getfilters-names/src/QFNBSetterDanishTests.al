@@ -4,6 +4,15 @@ codeunit 50138 "QFNB Setter Danish Tests"
     Subtype = Test;
 
     [Test]
+    procedure NormalNPlainDanish()
+    var
+        Q: Query "QFNB Setter Normal";
+    begin
+        InLanguage(1030);
+        AreEqual('Plain Of Extension', Q.ColumnCaption(NPlain));
+    end;
+
+    [Test]
     procedure NormalBPlainDanish()
     var
         Q: Query "QFNB Base Normal";
@@ -52,15 +61,6 @@ codeunit 50138 "QFNB Setter Danish Tests"
     procedure FlowNPlainDanish()
     var
         Q: Query "QFNB Setter Flow";
-    begin
-        InLanguage(1030);
-        AreEqual('Plain Of Extension', Q.ColumnCaption(NPlain));
-    end;
-
-    [Test]
-    procedure NormalNPlainDanish()
-    var
-        Q: Query "QFNB Setter Normal";
     begin
         InLanguage(1030);
         AreEqual('Plain Of Extension', Q.ColumnCaption(NPlain));
