@@ -19,6 +19,8 @@ pub struct TestCodeunit {
     pub name: String,
     pub area: String,
     pub file: PathBuf,
+    /// The position of its main app (`MainApps::discover`); 0 in the index of one app.
+    pub app: usize,
     pub tests: Vec<String>,
 }
 
@@ -30,6 +32,11 @@ pub struct CorpusIndex {
 }
 
 impl CorpusIndex {
+    /// The position of the main app that declares `codeunit` (`MainApps::discover`); 0 when none does.
+    pub fn app_of(&self, codeunit: u32) -> usize {
+        self.codeunits.get(&codeunit).map_or(0, |c| c.app)
+    }
+
     pub fn area_of(&self, codeunit: u32) -> Option<&str> {
         self.codeunits.get(&codeunit).map(|c| c.area.as_str())
     }
@@ -65,6 +72,7 @@ pub fn discover(app_root: &Path) -> std::io::Result<CorpusIndex> {
                     name,
                     area: area.clone(),
                     file: file.clone(),
+                    app: 0,
                     tests,
                 },
             );
