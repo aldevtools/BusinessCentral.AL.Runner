@@ -43,7 +43,8 @@ pub struct HeldLogins {
     /// The tables whose rows the OnRun of an earlier codeunit of the session of `runner` changed so that what the later ones
     /// read rests on an assumption (al-testrun runtime/held_login.rs `onrun_rows_rolled_back`, their one writer).
     pub onrun_changed: Arc<std::collections::BTreeSet<u32>>,
-    /// Such an OnRun left rows of a table no login wrote for the later codeunits (the same writer, issue 11837).
+    /// Such an OnRun left rows of a table no login wrote, or a change to isolated storage or a number sequence, for the
+    /// later codeunits (the same writer, issue 11837). What BC keeps of the storage and the sequences is not measured.
     pub onrun_kept: bool,
 }
 

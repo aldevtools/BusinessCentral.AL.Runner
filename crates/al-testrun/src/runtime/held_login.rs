@@ -237,8 +237,8 @@ pub(super) fn runner_login_marks(
 }
 
 /// The marks each read of the session's id carries in such a codeunit (`CompanyOpenWrites::identity_marks`):
-/// `hub-login-later-runners` once the OnRun of an earlier codeunit of the session left rows in a table no login wrote
-/// ([`onrun_rows_rolled_back`]). After an Insert BC keeps the discovery session's row there, so the count of all rows is
+/// `hub-login-later-runners` once the OnRun of an earlier codeunit of the session left rows in a table no login wrote,
+/// or changed isolated storage or a number sequence ([`onrun_rows_rolled_back`]). After an Insert BC keeps the discovery session's row there, so the count of all rows is
 /// BC's (corpus:"LGN RF R After"/RF_ReadAfter_Rows, 'GLOB rows' 1) and only the session id in the row differs. A read of the
 /// row itself does not decide: an earlier test, or a SingleInstance codeunit, can hold what it read.
 pub(super) fn runner_identity_marks(session: &Session) -> HitBits {
@@ -339,7 +339,8 @@ pub(super) fn onrun_carried(
 /// codeunits (al-vm `HeldLogins::onrun_changed`, [`runner_login_marks`]). An OnRun that changed a table the login did not
 /// write too has the rows of both rolled back, on the same assumption: every table it changed is noted. The counters,
 /// isolated storage and number sequences stay as `left` has them: not measured here
-/// (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage carries them under runner 130450 without a held login). An
+/// (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage carries them under runner 130450 without a held login), so
+/// a change to one of them is noted for the marks too (al-vm `HeldLogins::onrun_kept`). An
 /// OnRun that changed no table the login wrote keeps `left` as it is, main's answer, and that is noted for the marks (al-vm
 /// `HeldLogins::onrun_kept`, [`runner_identity_marks`]): BC rolls an inserted row back too
 /// (corpus:"LGN RF R After"/RF_ReadAfter_Rows, 'GLOB rows of this session' 0), but a row of the discovery session stays there
@@ -359,6 +360,8 @@ pub(super) fn onrun_rows_rolled_back(
         return left;
     };
     let changed: std::collections::BTreeSet<u32> = left.tables.intersection(&login_tables).copied().collect();
+    // Isolated storage and number sequences stay in both cases below, rolled back rows or not.
+    baseline.held_logins.onrun_kept |= !left.storage.is_empty();
     if changed.is_empty() {
         baseline.held_logins.onrun_kept |= !left.tables.is_empty();
         return left;
