@@ -1,4 +1,4 @@
-// The expected texts are the values of corpus pull request 2830 (codeunit "HFA Tests") and, for Rec_*_Close, of the Close cells on top of it; a test without one shows what it observed.
+// The expected texts are the values of corpus pull request 2830 (codeunit "HFA Tests") and, for Rec_*_Close, of corpus pull request 2850 (codeunit "HFC Tests"); a test without one shows what it observed.
 codeunit 78702 "NLR Lib"
 {
     var
@@ -683,6 +683,194 @@ codeunit 78706 "NLR RecNew Other"
         Log: Codeunit "NLR Log";
 
     [Test]
+    procedure RecNew_NoRowThenNoRow()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(6);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_RangeCtl()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.RangeCtl.SetValue(3);
+        Obs += 'RangeCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_SameBatch()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(0);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_NoRow_AddFirst()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.AddFirst.Invoke();
+        Obs += 'AddFirst=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_NoRow_MoveRec()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.MoveRec.Invoke();
+        Obs += 'MoveRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_NoRow_AssignRec()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.AssignRec.Invoke();
+        Obs += 'AssignRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_NoRow_SaveRec()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.SaveRec.Invoke();
+        Obs += 'SaveRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_NoRow_UpdTrue()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.UpdTrue.Invoke();
+        Obs += 'UpdTrue=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_NoRow_DeleteRow()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.DeleteRow.Invoke();
+        Obs += 'DeleteRow=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_NoRow_FilterRec()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.FilterRec.Invoke();
+        Obs += 'FilterRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
     procedure RecNew_ThenNoRow_AfterNext()
     var
         P: TestPage "NLR RecNew";
@@ -768,28 +956,6 @@ codeunit 78706 "NLR RecNew Other"
         Lib.ClearOther();
         P.StoreCtl.SetValue(5);
         Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_NoRowThenNoRow()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(6);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'First=' + Format(P.First(), 0, 9) + ',';
@@ -917,29 +1083,6 @@ codeunit 78706 "NLR RecNew Other"
     end;
 
     [Test]
-    procedure RecNew_ThenOneRow_RowStored()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Lib.AddRow('B4', 3);
-        P.BatchCtl.SetValue(1);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
     procedure RecNew_ThreeTimes()
     var
         P: TestPage "NLR RecNew";
@@ -953,6 +1096,203 @@ codeunit 78706 "NLR RecNew Other"
         P.BatchCtl.SetValue(1);
         Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_Reopen()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take() + '|';
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_FirstReopen()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take() + '|';
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(1);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_StoreCtl()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.StoreCtl.SetValue(3);
+        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_SameCtl()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.SameCtl.SetValue(3);
+        Obs += 'SameCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_SaveCtl()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.SaveCtl.SetValue(3);
+        Obs += 'SaveCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_TrueCtl()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.TrueCtl.SetValue(3);
+        Obs += 'TrueCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_TwoActions()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Nothing.Invoke();
+        Obs += 'Nothing=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.AddUpd.Invoke();
+        Obs += 'AddUpd=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_NextThenAction()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Nothing.Invoke();
+        Obs += 'Nothing=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure RecNew_ThenOneRow_RowStored()
+    var
+        P: TestPage "NLR RecNew";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Lib.AddRow('B4', 3);
+        P.BatchCtl.SetValue(1);
         Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
@@ -1109,58 +1449,6 @@ codeunit 78706 "NLR RecNew Other"
         P.BatchCtl.SetValue(3);
         Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.Cancel().Invoke();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_Reopen()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take() + '|';
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_FirstReopen()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take() + '|';
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(1);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
         Obs += 'close:' + Log.Take();
         Lib.Check(Obs, '');
     end;
@@ -1357,26 +1645,6 @@ codeunit 78706 "NLR RecNew Other"
     end;
 
     [Test]
-    procedure RecNew_RangeCtl()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.RangeCtl.SetValue(3);
-        Obs += 'RangeCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
     procedure RecNew_KeyCtl()
     var
         P: TestPage "NLR RecNew";
@@ -1427,26 +1695,6 @@ codeunit 78706 "NLR RecNew Other"
         Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.AssignCtl.SetValue(3);
         Obs += 'AssignCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_StoreCtl()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.StoreCtl.SetValue(3);
-        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'First=' + Format(P.First(), 0, 9) + ',';
@@ -1517,26 +1765,6 @@ codeunit 78706 "NLR RecNew Other"
     end;
 
     [Test]
-    procedure RecNew_SameCtl()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.SameCtl.SetValue(3);
-        Obs += 'SameCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
     procedure RecNew_ClearCtl()
     var
         P: TestPage "NLR RecNew";
@@ -1547,66 +1775,6 @@ codeunit 78706 "NLR RecNew Other"
         Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.ClearCtl.SetValue(3);
         Obs += 'ClearCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_SaveCtl()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.SaveCtl.SetValue(3);
-        Obs += 'SaveCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_TrueCtl()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.TrueCtl.SetValue(3);
-        Obs += 'TrueCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_SameBatch()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(0);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'First=' + Format(P.First(), 0, 9) + ',';
@@ -1651,132 +1819,6 @@ codeunit 78706 "NLR RecNew Other"
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'First=' + Format(P.First(), 0, 9) + ',';
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_NoRow_AddFirst()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.AddFirst.Invoke();
-        Obs += 'AddFirst=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_NoRow_MoveRec()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.MoveRec.Invoke();
-        Obs += 'MoveRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_NoRow_AssignRec()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.AssignRec.Invoke();
-        Obs += 'AssignRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_NoRow_SaveRec()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.SaveRec.Invoke();
-        Obs += 'SaveRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_NoRow_UpdTrue()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.UpdTrue.Invoke();
-        Obs += 'UpdTrue=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_NoRow_DeleteRow()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.DeleteRow.Invoke();
-        Obs += 'DeleteRow=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_NoRow_FilterRec()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.FilterRec.Invoke();
-        Obs += 'FilterRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.Close();
         Obs += 'close:' + Log.Take();
         Lib.Check(Obs, '');
@@ -1909,28 +1951,6 @@ codeunit 78706 "NLR RecNew Other"
     end;
 
     [Test]
-    procedure RecNew_TwoActions()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Nothing.Invoke();
-        Obs += 'Nothing=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.AddUpd.Invoke();
-        Obs += 'AddUpd=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
     procedure RecNew_RowStoredByTest()
     var
         P: TestPage "NLR RecNew";
@@ -1942,26 +1962,6 @@ codeunit 78706 "NLR RecNew Other"
         P.BatchCtl.SetValue(3);
         Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Lib.AddRow('B4', 3);
-        P.Nothing.Invoke();
-        Obs += 'Nothing=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure RecNew_NextThenAction()
-    var
-        P: TestPage "NLR RecNew";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.Nothing.Invoke();
         Obs += 'Nothing=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.Close();
@@ -2076,101 +2076,6 @@ codeunit 78707 "NLR Both Other"
         Log: Codeunit "NLR Log";
 
     [Test]
-    procedure Both_ThenNoRow_AfterNext()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_ThenNoRow_AfterAction()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Nothing.Invoke();
-        Obs += 'Nothing=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_ThenNoRow_ClearedOnce()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.StoreCtl.SetValue(3);
-        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Lib.ClearOther();
-        P.StoreCtl.SetValue(5);
-        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_ThenNoRow_ClearedTwice()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Lib.ClearOther();
-        P.StoreCtl.SetValue(3);
-        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Lib.ClearOther();
-        P.StoreCtl.SetValue(5);
-        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
     procedure Both_NoRowThenNoRow()
     var
         P: TestPage "NLR Both";
@@ -2193,101 +2098,6 @@ codeunit 78707 "NLR Both Other"
     end;
 
     [Test]
-    procedure Both_ThenOneRow_AfterNext()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(1);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_ThenOneRow_AfterAction()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Nothing.Invoke();
-        Obs += 'Nothing=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(1);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_ThenOneRow_ClearedOnce()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.StoreCtl.SetValue(3);
-        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Lib.ClearOther();
-        P.StoreCtl.SetValue(1);
-        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_ThenOneRow_ClearedTwice()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Lib.ClearOther();
-        P.StoreCtl.SetValue(3);
-        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Lib.ClearOther();
-        P.StoreCtl.SetValue(1);
-        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
     procedure Both_NoRowThenOneRow()
     var
         P: TestPage "NLR Both";
@@ -2299,53 +2109,6 @@ codeunit 78707 "NLR Both Other"
         P.BatchCtl.SetValue(5);
         Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.BatchCtl.SetValue(1);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_ThenOneRow_RowStored()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Lib.AddRow('B4', 3);
-        P.BatchCtl.SetValue(1);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_ThreeTimes()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(1);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
         Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
@@ -2393,26 +2156,6 @@ codeunit 78707 "NLR Both Other"
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_FirstThenOneRow()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(1);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.Close();
         Obs += 'close:' + Log.Take();
         Lib.Check(Obs, '');
@@ -2473,40 +2216,6 @@ codeunit 78707 "NLR Both Other"
     end;
 
     [Test]
-    procedure Both_FirstCancel()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Cancel().Invoke();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_LineCancel()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Cancel().Invoke();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
     procedure Both_Reopen()
     var
         P: TestPage "NLR Both";
@@ -2559,46 +2268,6 @@ codeunit 78707 "NLR Both Other"
     end;
 
     [Test]
-    procedure Both_ThenOneRowPrevious()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(1);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Previous=' + Format(P.Previous(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_ThenOneRowLast()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(1);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Last=' + Format(P.Last(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
     procedure Both_FirstThenRowModified()
     var
         P: TestPage "NLR Both";
@@ -2618,50 +2287,6 @@ codeunit 78707 "NLR Both Other"
     end;
 
     [Test]
-    procedure Both_ThreeRowsThen_SameCtl_1()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.SameCtl.SetValue(1);
-        Obs += 'SameCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_ThreeRowsThen_SameCtl_5()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.SameCtl.SetValue(5);
-        Obs += 'SameCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
     procedure Both_ThreeRowsThen_ClearCtl_0()
     var
         P: TestPage "NLR Both";
@@ -2674,72 +2299,6 @@ codeunit 78707 "NLR Both Other"
         Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.ClearCtl.SetValue(0);
         Obs += 'ClearCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_ThreeRowsThen_RangeCtl_1()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.RangeCtl.SetValue(1);
-        Obs += 'RangeCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_ThreeRowsThen_TrueCtl_1()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.TrueCtl.SetValue(1);
-        Obs += 'TrueCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Both_ThreeRowsThen_SaveCtl_1()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.SaveCtl.SetValue(1);
-        Obs += 'SaveCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'First=' + Format(P.First(), 0, 9) + ',';
@@ -3010,26 +2569,6 @@ codeunit 78707 "NLR Both Other"
     end;
 
     [Test]
-    procedure Both_OverOneLoad()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(true);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(4);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
     procedure Both_OpenView()
     var
         P: TestPage "NLR Both";
@@ -3284,24 +2823,6 @@ codeunit 78707 "NLR Both Other"
     end;
 
     [Test]
-    procedure Both_ThreeRows_FilterRec()
-    var
-        P: TestPage "NLR Both";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.FilterRec.Invoke();
-        Obs += 'FilterRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
     procedure Both_TwoActions()
     var
         P: TestPage "NLR Both";
@@ -3439,6 +2960,485 @@ codeunit 78707 "NLR Both Other"
     end;
 
     [Test]
+    procedure Both_ThenNoRow_AfterNext()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThenNoRow_AfterAction()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Nothing.Invoke();
+        Obs += 'Nothing=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThenNoRow_ClearedOnce()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.StoreCtl.SetValue(3);
+        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Lib.ClearOther();
+        P.StoreCtl.SetValue(5);
+        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThenNoRow_ClearedTwice()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Lib.ClearOther();
+        P.StoreCtl.SetValue(3);
+        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Lib.ClearOther();
+        P.StoreCtl.SetValue(5);
+        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThenOneRow_AfterNext()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(1);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThenOneRow_AfterAction()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Nothing.Invoke();
+        Obs += 'Nothing=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(1);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThenOneRow_ClearedOnce()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.StoreCtl.SetValue(3);
+        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Lib.ClearOther();
+        P.StoreCtl.SetValue(1);
+        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThenOneRow_ClearedTwice()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Lib.ClearOther();
+        P.StoreCtl.SetValue(3);
+        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Lib.ClearOther();
+        P.StoreCtl.SetValue(1);
+        Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThreeTimes()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(1);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThenOneRow_RowStored()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Lib.AddRow('B4', 3);
+        P.BatchCtl.SetValue(1);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_FirstThenOneRow()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(1);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_FirstCancel()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Cancel().Invoke();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_LineCancel()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Cancel().Invoke();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThenOneRowPrevious()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(1);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Previous=' + Format(P.Previous(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThenOneRowLast()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(1);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Last=' + Format(P.Last(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThreeRowsThen_SameCtl_1()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.SameCtl.SetValue(1);
+        Obs += 'SameCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThreeRowsThen_SameCtl_5()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.SameCtl.SetValue(5);
+        Obs += 'SameCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThreeRowsThen_RangeCtl_1()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.RangeCtl.SetValue(1);
+        Obs += 'RangeCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThreeRowsThen_TrueCtl_1()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.TrueCtl.SetValue(1);
+        Obs += 'TrueCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThreeRowsThen_SaveCtl_1()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.SaveCtl.SetValue(1);
+        Obs += 'SaveCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_OverOneLoad()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(true);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(4);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Both_ThreeRows_FilterRec()
+    var
+        P: TestPage "NLR Both";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.FilterRec.Invoke();
+        Obs += 'FilterRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
     procedure Both_TypeOnLine()
     var
         P: TestPage "NLR Both";
@@ -3467,6 +3467,28 @@ codeunit 78708 "NLR Curr Other"
     var
         Lib: Codeunit "NLR Lib";
         Log: Codeunit "NLR Log";
+
+    [Test]
+    procedure Curr_NoRowThenNoRow()
+    var
+        P: TestPage "NLR Curr";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(6);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
 
     [Test]
     procedure Curr_ThenNoRow_AfterNext()
@@ -3554,28 +3576,6 @@ codeunit 78708 "NLR Curr Other"
         Lib.ClearOther();
         P.StoreCtl.SetValue(5);
         Obs += 'StoreCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Curr_NoRowThenNoRow()
-    var
-        P: TestPage "NLR Curr";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(6);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'First=' + Format(P.First(), 0, 9) + ',';
@@ -3703,29 +3703,6 @@ codeunit 78708 "NLR Curr Other"
     end;
 
     [Test]
-    procedure Curr_ThenOneRow_RowStored()
-    var
-        P: TestPage "NLR Curr";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Lib.AddRow('B4', 3);
-        P.BatchCtl.SetValue(1);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
     procedure Curr_ThreeTimes()
     var
         P: TestPage "NLR Curr";
@@ -3739,6 +3716,81 @@ codeunit 78708 "NLR Curr Other"
         P.BatchCtl.SetValue(1);
         Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Curr_Reopen()
+    var
+        P: TestPage "NLR Curr";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take() + '|';
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Curr_FirstReopen()
+    var
+        P: TestPage "NLR Curr";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take() + '|';
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(1);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Curr_ThenOneRow_RowStored()
+    var
+        P: TestPage "NLR Curr";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(3);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Lib.AddRow('B4', 3);
+        P.BatchCtl.SetValue(1);
         Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
@@ -3900,58 +3952,6 @@ codeunit 78708 "NLR Curr Other"
     end;
 
     [Test]
-    procedure Curr_Reopen()
-    var
-        P: TestPage "NLR Curr";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take() + '|';
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Curr_FirstReopen()
-    var
-        P: TestPage "NLR Curr";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(3);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take() + '|';
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(1);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
     procedure Curr_ThenOneRowPrevious()
     var
         P: TestPage "NLR Curr";
@@ -4053,6 +4053,132 @@ codeunit 78709 "NLR Rec Other"
         Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.Nothing.Invoke();
         Obs += 'Nothing=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Rec_NoRow_AddFirst()
+    var
+        P: TestPage "NLR Rec";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.AddFirst.Invoke();
+        Obs += 'AddFirst=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Rec_NoRow_MoveRec()
+    var
+        P: TestPage "NLR Rec";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.MoveRec.Invoke();
+        Obs += 'MoveRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Rec_NoRow_AssignRec()
+    var
+        P: TestPage "NLR Rec";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.AssignRec.Invoke();
+        Obs += 'AssignRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Rec_NoRow_SaveRec()
+    var
+        P: TestPage "NLR Rec";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.SaveRec.Invoke();
+        Obs += 'SaveRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Rec_NoRow_UpdTrue()
+    var
+        P: TestPage "NLR Rec";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.UpdTrue.Invoke();
+        Obs += 'UpdTrue=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Rec_NoRow_DeleteRow()
+    var
+        P: TestPage "NLR Rec";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.DeleteRow.Invoke();
+        Obs += 'DeleteRow=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
+    procedure Rec_NoRow_FilterRec()
+    var
+        P: TestPage "NLR Rec";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.FilterRec.Invoke();
+        Obs += 'FilterRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.Close();
         Obs += 'close:' + Log.Take();
         Lib.Check(Obs, '');
@@ -4205,132 +4331,6 @@ codeunit 78709 "NLR Rec Other"
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         Obs += 'First=' + Format(P.First(), 0, 9) + ',';
         Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Rec_NoRow_AddFirst()
-    var
-        P: TestPage "NLR Rec";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.AddFirst.Invoke();
-        Obs += 'AddFirst=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Rec_NoRow_MoveRec()
-    var
-        P: TestPage "NLR Rec";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.MoveRec.Invoke();
-        Obs += 'MoveRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Rec_NoRow_AssignRec()
-    var
-        P: TestPage "NLR Rec";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.AssignRec.Invoke();
-        Obs += 'AssignRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Rec_NoRow_SaveRec()
-    var
-        P: TestPage "NLR Rec";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.SaveRec.Invoke();
-        Obs += 'SaveRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Rec_NoRow_UpdTrue()
-    var
-        P: TestPage "NLR Rec";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.UpdTrue.Invoke();
-        Obs += 'UpdTrue=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Rec_NoRow_DeleteRow()
-    var
-        P: TestPage "NLR Rec";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.DeleteRow.Invoke();
-        Obs += 'DeleteRow=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, '');
-    end;
-
-    [Test]
-    procedure Rec_NoRow_FilterRec()
-    var
-        P: TestPage "NLR Rec";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.FilterRec.Invoke();
-        Obs += 'FilterRec=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
         P.Close();
         Obs += 'close:' + Log.Take();
         Lib.Check(Obs, '');
@@ -5333,6 +5333,44 @@ codeunit 78720 "NLR Rec Cells"
         Log: Codeunit "NLR Log";
 
     [Test]
+    procedure Rec_NoRow_AddUpd_Close()
+    var
+        P: TestPage "NLR Rec";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.AddUpd.Invoke();
+        Obs += 'AddUpd=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, 'open=/0:O;|BatchCtl=/0:V;v;|AddUpd=/0:A:;a:;R:Z1;R:Z2;R:Z1;|close:');
+    end;
+
+    [Test]
+    procedure Rec_NoRow_Nothing_First_Close()
+    var
+        P: TestPage "NLR Rec";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Nothing.Invoke();
+        Obs += 'Nothing=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, 'open=/0:O;|BatchCtl=/0:V;v;|Nothing=/0:A:;a:;|First=false,=/0:|close:');
+    end;
+
+    [Test]
     procedure Rec_ThreeRows_Close()
     var
         P: TestPage "NLR Rec";
@@ -5441,24 +5479,6 @@ codeunit 78720 "NLR Rec Cells"
     end;
 
     [Test]
-    procedure Rec_NoRow_AddUpd_Close()
-    var
-        P: TestPage "NLR Rec";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.AddUpd.Invoke();
-        Obs += 'AddUpd=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, 'open=/0:O;|BatchCtl=/0:V;v;|AddUpd=/0:A:;a:;R:Z1;R:Z2;R:Z1;|close:');
-    end;
-
-    [Test]
     procedure Rec_ThreeRowsThenOneRow_Close()
     var
         P: TestPage "NLR Rec";
@@ -5474,25 +5494,5 @@ codeunit 78720 "NLR Rec Cells"
         P.Close();
         Obs += 'close:' + Log.Take();
         Lib.Check(Obs, 'open=/0:O;|BatchCtl=/0:V;v;R:B1;R:B2;R:B3;R:B1;|BatchCtl=/0:V;v;R:A1;|close:');
-    end;
-
-    [Test]
-    procedure Rec_NoRow_Nothing_First_Close()
-    var
-        P: TestPage "NLR Rec";
-        Obs: Text;
-    begin
-        Lib.Start(false);
-        P.OpenEdit();
-        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.BatchCtl.SetValue(5);
-        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Nothing.Invoke();
-        Obs += 'Nothing=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
-        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
-        P.Close();
-        Obs += 'close:' + Log.Take();
-        Lib.Check(Obs, 'open=/0:O;|BatchCtl=/0:V;v;|Nothing=/0:A:;a:;|First=false,=/0:|close:');
     end;
 }

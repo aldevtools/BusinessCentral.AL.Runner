@@ -5,8 +5,8 @@
 //! line once.
 //!
 //! Pinned by the QV_Edit_* tests of codeunit 78862 (pages/list-order/AiListOrderTests.al:1885-2180, pages in
-//! QvUpdateEmptyValidate.al:27-416). Assumption `list-header-filter-new-line` (corpus pull request 2830 and the Close cells
-//! on top of it) holds the new view without rows, a further SetValue of the control on that line, the action, the reads of
+//! QvUpdateEmptyValidate.al:27-416). Assumption `list-header-filter-new-line` (corpus pull requests 2830 and 2850)
+//! holds the new view without rows, a further SetValue of the control on that line, the action, the reads of
 //! First on a page with OnAfterGetRecord and OnAfterGetCurrRecord, `Close` on that line and the read `Close` makes after
 //! First. A step of the test that neither measures is refused from there on (`FilterLine::only_measured`). Entry points:
 //! `filter_refresh_from_new_line` and `refuse_first_row_left_filter_line` (by `refresh_after_validate_filter`),
@@ -75,7 +75,7 @@ fn unmeasured<T>() -> Result<T, Signal> {
 impl Session {
     /// A call of the test on the page of `FilterLine`. Under `only_measured` it is refused unless it is one of the calls the
     /// cells make from there, and the page's table was not written since the last call:
-    /// - value reads and Close, wherever the page stands (Close on the line runs no trigger, corpus pull request 2830,
+    /// - value reads and Close, wherever the page stands (Close on the line runs no trigger, corpus pull request 2850,
     ///   RecNew_ThreeRows_Close);
     /// - on the line: Next, First, and a SetValue or an action, which `filter_line_call_ends` refuses when it was not served;
     /// - on the first row after SaveRecord or `Update(true)`: Next and First (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four).
@@ -210,7 +210,10 @@ impl Session {
         ]
         .map(|t| self.declares(st, t));
         let stays = match (ran.saves.as_slice(), (curr, get, new)) {
-            ([Update(false)], (true, false, false) | (false, true, false) | (false, true, true) | (true, true, true)) => true,
+            (
+                [Update(false)],
+                (true, false, false) | (false, true, false) | (false, true, true) | (true, true, true),
+            ) => true,
             ([SaveRecord, Update(false)] | [Update(true)], (false, true, true)) => false,
             _ => return Ok(false),
         };
@@ -363,7 +366,7 @@ impl Session {
 
     /// `TestPage.Close()` (`test_close`) after First off the line and value reads: OnAfterGetRecord runs for the first row
     /// (corpus pull request 2830, RecNew_Edit_FromNewLine_* `stored` ends `:R:A1;`, `:R:B1;`, `:R:Z1;`, and
-    /// Rec_ThreeRows_First_Close). A page with OnAfterGetCurrRecord and a view without rows read nothing there.
+    /// corpus pull request 2850, Rec_ThreeRows_First_Close). A page with OnAfterGetCurrRecord and a view without rows read nothing there.
     pub(in crate::pages) fn filter_line_row_read_at_test_close(
         &mut self,
         st: &St,

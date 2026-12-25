@@ -1,0 +1,158 @@
+# key	entry
+NLR Both Cells::Both_NoRow_AddUpd	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Cells::Both_NoRow_None	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Cells::Both_OneRow_AddUpd	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Cells::Both_OneRow_None	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Cells::Both_ThreeRowsThenNoRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Cells::Both_ThreeRowsThenOneRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Cells::Both_ThreeRows_AddUpd	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Cells::Both_ThreeRows_None	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_FirstCancel	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
+NLR Both Other::Both_FirstOK	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_FirstReopen	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_FirstThenAction	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_FirstThenNext	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_FirstThenOneRow	REFUSED CurrPage.Update on a list whose filters left the row it stands on, outside an action
+NLR Both Other::Both_FirstThenRowModified	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_FirstTwice	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_Last	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four
+NLR Both Other::Both_LineCancel	ASSUMED ran-after-refused-step (corpus PR 2830)
+NLR Both Other::Both_LineOK	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four
+NLR Both Other::Both_New	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four
+NLR Both Other::Both_NextThenAction	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_NoRowThenNoRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_NoRowThenOneRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_NoRow_AddFirst	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_NoRow_AssignRec	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_NoRow_DeleteRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_NoRow_FilterRec	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_NoRow_MoveRec	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_NoRow_SaveRec	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_NoRow_UpdTrue	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_Previous	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four
+NLR Both Other::Both_Reopen	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four
+NLR Both Other::Both_RowStoredByTest	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_SameCtl	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_StoreCtl	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThenNoRow_AfterAction	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThenNoRow_AfterNext	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThenNoRow_ClearedOnce	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThenNoRow_ClearedTwice	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThenOneRowLast	REFUSED CurrPage.Update on a page that shows no row
+NLR Both Other::Both_ThenOneRowPrevious	REFUSED CurrPage.Update on a page that shows no row
+NLR Both Other::Both_ThenOneRow_AfterAction	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThenOneRow_AfterNext	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThenOneRow_ClearedOnce	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThenOneRow_ClearedTwice	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThreeRowsThen_ClearCtl_0	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four
+NLR Both Other::Both_ThreeRows_AddFirst	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThreeRows_AssignRec	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThreeRows_DeleteRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThreeRows_FilterRec	REFUSED an action left the list's view without rows: the view had filters before the action
+NLR Both Other::Both_ThreeRows_MoveRec	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThreeRows_SaveRec	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThreeRows_UpdTrue	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_ThreeTimes	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_TwoActions	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Both Other::Both_TypeOnLine	REFUSED CurrPage.Update on a page that shows no row
+NLR Curr Cells::Curr_NoRow_AddUpd	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Cells::Curr_NoRow_None	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Cells::Curr_OneRow_AddUpd	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Cells::Curr_OneRow_None	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Curr_Four
+NLR Curr Cells::Curr_ThreeRowsThenNoRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Cells::Curr_ThreeRowsThenOneRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Cells::Curr_ThreeRows_AddUpd	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Cells::Curr_ThreeRows_None	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Curr_Four
+NLR Curr Other::Curr_FirstReopen	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Curr_Four
+NLR Curr Other::Curr_NoRowThenNoRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Other::Curr_NoRowThenOneRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Other::Curr_Reopen	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Other::Curr_ThenNoRow_AfterAction	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Other::Curr_ThenNoRow_AfterNext	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Other::Curr_ThenNoRow_ClearedOnce	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Other::Curr_ThenNoRow_ClearedTwice	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Other::Curr_ThenOneRowLast	REFUSED CurrPage.Update on a page that shows no row
+NLR Curr Other::Curr_ThenOneRowPrevious	REFUSED CurrPage.Update on a page that shows no row
+NLR Curr Other::Curr_ThenOneRow_AfterAction	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Other::Curr_ThenOneRow_AfterNext	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Other::Curr_ThenOneRow_ClearedOnce	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Other::Curr_ThenOneRow_ClearedTwice	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Curr Other::Curr_ThreeTimes	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR Rec Cells::Rec_NoRow_AddUpd_Close	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Cells::Rec_NoRow_Nothing_First_Close	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Cells::Rec_ThreeRowsThenOneRow_Close	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Cells::Rec_ThreeRows_AddUpd_Close	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Cells::Rec_ThreeRows_Close	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Cells::Rec_ThreeRows_First_Close	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Cells::Rec_ThreeRows_Next_Close	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Cells::Rec_ThreeRows_Next_First_Close	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Cells::Rec_ThreeRows_Nothing_Close	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_NoRow_AddFirst	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_NoRow_AssignRec	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_NoRow_DeleteRow	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_NoRow_FilterRec	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_NoRow_MoveRec	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_NoRow_None	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_NoRow_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_NoRow_SaveRec	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_NoRow_UpdTrue	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_ThenNoRow_AfterAction	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_ThenOneRow_ClearedTwice	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_ThreeRowsThen_1	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_ThreeRowsThen_5	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_ThreeRows_AddFirst	REFUSED CurrPage.Update on a page that shows no row
+NLR Rec Other::Rec_ThreeRows_AssignRec	REFUSED CurrPage.Update on a page that shows no row
+NLR Rec Other::Rec_ThreeRows_DeleteRow	REFUSED CurrPage.Update on a page that shows no row
+NLR Rec Other::Rec_ThreeRows_FilterRec	REFUSED CurrPage.Update on a page that shows no row
+NLR Rec Other::Rec_ThreeRows_MoveRec	REFUSED CurrPage.Update on a page that shows no row
+NLR Rec Other::Rec_ThreeRows_None	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_ThreeRows_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR Rec Other::Rec_ThreeRows_SaveRec	REFUSED CurrPage.Update on a page that shows no row
+NLR Rec Other::Rec_ThreeRows_UpdTrue	REFUSED CurrPage.Update on a page that shows no row
+NLR Rec Other::Rec_TwoActions	ASSUMED list-header-filter-new-line (corpus PR 2850)
+NLR RecNew Cells::RecNew_NoRow_AddUpd	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Cells::RecNew_NoRow_None	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Cells::RecNew_NoRow_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Cells::RecNew_OneRow_AddUpd	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Cells::RecNew_OneRow_None	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Cells::RecNew_OneRow_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Cells::RecNew_ThreeRowsThenNoRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Cells::RecNew_ThreeRowsThenOneRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Cells::RecNew_ThreeRows_AddUpd	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Cells::RecNew_ThreeRows_None	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Cells::RecNew_ThreeRows_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_FirstReopen	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_NextThenAction	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_NoRowThenNoRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_NoRowThenOneRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_NoRow_AddFirst	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_NoRow_AssignRec	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_NoRow_DeleteRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_NoRow_FilterRec	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_NoRow_MoveRec	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_NoRow_SaveRec	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_NoRow_UpdTrue	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_Reopen	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_SameCtl	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_SaveCtl	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Save_Four
+NLR RecNew Other::RecNew_StoreCtl	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_ThenNoRow_AfterAction	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_ThenNoRow_AfterNext	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_ThenNoRow_ClearedOnce	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_ThenNoRow_ClearedTwice	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_ThenOneRowLast	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_ThenOneRowPrevious	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_ThenOneRow_AfterAction	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_ThenOneRow_AfterNext	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_ThenOneRow_ClearedOnce	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_ThenOneRow_ClearedTwice	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_ThreeRows_AddFirst	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_ThreeRows_AssignRec	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_ThreeRows_DeleteRow	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_ThreeRows_FilterRec	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_ThreeRows_MoveRec	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_ThreeRows_SaveRec	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_ThreeRows_UpdTrue	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_ThreeTimes	ASSUMED list-header-filter-new-line (corpus PR 2830)
+NLR RecNew Other::RecNew_TrueCtl	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_UpdateTrue_Four
+NLR RecNew Other::RecNew_TwoActions	ASSUMED list-header-filter-new-line (corpus PR 2830)
