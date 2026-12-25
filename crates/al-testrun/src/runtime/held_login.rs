@@ -143,19 +143,33 @@ fn shared_login(session: &Session, own_login: bool) -> Option<std::sync::Arc<al_
     }
 }
 
-/// What BC sets back in the session between the login and a test codeunit's OnRun. In the session runner 130450 runs its
-/// codeunits in after the held login (`own_login`; with no hub session before, BC keeps the login's language, al-testrun
-/// runtime/login_tests.rs L1_TheLanguageTheLoginSet) it starts
-/// each codeunit with the language the session began with, not the one the login set (HeldStateMoreTests.al
-/// HLSM_RunAnchor_First, HLSM_RunAnchor_Second, HLSM_RunAfterSet_Second); the WorkDate stays the login's. A language
-/// the session had before the login (install code's, `before_login`) is not measured and stays. On the hub, when
-/// the run's one login is held, OnRun reads no last error, although the login left one (HLSM_HubAnchor_First,
-/// HLSM_AreaNext_First); under runner 130450 it reads the login's (HLSM_RunAnchor_First). The mark of the assumption
-/// `login-state-before-onrun` when the login had changed what is set back.
-pub(super) fn before_onrun(session: &mut Session, hub_leg: bool, own_login: bool, before_login: i32) -> HitBits {
-    let changed = match hub_leg {
-        false => own_login && session.set_back_login_language(before_login),
-        true => session.login_held().is_some() && std::mem::take(&mut session.last_error) != Default::default(),
+/// What BC sets back in the session between the login and a test codeunit's OnRun. Two parts, each with the cells that
+/// measured it (HeldStateMoreTests.al, corpus PR 2801):
+///
+/// - Language: in the session runner 130450 runs its codeunits in after the held login (`own_login`), each codeunit starts
+///   with the language the session began with, not the one the login set (HLSM_RunAnchor_First, the first codeunit of
+///   that session; HLSM_RunAfterSet_Second, after an earlier codeunit set another). With no hub session before, BC keeps
+///   the login's (al-testrun runtime/login_tests.rs L1_TheLanguageTheLoginSet). A language the session had before the
+///   login (install code's, `before_login`) is not measured and stays. The WorkDate stays the login's.
+/// - Last error: on the hub, when the run's one login is held, OnRun reads none, although the login left one, under
+///   Disabled (HLSM_HubAnchor_First, HLSM_AreaNext_First) and Codeunit isolation (HLSM_HubAfterSetCodeunit_First). No cell
+///   reads it in the OnRun of a Function codeunit, which keeps main's answer. Under runner 130450 OnRun reads the login's
+///   (HLSM_RunAnchor_First). Each test starts with no last error either way (run.rs).
+///
+/// The mark of the assumption `login-state-before-onrun` when the login had changed what is set back.
+pub(super) fn before_onrun(
+    session: &mut Session,
+    hub_leg: bool,
+    isolation: TestIsolation,
+    own_login: bool,
+    before_login: i32,
+) -> HitBits {
+    let changed = match (hub_leg, isolation) {
+        (false, _) => own_login && session.set_back_login_language(before_login),
+        (true, TestIsolation::Disabled | TestIsolation::Codeunit) => {
+            session.login_held().is_some() && std::mem::take(&mut session.last_error) != Default::default()
+        }
+        (true, TestIsolation::Function) => false,
     };
     match changed {
         true => HitBits::EMPTY.with(Assumption::LoginStateBeforeOnRun),
