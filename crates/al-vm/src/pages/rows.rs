@@ -1976,7 +1976,7 @@ impl Session {
                         // The read ran to the end of the view (see the Last above).
                         st.borrow_mut().window.read_to_end = true;
                         false
-                    } else if st.borrow().new_line {
+                    } else if st.borrow().new_line || self.sourceless_view_blank_line(st) {
                         // corpus:"Test Page New Row Line Tests": Next() past the last data
                         // row lands on the blank line and answers true.
                         return self.walk_onto_new_line(st);
