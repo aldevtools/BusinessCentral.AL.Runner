@@ -216,8 +216,10 @@ impl Session {
 
     /// Whether the database triggers of `t` are served for a stale Delete: OnDatabaseDelete on or off, with the insert,
     /// modify and rename ones all off or all on, Delete(true) and Delete(false) alike (corpus PR 2626, "SDD Stale Delete"
-    /// DbDelete_*, DbDeleteNobodyActs_*, DbOtherTriggersOnly_*). All four on has no measured cell yet: a judgement, the
-    /// other three raise nothing on a Delete.
+    /// DbDelete_*, DbDeleteNobodyActs_*, DbOtherTriggersOnly_*). All four on: DbAllOn_Stale_OnDeleteReadsThenRaises and
+    /// DbAllOn_Stale_OnDeleteReadsAndReturns (`log=trigger;event;dbdelete(1);`, Delete(true), an OnDelete trigger that reads
+    /// another table, no Before/After Delete subscriber); with Delete(false) a chain with DbDelete_Stale_DeleteFalse. Some
+    /// but not all of the insert, modify and rename ones on has no cell.
     pub(super) fn stale_delete_database_triggers_measured(&mut self, t: &TableDef) -> Result<bool, Signal> {
         let insert = self.global_enabled(t, GlobalOp::Insert)?;
         Ok(
