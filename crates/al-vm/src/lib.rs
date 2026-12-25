@@ -141,9 +141,8 @@ mod page_held_bindings;
 mod raise_watch;
 pub mod setup_ask_left;
 pub mod stop_left;
-pub use login_image::fields::RestDiffers;
 pub use login_image::{
-    BaseShape, ImageSize, KindSize, LoginBase, LoginImage, NODE_KINDS, NotImaged, NotThawed, PortableBase,
+    BaseShape, ImageSize, KindSize, LoginBase, LoginImage, NODE_KINDS, NotImaged, NotThawed, PortableBase, RestDiffers,
 };
 mod interfaces;
 mod isdirty;
