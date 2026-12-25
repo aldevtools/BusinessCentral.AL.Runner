@@ -14,4 +14,4 @@ LT DR Route::SingleWrite_CodeRunsBeforeDenial	ASSUMED ran-after-refused-step sam
 LT DR Route::DatabaseEvents_ReadsFirst	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2783): the Read denials agree; head fails only the R-grant cells over matching rows, where BC runs the database event of the first row before it denies the write (issue 11762)
 LT DR Route::DeleteMask_ReadsFirst	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2783): the Read denials agree; head fails only the R-grant cells over matching rows, where BC runs the database event of the first row before it denies the write (issue 11762)
 LT DR Route::UsedTryFunction_RowCodeRoutes	ASSUMED inherent-permissions-lower-case-letters,ran-after-refused-step (corpus PR 2783): the denied writes of a used TryFunction raise the write error on every route (issue 11762)
-LT DR Route::DeleteMaskSubscriber_ReadsFirst	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2783)
+LT DR Route::DeleteMaskSubscriber_ReadsFirst	ASSUMED inherent-permissions-lower-case-letters,ran-after-refused-step (corpus PR 2783): main refuses the trigger mask, head reads first
