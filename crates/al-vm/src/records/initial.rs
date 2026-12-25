@@ -126,6 +126,8 @@ impl Session {
     /// The state of a fresh record variable of `table`; `temporary` as the variable's type has it, with the table's own
     /// `TableType = Temporary` already applied (`Session::default_value`).
     pub(crate) fn fresh_record(&mut self, table: u32, temporary: bool) -> RecordState {
+        // The state is made without the table's definition, and a field of it can be set and read without it too.
+        self.mark_record_of(table);
         let temp_id = temporary.then(|| self.new_temp_id());
         RecordState {
             table,

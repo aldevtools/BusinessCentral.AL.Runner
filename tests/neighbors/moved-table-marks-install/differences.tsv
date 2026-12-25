@@ -1,0 +1,2 @@
+# main flags every test of the program. The head flags the reader of what install code wrote, not a test of another table.
+MTM Install Clean::Install_TestOfATableInstallDidNotWrite	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'

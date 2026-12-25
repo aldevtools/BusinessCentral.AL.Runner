@@ -98,8 +98,11 @@ enum Select {
 }
 
 /// The selection facts of one save or run.
-pub(super) struct SelectionFacts {
+pub(crate) struct SelectionFacts {
     pub selection: Selection,
+    /// The layout kind the one row of the report selects: the company's built-in RDLC or Word row, or the one tenant row's
+    /// declared layout. `None` without a row, with a row of each table, or with any other row.
+    pub row_kind: Option<Arc<str>>,
     pub stored: Stored,
     /// The layout a selected name resolved to.
     pub selected: Option<Arc<str>>,
@@ -112,7 +115,7 @@ impl Session {
 
     /// The layout selection BC follows for `schema`. `save`: the save reaches the layout selection, so SelectReportLayoutCode
     /// is raised; `declares` is the report's [`Declares`] fact (a run passes `None`).
-    pub(super) fn selection_fact(&mut self, schema: &Schema, save: Option<Declares>) -> Result<SelectionFacts, Signal> {
+    pub(crate) fn selection_fact(&mut self, schema: &Schema, save: Option<Declares>) -> Result<SelectionFacts, Signal> {
         // Whether the name SelectReportLayoutCode answers comes from "Design-time Report Selection" (a temporary selection) or
         // from the company's Custom Layout row: BC answers the two differently when the name matches nothing
         // (HtRenderedTextTests.al:543-603 false without an error; corpus:"RX Layout Selection Tests"/StoredCustomLayoutUnknownCode_HtmlPdf ReportNoLayout).
@@ -121,11 +124,12 @@ impl Session {
             Some(_) => self.select_layout_code(schema)?,
             None => Select::NotRaised,
         };
-        let tenant = self.tenant_selection_class(schema)?;
+        let (tenant, tenant_kind) = self.tenant_selection_class(schema)?;
         let unknown = SelectionFacts {
             selection: Selection::Unknown,
             stored: Stored::None,
             selected: None,
+            row_kind: None,
         };
         match select {
             Select::Named(_) if tenant.is_some() => Ok(unknown),
@@ -138,8 +142,8 @@ impl Session {
                 }
                 Ok(SelectionFacts {
                     selection: Selection::TempWord,
-                    stored: Stored::None,
                     selected: Some(name.into()),
+                    ..unknown
                 })
             }
             Select::Named(name) => {
@@ -168,6 +172,16 @@ impl Session {
                     WORD_TYPE => Some(class_of(schema, "word", false)),
                     _ => Some(RowClass::Unknown),
                 };
+                let company_kind = match builtin {
+                    RDLC => Some("rdlc"),
+                    WORD_TYPE => Some("word"),
+                    _ => None,
+                };
+                let row_kind = match (builtin, tenant) {
+                    (_, None) => company_kind.map(Arc::from),
+                    (NONE, Some(_)) => tenant_kind,
+                    _ => None,
+                };
                 let class = class.max(tenant);
                 let held = held && matches!(select, Select::NotRaised);
                 let selection = match class {
@@ -188,6 +202,7 @@ impl Session {
                     selection,
                     stored,
                     selected: None,
+                    row_kind,
                 })
             }
         }
@@ -204,7 +219,7 @@ impl Session {
     /// with a layout type (a row of the company selects a built-in layout); read again after the run. Under a temporary
     /// selection BC raises no SelectedBuiltinLayoutType (HtRenderedTextTests.al:494), so only the tenant rows count.
     pub(super) fn named_fact(&mut self, schema: &Schema, selection: Selection) -> Result<bool, Signal> {
-        let tenant = self.tenant_selection_class(schema)?.is_some();
+        let tenant = self.tenant_selection_class(schema)?.0.is_some();
         if tenant || selection == Selection::TempWord {
             return Ok(tenant);
         }
@@ -212,10 +227,11 @@ impl Session {
     }
 
     /// The worst class of the Tenant Report Layout Selection rows of the report; `None` when there is none.
-    fn tenant_selection_class(&self, schema: &Schema) -> Result<Option<RowClass>, Signal> {
+    fn tenant_selection_class(&self, schema: &Schema) -> Result<(Option<RowClass>, Option<Arc<str>>), Signal> {
         let id = self.report_id(schema)?;
         let cx = self.cx.clone();
         let mut worst = None;
+        let (mut rows, mut kind) = (0, None);
         if let Some(t) = self.table_def(TENANT_REPORT_LAYOUT_SELECTION)
             && let Some(n) = field(&t, "Layout Name")
             && field(&t, "Report ID").is_some()
@@ -225,16 +241,18 @@ impl Session {
                     continue;
                 }
                 let name = text(&row[n]).unwrap_or_default();
-                let class = schema
+                let layout = schema
                     .report()
                     .rendering_layouts
                     .iter()
-                    .find(|l| l.name.eq_ignore_ascii_case(name))
-                    .map_or(RowClass::Unknown, |l| class_of(schema, &l.kind, false));
+                    .find(|l| l.name.eq_ignore_ascii_case(name));
+                rows += 1;
+                kind = layout.map(|l| Arc::from(l.kind.as_str()));
+                let class = layout.map_or(RowClass::Unknown, |l| class_of(schema, &l.kind, false));
                 worst = worst.max(Some(class));
             }
         }
-        Ok(worst)
+        Ok((worst, kind.filter(|_| rows == 1)))
     }
 
     /// ReportManagement's answer to SelectedBuiltinLayoutType for the report (entry LayoutType None). None when the program
@@ -288,7 +306,7 @@ impl Session {
 
     /// The codeunit "Design-time Report Selection" (9654) while its SingleInstance instance holds a selection (a text global
     /// that is not empty).
-    fn design_time_selection(&self) -> Option<usize> {
+    pub(crate) fn design_time_selection(&self) -> Option<usize> {
         let program = &self.engine.program;
         let design_time = program.objects.heads().iter().position(|o| {
             o.is_kind(al_ir::ObjKind::Codeunit)
