@@ -44,7 +44,23 @@ codeunit 52825 "NB P Setup Data"
     end;
 }
 
-// The count reaches this codeunit only with --strict-order (flags.txt).
+// The counts reach these two codeunits only with --strict-order (flags.txt).
+codeunit 52826 "NB Q Setup Codeunit"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Codeunit;
+
+    [Test]
+    procedure Setup_CountOfAnEarlierAsk()
+    var
+        Asks: Codeunit "NB Ask Counter";
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('1', Format(Asks.Count(Database::"NB Other Row")), 'asks for the other table');
+    end;
+}
+
 codeunit 52827 "NB R Setup Disabled"
 {
     Subtype = Test;

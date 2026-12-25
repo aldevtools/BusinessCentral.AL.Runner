@@ -513,15 +513,6 @@ codeunit 52826 "NB Q Setup Codeunit"
     end;
 
     [Test]
-    procedure Setup_CountOfAnEarlierAsk()
-    var
-        Asks: Codeunit "NB Ask Counter";
-        Assert: Codeunit "NB Assert";
-    begin
-        Assert.Equal('1', Format(Asks.Count(Database::"NB Other Row")), 'asks for the other table');
-    end;
-
-    [Test]
     procedure Setup_AskedAgainInALaterCodeunit()
     var
         Other: Record "NB Other Row";

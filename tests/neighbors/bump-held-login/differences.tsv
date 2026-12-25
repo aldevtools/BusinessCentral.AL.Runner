@@ -40,17 +40,15 @@ NB O Nothing Kept::Nothing_T1_ReadsAChangedTable	ASSUMED hub-disabled-login-once
 NB O Nothing Kept::Nothing_T1_ReadsAChangedTable	ASSUMED hub-disabled-login-once	29
 NB O Nothing Kept::Nothing_T2_ReadsNoLoginState	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA no step before it is refused	28
 NB O Nothing Kept::Nothing_T2_ReadsNoLoginState	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA no step before it is refused	29
-NB Q Setup Codeunit::Setup_AnswerDependsOnChangedData	ASSUMED hub-disabled-login-once	28
-NB Q Setup Codeunit::Setup_AnswerDependsOnChangedData	ASSUMED hub-disabled-login-once	29
+NB Q Setup Codeunit::Setup_AnswerDependsOnChangedData	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures this case on the hub, "LGH Read Codeunit" (85635) LGH_Codeunit_InsertAsked, not at the pin yet	28
+NB Q Setup Codeunit::Setup_AnswerDependsOnChangedData	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures this case on the hub, "LGH Read Codeunit" (85635) LGH_Codeunit_InsertAsked, not at the pin yet	29
 NB Q Setup Codeunit::Setup_AskedAgainInALaterCodeunit	ASSUMED hub-disabled-login-once	28
 NB Q Setup Codeunit::Setup_AskedAgainInALaterCodeunit	ASSUMED hub-disabled-login-once	29
-NB Q Setup Codeunit::Setup_CountOfAnEarlierAsk	ASSUMED hub-disabled-login-once	28
-NB Q Setup Codeunit::Setup_CountOfAnEarlierAsk	ASSUMED hub-disabled-login-once	29
 NB K No Login State::NamesNoLoginState	ASSUMED held-login-rest-state (no probe pull request yet)	28
 NB K No Login State::NamesNoLoginState	ASSUMED held-login-rest-state (no probe pull request yet)	29
 NB P Setup Data::SetupData_SwitchesOn	ASSUMED held-login-rest-state (no probe pull request yet)	28
 NB P Setup Data::SetupData_SwitchesOn	ASSUMED held-login-rest-state (no probe pull request yet)	29
 NB P Setup Data::SetupData_AsksForAnotherTable	ASSUMED held-login-rest-state (no probe pull request yet)	28
 NB P Setup Data::SetupData_AsksForAnotherTable	ASSUMED held-login-rest-state (no probe pull request yet)	29
-NB R Setup Disabled::SetupDisabled_AnswerDependsOnChangedData	PINNED corpus:"LT LA Ask Cache Tests 2"/AskCaches_SecondCodeunit a later codeunit takes the answer the login got; corpus PR 2755 measures it on the hub	28
-NB R Setup Disabled::SetupDisabled_AnswerDependsOnChangedData	PINNED corpus:"LT LA Ask Cache Tests 2"/AskCaches_SecondCodeunit a later codeunit takes the answer the login got; corpus PR 2755 measures it on the hub	29
+NB R Setup Disabled::SetupDisabled_AnswerDependsOnChangedData	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures this case on the hub, "LGH Read Disabled" (85634) LGH_Disabled_InsertAsked, not at the pin yet	28
+NB R Setup Disabled::SetupDisabled_AnswerDependsOnChangedData	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures this case on the hub, "LGH Read Disabled" (85634) LGH_Disabled_InsertAsked, not at the pin yet	29

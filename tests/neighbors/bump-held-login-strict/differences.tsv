@@ -1,1 +1,9 @@
 # key	entry
+NB A Holder::Holder_LoginLeftItsValue	PINNED corpus:"LGN HL Memo B"/HL_MemoB_AfterA1	28
+NB A Holder::Holder_LoginLeftItsValue	PINNED corpus:"LGN HL Memo B"/HL_MemoB_AfterA1	29
+NB P Setup Data::SetupData_AsksForAnotherTable	ASSUMED held-login-rest-state	28
+NB P Setup Data::SetupData_AsksForAnotherTable	ASSUMED held-login-rest-state	29
+NB P Setup Data::SetupData_SwitchesOn	ASSUMED held-login-rest-state	28
+NB P Setup Data::SetupData_SwitchesOn	ASSUMED held-login-rest-state	29
+NB R Setup Disabled::SetupDisabled_CountOfAnEarlierAsk	ASSUMED held-login-rest-state	28
+NB R Setup Disabled::SetupDisabled_CountOfAnEarlierAsk	ASSUMED held-login-rest-state	29
