@@ -102,6 +102,8 @@ pub struct View {
     /// [`BlobBuf::saved_mark`](crate::stream::BlobBuf) of the buffer when the stream was made: the report save whose content
     /// the stream was made on.
     made_on: Option<Arc<str>>,
+    /// A report event handed the stream to its subscriber ([`LibraryValue::report_event_stream`](crate::value::LibraryValue)).
+    pub(crate) report_event: bool,
 }
 
 impl View {
@@ -112,6 +114,14 @@ impl View {
             seen_reloads: buf.live_view.reloads,
             seen_cuts: buf.live_view.cuts,
             made_on: buf.saved_mark().cloned(),
+            ..View::default()
+        }
+    }
+
+    /// The view of the stream a report event hands to its subscriber.
+    pub(crate) fn of_report_event() -> View {
+        View {
+            report_event: true,
             ..View::default()
         }
     }

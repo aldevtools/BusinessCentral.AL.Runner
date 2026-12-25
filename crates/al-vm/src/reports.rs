@@ -2716,7 +2716,7 @@ impl Session {
             .map(|n| n.to_string())
             .collect();
         let source = LibraryValue::InStream(InState::live(document, Encoding::Utf8));
-        let target = LibraryValue::out_stream(output.clone(), Encoding::Utf8);
+        let target = LibraryValue::report_event_stream(output.clone());
         let mut args = vec![
             Value::Integer(self.object_id_of(schema.object as u32)? as i32),
             al_builtins::json::unpinned_object("the ObjectPayload of OnDocumentReady is not pinned"),
@@ -3070,7 +3070,7 @@ impl Session {
                 "InStream",
                 LibraryValue::InStream(InState::snapshot(layout_bytes, Encoding::Utf8)),
             ),
-            stream("OutStream", LibraryValue::out_stream(blob.clone(), Encoding::Utf8)),
+            stream("OutStream", LibraryValue::report_event_stream(blob.clone())),
             Value::Boolean(false),
         ];
         let call = crate::dispatch::EventCall {

@@ -2778,7 +2778,8 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
         return Err(invalid_stream_length(n, width));
     }
     if a.len() == 2 {
-        return crate::stream_write_len::text(&b, enc, a);
+        let report_event = matches!(r.as_deref(), Some(Value::Library(_, h)) if h.borrow().is_report_event_stream());
+        return crate::stream_write_len::text(&b, enc, report_event, a);
     }
     if a.len() != 1 {
         return unsupported("OutStream.Write with more arguments (not pinned)");

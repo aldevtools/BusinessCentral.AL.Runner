@@ -1,5 +1,5 @@
 // The shapes next to OutStream.Write(Text, Length) on a UTF-8 stream (al-runner issue 11695). The expected values are those of
-// corpus PR 2817 (codeunit "LT P89 Stream Text"), except where a test says it is not measured.
+// corpus PR 2817 and 2832 (codeunits "LT P89 Stream Text", "LT P110 File Streams" and "LT P89 Stream Events").
 
 table 78690 "NWL Row"
 {
@@ -282,23 +282,6 @@ codeunit 78694 "NWL As Before"
         Out.Write(I, 4);
         H.Equal('02010000', H.Hex(Row));
     end;
-
-    [Test]
-    procedure FileStream_Utf8_KeepsTheCut()
-    // Not measured: the value is the one main gives.
-    var
-        F: File;
-        Out: OutStream;
-        Name: Text;
-    begin
-        Name := 'nwl-write-length.txt';
-        F.Create(Name, TextEncoding::UTF8);
-        F.CreateOutStream(Out);
-        Out.Write('abcde', 2);
-        H.Equal('3', Format(F.Len()));
-        F.Close();
-        Erase(Name);
-    end;
 }
 
 codeunit 78695 "NWL Lone Half"
@@ -368,5 +351,193 @@ codeunit 78697 "NWL Char"
         Row.Data.CreateOutStream(Out, TextEncoding::UTF8);
         Out.Write(C, Length);
         exit(H.Hex(Row));
+    end;
+}
+
+codeunit 78698 "NWL File Streams"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NWL Helper";
+
+    [Test]
+    procedure File_Utf8()
+    begin
+        H.Equal('6', Created(TextEncoding::UTF8));
+    end;
+
+    [Test]
+    procedure File_Utf16()
+    begin
+        H.Equal('12', Created(TextEncoding::UTF16));
+    end;
+
+    [Test]
+    procedure File_Windows()
+    begin
+        H.Equal('3', Created(TextEncoding::Windows));
+    end;
+
+    [Test]
+    procedure File_AfterSeek()
+    var
+        F: File;
+        Out: OutStream;
+    begin
+        F.CreateTempFile(TextEncoding::UTF8);
+        F.Seek(0);
+        F.CreateOutStream(Out);
+        Out.Write('abcde', 2);
+        H.Equal('6', Format(F.Len()));
+        F.Close();
+    end;
+
+    [Test]
+    procedure File_Temporary()
+    var
+        F: File;
+        Out: OutStream;
+    begin
+        F.CreateTempFile(TextEncoding::UTF8);
+        F.CreateOutStream(Out);
+        Out.Write('abcde', 2);
+        H.Equal('6', Format(F.Len()));
+        F.Close();
+    end;
+
+    local procedure Created(Encoding: TextEncoding) Length: Text
+    var
+        F: File;
+        Out: OutStream;
+        Name: Text;
+    begin
+        Name := 'nwl-write-length.txt';
+        F.Create(Name, Encoding);
+        F.CreateOutStream(Out);
+        Out.Write('abcde', 2);
+        Length := Format(F.Len());
+        F.Close();
+        Erase(Name);
+    end;
+}
+
+// The streams two report events hand to their subscriber. BC cuts there (default encoding), as main does; they are written as
+// UTF-8 here, a fault of its own, so only ASCII texts.
+report 78700 "NWL Custom"
+{
+    DefaultRenderingLayout = Custom;
+    dataset { dataitem(I; Integer) { DataItemTableView = where(Number = const(1)); column(No; Number) { } } }
+    rendering { layout(Custom) { Type = Custom; LayoutFile = './src/Custom.nwl'; MimeType = 'application/x-nwl'; } }
+}
+
+report 78701 "NWL Rdlc"
+{
+    DefaultRenderingLayout = Rdlc;
+    dataset { dataitem(I; Integer) { DataItemTableView = where(Number = const(1)); column(No; Number) { } } }
+    rendering { layout(Rdlc) { Type = RDLC; LayoutFile = './src/Rdlc.rdl'; } }
+}
+
+codeunit 78702 "NWL Event Writer"
+{
+    EventSubscriberInstance = Manual;
+
+    var
+        ToCopy: Boolean;
+
+    procedure WriteToCopy()
+    begin
+        ToCopy := true;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'CustomDocumentMergerEx', '', false, false)]
+    local procedure OnMerge(ObjectID: Integer; ReportAction: Option SaveAsPdf,SaveAsWord,SaveAsExcel,Preview,Print,SaveAsHtml; ObjectPayload: JsonObject; XmlData: InStream; LayoutData: InStream; var DocumentStream: OutStream; var Success: Boolean)
+    begin
+        WriteOne(DocumentStream);
+        Success := true;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'OnDocumentReady', '', false, false)]
+    local procedure OnReady(ObjectId: Integer; ObjectPayload: JsonObject; DocumentStream: InStream; var TargetStream: OutStream; var Success: Boolean)
+    begin
+        WriteOne(TargetStream);
+        Success := true;
+    end;
+
+    local procedure WriteOne(var Out: OutStream)
+    var
+        Copied: OutStream;
+    begin
+        if ToCopy then begin
+            Copied := Out;
+            Copied.Write('abcde', 2);
+        end else
+            Out.Write('abcde', 2);
+    end;
+}
+
+codeunit 78703 "NWL Report Streams"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        H: Codeunit "NWL Helper";
+
+    [Test]
+    procedure MergerStream()
+    begin
+        H.Equal('616200', Saved(Report::"NWL Custom", ReportFormat::Pdf, false));
+    end;
+
+    [Test]
+    procedure MergerStream_Copied()
+    begin
+        H.Equal('616200', Saved(Report::"NWL Custom", ReportFormat::Pdf, true));
+    end;
+
+    [Test]
+    procedure DocumentReadyStream()
+    begin
+        H.Equal('616200', Saved(Report::"NWL Rdlc", ReportFormat::Xml, false));
+    end;
+
+    [Test]
+    procedure DocumentReadyStream_Copied()
+    begin
+        H.Equal('616200', Saved(Report::"NWL Rdlc", ReportFormat::Xml, true));
+    end;
+
+    [Test]
+    procedure MergerStream_ThenOwnStream()
+    // The mark belongs to the event's stream, not to the blob the report is saved to.
+    var
+        Row: Record "NWL Row" temporary;
+        Out: OutStream;
+    begin
+        SaveTo(Row, Report::"NWL Custom", ReportFormat::Pdf, false);
+        Row.Data.CreateOutStream(Out, TextEncoding::UTF8);
+        Out.Write('abcde', 2);
+        H.Equal('616263646500', H.Hex(Row));
+    end;
+
+    local procedure Saved(ReportId: Integer; Fmt: ReportFormat; ToCopy: Boolean): Text
+    var
+        Row: Record "NWL Row" temporary;
+    begin
+        SaveTo(Row, ReportId, Fmt, ToCopy);
+        exit(H.Hex(Row));
+    end;
+
+    local procedure SaveTo(var Row: Record "NWL Row" temporary; ReportId: Integer; Fmt: ReportFormat; ToCopy: Boolean)
+    var
+        Writer: Codeunit "NWL Event Writer";
+        Out: OutStream;
+    begin
+        if ToCopy then
+            Writer.WriteToCopy();
+        BindSubscription(Writer);
+        Row.Data.CreateOutStream(Out);
+        Report.SaveAs(ReportId, '', Fmt, Out);
     end;
 }
