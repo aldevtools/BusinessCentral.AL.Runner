@@ -778,7 +778,6 @@ fn refused(routine: &str, reason: &str) {
     }
 }
 
-const SUBSCRIBER: &str = "an event subscriber's `var` Option parameter declared without members";
 const CALLER: &str = "from a caller the probe does not measure";
 const PUBLISHER: &str = "handed directly to an event publisher's";
 const ELEMENT: &str = "a store the probe does not measure into an element";
