@@ -3,7 +3,6 @@
 //! Entry points: `routine`, `stmt`, `assign`, `place`.
 use super::*;
 use crate::workspace::Subscription;
-use al_builtins::value::TextConstFrom;
 use al_syntax::ast::NodeText;
 
 /// Where the captions `Evaluate` into an Option field reads come from (`option_field_captions`).
@@ -1306,18 +1305,8 @@ impl Lowerer<'_> {
                 None => Ok(ir::Stmt::Exit(None)),
                 Some(e) => self.expr_into(&self.ret_decl.clone().unwrap_or(Ty::Boolean), e).and_then(|v| {
                     if let Some(decl) = self.ret_decl.clone() {
-                        // The result of a synthetic routine (a report column, a page expression) is no Variant of the AL
-                        // code, and its readers take the source expression (al-vm `data_file_types`, `word_xml_part`,
-                        // corpus:"LT Y67 RC Tests"/Columns_LabelsAndFormat_NoRow): no TextConstant, a TextConst refused.
-                        let synthetic = self.in_synthetic_routine();
-                        match self.refuse_variant_argument(&decl, e)? {
-                            Some(TextConstFrom::TextConst) if synthetic => {
-                                return Err(super::convert::UNPINNED_TEXT_CONST.into());
-                            }
-                            Some(from) if !synthetic => {
-                                return Ok(ir::Stmt::Exit(Some(self.text_constant(v, from)?)));
-                            }
-                            _ => {}
+                        if let Some(from) = self.exit_as_text_constant(&decl, e)? {
+                            return Ok(ir::Stmt::Exit(Some(self.text_constant(v, from)?)));
                         }
                     }
                     // A DotNet result must fit the return type exactly (ADR-014). An interface

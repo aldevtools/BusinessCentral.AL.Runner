@@ -5,7 +5,7 @@
 use super::*;
 
 /// The refusal of a TextConst that goes into a Variant in a form or by an operator no corpus case has.
-pub(super) const UNPINNED_TEXT_CONST: &str = "a TextConst in a Variant at a place or of a form the corpus does not pin";
+const UNPINNED_TEXT_CONST: &str = "a TextConst in a Variant at a place or of a form the corpus does not pin";
 
 impl<'a> Lowerer<'a> {
     /// What `n` resolved to; a name a `with` statement supplied is read as the member it names.
@@ -299,6 +299,18 @@ impl<'a> Lowerer<'a> {
             return Err(UNPINNED_TEXT_CONST.into());
         }
         Ok(form.copied())
+    }
+
+    /// [`Self::text_constant_into_variant`] for the exit value `node` of a routine. The result of a synthetic routine (a
+    /// report column, a page expression) is no Variant of the AL code, and its readers take the source expression (al-vm
+    /// `data_file_types`, `word_xml_part`, corpus:"LT Y67 RC Tests"/Columns_LabelsAndFormat_NoRow): no TextConstant, and a
+    /// TextConst there is refused.
+    pub(super) fn exit_as_text_constant(&self, target: &Ty, node: &SyntaxNode) -> L<Option<TextConstFrom>> {
+        match self.refuse_variant_argument(target, node)? {
+            Some(TextConstFrom::TextConst) if self.in_synthetic_routine() => Err(UNPINNED_TEXT_CONST.into()),
+            Some(_) if self.in_synthetic_routine() => Ok(None),
+            from => Ok(from),
+        }
     }
 
     /// `target := source` (`kids`) with `value` the lowered source: the TextConstant a Variant then holds
