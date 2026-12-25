@@ -2243,8 +2243,7 @@ impl Session {
         let reads = ReadsBefore {
             part: part_probes.contains(&PartProbe::NoCodeParts),
             load_part: part_probes.contains(&PartProbe::LoadParts),
-            chart_part: part_probes.contains(&PartProbe::FormattedAndChart)
-                || part_probes.contains(&PartProbe::FormattedAndChartOpenEdit),
+            chart_part: part_probes.contains(&PartProbe::FormattedAndChart),
         };
         // The extensions that give the control a validate trigger: one or two of the page's own app (ListPlus :647, the other
         // page types :885-:1037), or one of another app (XApp A's ListPlus :839, :867).
@@ -2279,9 +2278,7 @@ impl Session {
                     TestCall::Page(PageMethod::Visible) | TestCall::Other(PageMethod::Visible)
                 )
         });
-        if reads.chart_part && (!chart_route || s.static_run_modal_with_record() && other_part_read)
-            || part_probes.contains(&PartProbe::FormattedAndChartOpenEdit) && !s.test_open_edit()
-        {
+        if reads.chart_part && (!chart_route || s.static_run_modal_with_record() && other_part_read) {
             return None;
         }
         if list_plus && test_open_edit {
