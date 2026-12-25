@@ -418,6 +418,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         report_save_tried,
         prepared,
         stored_taken,
+        rests_on_stored,
         ext_closes,
         rp_init_done,
         rp_init_by_handler,
@@ -464,6 +465,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && weaks.none(report_save_tried, reads::lives)
         && weaks.none(prepared, reads::lives)
         && weaks.none(stored_taken, |t| reads::lives(&t.inst))
+        && weaks.none(rests_on_stored, reads::lives)
         && weaks.none(ext_closes, |c| reads::lives(&c.inst))
         && weaks.none(rp_init_done, reads::lives)
         && weaks.none(rp_init_by_handler, reads::lives)

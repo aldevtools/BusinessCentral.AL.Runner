@@ -152,7 +152,6 @@ impl Session {
                 "a run without its request page, where an earlier run stored another value of a request page field of an unmeasured type, or a filter of a data item of a reportextension (not pinned)",
             );
         }
-        assume(Assumption::ReportExtSaveValues);
         Ok(true)
     }
 
@@ -354,7 +353,7 @@ impl Session {
         let stored = self.saved_through_row(object, stored, false)?.unwrap_or_default();
         self.note_put_back_open(object);
         if stored.assumed {
-            assume(Assumption::ReportExtSaveValues);
+            self.rests_on_stored(inst);
         }
         let mut changed = Vec::new();
         for (owner, slot, v) in stored.iter() {
@@ -385,12 +384,22 @@ impl Session {
         owner.is_none_or(|e| report.is_some_and(|r| r.extensions.contains(&e)))
     }
 
-    /// A procedure runs on report variable `inst`, or on one of its extensions, before the start. One that can show a stored
-    /// value the variable took at its first use rests on assumption `report-ext-save-values`; one that only sets variables does not
-    /// (`take_stored_values`, P147).
+    /// What report variable `inst` holds or its run shows rests on assumption `report-ext-save-values`. So does each procedure that
+    /// runs on it from here on, in a later test too (`note_taken_shown`): the run may have put the values into any variable.
+    fn rests_on_stored(&mut self, inst: &Rc<RefCell<Instance>>) {
+        assume(Assumption::ReportExtSaveValues);
+        let of = Rc::as_ptr(inst);
+        if !self.report.rests_on_stored.iter().any(|w| w.as_ptr() == of) {
+            self.report.rests_on_stored.push(Rc::downgrade(inst));
+        }
+    }
+
+    /// A procedure runs on report variable `inst`, or on one of its extensions. It rests on assumption `report-ext-save-values` where
+    /// the variable does (`rests_on_stored`), and before the start where it can show a stored value the variable took at its first
+    /// use; one that only sets variables then does not (`take_stored_values`, P147).
     #[inline]
     pub(crate) fn note_taken_shown(&mut self, inst: &Rc<RefCell<Instance>>, object: usize, routine: usize) {
-        if !self.report.stored_taken.is_empty() {
+        if !self.report.stored_taken.is_empty() || !self.report.rests_on_stored.is_empty() {
             self.note_taken_shown_slow(inst, object, routine);
         }
     }
@@ -403,10 +412,17 @@ impl Session {
         if routines[routine].is_trigger {
             return;
         }
+        let is_ext_of = |base: &Rc<RefCell<Instance>>| base.borrow().exts.iter().any(|(_, i)| Rc::ptr_eq(i, inst));
+        self.report.rests_on_stored.retain(|w| w.strong_count() > 0);
+        if (self.report.rests_on_stored.iter().filter_map(Weak::upgrade))
+            .any(|base| Rc::ptr_eq(&base, inst) || is_ext_of(&base))
+        {
+            assume(Assumption::ReportExtSaveValues);
+        }
         for t in self.report.stored_taken.iter_mut().filter(|t| !t.changed.is_empty()) {
             let Some(base) = t.inst.upgrade() else { continue };
             if !Rc::ptr_eq(&base, inst) {
-                if base.borrow().exts.iter().any(|(_, i)| Rc::ptr_eq(i, inst)) {
+                if is_ext_of(&base) {
                     assume(Assumption::ReportExtSaveValues);
                 }
                 continue;
@@ -435,20 +451,23 @@ impl Session {
                 changed: Vec::new(),
                 started_on_stored: false,
             });
-        } else if self.taken_starts(inst) {
-            assume(Assumption::ReportExtSaveValues);
+        } else {
+            self.taken_starts(inst, false);
         }
     }
 
-    /// Report variable `inst` starts. Returns whether it runs on a stored value it took at its first use, also one an earlier start
-    /// already ran on.
-    pub(crate) fn taken_starts(&mut self, inst: &Rc<RefCell<Instance>>) -> bool {
+    /// Report variable `inst` starts, with the request page of a run (`run_page`), the page of `RunRequestPage`, or no page. Without
+    /// the page of a run, one that holds a stored value since its first use, also one an earlier start already ran on, rests on
+    /// assumption `report-ext-save-values`.
+    pub(crate) fn taken_starts(&mut self, inst: &Rc<RefCell<Instance>>, run_page: bool) {
         let of = Rc::as_ptr(inst);
-        let taken = self.report.stored_taken.iter_mut().find(|t| t.inst.as_ptr() == of);
-        taken.is_some_and(|t| {
-            t.started_on_stored |= !std::mem::take(&mut t.changed).is_empty();
-            t.started_on_stored
-        })
+        let Some(t) = self.report.stored_taken.iter_mut().find(|t| t.inst.as_ptr() == of) else {
+            return;
+        };
+        t.started_on_stored |= !std::mem::take(&mut t.changed).is_empty();
+        if t.started_on_stored && !run_page {
+            self.rests_on_stored(inst);
+        }
     }
 
     /// The stored values in a run of `inst` without its request page and without parameters, after that page's OnInit. A Run or
@@ -667,7 +686,7 @@ impl Session {
                 gone && holds(*owner, *slot, v) && !self.shows_already(object, &Saved::default(), *owner, *slot, v);
         }
         if shown {
-            assume(Assumption::ReportExtSaveValues);
+            self.rests_on_stored(inst);
         }
     }
 
@@ -684,7 +703,7 @@ impl Session {
         self.assume_kept(inst, exts, &saved);
         let taken = self.taken_of(inst).is_some();
         if saved.assumed {
-            assume(Assumption::ReportExtSaveValues);
+            self.rests_on_stored(inst);
         }
         for (owner, slot, v) in saved.values {
             let filters = matches!(v, Value::Record(_));
@@ -697,7 +716,7 @@ impl Session {
                 if filters || Self::same_value(&holder.borrow().globals[slot], &v) {
                     continue;
                 }
-                assume(Assumption::ReportExtSaveValues);
+                self.rests_on_stored(inst);
             }
             // A data item the caller gave a view (`SetTableView`, or the record of `Report.Run`/`RunModal`) keeps that view over the
             // filters stored from an earlier run. The view wins on the page and an OK stores it (corpus:"LT Y86 Filter Tests" Y86_StoredFilter_*;
@@ -713,8 +732,11 @@ impl Session {
                     }
                 }
             }
-            if reader == Reader::Unshown && !self.unshown_takes(&holder, owner.is_none(), slot, &v)? {
-                continue;
+            if reader == Reader::Unshown {
+                if !self.unshown_takes(&holder, owner.is_none(), slot, &v)? {
+                    continue;
+                }
+                self.rests_on_stored(inst);
             }
             // A page extension's variable, or the page's protected one an extension binds: restored as the page's own
             // (corpus:"LT PnF SV Test"/Prepare, corpus:"LT PnF SV Test"/SaveValues_Ext_OkThenReopen, corpus:"LT PnF SV Test"/SaveValues_Ext_CancelThenReopen).

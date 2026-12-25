@@ -61,6 +61,9 @@ codeunit 50890 T
     var
         Mode: Option Store,Read;
         Kept: Report "SVT Saved";
+        KeptUnused: Report "SVT Saved";
+        KeptPage: Report "SVT Saved";
+        KeptEmpty: Report "SVT Saved";
 
     // First: no earlier test has stored a value.
     [Test]
@@ -71,6 +74,14 @@ codeunit 50890 T
         Saved.UseRequestPage(false);
         Saved.RunModal();
         Same(Saved, 0);
+        KeptEmpty.UseRequestPage(false);
+        KeptEmpty.RunModal();
+    end;
+
+    [Test]
+    procedure NothingStored_LaterGetter()
+    begin
+        Same(KeptEmpty, 0);
     end;
 
     [Test]
@@ -217,7 +228,7 @@ codeunit 50890 T
         Same(Saved, 7);
     end;
 
-    // `Kept` is a global of the codeunit, so the second test runs the variable the first one started. Only a run that failed
+    // `Kept` is a global of the codeunit, so a later test reads or runs the variable an earlier one started. Only a run that failed
     // can be started again (`report-variable-started-once`).
     [Test]
     [HandlerFunctions('PageHandler')]
@@ -228,6 +239,42 @@ codeunit 50890 T
         Kept.SetFail(true);
         asserterror Kept.RunModal();
         Same(Kept, 7);
+    end;
+
+    [Test]
+    procedure Global_LaterGetter()
+    begin
+        Same(Kept, 7);
+    end;
+
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Global_NeverUsedExecute()
+    begin
+        Store();
+        KeptUnused.Execute('');
+    end;
+
+    [Test]
+    procedure Global_NeverUsedLaterGetter()
+    begin
+        Same(KeptUnused, 7);
+    end;
+
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Global_RunWithPageAfterDeleteAll()
+    begin
+        Store();
+        KeptPage.GetQty();
+        DeleteRows();
+        KeptPage.RunModal();
+    end;
+
+    [Test]
+    procedure Global_RunWithPageLaterGetter()
+    begin
+        Same(KeptPage, 7);
     end;
 
     [Test]

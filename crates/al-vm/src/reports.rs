@@ -936,6 +936,7 @@ impl Session {
             self.report
                 .stored_taken
                 .retain(|t| t.inst.strong_count() > 0 && t.inst.as_ptr() != of);
+            self.report.rests_on_stored.retain(|w| w.strong_count() > 0 && w.as_ptr() != of);
             self.report
                 .rp_init_done
                 .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
@@ -1582,9 +1583,7 @@ impl Session {
         let given = execute_parameters.is_some() || save_as.is_some_and(|xml| !xml.is_empty());
         self.refuse_ext_saved_values_start(inst, shows_page)?;
         // Without the page the run starts on what the variable took at its first use.
-        if self.taken_starts(inst) && !shows_page {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportExtSaveValues);
-        }
+        self.taken_starts(inst, shows_page);
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
         if !shows_page {

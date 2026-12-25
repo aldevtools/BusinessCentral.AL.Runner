@@ -1037,6 +1037,8 @@ pub(crate) struct ReportState {
     pub(crate) prepared: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// Report variables that took the stored request page values at their first use (`Session::take_stored_values`).
     pub(crate) stored_taken: Vec<crate::pages::Taken>,
+    /// Report variables whose values rest on assumption `report-ext-save-values` (`pages/open/values.rs` `rests_on_stored`).
+    pub(crate) rests_on_stored: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The runs whose request page closed with stored values of a reportextension in play, until they end without an error
     /// (`pages/open/values.rs`).
     pub(crate) ext_closes: Vec<crate::pages::ExtClose>,

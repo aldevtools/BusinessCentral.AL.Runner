@@ -116,7 +116,8 @@ fn ids(src: &str) -> impl Fn(&str) -> Vec<Assumption> {
 }
 
 /// A run that starts on the values its variable took at its first use rests on the assumption, also where nothing was stored in
-/// between, without the request page, and after a DeleteAll took the stored values away (assumption `report-ext-save-values`).
+/// between, without the request page, and after a DeleteAll took the stored values away (assumption `report-ext-save-values`). So
+/// does a procedure a later test calls on a variable of such a run.
 #[test]
 fn a_run_on_values_taken_at_first_use_is_flagged() {
     let ids = ids(include_str!("../fixtures/savevalues-taken-values.al"));
@@ -133,12 +134,18 @@ fn a_run_on_values_taken_at_first_use_is_flagged() {
         "DeleteAll_AfterAGetter_RunWithoutPage",
         "DeleteAll_AfterASetter_RunWithoutPage",
         "Global_FailedRunWithoutPage",
+        "Global_LaterGetter",
+        "Global_NeverUsedExecute",
+        "Global_NeverUsedLaterGetter",
+        "Global_RunWithPageAfterDeleteAll",
+        "Global_RunWithPageLaterGetter",
         "Global_LaterRunAfterDeleteAll",
     ] {
         assert_eq!(ids(test), [Assumption::ReportExtSaveValues], "{test}");
     }
-    // Control: a variable that never held a stored value.
+    // Controls: a variable that never held a stored value.
     assert_eq!(ids("NothingStored_RunWithoutPage"), []);
+    assert_eq!(ids("NothingStored_LaterGetter"), []);
 }
 
 /// The mark of an assumed close stays with a value a later close stores unchanged, also a pinned close.
