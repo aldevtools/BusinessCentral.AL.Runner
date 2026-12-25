@@ -165,8 +165,8 @@ impl Session {
     /// follow the rule (S_{OE,OV}_L_0).
     ///
     /// A Run over a temporary source that shows the form a RunModal left follows the same rule on Business Central (ST0L_v_mr,
-    /// TT1L_rf1_mr) and is not served: it refuses where OnOpenPage moved Rec or the view hides K's row, as every such Run did
-    /// before.
+    /// TT1L_rf1_mr) and is not served: it refuses where OnOpenPage moved Rec, or where Rec is in another key than the primary
+    /// key and the view hides K's row, as every such Run did before.
     ///
     /// Not measured, so they keep the open they had: another opener ([`Self::card_run_by_al_code`]), and without a record
     /// - a K that is not blank: OnInit or a procedure of the page placed Rec, or a RunModal of the same variable came before
