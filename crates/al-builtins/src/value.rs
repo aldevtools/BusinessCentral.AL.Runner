@@ -418,7 +418,7 @@ struct TempToken {
     /// looked up, and the other rows are still searched while holders stay unaccounted for.
     empty_blob_insert_key: RefCell<Option<Vec<Value>>>,
     /// The record state whose Insert noted [`TempToken::empty_blob_insert_key`]; dropped when `RecordRef.SetTable` writes into a
-    /// record of the table (al-vm `temp_blob_share.rs`, `measured_detach`).
+    /// record of the table (al-vm `temp_blob_share.rs`, `measured_open`).
     empty_blob_inserter: RefCell<Option<std::rc::Weak<RefCell<RecordState>>>>,
     /// The table is a Variant's by-value copy whose rows the corpus does not measure (al-vm `variant_copy.rs`, al-runner issue
     /// 8070): every read of its rows and every write refuses (al-vm `Session::store_for`). Set once, never cleared: it ends with
