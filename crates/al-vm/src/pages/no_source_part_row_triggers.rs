@@ -8,7 +8,8 @@
 //! the asking one; `Cnt_*` with two and three of each sibling, hidden part and extension, so no count of those is a limit.
 //! The gate checks the ask and the part, and admits the siblings and hosts those cells have. Not admitted: an empty or
 //! two-row sibling, `const()`, UpdatePropagation (`Sib_P130_*`), a trapped `Page.Run`, and a SubPageLink of three entries
-//! or over a Boolean field (on both this runner logs other triggers than BC: al-runner issue 11649).
+//! (`Cnt_2L3_*`; this runner logs other triggers than BC there, al-runner issue 11649). Its third entry is over a Boolean
+//! field, so a Boolean link is not admitted either, and two entries only over the measured Integer and Text.
 //!
 //! A host or sibling Update before the ask is refused here; one after it by
 //! [`Session::refuse_update_after_row_trigger_ask`]: no cell has either.
@@ -75,6 +76,7 @@ impl Session {
             || !self.has_source(host)
             || self.declares(host, "onaftergetcurrrecord")
             || ext_of("onaftergetcurrrecord").is_none()
+            || !one_app(&engine, host_page, "onaftergetcurrrecord")
             || ext_of("onaftergetrecord").is_some()
             || engine.events.any_subscriber_of(object(host))
             || ["onfindrecord", "onnextrecord"]
@@ -182,17 +184,25 @@ impl Session {
         }
     }
 
-    /// A SubPageLink of one or two `field()` entries over fields that are not Boolean, without SubPageView or Provider.
+    /// A SubPageLink of one `field()` entry over a field that is not Boolean, or of two over an Integer and a Text field,
+    /// without SubPageView or Provider.
     fn measured_link(&mut self, sibling: &St, link: &PartLink) -> bool {
         let rec = self.page_rec(sibling);
         let Ok(table) = self.table(&rec) else { return false };
-        matches!(link.entries.len(), 1 | 2)
-            && link
-                .entries
-                .iter()
-                .all(|e| matches!(e, LinkEntry::Field(part, _) if !matches!(table.fields[*part].ty, RtType::Boolean)))
-            && link.view.is_none()
-            && link.provider.is_none()
+        let types: Vec<Option<&RtType>> = link
+            .entries
+            .iter()
+            .map(|e| match e {
+                LinkEntry::Field(part, _) => Some(&table.fields[*part].ty),
+                _ => None,
+            })
+            .collect();
+        let measured = match types[..] {
+            [Some(one)] => !matches!(one, RtType::Boolean),
+            [Some(RtType::Integer), Some(RtType::Text(_))] | [Some(RtType::Text(_)), Some(RtType::Integer)] => true,
+            _ => false,
+        };
+        measured && link.view.is_none() && link.provider.is_none()
     }
 
     /// The rows the source of part `st` holds now for the host's current row (the window holds those loaded earlier, and
@@ -238,6 +248,17 @@ fn declares_property(engine: &crate::Engine, object: usize, names: &[&str]) -> b
         .chain(extensions.into_iter().flat_map(|p| p.extensions.iter().copied()))
         .flat_map(|o| engine.program.objects[o].properties.iter())
         .any(|(n, _)| names.iter().any(|name| n.eq_ignore_ascii_case(name)))
+}
+
+/// Whether the page extensions that declare trigger `name` are of one app; no cell has the order of two apps.
+fn one_app(engine: &crate::Engine, page: &ir::Page, name: &str) -> bool {
+    let mut apps = page
+        .ext_triggers
+        .iter()
+        .filter(|(n, _, _)| n == name)
+        .map(|(_, ext, _)| engine.program.objects[*ext].app);
+    let first = apps.next();
+    apps.all(|app| Some(app) == first)
 }
 
 /// Page properties of the host that no cell varies from their default.

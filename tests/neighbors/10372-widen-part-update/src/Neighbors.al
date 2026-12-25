@@ -188,12 +188,12 @@ page 79947 "NSP Two Doc"
             part(Box1; "NSP Sib Box")
             {
                 ApplicationArea = All;
-                SubPageLink = "No." = field("No."), Message = field(Message);
+                SubPageLink = Num = field(Num), Message = field(Message);
             }
             part(Box2; "NSP Sib Box")
             {
                 ApplicationArea = All;
-                SubPageLink = "No." = field("No."), Message = field(Message);
+                SubPageLink = Num = field(Num), Message = field(Message);
             }
         }
     }

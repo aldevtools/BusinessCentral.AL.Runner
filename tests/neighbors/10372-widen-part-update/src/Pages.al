@@ -7,6 +7,7 @@ table 79900 "NSP Row"
     {
         field(1; "No."; Code[20]) { }
         field(2; Message; Text[100]) { }
+        field(3; Num; Integer) { }
     }
 
     keys

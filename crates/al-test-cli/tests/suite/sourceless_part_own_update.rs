@@ -372,6 +372,11 @@ fn with_second_hidden(show: &str) -> String {
     )
 }
 
+/// `link` with the measured pair of link fields, an Integer and a Text, in place of its one.
+fn two_fields(link: &str) -> String {
+    link.replace("\"No.\" = field(\"No.\")", "Num = field(Num), Message = field(Message)")
+}
+
 /// The Cnt_* cells have two and three of each thing beside the asking part, and links of two `field()` entries.
 #[test]
 fn more_than_one_of_each_beside_the_part_is_served() {
@@ -399,12 +404,21 @@ fn more_than_one_of_each_beside_the_part_is_served() {
                 ),
             ),
         ),
-        (
-            "two link fields",
-            changed_in(SIBLINGS, BOX_LINK, &format!("{BOX_LINK}, Message = field(Message)")),
-        ),
+        ("two link fields", changed_in(SIBLINGS, BOX_LINK, &two_fields(BOX_LINK))),
         ("a second hidden part", with_second_hidden("false")),
         ("a second extension", format!("{SIBLINGS}{SECOND_EXT}")),
+        (
+            "three list FactBoxes",
+            changed_in(
+                SIBLINGS,
+                BOX_PART,
+                &format!(
+                    "{}{}",
+                    second(BOX_PART, "Box"),
+                    BOX_PART.replace("part(Box;", "part(Box3;")
+                ),
+            ),
+        ),
     ] {
         let (outcome, marks) = only_test_in(PAGES, &changed, SIB);
         assert!(matches!(outcome, Outcome::Pass), "{label}: {outcome:?}");
@@ -444,7 +458,7 @@ const LINES_AGR: &str = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\
 /// One fact changed away from the measured shape each.
 #[test]
 fn unmeasured_row_trigger_neighbors_are_refused() {
-    let changes: [(&str, &str, String); 25] = [
+    let changes: [(&str, &str, String); 26] = [
         ("list plus", "PageType = Document;", "PageType = ListPlus;".into()),
         ("sibling card part", "PageType = ListPart;", "PageType = CardPart;".into()),
         ("no FactBox trigger", BOX_AGCR, "}\n\npage 79942".into()),
@@ -471,7 +485,12 @@ fn unmeasured_row_trigger_neighbors_are_refused() {
             BOX_LINK,
             format!("{BOX_LINK}, Message = field(Message), Extra = field(Extra)"),
         ),
-        ("a Boolean field", BOX_LINK, format!("{BOX_LINK}, Flag = field(Flag)")),
+        (
+            "a Boolean field",
+            BOX_LINK,
+            BOX_LINK.replace("\"No.\" = field(\"No.\")", "Flag = field(Flag)"),
+        ),
+        ("a Code and a Text field", BOX_LINK, format!("{BOX_LINK}, Message = field(Message)")),
         ("const() on the subform", LINES_LINK, format!("{LINES_LINK}, Message = const('x')")),
         ("SubPageView", LINES_LINK, format!("{LINES_LINK};\n                SubPageView = sorting(\"No.\")")),
         ("host's ModifyAllowed", "PageType = Document;", "PageType = Document;\n    ModifyAllowed = false;".into()),
