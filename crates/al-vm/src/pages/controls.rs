@@ -206,7 +206,7 @@ impl Session {
     /// The activation of control `idx` by a SetValue (`activate`), with what its insert of the new row may raise: the insert of
     /// a row OnNewRecord inserted (`insert_of_trigger_inserted_row`), an error of OnInsertRecord (`insert_trigger_error`), and
     /// the insert on the row OnOpenPage inserted (`set_value_insert_hits_onopenpage_row`, raised once the value is written).
-    fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
+    pub(super) fn activate_for_set_value(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         let writes = self.write_mark();
         let inserted_by_trigger = st.borrow().new_row_inserted_by_trigger;
         let (activated, origin) = self.traced(st, |s| s.activate(st, idx, true));
@@ -435,6 +435,7 @@ impl Session {
         let fmt = al_builtins::pagefmt::ControlFormat {
             work_date: self.work_date_day(),
             today: Some(self.today_day_number()),
+            language: Some(self.global_language()),
             ..self.control_format(st, idx)?
         };
         let mut arg = args.first().cloned().unwrap_or(Value::Null);
@@ -445,6 +446,7 @@ impl Session {
         if from_variant && matches!(ty, RtType::Enum(_) | RtType::Option(_)) {
             self.variant_choice_text(st, idx, &ty, &mut arg)?;
         }
+        self.typed_date_entry(&ty, &arg, from_variant)?;
         // An Integer on an Enum control selects the value of that ordinal, also when its caption is blank (all spaces), although
         // that caption trims to '' and the empty text is refused: on a card with a row, for a control bound to a table field
         // and one bound to a page variable (corpus:"LT BE Enum SetValue Tests"/SetValue_FCompat_VariantInts_FromBlank
@@ -803,20 +805,8 @@ impl Session {
                         "a refused entry on a control bound to an expression of a page with no source table, of a type other than Decimal (the text is not pinned)",
                     );
                 }
-                // The message names an entry of up to 19 characters whole (pages/parts/
-                // corpus:"LT P106 TestField AsDateTime"/P106_AsDateTime_Card, corpus:"W2 Value Tests"/Duration_MoreOtherSpellings); an Enum entry of 25 keeps its first and last 8 around `...`
-                // (testpage/CvEnumCaptionComma.al:151, `Diamond ...th bonus`). Other lengths are not pinned.
-                let n = text.chars().count();
-                let named: String = if n <= 19 {
-                    text.to_string()
-                } else if n == 25 && matches!(ty, RtType::Enum(_)) {
-                    let chars: Vec<char> = text.chars().collect();
-                    format!(
-                        "{}...{}",
-                        chars[..8].iter().collect::<String>(),
-                        chars[n - 8..].iter().collect::<String>()
-                    )
-                } else {
+                let Some(named) = al_builtins::pagefmt::refused_entry_name(&text, &ty, &fmt) else {
+                    let n = text.chars().count();
                     return unsupported(format!(
                         "a refused entry of {n} characters (how the message shortens it is not pinned)"
                     ));
@@ -852,9 +842,9 @@ impl Session {
                     ));
                 }
                 // A DateTime adds that the date is not valid (corpus:"LT P106 TestField AsDateTime":
-                // P106_AsDateTime_Card, an ISO text on a table field).
+                // P106_AsDateTime_Card, an ISO text on a table field) or that the text is no DateTime (`typed_datetime.rs`).
                 if matches!(ty, RtType::DateTime) {
-                    msg.push_str(" The date is not valid.");
+                    msg.push_str(&format!(" {}", al_builtins::pagefmt::datetime_refusal(&text, &fmt)));
                 }
                 // A control bound to a variable raises TestValidation (corpus:"W2 Value Tests"/Date_IsoSpellings,
                 // Enum_VariableControl_*); one bound to a table field keeps the empty code.

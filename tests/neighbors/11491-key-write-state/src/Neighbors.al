@@ -708,7 +708,7 @@ codeunit 50715 "NB Tests"
         R.Insert();
         P.OpenEdit();
         P.IdCtl.SetValue(2);
-        if P.IdCtl.Value() <> 'H' then
+        if P.IdCtl.Value() <> '1' then
             Error('value %1', P.IdCtl.Value());
         P.Close();
     end;

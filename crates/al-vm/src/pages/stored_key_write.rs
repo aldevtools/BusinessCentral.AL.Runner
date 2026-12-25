@@ -1,22 +1,23 @@
 //! `TestField.SetValue` on the primary key field of a row the page has loaded: BC changes nothing.
 //!
-//! The control keeps its value and nothing is raised, also for a text longer than the field. A new or edited host
-//! row, a sibling part's pending edit and a part's pending row under a host key are saved as before any write
-//! (corpus-pr2702:"TVS Tests", corpus-pr2730:"TVR Tests").
+//! The control keeps its value and nothing is raised, also for a text longer than the field (assumption
 //! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests", corpus-pr2631:"TVM Tests", corpus-pr2702:"TVS Tests",
-//! corpus-pr2730:"TVR Tests".) One rule on the row the page is left on: it holds a stored row (loaded, or inserted by the
-//! page), not a blank new line nor a blank key on a new record's page, and the control shows its single Code primary key.
+//! corpus-pr2730:"TVR Tests"). A new or edited host row, a sibling part's pending edit and a part's pending row under a host
+//! key are saved as before any write. One rule on the row the page is left on: it holds a stored row (loaded, or inserted by
+//! the page), not a blank new line nor a blank key on a new record's page with parts, and the control shows its single Code
+//! primary key.
 //! Page triggers and what they left, properties, extensions, subscribers, `CurrPage.Editable`, pending edits and the way
 //! the row was reached make no difference (the same cells). A part counts on a Card or Document host. A field outside the
 //! key is written. Not measured, so written as before: a composite key, a key of another type, a validate
 //! trigger or subscriber or TableRelation on the key, a property on the key, its control or their groups beyond names and
 //! captions, a lookup page, a request page, other page types and other hosts.
-//! The same rule keeps a Card host's key between two part filters (corpus-pr2673:"LT PFU Tests"/
-//! OpenEdit_Card_HostSetValueNoBetweenFilters and its five siblings).
+//! The same rule keeps a Card host's key between two part filters
+//! (corpus-pr2673:"LT PFU Tests"/OpenEdit_Card_HostSetValueNoBetweenFilters and its five siblings).
 //!
 //! Entry point: `ignore_stored_key_write` (by `test_control_op` in `controls.rs`).
 
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 use al_ir::PageType;
 
 use super::*;
@@ -44,6 +45,9 @@ impl Session {
         }
         // A stored host's pending edit, or a part's pending row under a host key, is saved as before any write.
         self.save_before_host_edit(st)?;
+        // A header reread a part's DrillDown left runs, and the focus moves to the control, as for any SetValue.
+        self.refresh_host_before_set_value(st, idx, PageMethod::SetValue)?;
+        self.activate_for_set_value(st, idx)?;
         Ok(true)
     }
 
@@ -129,10 +133,13 @@ impl Session {
         // Last, as it reads the table: a row deleted since the page read it is not measured. Rec's other fields may differ
         // from the row (a trigger changed them without storing them).
         let rec = self.page_rec(st);
-        // On a new record's page a row under a blank key is one the page stored by itself (corpus:"LT PV Provider Matrix"/
-        // Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew): no cell measures the key there.
+        // A row stored with a blank key is a stored row too: BC drops the key typed next
+        // (corpus:"LT Part Link Unsaved Host"/PYB_NoPart_DescrFirstThenKey). On a new record's page with parts the write keeps main's path, where the parts
+        // read after the key
+        // (corpus:"LT PV Provider Matrix"/Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew,
+        // `parts.rs` `stored_blank_key_retyped`).
         let blank = matches!(&rec.borrow().fields[pos], Value::Code(k) if k.is_empty());
-        if blank && st.borrow().mode == PageMode::New {
+        if blank && st.borrow().mode == PageMode::New && !st.borrow().parts.is_empty() {
             return Ok(false);
         }
         Ok(self.stored_row(&rec)?.is_some())

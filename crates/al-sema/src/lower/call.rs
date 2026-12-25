@@ -399,7 +399,8 @@ impl Lowerer<'_> {
     /// or `FieldRef.Validate#1` (`FR.Validate(X)`, and `FR.Validate := X`, which lowers as the call: `is_assign_call`) by how
     /// the value is written, `None` for a written form no rule reads. A `FieldRef.Value()`
     /// call is told apart first (BC reads it as the value of its field, although it types like a Variant), then a Variant, then
-    /// a Text, Code or Label (al-vm `fieldref_media_text`); an Integer named alone goes to [`Self::fieldref_value_written_id`].
+    /// a Text, Code or Label (al-vm `fieldref_media_text`); an Integer or Boolean named alone goes to
+    /// [`Self::fieldref_local_value_id`].
     pub(super) fn fieldref_written_id(
         &self,
         id: &str,
@@ -421,14 +422,14 @@ impl Lowerer<'_> {
             match self.ty_of(&written) {
                 Ty::Variant => ["FieldRef.ValueVariant#1", "FieldRef.ValidateVariant#1"],
                 Ty::Text(_) | Ty::Code(_) | Ty::Label => ["FieldRef.ValueText#1", "FieldRef.ValidateText#1"],
-                _ if setter => return self.fieldref_value_written_id(receiver, value),
-                _ => return None,
+                _ => return self.fieldref_local_value_id(setter, receiver, value),
             }
         };
         Some(ids[usize::from(!setter)])
     }
 
-    /// The id for the `FieldRef.Value#1` setter of an Integer written as such (issue 9264): `FieldRef.ValueInteger#1` when, as the cells write it,
+    /// The id for a FieldRef setter (`setter`: `Value`, else `Validate`) of a value written as a typed local. For the `Value` of
+    /// an Integer (issue 9264) `FieldRef.ValueInteger#1` when, as the cells write it,
     /// - the receiver is a FieldRef named alone that is a local variable or a `var` parameter of the routine (the local
     ///   `FR0` of FvcIntegerIntoDateAssertError.al:48 and :115, the `var FR` parameter of
     ///   FvcIntegerIntoDateRecordStates.al:39-47),
@@ -442,26 +443,40 @@ impl Lowerer<'_> {
     /// The write cannot tell a Variant's Integer from a record's Option member constant the runner holds as an Integer
     /// (`V := Rec.Opt::Member`), which no cell measures in a Variant: a local option's literal is an Integer in a
     /// Variant (corpus:"LT P89 Is Misc"/NearTypes_TextVsCode_IntegerVsBigInteger), and the constant formats as its member name (corpus:"Test Code Coverage Table"/CodeCoverage_AfterRecording_LineRowsFollowTheSource).
-    pub(super) fn fieldref_value_written_id(
+    ///
+    /// A Boolean written the same way takes `FieldRef.ValueBoolean#1` and, for `Validate`, `FieldRef.ValidateBoolean#1` (al-vm
+    /// `typed_boolean_write`): the by-value parameter `X` and the `var` FieldRef parameter of corpus:"LT FRC Probe"/TryBool.
+    fn fieldref_local_value_id(
         &self,
+        setter: bool,
         receiver: Option<&SyntaxNode>,
         value: Option<&SyntaxNode>,
     ) -> Option<&'static str> {
+        let fieldref = receiver.is_some_and(|r| {
+            matches!(self.ty_of(r), Ty::Builtin(ref b) if b.eq_ignore_ascii_case("FieldRef"))
+                && self.is_local_named_alone(r, true)
+        });
+        let value = value?;
+        if !(fieldref && self.is_local_named_alone(value, false)) {
+            return None;
+        }
+        match (self.ty_of(value), setter) {
+            (Ty::Integer, true) => Some("FieldRef.ValueInteger#1"),
+            (Ty::Boolean, true) => Some("FieldRef.ValueBoolean#1"),
+            (Ty::Boolean, false) => Some("FieldRef.ValidateBoolean#1"),
+            _ => None,
+        }
+    }
+
+    /// Whether `node` is a name alone, of a local variable or of a parameter that is by `var` (`by_var`) or by value.
+    pub(super) fn is_local_named_alone(&self, node: &SyntaxNode, by_var: bool) -> bool {
         let declared = |n: &String| self.local_var_section_names.contains(n.as_str());
-        let param = |n: &String, by_var: bool| {
+        let param = |n: &String| {
             self.locals
                 .get(n)
                 .is_some_and(|&l| self.var_params.get(l) == Some(&by_var))
         };
-        let named = |n: &SyntaxNode| n.kind() == SyntaxKind::NameRef;
-        let fieldref = receiver.is_some_and(|r| {
-            named(r)
-                && matches!(self.ty_of(r), Ty::Builtin(ref b) if b.eq_ignore_ascii_case("FieldRef"))
-                && matches!(self.res(r), Some(Res::Local(n)) if declared(n) || param(n, true))
-        });
-        let value = value?;
-        let local = named(value) && matches!(self.res(value), Some(Res::Local(n)) if declared(n) || param(n, false));
-        ((self.ty_of(value), fieldref, local) == (Ty::Integer, true, true)).then_some("FieldRef.ValueInteger#1")
+        node.kind() == SyntaxKind::NameRef && matches!(self.res(node), Some(Res::Local(n)) if declared(n) || param(n))
     }
 
     pub(crate) fn call(&mut self, node: &SyntaxNode, callee: &SyntaxNode, args: &[SyntaxNode]) -> L<ir::Expr> {

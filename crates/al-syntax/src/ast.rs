@@ -845,6 +845,12 @@ impl Section {
             .collect()
     }
 
+    /// Source offset of the first token of argument `i`.
+    pub fn arg_offset(&self, i: usize) -> Option<usize> {
+        let first = self.split_args().get(i)?.first()?.text_range().start();
+        Some(usize::from(first))
+    }
+
     /// Argument `i` read as an object name: the parts of `Ns.Sub."Name"`, quotes removed. A lone
     /// quoted name is one part even when it holds dots (`"Pstd. Phys. Invt. Order Hdr"`). `None`
     /// when the argument is not a name (an expression, a type with a size).
