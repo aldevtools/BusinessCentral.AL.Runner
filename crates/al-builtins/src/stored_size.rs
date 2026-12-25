@@ -64,7 +64,7 @@ fn pinned(b: &[u8], from_29: bool) -> Option<i32> {
     }
     let measured_length = matches!(n, 2..=5 | 8 | 12) || (n == 1 && from_29);
     // Where the host decides, content is stored alike only when no library finds anything to shorten: up to 4 bytes (3 and 4 times
-    // one letter: corpus-pr2813), else no three bytes twice. Searched only for the measured lengths, so never in a large content.
+    // one letter: corpus PR 2813), else no three bytes twice. Searched only for the measured lengths, so never in a large content.
     let is_measured = measured_length && (from_29 || n <= 4 || !has_three_bytes_twice(b)) && by_rule(b) == n as i32 + 6;
     is_measured.then_some(n as i32 + 6)
 }
@@ -117,7 +117,7 @@ mod tests {
         }
     }
 
-    /// Cells of corpus-pr2813 (LTPnABlobLength.Codeunit.al): the same letter, and content nothing repeats in.
+    /// Cells of corpus PR 2813 (LTPnABlobLength.Codeunit.al): the same letter, and content nothing repeats in.
     #[test]
     fn the_rule_gives_the_sizes_of_the_open_probe() {
         for (n, size) in [

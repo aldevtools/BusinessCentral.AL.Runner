@@ -189,7 +189,7 @@ fn comparisons_with_zero_of_a_pinned_or_empty_blob_are_unchanged() {
 
 #[test]
 fn an_unpinned_stored_size_is_a_number_from_the_29_series() {
-    // 1000 `x`: 16 (corpus-pr2813, Blob_LengthBeforeCalcFields_SameLetter1000_IsDeflatePlus4).
+    // 1000 `x`: 16 (corpus PR 2813, Blob_LengthBeforeCalcFields_SameLetter1000_IsDeflatePlus4).
     assert_eq!(text(run_on("29.0", "Shown")), "16");
     assert_eq!(al_testkit::int(run_on("29.0", "Assigned")), 16);
     assert!(!al_testkit::boolean(run_on("29.0", "ComparedWithOne")));
@@ -202,7 +202,7 @@ fn an_unpinned_stored_size_is_at_least_seven_before_the_29_series() {
         for routine in ["ComparedWithOne", "Arithmetic", "ComparedWithVariable"] {
             assert!(!al_testkit::boolean(run_on(bc, routine)), "{bc} {routine}");
         }
-        // 7 is the size of one byte (corpus-pr2813, Blob_LengthBeforeCalcFields_Bytes1_IsDeflatePlus4).
+        // 7 is the size of one byte (corpus PR 2813, Blob_LengthBeforeCalcFields_Bytes1_IsDeflatePlus4).
         assert!(al_testkit::boolean(run_on(bc, "AboveSix")), "{bc}");
         for routine in ["ComparedWithSixteen", "AboveSeven"] {
             let refused = al_testkit::refusal(run_on(bc, routine));
