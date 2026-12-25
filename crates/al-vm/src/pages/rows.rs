@@ -2519,6 +2519,7 @@ impl Session {
         // A new run forgets what an earlier Page-typed handler set (`handler_set_record`).
         st.borrow_mut().handler_set_record = false;
         let handed = record.clone();
+        handed.iter().for_each(crate::records::handed_back::note_read);
         let object = st.borrow().object;
         self.clientless_page_ui_guard()?;
         if let Some(refused) = self.install_page_run(object as usize, modal) {

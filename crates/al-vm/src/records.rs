@@ -55,6 +55,7 @@ pub(crate) use insert_buffer::{DeferredInsert, FollowedRows, InsertKind, InsertQ
 use sql_range::InsertShape;
 pub(crate) mod discarded_xrec_read;
 pub(crate) mod ext_trigger_xrec;
+pub(crate) mod handed_back;
 pub(crate) mod insert_delete_cells;
 pub(crate) mod insert_delete_xrec;
 mod nested_validate;
@@ -166,6 +167,61 @@ fn reads_table_metadata(method: RecordOp) -> bool {
     matches!(
         method,
         RecordOp::TableName | RecordOp::TableCaption | RecordOp::FieldNo | RecordOp::FieldCaption
+    )
+}
+
+/// Whether `method` reads a row into the buffer without reading what the buffer holds, when it answers true.
+fn reads_a_row_into_the_buffer(method: RecordOp, args: &[Value]) -> bool {
+    match method {
+        RecordOp::Get | RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet => true,
+        RecordOp::Find => matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-" || w.as_str() == "+"),
+        _ => false,
+    }
+}
+
+/// Whether `method` neither reads nor fills the buffer: it sets the view, or works on the rows of the view or the table.
+fn needs_no_buffer(method: RecordOp) -> bool {
+    matches!(
+        method,
+        RecordOp::Reset
+            | RecordOp::SetCurrentKey
+            | RecordOp::SetAscending
+            | RecordOp::Ascending
+            | RecordOp::SetRange
+            | RecordOp::SetFilter
+            | RecordOp::FilterGroup
+            | RecordOp::FieldNo
+            | RecordOp::SetLoadFields
+            | RecordOp::AddLoadFields
+            | RecordOp::SetAutoCalcFields
+            | RecordOp::MarkedOnly
+            | RecordOp::ClearMarks
+            | RecordOp::Count
+            | RecordOp::CountApprox
+            | RecordOp::IsEmpty
+            | RecordOp::DeleteAll
+            | RecordOp::ModifyAll
+            | RecordOp::IsTemporary
+            | RecordOp::TableName
+            | RecordOp::TableCaption
+            | RecordOp::LockTable
+            | RecordOp::ReadIsolation
+            | RecordOp::SecurityFiltering
+    )
+}
+
+/// Whether `method` reads or sets the record's view and nothing of its buffer.
+fn reads_own_view(method: RecordOp) -> bool {
+    matches!(
+        method,
+        RecordOp::CurrentKey
+            | RecordOp::GetFilter
+            | RecordOp::GetFilters
+            | RecordOp::GetRangeMin
+            | RecordOp::GetRangeMax
+            | RecordOp::GetView
+            | RecordOp::HasFilter
+            | RecordOp::SetView
     )
 }
 
@@ -2245,52 +2301,11 @@ impl Session {
         if why == MEDIA_KEY || why == FLOWFIELD_KEY {
             return self.media_key_op(method, rec, args, why);
         }
-        let refill = match method {
-            RecordOp::Get | RecordOp::FindFirst | RecordOp::FindLast | RecordOp::FindSet => true,
-            RecordOp::Find => matches!(args.first(), Some(Value::Text(w)) if w.as_str() == "-" || w.as_str() == "+"),
-            _ => false,
-        };
-        let independent = matches!(
-            method,
-            RecordOp::Reset
-                | RecordOp::SetCurrentKey
-                | RecordOp::SetAscending
-                | RecordOp::Ascending
-                | RecordOp::SetRange
-                | RecordOp::SetFilter
-                | RecordOp::FilterGroup
-                | RecordOp::FieldNo
-                | RecordOp::SetLoadFields
-                | RecordOp::AddLoadFields
-                | RecordOp::SetAutoCalcFields
-                | RecordOp::MarkedOnly
-                | RecordOp::ClearMarks
-                | RecordOp::Count
-                | RecordOp::CountApprox
-                | RecordOp::IsEmpty
-                | RecordOp::DeleteAll
-                | RecordOp::ModifyAll
-                | RecordOp::IsTemporary
-                | RecordOp::TableName
-                | RecordOp::TableCaption
-                | RecordOp::LockTable
-                | RecordOp::ReadIsolation
-                | RecordOp::SecurityFiltering
-        );
+        let refill = reads_a_row_into_the_buffer(method, args);
+        let independent = needs_no_buffer(method);
         // After Reset or SetView the view of a table element record is the code's own again; only its buffer is unpinned
         // ([`XP_BUFFER_AFTER_EXPORT`]).
-        let own_view = (why == XP_BUFFER_AFTER_EXPORT || why == XP_NESTED_ROW_AFTER_ONCE)
-            && matches!(
-                method,
-                RecordOp::CurrentKey
-                    | RecordOp::GetFilter
-                    | RecordOp::GetFilters
-                    | RecordOp::GetRangeMin
-                    | RecordOp::GetRangeMax
-                    | RecordOp::GetView
-                    | RecordOp::HasFilter
-                    | RecordOp::SetView
-            );
+        let own_view = (why == XP_BUFFER_AFTER_EXPORT || why == XP_NESTED_ROW_AFTER_ONCE) && reads_own_view(method);
         if !refill && !independent && !own_view {
             return unsupported(why);
         }
@@ -2426,7 +2441,7 @@ impl Session {
         self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);
         let stored = self.relation_field_no_before_op(method, rec, args)?;
-        if !reads_table_metadata(method) {
+        if !reads_table_metadata(method) && !handed_back::op_leaves_unread(method, rec, args) {
             write_call_xrec::note_buffer_read(rec);
         }
         if !self.validate_sites.is_empty() {
@@ -2460,6 +2475,7 @@ impl Session {
         }
         self.relation_field_no_after_op(stored, rec, &r);
         self.show_queued_to_test_session(hidden);
+        handed_back::after_op(method, rec, args, &r);
         if r.is_ok() {
             self.note_filter_writer(method, rec, args);
             self.shared_view_after(method, rec, args, partners);

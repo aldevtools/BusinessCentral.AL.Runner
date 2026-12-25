@@ -371,7 +371,7 @@ impl Session {
         };
         let (fields, assumed) = match (on_row, dropped, stored) {
             (true, true, Some(stored)) => {
-                let differs = !Self::same_values(&row, &stored);
+                let differs = !Self::same_stored_images(&row, &stored);
                 (stored.into(), differs)
             }
             (true, true, None) => (blank, true),
@@ -474,8 +474,11 @@ impl Session {
             return;
         };
         if r.borrow().fields.len() == fields.len() {
-            if st.borrow().selection_assumed && !Self::same_values(&r.borrow().fields, &fields) {
-                assume(Assumption::ModalBuiltinOkCancelShapes);
+            // The read of the record flags the test, not this write (`records/handed_back.rs`). Values it held before say nothing.
+            if !st.borrow().selection_assumed {
+                crate::records::handed_back::end(&mut r.borrow_mut());
+            } else if !Self::same_stored_images(&r.borrow().fields, &fields) {
+                crate::records::handed_back::mark(&mut r.borrow_mut());
             }
             r.borrow_mut().fields = fields.into();
             al_builtins::value::RecordState::copy_buffer_marks(r, &self.page_rec(st));

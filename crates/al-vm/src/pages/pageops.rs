@@ -1067,6 +1067,7 @@ impl Session {
             PageMethod::SetRecord => match args.first() {
                 Some(Value::Record(r)) => {
                     self.page_var_set_record_marked_only(st, r)?;
+                    crate::records::handed_back::note_read(r);
                     st.borrow_mut().selection_assumed = false;
                     // A call on a Page variable that never ran constructs the page, and its OnInit runs then
                     // (corpus:"LT PgVar Tests"/PageVar_MethodCallBeforeRun `afterSetRecord = I`).
@@ -1290,8 +1291,13 @@ impl Session {
                 // Under Page.RunModal the record variable gets the shown row the call read back, although the page closes with
                 // LookupCancel (corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_RunModal_OtherChanged_CloseInAction
                 // `run-modal-result = LookupCancel`, `row-after = A,orig A`; corpus:"LT PnG Refresh"/QN_CloseQ_List_RunModal_OtherChanged_CloseInAction the List page). Pinned for that read back only.
-                if let Some(fields) = fields.filter(|_| a == "LookupCancel" && st.borrow().selection.is_none()) {
-                    st.borrow_mut().selection = Some(fields.into_vec());
+                if let Some(fields) = fields.filter(|_| a == "LookupCancel") {
+                    let mut s = st.borrow_mut();
+                    // Pinned, so it goes before a row noted on the assumption (`modal_answer.rs` `note_left_record`).
+                    if s.selection.is_none() || s.selection_assumed {
+                        s.selection = Some(fields.into_vec());
+                        s.selection_assumed = false;
+                    }
                 }
                 Ok(r)
             }
@@ -1421,6 +1427,7 @@ impl Session {
                     return unsupported("GoToRecord without a record");
                 };
                 let table = self.table(r)?;
+                crate::records::handed_back::note_read(r);
                 let mut key: Vec<Value> = table.primary_key(&r.borrow().fields);
                 self.page_go_to_record(st, &mut key)
             }

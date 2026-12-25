@@ -41,8 +41,8 @@ impl Session {
             s.selection.clone().filter(|_| s.selection_assumed)
         };
         if let Some(fields) = left {
-            assume(Assumption::ModalBuiltinOkCancelShapes);
             self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWriter::Page);
+            crate::records::handed_back::mark(&mut dst.borrow_mut());
             return Ok(Value::Null);
         }
         if st.borrow().cursor != Cursor::Row {
