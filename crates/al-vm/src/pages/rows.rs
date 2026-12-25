@@ -1,5 +1,6 @@
 //! The row window, navigation, `GoToKey`, `Find`, modal answers. Entry points: `populate_window`,
 //! `page_move`, `page_go_to_key`.
+use super::part_held_row::RowsPassed;
 use super::walk_parts::WalkParts;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -2209,8 +2210,8 @@ impl Session {
         // The parts read their rows for each host row the walk passes (`walk_parts.rs`).
         let walk = self.walk_reads_parts(st, &table.primary_key(&before_fields), &want)?;
         let mut read_first_twice = walk == Some(WalkParts::GoToRecordAgain);
-        let mut parts_show = (walk.is_some() && before_cursor == Cursor::Row && !before_draft)
-            .then(|| table.primary_key(&before_fields));
+        let stood_on = (before_cursor == Cursor::Row && !before_draft).then(|| table.primary_key(&before_fields));
+        let mut passed = RowsPassed::new(walk, stood_on);
         st.borrow_mut().walk_synced_parts = false;
         while at {
             st.borrow_mut().cursor = Cursor::Row;
@@ -2239,15 +2240,11 @@ impl Session {
                 found = true;
                 break;
             }
-            if let Some(shown) = &parts_show {
-                if !Self::same_key(shown, &here) {
-                    self.sync_parts_passed(st, walk)?;
-                    parts_show = Some(here.clone());
-                }
-            }
+            self.pass_host_row(st, &mut passed, &here)?;
             at = self.nav_next(st, 1)?;
         }
         if found {
+            self.hold_rows_passed(&mut passed)?;
             // A full block whose last row is the target: the read goes on. At the end of the view it reads
             // the last two rows once more (corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt, row 60). Where more
             // rows follow, nothing pins what is read.

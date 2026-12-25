@@ -238,7 +238,7 @@ pub(crate) const XP_NESTED_ROW_AFTER_ONCE: &str =
 /// an export under `SourceTableView`, or the record of a media import from an InStream never created
 /// (`al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER`).
 pub(crate) fn copy_refused_mark(rec: &Rec) -> Option<&'static str> {
-    write_call_xrec::note_buffer_read(rec);
+    write_call_xrec::note_buffer_read(rec, None);
     rec.borrow().unpinned_buffer.filter(|w| {
         *w == XP_VIEW_AFTER_EXPORT
             || *w == XP_BUFFER_AFTER_EXPORT
@@ -288,10 +288,10 @@ pub(crate) fn media_key_marked(rec: &Rec) -> bool {
 }
 
 /// The mark of `rec` that refuses a read of its buffer: a field read (`interp.rs` `read_record_field`) and `Format(Rec)`
-/// (`recmeta.rs` `format_composite_value`), which reads every field. A read of an xRec marked
+/// (`recmeta.rs` `format_composite_value`), which reads every field (`pos` is `None`). A read of an xRec marked
 /// [`XREC_OF_INSERT_DELETE_CALL`] runs and flags the test (`insert_delete_xrec::served_xrec_read`).
-pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
-    write_call_xrec::note_buffer_read(rec);
+pub(crate) fn buffer_read_refused(rec: &Rec, pos: Option<usize>) -> Option<&'static str> {
+    write_call_xrec::note_buffer_read(rec, pos);
     let why = rec.borrow().unpinned_buffer;
     if why == Some(XREC_OF_INSERT_DELETE_CALL) {
         insert_delete_xrec::served_xrec_read();
@@ -2431,7 +2431,7 @@ impl Session {
         Self::note_filter_write(method, rec, args);
         let stored = self.assumed_value_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {
-            write_call_xrec::note_buffer_read(rec);
+            write_call_xrec::note_buffer_read(rec, None);
         }
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec, args);

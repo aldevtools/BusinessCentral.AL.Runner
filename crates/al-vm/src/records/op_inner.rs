@@ -1816,7 +1816,7 @@ impl Session {
                 // entry is popped below on every way out (the result is held, not `?`-ed, until then), so no other
                 // record can get the address while it is on the stack (tests/store/xrec.rs).
                 let handle = entry.0;
-                let outer = self.outer_validate_before(handle, t.object as usize);
+                let outer = self.outer_validate_before(handle, entry.1, t.object as usize);
                 let before = self.validate_before_image(handle, outer.clone(), rec, args.get(1).is_some())?;
                 let old_value = rec.borrow().fields[pos].clone();
                 let snapshot = rec.borrow().fields.to_vec();
@@ -1853,7 +1853,7 @@ impl Session {
                     crate::platform::assumed_value::al_write(&mut rec.borrow_mut().fields, pos, v);
                 }
                 let xrec = self
-                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
+                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec, &before)
                     .or_else(|| self.write_call_validate_xrec(rec))
                     .or_else(|| self.card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));

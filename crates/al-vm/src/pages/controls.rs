@@ -1004,6 +1004,8 @@ impl Session {
         let rec = if rec_bound { Some(self.page_rec(st)) } else { None };
         let before = rec.as_ref().map(|r| r.borrow().fields.clone());
         let was_dirty = st.borrow().dirty;
+        let over_edit = was_dirty && !st.borrow().draft;
+        st.borrow_mut().typed_over_edit = over_edit;
         // A list opened for view that shows no row before a variable control's OnValidate (`update_on_empty_list_view`).
         let empty_view = !rec_bound && st.borrow().mode == PageMode::View && self.empty_list_view(st)?;
         // CurrPage.SaveRecord() inside the control's OnValidate must see the edit (corpus
@@ -1023,6 +1025,8 @@ impl Session {
         };
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
+        let typed_from = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());
+        let outer_typed_from = std::mem::replace(&mut st.borrow_mut().rec_before_control, typed_from);
         let result = (|| -> Result<(), Signal> {
             match ctl.binding.clone() {
                 ir::Binding::Field(pos) => {
@@ -1082,6 +1086,7 @@ impl Session {
             Ok(())
         })();
         st.borrow_mut().validating_control = was_validating;
+        st.borrow_mut().rec_before_control = outer_typed_from;
         let result = self.validate_step_close(st, result);
         // CurrPage.SaveRecord in the validation left xRec as it was; the row it stored is xRec from here on (the next SetValue's
         // OnValidate sees it: pages/parts/QjPartPropagation.al:735 QJ_SubformSaveRecord_StoredRow and :766 _NewRow
