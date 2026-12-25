@@ -3,7 +3,9 @@
 //! a FieldRef whose RecordRef goes back with SetTable (:438-:453) and CopyFilters (:1592), on Boolean, Option, Enum and Integer
 //! fields. SetView, Copy, SetRecFilter, SetSelectionFilter and CopyFilter have no such cell, on a Record or a RecordRef, on any
 //! type (corpus:"LT K12 Page Run Filters"/Y7412_Run0_FilterGroup_View_Copies reads the rows a view and a copy show, not the
-//! filter's text): a page that got one of their filters reads it as main does. Entry points: `note_filter_writer` (Record and
+//! filter's text): a page that got one of their filters reads it as main does. The exception is the record handed to
+//! `Page.Run`/`RunModal`: its filters on Boolean and Integer fields lose the note at the open, whatever wrote them
+//! (corpus-pr2568:"LT SQX Handed Writer Tests", corpus pull request 2568; `pages/oninit_view.rs`). Entry points: `note_filter_writer` (Record and
 //! RecordRef methods), `note_selection_writer` (SetSelectionFilter); the note itself is `FilterSet::note_unread_writer`.
 
 use super::Rec;

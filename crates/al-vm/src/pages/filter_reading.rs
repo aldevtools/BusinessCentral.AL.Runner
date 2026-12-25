@@ -14,15 +14,17 @@
 //!   read as `Record.GetFilter` (assumption testfilter-view-filter-number).
 //! - The call depth and the app of the code that wrote a record's filter decide nothing; the record method does. Only the writers a
 //!   cell reads back count (`records/filter_writer.rs`): SetRange, SetFilter, a FieldRef with SetTable, and CopyFilters. A filter
-//!   SetView, Copy, SetRecFilter, SetSelectionFilter or CopyFilter wrote is not `held`, also on a record handed to the page: it reads
-//!   as main reads it until a measured writer or Reset replaces it, and a page that opens with one serves no TestPage SetFilter step.
+//!   SetView, Copy, SetRecFilter, SetSelectionFilter or CopyFilter wrote is not `held`: it reads as main reads it until a measured
+//!   writer or Reset replaces it, and a page that opens with one serves no TestPage SetFilter step. A Boolean or Integer filter of
+//!   the record handed to Page.Run or RunModal is `held` whatever wrote it (`page_oninit`, corpus PR 2568), and a handed Boolean or Integer
+//!   filter serves the TestPage SetFilter step on a List over a stored table (`filter_reading_at_open`).
 //! - Only a filter a measured writer left on Rec reads as the number: the open's end, an action body that ended without a
 //!   subscriber or a page extension trigger around it, a TestPage SetFilter step the cells measured. The reading keeps the
 //!   filters it saw then (`held`) and the write counter of Rec (`Record::filter_generation`, bumped by every write of a
 //!   filter). A read serves `held` only while Rec's counter is the one recorded, and the check at an action's start puts the
 //!   page back to `Main` for good when it is not: any other writer (a table trigger, a subscriber, a field or row trigger,
 //!   `CopyFilter` into Rec, `SetRecFilter`, a RecordRef) bumped it, so an identical rewrite is told apart too. An OnInit that
-//!   wrote Rec's filters keeps `Main` (`init_wrote_filters`), unless a handed record's filters replaced them (`page_oninit`).
+//!   wrote Rec's filters keeps `Main` (`init_wrote_filters`), but not after a handed record (`page_oninit`).
 //! - A filter the test set with `TestFilter.SetFilter`, a single value on a field without a filter, reads as
 //!   `Record.GetFilter` (`Yes`, `Order`, the caption `Beta`) until the page reads its view again: at a SetFilter that replaces a
 //!   field's filter, or a fresh `<>` on a Boolean or Enum field. Then every filter reads as above (assumption
@@ -313,9 +315,12 @@ impl Session {
         let Ok(table) = self.table(&rec) else {
             return FilterReading::Main;
         };
-        // A TestPage SetFilter after a handed record is measured on a List over a stored table handed a SetRange on a Boolean
-        // or an Integer field (TempListOffPageBooleanFilter.al:709; HFS:1675, :1791, :1824, :1986).
-        let handed_start = handed_run
+        // A TestPage SetFilter after a handed record is measured on a List over a stored table. Under Trap: a handed SetRange
+        // on a Boolean or an Integer field (corpus: TempListOffPageBooleanFilter :709; HFS:1675, :1791, :1824, :1986). Under
+        // Trap and RunModal: a handed Boolean filter, a range or one value, and an Integer range, whatever wrote it
+        // (corpus-pr2568:"LT SQX Handed Writer Tests"; SetRecFilter hands both field types).
+        let handed_modal = st.borrow().static_run_modal_with_record() && !now.is_empty();
+        let handed_start = (handed_run || handed_modal)
             && list
             && !rec.borrow().temporary
             && record.is_some_and(|r| crate::records::same_filters(&r.borrow().filters, &now))
@@ -323,7 +328,8 @@ impl Session {
                 f.group == 0
                     && matches!(
                         (self.reading_kind(&table, f.field), &f.expr),
-                        (Kind::Boolean | Kind::Integer, FilterExpr::Range(Some(_), Some(_)))
+                        (Kind::Boolean, FilterExpr::Range(Some(_), Some(_)) | FilterExpr::Eq(_))
+                            | (Kind::Integer, FilterExpr::Range(Some(_), Some(_)))
                     )
             });
         FilterReading::PageSources {

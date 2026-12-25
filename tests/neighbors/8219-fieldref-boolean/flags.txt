@@ -1,3 +1,0 @@
-# Two companies, so that a FieldRef of the other one can be written and filtered.
---companies
-CRONUS International Ltd.,FRB Other Co

@@ -53,6 +53,18 @@ impl FilterSet {
         self.items.retain(|f| !(f.field == field && f.group == group));
     }
 
+    /// Replaces the filters of every group `covers` names with those of `from`, the notes on them included: a filter and
+    /// its note move as one. With every group covered the set ends equal to `from`, order included.
+    pub fn replace_groups(&mut self, from: &FilterSet, covers: impl Fn(i32) -> bool) {
+        self.items.retain(|f| !covers(f.group));
+        self.items
+            .extend(from.items.iter().filter(|f| covers(f.group)).cloned());
+        self.unread_writer.retain(|k| !covers(k.1));
+        self.unread_writer
+            .extend(from.unread_writer.iter().filter(|k| covers(k.1)));
+        self.keys = None;
+    }
+
     /// Takes every filter off, and the notes on them.
     pub fn clear(&mut self) {
         self.items.clear();
@@ -74,6 +86,11 @@ impl FilterSet {
     /// The (field, group) of the filters under a note.
     pub fn unread_writers(&self) -> &[(usize, i32)] {
         &self.unread_writer
+    }
+
+    /// Ends the notes on the filters of the fields `which` names: a measured transfer of the set reads them.
+    pub fn forget_unread_writers(&mut self, which: impl Fn(usize) -> bool) {
+        self.unread_writer.retain(|k| !which(k.0));
     }
 
     /// Whether `filter`, one of this set, is under a note of [`FilterSet::note_unread_writer`].

@@ -12,7 +12,8 @@ use al_builtins::assumptions::{Assumption, assume};
 
 /// What of Rec's view the open brings, as it was before OnInit.
 struct OpenView {
-    filters: Vec<al_builtins::filter::FieldFilter>,
+    /// Every filter Rec had, with the writer notes on them (`FilterSet::note_unread_writer`).
+    filters: al_builtins::filter_set::FilterSet,
     decimal_cut: Vec<al_builtins::filter::FieldFilter>,
     key: usize,
     adhoc: Option<(usize, Vec<usize>)>,
@@ -27,7 +28,7 @@ impl OpenView {
         let handed = matches!(brings, Brings::HandedRecord);
         let brought = |f: &&al_builtins::filter::FieldFilter| handed || f.group == 0;
         OpenView {
-            filters: rec.filters.iter().filter(brought).cloned().collect(),
+            filters: rec.filters.clone(),
             decimal_cut: rec.decimal_cut_filters.iter().filter(brought).cloned().collect(),
             key: rec.key,
             adhoc: rec.adhoc.clone(),
@@ -43,8 +44,10 @@ impl OpenView {
 
     /// Whether `rec` still has this view's filters.
     fn filters_on(&self, rec: &al_builtins::value::RecordState) -> bool {
-        let filters: Vec<_> = rec.filters.iter().filter(|f| self.covers(f.group)).cloned().collect();
-        crate::records::same_filters(&filters, &self.filters)
+        let covered = |set: &al_builtins::filter_set::FilterSet| -> Vec<_> {
+            set.iter().filter(|f| self.covers(f.group)).cloned().collect()
+        };
+        crate::records::same_filters(&covered(&rec.filters), &covered(&self.filters))
     }
 
     /// Whether `rec` still has this view.
@@ -70,9 +73,8 @@ impl OpenView {
         if !self.filters_on(rec) {
             rec.filter_generation.bump();
         }
-        rec.filters.retain(|f| !self.covers(f.group));
+        rec.filters.replace_groups(&self.filters, |group| self.covers(group));
         rec.decimal_cut_filters.retain(|f| !self.covers(f.group));
-        rec.filters.extend(self.filters);
         rec.decimal_cut_filters.extend(self.decimal_cut);
         rec.key = self.key;
         rec.adhoc = self.adhoc;
@@ -125,8 +127,9 @@ impl Session {
         let mut handed_record = false;
         if let Some((brings, view, generation)) = before {
             let rec = self.page_rec(st);
-            let mut r = rec.borrow_mut();
             handed_record = matches!(brings, Brings::HandedRecord);
+            let table = handed_record.then(|| self.table(&rec)).transpose()?;
+            let mut r = rec.borrow_mut();
             // A filter write that leaves the handed filters as they were (the same SetRange, a FilterGroup round trip) is
             // taken off too: the filter entry OnInit wrote does not stay.
             let filter_write = handed_record && r.filter_generation.get() != generation;
@@ -134,6 +137,13 @@ impl Session {
             let view_back = filter_write || !view.is_on(&r);
             if view_back {
                 view.put_back(&mut r);
+            }
+            // The handed filters of a Boolean or Integer field read as a measured writer's, whatever wrote them
+            // (corpus-pr2568:"LT SQX Handed Writer Tests", corpus pull request 2568; assumption testfilter-view-filter-number).
+            // Here, before OnOpenPage: what page code writes from now on is noted again.
+            if let Some(table) = table {
+                r.filters
+                    .forget_unread_writers(|field| matches!(table.fields[field].ty, RtType::Boolean | RtType::Integer));
             }
             if group_back {
                 r.filter_group = 0;
