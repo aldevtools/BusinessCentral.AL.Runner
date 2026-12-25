@@ -162,3 +162,4 @@ RHV Order Tests::Order_NoWindow_VCVS	ASSUMED report-handler-record-argument (cor
 RHV Order Tests::Order_NoWindow_VVSS	ASSUMED report-handler-record-argument (corpus PR 2707)
 RHV Order Tests::Order_NoWindow_VVCS	ASSUMED report-handler-record-argument (corpus PR 2707)
 RHV Order Tests::Order_NoWindow_VVVS	ASSUMED report-handler-record-argument (corpus PR 2707)
+RHV Refused Tests::Page_NoWindow_RunSave_Plain	ASSUMED report-handler-nested-run,report-handler-record-argument (corpus PR 2707)

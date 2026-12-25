@@ -1,7 +1,7 @@
 // Execute and Print with parameters in a [ReportHandler]: the handler that runs again does not see them.
 // Every expected text is the log BC 28.5 wrote for that cell; the letters of a plan are the arms of StepsHandler.
 
-codeunit 95296 "RHX Parameter Tests"
+codeunit 95283 "RHX Parameter Tests"
 {
     Subtype = Test;
 
