@@ -1584,7 +1584,7 @@ impl Session {
             PageMethod::Value if !args.is_empty() && self.in_cue_group(st, idx) => Ok(Value::Null),
             PageMethod::Value if !args.is_empty() => self.assign_control_value(st, idx, args),
             PageMethod::Value => {
-                if self.value_reads_blank(st, idx) || self.reads_blank_without_row(st, idx) {
+                if self.value_reads_blank(st, idx)? || self.reads_blank_without_row(st, idx) {
                     return Ok(Value::Text(String::new().into()));
                 }
                 let v = self.control_value_read(st, idx, ControlRead::Value)?;

@@ -540,11 +540,7 @@ impl Session {
         waiting: &[(usize, St)],
     ) -> Result<Value, Signal> {
         if method.recv() == PageRecv::Page {
-            let r = self.test_page_op_inner(method, st, args)?;
-            if let (PageMethod::SetSelectionFilter, Some(Value::Record(selection))) = (method.method(), args.first()) {
-                Session::note_selection_writer(selection);
-            }
-            return Ok(r);
+            return self.test_page_op_inner(method, st, args);
         }
         st.borrow_mut().stay_answered = false;
         if let Some(moved) = self.marked_view_stays(st, method.method())? {

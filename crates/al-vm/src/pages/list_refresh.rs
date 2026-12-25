@@ -130,6 +130,8 @@ impl Session {
                 if let LeftSettle::Cell { first } = settle {
                     left_row_window_first = Some(first);
                 }
+            } else {
+                left_row_window_first = self.kept_row_window(st, validate_start, without_curr, rec)?;
             }
         }
         Ok(ControlFlow::Continue(left_row_window_first))
