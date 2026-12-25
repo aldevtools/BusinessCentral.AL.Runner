@@ -100,11 +100,12 @@ fn run_answered(v: &Value) -> bool {
 
 impl Session {
     /// Whether a run of the builder variable at `p` answered true.
-    pub(crate) fn run_answered_at(&self, p: &al_ir::Place, f: &crate::Frame) -> bool {
+    pub(crate) fn run_answered_at(&mut self, p: &al_ir::Place, f: &mut crate::Frame) -> bool {
         match p {
-            al_ir::Place::Local(i) => run_answered(&f.locals[*i]),
+            // `:=` replaces what an earlier test codeunit left in a SingleInstance global, it reads nothing of it (as
+            // `write_as_general` does for a record).
             al_ir::Place::Global(i) => f.instance.borrow().globals.get(*i).is_some_and(run_answered),
-            _ => false,
+            _ => self.read(p, f).is_ok_and(|v| run_answered(&v)),
         }
     }
 
