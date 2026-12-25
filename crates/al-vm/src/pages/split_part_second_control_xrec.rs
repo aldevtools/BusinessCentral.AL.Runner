@@ -217,7 +217,7 @@ impl Session {
 
     /// The pages read in another order whose numbers BC gave: `true` for the pinned scenario, `false` for the cells of corpus
     /// branch probe-autosplitkey-numbering, "ASN Numbering Other Order": a List page or the part of a Card, the page the test
-    /// opened with OpenEdit, an Integer as the last key field, no filter but the link's. `None`, any other one: not measured
+    /// opened with OpenEdit, an Integer as the last key field, no filter but the link's, the host on one row. `None`, any other one: not measured
     /// (issue 11998), so the insert refuses.
     pub(in crate::pages) fn split_order_known(&mut self, st: &St, rec: &Rec) -> Result<Option<bool>, Signal> {
         if self.auto_split_part_pinned(st, rec)? {
@@ -234,8 +234,27 @@ impl Session {
         let measured = host_type == Some(measured_type)
             && Self::part_host_opened(st) == Some((true, PageMode::Edit, false, false))
             && matches!(self.split_key_type(rec)?, RtType::Integer)
-            && rec.borrow().filters.iter().all(|f| f.group == super::parts::LINK_GROUP);
-        Ok(measured.then_some(false))
+            && (part.is_none() || Self::host_stays_under_part(st));
+        let table = self.table(rec)?;
+        let leading = &table.keys[0][..table.keys[0].len() - 1];
+        let linked_only = rec
+            .borrow()
+            .filters
+            .iter()
+            .all(|f| f.group == super::parts::LINK_GROUP && leading.contains(&f.field));
+        Ok((measured && linked_only).then_some(false))
+    }
+
+    /// The test used only the part since it went to the host's row, and then closed the host.
+    fn host_stays_under_part(part: &St) -> bool {
+        use PartStep::{Host, Own, OwnNo};
+        use TestCall::Page;
+        Self::part_steps(part).is_some_and(|steps| {
+            steps
+                .iter()
+                .skip_while(|s| matches!(s, Host(Page(PageMethod::GoToKey))))
+                .all(|s| matches!(s, Own(_) | OwnNo(_) | Host(Page(PageMethod::Close))))
+        })
     }
 
     /// The calls of the pinned tests on the host and the part, the running one last (reads of the part's fields stand between
