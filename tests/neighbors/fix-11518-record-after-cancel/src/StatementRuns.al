@@ -14,6 +14,31 @@ codeunit 61006 "RAC Statement Runs"
     var
         Data: Codeunit "RAC Data";
 
+    // The first two come before any run main refuses, so that neither binary flags them for test order.
+    [Test]
+    [HandlerFunctions('CancelsDialog')]
+    procedure Cancel_Dialog_NotRead()
+    var
+        R: Record "RAC Row";
+    begin
+        Data.Rows(R, 'A');
+        R.Name := 'caller';
+        Page.RunModal(Page::"RAC Dialog", R);
+    end;
+
+    [Test]
+    [HandlerFunctions('OksDialog')]
+    procedure Ok_Dialog_UnstoredValue()
+    var
+        R: Record "RAC Row";
+    begin
+        Data.Rows(R, 'A');
+        R.Name := 'caller';
+        Page.RunModal(Page::"RAC Dialog", R);
+        if R.Name <> 'caller' then
+            Error('OBS %1', Data.Show(R));
+    end;
+
     [Test]
     [HandlerFunctions('CancelsDialog')]
     procedure Cancel_Dialog_UnstoredValue()
@@ -44,17 +69,6 @@ codeunit 61006 "RAC Statement Runs"
 
     [Test]
     [HandlerFunctions('CancelsDialog')]
-    procedure Cancel_Dialog_NotRead()
-    var
-        R: Record "RAC Row";
-    begin
-        Data.Rows(R, 'A');
-        R.Name := 'caller';
-        Page.RunModal(Page::"RAC Dialog", R);
-    end;
-
-    [Test]
-    [HandlerFunctions('CancelsDialog')]
     procedure Cancel_Dialog_SameValues()
     var
         R: Record "RAC Row";
@@ -62,19 +76,6 @@ codeunit 61006 "RAC Statement Runs"
         Data.Rows(R, 'A');
         Page.RunModal(Page::"RAC Dialog", R);
         if R.Name <> 'storedA' then
-            Error('OBS %1', Data.Show(R));
-    end;
-
-    [Test]
-    [HandlerFunctions('OksDialog')]
-    procedure Ok_Dialog_UnstoredValue()
-    var
-        R: Record "RAC Row";
-    begin
-        Data.Rows(R, 'A');
-        R.Name := 'caller';
-        Page.RunModal(Page::"RAC Dialog", R);
-        if R.Name <> 'caller' then
             Error('OBS %1', Data.Show(R));
     end;
 
