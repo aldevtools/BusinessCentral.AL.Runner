@@ -330,6 +330,64 @@ page 50213 "TV Tree Styled Coded"
     end;
 }
 
+page 50214 "TV Field Tree"
+{
+    PageType = List;
+    SourceTable = "TV Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowAsTree = true;
+                IndentationColumn = Rec.Level;
+                TreeInitialState = CollapseAll;
+                field(Name; Rec.Name) { }
+                field(Seen; Seen) { }
+            }
+        }
+    }
+    var
+        Seen: Integer;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Other: Record "TV Row";
+    begin
+        Other.Copy(Rec);
+        Seen := Other.Count();
+    end;
+}
+
+page 50215 "TV Event Tree"
+{
+    PageType = List;
+    SourceTable = "TV Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowAsTree = true;
+                IndentationColumn = Rec.Level;
+                field(Name; Rec.Name) { }
+            }
+        }
+    }
+}
+
+codeunit 50216 "TV Event Sub"
+{
+    [EventSubscriber(ObjectType::Page, Page::"TV Event Tree", 'OnAfterGetCurrRecordEvent', '', false, false)]
+    local procedure Current(var Rec: Record "TV Row")
+    begin
+    end;
+}
+
 codeunit 50208 "TV Tests"
 {
     Subtype = Test;
@@ -371,6 +429,93 @@ codeunit 50208 "TV Tests"
         Seed('G', 1, 10, 5);
         P.OpenView();
         Check(Format(Log.Take()), '11');
+    end;
+
+    local procedure AddRow(GroupCode: Code[10]; EntryNo: Integer; Level: Integer)
+    var
+        Row: Record "TV Row";
+    begin
+        Row."Group Code" := GroupCode;
+        Row."Entry No." := EntryNo;
+        Row.Level := Level;
+        Row.Name := GroupCode + Format(EntryNo, 0, 9);
+        Row.Insert();
+    end;
+
+    local procedure Walk(var P: TestPage "TV Tree") Shown: Text
+    begin
+        P.First();
+        repeat
+            Shown += P.Name.Value() + ',';
+        until not P.Next();
+    end;
+
+    // No single key field tells the hidden row (G,2) from the shown ones: (H,2) shows its entry number, (G,1) its group.
+    [Test]
+    procedure Served_RowsCutPageCodeSeesAllRows()
+    var
+        P: TestPage "TV Field Tree";
+    begin
+        SeedRepeatingKeys();
+        P.OpenView();
+        P.First();
+        P.Expand(true);
+        P.Next();
+        Check(P.Name.Value() + ' ' + Format(P.Seen.AsInteger()), 'G2 4');
+    end;
+
+    [Test]
+    procedure Refused_WriteOnRowsCut()
+    var
+        P: TestPage "TV Field Tree";
+    begin
+        SeedRepeatingKeys();
+        P.OpenEdit();
+        P.First();
+        P.Expand(true);
+        P.Name.SetValue('z');
+    end;
+
+    [Test]
+    procedure Refused_PageEventOnRowsCut()
+    var
+        P: TestPage "TV Event Tree";
+    begin
+        SeedRepeatingKeys();
+        P.OpenView();
+        P.First();
+        P.Expand(true);
+        P.Next();
+    end;
+
+    local procedure SeedRepeatingKeys()
+    var
+        Row: Record "TV Row";
+    begin
+        Row.DeleteAll();
+        AddRow('G', 1, 0);
+        AddRow('G', 2, 1);
+        AddRow('H', 1, 0);
+        AddRow('H', 2, 1);
+    end;
+
+    [Test]
+    procedure Served_HiddenRowNoKeyFieldTells()
+    var
+        P: TestPage "TV Tree";
+        Row: Record "TV Row";
+    begin
+        Row.DeleteAll();
+        AddRow('G', 1, 0);
+        AddRow('G', 2, 1);
+        AddRow('H', 1, 0);
+        AddRow('H', 2, 0);
+        P.OpenView();
+        Check(Walk(P), 'G1,H1,H2,');
+        Check(P.Filter.GetFilter("Group Code") + P.Filter.GetFilter("Entry No."), '');
+        P.First();
+        P.Expand(true);
+        Check(Walk(P), 'G1,G2,H1,H2,');
     end;
 
     [Test]

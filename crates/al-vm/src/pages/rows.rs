@@ -409,8 +409,10 @@ impl Session {
             return Ok(false);
         }
         rec.borrow_mut().filters.retain(|f| f.group != super::open::TREE_GROUP);
+        let rows = rec.borrow().tree_rows.clone();
         let r = read(self);
         rec.borrow_mut().filters.extend(cut);
+        rec.borrow_mut().tree_rows = rows;
         r?;
         // A read that waits for OnAfterGetCurrRecord goes on from the rows as the view holds them (`var_tree_read_after_current`).
         if st.borrow().tree_read_pending {
