@@ -1,0 +1,15 @@
+XliffIrregularBody => {
+    id: "xliff-irregular-body",
+    assumed: "A translation file with a form in its body that the generated file of an app lacks, and every read that consults such a file: (1) only the first `<file>` element is read, whatever the language of a later one, or without one; (2) of the units with one id, the first that gives a text stands: a unit without a `<target>`, with an empty one or with `translate=\"no\"` is passed over; (3) in a `<target>` with `<g>`, `<x>` or a comment, the text outside these is cut at each of them and the last piece that is not all white space is the target, with none the unit gives no text; CDATA and the text around it are one piece. Another element inside a `<target>` is not served. BC's compiler refuses a unit without an id",
+    tests: "No Microsoft test found.",
+    probe: "TlIrregularFiles.al (corpus PR 2733). Measured with standalone apps on the 28 series, minor 5.",
+    awaiting: Awaiting {
+        issues: &[],
+        cases: &[
+            r#"corpus-pr2733:"TlIrregular Files"/RepeatedId_FirstWithText"#,
+            r#"corpus-pr2733:"TlIrregular Files"/MarkupInTarget_LastPiece"#,
+            r#"corpus-pr2733:"TlIrregular Files"/SecondFile_NotRead"#,
+        ],
+        since: "2026-12-25",
+    },
+}

@@ -1355,11 +1355,14 @@ impl Session {
     pub(super) fn test_page_caption_from(&mut self, st: &St, extensions: bool) -> Result<String, Signal> {
         self.refuse_kept_open_caption(st)?;
         let object = st.borrow().object as usize;
-        let extended = extensions.then(|| self.extension_page_caption(object)).flatten();
         let assigned = st.borrow().caption.is_some();
+        // An assigned caption stands, so the extensions' caption is not read (and leaves no assumption).
+        let extended = (extensions && !assigned)
+            .then(|| self.extension_page_caption(object))
+            .flatten();
         let base = match &extended {
-            Some(c) if !assigned => c.clone(),
-            _ => self.page_caption(st),
+            Some(c) => c.clone(),
+            None => self.page_caption(st),
         };
         let engine = self.engine();
         // A caption a translation file of the page's app could change in the language in force (ADR-053 step 1).

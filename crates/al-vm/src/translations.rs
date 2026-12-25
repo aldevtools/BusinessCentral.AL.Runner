@@ -52,12 +52,22 @@ fn family(c: &str) -> String {
     c.split('-').next().unwrap_or(c).to_ascii_lowercase()
 }
 
+/// What [`may_have_unit`] answers for a file whose header reads and whose body does not (a package's file is read in these
+/// two steps; an app folder's file fails at the header already).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UnreadBody {
+    MayHaveIt,
+    /// The two readers that only ask whether an extension's file has a unit ([`Session::extension_decides_table_caption`],
+    /// [`Session::only_foreign_translating_extensions_enum`]): such a file counts as one without units, as before this rule.
+    HasNone,
+}
+
 /// Whether a translation file of `language` that app `a` ships has a unit `xliff`, or whether that cannot be told (a file that
 /// is not read or could not be read, a language without a known culture). The one question behind every gate that decides
 /// for one text ([`Session::translated_text_refusal`], [`Session::source_option_caption_in_force`]): files of the language
 /// without a unit for a text leave the text as it is without a file (corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate, a
 /// value without a unit; corpus:"LT EL Evaluate Language" EL_Option_NLD_1043, an OptionCaptionML without one).
-fn may_have_unit(a: &al_ir::AppInfo, language: i32, xliff: &str) -> bool {
+fn may_have_unit(a: &al_ir::AppInfo, language: i32, xliff: &str, unread: UnreadBody) -> bool {
     if !translates_into(a, language) {
         return false;
     }
@@ -72,12 +82,22 @@ fn may_have_unit(a: &al_ir::AppInfo, language: i32, xliff: &str) -> bool {
                 Some(_) => of_the_language || f.target_language.is_empty(),
                 None => {
                     of_the_language && {
-                        let file = a.translation_file(i);
-                        file.error.is_some() || file.unit(xliff).is_some()
+                        let file = consulted_file(a, i);
+                        (file.error.is_some() && unread == UnreadBody::MayHaveIt) || file.unit(xliff).is_some()
                     }
                 }
             }
         })
+}
+
+/// File `i` of app `a` for a read that uses its units: the one way to them, so that a file with an irregular body flags
+/// every such read (assumption `xliff-irregular-body`).
+fn consulted_file(a: &al_ir::AppInfo, i: usize) -> &al_ir::TranslationFile {
+    let file = a.translation_file(i);
+    if file.irregular {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffIrregularBody);
+    }
+    file
 }
 
 /// Whether `properties` declare `name`, in any case.
@@ -257,7 +277,7 @@ impl Session {
         let has = |app: u32, xliff: &str| {
             p.apps
                 .get(app as usize)
-                .is_some_and(|a| may_have_unit(a, language, xliff))
+                .is_some_and(|a| may_have_unit(a, language, xliff, UnreadBody::MayHaveIt))
         };
         let own = format!("{} - {part}", al_ir::xliff_part(kind, &o.name));
         if has(o.app, &own) {
@@ -510,7 +530,7 @@ impl Session {
         let mut others_with_unit = Vec::new();
         let mut fallback = true;
         for &i in &others {
-            let f = a.translation_file(i);
+            let f = consulted_file(a, i);
             if let Some(e) = &f.error {
                 return refuse(&format!("the translation file {} could not be read: {e}", f.name));
             }
@@ -526,7 +546,7 @@ impl Session {
                 "two translation files for {culture}, or one that could not be read"
             )),
             ([i], others) => {
-                let file = a.translation_file(*i);
+                let file = consulted_file(a, *i);
                 if let Some(e) = &file.error {
                     return refuse(&format!("the translation file {} could not be read: {e}", file.name));
                 }
@@ -618,7 +638,7 @@ impl Session {
             same_app(e)
                 || p.apps
                     .get(e.app as usize)
-                    .is_some_and(|a| !may_have_unit(a, language, &own_unit))
+                    .is_some_and(|a| !may_have_unit(a, language, &own_unit, UnreadBody::MayHaveIt))
         });
         if !measured {
             return None;
@@ -763,7 +783,7 @@ impl Session {
             || heads.iter().enumerate().any(|(i, head)| {
                 head.error.is_some()
                     || family(&head.target_language) == family(culture) && {
-                        let file = a.translation_file(i);
+                        let file = consulted_file(a, i);
                         file.error.is_some() || file.unit(unit).is_some()
                     }
             })
@@ -920,9 +940,14 @@ impl Session {
         };
         let language = al_builtins::format::FormatCtx::language(self);
         !extensions_of(p, base).any(|e| {
-            p.apps
-                .get(e.app as usize)
-                .is_some_and(|a| may_have_unit(a, language, &enum_value_unit("EnumExtension", &e.name, value)))
+            p.apps.get(e.app as usize).is_some_and(|a| {
+                may_have_unit(
+                    a,
+                    language,
+                    &enum_value_unit("EnumExtension", &e.name, value),
+                    UnreadBody::HasNone,
+                )
+            })
         })
     }
 
@@ -1146,7 +1171,7 @@ impl Session {
                 }
                 p.apps
                     .get(e.app as usize)
-                    .is_some_and(|a| may_have_unit(a, language, &xliff))
+                    .is_some_and(|a| may_have_unit(a, language, &xliff, UnreadBody::HasNone))
             })
     }
 

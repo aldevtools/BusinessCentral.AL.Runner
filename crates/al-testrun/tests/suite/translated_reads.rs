@@ -356,6 +356,7 @@ fn dutch() -> al_ir::TranslationFile {
         units,
         error: None,
         states: Vec::new(),
+        irregular: false,
     }
 }
 
@@ -758,6 +759,7 @@ fn option_captions_run_only_in_the_pinned_shapes() {
         },
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let got = run_src(OPT_APP, OPT_TESTS, m);
     // corpus:"LT TA Xliff Tests"/TA_Captions_And_Options: a member name that is also its source caption evaluates.
@@ -897,6 +899,7 @@ fn run_extension_captions() -> Vec<(String, Outcome, Vec<al_testrun::assumptions
         )],
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -1022,6 +1025,7 @@ fn an_option_without_a_unit_of_an_extended_table_keeps_its_caption() {
         )],
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -1583,6 +1587,7 @@ fn run_own_extension_caption(own_unit: bool) -> Vec<(String, Outcome, Vec<al_tes
         },
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let foreign = manifest(false);
     let mut foreign2 = manifest(true);
@@ -1592,6 +1597,7 @@ fn run_own_extension_caption(own_unit: bool) -> Vec<(String, Outcome, Vec<al_tes
         units: Vec::new(),
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -1860,6 +1866,7 @@ fn a_foreign_extension_of_a_base_table_without_a_file_gives_the_source_caption()
         units: Vec::new(),
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -1962,6 +1969,7 @@ fn a_foreign_extension_without_a_caption_leaves_the_owning_apps_unit() {
         )],
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let mut ext = manifest(true);
     ext.translation_files = vec![al_ir::TranslationFile {
@@ -1970,6 +1978,7 @@ fn a_foreign_extension_without_a_caption_leaves_the_owning_apps_unit() {
         units: Vec::new(),
         error: None,
         states: Vec::new(),
+        irregular: false,
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -2001,6 +2010,107 @@ fn a_foreign_extension_without_a_caption_leaves_the_owning_apps_unit() {
             assumed,
             &[al_testrun::assumptions::Assumption::XliffForeignExtensionBaseUnit],
             "{test}"
+        );
+    }
+}
+
+/// A caption the test assigns with `CurrPage.Caption` stands: the caption a page extension declares is not read, so the run
+/// carries no assumption id.
+#[test]
+fn an_assigned_page_caption_stays_clean_beside_a_page_extension_caption() {
+    let src = r#"
+page 50850 "ALR Assigned Card"
+{
+    Caption = 'Own caption';
+    layout { area(Content) { } }
+    trigger OnOpenPage()
+    begin
+        CurrPage.Caption := 'Assigned';
+    end;
+}
+pageextension 50851 "ALR Assigned Card Ext" extends "ALR Assigned Card" { Caption = 'Extension caption'; }
+"#;
+    let tests = r#"
+codeunit 50852 "ALR Assigned Caption Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Assigned_TestPageCaption()
+    var
+        P: TestPage "ALR Assigned Card";
+    begin
+        P.OpenView();
+        Error('%1', P.Caption());
+    end;
+}
+"#;
+    let got = run_src(src, tests, manifest(false));
+    let (_, outcome, assumed) = find(&got, "Assigned_TestPageCaption");
+    assert!(
+        matches!(outcome, Outcome::Fail(why) if why.contains("Assigned")),
+        "{outcome:?}"
+    );
+    assert!(assumed.is_empty(), "{assumed:?}");
+}
+
+/// The extension's file of a package: its header reads, its body does not (a form without a cell). The two readers that ask
+/// only whether a unit exists keep the source caption.
+#[test]
+fn an_unreadable_body_of_an_extensions_file_keeps_the_source_caption() {
+    struct Broken([al_ir::TranslationFile; 1], al_ir::TranslationFile);
+    impl al_ir::TranslationSource for Broken {
+        fn files(&self) -> &[al_ir::TranslationFile] {
+            &self.0
+        }
+        fn file(&self, _: usize) -> &al_ir::TranslationFile {
+            &self.1
+        }
+    }
+    let head = al_ir::TranslationFile {
+        name: "Translations/Ext.de-DE.xlf".into(),
+        target_language: "de-DE".into(),
+        ..Default::default()
+    };
+    let body = al_ir::TranslationFile {
+        name: head.name.clone(),
+        error: Some("a <trans-unit> without id".into()),
+        ..Default::default()
+    };
+    let mut m = manifest(true);
+    m.translation_source = Some(al_ir::TranslationSourceRef(std::sync::Arc::new(Broken([head], body))));
+    let mut base = manifest(true);
+    base.translation_files = vec![al_ir::TranslationFile {
+        name: "Translations/Base.de-DE.xlf".into(),
+        target_language: "de-DE".into(),
+        units: vec![(
+            unit(&[("Table", "ALR Unit Captioned"), ("Property", "Caption")]),
+            "Einheit Beschriftung".to_string(),
+        )],
+        ..Default::default()
+    }];
+    let rt = CorpusRuntime::try_run_suites_with(
+        vec![
+            app("tests", &["base", "ext"], BASE_UNIT_TESTS),
+            app("base", &[], BASE_UNIT_APP),
+            app("ext", &["base"], BASE_UNIT_EXT),
+        ],
+        vec![al_sema::AppKind::Workspace; 3],
+        &[manifest(false), base, m],
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        &RunOptions::default(),
+    )
+    .expect("the run starts");
+    assert!(!rt.results().is_empty());
+    for r in rt.results() {
+        assert!(
+            matches!(&r.outcome, Outcome::Fail(why) if why.contains("Einheit Beschriftung")),
+            "{}: {:?}",
+            r.test,
+            r.outcome
         );
     }
 }
