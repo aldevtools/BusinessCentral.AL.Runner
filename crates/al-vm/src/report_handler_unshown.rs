@@ -111,7 +111,7 @@ impl Session {
             return self.report_handler_answers(inst, schema, HandedRun::WithPage);
         }
         let with_parameters = self.report.execute_parameters.is_some();
-        let taken = !save_as && (!with_parameters || self.in_handler_of(schema.object));
+        let taken = !save_as && (!with_parameters || self.handler_of(schema.object).is_some());
         if !taken || !self.report_handler_gets_run(schema, shows_page) {
             return Ok(false);
         }
@@ -173,20 +173,19 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the innermost running `[ReportHandler]` is one of this report.
-    fn in_handler_of(&self, report: usize) -> bool {
-        (self.report.handed_over.last()).is_some_and(|h| h.report == report)
+    /// The run whose `[ReportHandler]` runs now, where it is one of this report.
+    fn handler_of(&self, report: usize) -> Option<&HandedOver> {
+        (self.report.handed_over.last()).filter(|h| h.report == report)
     }
 
-    /// The run whose `[ReportHandler]` runs now, where it is one of this report and has a MarkedOnly record.
+    /// `handler_of` a run with a MarkedOnly record.
     fn handler_with_record(&self, report: usize) -> Option<&HandedOver> {
-        let handed = self.report.handed_over.last();
-        handed.filter(|h| h.report == report && h.marked_only.is_some())
+        self.handler_of(report).filter(|h| h.marked_only.is_some())
     }
 
     /// Whether the running handler got its report from a static `RunModal(id, false)` or a `Run` without the page.
     pub(crate) fn handed_without_page(&self, report: usize) -> bool {
-        (self.report.handed_over.last()).is_some_and(|h| h.report == report && !h.with_page)
+        self.handler_of(report).is_some_and(|h| !h.with_page)
     }
 
     /// An Execute or Print of a report variable starts. In the handler of a run of that report, one that is not processing-only,

@@ -307,6 +307,8 @@ fn the_first_use_after_a_clear_in_the_handler_runs_the_request_pages_on_init() {
 }
 
 /// The report the handler got runs once: a second SaveAs raises, wherever the first one was (cells Window_EuSu, Window_Shsp).
+/// Without a record argument too: cells NoRec_SS_Window, NoRec_SS_NoWindow, NoRec_ES_Window and NoRec_SP_Window of a standalone
+/// probe on a local Business Central, with the same answer for a plain and a filtered record (Plain_SS_Window, Filter_SS_Window).
 #[test]
 fn a_second_save_as_of_the_report_the_handler_got_raises() {
     let once = "'The object has been run. Use the function CLEAR(Report).'";
