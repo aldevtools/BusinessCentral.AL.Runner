@@ -68,6 +68,25 @@ table 50106 "LC Read Ind On"
     end;
 }
 
+table 50107 "LC Read Ind Ext"
+{
+    fields { field(1; Id; Integer) { } field(2; Amount; Decimal) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+tableextension 50107 "LC Read Ind Ext X" extends "LC Read Ind Ext"
+{
+    trigger OnBeforeModify()
+    begin
+    end;
+}
+
+permissionset 50100 "LC R"
+{
+    Assignable = true;
+    Permissions = tabledata "LC Read Ind Before" = R, tabledata "LC Read Ind Ext" = R;
+}
+
 codeunit 50110 "LC Granted"
 {
     Permissions = tabledata "LC Ind" = rimd, tabledata "LC Read Ind" = rimd, tabledata "LC Read Ind On" = rimd;
@@ -117,6 +136,9 @@ codeunit 50110 "LC Granted"
 codeunit 50120 "LC Tests"
 {
     Subtype = Test;
+
+    var
+        Mock: Codeunit "Permissions Mock";
 
     local procedure Expect(Txt: Text; Code: Text)
     begin
@@ -294,6 +316,86 @@ codeunit 50120 "LC Tests"
         R.ModifyAll(Amount, 2, true);
     end;
 
+    local procedure SeedAndRestrict()
+    var
+        B: Record "LC Read Ind Before";
+        E: Record "LC Read Ind Ext";
+    begin
+        B.Id := 1;
+        B.Insert();
+        E.Id := 1;
+        E.Insert();
+        Restrict();
+    end;
+
+    local procedure Restrict()
+    begin
+        Mock.Start();
+        Mock.Set('LC R');
+    end;
+
+    [Test]
+    procedure BulkNoMatchDeniedTableTrigger()
+    var
+        R: Record "LC Read Ind Before";
+    begin
+        SeedAndRestrict();
+        R.SetRange(Id, 99);
+        R.ModifyAll(Amount, 2, true);
+    end;
+
+    [Test]
+    procedure BulkNoMatchDeniedExtensionTrigger()
+    var
+        R: Record "LC Read Ind Ext";
+    begin
+        SeedAndRestrict();
+        R.SetRange(Id, 99);
+        R.ModifyAll(Amount, 2, true);
+    end;
+
+    [Test]
+    procedure BulkEmptyDeniedTableTriggerRecordRef()
+    var
+        RR: RecordRef;
+    begin
+        Restrict();
+        RR.Open(Database::"LC Read Ind Before");
+        RR.DeleteAll(true);
+    end;
+
+    [Test]
+    procedure BulkEmptyDeniedExtensionTriggerRecordRef()
+    var
+        RR: RecordRef;
+    begin
+        Restrict();
+        RR.Open(Database::"LC Read Ind Ext");
+        RR.DeleteAll(true);
+    end;
+
+    [Test]
+    procedure BulkMatchDeniedTableTrigger()
+    var
+        R: Record "LC Read Ind Before";
+    begin
+        SeedAndRestrict();
+        asserterror R.ModifyAll(Amount, 2, true);
+        Expect('Sorry, the current permissions prevented the action. (TableData 50105 LC Read Ind Before Modify: main)', 'DB:ClientModifyDenied');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure BulkMatchDeniedExtensionTrigger()
+    var
+        R: Record "LC Read Ind Ext";
+    begin
+        SeedAndRestrict();
+        asserterror R.ModifyAll(Amount, 2, true);
+        Expect('Sorry, the current permissions prevented the action. (TableData 50107 LC Read Ind Ext Modify: main)', 'DB:ClientModifyDenied');
+        Mock.Stop();
+    end;
+
     [Test]
     procedure BlankInsert()
     var
@@ -318,10 +420,11 @@ fn license() -> Arc<al_host::license::License> {
                     (50101, 50101, 31),
                     (50102, 50102, 480),
                     (50104, 50104, 31),
-                    // 50105: Read indirect, Insert, Modify and Delete yes. 50106: all indirect.
+                    // 50105 and 50107: Read indirect, Insert, Modify and Delete yes. 50106: all indirect.
                     (50105, 50105, 62),
                     (50106, 50106, 480),
-                    (50107, 99999, 31),
+                    (50107, 50107, 62),
+                    (50108, 99999, 31),
                 ],
             ),
             ("Codeunit", &[(1, 999999, 31)]),
@@ -400,6 +503,23 @@ fn a_bulk_write_by_row_gets_no_read_check_from_the_license() {
         "BulkByRowNoMatchReadRefusedByLicense",
         "finds no row on a table that has rows",
     );
+}
+
+/// A bulk write the permission sets deny, on a table whose license limits the read, keeps the decision of each row state as it
+/// was before the read check, with a trigger of the table and with one of a table extension.
+#[test]
+fn a_denied_bulk_write_under_a_license_that_limits_the_read_keeps_each_row_state() {
+    for trigger in ["TableTrigger", "ExtensionTrigger"] {
+        passes(&format!("BulkMatchDenied{trigger}"));
+        refused(
+            &format!("BulkNoMatchDenied{trigger}"),
+            "a write on a missing or existing row, through a RecordRef or with triggers",
+        );
+        refused(
+            &format!("BulkEmptyDenied{trigger}RecordRef"),
+            "on an empty table with triggers, through a RecordRef or with the object's Permissions",
+        );
+    }
 }
 
 #[test]

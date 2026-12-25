@@ -332,6 +332,35 @@ codeunit 50155 "LT DR Route"
         Done();
     end;
 
+    // Claim: a subscriber makes a bulk write read its rows first also where the trigger mask of the table is 4 and known: the
+    // DeleteAll of Seed asks it before each cell. TryStmt calls the TryFunction as a statement.
+    [Test]
+    procedure DeleteMaskSubscriber_ReadsFirst()
+    begin
+        Start(false);
+        Cells('Rec', Database::"LT DR Mask Sub", 'ModifyAll', false, 'match', 'none=Read;R=Modify;MD=Read');
+        Cells('Rec', Database::"LT DR Mask Sub", 'ModifyAll', false, 'nomatch', 'none=Read;MD=Read');
+        Cells('Rec', Database::"LT DR Mask Sub", 'DeleteAll', false, 'match', 'none=Read;R=Delete;MD=Read');
+        Cells('Rec', Database::"LT DR Mask Sub", 'DeleteAll', false, 'nomatch', 'none=Read;MD=Read');
+        Cells('TryStmt', Database::"LT DR Mask Sub", 'ModifyAll', false, 'match', 'none=Read;R=Modify;MD=Read');
+        Cells('TryStmt', Database::"LT DR Mask Sub", 'ModifyAll', false, 'nomatch', 'none=Read;MD=Read');
+        Cells('TryStmt', Database::"LT DR Mask Sub", 'DeleteAll', false, 'match', 'none=Read;R=Delete;MD=Read');
+        Cells('TryStmt', Database::"LT DR Mask Sub", 'DeleteAll', false, 'nomatch', 'none=Read;MD=Read');
+        Done();
+    end;
+
+    // Claim: with Read, such a write over no matching row is allowed, whatever the session may write.
+    [Test]
+    procedure DeleteMaskSubscriber_NoMatchAllowed()
+    begin
+        Start(false);
+        Cells('Rec', Database::"LT DR Mask Sub", 'ModifyAll', false, 'nomatch', 'R=ok');
+        Cells('Rec', Database::"LT DR Mask Sub", 'DeleteAll', false, 'nomatch', 'R=ok');
+        Cells('TryStmt', Database::"LT DR Mask Sub", 'ModifyAll', false, 'nomatch', 'R=ok');
+        Cells('TryStmt', Database::"LT DR Mask Sub", 'DeleteAll', false, 'nomatch', 'R=ok');
+        Done();
+    end;
+
     // Claim: in a TryFunction whose result is used the write error comes before any row code, also where the write is allowed and only Read is denied.
     [Test]
     procedure UsedTryFunction_RowCodeRoutes()
@@ -476,6 +505,8 @@ codeunit 50155 "LT DR Route"
                 Acts.GoRef(TableId, RunTrigger, NoMatch);
             'Try':
                 if TryAct(TableId, Op, RunTrigger, NoMatch) then;
+            'TryStmt':
+                TryAct(TableId, Op, RunTrigger, NoMatch);
             'TryRef':
                 if TryActRef(TableId, RunTrigger, NoMatch) then;
         end;

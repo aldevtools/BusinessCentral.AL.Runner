@@ -212,6 +212,22 @@ table 50162 "LT DR Mask"
     }
 }
 
+table 50163 "LT DR Mask Sub"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(10; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
 tableextension 50151 "LT DR X Ext Before" extends "LT DR Ext Before"
 {
     trigger OnBeforeModify()
@@ -303,7 +319,8 @@ permissionset 50152 "LT DR R"
         tabledata "LT DR MediaSet" = R,
         tabledata "LT DR Ext Media" = R,
         tabledata "LT DR Db" = R,
-        tabledata "LT DR Mask" = R;
+        tabledata "LT DR Mask" = R,
+        tabledata "LT DR Mask Sub" = R;
 }
 
 permissionset 50153 "LT DR Ind R"
@@ -321,7 +338,8 @@ permissionset 50153 "LT DR Ind R"
         tabledata "LT DR MediaSet" = r,
         tabledata "LT DR Ext Media" = r,
         tabledata "LT DR Db" = r,
-        tabledata "LT DR Mask" = r;
+        tabledata "LT DR Mask" = r,
+        tabledata "LT DR Mask Sub" = r;
 }
 
 permissionset 50154 "LT DR MD"
@@ -339,7 +357,8 @@ permissionset 50154 "LT DR MD"
         tabledata "LT DR MediaSet" = MD,
         tabledata "LT DR Ext Media" = MD,
         tabledata "LT DR Db" = MD,
-        tabledata "LT DR Mask" = MD;
+        tabledata "LT DR Mask" = MD,
+        tabledata "LT DR Mask Sub" = MD;
 }
 
 permissionset 50155 "LT DR Ind MD"
@@ -357,7 +376,8 @@ permissionset 50155 "LT DR Ind MD"
         tabledata "LT DR MediaSet" = md,
         tabledata "LT DR Ext Media" = md,
         tabledata "LT DR Db" = md,
-        tabledata "LT DR Mask" = md;
+        tabledata "LT DR Mask" = md,
+        tabledata "LT DR Mask Sub" = md;
 }
 
 permissionset 50156 "LT DR RMD"
@@ -375,7 +395,8 @@ permissionset 50156 "LT DR RMD"
         tabledata "LT DR MediaSet" = RMD,
         tabledata "LT DR Ext Media" = RMD,
         tabledata "LT DR Db" = RMD,
-        tabledata "LT DR Mask" = RMD;
+        tabledata "LT DR Mask" = RMD,
+        tabledata "LT DR Mask Sub" = RMD;
 }
 
 codeunit 50151 "LT DR Log"
@@ -414,6 +435,22 @@ codeunit 50152 "LT DR Subs"
     begin
         Log.Add('b');
     end;
+
+    [EventSubscriber(ObjectType::Table, Database::"LT DR Mask Sub", 'OnBeforeModifyEvent', '', false, false)]
+    local procedure OnBeforeModifyMaskSub(var Rec: Record "LT DR Mask Sub")
+    var
+        Log: Codeunit "LT DR Log";
+    begin
+        Log.Add('b');
+    end;
+
+    [EventSubscriber(ObjectType::Table, Database::"LT DR Mask Sub", 'OnBeforeDeleteEvent', '', false, false)]
+    local procedure OnBeforeDeleteMaskSub(var Rec: Record "LT DR Mask Sub")
+    var
+        Log: Codeunit "LT DR Log";
+    begin
+        Log.Add('b');
+    end;
 }
 
 codeunit 50156 "LT DR Db Subs"
@@ -421,7 +458,7 @@ codeunit 50156 "LT DR Db Subs"
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetGlobalTableTriggerMask', '', false, false)]
     local procedure OnGetMask(TableId: Integer; var TableTriggerMask: Integer)
     begin
-        if TableId = Database::"LT DR Mask" then
+        if TableId in [Database::"LT DR Mask", Database::"LT DR Mask Sub"] then
             TableTriggerMask := 4;
     end;
 
@@ -432,7 +469,7 @@ codeunit 50156 "LT DR Db Subs"
             OnDatabaseModify := true;
             OnDatabaseDelete := true;
         end;
-        if TableId = Database::"LT DR Mask" then
+        if TableId in [Database::"LT DR Mask", Database::"LT DR Mask Sub"] then
             OnDatabaseDelete := true;
     end;
 
@@ -471,6 +508,7 @@ codeunit 50153 "LT DR Acts"
         ExtMedia: Record "LT DR Ext Media";
         Db: Record "LT DR Db";
         Mask: Record "LT DR Mask";
+        MaskSub: Record "LT DR Mask Sub";
     begin
         case TableId of
             Database::"LT DR Plain":
@@ -655,6 +693,18 @@ codeunit 50153 "LT DR Acts"
                             Mask.ModifyAll(Value, 5, RunTrigger);
                         'DeleteAll':
                             Mask.DeleteAll(RunTrigger);
+                    end;
+                end;
+            Database::"LT DR Mask Sub":
+                begin
+                    if NoMatch then
+                        MaskSub.SetRange(Id, 99);
+                    MaskSub.Id := 1;
+                    case Op of
+                        'ModifyAll':
+                            MaskSub.ModifyAll(Value, 5, RunTrigger);
+                        'DeleteAll':
+                            MaskSub.DeleteAll(RunTrigger);
                     end;
                 end;
         end;

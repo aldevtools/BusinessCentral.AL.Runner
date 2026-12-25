@@ -1692,31 +1692,8 @@ impl Session {
             }
             R::Insert | R::Modify | R::Delete | R::Rename => {}
             R::ModifyAll | R::DeleteAll => {
-                let triggers = permission_probed::bulk_by_row::bulk_run_trigger(method, args);
-                let rows = self.permission_row_count(rec, &[])?;
-                if rows == 0 {
-                    // Over an empty table BC raises nothing without Read, on every route (corpus PR 2487). Set-based, without
-                    // RunTrigger: corpus:"LT P116 Mock Basics"/P116_ReadOnlySet. A Media field alone adds no flag here: the
-                    // empty DeleteAll cells of "LT DR Route".EmptyTable_NothingDenied (corpus PR 2783) are all allowed.
-                    // A set-based one raises its TryFunction error at the write call, unflagged.
-                    if triggers || self.bulk_runs_row_code(rec, method, triggers)? {
-                        self.denied_used_try_write(method)?;
-                        assume(Assumption::InherentPermissionsLowerCaseLetters);
-                    }
+                if !self.bulk_write_denied(method, rec, args, access, indirect, by, caller)? {
                     return Ok(());
-                }
-                let filters = rec.borrow().filters.clone();
-                if self.permission_row_count(rec, &filters)? == 0 {
-                    // Asked only here: it can run the database trigger setup.
-                    if self.no_match_by_row(rec, method, triggers, access.id)? {
-                        // `bulk_by_row_read_check` raised a denied Read before: allowed, no row is written and nothing raised.
-                        self.denied_used_try_write(method)?;
-                        assume(Assumption::InherentPermissionsLowerCaseLetters);
-                        return self.permission_gate_record(R::Count, rec, &[], caller);
-                    }
-                    if !self.bulk_no_match_denied(method, rec, args, access, indirect, by, caller, rows)? {
-                        self.bulk_no_match_probed(access, caller)?;
-                    }
                 }
             }
             // Truncate of an empty table raises nothing (corpus PR 2487).
