@@ -710,8 +710,7 @@ impl Providers {
     /// A read of a table of `kind` (every read of the Session and Active Session tables comes here): of those two, refused
     /// under `--no-client` ([`Self::no_client_session_read`]).
     fn session_table_read(&self, kind: Virtual) -> Result<(), StoreError> {
-        if matches!(kind, Virtual::Session | Virtual::ActiveSession) {
-        }
+        if matches!(kind, Virtual::Session | Virtual::ActiveSession) {}
         self.no_client_session_read(kind)
     }
 

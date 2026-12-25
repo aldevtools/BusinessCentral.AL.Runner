@@ -126,29 +126,10 @@ macro_rules! runner_line {
 
 crate::session_fields::session_fields!(plain_fields);
 
-impl Session {
-}
+impl Session {}
 
 // `LoginImage` holds the plain fields and is `Send + Sync`: a field that holds an `Rc` cannot be put in this class.
 const _: fn() = || {
     fn both<T: Send + Sync>() {}
     both::<PlainFields>();
 };
-
-#[cfg(test)]
-mod tests {
-    use crate::{Engine, Session};
-
-    fn session() -> Session {
-        let l = al_testkit::compile("codeunit 50100 C { }");
-        Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)))
-    }
-
-    // Every name the list leaves out is a field of the table: a renamed field is not left out by a stale name.
-
-    // The session state al-testrun compares after a thaw of the held login (runner issue 10078): the application areas,
-    // which `ApplicationArea()` reads, count; a counter a login advances does not.
-
-    // The rows a login's full Get read are keyed by the commit count; a login commits when it ends, so a held login and a
-    // fresh one never agree on them, and they are not compared: with them the whole hub would count as differing.
-}

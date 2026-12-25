@@ -864,6 +864,13 @@ mod tests {
         (session, globals)
     }
 
+    /// What the session's instance of the SingleInstance codeunit `memo` holds.
+    fn single_lines(s: &Session, memo: usize) -> Vec<String> {
+        let mut render = Render::new(s);
+        assert!(render.value(&Value::Codeunit(s.singletons[&memo].clone()), 0).is_ok());
+        render.lines
+    }
+
     // A temporary buffer's origin and own read name the row that stores their row version, not the number, which counts
     // the writes the session made before (al-runner issue 10078).
     #[test]
@@ -878,7 +885,7 @@ mod tests {
         let mut s = Session::new(engine);
         let inst = s.codeunit_instance(memo);
         assert!(s.call(memo, 0, inst, vec![]).is_ok());
-        let lines = s.single_states().remove(&memo).unwrap().unwrap();
+        let lines = single_lines(&s, memo);
         let buffer = lines.iter().find(|l| l.contains("own read")).unwrap();
         assert!(buffer.contains("origin version row 0 of temp table 0"), "{buffer}");
         assert!(buffer.contains(r#"Some("row 0 of temp table 0")"#), "{buffer}");
@@ -907,7 +914,7 @@ mod tests {
     fn fill(s: &mut Session, memo: usize, v: i32) -> Vec<String> {
         let inst = s.codeunit_instance(memo);
         assert!(s.call(memo, 0, inst, vec![Value::Integer(v)]).is_ok());
-        s.single_states().remove(&memo).unwrap().unwrap()
+        single_lines(s, memo)
     }
 
     // Two sessions whose SingleInstance record read the same row compare equal when only the session counters the
@@ -931,7 +938,7 @@ mod tests {
         let (mut c, _) = session_with_counters_ahead(5);
         fill(&mut c, memo, 10);
         c.commits += 1;
-        assert_ne!(held, c.single_states().remove(&memo).unwrap().unwrap());
+        assert_ne!(held, single_lines(&c, memo));
     }
 
     fn library(kind: LibraryKind, v: LibraryValue) -> Value {

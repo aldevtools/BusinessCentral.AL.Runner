@@ -90,7 +90,12 @@ impl Session {
         marks: al_builtins::assumptions::HitBits,
         which: &std::collections::BTreeSet<usize>,
     ) -> al_builtins::assumptions::HitBits {
-        let chosen = || self.singletons.iter().filter(|(o, _)| which.contains(o)).map(|(_, i)| i);
+        let chosen = || {
+            self.singletons
+                .iter()
+                .filter(|(o, _)| which.contains(o))
+                .map(|(_, i)| i)
+        };
         if chosen().any(|i| !matches!(i.borrow().unmeasured, None | Some(SingleMark::Held(_)))) {
             return marks;
         }
@@ -350,7 +355,7 @@ enum 50102 Shade
     #[test]
     fn list_add_on_a_marked_global_reads_nothing() {
         let (mut s, call) = memo();
-        assert_eq!(s.mark_singles_held(&[(held(), None)]), HitBits::EMPTY);
+        assert_eq!(s.mark_singles_held(held(), &[0].into()), HitBits::EMPTY);
         let (r, hit) = call(&mut s, "Add", vec![Integer(1)]);
         assert!(r.is_ok() && !hit, "List.Add marks: {r:?}");
         let (r, hit) = call(&mut s, "Count", vec![]);
@@ -368,7 +373,7 @@ enum 50102 Shade
     fn list_add_on_a_read_only_list_reads_it() {
         let (mut s, call) = memo();
         assert!(call(&mut s, "SetOrdinals", vec![]).0.is_ok());
-        assert_eq!(s.mark_singles_held(&[(held(), None)]), HitBits::EMPTY);
+        assert_eq!(s.mark_singles_held(held(), &[0].into()), HitBits::EMPTY);
         let (r, hit) = call(&mut s, "Add", vec![Integer(1)]);
         assert!(
             matches!(r, Err(Signal::Error(_))) && hit,
