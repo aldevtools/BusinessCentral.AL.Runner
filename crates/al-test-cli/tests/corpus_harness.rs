@@ -97,9 +97,9 @@ fn codeunit_ids(file: &Path) -> Vec<u32> {
         .collect()
 }
 
-/// Codeunit id -> the first folder below `app` of the file that declares it. A scan of this test's own, so that the
-/// area attribution of `al_test_cli::corpus` is checked against something else.
-fn declared_areas(app: &str) -> BTreeMap<u32, String> {
+/// Codeunit id -> the first folder below its app (one of `apps`) of the file that declares it. A scan of this test's
+/// own, so that the area attribution of `al_test_cli::corpus` is checked against something else.
+fn declared_areas(apps: &[String]) -> BTreeMap<u32, String> {
     fn walk(app: &Path, dir: &Path, out: &mut BTreeMap<u32, String>) {
         for e in std::fs::read_dir(dir).unwrap() {
             let p = e.unwrap().path();
@@ -121,9 +121,11 @@ fn declared_areas(app: &str) -> BTreeMap<u32, String> {
             }
         }
     }
-    let app = root().join(app);
     let mut out = BTreeMap::new();
-    walk(&app, &app, &mut out);
+    for app in apps {
+        let app = root().join(app);
+        walk(&app, &app, &mut out);
+    }
     out
 }
 
@@ -162,9 +164,9 @@ fn main_passed_by_bc(versions: &[VersionEntry]) -> Vec<(String, BTreeSet<CaseId>
 /// path of the report; the CI jobs `corpus run BC 27/28/29` run every pass.
 fn selection() -> BTreeSet<u32> {
     let cfg = oracle_file();
-    let versions = cfg.versions;
+    let versions = &cfg.versions;
     let mut out = BTreeSet::new();
-    for v in &versions {
+    for v in versions {
         for (i, (view, _)) in al_test_cli::pass::passes(v).into_iter().enumerate() {
             for s in view.suites {
                 let cases = suite_cases(&s).into_iter().map(|c| c.id.codeunit);
@@ -176,8 +178,8 @@ fn selection() -> BTreeSet<u32> {
             }
         }
     }
-    let passed_by_bc = main_passed_by_bc(&versions);
-    let areas = declared_areas(&cfg.main_apps()[0]);
+    let passed_by_bc = main_passed_by_bc(versions);
+    let areas = declared_areas(cfg.main_apps());
     let common = drift::common(&passed_by_bc);
     for area in ["json", "record"] {
         let first = common.iter().find(|c| areas[&c.codeunit] == area);
@@ -319,11 +321,19 @@ fn every_oracle_codeunit_is_in_the_index_in_the_area_of_its_folder() {
     require_corpus();
     let cfg = oracle_file();
     for v in &cfg.versions {
-        let main = (&cfg.main_apps()[0], oracle_cases(&v.junit, OracleFormat::Junit));
-        let suites = v.suites.iter().map(|s| (&s.app, suite_cases(s)));
-        for (app, cases) in std::iter::once(main).chain(suites) {
-            let index = al_test_cli::corpus::discover(&root().join(app)).unwrap();
-            let areas = declared_areas(app);
+        let main = al_test_cli::main_apps::MainApps::of(&root(), &cfg).discover();
+        let main = (
+            cfg.main_apps(),
+            main.unwrap(),
+            oracle_cases(&v.junit, OracleFormat::Junit),
+        );
+        let suites = v.suites.iter().map(|s| {
+            let index = al_test_cli::corpus::discover(&root().join(&s.app)).unwrap();
+            (std::slice::from_ref(&s.app), index, suite_cases(s))
+        });
+        for (apps, index, cases) in std::iter::once(main).chain(suites) {
+            let areas = declared_areas(apps);
+            let app = apps.join(", ");
             for c in cases {
                 let cu = c.id.codeunit;
                 assert_eq!(
@@ -344,7 +354,7 @@ fn every_oracle_codeunit_is_in_the_index_in_the_area_of_its_folder() {
 fn every_selected_case_is_reported_in_its_area_on_every_version() {
     let run = all_versions();
     let cfg = oracle_file();
-    let areas = declared_areas(&cfg.main_apps()[0]);
+    let areas = declared_areas(cfg.main_apps());
     for v in &cfg.versions {
         let r = run.json(v.major);
         let cases = run.selected_of(oracle_cases(&v.junit, OracleFormat::Junit));

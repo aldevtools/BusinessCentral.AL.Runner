@@ -1224,6 +1224,24 @@ fn pass_app_dirs<'a>(
     Ok((corpus_deps, app_dirs, app_index))
 }
 
+/// The test codeunits a selection compiles from: the main apps' (`main`) and each suite's, in app and id order.
+fn compile_roots(
+    main: impl Iterator<Item = (usize, u32)>,
+    version: &config::VersionEntry,
+    app_index: &[(&str, usize)],
+    suite_cases: &[Vec<oracle::OracleCase>],
+) -> Vec<(usize, u32)> {
+    let mut v: Vec<(usize, u32)> = main.collect();
+    for (suite, cases) in version.suites.iter().zip(suite_cases) {
+        if let Some((_, app)) = app_index.iter().find(|(a, _)| *a == suite.app) {
+            v.extend(cases.iter().map(|c| (*app, c.id.codeunit)));
+        }
+    }
+    v.sort_unstable();
+    v.dedup();
+    v
+}
+
 /// The apps whose dependencies a pass loads: the main apps, or for a pass of `alone` suites the probe app the job
 /// published.
 fn published_apps(root: &Path, cfg: &config::OracleFile, version: &config::VersionEntry, pass: &Pass) -> MainApps {
@@ -1805,18 +1823,10 @@ fn run_version_inner(
     // A selection roots the compile at the selected test codeunits (app index, object id); so does a pass without the
     // main app's tests, at its suites' codeunits.
     let only = (selecting || !pass.main).then(|| {
-        let mut v: Vec<(usize, u32)> = cases
+        let main = cases
             .iter()
-            .map(|c| (first_main + index.app_of(c.id.codeunit), c.id.codeunit))
-            .collect();
-        for (suite, cases) in version.suites.iter().zip(&suite_cases_all) {
-            if let Some((_, app)) = app_index.iter().find(|(a, _)| *a == suite.app) {
-                v.extend(cases.iter().map(|c| (*app, c.id.codeunit)));
-            }
-        }
-        v.sort_unstable();
-        v.dedup();
-        v
+            .map(|c| (first_main + index.app_of(c.id.codeunit), c.id.codeunit));
+        compile_roots(main, version, &app_index, &suite_cases_all)
     });
     let mut opts = runtime::RunOptions {
         // ADR-061 section 5: the fixed run seed 1 keeps the ratchet repeatable; `--seed N` is for local checks.

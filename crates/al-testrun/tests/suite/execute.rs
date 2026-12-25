@@ -19,7 +19,7 @@ fn execute(apps: Vec<AppSource>) -> CorpusRuntime {
     let suites: Vec<SuiteRun> = (0..apps.len())
         .map(|a| SuiteRun {
             name: format!("app{a}"),
-            app: Some(a),
+            apps: Some(vec![a]),
             runner: None,
             driver: None,
         })
