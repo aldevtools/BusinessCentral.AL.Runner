@@ -26,7 +26,7 @@
 //!
 //! | Report | Format | Selection | Evidence |
 //! |---|---|---|---|
-//! | no extension, any layouts | Xml | any (an Xml save reads none) | corpus-pr2460; with a selection: standalone app only |
+//! | no extension, any layouts | Xml | any (an Xml save reads none) | corpus PR 2460; with a selection: standalone app only |
 //! | no extension, an RDLC layout file | Pdf, Excel, Word | none | corpus-pr2460:"RPT ColErr Fmt Tests" |
 //! | no extension, an RDLC and a Word layout (properties or a rendering section) and a default that names the RDLC one | Pdf, Excel, Word | none | corpus-pr2752:"RPT ColErr Layouts Tests" |
 //! | no extension, the same with a default that names the Word one, or `WordLayout` alone with `DefaultLayout = Word` | Pdf, Word, Html | none | corpus-pr2752:"RPT ColErr Layouts Tests" |
@@ -42,7 +42,7 @@
 //!
 //! A format that BC refuses before the dataset (ReportNoLayout, ReportUnsupportedFormat, ReportProcessingOnly) is the save
 //! table's answer, not this file's. So is a report with an RDLC and a Word layout and no default: BC takes the RDLC one
-//! (corpus-pr2752, `BothNoDefault_*`), the save table refuses every format but Xml. A request page save serves the same rows for a failing format expression only
+//! (corpus PR 2752, `BothNoDefault_*`), the save table refuses every format but Xml. A request page save serves the same rows for a failing format expression only
 //! ([`Session::request_page_save_error`]); a failing source is refused there (issue 11594).
 
 use super::save_trigger_error::FailedSave;
