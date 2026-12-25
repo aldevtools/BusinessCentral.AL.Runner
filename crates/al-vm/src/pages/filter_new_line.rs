@@ -75,7 +75,7 @@ impl Session {
                 && s.placeholder_line
                 && s.new_line
                 && !s.dirty
-                && s.window.is_empty()
+                && (s.window.is_empty() || s.filter_line.is_some())
                 && s.parts.is_empty()
                 && s.hidden_parts.is_empty()
         };
@@ -171,12 +171,13 @@ impl Session {
     /// Reads the view as when the page opens, then shows the new-row line once when the page `stays` on it. A view without
     /// rows shows the line twice (corpus pull request 2830, RecNew_Edit_FromNewLine_NoRow_None).
     fn read_view_then_new_line(&mut self, st: &St, stays: bool) -> Result<(), Signal> {
+        // The rows the client holds above the line of an earlier filter.
+        st.borrow_mut().window.clear();
         if self.view_row_count(st)? == 0 {
             self.show_new_line_of_empty_view(st, true, false)?;
         } else {
             {
                 let mut s = st.borrow_mut();
-                s.window.clear();
                 s.draft = false;
                 s.dirty = false;
                 s.placeholder_line = false;
