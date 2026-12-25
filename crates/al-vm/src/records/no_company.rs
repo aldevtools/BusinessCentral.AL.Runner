@@ -5,6 +5,29 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_ir as ir;
 
+/// What BC does with a FlowField of a record that names no company.
+#[derive(Clone, Copy, PartialEq)]
+enum Calculated {
+    /// It reads no per-company table.
+    Answers,
+    /// The choose-company error with the caption of this table.
+    Raises(usize),
+    /// The whole install fails: no AL code catches it.
+    EndsInstall,
+    NotMeasured,
+}
+
+impl Calculated {
+    /// Two FlowFields of one calculation: one that answers changes nothing, and no cell says which of two failures comes first.
+    fn and(self, other: Calculated) -> Calculated {
+        match (self, other) {
+            (Calculated::Answers, only) | (only, Calculated::Answers) => only,
+            (one, two) if one == two => one,
+            _ => Calculated::NotMeasured,
+        }
+    }
+}
+
 /// `User Login`: `Count` with no company is measured for it, and that no company of the corpus database holds a row of it.
 const USER_LOGIN: u32 = 9008;
 
@@ -34,17 +57,60 @@ impl Session {
         self.cx.company.is_empty() && t.per_company && !rec.borrow().temporary
     }
 
-    /// `FieldRef.CalcField` does not pass the gate. On a record that names no company it raises the error `CalcFields` raises
+    /// `FieldRef.CalcField` does not pass the gate. On a record that names no company it fails as `CalcFields` does
     /// (assumption `install-named-company-reads`); every other shape keeps its answer.
     pub(crate) fn field_ref_calc_with_no_company(&self, rec: &Rec, t: &TableDef, field: usize) -> Result<(), Signal> {
-        if self.stored_rows_without_a_company(t, rec)
-            && self.cx_for(rec, t)?.company.is_empty()
-            && let [source] = self.per_company_flowfield_sources(t, vec![field])[..]
-        {
-            assume(Assumption::InstallNamedCompanyReads);
-            return Err(must_choose_a_company(&self.table_caption(source)));
+        if !self.stored_rows_without_a_company(t, rec) || !self.cx_for(rec, t)?.company.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        match self.calculated_with_no_company(t.object as usize, field, &[]) {
+            Calculated::Raises(table) => Err(self.assumed_choose_a_company(table)),
+            Calculated::EndsInstall => refused_with_no_company(t, "FieldRef.CalcField", INSTALL_FAILS),
+            Calculated::Answers | Calculated::NotMeasured => Ok(()),
+        }
+    }
+
+    /// What BC does with the FlowField `field` of a row of `table` that no company was named for (the cells without a company of
+    /// assumption `install-named-company-reads`): a FlowField of the same row that a condition compares with is calculated
+    /// first and decides when it fails; then a per-company source table raises the error; a condition on a FlowField of a
+    /// source table that is not per company ends the install when that FlowField fails. `path` holds the FlowFields that ask.
+    fn calculated_with_no_company(&self, table: usize, field: usize, path: &[(usize, usize)]) -> Calculated {
+        let Some(calc) = &self.schema(table).fields[field].calc else {
+            return Calculated::Answers;
+        };
+        if path.contains(&(table, field)) {
+            return Calculated::NotMeasured;
+        }
+        let path = [path, &[(table, field)]].concat();
+        let is_flowfield = |table: usize, field: usize| self.schema(table).fields[field].calc.is_some();
+        let compared = calc.conds.iter().fold(Calculated::Answers, |so_far, c| match c.value {
+            ir::CalcValue::Field(f) => so_far.and(self.calculated_with_no_company(table, f, &path)),
+            ir::CalcValue::UpperLimit(f) | ir::CalcValue::FieldFilter(f) if is_flowfield(table, f) => {
+                Calculated::NotMeasured
+            }
+            _ => so_far,
+        });
+        if compared != Calculated::Answers {
+            return compared;
+        }
+        if calc.field.is_some_and(|f| is_flowfield(calc.table, f)) {
+            return Calculated::NotMeasured;
+        }
+        if self.engine.tables[calc.table].as_ref().expect("table").per_company {
+            return Calculated::Raises(calc.table);
+        }
+        let of_source = calc.conds.iter().fold(Calculated::Answers, |so_far, c| {
+            so_far.and(self.calculated_with_no_company(calc.table, c.field, &path))
+        });
+        match of_source {
+            Calculated::Raises(_) => Calculated::EndsInstall,
+            other => other,
+        }
+    }
+
+    fn assumed_choose_a_company(&self, table: usize) -> Signal {
+        assume(Assumption::InstallNamedCompanyReads);
+        must_choose_a_company(&self.table_caption(table))
     }
 
     /// A record that names no company: a read fails with
@@ -54,17 +120,12 @@ impl Session {
     /// `Count` of User Login rests on assumption `install-user-login-count-no-company`, the other reads and a table with a
     /// Caption on `install-named-company-reads`. The code BC gave, DB:Ok, is a Linux suspect, so it is not pinned.
     ///
-    /// `CalcFields` does not read the record's own row: the error names the source table of the FlowField, and a FlowField over
-    /// tables that are not per company is calculated (assumption `install-named-company-reads`). Refused, because no cell says
-    /// what BC does: FlowFields over two per-company tables (which one the error names), a field that is no FlowField, and a
-    /// Blob (its error ends the whole install, also inside a TryFunction).
+    /// `CalcFields` does not read the record's own row: [`Self::calculated_with_no_company`] says what BC does. Refused: what
+    /// ends the whole install, also inside a TryFunction (a Blob too), and what no cell measures (FlowFields that name two
+    /// tables, a field that is no FlowField).
     fn read_with_no_company(&self, t: &TableDef, method: RecordOp, args: &[Value]) -> Result<(), Signal> {
-        let refused = || {
-            unsupported(format!(
-                "{method} on the per-company table {} with no company chosen (BC: \"You must choose a company before you can access the ...\")",
-                t.name
-            ))
-        };
+        let refused =
+            || refused_with_no_company(t, method, "\"You must choose a company before you can access the ...\"");
         if method == RecordOp::CalcFields {
             let fields = field_positions(args);
             if !fields
@@ -73,16 +134,17 @@ impl Session {
             {
                 return refused();
             }
-            return match self.per_company_flowfield_sources(t, fields)[..] {
-                [] => {
+            let calculated = fields.iter().fold(Calculated::Answers, |so_far, &f| {
+                so_far.and(self.calculated_with_no_company(t.object as usize, f, &[]))
+            });
+            return match calculated {
+                Calculated::Answers => {
                     assume(Assumption::InstallNamedCompanyReads);
                     Ok(())
                 }
-                [source] => {
-                    assume(Assumption::InstallNamedCompanyReads);
-                    Err(must_choose_a_company(&self.table_caption(source)))
-                }
-                _ => refused(),
+                Calculated::Raises(table) => Err(self.assumed_choose_a_company(table)),
+                Calculated::EndsInstall => refused_with_no_company(t, method, INSTALL_FAILS),
+                Calculated::NotMeasured => refused(),
             };
         }
         if method == RecordOp::Next || !is_measured_read(method, args) {
@@ -112,13 +174,14 @@ impl Session {
     /// corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder) that the runtime does not have (ADR-047 rejected).
     /// The rows of every other app's table come from install code that ran here.
     ///
-    /// A FlowField that the read calculates reads its source table in the record's company, so the same holds for the source
-    /// table (assumption `install-named-company-reads`). `CalcFields` also loads a Blob of the record's row there.
+    /// A FlowField that the read calculates, also to sort by it, reads its source table in the record's company, so the same holds
+    /// for the source table (assumption `install-named-company-reads`). `CalcFields` also loads a Blob of the record's row there.
     fn read_of_a_named_company(&self, t: &TableDef, method: RecordOp, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
         let table = t.object as usize;
         let measured = match method {
             RecordOp::CalcFields => (field_positions(args).iter())
                 .all(|&f| self.schema(table).fields[f].calc.is_some() || self.is_blob_field(table, f)),
+            RecordOp::Find if find_token(args) == Some("+") => true,
             _ => is_measured_read(method, args),
         };
         if !measured {
@@ -203,6 +266,17 @@ fn must_choose_a_company(caption: &str) -> Signal {
     }))
 }
 
+/// What BC does where [`Calculated::EndsInstall`] holds, for the refusal.
+const INSTALL_FAILS: &str = "the whole install fails, and no AL code catches that";
+
+/// The refusal of `read` on a record of `t` that names no company, where `bc` says what BC does.
+fn refused_with_no_company(t: &TableDef, read: impl std::fmt::Display, bc: &str) -> Result<(), Signal> {
+    unsupported(format!(
+        "{read} on the per-company table {} with no company chosen (BC: {bc})",
+        t.name
+    ))
+}
+
 /// The fields a `CalcFields` names.
 fn field_positions(args: &[Value]) -> Vec<usize> {
     args.iter()
@@ -214,20 +288,22 @@ fn field_positions(args: &[Value]) -> Vec<usize> {
 }
 
 /// The fields of `rec` that `method` calculates when they are FlowFields: the ones `CalcFields` names; else the filtered ones
-/// (`Get` applies no filter) and, for a read that loads a row, the ones of `SetAutoCalcFields`.
+/// (`Get` applies no filter) and, for a read that loads a row, the ones of `SetAutoCalcFields`; a read that takes the rows in
+/// order also calculates the fields of the record's own sort order (`super::flowfield_key`).
 fn fields_calculated_by(method: RecordOp, rec: &Rec, args: &[Value]) -> Vec<usize> {
     let r = rec.borrow();
     let filtered = r.filters.iter().map(|f| f.field);
+    let sorted_by = r.adhoc.iter().flat_map(|(_, fields)| fields.iter().copied());
     match method {
         RecordOp::CalcFields => field_positions(args),
         RecordOp::Get => r.auto_calc.clone(),
         RecordOp::Count | RecordOp::IsEmpty => filtered.collect(),
-        _ => filtered.chain(r.auto_calc.iter().copied()).collect(),
+        _ => filtered.chain(r.auto_calc.iter().copied()).chain(sorted_by).collect(),
     }
 }
 
-/// The reads the probe of `install-named-company-reads` ran, `CalcFields` apart (`CountApprox` arrives as `Count`): `Find` only as `Find('=')` and `Find('-')`, `FindSet` and
-/// `Next` only without an argument.
+/// The reads the probe of `install-named-company-reads` ran with and without a company, `CalcFields` apart (`CountApprox` arrives
+/// as `Count`): `Find` only as `Find('=')` and `Find('-')`, `FindSet` and `Next` only without an argument.
 fn is_measured_read(method: RecordOp, args: &[Value]) -> bool {
     match method {
         RecordOp::IsEmpty | RecordOp::Count | RecordOp::FindFirst | RecordOp::FindLast | RecordOp::Get => true,
