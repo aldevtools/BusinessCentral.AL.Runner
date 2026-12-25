@@ -531,9 +531,10 @@ impl Session {
 
     /// The refresh after an action that turned MarkedOnly on or off: the server reads the row Rec stands on when the view holds
     /// it, else the first row after it, then the rows from there on, one load, that row again, and the rows before it, one load.
-    /// With CurrPage.Update or without. False when the refresh is not this module's: nothing was read then.
+    /// With CurrPage.Update or without. False when the refresh is not this module's: nothing was read then. An action that changed
+    /// the row shown is not: the refresh of any list saves that row after its first read.
     pub(super) fn refresh_marked_only_action(&mut self, st: &St) -> Result<bool, Signal> {
-        if !self.marked_rows_in_play(st)? {
+        if st.borrow().refresh.saves_after_first_read() || !self.marked_rows_in_play(st)? {
             return Ok(false);
         }
         if st.borrow().marked_action.last_save == LastSave::StoredBySaveRecord {
@@ -561,10 +562,12 @@ impl Session {
         // Rec is blank after a view without rows: no row was shown, so none is read before the load.
         let was_empty = st.borrow().cursor != Cursor::Row;
         let with_current = self.declares_or_ext_declares(st, "onaftergetcurrrecord");
+        let same_first_read = self.first_read_is_any_lists(st, &rec)?;
         match self.settled_row(&rec)? {
             SettledRow::NoRow => return self.refresh_empty_marked_view(st, &rec),
             _ if !self.declares(st, "onaftergetrecord")
                 || with_current && !self.current_row_refresh_measured(st)
+                || !same_first_read && self.row_triggers_may_change_view(st)
                 || !self.settle_in_view(&rec)? =>
             {
                 return Ok(false);
@@ -582,7 +585,7 @@ impl Session {
         let shown = stays || self.settle_in_view(&rec)?;
         // No row is left and no action before built the view: BC ends on a blank Rec, which is not built (al-runner issue 11929),
         // so the refresh of any list answers. The read above is the one it starts with.
-        if !shown && !had_view {
+        if !shown && !had_view && same_first_read {
             // With OnAfterGetCurrRecord the action's end reads the row twice.
             if with_current {
                 self.populate_current(st)?;
@@ -651,6 +654,65 @@ impl Session {
             self.load_marked_rows(st, Side::Below, LoadRows::ALoad, self.shown_row(st))?;
         }
         Ok(true)
+    }
+
+    /// Whether the first read of this refresh is also the one the refresh of any list starts with: Rec is in the view, the action
+    /// did not move it, and the list holds its rows from the first one. A row trigger can take the last marked row out of the view
+    /// while that read runs, and then the refresh of any list answers. It can take over only after such a read (review round 9 of
+    /// al-runner pull request 11487: from every other start it reads the row once more, or refuses). So where the row triggers may
+    /// do that (`row_triggers_may_change_view`), this refresh runs only from here.
+    fn first_read_is_any_lists(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        Ok(st.borrow().window.from_start
+            && self.rec_on_row_shown(st)?
+            && matches!(self.settled_row(rec)?, SettledRow::InView))
+    }
+
+    /// Whether the code that runs when the list reads a row may change the marks, MarkedOnly or the filters of Rec: the row
+    /// triggers of the page and its extensions, the procedures of those objects they call, and the subscribers of their events,
+    /// which get Rec by `var`.
+    fn row_triggers_may_change_view(&mut self, st: &St) -> bool {
+        const TRIGGERS: [&str; 2] = ["onaftergetrecord", "onaftergetcurrrecord"];
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        if TRIGGERS
+            .iter()
+            .any(|t| self.event_reaches_any(object, &format!("{t}event")))
+        {
+            return true;
+        }
+        let page = page_of(&engine, st);
+        let rec = engine.program.objects[object].rec_slot;
+        let own = page.triggers.iter().map(|(name, r)| (name, object, *r));
+        let mut follow: Vec<(usize, usize)> = own
+            .chain(page.ext_triggers.iter().map(|(name, ext, r)| (name, *ext, *r)))
+            .filter(|(name, ..)| TRIGGERS.contains(&name.as_str()))
+            .map(|(_, o, r)| (o, r))
+            .collect();
+        let mut seen = std::collections::HashSet::new();
+        while let Some(at) = follow.pop() {
+            if !seen.insert(at) {
+                continue;
+            }
+            let Some(routine) = engine.program.objects.get(at.0).and_then(|o| o.routines.get(at.1)) else {
+                return true;
+            };
+            let is_rec = |p: &ir::Place| match p {
+                ir::Place::Global(g) => at.0 == object && Some(*g) == rec,
+                ir::Place::BaseGlobal(g) => Some(*g) == rec,
+                _ => false,
+            };
+            if crate::effects::call_may_change_view(routine.body.stmts(), &is_rec) {
+                return true;
+            }
+            ir::types::for_each_expr_post(routine.body.stmts(), &mut |e| {
+                if let ir::Expr::Call { object: o, routine, .. } = e {
+                    if *o == object || page.extensions.contains(o) {
+                        follow.push((*o, *routine));
+                    }
+                }
+            });
+        }
+        false
     }
 
     /// Whether the refresh of any list after an action reads the same rows in the same order, so that a test that only closes the
