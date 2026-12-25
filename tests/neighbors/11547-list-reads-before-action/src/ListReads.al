@@ -511,7 +511,7 @@ page 77313 "NB LR Desc"
 
     trigger OnOpenPage()
     begin
-        Rec.SetAscending("No.", false);
+        Rec.Ascending(false);
     end;
 
     trigger OnAfterGetRecord()
