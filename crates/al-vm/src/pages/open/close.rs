@@ -584,9 +584,8 @@ impl Session {
         }
         // Worksheet, no PageType and OnFindRecord answering no row: measured on the static Page.RunModal(Id, Rec) and a
         // page variable's RunModal (corpus PR 2700, BuiltinActionEnabledTriggers{L,C,W,N}.al), not pinned.
-        let by_probe = hidden_by_find
-            || page_type.is_empty()
-            || (page_type == "worksheet" && !st.borrow().empty_open_line_lookup);
+        let by_probe =
+            hidden_by_find || page_type.is_empty() || (page_type == "worksheet" && !st.borrow().empty_open_line_lookup);
         if by_probe && self.built_in_run_measured(st) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalBuiltinOkCancelShapes);
             // A line the handler started with New() counts as a row: OK is found (the same file, `*_NewRecEmpty_SNo`).

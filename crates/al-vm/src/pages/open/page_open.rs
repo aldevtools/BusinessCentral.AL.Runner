@@ -350,16 +350,7 @@ impl Session {
         let before = self.rec_key_before_open(st)?;
         let none_before = self.no_filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
-        let lookup_before = st.borrow().lookup;
-        let calls_before = st.borrow().lookup_calls;
-        let opened = self.page_trigger(st, "onopenpage", vec![]);
-        {
-            let mut s = st.borrow_mut();
-            s.lookup_calls_by_on_open_page = s.lookup_calls - calls_before;
-            if s.lookup != lookup_before {
-                s.lookup_before_open_trigger = Some(lookup_before);
-            }
-        }
+        let opened = self.on_open_page_noting_lookup(st);
         // A caption OnOpenPage replaces (set in OnInit, say) stays `Elsewhere`: only OnOpenPage's own is measured.
         if caption_before.is_none() && st.borrow().caption.is_some() {
             st.borrow_mut().caption_set.changed_by_on_open_page();
@@ -404,6 +395,20 @@ impl Session {
         })
     }
 
+    /// OnOpenPage, noting what it did to the lookup mode: how often it called `LookupMode`, and the mode before it where
+    /// it switched the mode (`builtin_enabled`).
+    fn on_open_page_noting_lookup(&mut self, st: &St) -> Result<Value, Signal> {
+        let lookup_before = st.borrow().lookup;
+        let calls_before = st.borrow().lookup_calls;
+        let opened = self.page_trigger(st, "onopenpage", vec![]);
+        let mut s = st.borrow_mut();
+        s.lookup_calls_by_on_open_page = s.lookup_calls - calls_before;
+        if s.lookup != lookup_before {
+            s.lookup_before_open_trigger = Some(lookup_before);
+        }
+        opened
+    }
+
     fn open_page_as_inner(
         &mut self,
         st: &St,
@@ -439,10 +444,6 @@ impl Session {
             s.opened_by_test = test_open;
             s.mode_switched_since_open = false;
             s.forget_pinned_scenario();
-            s.lookup_before_open_trigger = None;
-            s.lookup_calls = 0;
-            s.lookup_calls_by_on_open_page = 0;
-            s.find_trigger_hid_rows = false;
             s.closed_by = None;
             s.never_stored = false;
             s.dirty = false;
