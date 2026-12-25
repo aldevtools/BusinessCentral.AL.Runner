@@ -226,8 +226,7 @@ impl Session {
                 .iter()
                 .any(|p| self.page_property_true(st, p))
             && self.has_one_part(st, false)
-            // The source table's own code is not read: opening and filtering the tree run none of it.
-            && self.page_own_code_is(st, &CODE))
+            && self.page_code_is(st, &CODE)?)
     }
 
     fn has_control_property(&self, st: &St, name: &str) -> bool {
