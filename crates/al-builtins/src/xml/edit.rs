@@ -82,14 +82,14 @@ pub(super) fn is_empty_string(a: &Value) -> bool {
 ///
 /// | value | text | measured by |
 /// |---|---|---|
-/// | Integer (also negative), BigInteger | `5`, `-12`, `12345678901` | corpus-pr2442 `..._IntegerContent_..`, `..._BigIntegerContent_..` |
-/// | Decimal | `1234.5`, `0.123456789`, `0` | corpus-pr2442 `..._DecimalContent_..`, `..._DecimalZeroContent_..` |
-/// | Boolean | `true`, `false` | corpus-pr2442 `..._BooleanTrueContent_..`, `..._BooleanFalseContent_..` |
-/// | Date, `0D`, Time, `0T`, `0DT`, DateTime | `2026-03-05`, empty, `14:30:15` | corpus-pr2442 `..._DateContent_..`, `..._TimeContent_..`, `..._Undefined*`, `..._DateTimeContent_..` |
-/// | Duration, Guid | `P0DT0H1M30.0S`, `{..}` | corpus-pr2442 `..._DurationContent_..`, `..._GuidContent_..`, `..._EmptyGuidContent_..` |
-/// | Option, Enum | the ordinal | corpus-pr2442 `..._OptionContent_..`, `..._EnumContent_..` |
-/// | Char | the character | corpus-pr2442 `..._CharContent_..` |
-/// | empty RecordId | empty | corpus-pr2442 `..._EmptyRecordIdContent_..` |
+/// | Integer (also negative), BigInteger | `5`, `-12`, `12345678901` | corpus PR 2442 `..._IntegerContent_..`, `..._BigIntegerContent_..` |
+/// | Decimal | `1234.5`, `0.123456789`, `0` | corpus PR 2442 `..._DecimalContent_..`, `..._DecimalZeroContent_..` |
+/// | Boolean | `true`, `false` | corpus PR 2442 `..._BooleanTrueContent_..`, `..._BooleanFalseContent_..` |
+/// | Date, `0D`, Time, `0T`, `0DT`, DateTime | `2026-03-05`, empty, `14:30:15` | corpus PR 2442 `..._DateContent_..`, `..._TimeContent_..`, `..._Undefined*`, `..._DateTimeContent_..` |
+/// | Duration, Guid | `P0DT0H1M30.0S`, `{..}` | corpus PR 2442 `..._DurationContent_..`, `..._GuidContent_..`, `..._EmptyGuidContent_..` |
+/// | Option, Enum | the ordinal | corpus PR 2442 `..._OptionContent_..`, `..._EnumContent_..` |
+/// | Char | the character | corpus PR 2442 `..._CharContent_..` |
+/// | empty RecordId | empty | corpus PR 2442 `..._EmptyRecordIdContent_..` |
 /// | Decimal field with DecimalPlaces | `5`, no forced places | probe `RecDecimal` |
 /// | Label, DateFormula, Byte below 0x80 | `La <b>`, `1M+2D`, `A` | probe `LabelV`, `DateFormulaV`, `ByteV` |
 /// | Variant or record field of the above | as the value | probe `VariantDate`, `VariantDec`, `RecDate`, `RecOption` |
