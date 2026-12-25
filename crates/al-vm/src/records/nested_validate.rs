@@ -762,11 +762,7 @@ impl Session {
             return Some(Self::validate_xrec_handle(rec, &image));
         }
         if let Some(assumed) = self.link_stamp(handle) {
-            return if assumed {
-                self.assumed_stamp_xrec(handle, site, rec)
-            } else {
-                None
-            };
+            return self.stamp_xrec(handle, assumed, site, rec);
         }
         let from_al = Some(ValidateSite::AlRecordValidate);
         if site != from_al || !with_value {

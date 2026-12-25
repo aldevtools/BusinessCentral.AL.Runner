@@ -153,7 +153,9 @@ impl Session {
     pub(super) fn held_into_xrec(&mut self, st: &St, held: &HeldXRec) {
         self.set_xrec_fields(st, held.row.clone());
         self.xrec_measured(st);
-        self.assume_xrec_fields(st, held.assumed.clone());
+        if let Some(x) = self.page_xrec_record(st) {
+            BufferAssumption::mark(&mut x.borrow_mut().buffer_assumption, UNDER, held.assumed.clone());
+        }
     }
 
     /// Stamps the link values of the new line of `st`. Their OnValidate reads the row the part holds, as OnNewRecord after it does:
@@ -179,16 +181,32 @@ impl Session {
         stamp.map(|(_, assumed)| *assumed)
     }
 
-    /// The xRec of a Validate of `rec` from `site` that an assumed link stamp runs or that the table's own code nests in it. A
-    /// read of a field flags the test when main answers otherwise: main gives the stamp's Validate the line as it is, and the
-    /// nested one the xRec of the Validate around it.
-    pub(crate) fn assumed_stamp_xrec(&self, handle: usize, site: Option<ValidateSite>, rec: &Rec) -> Option<Rec> {
+    /// The xRec of a Validate of `rec` from `site` while a link stamp validates the record at `handle`, when a field of it is
+    /// assumed: a read of that field flags the test. `assumed`: main gives the stamp's own Validate the line as it is; one the
+    /// table's own code nests in it reads the xRec of the Validate around it, with its marks. Main gives a Validate that other
+    /// code nests in any other stamp the row the stamp pushed, not the record as it is.
+    pub(crate) fn stamp_xrec(&self, handle: usize, assumed: bool, site: Option<ValidateSite>, rec: &Rec) -> Option<Rec> {
         let table = self.engine.tables[rec.borrow().table as usize].as_ref()?;
-        let before = self.outer_validate_before(handle, site, table.object as usize)?;
-        let fields = match self.validate_sites.iter().rev().find(|v| v.handle == handle) {
-            Some(around) => Self::assumed_fields(&around.xrec),
-            None => Self::differing_fields(&before.0, &rec.borrow().fields),
+        let as_it_is = rec.borrow().fields.to_vec();
+        let (before, fields) = match self.outer_validate_before(handle, site, table.object as usize) {
+            Some(before) => {
+                let fields = match self.validate_sites.iter().rev().find(|v| v.handle == handle) {
+                    Some(around) => Self::assumed_fields(&around.xrec),
+                    None if assumed => Self::differing_fields(&before.0, &as_it_is),
+                    None => return None,
+                };
+                (before, fields)
+            }
+            None if !assumed => {
+                let (_, (pushed, _)) = self.validating.iter().rev().find(|(h, _)| *h == handle)?;
+                let fields = Self::differing_fields(pushed, &as_it_is);
+                ((as_it_is, None), fields)
+            }
+            None => return None,
         };
+        if fields.is_empty() {
+            return None;
+        }
         let xrec = Self::validate_xrec_handle(rec, &before);
         BufferAssumption::mark(&mut xrec.borrow_mut().buffer_assumption, UNDER, fields);
         Some(xrec)
@@ -232,14 +250,6 @@ impl Session {
     pub(super) fn xrec_measured(&self, st: &St) {
         if let Some(x) = self.page_xrec_record(st) {
             x.borrow_mut().buffer_assumption.take_if(|m| m.under == UNDER);
-        }
-    }
-
-    /// `fields` of the page's xRec hold a value that is assumed, beside the fields an earlier step of the chain left so: a read
-    /// of one of them flags the test under [`UNDER`], a read of another field does not.
-    pub(super) fn assume_xrec_fields(&self, st: &St, fields: FieldSet) {
-        if let Some(x) = self.page_xrec_record(st) {
-            BufferAssumption::mark(&mut x.borrow_mut().buffer_assumption, UNDER, fields);
         }
     }
 
