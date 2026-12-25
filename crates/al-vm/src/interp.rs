@@ -1839,6 +1839,9 @@ impl Session {
         let mut r = rc.borrow_mut();
         if let Some(why) = r.unpinned_buffer {
             crate::records::held_part_field_write(why)?;
+            if how != Store::HandedBack {
+                r.uncreated_import.end();
+            }
         }
         let transfer = if assign {
             crate::blob_transfer::assign_into(&r, &v)
@@ -2158,6 +2161,9 @@ impl Session {
                         d.load.partial = load.partial;
                         d.load.write_mark = load.write_mark;
                         drop(d);
+                    } else if how == Store::Assign {
+                        // `R := R` writes nothing here; after a media import it is not measured.
+                        dst.borrow_mut().uncreated_import.end();
                     }
                     if let ir::Place::Global(i) = p {
                         self.single_written(&f.instance, *i);

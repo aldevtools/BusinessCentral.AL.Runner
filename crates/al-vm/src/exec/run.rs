@@ -89,8 +89,17 @@ macro_rules! or_open {
 impl Session {
     /// `Op::ReadPlace`: the value of place `p` into register `d`.
     #[inline(always)]
-    fn read_place_into(&mut self, chunk: &Chunk, (d, p, value): (u16, u32, bool), f: &mut Frame) -> Result<(), Signal> {
-        let v = self.read_place(&chunk.places[p as usize], value, f)?;
+    fn read_place_into(
+        &mut self,
+        chunk: &Chunk,
+        (d, p, how): (u16, u32, PlaceRead),
+        f: &mut Frame,
+    ) -> Result<(), Signal> {
+        let place = &chunk.places[p as usize];
+        let v = match how {
+            PlaceRead::MediaReceiver(id) => self.read_media_receiver(place, id, f)?,
+            how => self.read_place(place, how == PlaceRead::Value, f)?,
+        };
         set(&mut f.locals[d as usize], v);
         Ok(())
     }
@@ -275,7 +284,7 @@ impl Session {
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::SingleWrite { i, kind } => self.single_write_op(i as usize, kind, f),
-                Op::ReadPlace { d, p, value } => self.read_place_into(chunk, (d, p, value), f)?,
+                Op::ReadPlace { d, p, how } => self.read_place_into(chunk, (d, p, how), f)?,
                 Op::StoreLocal { i, a, p } => {
                     let v = take(f, a, nl);
                     // A Blob goes through `write` too: a Variant takes a copy (`blob_transfer::moved`).
@@ -1247,6 +1256,7 @@ impl Session {
         self.note_stream_write(recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
+        crate::records::uncreated_import_end_for_operands(values);
         crate::blob_transfer::records_into_builtin(self.blob_sources, site.id, recv, values);
         text_constant_arguments(self, site, values)
     }
@@ -1420,42 +1430,6 @@ impl Session {
             }
         }
         Ok(())
-    }
-
-    /// `Media.ImportStream` and `MediaSet.ImportStream` from an InStream never created, on a field of a record: hands the record that
-    /// holds the field to the owner of the measured cell (`al_builtins::stream_cleared::import_from_uncreated`). `None` to go on.
-    fn media_import_from_uncreated(
-        &mut self,
-        site: &BuiltinSite,
-        recv: Option<&Value>,
-        values: &[Value],
-        f: &mut Frame,
-    ) -> Result<Option<Value>, Signal> {
-        use al_builtins::builtin_id::ids;
-        let set = match site.id {
-            ids::MEDIA_IMPORTSTREAM_1 | ids::MEDIA_IMPORTSTREAM_2 => false,
-            ids::MEDIASET_IMPORTSTREAM_1 => true,
-            _ => return Ok(None),
-        };
-        let uncreated = matches!(values.first(), Some(Value::Library(_, h))
-            if matches!(&*h.borrow(), al_builtins::value::LibraryValue::Empty));
-        let Some(ir::Arg::Ref(ir::Place::Field(rec, _))) = &site.receiver_arg else {
-            return Ok(None);
-        };
-        if !uncreated {
-            return Ok(None);
-        }
-        let Value::Record(r) = self.read(rec, f)? else {
-            return Ok(None);
-        };
-        let blank = matches!(recv, Some(Value::Guid(g)) if *g == [0; 16]);
-        Ok(al_builtins::stream_cleared::import_from_uncreated(
-            site.ret_used,
-            set,
-            blank,
-            &mut r.borrow_mut(),
-            values,
-        ))
     }
 
     /// A media imported into a field of a Media Resources row: BC keeps no Tenant Media row for it once the row is
