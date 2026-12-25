@@ -24,7 +24,7 @@ pub struct ListVec {
     /// The list `Enum.Ordinals()` and `Enum.Names()` answer: every change raises NotSupportedOperation
     /// (corpus:"LT CS Collections"/EnumOrdinals_Mutations, EnumNames_Mutations).
     pub read_only: bool,
-    /// The mutator calls that changed nothing (`collections::with_list`), for [`ListVec::changed_since`].
+    /// The mutator calls that changed nothing and `collections::with_list_checked` counts, for [`ListVec::changed_since`].
     pub unchanged_calls: u32,
 }
 
@@ -176,7 +176,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     }),
     ("List.Insert#1", |c, r, a| {
         let read_only = is_read_only(&r);
-        let fits = |len| index(&a[0]).is_ok_and(|i| i <= len);
+        let fits = index(&a[0]).ok().map(|i| move |len| i <= len);
         let done = with_list_checked(r, fits, read_only_error, |l| {
             let i = index(&a[0])?;
             if i > l.len() {
@@ -214,7 +214,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     // `removeat 10 ret`, Int_RemoveRange `removerange 4,3`); the statement form raises.
     ("List.RemoveAt#1", |c, r, a| {
         let read_only = is_read_only(&r);
-        let fits = |len| index(&a[0]).is_ok_and(|i| i < len);
+        let fits = index(&a[0]).ok().map(|i| move |len| i < len);
         let done = with_list_checked(r, fits, read_only_error, |l| {
             let i = index(&a[0])?;
             if i >= l.len() {
@@ -230,7 +230,8 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     }),
     ("List.RemoveRange#1", |c, r, a| {
         let read_only = is_read_only(&r);
-        let fits = |len| matches!((index(&a[0]), count(&a[1])), (Ok(i), Ok(n)) if i + n <= len);
+        let range = index(&a[0]).ok().zip(count(&a[1]).ok());
+        let fits = range.map(|(i, n)| move |len| i + n <= len);
         let done = with_list_checked(r, fits, read_only_error, |l| {
             let i = index(&a[0])?;
             let n = count(&a[1])?;
@@ -252,7 +253,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     }),
     ("List.Set#1", |c, r, a| {
         let read_only = is_read_only(&r);
-        let fits = |len| index(&a[0]).is_ok_and(|i| i < len);
+        let fits = index(&a[0]).ok().map(|i| move |len| i < len);
         let done = with_list_checked(r, fits, read_only_error, |l| {
             let i = index(&a[0])?;
             if i >= l.len() {
@@ -285,7 +286,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
         }
         let new = kept(&a[1]);
-        let fits = |len| index(&a[0]).is_ok_and(|i| i < len);
+        let fits = index(&a[0]).ok().map(|i| move |len| i < len);
         // A read-only list checks the index first here, unlike the other changes.
         let done = with_list_checked(r, fits, out_of_range, |l| {
             let i = index(&a[0])?;
@@ -758,34 +759,41 @@ fn read_list<T>(r: Option<&mut Value>, f: impl FnOnce(&[Value]) -> Result<T, Sig
 /// false or has nothing to add or remove leaves the loop running (corpus PR 2491, merged, not pinned yet:
 /// ListSetForeachAssert.al; the other such calls: `Assumption::ListCallThatChangedNothing`).
 fn with_list<T>(r: Option<&mut Value>, f: impl FnOnce(&mut ListVec) -> Result<T, Signal>) -> Result<T, Signal> {
-    with_list_checked(r, |_| true, read_only_error, f)
+    with_list_checked(r, Some(|_| true), read_only_error, f)
 }
 
 /// [`with_list`] for a call with an index or a count: `fits` says whether its arguments are inside a list of that
-/// length. A read-only list raises NotSupportedOperation; with arguments that do not fit it answers `unfit`
-/// (`Assumption::ListReadOnlyChange`).
+/// length, and is `None` for an index below 1 or a negative count. A read-only list raises NotSupportedOperation; with
+/// arguments that do not fit it answers `unfit`. That answer is marked (`Assumption::ListReadOnlyChange`) only where it
+/// differs from the earlier one: ArgumentOutOfRange for an argument that is no index or count, else NotSupportedOperation.
+///
+/// A call counts in [`ListVec::unchanged_calls`] only if it would end a `foreach` had it been counted as a change. A
+/// read-only list, an index below 1 and a negative count never did.
 fn with_list_checked<T>(
     r: Option<&mut Value>,
-    fits: impl FnOnce(usize) -> bool,
+    fits: Option<impl FnOnce(usize) -> bool>,
     unfit: fn() -> Result<T, Signal>,
     f: impl FnOnce(&mut ListVec) -> Result<T, Signal>,
 ) -> Result<T, Signal> {
     match r {
         // corpus:"LT CS Collections"/EnumOrdinals_Mutations (Reverse, Add, RemoveAt, Insert, Set, Remove, RemoveRange), EnumNames_Mutations.
         Some(Value::List(l)) if l.borrow().read_only => {
-            let mut list = l.borrow_mut();
-            list.unchanged_calls = list.unchanged_calls.wrapping_add(1);
-            if fits(list.len()) {
+            let converted = fits.is_some();
+            if fits.is_some_and(|fits| fits(l.borrow().len())) {
                 return read_only_error();
             }
-            assume(Assumption::ListReadOnlyChange);
-            unfit()
+            let done = unfit();
+            let earlier: Result<T, Signal> = if converted { read_only_error() } else { out_of_range() };
+            if error_code_of(&done) != error_code_of(&earlier) {
+                assume(Assumption::ListReadOnlyChange);
+            }
+            done
         }
         Some(Value::List(l)) => {
             let list = &mut *l.borrow_mut();
             let before = list.version;
             let done = f(list);
-            if list.version == before {
+            if list.version == before && fits.is_some() {
                 list.unchanged_calls = list.unchanged_calls.wrapping_add(1);
             }
             done
@@ -808,6 +816,14 @@ fn read_only_false_when_used(c: &mut dyn Ctx, read_only: bool, done: Result<Valu
             Ok(Value::Boolean(false))
         }
         other => other,
+    }
+}
+
+/// The error code of a call that raised.
+fn error_code_of<T>(done: &Result<T, Signal>) -> Option<&str> {
+    match done {
+        Err(Signal::Error(e)) => Some(&e.code),
+        _ => None,
     }
 }
 

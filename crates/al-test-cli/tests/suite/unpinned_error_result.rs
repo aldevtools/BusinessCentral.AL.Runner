@@ -161,3 +161,127 @@ fn get_values_keeps_the_earlier_answer_or_marks_the_empty_name() {
     ];
     assert_eq!(got, want.map(|(n, o, m)| (n, o.to_string(), m)).to_vec());
 }
+
+/// A `foreach` goes on after a call that changed nothing. It is marked only where the loop would have ended without that:
+/// an index below 1, a negative count and a read-only list never ended it.
+const FOREACH_SRC: &str = r#"
+enum 50194 E { value(0; Red) { } value(1; Green) { } }
+
+codeunit 50195 F
+{
+    Subtype = Test;
+
+    [Test]
+    procedure InsertPastEnd()
+    var L: List of [Integer]; I: Integer;
+    begin
+        L.Add(1); L.Add(2);
+        foreach I in L do
+            asserterror L.Insert(9, 1);
+    end;
+
+    [Test]
+    procedure InsertAtZero()
+    var L: List of [Integer]; I: Integer;
+    begin
+        L.Add(1); L.Add(2);
+        foreach I in L do
+            asserterror L.Insert(0, 1);
+    end;
+
+    [Test]
+    procedure RemoveRangeNegativeCount()
+    var L: List of [Integer]; I: Integer;
+    begin
+        L.Add(1); L.Add(2);
+        foreach I in L do
+            if L.RemoveRange(1, -1) then Error('removed');
+    end;
+
+    [Test]
+    procedure ReadOnlyAdd()
+    var L: List of [Text]; T: Text;
+    begin
+        L := Enum::E.Names();
+        foreach T in L do
+            asserterror L.Add('x');
+    end;
+}
+"#;
+
+#[test]
+fn a_foreach_marks_only_a_call_that_ended_the_loop_before() {
+    use al_builtins::assumptions::Assumption::ListCallThatChangedNothing as Unchanged;
+    let runs = al_testkit::outcomes_and_marks_alone_in(FOREACH_SRC, "F");
+    let got: Vec<_> = runs
+        .iter()
+        .map(|(name, outcome, marks)| {
+            assert!(matches!(outcome, al_testrun::Outcome::Pass), "{name}: {outcome:?}");
+            (name.as_str(), marks.contains(&Unchanged))
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [("InsertPastEnd", true), ("InsertAtZero", false), ("RemoveRangeNegativeCount", false), ("ReadOnlyAdd", false)]
+    );
+}
+
+/// A read-only list with arguments outside it is marked only where the error differs from the earlier one: an index
+/// below 1 raised ArgumentOutOfRange before, an index past the end NotSupportedOperation.
+const READ_ONLY_SRC: &str = r#"
+enum 50196 E { value(0; Red) { } value(1; Green) { } }
+
+codeunit 50197 R
+{
+    Subtype = Test;
+
+    [Test]
+    procedure InsertPastEnd()
+    var L: List of [Text];
+    begin
+        L := Enum::E.Names();
+        asserterror L.Insert(10, 'x');
+    end;
+
+    [Test]
+    procedure InsertAtZero()
+    var L: List of [Text];
+    begin
+        L := Enum::E.Names();
+        asserterror L.Insert(0, 'x');
+    end;
+
+    [Test]
+    procedure SetOldPastEnd()
+    var L: List of [Text]; Old: Text;
+    begin
+        L := Enum::E.Names();
+        asserterror L.Set(9, 'x', Old);
+    end;
+
+    [Test]
+    procedure SetOldAtZero()
+    var L: List of [Text]; Old: Text;
+    begin
+        L := Enum::E.Names();
+        asserterror L.Set(0, 'x', Old);
+    end;
+}
+"#;
+
+#[test]
+fn a_read_only_list_marks_only_an_error_that_changed() {
+    use al_builtins::assumptions::Assumption::ListReadOnlyChange as ReadOnly;
+    let runs = al_testkit::outcomes_and_marks_alone_in(READ_ONLY_SRC, "R");
+    let got: Vec<_> = runs
+        .iter()
+        .map(|(name, outcome, marks)| {
+            assert!(matches!(outcome, al_testrun::Outcome::Pass), "{name}: {outcome:?}");
+            (name.as_str(), marks.contains(&ReadOnly))
+        })
+        .collect();
+    assert_eq!(
+        got,
+        [("InsertPastEnd", false), ("InsertAtZero", true), ("SetOldPastEnd", true), ("SetOldAtZero", false)]
+    );
+}
