@@ -1,6 +1,7 @@
 //! A TestPage filter on a part is the client's: a host action whose code replaces the filters of the part's `Rec` and asks no
 //! `CurrPage.Update` on the part leaves the test's filters on it (al-runner issue 11805, corpus PR 2796,
-//! TestFilterAfterRecReset.al "LT FSR Test"/TPart_One_Reset_HostAction_ViewKept). Entry points:
+//! TestFilterAfterRecReset.al "LT FSR Test"/TPart_One_Reset_HostAction_ViewKept; corpus PR 2837,
+//! TestFilterHostActionShapes.al "LT FSR2 Test"). Entry points:
 //! `Session::hold_test_filtered_parts` (before the action's body) and `Session::restore_test_filtered_parts` (after it).
 
 use super::*;
