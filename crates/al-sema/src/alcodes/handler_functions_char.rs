@@ -2,7 +2,9 @@
 //! attribute takes a Text (must-not-compile 6220-handlerfunctions-one-character of corpus PR 2816; al-runner issue
 //! 11790). The length is in UTF-16 code units, as alc measures it: a surrogate pair is a Text.
 //!
-//! alc gives the error on other routines too; only the shape the case holds is judged ([`measured_routine`]).
+//! Judged on every routine that carries the attribute, whatever else alc says about it there (cases 6221 and
+//! 6222 of the corpus: other attributes, local methods, triggers, every object kind). Only the first argument is
+//! converted: `('Mm', 'M')` gives no AL0133.
 
 use super::{offset_of, push};
 use crate::workspace::{Diagnostic, Workspace};
@@ -10,18 +12,14 @@ use al_syntax::{SyntaxKind, ast};
 
 /// AL0133 for the `[HandlerFunctions]` attributes of the routines of object `oi`.
 pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
-    if !is_test_codeunit(obj) {
-        return;
-    }
     let file = ws.objects[oi].file;
-    for r in ast::routines_in(obj.syntax()).into_iter().filter(measured_routine) {
+    for r in ast::routines_in(obj.syntax()) {
         for a in r
             .attributes()
             .filter(|a| a.name().eq_ignore_ascii_case("HandlerFunctions"))
         {
             let Some(args) = a.args() else { continue };
-            let mut args = args.children();
-            let (Some(first), None) = (args.next(), args.next()) else {
+            let Some(first) = args.children().next() else {
                 continue;
             };
             if first.kind() != SyntaxKind::Literal {
@@ -42,22 +40,4 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
             }
         }
     }
-}
-
-fn is_test_codeunit(obj: &ast::Object) -> bool {
-    obj.kind() == "codeunit"
-        && obj
-            .properties()
-            .any(|p| p.name().eq_ignore_ascii_case("Subtype") && p.value_text().trim().eq_ignore_ascii_case("Test"))
-}
-
-/// A global procedure (no trigger) with one `[HandlerFunctions]` attribute and no other attribute but `[Test]`.
-fn measured_routine(r: &ast::Routine) -> bool {
-    let names: Vec<String> = r.attributes().map(|a| a.name().to_ascii_lowercase()).collect();
-    !r.is_trigger()
-        && !r.is_local()
-        && !r.is_internal()
-        && !r.is_protected()
-        && names.iter().filter(|n| *n == "handlerfunctions").count() == 1
-        && names.iter().all(|n| n == "handlerfunctions" || n == "test")
 }

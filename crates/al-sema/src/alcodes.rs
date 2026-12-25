@@ -275,7 +275,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0133",
-        "reported for the operand shapes and types of the implicit-conversion compile matrix (check/conv.rs, tests/conversion_matrix.rs: variables, parameters, fields, literals, enum values, option members and test page control values of the scalar, text, date, Guid, RecordId, Variant, TextBuilder, Media, enum and interface types), for an argument of a procedure without overloads and `:=` into a test page control's Value; and for a one-character literal as the only argument of `[HandlerFunctions]` (alcodes/handler_functions_char.rs; case 6220 of corpus PR 2816); another call argument, an overloaded procedure and a builtin method are not decided.",
+        "reported for the operand shapes and types of the implicit-conversion compile matrix (check/conv.rs, tests/conversion_matrix.rs: variables, parameters, fields, literals, enum values, option members and test page control values of the scalar, text, date, Guid, RecordId, Variant, TextBuilder, Media, enum and interface types), for an argument of a procedure without overloads and `:=` into a test page control's Value; and for a one-character literal as the first argument of `[HandlerFunctions]` on a routine (alcodes/handler_functions_char.rs; cases 6220-6222); another call argument, an overloaded procedure and a builtin method are not decided.",
     ),
     (
         "AL0174",
