@@ -811,7 +811,9 @@ impl Session {
                         };
                         // A Date text reads as SetFilter reads it in the session's language: `010120..` is 01/01/20..
                         // (corpus:"LT W Pt Observe"/Filter_View).
-                        let date_ctx = self.date_filter_context_for(value);
+                        let mut date_ctx = self.date_filter_context_for(value);
+                        // The view of an object property is source text, not a text of the running report's region.
+                        date_ctx.region = date_ctx.region.filter(|_| runtime);
                         let expr = match empty {
                             Some(e) => e,
                             None => {

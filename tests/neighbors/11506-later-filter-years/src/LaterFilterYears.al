@@ -9,6 +9,7 @@ table 50100 "NB LFY Row"
         field(3; Moment; DateTime) { }
         field(4; DayFilter; Date) { FieldClass = FlowFilter; }
         field(5; Output; Blob) { }
+        field(6; Amount; Decimal) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
@@ -299,6 +300,7 @@ codeunit 50102 "NB LFY Log"
     var
         Region: Text;
         Day: Date;
+        FilterText: Text;
         Result: Text;
 
     procedure Start(NewRegion: Text; NewDay: Date)
@@ -311,6 +313,26 @@ codeunit 50102 "NB LFY Log"
     procedure GetRegion(): Text
     begin
         exit(Region);
+    end;
+
+    procedure GetDay(): Date
+    begin
+        exit(Day);
+    end;
+
+    procedure SetText(NewText: Text)
+    begin
+        FilterText := NewText;
+    end;
+
+    procedure GetText(): Text
+    begin
+        exit(FilterText);
+    end;
+
+    procedure SetResult(NewResult: Text)
+    begin
+        Result := NewResult;
     end;
 
     procedure Read()
@@ -581,5 +603,353 @@ codeunit 50105 "NB LFY Same Report Tests"
     procedure UnpinnedRegion_Init_2031()
     begin
         CheckInit(20310305D, '03/05/31');
+    end;
+}
+
+report 50103 "NB LFY View De"
+{
+    ProcessingOnly = true;
+    FormatRegion = 'de-DE';
+
+    dataset
+    {
+        dataitem(Item; "NB LFY Row")
+        {
+            RequestFilterFields = Day;
+
+            trigger OnAfterGetRecord()
+            begin
+                Rows += 1;
+            end;
+        }
+    }
+    var
+        Log: Codeunit "NB LFY Log";
+        Rows: Integer;
+
+    trigger OnPostReport()
+    begin
+        Log.SetResult(Format(Rows));
+    end;
+}
+
+report 50104 "NB LFY View Fr"
+{
+    ProcessingOnly = true;
+    FormatRegion = 'fr-FR';
+
+    dataset
+    {
+        dataitem(Item; "NB LFY Row")
+        {
+            RequestFilterFields = Day;
+
+            trigger OnAfterGetRecord()
+            begin
+                Rows += 1;
+            end;
+        }
+    }
+    var
+        Log: Codeunit "NB LFY Log";
+        Rows: Integer;
+
+    trigger OnPostReport()
+    begin
+        Log.SetResult(Format(Rows));
+    end;
+}
+
+report 50105 "NB LFY View None"
+{
+    ProcessingOnly = true;
+
+    dataset
+    {
+        dataitem(Item; "NB LFY Row")
+        {
+            RequestFilterFields = Day;
+
+            trigger OnAfterGetRecord()
+            begin
+                Rows += 1;
+            end;
+        }
+    }
+    var
+        Log: Codeunit "NB LFY Log";
+        Rows: Integer;
+
+    trigger OnPostReport()
+    begin
+        Log.SetResult(Format(Rows));
+    end;
+}
+
+// A filter the caller gives a report, the request page and its parameters.
+codeunit 50107 "NB LFY View Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB LFY Log";
+        PageText: Text;
+
+    local procedure InsertRows(Day: Date)
+    var
+        Row: Record "NB LFY Row";
+        EntryNo: Integer;
+    begin
+        Row.DeleteAll();
+        for EntryNo := 1 to 3 do begin
+            Row.Init();
+            Row.Id := EntryNo;
+            Row.Day := Day + EntryNo - 1;
+            Row.Amount := EntryNo + 0.5;
+            Row.Moment := CreateDateTime(Row.Day, 120000T);
+            Row.Insert();
+        end;
+        Commit();
+        Log.Start('', Day);
+    end;
+
+    local procedure CheckRows(var Row: Record "NB LFY Row"; Expected: Text)
+    var
+        ViewDe: Report "NB LFY View De";
+    begin
+        ViewDe.SetTableView(Row);
+        ViewDe.UseRequestPage(false);
+        ViewDe.Run();
+        CheckResult(Expected);
+    end;
+
+    local procedure CheckResult(Expected: Text)
+    begin
+        if Log.GetResult() <> Expected then
+            Error('expected <%1>, got <%2>', Expected, Log.GetResult());
+    end;
+
+    local procedure CheckText(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('expected <%1>, got <%2>', Expected, Actual);
+    end;
+
+    local procedure CheckDay(Day: Date)
+    var
+        Row: Record "NB LFY Row";
+    begin
+        InsertRows(Day);
+        Row.SetRange(Day, Day);
+        CheckRows(Row, '1');
+    end;
+
+    [Test]
+    procedure SetTableView_De_Integer()
+    var
+        Row: Record "NB LFY Row";
+    begin
+        InsertRows(20260305D);
+        Row.SetRange(Id, 2, 3);
+        CheckRows(Row, '2');
+    end;
+
+    [Test]
+    procedure SetTableView_De_Decimal()
+    var
+        Row: Record "NB LFY Row";
+    begin
+        InsertRows(20260305D);
+        Row.SetRange(Amount, 2.5);
+        CheckRows(Row, '1');
+    end;
+
+    [Test]
+    procedure SetTableView_De_DateTime()
+    var
+        Row: Record "NB LFY Row";
+    begin
+        InsertRows(20260305D);
+        Row.SetRange(Moment, CreateDateTime(20260306D, 120000T));
+        CheckRows(Row, '1');
+    end;
+
+    [Test]
+    procedure SetTableView_De_2026()
+    begin
+        CheckDay(20260305D);
+    end;
+
+    [Test]
+    procedure SetTableView_De_2031()
+    begin
+        CheckDay(20310305D);
+    end;
+
+    [Test]
+    [HandlerFunctions('NonePageHandler')]
+    procedure Parameters_ReadAgain_2026()
+    begin
+        CheckParameters(20260305D);
+    end;
+
+    [Test]
+    [HandlerFunctions('DePageHandler')]
+    procedure Parameters_De_ReadAgain_2031()
+    var
+        Row: Record "NB LFY Row";
+        ViewDe: Report "NB LFY View De";
+    begin
+        InsertRows(20310305D);
+        Row.SetRange(Day, 20310305D);
+        ViewDe.SetTableView(Row);
+        Report.Execute(Report::"NB LFY View De", ViewDe.RunRequestPage());
+        CheckResult('1');
+        CheckText(PageText, '05.03.31');
+    end;
+
+    [Test]
+    [HandlerFunctions('FrPageHandler')]
+    procedure RequestPage_Fr_2031()
+    var
+        Row: Record "NB LFY Row";
+        ViewFr: Report "NB LFY View Fr";
+    begin
+        InsertRows(20310305D);
+        Row.SetRange(Day, 20310305D);
+        ViewFr.SetTableView(Row);
+        if ViewFr.RunRequestPage() <> '' then;
+        CheckText(PageText, '05/03/31');
+    end;
+
+    [Test]
+    procedure SetTableView_De_2039()
+    begin
+        CheckDay(20390305D);
+    end;
+
+    local procedure CheckParameters(Day: Date)
+    var
+        Row: Record "NB LFY Row";
+        ViewNone: Report "NB LFY View None";
+        Parameters: Text;
+    begin
+        InsertRows(Day);
+        Row.SetRange(Day, Day);
+        ViewNone.SetTableView(Row);
+        Parameters := ViewNone.RunRequestPage();
+        if not Parameters.Contains('=1(' + Format(Day, 0, 9) + ')') then
+            Error('got <%1>', Parameters);
+        Report.Execute(Report::"NB LFY View None", Parameters);
+        CheckResult('1');
+    end;
+
+    [Test]
+    [HandlerFunctions('NonePageHandler')]
+    procedure Parameters_ReadAgain_2039()
+    begin
+        CheckParameters(20390305D);
+    end;
+
+    [RequestPageHandler]
+    procedure NonePageHandler(var ViewPage: TestRequestPage "NB LFY View None")
+    begin
+        ViewPage.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure DePageHandler(var ViewPage: TestRequestPage "NB LFY View De")
+    begin
+        PageText := ViewPage.Item.GetFilter(Day);
+        ViewPage.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure FrPageHandler(var ViewPage: TestRequestPage "NB LFY View Fr")
+    begin
+        PageText := ViewPage.Item.GetFilter(Day);
+        ViewPage.OK().Invoke();
+    end;
+}
+
+report 50106 "NB LFY Reader"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    var
+        Log: Codeunit "NB LFY Log";
+
+    trigger OnPreReport()
+    var
+        Row: Record "NB LFY Row";
+    begin
+        CurrReport.FormatRegion := Log.GetRegion();
+        Row.SetFilter(Day, Log.GetText());
+        if Row.GetRangeMin(Day) = Log.GetDay() then
+            Log.SetResult('same day')
+        else
+            Log.SetResult('another day');
+    end;
+}
+
+// A date text read inside a report with a region.
+codeunit 50108 "NB LFY Reading Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Log: Codeunit "NB LFY Log";
+
+    local procedure Check(Region: Text; FilterText: Text; Day: Date)
+    begin
+        Log.Start(Region, Day);
+        Log.SetText(FilterText);
+        Report.Run(Report::"NB LFY Reader");
+        if Log.GetResult() <> 'same day' then
+            Error(Log.GetResult());
+    end;
+
+    [Test]
+    procedure Us_RegionText()
+    begin
+        Check('en-US', '03/05/31', 20310305D);
+    end;
+
+    [Test]
+    procedure De_WorkDateLetter()
+    begin
+        Check('de-DE', 'w', WorkDate());
+    end;
+
+    [Test]
+    procedure De_IsoText()
+    begin
+        Check('de-DE', '2031-03-05', 20310305D);
+    end;
+
+    [Test]
+    procedure Fr_RegionText()
+    begin
+        Check('fr-FR', '05/03/31', 20310305D);
+    end;
+
+    [Test]
+    procedure Ja_RegionText_FirstPartAMonth()
+    begin
+        Check('ja-JP', '10/03/05', 20100305D);
+    end;
+
+    [Test]
+    procedure De_RegionText()
+    begin
+        Check('de-DE', '05.03.31', 20310305D);
+    end;
+
+    [Test]
+    procedure De_RegionText_DayAbove12()
+    begin
+        Check('de-DE', '15.03.31', 20310315D);
     end;
 }

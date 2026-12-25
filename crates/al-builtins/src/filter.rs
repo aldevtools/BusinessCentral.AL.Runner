@@ -700,6 +700,8 @@ pub struct DateFilterContext {
     /// The fiscal year of the work date, read from the Accounting Period table when the filter text holds a `Y` (the session
     /// fills it; `None`: not looked up or not decidable from the rows the runtime holds).
     pub fiscal_year: Option<(i32, i32)>,
+    /// The format region of the running report: a date text in its form is read in its order.
+    pub region: Option<crate::format::Region>,
 }
 
 /// The last day of the demo data the corpus company holds in Accounting Period (36 months from 2025-01-01, ADR-047 rejected
@@ -2065,6 +2067,10 @@ fn t_weeks(t: &str) -> Option<i32> {
 /// shape the corpus pins as invalid, a refusal otherwise.
 fn date_filter_value(t: &str) -> Result<Value, String> {
     let ctx = DATE_CONTEXT.with(std::cell::Cell::get);
+    if let Some(day) = ctx.and_then(|c| c.region).and_then(|r| r.day_of_text(t)) {
+        crate::assumptions::assume(crate::assumptions::Assumption::FilterDateTextReadInRegion);
+        return Ok(Value::Date(day, false));
+    }
     let german = ctx.is_some_and(|c| c.language == 1031);
     let english = ctx.is_some_and(|c| c.language == 1033);
     let needs_session =

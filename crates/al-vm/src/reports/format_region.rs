@@ -49,6 +49,68 @@ impl Session {
             })
     }
 
+    /// The key of a filter `SetTableView` gave a data item. The text is written without the language and the region of the
+    /// running report, so a filter nobody changed keeps its key inside the run: BC keeps it in a report with a region
+    /// (corpus PR 2756, open: "RPT FilterText Region Tests"/Report_FormatRegionPropertyDeDE_SetTableView2031_KeepsTheFilter).
+    pub(crate) fn view_filter_key(
+        &mut self,
+        f: &al_builtins::filter::FieldFilter,
+    ) -> Result<crate::state::ViewFilterKey, Signal> {
+        let report = &mut self.report;
+        let culture = (
+            report.format_region.take(),
+            report.curr_report_language.take(),
+            report.run_language.take(),
+        );
+        let text = self.filter_text(&f.expr);
+        (
+            self.report.format_region,
+            self.report.curr_report_language,
+            self.report.run_language,
+        ) = culture;
+        Ok((f.field, f.group, text?))
+    }
+
+    /// Whether `f` is one of the filters `from_view` a `SetTableView` gave. That a report with a region keeps it is assumed.
+    pub(super) fn is_view_filter(
+        &mut self,
+        from_view: &[crate::state::ViewFilterKey],
+        f: &al_builtins::filter::FieldFilter,
+    ) -> Result<bool, Signal> {
+        let key = self.view_filter_key(f)?;
+        let found = from_view.contains(&key);
+        if found && self.report.format_region.is_some() && self.filter_text(&f.expr).ok().as_ref() != Some(&key.2) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRegionKeepsTableView);
+        }
+        Ok(found)
+    }
+
+    /// The text of filter `f` on the request page of the report `object`. A date follows the report's `FormatRegion` property, also
+    /// when RunRequestPage opens the page and no report runs (corpus PR 2756, open: "RPT FilterText Region Tests"/
+    /// Report_FormatRegionPropertyDeDE_RunRequestPage2031_Parameters); the other types are not measured and keep the session's text.
+    pub(crate) fn request_page_filter_text(
+        &mut self,
+        object: usize,
+        ty: &al_builtins::value::RtType,
+        f: &al_builtins::filter::FieldFilter,
+    ) -> Result<String, Signal> {
+        let engine = self.engine.clone();
+        let property = engine.program.objects[object]
+            .report
+            .as_ref()
+            .and_then(|r| r.format_region.as_ref());
+        let Some(region) =
+            property.filter(|_| self.report.format_region.is_none() && matches!(ty, al_builtins::value::RtType::Date))
+        else {
+            return self.filter_text(&f.expr);
+        };
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FilterDateTextFormatRegion);
+        self.report.format_region = Some(region.clone());
+        let text = self.filter_text(&f.expr);
+        self.report.format_region = None;
+        text
+    }
+
     /// The getter and the setter of `FormatRegion` on the running report. Each arm cites the corpus test that pins it.
     pub(super) fn report_format_region(&mut self, args: &[Value]) -> Result<Value, Signal> {
         // A region the platform does not know raises at the assignment, in a report started by Run and in a SaveAs: the blank
