@@ -4728,8 +4728,6 @@
 80352 PageAction_SystemActions
 80354 RecordRef_DeleteLink_FromAnotherCompany
 80356 FeatureKey_D_ModifyThenRollback
-80420 BlankFirstMember_FieldRefOptionLists
-80420 BlankFirstMember_Format
 80420 OptionCaption_Length5_Format9
 80421 Evaluate_Decimal_CurrencySigns
 80421 Evaluate_Integer_LowerCaseExponent
@@ -5164,7 +5162,6 @@
 82814 Prom_Pure_Modal
 82814 Prom_Pure_Modal_Caption
 82814 Prom_Pure_Modal_CaptionFirst
-82864 OptionFieldFormats
 82898 Cross_ReadAll
 82913 Cross_ReadAll
 82984 DeclarationOrder_TablesAndFields

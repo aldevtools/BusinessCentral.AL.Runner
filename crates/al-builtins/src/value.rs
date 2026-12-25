@@ -121,18 +121,29 @@ pub enum TextConstFrom {
     TextConst,
 }
 
-/// What `Value::CaptionedOption` holds: the ordinal, the field's member names, its source captions and the number of the
-/// field's table (whose app decides whether a translation file gives other captions).
+/// The read that put an Option field's value into a Variant (`CaptionedOption::source`): each has its own measured readers
+/// (`conv::option_field_variant`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum OptionSource {
+    /// The field named in the code. `assigned`: by `V := Row.Opt`; otherwise handed to a by-value Variant parameter.
+    Field { assigned: bool },
+    /// `FieldRef.Value`, read while `language` was the language in force.
+    FieldRef { language: i32 },
+}
+
+/// What `Value::CaptionedOption` holds: the ordinal, the names a reader outside the measured ones gets, the numbers of the
+/// field and its table (they give the captions in the language in force) and the read it came from.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaptionedOption {
     pub ordinal: i32,
     pub members: std::sync::Arc<[String]>,
-    pub captions: std::sync::Arc<[String]>,
     pub table: i32,
+    pub field: i32,
+    pub source: OptionSource,
 }
 
 impl CaptionedOption {
-    /// The Option with the member names: the value a Variant held before the captions (main's value).
+    /// The Option with the names it was read with: the value a reader outside the measured ones gets.
     pub fn members_value(&self) -> Value {
         Value::Option(self.ordinal, self.members.clone())
     }
@@ -166,8 +177,8 @@ pub enum Value {
     DateFormula(String),
     /// Ordinal and the option's member names (needed by Format).
     Option(i32, std::sync::Arc<[String]>),
-    /// An Option field with an OptionCaption put into a Variant: only a Variant ever holds it; what every reader gets is
-    /// `conv::option_field_variant`.
+    /// An Option field with an OptionCaption put into a Variant, or read by `FieldRef.Value`: only a Variant ever holds it;
+    /// what every reader gets is `conv::option_field_variant`.
     CaptionedOption(Box<CaptionedOption>),
     Enum(u32, i32),
     List(Rc<RefCell<ListVec>>),

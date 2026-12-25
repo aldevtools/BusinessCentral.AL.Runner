@@ -1299,7 +1299,7 @@ impl Session {
                     _ => return unsupported("a table filter condition of this form"),
                 };
                 plan.scan[i].push(FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: c.field,
                     expr,
@@ -1341,7 +1341,7 @@ impl Session {
                 // corpus:"QFF Query FlowField Tests"/FlowFilterFlowFieldColumn_FilterSet_NarrowsAggregate, corpus:"QFF Query FlowField Tests"/JoinFlowFilterFlowFieldColumn_FilterSet_NarrowsAggregate: it sets the flow filter of the
                 // FlowFields of the dataitem; it never constrains the rows.
                 plan.flow[c.item].push(FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field,
                     expr,
@@ -1353,7 +1353,7 @@ impl Session {
                 plan.outer.push((c.item, field, expr));
             } else if schema.stored {
                 plan.scan[c.item].push(FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field,
                     expr,
@@ -1769,7 +1769,7 @@ impl Session {
                 let linked = item.link_items.get(k).copied().unwrap_or(parent);
                 let v = ops::convert(chosen[linked][*theirs].clone(), &t.fields[*own].ty)?;
                 filters.push(FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: *own,
                     expr: FilterExpr::Eq(v),

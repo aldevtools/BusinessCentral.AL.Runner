@@ -105,7 +105,7 @@ impl Session {
         (from_fieldref, own): (bool, Option<ir::BinOp>),
     ) -> Result<(), Signal> {
         let place = &chunk.places[p as usize];
-        let v = if from_fieldref && matches!(v, Value::Option(..)) {
+        let v = if from_fieldref && matches!(v, Value::Option(..) | Value::CaptionedOption(_)) {
             self.option_fieldref_assignment(place, v, f)?
         } else {
             v
@@ -123,8 +123,12 @@ impl Session {
     fn option_fieldref_assignment(&self, place: &ir::Place, v: Value, f: &Frame) -> Result<Value, Signal> {
         let ty = self.place_type(place, f);
         if !matches!(ty, RtType::Text(_) | RtType::Code(_)) || !self.supported_major() {
-            return Ok(v);
+            return Ok(al_builtins::conv::option_field_variant::read(
+                v,
+                matches!(ty, RtType::Variant),
+            ));
         }
+        let v = al_builtins::conv::option_field_variant::read_text(self, v);
         match al_builtins::fieldref_value_text::fieldref_value_into_text(&v, &ty, self) {
             Some(Ok(text)) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OptionFieldRefToTextField);
@@ -1241,7 +1245,7 @@ impl Session {
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
         crate::blob_transfer::records_into_builtin(self.blob_sources, site.id, recv, values);
-        text_constant_arguments(site, values)
+        text_constant_arguments(self, site, values)
     }
 
     /// The guards every builtin call takes after the temp Blob step: SQL count, placeholder sizes, rendered text and the
@@ -1307,8 +1311,20 @@ impl Session {
         slot: Option<al_builtins::fieldref_value_temporal::TemporalSlot>,
         site: super::FieldValueSite,
     ) -> Result<Value, Signal> {
+        // A Text or Code target of any place takes the caption in force of a held Option (corpus PR 2594,
+        // localization/app-xliff/TranslatedOptionConversionsDa.al); every other target gets what was read.
+        let text = matches!(ty, RtType::Text(_) | RtType::Code(_));
+        let held = text && matches!(v, Value::CaptionedOption(_));
+        let v = match text {
+            true => al_builtins::conv::option_field_variant::read_text(self, v),
+            false => al_builtins::conv::option_field_variant::read(v, false),
+        };
         if site == super::FieldValueSite::TextExit {
-            return self.convert_field_value_at_exit(v, ty);
+            // An exit outside an en-US session is measured for a held Option only.
+            if !held || al_builtins::format::en_us_session(self) {
+                return self.convert_field_value_at_exit(v, ty);
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText);
         }
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         if matches!(ty, RtType::Date | RtType::Time | RtType::DateTime) {
@@ -1714,14 +1730,14 @@ fn holds_stream(v: &Value) -> bool {
 /// The arguments of a builtin as it gets them when one is a TextConstant or a captioned Option field a Variant held
 /// (`al_builtins::conv::text_constant`).
 #[inline]
-fn text_constant_arguments(site: &BuiltinSite, values: &mut [Value]) -> Result<(), Signal> {
+fn text_constant_arguments(s: &Session, site: &BuiltinSite, values: &mut [Value]) -> Result<(), Signal> {
     if !values
         .iter()
         .any(|v| matches!(v, Value::TextConst(..) | Value::CaptionedOption(_)))
     {
         return Ok(());
     }
-    al_builtins::conv::text_constant::read_arguments(site.id.name(), values, |i| {
+    al_builtins::conv::text_constant::read_arguments(s, site.id.name(), values, |i| {
         matches!(site.args.get(i), Some(ir::Arg::Ref(_)))
     })
 }

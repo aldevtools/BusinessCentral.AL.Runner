@@ -204,8 +204,12 @@ impl al_builtins::native::Ctx for Session {
     fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {
         Session::translated_option_caption(self, table, field)
     }
-    fn source_option_captions_in_force(&self, table: i32) -> bool {
-        Session::source_option_captions_in_force(self, table)
+    fn option_captions_in_force(
+        &self,
+        table: i32,
+        field: i32,
+    ) -> Result<Option<al_builtins::conv::option_field_variant::CaptionsInForce>, Signal> {
+        Session::option_captions_in_force(self, table, field)
     }
 
     fn http_send(
@@ -297,7 +301,10 @@ impl al_builtins::native::Ctx for Session {
                     op: crate::sequence_start::RecordCall::Other,
                     temporary: rc.borrow().temporary,
                 };
-                self.al_table_call(kind, |s| Session::record_validate_variant(s, &rc, args))
+                self.al_table_call(kind, |s| {
+                    s.held_options_into_record(&rc, false, args)?;
+                    Session::record_validate_variant(s, &rc, args)
+                })
             }
             other => Err(Signal::unsupported(format!("Record.Validate on {}", other.describe()))),
         }
@@ -1125,6 +1132,7 @@ impl Session {
                     _ => None,
                 };
                 self.al_table_call(kind, |s| {
+                    s.held_options_into_record(&rc, matches!(call, Some(Call::RecordSetRange)), args)?;
                     if let Some(call) = call {
                         s.record_setrange_convert(call, &rc, args, written)?;
                     }

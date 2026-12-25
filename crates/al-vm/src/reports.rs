@@ -7,6 +7,7 @@
 
 use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
+use crate::option_captions::CaptionRead;
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
 use crate::state::ReportStart;
 use crate::transactions::TxModel;
@@ -3541,7 +3542,7 @@ impl Session {
             // its OptionCaptionML the caption of the session language (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage, `Plain` shows `Zwei` in 1031).
             Value::Option(n, _) if blob_column::option_field(&t, c).is_some() => {
                 let (t, pos) = blob_column::option_field(&t, c).expect("checked");
-                match self.members_of_field_in(t, pos, true)? {
+                match self.members_of_field_in(t, pos, Some(CaptionRead::Member(*n)))? {
                     Some((enum_field, members)) => match members.iter().find(|(ord, _, _)| ord == n) {
                         Some((_, name, caption)) => {
                             // A SaveAsXml data file: `xs:string`, the member, pinned for an Option field without captions

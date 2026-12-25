@@ -336,7 +336,7 @@ impl<'a> Walker<'a> {
                 return Err(no_form(path, "query filter removed from a column with a ColumnFilter"));
             };
             let f = al_builtins::filter::FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: 0,
                 field: *field,
                 expr: expr.clone(),
