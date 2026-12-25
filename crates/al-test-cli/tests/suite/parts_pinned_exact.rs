@@ -4,7 +4,7 @@
 
 use al_testrun::Outcome;
 
-/// AutoSplitKey on a part read in another order (`split_key_view.rs`, pin corpus:"PG SK Split Key Other Order").
+/// AutoSplitKey on a part read in another order (`split_part_second_control_xrec.rs`, pin corpus:"PG SK Split Key Other Order").
 const SPLIT: &str = r#"
 table 70200 "RX Head" { fields { field(1; "No."; Code[10]) { } } keys { key(PK; "No.") { } } }
 table 70201 "RX Line"
