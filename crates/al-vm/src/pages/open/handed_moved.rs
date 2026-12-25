@@ -4,6 +4,9 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
+/// Rec's primary key when OnOpenPage started, and the copy of its values where [`Session::rec_before_open`] keeps one.
+pub(super) type RecBeforeOpen = (Vec<Value>, Option<Rec>);
+
 impl Session {
     /// The record page `st` opens on, of the `record` it is handed: SetRecord hands a Card the field values of its record and
     /// nothing of its view, so the page takes a copy without filters (of any group), key, order and direction (cells
@@ -94,7 +97,7 @@ impl Session {
     /// Rec's primary key when OnOpenPage starts (a page with a source table), and for a Card that no TestPage opened Rec's values
     /// too ([`Self::card_opens_from_row_before_open`]). The copy has no temporary table and exists for no other page: it would
     /// count as one more holder of the page's rows (`TempId::sharers`) and Blobs.
-    pub(super) fn rec_before_open(&mut self, st: &St) -> Result<Option<(Vec<Value>, Option<Rec>)>, Signal> {
+    pub(super) fn rec_before_open(&mut self, st: &St) -> Result<Option<RecBeforeOpen>, Signal> {
         if !self.has_source(st) {
             return Ok(None);
         }
@@ -113,11 +116,7 @@ impl Session {
     }
 
     /// After OnOpenPage of a page: Rec as it stood before, and whether OnOpenPage left it on another primary key.
-    pub(super) fn note_rec_before_open(
-        &mut self,
-        st: &St,
-        before: Option<(Vec<Value>, Option<Rec>)>,
-    ) -> Result<(), Signal> {
+    pub(super) fn note_rec_before_open(&mut self, st: &St, before: Option<RecBeforeOpen>) -> Result<(), Signal> {
         let (key, values) = before.unzip();
         let moved = match key {
             Some(key) => !Self::same_key(&key, &self.row_key(&self.page_rec(st))?),
