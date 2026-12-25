@@ -84,13 +84,20 @@ impl Session {
     /// A database record in the session's own company (no ChangeCompany), with no filter in any filter group and not
     /// MarkedOnly.
     pub(super) fn unfiltered_in_own_company(r: &RecordState) -> bool {
-        !r.temporary
-            && r.company.is_none()
+        !r.temporary && r.filters.is_empty() && Self::only_filters_in_own_company(r)
+    }
+
+    /// A record in the session's own company whose view differs from a declared variable's in its filters and its order only.
+    pub(super) fn only_filters_in_own_company(r: &RecordState) -> bool {
+        !r.marked_only && Self::only_filters_and_marks_in_own_company(r)
+    }
+
+    /// [`Self::only_filters_in_own_company`], or one with MarkedOnly.
+    pub(super) fn only_filters_and_marks_in_own_company(r: &RecordState) -> bool {
+        r.company.is_none()
             && !r.change_company_called
-            && r.filters.is_empty()
             && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
-            && !r.marked_only
             && r.view_assumptions.is_empty()
     }
 
@@ -162,9 +169,12 @@ impl Session {
         let _operation = self.begin_operation_of(method, rec, args);
         let temporary = rec.borrow().temporary;
         let start = self.tx_call_begins();
-        let done = self.as_database_write(method, &t.clone(), rec, args, |s, args| {
+        let row_read = self.row_code_read_starts(method, rec, &t, args);
+        let table = t.clone();
+        let done = self.as_database_write(method, &table, rec, args, |s, args| {
             s.record_op_checked(t, method, rec, args)
         });
+        self.row_code_read_ends(row_read, rec, &table, &done);
         self.tx_call_ends(start, done.is_ok());
         if !temporary {
             self.note_company_open_read(method, args, &done);
@@ -300,59 +310,7 @@ impl Session {
                 ));
             }
         }
-        // OnInstallAppPerDatabase runs with CompanyName() empty. IsEmpty and FindFirst of a per-company table fail there
-        // with `You must choose a company before you can access the "<table>" table.` for a table without a Caption
-        // (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, reads at corpus:"LT BF Install Writer"/TryIsEmpty, corpus:"LT BF Install Writer"/TryFindFirst; ADR-046
-        // amendment 1, A5). The code BC gave, DB:Ok, waits for the Windows check (a Linux suspect), so it is not pinned.
-        // Every other operation, and a table with a Caption, is not pinned: refused below.
-        if self.cx.company.is_empty()
-            && t.per_company
-            && !rec.borrow().temporary
-            && matches!(method, RecordOp::IsEmpty | RecordOp::FindFirst)
-            && !self.engine.program.objects[t.object as usize]
-                .properties
-                .iter()
-                .any(|(k, _)| k.eq_ignore_ascii_case("Caption"))
-        {
-            return Err(Signal::Error(Box::new(AlError {
-                message: format!(
-                    "You must choose a company before you can access the \"{}\" table.",
-                    t.name
-                ),
-                code: al_builtins::native::UNPINNED_ERROR.into(),
-                call_stack: String::new(),
-                ..Default::default()
-            })));
-        }
-        if self.cx.company.is_empty()
-            && t.per_company
-            && !rec.borrow().temporary
-            && matches!(
-                method,
-                RecordOp::Insert
-                    | RecordOp::Modify
-                    | RecordOp::Delete
-                    | RecordOp::DeleteAll
-                    | RecordOp::ModifyAll
-                    | RecordOp::Rename
-                    | RecordOp::Truncate
-                    | RecordOp::Get
-                    | RecordOp::Find
-                    | RecordOp::FindFirst
-                    | RecordOp::FindLast
-                    | RecordOp::FindSet
-                    | RecordOp::Next
-                    | RecordOp::Count
-                    | RecordOp::IsEmpty
-                    | RecordOp::CalcFields
-                    | RecordOp::CalcSums
-            )
-        {
-            return unsupported(format!(
-                "{method} on the per-company table {} with no company chosen (BC: \"You must choose a company before you can access the ...\")",
-                t.name
-            ));
-        }
+        self.no_company_gate(&t, method, rec, &cx.company, args)?;
         if matches!(
             method,
             RecordOp::Insert
@@ -516,7 +474,7 @@ impl Session {
                 for (i, v) in fresh.into_iter().enumerate() {
                     // Doc (Record.Init): primary key fields keep their values.
                     if !t.keys[0].contains(&i) {
-                        crate::platform::relation_field_no_readers::al_write(&mut r.fields, i, v);
+                        crate::platform::assumed_value::al_write(&mut r.fields, i, v);
                     }
                 }
                 Ok(Value::Null)
@@ -1905,7 +1863,7 @@ impl Session {
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, v);
+                    crate::platform::assumed_value::al_write(&mut rec.borrow_mut().fields, pos, v);
                 }
                 let xrec = self
                     .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
@@ -2013,7 +1971,7 @@ impl Session {
                 // Rec carries the new key and xRec the old row in the events and the trigger
                 // (corpus:"Test Table Event Dispatch"/TableEvent_OnAfterRename_Subscriber_FiresWithOldAndNewKeys).
                 let old_fields = old.clone();
-                crate::platform::relation_field_no_readers::renamed(&mut rec.borrow_mut().fields, new.clone());
+                crate::platform::assumed_value::renamed(&mut rec.borrow_mut().fields, new.clone());
                 let (xrec, _write_call) = self.rename_xrec(from_al, rec, old.clone());
                 // The new key is in Rec, not in xRec; a Rename that puts the old key back takes the mark back (`load-fields-written`).
                 let mark_at_call = crate::partial::note_buffer_write(&mut rec.borrow_mut());
@@ -2222,7 +2180,6 @@ impl Session {
             n
         };
         let n = self.cached_count(rec, cx, t, method, flow_field_filters.is_empty(), n)?;
-        self.note_row_code_not_empty(method, n as usize);
         Ok(if method == RecordOp::Count {
             Value::Integer(n as i32)
         } else {

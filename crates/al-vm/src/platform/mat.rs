@@ -343,13 +343,13 @@ fn refusal(t: &TableDef, why: &str) -> StoreError {
 }
 
 impl Mat {
-    /// A listing that is kept and read again, of the rows `rows` computes. A mark made while it is computed is the
+    /// A listing that is kept and read again, as `list` computes it. A mark made while it is computed is the
     /// listing's, not the first reader's: every reader takes it ([`Mat::replay_build_marks`]), so test order and threads do
     /// not decide who is flagged. A mark that rests on single rows or columns belongs on their [`Entry`] instead.
-    pub(crate) fn listed(t: &TableDef, rows: impl FnOnce() -> Vec<Entry>) -> Mat {
+    pub(crate) fn listed(list: impl FnOnce() -> Mat) -> Mat {
         use al_builtins::assumptions::{add_hit_bits, take_hit_bits};
         let before = take_hit_bits();
-        let mut m = Mat::new(t, rows());
+        let mut m = list();
         m.built = take_hit_bits();
         add_hit_bits(before);
         m
@@ -1290,9 +1290,9 @@ mod tests {
         );
         take_hits();
         assume(early);
-        let m = Mat::listed(&t, || {
+        let m = Mat::listed(|| {
             assume(inside);
-            vec![Entry::ok(row(1, "a"))]
+            Mat::new(&t, vec![Entry::ok(row(1, "a"))])
         });
         // The builder keeps the marks it had and gets none of the build's.
         assert_eq!(take_hits(), vec![early]);

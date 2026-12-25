@@ -591,7 +591,7 @@ impl Session {
     ) -> Result<Vec<(Value, FieldFilter)>, Signal> {
         let mut link = Vec::new();
         for &(own, other) in &n.link_fields {
-            let v = parent.borrow().fields[other].clone();
+            let v = self.assumed_value_field(&parent, other);
             let value = v.clone();
             self.ret_used = false;
             let current = rec.borrow().filter_group;
@@ -670,7 +670,7 @@ impl Session {
         let table = parent.borrow().table as usize;
         let initial = self.initial_fields(table);
         for &(_, other) in &n.link_fields {
-            if ops::compare(&parent.borrow().fields[other], &initial[other])? != std::cmp::Ordering::Equal {
+            if ops::compare(&self.assumed_value_field(&parent, other), &initial[other])? != std::cmp::Ordering::Equal {
                 return Ok(false);
             }
         }

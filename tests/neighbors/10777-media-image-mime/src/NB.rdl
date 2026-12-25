@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition">
+  <ReportSections><ReportSection><Body><Height>1in</Height></Body><Width>6in</Width><Page /></ReportSection></ReportSections>
+</Report>
