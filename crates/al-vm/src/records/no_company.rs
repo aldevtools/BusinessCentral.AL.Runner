@@ -79,8 +79,9 @@ impl Session {
 
     /// What BC does with the FlowField `field` of a row of `table` that no company was named for (the cells without a company of
     /// assumption `install-named-company-reads`): a FlowField of the same row that a condition compares with is calculated
-    /// first and decides when it fails; then a per-company source table raises the error; a condition on a FlowField of a
-    /// source table that is not per company ends the install when that FlowField fails. `path` holds the FlowFields that ask.
+    /// first and decides when it raises the error; then a per-company source table raises it; a condition on a FlowField of a
+    /// source table that is not per company ends the install when that FlowField fails. A value taken from a FlowField, and a
+    /// compared FlowField that would end the install, are not measured. `path` holds the FlowFields that ask.
     fn calculated_with_no_company(&self, table: usize, field: usize, path: &[(usize, usize)]) -> Calculated {
         let Some(calc) = &self.schema(table).fields[field].calc else {
             return Calculated::Answers;
@@ -90,6 +91,9 @@ impl Session {
         }
         let path = [path, &[(table, field)]].concat();
         let is_flowfield = |table: usize, field: usize| self.schema(table).fields[field].calc.is_some();
+        if calc.field.is_some_and(|f| is_flowfield(calc.table, f)) {
+            return Calculated::NotMeasured;
+        }
         let compared = calc.conds.iter().fold(Calculated::Answers, |so_far, c| match c.value {
             ir::CalcValue::Field(f) => so_far.and(self.calculated_with_no_company(table, f, &path)),
             ir::CalcValue::UpperLimit(f) | ir::CalcValue::FieldFilter(f) if is_flowfield(table, f) => {
@@ -97,34 +101,24 @@ impl Session {
             }
             _ => so_far,
         });
-        if compared != Calculated::Answers {
-            return compared;
-        }
-        if calc.field.is_some_and(|f| is_flowfield(calc.table, f)) {
-            return Calculated::NotMeasured;
+        match compared {
+            Calculated::Answers => {}
+            // No cell measures a compared FlowField that ends the install.
+            Calculated::EndsInstall { .. } => return Calculated::NotMeasured,
+            other => return other,
         }
         if self.engine.tables[calc.table].as_ref().expect("table").per_company {
             return Calculated::Raises(calc.table);
         }
-        let of_source = calc.conds.iter().fold(Calculated::Answers, |so_far, c| {
-            so_far.and(self.calculated_with_no_company(calc.table, c.field, &path))
-        });
-        match of_source {
-            Calculated::Raises(_) => {
-                let raises = |f| {
-                    matches!(
-                        self.calculated_with_no_company(calc.table, f, &path),
-                        Calculated::Raises(_)
-                    )
-                };
-                let field = calc.conds.iter().map(|c| c.field).find(|&f| raises(f));
-                Calculated::EndsInstall {
+        calc.conds.iter().fold(Calculated::Answers, |so_far, c| {
+            so_far.and(match self.calculated_with_no_company(calc.table, c.field, &path) {
+                Calculated::Raises(_) => Calculated::EndsInstall {
                     table: calc.table,
-                    field: field.expect("a condition raised"),
-                }
-            }
-            other => other,
-        }
+                    field: c.field,
+                },
+                other => other,
+            })
+        })
     }
 
     /// The refusal where [`Calculated::EndsInstall`] holds: it names the FlowField asked for and the condition that fails.

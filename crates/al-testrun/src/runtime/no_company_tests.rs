@@ -321,7 +321,8 @@ const SORTED: &str = "table 60900 Db { DataPerCompany = false; fields { field(1;
         keys { key(PK; Name) { } } }
     table 60903 Line { Caption = 'Line Words'; fields { field(1; K; Code[10]) { } field(2; No; Integer) { } } keys { key(PK; K, No) { } } }
     table 60904 Shared { DataPerCompany = false; Caption = 'Shared Words'; fields { field(1; K; Code[10]) { } field(2; No; Integer) { }
-        field(3; HasLine; Boolean) { FieldClass = FlowField; CalcFormula = exist(Line where(K = field(K))); } } keys { key(PK; K, No) { } } }
+        field(3; HasLine; Boolean) { FieldClass = FlowField; CalcFormula = exist(Line where(K = field(K))); }
+        field(4; HasLeaf; Boolean) { FieldClass = FlowField; CalcFormula = exist(Leaf where(K = field(K))); } } keys { key(PK; K, No) { } } }
     table 60906 Leaf { Caption = 'Leaf Words'; fields { field(1; K; Code[10]) { } } }
     table 60907 Mid { Caption = 'Mid Words'; fields { field(1; K; Code[10]) { } field(2; No; Integer) { }
         field(3; HasLeaf; Boolean) { FieldClass = FlowField; CalcFormula = exist(Leaf where(K = field(K))); } } }
@@ -335,7 +336,10 @@ const SORTED: &str = "table 60900 Db { DataPerCompany = false; fields { field(1;
         field(26; MidByOwn; Integer) { FieldClass = FlowField; CalcFormula = count(Mid where(No = field(Leaves))); }
         field(27; TwoOwn; Integer) { FieldClass = FlowField; CalcFormula = count(Shared where(No = field(Leaves), K = field(LineKey))); }
         field(28; SharedAll; Integer) { FieldClass = FlowField; CalcFormula = count(Shared); }
-        field(29; LineKey; Code[10]) { FieldClass = FlowField; CalcFormula = lookup(Line.K where(K = field(K))); } } keys { key(PK; K) { } } }";
+        field(29; LineKey; Code[10]) { FieldClass = FlowField; CalcFormula = lookup(Line.K where(K = field(K))); }
+        field(30; LinesByShared; Integer) { FieldClass = FlowField; CalcFormula = count(Line where(No = field(SharedWithLine))); }
+        field(31; MidHasLeaf; Boolean) { FieldClass = FlowField; CalcFormula = lookup(Mid.HasLeaf where(No = field(Lines))); }
+        field(32; TwoConditions; Integer) { FieldClass = FlowField; CalcFormula = count(Shared where(HasLine = const(true), HasLeaf = const(true))); } } keys { key(PK; K) { } } }";
 
 // A read of a named company sorted by a FlowField (assumption install-named-company-reads, the sort cells): the order comes from
 // the FlowField's values in that company, ties in primary key order, and the row holds that FlowField's value and 0 in the other.
@@ -430,11 +434,14 @@ fn a_flowfield_with_no_company_names_the_table_bc_reads_first() {
 #[test]
 fn a_shared_source_table_filtered_by_its_own_per_company_flowfield_ends_the_install() {
     // The note cuts the refusal before what BC does.
-    for (calc, read) in [
-        (by_record("SharedWithLine"), "CalcFields"),
-        (by_field_ref("SharedWithLine"), "FieldRef.CalcField"),
+    for (calc, read, field) in [
+        (by_record("SharedWithLine"), "CalcFields", "SharedWithLine"),
+        (by_field_ref("SharedWithLine"), "FieldRef.CalcField", "SharedWithLine"),
+        // Two conditions that fail over two tables: each one alone ends the install.
+        (by_record("TwoConditions"), "CalcFields", "TwoConditions"),
+        (by_field_ref("TwoConditions"), "FieldRef.CalcField", "TwoConditions"),
     ] {
-        let refusal = format!("could not run: {read} of Head.SharedWithLine");
+        let refusal = format!("could not run: {read} of Head.{field}");
         let o = super::tests::after_refused_of(&calculated_with_no_company(&calc, "2"), "T");
         assert!(
             o[0].3.as_ref().is_some_and(|line| line.contains(&refusal)),
@@ -456,4 +463,21 @@ fn a_flowfield_that_compares_two_per_company_flowfields_is_not_measured() {
     );
     let o = outcomes(&calculated_with_no_company(&by_field_ref("TwoOwn"), "0"));
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+}
+
+// A compared FlowField that would end the install, and a value taken from a FlowField whatever is compared: no cell measures
+// them. CalcFields refuses and FieldRef.CalcField answers, both as before.
+#[test]
+fn a_flowfield_with_no_company_that_no_cell_measures_keeps_the_answer_of_field_ref() {
+    for (field, answer) in [("LinesByShared", "0"), ("MidHasLeaf", "No")] {
+        let o = super::tests::after_refused_of(&calculated_with_no_company(&by_record(field), ""), "T");
+        assert!(
+            o[0].3
+                .as_ref()
+                .is_some_and(|line| line.contains("could not run: CalcFields on the per-company table Head with no")),
+            "{field} {o:?}"
+        );
+        let o = outcomes(&calculated_with_no_company(&by_field_ref(field), answer));
+        assert_eq!(o[0].1, Outcome::Pass, "{field} {o:?}");
+    }
 }
