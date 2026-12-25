@@ -16,16 +16,17 @@ fn al0133(attr: &str) -> Vec<String> {
 #[test]
 fn a_one_character_handler_functions_argument_is_al0133() {
     let expected = vec!["Argument 1: cannot convert from 'Char' to 'Text'".to_string()];
-    for arg in ["'M'", "' '", "','", "''''", "'é'", "@'M'", "/* c */ 'M'", "'M', 'Mm'"] {
+    for arg in ["'M'", "' '", "','", "''''", "'é'", "@'M'", "/* c */ 'M'"] {
         assert_eq!(al0133(&format!("[HandlerFunctions({arg})]")), expected, "{arg}");
     }
     assert_eq!(al0133("[handlerfunctions('M')]"), expected);
 }
 
-// alc 16.2, 17.0 and 18.0 give no AL0133 for these.
+// alc 16.2, 17.0 and 18.0 give no AL0133 for these, except `'M', 'Mm'`: it also gives AL0238, and no corpus case
+// holds it, so an attribute with two arguments is not judged.
 #[test]
 fn other_arguments_are_not_al0133() {
-    for arg in ["'Mm'", "'M,Mm'", "''", "''''''", "'😀'", "'Mm', 'M'"] {
+    for arg in ["'Mm'", "'M,Mm'", "''", "''''''", "'😀'", "'Mm', 'M'", "'M', 'Mm'"] {
         assert!(al0133(&format!("[HandlerFunctions({arg})]")).is_empty(), "{arg}");
     }
     assert!(al0133("[Obsolete('M')]").is_empty());

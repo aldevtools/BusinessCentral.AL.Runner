@@ -1,7 +1,7 @@
 //! AL0133 for a `[HandlerFunctions]` argument of one character: AL reads such a literal as a Char, and the
 //! attribute takes a Text (must-not-compile 6220-handlerfunctions-one-character of the corpus; al-runner issue
-//! 11790). The length is in UTF-16 code units, as alc measures it: a surrogate pair is a Text. Only the first
-//! argument is judged, the one alc names. Other attributes take one-character literals.
+//! 11790). The length is in UTF-16 code units, as alc measures it: a surrogate pair is a Text. Only an attribute with
+//! one argument is judged. Other attributes take one-character literals.
 
 use super::{offset_of, push};
 use crate::workspace::{Diagnostic, Workspace};
@@ -15,7 +15,9 @@ pub(super) fn check(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<
             .attributes()
             .filter(|a| a.name().eq_ignore_ascii_case("HandlerFunctions"))
         {
-            let Some(first) = a.args().and_then(|args| args.children().next()) else {
+            let Some(args) = a.args() else { continue };
+            let mut args = args.children();
+            let (Some(first), None) = (args.next(), args.next()) else {
                 continue;
             };
             if first.kind() != SyntaxKind::Literal {
