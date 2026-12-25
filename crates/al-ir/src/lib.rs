@@ -991,6 +991,9 @@ pub enum MeasuredField {
     ParentField,
     /// An Option field written `Item.Field`: the OptionCaption, as a bare Option field shows (`option_caption_measured`).
     OptionCaption,
+    /// `"A. B".Field` of the own data item in a report whose dotted columns no probe measures (`dotted_columns_on`): the field
+    /// position is not told, and the column keeps the general rules.
+    DottedOwnField,
 }
 
 /// The syntax tree of a report column's source expression, as written: parentheses, operators, indexes and calls with an

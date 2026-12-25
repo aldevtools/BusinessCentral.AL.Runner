@@ -22,14 +22,16 @@ impl al_builtins::format::FormatCtx for Session {
     fn region(&self) -> Option<String> {
         self.report.format_region.clone()
     }
-    /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
-    /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
-    fn dutch_report_language(&self) -> bool {
-        self.report.curr_report_language == Some(2067)
-            && matches!(
+    /// `CurrReport.Language` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
+    /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067), and in the
+    /// OnInitReport that `Language` or `FormatRegion` of a variable runs (assumption `report-region-language-words`).
+    fn report_language(&self) -> Option<i32> {
+        self.report.curr_report_language.filter(|_| {
+            matches!(
                 self.report.report_preview_pinned.last(),
-                Some(ReportStart::Execute | ReportStart::SaveAs | ReportStart::Run)
+                Some(ReportStart::Execute | ReportStart::SaveAs | ReportStart::Run | ReportStart::Culture)
             )
+        })
     }
     fn key_ref_fields(
         &self,
@@ -71,7 +73,8 @@ impl al_builtins::format::FormatCtx for Session {
     /// `init=` is the en-US text with `region=[]`). Pinned for the 13 property values of BdRegionReports.al; another region
     /// is refused.
     ///
-    /// Outside a report started by Run, `CurrReport.Language :=` another language changes what `Format` writes
+    /// Outside a report started by Run, and outside the OnInitReport that `Language` or `FormatRegion` of a variable runs
+    /// (assumption `report-variable-culture-first-use`), `CurrReport.Language :=` another language changes what `Format` writes
     /// (reports/W3ReportObjectIdPreviewLanguage.al:546-557 Language_Set1031_FormatAndColumns, a SaveAs: `Format changed=Ja`),
     /// which is not built, except for 2067 inside a SaveAs or an Execute: the words follow the language and the patterns stay
     /// en-US, the same as under Run (reports/runtime/ReportLanguageNotRunFormats.al:228-375; the words themselves are refused
@@ -100,7 +103,10 @@ impl al_builtins::format::FormatCtx for Session {
                             self.report.report_preview_pinned.last(),
                             Some(ReportStart::Execute | ReportStart::SaveAs)
                         ))
-                    && self.report.report_preview_pinned.last() != Some(&ReportStart::Run)
+                    && !matches!(
+                        self.report.report_preview_pinned.last(),
+                        Some(ReportStart::Run | ReportStart::Culture)
+                    )
                     && !self.region_language_pinned_for(n) =>
             {
                 Some(format!(
@@ -110,6 +116,13 @@ impl al_builtins::format::FormatCtx for Session {
             _ => None,
         }
     }
+    /// Measured while a SaveAs runs; outside a running report the language stays with the report variable (`region_unpinned`).
+    fn report_language_alone(&self) -> bool {
+        self.report.curr_report_language.is_some()
+            && self.report.report_preview_pinned.last() == Some(&ReportStart::SaveAs)
+            && self.report.region_in_init.is_none()
+            && self.report.format_region.is_none()
+    }
     /// The language in force is 1033, or a trigger set it and then a region it is measured with (reports/runtime/
     /// corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R Y89_Lang_*).
     fn region_language_pinned(&self) -> bool {
@@ -117,6 +130,20 @@ impl al_builtins::format::FormatCtx for Session {
             Some(n) => self.region_language_pinned_for(n),
             None => self.report.run_language.unwrap_or(self.global_language()) == 1033,
         }
+    }
+    /// The region and the language come from `CurrReport` in a trigger, not from the report property or the report variable.
+    fn region_words_measured(&self) -> bool {
+        let r = &self.report;
+        let set_by_trigger = !r.region_property && !r.variable_region && r.run_language.is_none();
+        set_by_trigger
+            && self.global_language() == 1033
+            && r.format_region.as_deref().is_some_and(|region| {
+                crate::reports::format_region::region_words_measured(
+                    r.report_preview_pinned.last(),
+                    r.curr_report_language,
+                    region,
+                )
+            })
     }
     /// A read through Format or Evaluate takes the caption a translation file gives (ADR-053 step 2): refused only where
     /// that cannot be looked up.

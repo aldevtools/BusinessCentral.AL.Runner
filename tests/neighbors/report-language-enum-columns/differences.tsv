@@ -1,0 +1,84 @@
+# Head against main, BC 29. Ids are those of crates/al-builtins/src/assumptions/; the probe is corpus pull request 2829 (open).
+LT RLE T001::NoMember_Language_2067	ASSUMED field-caption-ml-language,report-language-member-column
+LT RLE T003::ColumnSources_SessionOnly_1033	ASSUMED report-language-member-column
+LT RLE T004::ColumnSources_Language_2067	ASSUMED field-caption-ml-language,report-language-member-column
+LT RLE T005::ColumnSources_Language_1031	ASSUMED field-caption-ml-language,report-language-member-column
+LT RLE T006::ColumnSources_Language_1036	REFUSED the SaveAs dataset after CurrReport.Language := 1036 without a FormatRegion set after it (
+LT RLE T007::ColumnSources_Language_1031_Region_deDE	REFUSED report column OwnEnum holds Enum value 1 in a dataset in de-DE (not pinned)
+LT RLE T008::ColumnSources_Region_deDE_Only	ASSUMED report-language-member-column,report-region-language-words
+LT RLE T009::InitLanguage_SecondSaveAs_SameVariable	REFUSED a second SaveAs on one report variable, with the answer dropped (not pinned)
+LT RLE T010::InitLanguage_SecondSaveAs_InitSetsNoneThen	REFUSED a second SaveAs on one report variable, with the answer dropped (not pinned)
+LT RLE T011::InitLanguage_ReportVariableLanguage	REFUSED Report.SaveAs in language 1031 with the company block in the header (the report caption an	29
+LT RLE T011::InitLanguage_ReportVariableLanguage	ASSUMED report-language-member-column,report-variable-culture-first-use	27
+LT RLE T011::InitLanguage_ReportVariableLanguage	ASSUMED report-language-member-column,report-variable-culture-first-use	28
+LT RLE T012::InitLanguage_ReadThroughTheVariable	ASSUMED report-variable-culture-first-use
+LT RLE T013::InitLanguage_StaticRun	ASSUMED report-language-member-column
+LT RLE T014::InitLanguage_VariableRun	ASSUMED report-language-member-column
+LT RLE T015::InitLanguage_VariableRunModal	ASSUMED report-language-member-column
+LT RLE T016::InitLanguage_ReportAround_NoLanguage	ASSUMED report-language-member-column
+LT RLE T018::FirstUse_ReadTwice	ASSUMED report-variable-culture-first-use
+LT RLE T019::FirstUse_ReadAfterClear	ASSUMED report-variable-culture-first-use
+LT RLE T020::FirstUse_ReadAfterRun_InitSets	ASSUMED report-language-member-column,report-variable-culture-first-use
+LT RLE T021::FirstUse_ReadAfterRun_NoneSet	ASSUMED report-variable-culture-first-use
+LT RLE T022::FirstUse_ReadAfterRun_InitSetsNoneThen	ASSUMED report-language-member-column,report-variable-culture-first-use
+LT RLE T024::FirstUse_SetAfterRun	REFUSED Run or Execute of a report variable whose Language or FormatRegion was set (only its SaveA
+LT RLE T025::FirstUse_Quit_ReadThenSaveAs	REFUSED CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)
+LT RLE T026::FirstUse_Quit_SetThenSaveAs	REFUSED Report.SaveAs in language 1031 with the company block in the header (the report caption an	29
+LT RLE T026::FirstUse_Quit_SetThenSaveAs	REFUSED CurrReport.Quit in OnInitReport of a SaveAs	27
+LT RLE T026::FirstUse_Quit_SetThenSaveAs	REFUSED CurrReport.Quit in OnInitReport of a SaveAs	28
+LT RLE T027::FirstUse_Quit_ReadThenRunTwice	REFUSED CurrReport.Quit in OnInitReport before a method that does not run the report (not pinned)
+LT RLE T028::FirstUse_Quit_SetThenRun	ASSUMED report-variable-culture-first-use
+LT RLE T029::FirstUse_InitFails_RunsAgain	ASSUMED report-variable-culture-first-use
+LT RLE T030::FirstUse_ReadAfterSaveAs_NoneSet	ASSUMED report-variable-culture-first-use
+LT RLE T031::FirstUse_ReadAfterSaveAs_InitSets	ASSUMED report-language-member-column,report-variable-culture-first-use
+LT RLE T032::FirstUse_ReadAfterSaveAs_LanguageAndRegion	REFUSED Report.SaveAs with the session language 1033, the report variable's Language 1031 and Form
+LT RLE T033::FirstUse_ReadRegion	ASSUMED report-variable-culture-first-use
+LT RLE T034::FirstUse_ReadRegion_InitSetsRegion	ASSUMED report-variable-culture-first-use
+LT RLE T035::FirstUse_SetRegion	ASSUMED report-variable-culture-first-use
+LT RLE T038::FirstUse_SetRegionAfterRun	REFUSED Run or Execute of a report variable whose Language or FormatRegion was set (only its SaveA
+LT RLE T039::FirstUse_NoInitReport	ASSUMED report-variable-culture-first-use
+LT RLE T040::FirstUse_SessionLanguage1031	ASSUMED report-variable-culture-first-use
+LT RLE T041::FirstUse_SetZero	ASSUMED report-variable-culture-first-use
+LT RLE T043::CaptionML_Session_1031	ASSUMED field-caption-ml-language,translated-option-fieldref-value-text
+LT RLE T044::CaptionML_Session_2067	ASSUMED field-caption-ml-language,translated-option-fieldref-value-text
+LT RLE T045::CaptionML_Session_1036	ASSUMED field-caption-ml-language,translated-option-fieldref-value-text
+LT RLE T046::CaptionML_Session_1043	ASSUMED field-caption-ml-language,translated-option-fieldref-value-text
+LT RLE T047::CaptionML_Session_1030	ASSUMED field-caption-ml-language,translated-option-fieldref-value-text
+LT RLE T048::CaptionML_Session_1034	ASSUMED field-caption-ml-language,translated-option-fieldref-value-text
+LT RLE T063::EnumColumn_NoLanguage_CaptionsENU	ASSUMED report-language-member-column
+LT RLE T064::EnumColumn_OnInitReport_2067_CaptionsNLB	ASSUMED field-caption-ml-language,report-language-member-column
+LT RLE T065::EnumColumn_OnInitReport_1031_CaptionsDEU	ASSUMED field-caption-ml-language,report-language-member-column
+LT RLE T066::EnumColumn_OnInitReport_1036_CaptionsENU	REFUSED the SaveAs dataset after CurrReport.Language := 1036 without a FormatRegion set after it (
+LT RLE T067::EnumColumn_OnInitReport_1043_CaptionsENU	REFUSED the SaveAs dataset after CurrReport.Language := 1043 without a FormatRegion set after it (
+LT RLE T068::EnumColumn_OnPreReport_2067_CaptionsNLB	ASSUMED field-caption-ml-language,report-language-member-column
+LT RLE T069::EnumColumn_OnPreReport_1031_CaptionsDEU	ASSUMED field-caption-ml-language,report-language-member-column
+LT RLE T070::EnumColumn_OnPreReport_1036_CaptionsENU	REFUSED the SaveAs dataset after CurrReport.Language := 1036 without a FormatRegion set after it (
+LT RLE T071::EnumColumn_OnPreReport_1043_CaptionsENU	REFUSED the SaveAs dataset after CurrReport.Language := 1043 without a FormatRegion set after it (
+LT RLE T072::EnumColumn_OnAfterGetRecord_2067_CaptionsNLB	ASSUMED field-caption-ml-language,report-language-member-column
+LT RLE T073::EnumColumn_OnAfterGetRecord_1031_CaptionsDEU	ASSUMED field-caption-ml-language,report-language-member-column
+LT RLE T074::EnumColumn_OnAfterGetRecord_1036_CaptionsENU	REFUSED the SaveAs dataset after CurrReport.Language := 1036 without a FormatRegion set after it (
+LT RLE T075::EnumColumn_OnAfterGetRecord_1043_CaptionsENU	REFUSED the SaveAs dataset after CurrReport.Language := 1043 without a FormatRegion set after it (
+LT RLE T076::EnumColumn_FirstRowOnly_2067_CaptionsNLBThenENU	REFUSED the SaveAs dataset after CurrReport.Language := 1033 after the dataset's first data item w
+LT RLE T077::EnumColumn_FirstRowOnly_1031_CaptionsDEUThenENU	REFUSED the SaveAs dataset after CurrReport.Language := 1033 after the dataset's first data item w
+LT RLE T078::EnumColumn_FirstRowOnly_1036_CaptionsENU	REFUSED the SaveAs dataset after CurrReport.Language := 1033 after the dataset's first data item w
+LT RLE T079::EnumColumn_FirstRowOnly_1043_CaptionsENU	REFUSED the SaveAs dataset after CurrReport.Language := 1033 after the dataset's first data item w
+LT RLE T080::EnumColumn_ReportVariable_2067_CaptionsNLB	REFUSED Report.SaveAs with the session language 1033, the report variable's Language 2067 and Form
+LT RLE T081::EnumColumn_ReportVariable_1031_CaptionsDEU	REFUSED Report.SaveAs in language 1031 with the company block in the header (the report caption an	29
+LT RLE T081::EnumColumn_ReportVariable_1031_CaptionsDEU	ASSUMED field-caption-ml-language,report-language-member-column,report-variable-culture-first-use	27
+LT RLE T081::EnumColumn_ReportVariable_1031_CaptionsDEU	ASSUMED field-caption-ml-language,report-language-member-column,report-variable-culture-first-use	28
+LT RLE T082::EnumColumn_ReportVariable_1036_CaptionsENU	REFUSED Report.SaveAs with the session language 1033, the report variable's Language 1036 and Form
+LT RLE T083::EnumColumn_ReportVariable_1043_CaptionsENU	REFUSED Report.SaveAs with the session language 1033, the report variable's Language 1043 and Form
+LT RLE T084::EnumColumn_GlobalLanguageInReport_2067_CaptionsNLB	ASSUMED field-caption-ml-language,report-language-member-column
+LT RLE T085::EnumColumn_GlobalLanguageInReport_1031_CaptionsDEU	ASSUMED field-caption-ml-language,report-language-member-column
+LT RLE T086::EnumColumn_GlobalLanguageInReport_1036_CaptionsENU	ASSUMED report-language-member-column
+LT RLE T087::EnumColumn_GlobalLanguageInReport_1043_CaptionsENU	ASSUMED report-language-member-column
+LT RLE T096::EnumColumn_OnPreReport_2067_StaticSaveAs_CaptionsNLB	ASSUMED field-caption-ml-language,report-language-member-column
+LT RLE T097::EnumColumn_OnPreReport_1031_StaticSaveAs_CaptionsDEU	ASSUMED field-caption-ml-language,report-language-member-column
+LT RLE T098::EnumColumn_ChildDataItemOwnField_2067_CaptionsNLB	ASSUMED report-language-member-column
+LT RLE T099::EnumColumn_ChildDataItemOwnField_1031_CaptionsDEU	ASSUMED report-language-member-column
+LT RLE T100::EnumColumn_ChildDataItemOwnField_1036_CaptionsENU	REFUSED the SaveAs dataset after CurrReport.Language := 1036 without a FormatRegion set after it (
+LT RLE T101::EnumColumn_ChildDataItemOwnField_1043_CaptionsENU	REFUSED the SaveAs dataset after CurrReport.Language := 1043 without a FormatRegion set after it (
+LT RLE T089::EnumColumn_SessionOnly_1031_CaptionsDEU	ASSUMED field-caption-ml-language,report-language-member-column	27
+LT RLE T089::EnumColumn_SessionOnly_1031_CaptionsDEU	ASSUMED field-caption-ml-language,report-language-member-column	28
+LT RLE T093::EnumColumn_SessionButReport1033_1031_CaptionsENU	ASSUMED report-language-member-column	27
+LT RLE T093::EnumColumn_SessionButReport1033_1031_CaptionsENU	ASSUMED report-language-member-column	28

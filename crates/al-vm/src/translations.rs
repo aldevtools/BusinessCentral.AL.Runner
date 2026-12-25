@@ -593,9 +593,12 @@ impl Session {
         caption_read: bool,
     ) -> Result<Option<String>, String> {
         let Some(why) = self.field_caption_translated(t, pos) else {
-            return Ok(caption_read
-                .then(|| self.implicit_field_caption_translation(t, pos))
-                .flatten());
+            if !caption_read {
+                return Ok(None);
+            }
+            return Ok(self
+                .field_caption_ml(t, pos)
+                .or_else(|| self.implicit_field_caption_translation(t, pos)));
         };
         let object = t.object as usize;
         let Some(o) = self.engine.program.objects.get(object) else {
@@ -714,6 +717,25 @@ impl Session {
             .app_translation(o.app as usize, &field_caption_unit(o, t, pos), &String::new)
             .ok()??;
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffImplicitFieldCaption);
+        Some(text)
+    }
+
+    /// The caption `FieldCaption` and `FieldRef.Caption` give field `pos` of `t` from its CaptionML in the language in force (the
+    /// report's while it runs), when no app translates the table into it: the entry of the language, else ENU (assumption
+    /// `field-caption-ml-language`). `None` keeps the ENU entry main gives: no CaptionML, a Caption or a CaptionClass next to it,
+    /// a CaptionML that is not a list of literals, a language without a pinned code.
+    fn field_caption_ml(&self, t: &al_data::TableDef, pos: usize) -> Option<String> {
+        let language = al_builtins::format::FormatCtx::language(self);
+        let declares = |k: &str| self.field_property(t, pos, k).is_some();
+        if language == 1033 || declares("Caption") || declares("CaptionClass") {
+            return None;
+        }
+        let ml = self.field_property(t, pos, "CaptionML")?;
+        let text = al_builtins::format::ml_entry_in_language(&ml, language).ok()?.0?;
+        if text == self.field_caption(t, pos) {
+            return None;
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FieldCaptionMlLanguage);
         Some(text)
     }
 

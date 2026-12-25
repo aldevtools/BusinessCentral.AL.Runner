@@ -1,75 +1,34 @@
 //! `CurrReport.FormatRegion` and `CurrReport.FormatRegion := t` (moved out of `report_builtin`, which the function length ratchet caps).
 
 use super::*;
+use crate::state::ReportStart;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
-    /// The report variable `receiver` when no report runs: `Language` and `FormatRegion` are kept with it.
-    pub(super) fn variable_outside_run(&self, receiver: &Option<Value>) -> Option<Inst> {
-        match receiver {
-            Some(Value::Codeunit(rc)) if self.report.report_preview_pinned.is_empty() => Some(rc.clone()),
-            _ => None,
-        }
-    }
-
-    /// The index of `inst` in `variable_culture`, added when missing. A variable whose language or region a SaveAs already
-    /// used is refused: what it keeps after that run is not pinned.
-    pub(super) fn variable_culture(&mut self, inst: &Inst) -> Result<usize, Signal> {
-        self.report.variable_culture.retain(|c| c.inst.strong_count() > 0);
-        if let Some(i) = self
-            .report
-            .variable_culture
-            .iter()
-            .position(|c| c.inst.upgrade().is_some_and(|x| Rc::ptr_eq(&x, inst)))
-        {
-            if self.report.variable_culture[i].spent {
-                return unsupported(
-                    "Language or FormatRegion of a report variable after a SaveAs that used them (not pinned)",
-                );
-            }
-            return Ok(i);
-        }
-        self.report.variable_culture.push(crate::state::VariableCulture {
-            inst: Rc::downgrade(inst),
-            language: None,
-            region: None,
-            spent: false,
-        });
-        Ok(self.report.variable_culture.len() - 1)
-    }
-
-    /// The language and region set on report variable `inst` outside a run, if any.
-    pub(super) fn variable_culture_of(&self, inst: &Inst) -> Option<(usize, Option<i32>, Option<String>)> {
-        self.report
-            .variable_culture
-            .iter()
-            .position(|c| c.inst.upgrade().is_some_and(|x| Rc::ptr_eq(&x, inst)))
-            .map(|i| {
-                let c = &self.report.variable_culture[i];
-                (i, c.language, c.region.clone())
-            })
-    }
-
     /// The getter and the setter of `FormatRegion` on the running report. Each arm cites the corpus test that pins it.
     pub(super) fn report_format_region(&mut self, args: &[Value]) -> Result<Value, Signal> {
         // A region the platform does not know raises at the assignment, in a report started by Run and in a SaveAs: the blank
         // text (`Invalid language ID supplied: 0.`, Argument), `zz-ZZ` and the neutral culture `de` (`An unsupported language was
         // selected`, ReportFormatCultureNotFound); the log stops after `before=` (corpus:"BD Region Tests":
         // 773-801 BdSetter_ZzZZ and BdSetter_Blank, corpus:"BD Region Tests"/BdSetter_Neutral, corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS BdSetter_Neutral). `zz-ZZ` is fine as the property
-        // (corpus:"LT Y Report Props Tests"/FormatRegion_UnknownRegion_XmlOrError); other texts are not pinned.
+        // (corpus:"LT Y Report Props Tests"/FormatRegion_UnknownRegion_XmlOrError); other texts are not pinned. The same in the
+        // OnInitReport that `Language` or `FormatRegion` of a variable runs, there also after a language the trigger set (assumption
+        // `report-variable-culture-first-use`).
         if let Some(Value::Text(t) | Value::Code(t)) = args.first()
             && let Some(error) = region_setter_error(t)
-            && matches!(
-                self.report.report_preview_pinned.last(),
-                Some(crate::state::ReportStart::Run | crate::state::ReportStart::SaveAs)
-            )
-            && !self.report.variable_region
-            && self.report.curr_report_language.is_none()
+            && match self.report.report_preview_pinned.last() {
+                Some(ReportStart::Culture) => true,
+                Some(ReportStart::Run | ReportStart::SaveAs) => {
+                    !self.report.variable_region && self.report.curr_report_language.is_none()
+                }
+                _ => false,
+            }
         {
             return Err(error);
         }
         match args.first() {
             Some(Value::Text(t) | Value::Code(t))
-                if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run) =>
+                if self.report.report_preview_pinned.last() == Some(&ReportStart::Run) =>
             {
                 let t = t.to_string();
                 match self.report.curr_report_language {
@@ -100,7 +59,7 @@ impl Session {
             // After a language a trigger set, only the pairs of `language_region_pinned` (BdSetterLanguage_*, Y89_Lang_*_D).
             Some(Value::Text(t) | Value::Code(t))
                 if (t.as_str() != "en-US" || self.report.region_property)
-                    && self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::SaveAs)
+                    && self.report.report_preview_pinned.last() == Some(&ReportStart::SaveAs)
                     && self
                         .report
                         .curr_report_language
@@ -123,17 +82,26 @@ impl Session {
                 }
                 Ok(Value::Null)
             }
+            // In the OnInitReport that `Language` or `FormatRegion` of the variable runs the region is the one of the formats
+            // after it and stays with the variable (`culture_first_use`).
+            Some(Value::Text(t) | Value::Code(t))
+                if self.report.report_preview_pinned.last() == Some(&ReportStart::Culture) =>
+            {
+                self.report.format_region = Some(t.to_string());
+                Ok(Value::Null)
+            }
             // Outside a report started by Run a region changes the formats and the dataset of a SaveAs
             // (reports/W3ReportObjectIdPreviewLanguage.al:559-570 FormatRegion_SetDeDE_FormatAndColumns), which is not built;
             // the session's own region changes nothing.
-            Some(Value::Text(t) | Value::Code(t)) if t.as_str() != "en-US" => unsupported(format!(
-                "CurrReport.FormatRegion := '{t}' in a report not started by Run (its formats and dataset in that region are not built)"
-            )),
+            Some(Value::Text(t) | Value::Code(t)) if t.as_str() != "en-US" => region_outside_run(t),
             Some(Value::Text(_) | Value::Code(_)) => Ok(Value::Null),
-            None if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run)
-                || (self.report.region_property && self.report.region_in_init.is_none()) =>
+            None if matches!(
+                self.report.report_preview_pinned.last(),
+                Some(ReportStart::Run | ReportStart::Culture)
+            ) || (self.report.region_property && self.report.region_in_init.is_none()) =>
             {
-                // `en-US` as the property reads back empty (corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat `region=[]`).
+                // `en-US` as the property reads back empty (corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat `region=[]`), and
+                // so it does in an OnInitReport that set it, while the variable reads `en-US` (`variable_format_region`).
                 let region = self.report.format_region.clone().filter(|r| r != "en-US");
                 Ok(Value::Text(region.unwrap_or_default().into()))
             }
@@ -154,7 +122,7 @@ impl Session {
     /// for 1034, `da-DK` for 1030). Another language, a language set after the first data item was written, a language of that
     /// list without its region and the Labels block in another language are not pinned: the dataset is refused when it is written.
     pub(super) fn saveas_language_set(&mut self, n: i32, running: &Inst) -> Result<(), Signal> {
-        if self.report.report_preview_pinned.last() != Some(&crate::state::ReportStart::SaveAs) {
+        if self.report.report_preview_pinned.last() != Some(&ReportStart::SaveAs) {
             return Ok(());
         }
         let schema = self.report_schema(running)?;
@@ -169,10 +137,6 @@ impl Session {
         };
         let target = match n {
             1033 => None,
-            1031 => Some("de-DE"),
-            // 2067 without a region: `language="nl-BE" formatRegion="en-US"` on the data item and the column values in en-US
-            // (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067, SaveAs of a report variable and the static SaveAs).
-            2067 => Some("nl-BE"),
             _ => match language_culture(n) {
                 Some(c) => Some(c),
                 None => {
@@ -207,6 +171,33 @@ impl Session {
         }
         Ok(())
     }
+
+    /// `GlobalLanguage(n)` in a trigger of a SaveAs without a language of its own, before the first data item is written: the
+    /// dataset names the culture of `n` (assumption `report-language-member-column`,
+    /// corpus-pr2793:"LT RLE Tests"/EnumColumn_GlobalLanguageInReport_1036_CaptionsENU `langs`). Another language keeps en-US.
+    pub(crate) fn saveas_session_language_set(&mut self, n: i32) {
+        let in_save = self.report.report_preview_pinned.last() == Some(&ReportStart::SaveAs)
+            && self.report.curr_report_language.is_none()
+            && self.report.run_language.is_none();
+        let culture = match n {
+            1033 | 1031 | 1036 | 1043 | 2067 => language_culture(n),
+            _ => return,
+        };
+        let Some(ds) = self.report.dataset.as_mut().filter(|ds| in_save && ds.rows == 0) else {
+            return;
+        };
+        if ds.language.as_deref() != culture {
+            ds.language = culture.map(str::to_string);
+            assume(Assumption::ReportLanguageMemberColumn);
+        }
+    }
+}
+
+/// The refusal of `CurrReport.FormatRegion := t` outside a report started by Run.
+pub(super) fn region_outside_run<T>(t: &str) -> Result<T, Signal> {
+    unsupported(format!(
+        "CurrReport.FormatRegion := '{t}' in a report not started by Run (its formats and dataset in that region are not built)"
+    ))
 }
 
 /// The error `CurrReport.FormatRegion := t` raises for a text the platform rejects, `None` for any other text.
@@ -226,17 +217,23 @@ fn region_setter_error(t: &str) -> Option<Signal> {
     }
 }
 
-/// The culture name a dataset writes for language `n` set by a trigger, for the languages pinned only together with a region set
-/// after them (reports/runtime/BdRegionTests.al: :1086 `language="da-DK"`, :1350 `es-ES` for 1034, :1388 `en-GB`, :1422 `nl-NL`,
-/// :1803 `sv-SE`, :1832 `nb-NO`, :1890 `de-AT`).
-fn language_culture(n: i32) -> Option<&'static str> {
+/// The culture name a dataset writes for language `n`: `None` for en-US, which it does not name, and for a language no case
+/// measured. The caller decides which of them stand without a region: 1031 does (corpus:"W3 ObjId Probe"/Language_Set1031_FormatAndColumns),
+/// and 2067, `language="nl-BE" formatRegion="en-US"` with the column values in en-US (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067,
+/// SaveAs of a report variable and the static SaveAs); 1036 comes from `GlobalLanguage` in a trigger (assumption
+/// `report-language-member-column`). The others are pinned with a region set after them (reports/runtime/BdRegionTests.al: :1086
+/// `language="da-DK"`, :1350 `es-ES` for 1034, :1388 `en-GB`, :1422 `nl-NL`, :1803 `sv-SE`, :1832 `nb-NO`, :1890 `de-AT`).
+pub(crate) fn language_culture(n: i32) -> Option<&'static str> {
     Some(match n {
         1030 => "da-DK",
+        1031 => "de-DE",
         1034 => "es-ES",
+        1036 => "fr-FR",
         1043 => "nl-NL",
         1044 => "nb-NO",
         1053 => "sv-SE",
         2057 => "en-GB",
+        2067 => "nl-BE",
         3079 => "de-AT",
         _ => return None,
     })
@@ -258,4 +255,14 @@ pub(crate) fn language_region_pinned(language: i32, region: &str) -> bool {
             | (1044, "nb-NO")
             | (3079, "de-AT")
     )
+}
+
+/// Whether the words `Format` writes under `region` are measured in a report that `start` runs and whose triggers set
+/// `language` (assumption `report-region-language-words`): the caption of an Option or Enum value and the month of the long date.
+pub(crate) fn region_words_measured(start: Option<&ReportStart>, language: Option<i32>, region: &str) -> bool {
+    matches!(
+        start,
+        Some(ReportStart::Run | ReportStart::SaveAs | ReportStart::Culture)
+    ) && matches!(language, None | Some(1031 | 1036 | 2067))
+        && matches!(region, "de-DE" | "fr-FR" | "en-GB" | "en-US")
 }

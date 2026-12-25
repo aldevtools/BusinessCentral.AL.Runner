@@ -85,6 +85,14 @@ pub(super) fn measured_field(f: &FieldInfo, t: usize, column: &ast::Section, wri
     }
 }
 
+/// Whether `source` is `"A. B".Field` with the dotted name of its own data item, whose first argument is `item`.
+pub(super) fn names_dotted_item(source: &ColumnSource, item: Option<&String>) -> bool {
+    let Some((qualifier, _)) = source.qualified() else {
+        return false;
+    };
+    qualifier.contains('.') && item.is_some_and(|i| crate::scan::unquote_double(i).eq_ignore_ascii_case(qualifier))
+}
+
 /// The shape of the properties column `column` states: none, exactly `IncludeCaption = true`, exactly `DecimalPlaces = 4 : 4`
 /// (the one value probe :82 measures), or anything else (`None`).
 #[derive(Clone, Copy, PartialEq)]

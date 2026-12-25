@@ -180,7 +180,7 @@ pub(super) fn long_month(language: i32, m: u32) -> Option<&'static str> {
         (2057, 3) => "March",
         (3079, 3) => "M\u{E4}rz",
         (1030, 3) => "marts",
-        (1043, 3) => "maart",
+        (1043 | 2067, 3) => "maart",
         (1034, 3) => "marzo",
         (1044 | 1053, 3) => "mars",
         _ => return None,
