@@ -248,10 +248,9 @@ fn merged_members(ws: &Workspace, i: usize) -> Members {
                 };
                 field.modified = true;
                 for (k, v) in props {
-                    if k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML") {
-                        if field.caption_modified_by.last() != Some(&e) {
-                            field.caption_modified_by.push(e);
-                        }
+                    let caption = k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML");
+                    if caption && field.caption_modified_by.last() != Some(&e) {
+                        field.caption_modified_by.push(e);
                     }
                     if k.eq_ignore_ascii_case("OptionCaption") || k.eq_ignore_ascii_case("OptionCaptionML") {
                         field.option_caption_modified_by.push(e);
