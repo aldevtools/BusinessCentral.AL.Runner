@@ -10,7 +10,8 @@ codeunit 51976 TwStore { var TempRow: Record TwRow temporary;
     procedure Rows(): Integer begin exit(TempRow.Count()); end; }
 codeunit 51975 TwHandlerTests { Subtype = Test; var Store: Codeunit TwStore;
     [Test] procedure InTest() begin Store.Fill(); ClearAll(); if Store.Rows() <> 1 then Error('rows=%1', Store.Rows()); end;
-    [Test] [HandlerFunctions('Answer')] procedure InHandler() begin Store.Fill(); if Confirm('q') then; if Store.Rows() <> 1 then Error('rows=%1', Store.Rows()); end;
+    [Test] [HandlerFunctions('Answer')] procedure InHandler() var Before: Integer; begin Store.Fill(); Before := Store.Rows();
+        if Confirm('q') then; if (Before = 0) or (Store.Rows() <> Before) then Error('rows=%1 > %2', Before, Store.Rows()); end;
     [ConfirmHandler] procedure Answer(Question: Text[1024]; var Reply: Boolean) begin ClearAll(); Reply := true; end; }
 ";
 
