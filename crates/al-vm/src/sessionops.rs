@@ -82,6 +82,9 @@ impl Session {
             None => None,
         };
         match (method, kind.1.as_str()) {
+            ("SetDefault" | "GetDefault" | "Has" | "Unregister", "ExternalSQL") => {
+                return self.external_sql_default_op(method, kind.0, name.as_deref(), args.len());
+            }
             // A Cloud extension may not register an external SQL, Exchange or Microsoft Graph connection: the error and its code
             // (corpus:"LT TCT Register"/Register_ExternalSql_Result,
             // Register_Exchange_Result, Register_MicrosoftGraph_Result; corpus:"Test Misc Complete"/Database_RegisterTableConnection_InvalidConnection_Throws). Query is not pinned.
@@ -93,15 +96,12 @@ impl Session {
                     "NotAllowedForCompilationTarget",
                 );
             }
-            // Never registered, so none is found and none is the default. The corpus only calls
-            // them for ExternalSQL and expects them not to throw
-            // (session-system/TestDatabaseExtended.al:75-92, TestSystemExtended.al:664-672).
-            ("Has", "ExternalSQL" | "Exchange" | "MicrosoftGraph") => return Ok(Value::Boolean(false)),
-            ("GetDefault", "ExternalSQL") => return Ok(Value::Text(String::new().into())),
+            // Never registered, so none is found.
+            ("Has", "Exchange" | "MicrosoftGraph") => return Ok(Value::Boolean(false)),
             // Unregistering a name that was never registered is no error, for every connection type
             // (corpus:"LT P137 Table Conn Types"/P137_Unregister_NeverRegistered_OtherTypes
-            // for ExternalSQL, Exchange and MicrosoftGraph; corpus:"LT P137 Table Conn"/P137_Unregister_NeverRegistered for CRM).
-            ("Unregister", "ExternalSQL" | "Exchange" | "MicrosoftGraph") => return Ok(Value::Null),
+            // for Exchange and MicrosoftGraph; corpus:"LT P137 Table Conn"/P137_Unregister_NeverRegistered for CRM).
+            ("Unregister", "Exchange" | "MicrosoftGraph") => return Ok(Value::Null),
             (_, "CRM") => {}
             (m, k) => return unsupported(format!("{m}TableConnection of type {k} (not pinned)")),
         }
@@ -177,6 +177,44 @@ impl Session {
                 }
             }
             other => unsupported(format!("{other}TableConnection")),
+        }
+    }
+
+    /// The calls on the ExternalSQL connections, of which a session never registers one (a Cloud extension may not:
+    /// `table_connection_op`). `SetDefaultTableConnection` takes a name all the same, and `GetDefaultTableConnection` gives
+    /// that name from then on (assumption `external-sql-default-not-registered`). Without a default nothing is found, the
+    /// default is empty (session-system/TestDatabaseExtended.al:75-92, TestSystemExtended.al:664-672) and an Unregister
+    /// changes nothing (corpus:"LT P137 Table Conn Types"/P137_Unregister_NeverRegistered_OtherTypes).
+    fn external_sql_default_op(
+        &mut self,
+        method: &str,
+        ord: i32,
+        name: Option<&str>,
+        args: usize,
+    ) -> Result<Value, Signal> {
+        use al_builtins::assumptions::{assume, Assumption};
+        let default = self.default_table_connection.get(&ord);
+        match (method, name) {
+            ("GetDefault", _) => {
+                if default.is_some() {
+                    assume(Assumption::ExternalSqlDefaultNotRegistered);
+                }
+                Ok(Value::Text(default.cloned().unwrap_or_default().into()))
+            }
+            ("SetDefault", Some(name)) if args == 2 && !name.is_empty() => {
+                assume(Assumption::ExternalSqlDefaultNotRegistered);
+                self.default_table_connection.insert(ord, name.to_string());
+                Ok(Value::Null)
+            }
+            ("SetDefault", _) => unsupported(
+                "SetDefaultTableConnection of type ExternalSQL with a Scoped argument, an empty name or a name that is not text (not pinned)",
+            ),
+            // Has and Unregister of the name that is the default: no cell asked.
+            (_, Some(name)) if default.is_some_and(|d| d.to_lowercase() == name.to_lowercase()) => unsupported(format!(
+                "{method}TableConnection of the ExternalSQL connection that is the default (not pinned)"
+            )),
+            ("Has", _) => Ok(Value::Boolean(false)),
+            _ => Ok(Value::Null),
         }
     }
 
