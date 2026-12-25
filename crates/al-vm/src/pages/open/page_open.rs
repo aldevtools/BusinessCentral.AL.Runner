@@ -1852,7 +1852,8 @@ impl Session {
             s.close.save_failure_cleared();
         }
         s.open_writes = Some(self.write_mark());
-        s.card_starts_no_landing = false;
+        s.card_landed = false;
+        s.test_set_filter = false;
         if first_run {
             return;
         }

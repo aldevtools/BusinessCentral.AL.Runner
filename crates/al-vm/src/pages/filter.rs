@@ -158,7 +158,7 @@ impl Session {
                     Some(Value::Text(t) | Value::Code(t)) => t.clone(),
                     other => return unsupported(format!("TestFilter.SetFilter with {}", other.describe())),
                 };
-                st.borrow_mut().card_starts_no_landing = true;
+                st.borrow_mut().test_set_filter = true;
                 let ty = table.fields[pos].ty.clone();
                 // An Option field with an OptionCaption reads the captions the test client shows; a member's name applies
                 // nothing (`filter_reading.rs`).

@@ -44,7 +44,7 @@ impl Session {
     /// moved, and one the test ran `Filter.SetFilter` on, start no landing: the cells' actions all began on a freshly opened Card, so a
     /// second action, also after the user filter was cleared, runs as main's code on that state.
     pub(super) fn card_action_start(&self, st: &St) -> Option<Vec<Value>> {
-        if !self.has_source(st) || st.borrow().card_starts_no_landing {
+        if !self.has_source(st) || st.borrow().card_landed || st.borrow().test_set_filter {
             return None;
         }
         let rec = self.page_rec(st);
@@ -97,7 +97,7 @@ impl Session {
             Value::Boolean(true)
         ) {
             // The Card stands as the cells' Card did after its action (`Calls_*`, start rows 1 and 4).
-            st.borrow_mut().card_starts_no_landing = true;
+            st.borrow_mut().card_landed = true;
             self.arrive(st)?;
         } else {
             self.mark_closed(st);
