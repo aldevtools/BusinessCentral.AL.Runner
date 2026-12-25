@@ -6,6 +6,74 @@ codeunit 50120 "RAX T Bnd 1"
         S: Text;
 
     [Test]
+    procedure Bnd_CopyHolder_W()
+    var
+        B: array[3] of Codeunit "RAX Sub"; A: array[3] of Codeunit "RAX Sub"; C: Codeunit "RAX Sub"; Pub: Codeunit "RAX Pub"; IB: array[3] of Interface "RAX IBox"; H: Codeunit "RAX SubHolder"; VB: array[3] of Variant;
+    begin
+        S := '';
+        Ask; CopyArray(B, A, 1); BindSubscription(A[1]); A[1].SetVal('a'); Clear(B); Ask; Rd(A[1].GetVal()); Rd(B[1].GetVal()); A[1].SetVal('n'); Ask; Rd(B[1].GetVal());
+        Want('<>/<[]>///<[n]>/n/');
+    end;
+
+    local procedure Want(BC: Text)
+    begin
+        if S <> BC then
+            Error('BC gives "%1", got "%2"', BC, S);
+    end;
+
+    local procedure Rd(T: Text)
+    begin
+        S += T + '/';
+    end;
+
+    local procedure Ask()
+    var
+        Pub: Codeunit "RAX Pub";
+    begin
+        S += '<' + Pub.Ask() + '>/';
+    end;
+
+    local procedure Kind(V: Variant): Text
+    begin
+        case true of
+            V.IsInteger():
+                exit('Integer:' + Format(V));
+            V.IsRecord():
+                exit('Record:' + NameOf(V));
+            V.IsCodeunit():
+                exit('Codeunit');
+            Format(V) = '':
+                exit('empty');
+        end;
+        exit('other:' + Format(V));
+    end;
+
+    local procedure NameOf(V: Variant): Text
+    var
+        Rec: Record "RAX Rec";
+    begin
+        Rec := V;
+        exit(Rec.Name);
+    end;
+
+    local procedure ClearVarParam(var A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+
+    local procedure ClearByValue(A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+}
+codeunit 50200 "RAX T Bnd 1 R"
+{
+    Subtype = Test;
+
+    var
+        S: Text;
+
+    [Test]
     procedure Bnd_Local_E()
     var
         B: array[3] of Codeunit "RAX Sub"; A: array[3] of Codeunit "RAX Sub"; C: Codeunit "RAX Sub"; Pub: Codeunit "RAX Pub"; IB: array[3] of Interface "RAX IBox"; H: Codeunit "RAX SubHolder"; VB: array[3] of Variant;
@@ -143,16 +211,6 @@ codeunit 50120 "RAX T Bnd 1"
         S := '';
         Ask; BindSubscription(B[1]); B[1].SetVal('a'); Clear(B); Rd(Format(BindSubscription(B[1]), 0, 9)); B[1].SetVal('n'); Ask;
         Want('<>/false/<[n]>/');
-    end;
-
-    [Test]
-    procedure Bnd_CopyHolder_W()
-    var
-        B: array[3] of Codeunit "RAX Sub"; A: array[3] of Codeunit "RAX Sub"; C: Codeunit "RAX Sub"; Pub: Codeunit "RAX Pub"; IB: array[3] of Interface "RAX IBox"; H: Codeunit "RAX SubHolder"; VB: array[3] of Variant;
-    begin
-        S := '';
-        Ask; CopyArray(B, A, 1); BindSubscription(A[1]); A[1].SetVal('a'); Clear(B); Ask; Rd(A[1].GetVal()); Rd(B[1].GetVal()); A[1].SetVal('n'); Ask; Rd(B[1].GetVal());
-        Want('<>/<[]>///<[n]>/n/');
     end;
 
     [Test]
@@ -642,6 +700,84 @@ codeunit 50122 "RAX T Row 1"
         S: Text;
 
     [Test]
+    procedure Kinds_CopyHeld_W()
+    var
+        B: array[3] of Codeunit "RAX Kinds"; A: array[3] of Codeunit "RAX Kinds"; C: Codeunit "RAX Kinds"; D: Codeunit "RAX Kinds"; IB: array[3] of Interface "RAX IKinds";
+    begin
+        S := '';
+        A[1].Fill(); CopyArray(B, A, 1); Clear(B); Rd(B[1].Dump()); Rd(A[1].Dump());
+        Want('0,,1,,,,0,0,{},0,,0/0,,1,,,,0,0,{},0,,0/');
+    end;
+
+    [Test]
+    procedure Tmp_CopyHeld_W()
+    var
+        B: array[3] of Codeunit "RAX Tmp"; A: array[3] of Codeunit "RAX Tmp"; C: Codeunit "RAX Tmp"; D: Codeunit "RAX Tmp"; IB: array[3] of Interface "RAX ITmp";
+    begin
+        S := '';
+        A[1].Fill(); CopyArray(B, A, 1); Clear(B); Rd(B[1].Dump()); Rd(A[1].Dump());
+        Want('0,1,/0,1,/');
+    end;
+
+    local procedure Want(BC: Text)
+    begin
+        if S <> BC then
+            Error('BC gives "%1", got "%2"', BC, S);
+    end;
+
+    local procedure Rd(T: Text)
+    begin
+        S += T + '/';
+    end;
+
+    local procedure Ask()
+    var
+        Pub: Codeunit "RAX Pub";
+    begin
+        S += '<' + Pub.Ask() + '>/';
+    end;
+
+    local procedure Kind(V: Variant): Text
+    begin
+        case true of
+            V.IsInteger():
+                exit('Integer:' + Format(V));
+            V.IsRecord():
+                exit('Record:' + NameOf(V));
+            V.IsCodeunit():
+                exit('Codeunit');
+            Format(V) = '':
+                exit('empty');
+        end;
+        exit('other:' + Format(V));
+    end;
+
+    local procedure NameOf(V: Variant): Text
+    var
+        Rec: Record "RAX Rec";
+    begin
+        Rec := V;
+        exit(Rec.Name);
+    end;
+
+    local procedure ClearVarParam(var A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+
+    local procedure ClearByValue(A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+}
+codeunit 50201 "RAX T Row 1 R"
+{
+    Subtype = Test;
+
+    var
+        S: Text;
+
+    [Test]
     procedure Kinds_Alone_E()
     var
         B: array[3] of Codeunit "RAX Kinds"; A: array[3] of Codeunit "RAX Kinds"; C: Codeunit "RAX Kinds"; D: Codeunit "RAX Kinds"; IB: array[3] of Interface "RAX IKinds";
@@ -752,16 +888,6 @@ codeunit 50122 "RAX T Row 1"
     end;
 
     [Test]
-    procedure Kinds_CopyHeld_W()
-    var
-        B: array[3] of Codeunit "RAX Kinds"; A: array[3] of Codeunit "RAX Kinds"; C: Codeunit "RAX Kinds"; D: Codeunit "RAX Kinds"; IB: array[3] of Interface "RAX IKinds";
-    begin
-        S := '';
-        A[1].Fill(); CopyArray(B, A, 1); Clear(B); Rd(B[1].Dump()); Rd(A[1].Dump());
-        Want('0,,1,,,,0,0,{},0,,0/0,,1,,,,0,0,{},0,,0/');
-    end;
-
-    [Test]
     procedure Kinds_Iface_W()
     var
         B: array[3] of Codeunit "RAX Kinds"; A: array[3] of Codeunit "RAX Kinds"; C: Codeunit "RAX Kinds"; D: Codeunit "RAX Kinds"; IB: array[3] of Interface "RAX IKinds";
@@ -789,16 +915,6 @@ codeunit 50122 "RAX T Row 1"
         S := '';
         B[1].Fill(); C := B[1]; Clear(B); Rd(B[1].Dump()); Rd(C.Dump()); C.Fill(); Rd(B[1].Dump());
         Want('0,1,/0,1,/1,2,tmp/');
-    end;
-
-    [Test]
-    procedure Tmp_CopyHeld_W()
-    var
-        B: array[3] of Codeunit "RAX Tmp"; A: array[3] of Codeunit "RAX Tmp"; C: Codeunit "RAX Tmp"; D: Codeunit "RAX Tmp"; IB: array[3] of Interface "RAX ITmp";
-    begin
-        S := '';
-        A[1].Fill(); CopyArray(B, A, 1); Clear(B); Rd(B[1].Dump()); Rd(A[1].Dump());
-        Want('0,1,/0,1,/');
     end;
 
     [Test]
@@ -1010,16 +1126,6 @@ codeunit 50123 "RAX T Json 1"
     end;
 
     [Test]
-    procedure JObj_Bv2_ReadFrom()
-    var
-        G: array[2, 2] of JsonObject; O: array[2] of JsonObject; P: Codeunit "RAX Json"; T: Text;
-    begin
-        S := '';
-        G[1, 1].Add('a', 1); Rd(P.BvObj2(G, 1)); G[1, 1].WriteTo(T); Rd(T);
-        Want('{"x":1}/{"a":1}/');
-    end;
-
-    [Test]
     procedure JObj_Var2_ReadFrom()
     var
         G: array[2, 2] of JsonObject; O: array[2] of JsonObject; P: Codeunit "RAX Json"; T: Text;
@@ -1060,16 +1166,6 @@ codeunit 50123 "RAX T Json 1"
     end;
 
     [Test]
-    procedure JObj_Bv2_Change()
-    var
-        G: array[2, 2] of JsonObject; O: array[2] of JsonObject; P: Codeunit "RAX Json"; T: Text;
-    begin
-        S := '';
-        G[1, 1].Add('a', 1); Rd(P.BvObj2(G, 2)); G[1, 1].WriteTo(T); Rd(T);
-        Want('{"a":1,"k":2}/{"a":1,"k":2}/');
-    end;
-
-    [Test]
     procedure JObj_Var2_Change()
     var
         G: array[2, 2] of JsonObject; O: array[2] of JsonObject; P: Codeunit "RAX Json"; T: Text;
@@ -1087,16 +1183,6 @@ codeunit 50123 "RAX T Json 1"
         S := '';
         G[1, 1].Add('a', 1); Clear(G[1, 1]); G[1, 1].WriteTo(T); Rd(T); P.EchoVarObj2(G)[1, 1].WriteTo(T); Rd(T);
         Want('{"a":1}/{"a":1}/');
-    end;
-
-    [Test]
-    procedure JObj_ClearW2()
-    var
-        G: array[2, 2] of JsonObject; O: array[2] of JsonObject; P: Codeunit "RAX Json"; T: Text;
-    begin
-        S := '';
-        G[1, 1].Add('a', 1); Clear(G); G[1, 1].WriteTo(T); Rd(T);
-        Want('{"a":1}/');
     end;
 
     [Test]
@@ -1127,16 +1213,6 @@ codeunit 50123 "RAX T Json 1"
         S := '';
         O[1].Add(5); P.EchoArr1(O)[1].ReadFrom('[1]'); O[1].WriteTo(T); Rd(T);
         Want('[5]/');
-    end;
-
-    [Test]
-    procedure JArr_Bv2_ReadFrom()
-    var
-        G: array[2, 2] of JsonArray; O: array[2] of JsonArray; P: Codeunit "RAX Json"; T: Text;
-    begin
-        S := '';
-        G[1, 1].Add(5); Rd(P.BvArr2(G, 1)); G[1, 1].WriteTo(T); Rd(T);
-        Want('[1]/[5]/');
     end;
 
     [Test]
@@ -1177,16 +1253,6 @@ codeunit 50123 "RAX T Json 1"
         S := '';
         O[1].Add(5); P.EchoArr1(O)[1].Add(7); O[1].WriteTo(T); Rd(T);
         Want('[5,7]/');
-    end;
-
-    [Test]
-    procedure JArr_Bv2_Change()
-    var
-        G: array[2, 2] of JsonArray; O: array[2] of JsonArray; P: Codeunit "RAX Json"; T: Text;
-    begin
-        S := '';
-        G[1, 1].Add(5); Rd(P.BvArr2(G, 2)); G[1, 1].WriteTo(T); Rd(T);
-        Want('[5,7]/[5,7]/');
     end;
 
     [Test]
@@ -1250,16 +1316,6 @@ codeunit 50123 "RAX T Json 1"
     end;
 
     [Test]
-    procedure JVal_Bv2_ReadFrom()
-    var
-        G: array[2, 2] of JsonValue; O: array[2] of JsonValue; P: Codeunit "RAX Json"; T: Text;
-    begin
-        S := '';
-        G[1, 1].SetValue(5); Rd(P.BvVal2(G, 1)); G[1, 1].WriteTo(T); Rd(T);
-        Want('8/5/');
-    end;
-
-    [Test]
     procedure JVal_Var2_ReadFrom()
     var
         G: array[2, 2] of JsonValue; O: array[2] of JsonValue; P: Codeunit "RAX Json"; T: Text;
@@ -1297,16 +1353,6 @@ codeunit 50123 "RAX T Json 1"
         S := '';
         O[1].SetValue(5); P.EchoVal1(O)[1].SetValue(9); O[1].WriteTo(T); Rd(T);
         Want('5/');
-    end;
-
-    [Test]
-    procedure JVal_Bv2_Change()
-    var
-        G: array[2, 2] of JsonValue; O: array[2] of JsonValue; P: Codeunit "RAX Json"; T: Text;
-    begin
-        S := '';
-        G[1, 1].SetValue(5); Rd(P.BvVal2(G, 2)); G[1, 1].WriteTo(T); Rd(T);
-        Want('9/5/');
     end;
 
     [Test]
@@ -1370,16 +1416,6 @@ codeunit 50123 "RAX T Json 1"
     end;
 
     [Test]
-    procedure JTok_Bv2_ReadFrom()
-    var
-        G: array[2, 2] of JsonToken; O: array[2] of JsonToken; P: Codeunit "RAX Json"; T: Text;
-    begin
-        S := '';
-        G[1, 1].ReadFrom('{"a":1}'); Rd(P.BvTok2(G, 1)); G[1, 1].WriteTo(T); Rd(T);
-        Want('{"x":1}/{"a":1}/');
-    end;
-
-    [Test]
     procedure JTok_Var2_ReadFrom()
     var
         G: array[2, 2] of JsonToken; O: array[2] of JsonToken; P: Codeunit "RAX Json"; T: Text;
@@ -1417,16 +1453,6 @@ codeunit 50123 "RAX T Json 1"
         S := '';
         O[1].ReadFrom('{"a":1}'); P.EchoTok1(O)[1].AsObject().Add('k', 2); O[1].WriteTo(T); Rd(T);
         Want('{"a":1,"k":2}/');
-    end;
-
-    [Test]
-    procedure JTok_Bv2_Change()
-    var
-        G: array[2, 2] of JsonToken; O: array[2] of JsonToken; P: Codeunit "RAX Json"; T: Text;
-    begin
-        S := '';
-        G[1, 1].ReadFrom('{"a":1}'); Rd(P.BvTok2(G, 2)); G[1, 1].WriteTo(T); Rd(T);
-        Want('{"a":1,"k":2}/{"a":1,"k":2}/');
     end;
 
     [Test]
@@ -1510,6 +1536,154 @@ codeunit 50123 "RAX T Json 1"
         Clear(A);
     end;
 }
+codeunit 50202 "RAX T Json 1 R"
+{
+    Subtype = Test;
+
+    var
+        S: Text;
+
+    [Test]
+    procedure JObj_Bv2_ReadFrom()
+    var
+        G: array[2, 2] of JsonObject; O: array[2] of JsonObject; P: Codeunit "RAX Json"; T: Text;
+    begin
+        S := '';
+        G[1, 1].Add('a', 1); Rd(P.BvObj2(G, 1)); G[1, 1].WriteTo(T); Rd(T);
+        Want('{"x":1}/{"a":1}/');
+    end;
+
+    [Test]
+    procedure JObj_Bv2_Change()
+    var
+        G: array[2, 2] of JsonObject; O: array[2] of JsonObject; P: Codeunit "RAX Json"; T: Text;
+    begin
+        S := '';
+        G[1, 1].Add('a', 1); Rd(P.BvObj2(G, 2)); G[1, 1].WriteTo(T); Rd(T);
+        Want('{"a":1,"k":2}/{"a":1,"k":2}/');
+    end;
+
+    [Test]
+    procedure JObj_ClearW2()
+    var
+        G: array[2, 2] of JsonObject; O: array[2] of JsonObject; P: Codeunit "RAX Json"; T: Text;
+    begin
+        S := '';
+        G[1, 1].Add('a', 1); Clear(G); G[1, 1].WriteTo(T); Rd(T);
+        Want('{"a":1}/');
+    end;
+
+    [Test]
+    procedure JArr_Bv2_ReadFrom()
+    var
+        G: array[2, 2] of JsonArray; O: array[2] of JsonArray; P: Codeunit "RAX Json"; T: Text;
+    begin
+        S := '';
+        G[1, 1].Add(5); Rd(P.BvArr2(G, 1)); G[1, 1].WriteTo(T); Rd(T);
+        Want('[1]/[5]/');
+    end;
+
+    [Test]
+    procedure JArr_Bv2_Change()
+    var
+        G: array[2, 2] of JsonArray; O: array[2] of JsonArray; P: Codeunit "RAX Json"; T: Text;
+    begin
+        S := '';
+        G[1, 1].Add(5); Rd(P.BvArr2(G, 2)); G[1, 1].WriteTo(T); Rd(T);
+        Want('[5,7]/[5,7]/');
+    end;
+
+    [Test]
+    procedure JVal_Bv2_ReadFrom()
+    var
+        G: array[2, 2] of JsonValue; O: array[2] of JsonValue; P: Codeunit "RAX Json"; T: Text;
+    begin
+        S := '';
+        G[1, 1].SetValue(5); Rd(P.BvVal2(G, 1)); G[1, 1].WriteTo(T); Rd(T);
+        Want('8/5/');
+    end;
+
+    [Test]
+    procedure JVal_Bv2_Change()
+    var
+        G: array[2, 2] of JsonValue; O: array[2] of JsonValue; P: Codeunit "RAX Json"; T: Text;
+    begin
+        S := '';
+        G[1, 1].SetValue(5); Rd(P.BvVal2(G, 2)); G[1, 1].WriteTo(T); Rd(T);
+        Want('9/5/');
+    end;
+
+    [Test]
+    procedure JTok_Bv2_ReadFrom()
+    var
+        G: array[2, 2] of JsonToken; O: array[2] of JsonToken; P: Codeunit "RAX Json"; T: Text;
+    begin
+        S := '';
+        G[1, 1].ReadFrom('{"a":1}'); Rd(P.BvTok2(G, 1)); G[1, 1].WriteTo(T); Rd(T);
+        Want('{"x":1}/{"a":1}/');
+    end;
+
+    [Test]
+    procedure JTok_Bv2_Change()
+    var
+        G: array[2, 2] of JsonToken; O: array[2] of JsonToken; P: Codeunit "RAX Json"; T: Text;
+    begin
+        S := '';
+        G[1, 1].ReadFrom('{"a":1}'); Rd(P.BvTok2(G, 2)); G[1, 1].WriteTo(T); Rd(T);
+        Want('{"a":1,"k":2}/{"a":1,"k":2}/');
+    end;
+
+    local procedure Want(BC: Text)
+    begin
+        if S <> BC then
+            Error('BC gives "%1", got "%2"', BC, S);
+    end;
+
+    local procedure Rd(T: Text)
+    begin
+        S += T + '/';
+    end;
+
+    local procedure Ask()
+    var
+        Pub: Codeunit "RAX Pub";
+    begin
+        S += '<' + Pub.Ask() + '>/';
+    end;
+
+    local procedure Kind(V: Variant): Text
+    begin
+        case true of
+            V.IsInteger():
+                exit('Integer:' + Format(V));
+            V.IsRecord():
+                exit('Record:' + NameOf(V));
+            V.IsCodeunit():
+                exit('Codeunit');
+            Format(V) = '':
+                exit('empty');
+        end;
+        exit('other:' + Format(V));
+    end;
+
+    local procedure NameOf(V: Variant): Text
+    var
+        Rec: Record "RAX Rec";
+    begin
+        Rec := V;
+        exit(Rec.Name);
+    end;
+
+    local procedure ClearVarParam(var A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+
+    local procedure ClearByValue(A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+}
 codeunit 50124 "RAX T Src 1"
 {
     Subtype = Test;
@@ -1528,32 +1702,12 @@ codeunit 50124 "RAX T Src 1"
     end;
 
     [Test]
-    procedure SRec_LocH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
-    begin
-        S := '';
-         CopyArray(L, P.LocHRec(), 1); Rd(L[2].Name);
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
     procedure SRec_GlobH_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
     begin
         S := '';
          Rd(P.GlobHRec()[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SRec_GlobH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
-    begin
-        S := '';
-         CopyArray(L, P.GlobHRec(), 1); Rd(L[2].Name);
         Want('v2/');
     end;
 
@@ -1568,32 +1722,12 @@ codeunit 50124 "RAX T Src 1"
     end;
 
     [Test]
-    procedure SRec_VarH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
-    begin
-        S := '';
-        H.Seed(); CopyArray(L, P.VarHRec(H), 1); Rd(L[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SRec_BvH_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
     begin
         S := '';
         H.Seed(); Rd(P.BvHRec(H)[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SRec_BvH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
-    begin
-        S := '';
-        H.Seed(); CopyArray(L, P.BvHRec(H), 1); Rd(L[2].Name);
         Want('v2/');
     end;
 
@@ -1608,32 +1742,12 @@ codeunit 50124 "RAX T Src 1"
     end;
 
     [Test]
-    procedure SRec_LocHeld_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
-    begin
-        S := '';
-         CopyArray(L, P.LocHeldRec(), 1); Rd(L[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SRec_Nest_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
     begin
         S := '';
          Rd(P.NestRec()[2].Name);
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
-    procedure SRec_Nest_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
-    begin
-        S := '';
-         CopyArray(L, P.NestRec(), 1); Rd(L[2].Name);
         Want('(an element that is gone)');
     end;
 
@@ -1648,32 +1762,12 @@ codeunit 50124 "RAX T Src 1"
     end;
 
     [Test]
-    procedure SRec_NestNamed_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
-    begin
-        S := '';
-         CopyArray(L, P.NestNamedRec(), 1); Rd(L[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SRec_GridGlob_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
     begin
         S := '';
          Rd(P.GridGlobRec()[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SRec_GridGlob_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
-    begin
-        S := '';
-         CopyArray(L, P.GridGlobRec(), 1); Rd(L[2].Name);
         Want('v2/');
     end;
 
@@ -1688,32 +1782,12 @@ codeunit 50124 "RAX T Src 1"
     end;
 
     [Test]
-    procedure SRec_GridLoc_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
-    begin
-        S := '';
-         CopyArray(L, P.GridLocRec(), 1); Rd(L[2].Name);
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
     procedure SRec_GridNamed_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
     begin
         S := '';
          Rd(P.GridNamedRec()[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SRec_GridNamed_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
-    begin
-        S := '';
-         CopyArray(L, P.GridNamedRec(), 1); Rd(L[2].Name);
         Want('v2/');
     end;
 
@@ -1728,32 +1802,12 @@ codeunit 50124 "RAX T Src 1"
     end;
 
     [Test]
-    procedure SRec_GridInt_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
-    begin
-        S := '';
-         CopyArray(L, P.GridIntRec(), 1); Rd(L[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SRec_Direct_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
     begin
         S := '';
         H.Seed(); H.RowRec(Grid[1]); Rd(P.EchoVarRec(Grid[1])[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SRec_Direct_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
-    begin
-        S := '';
-        H.Seed(); H.RowRec(Grid[1]); CopyArray(L, P.EchoVarRec(Grid[1]), 1); Rd(L[2].Name);
         Want('v2/');
     end;
 
@@ -1768,32 +1822,12 @@ codeunit 50124 "RAX T Src 1"
     end;
 
     [Test]
-    procedure STmp_LocH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
-    begin
-        S := '';
-         CopyArray(L, P.LocHTmp(), 1); Rd(L[2].Name);
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
     procedure STmp_GlobH_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
     begin
         S := '';
          Rd(P.GlobHTmp()[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure STmp_GlobH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
-    begin
-        S := '';
-         CopyArray(L, P.GlobHTmp(), 1); Rd(L[2].Name);
         Want('v2/');
     end;
 
@@ -1808,32 +1842,12 @@ codeunit 50124 "RAX T Src 1"
     end;
 
     [Test]
-    procedure STmp_VarH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
-    begin
-        S := '';
-        H.Seed(); CopyArray(L, P.VarHTmp(H), 1); Rd(L[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
     procedure STmp_BvH_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
     begin
         S := '';
         H.Seed(); Rd(P.BvHTmp(H)[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure STmp_BvH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
-    begin
-        S := '';
-        H.Seed(); CopyArray(L, P.BvHTmp(H), 1); Rd(L[2].Name);
         Want('v2/');
     end;
 
@@ -1848,32 +1862,12 @@ codeunit 50124 "RAX T Src 1"
     end;
 
     [Test]
-    procedure STmp_LocHeld_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
-    begin
-        S := '';
-         CopyArray(L, P.LocHeldTmp(), 1); Rd(L[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
     procedure STmp_Nest_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
     begin
         S := '';
          Rd(P.NestTmp()[2].Name);
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
-    procedure STmp_Nest_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
-    begin
-        S := '';
-         CopyArray(L, P.NestTmp(), 1); Rd(L[2].Name);
         Want('(an element that is gone)');
     end;
 
@@ -1888,32 +1882,12 @@ codeunit 50124 "RAX T Src 1"
     end;
 
     [Test]
-    procedure STmp_NestNamed_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
-    begin
-        S := '';
-         CopyArray(L, P.NestNamedTmp(), 1); Rd(L[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
     procedure STmp_GridGlob_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
     begin
         S := '';
          Rd(P.GridGlobTmp()[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure STmp_GridGlob_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
-    begin
-        S := '';
-         CopyArray(L, P.GridGlobTmp(), 1); Rd(L[2].Name);
         Want('v2/');
     end;
 
@@ -1928,32 +1902,12 @@ codeunit 50124 "RAX T Src 1"
     end;
 
     [Test]
-    procedure STmp_GridLoc_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
-    begin
-        S := '';
-         CopyArray(L, P.GridLocTmp(), 1); Rd(L[2].Name);
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
     procedure STmp_GridNamed_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
     begin
         S := '';
          Rd(P.GridNamedTmp()[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure STmp_GridNamed_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
-    begin
-        S := '';
-         CopyArray(L, P.GridNamedTmp(), 1); Rd(L[2].Name);
         Want('v2/');
     end;
 
@@ -1968,32 +1922,12 @@ codeunit 50124 "RAX T Src 1"
     end;
 
     [Test]
-    procedure STmp_GridInt_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
-    begin
-        S := '';
-         CopyArray(L, P.GridIntTmp(), 1); Rd(L[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
     procedure STmp_Direct_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
     begin
         S := '';
         H.Seed(); H.RowTmp(Grid[1]); Rd(P.EchoVarTmp(Grid[1])[2].Name);
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure STmp_Direct_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
-    begin
-        S := '';
-        H.Seed(); H.RowTmp(Grid[1]); CopyArray(L, P.EchoVarTmp(Grid[1]), 1); Rd(L[2].Name);
         Want('v2/');
     end;
 
@@ -2005,6 +1939,304 @@ codeunit 50124 "RAX T Src 1"
         S := '';
          Rd(P.LocHCu()[2].GetVal());
         Want('(an element that is gone)');
+    end;
+
+    local procedure Want(BC: Text)
+    begin
+        if S <> BC then
+            Error('BC gives "%1", got "%2"', BC, S);
+    end;
+
+    local procedure Rd(T: Text)
+    begin
+        S += T + '/';
+    end;
+
+    local procedure Ask()
+    var
+        Pub: Codeunit "RAX Pub";
+    begin
+        S += '<' + Pub.Ask() + '>/';
+    end;
+
+    local procedure Kind(V: Variant): Text
+    begin
+        case true of
+            V.IsInteger():
+                exit('Integer:' + Format(V));
+            V.IsRecord():
+                exit('Record:' + NameOf(V));
+            V.IsCodeunit():
+                exit('Codeunit');
+            Format(V) = '':
+                exit('empty');
+        end;
+        exit('other:' + Format(V));
+    end;
+
+    local procedure NameOf(V: Variant): Text
+    var
+        Rec: Record "RAX Rec";
+    begin
+        Rec := V;
+        exit(Rec.Name);
+    end;
+
+    local procedure ClearVarParam(var A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+
+    local procedure ClearByValue(A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+}
+codeunit 50203 "RAX T Src 1 R"
+{
+    Subtype = Test;
+
+    var
+        S: Text;
+
+    [Test]
+    procedure SRec_LocH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
+    begin
+        S := '';
+         CopyArray(L, P.LocHRec(), 1); Rd(L[2].Name);
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure SRec_GlobH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
+    begin
+        S := '';
+         CopyArray(L, P.GlobHRec(), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SRec_VarH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
+    begin
+        S := '';
+        H.Seed(); CopyArray(L, P.VarHRec(H), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SRec_BvH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
+    begin
+        S := '';
+        H.Seed(); CopyArray(L, P.BvHRec(H), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SRec_LocHeld_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
+    begin
+        S := '';
+         CopyArray(L, P.LocHeldRec(), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SRec_Nest_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
+    begin
+        S := '';
+         CopyArray(L, P.NestRec(), 1); Rd(L[2].Name);
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure SRec_NestNamed_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
+    begin
+        S := '';
+         CopyArray(L, P.NestNamedRec(), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SRec_GridGlob_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
+    begin
+        S := '';
+         CopyArray(L, P.GridGlobRec(), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SRec_GridLoc_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
+    begin
+        S := '';
+         CopyArray(L, P.GridLocRec(), 1); Rd(L[2].Name);
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure SRec_GridNamed_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
+    begin
+        S := '';
+         CopyArray(L, P.GridNamedRec(), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SRec_GridInt_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
+    begin
+        S := '';
+         CopyArray(L, P.GridIntRec(), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SRec_Direct_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec"; L: array[3] of Record "RAX Rec"; One: array[3] of Record "RAX Rec";
+    begin
+        S := '';
+        H.Seed(); H.RowRec(Grid[1]); CopyArray(L, P.EchoVarRec(Grid[1]), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure STmp_LocH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
+    begin
+        S := '';
+         CopyArray(L, P.LocHTmp(), 1); Rd(L[2].Name);
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure STmp_GlobH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
+    begin
+        S := '';
+         CopyArray(L, P.GlobHTmp(), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure STmp_VarH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
+    begin
+        S := '';
+        H.Seed(); CopyArray(L, P.VarHTmp(H), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure STmp_BvH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
+    begin
+        S := '';
+        H.Seed(); CopyArray(L, P.BvHTmp(H), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure STmp_LocHeld_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
+    begin
+        S := '';
+         CopyArray(L, P.LocHeldTmp(), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure STmp_Nest_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
+    begin
+        S := '';
+         CopyArray(L, P.NestTmp(), 1); Rd(L[2].Name);
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure STmp_NestNamed_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
+    begin
+        S := '';
+         CopyArray(L, P.NestNamedTmp(), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure STmp_GridGlob_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
+    begin
+        S := '';
+         CopyArray(L, P.GridGlobTmp(), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure STmp_GridLoc_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
+    begin
+        S := '';
+         CopyArray(L, P.GridLocTmp(), 1); Rd(L[2].Name);
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure STmp_GridNamed_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
+    begin
+        S := '';
+         CopyArray(L, P.GridNamedTmp(), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure STmp_GridInt_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
+    begin
+        S := '';
+         CopyArray(L, P.GridIntTmp(), 1); Rd(L[2].Name);
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure STmp_Direct_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Record "RAX Rec" temporary; L: array[3] of Record "RAX Rec" temporary; One: array[3] of Record "RAX Rec" temporary;
+    begin
+        S := '';
+        H.Seed(); H.RowTmp(Grid[1]); CopyArray(L, P.EchoVarTmp(Grid[1]), 1); Rd(L[2].Name);
+        Want('v2/');
     end;
 
     [Test]
@@ -2086,32 +2318,12 @@ codeunit 50125 "RAX T Src 2"
     end;
 
     [Test]
-    procedure SCu_GlobH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
-    begin
-        S := '';
-         CopyArray(L, P.GlobHCu(), 1); Rd(L[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SCu_VarH_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
     begin
         S := '';
         H.Seed(); Rd(P.VarHCu(H)[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SCu_VarH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
-    begin
-        S := '';
-        H.Seed(); CopyArray(L, P.VarHCu(H), 1); Rd(L[2].GetVal());
         Want('v2/');
     end;
 
@@ -2126,32 +2338,12 @@ codeunit 50125 "RAX T Src 2"
     end;
 
     [Test]
-    procedure SCu_BvH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
-    begin
-        S := '';
-        H.Seed(); CopyArray(L, P.BvHCu(H), 1); Rd(L[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SCu_LocHeld_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
     begin
         S := '';
          Rd(P.LocHeldCu()[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SCu_LocHeld_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
-    begin
-        S := '';
-         CopyArray(L, P.LocHeldCu(), 1); Rd(L[2].GetVal());
         Want('v2/');
     end;
 
@@ -2166,32 +2358,12 @@ codeunit 50125 "RAX T Src 2"
     end;
 
     [Test]
-    procedure SCu_Nest_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
-    begin
-        S := '';
-         CopyArray(L, P.NestCu(), 1); Rd(L[2].GetVal());
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
     procedure SCu_NestNamed_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
     begin
         S := '';
          Rd(P.NestNamedCu()[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SCu_NestNamed_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
-    begin
-        S := '';
-         CopyArray(L, P.NestNamedCu(), 1); Rd(L[2].GetVal());
         Want('v2/');
     end;
 
@@ -2206,32 +2378,12 @@ codeunit 50125 "RAX T Src 2"
     end;
 
     [Test]
-    procedure SCu_GridGlob_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
-    begin
-        S := '';
-         CopyArray(L, P.GridGlobCu(), 1); Rd(L[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SCu_GridLoc_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
     begin
         S := '';
          Rd(P.GridLocCu()[2].GetVal());
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
-    procedure SCu_GridLoc_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
-    begin
-        S := '';
-         CopyArray(L, P.GridLocCu(), 1); Rd(L[2].GetVal());
         Want('(an element that is gone)');
     end;
 
@@ -2246,32 +2398,12 @@ codeunit 50125 "RAX T Src 2"
     end;
 
     [Test]
-    procedure SCu_GridNamed_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
-    begin
-        S := '';
-         CopyArray(L, P.GridNamedCu(), 1); Rd(L[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SCu_GridInt_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
     begin
         S := '';
          Rd(P.GridIntCu()[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SCu_GridInt_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
-    begin
-        S := '';
-         CopyArray(L, P.GridIntCu(), 1); Rd(L[2].GetVal());
         Want('v2/');
     end;
 
@@ -2286,32 +2418,12 @@ codeunit 50125 "RAX T Src 2"
     end;
 
     [Test]
-    procedure SCu_Direct_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
-    begin
-        S := '';
-        H.Seed(); H.RowCu(Grid[1]); CopyArray(L, P.EchoVarCu(Grid[1]), 1); Rd(L[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SVar_LocH_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
     begin
         S := '';
          Rd(Format(P.LocHVar()[2]));
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
-    procedure SVar_LocH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.LocHVar(), 1); Rd(Format(L[2]));
         Want('(an element that is gone)');
     end;
 
@@ -2326,32 +2438,12 @@ codeunit 50125 "RAX T Src 2"
     end;
 
     [Test]
-    procedure SVar_GlobH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.GlobHVar(), 1); Rd(Format(L[2]));
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SVar_VarH_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
     begin
         S := '';
         H.Seed(); Rd(Format(P.VarHVar(H)[2]));
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SVar_VarH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-        H.Seed(); CopyArray(L, P.VarHVar(H), 1); Rd(Format(L[2]));
         Want('v2/');
     end;
 
@@ -2366,32 +2458,12 @@ codeunit 50125 "RAX T Src 2"
     end;
 
     [Test]
-    procedure SVar_BvH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-        H.Seed(); CopyArray(L, P.BvHVar(H), 1); Rd(Format(L[2]));
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SVar_LocHeld_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
     begin
         S := '';
          Rd(Format(P.LocHeldVar()[2]));
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SVar_LocHeld_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.LocHeldVar(), 1); Rd(Format(L[2]));
         Want('v2/');
     end;
 
@@ -2406,32 +2478,12 @@ codeunit 50125 "RAX T Src 2"
     end;
 
     [Test]
-    procedure SVar_Nest_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.NestVar(), 1); Rd(Format(L[2]));
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
     procedure SVar_NestNamed_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
     begin
         S := '';
          Rd(Format(P.NestNamedVar()[2]));
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SVar_NestNamed_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.NestNamedVar(), 1); Rd(Format(L[2]));
         Want('v2/');
     end;
 
@@ -2446,32 +2498,12 @@ codeunit 50125 "RAX T Src 2"
     end;
 
     [Test]
-    procedure SVar_GridGlob_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.GridGlobVar(), 1); Rd(Format(L[2]));
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SVar_GridLoc_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
     begin
         S := '';
          Rd(Format(P.GridLocVar()[2]));
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
-    procedure SVar_GridLoc_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.GridLocVar(), 1); Rd(Format(L[2]));
         Want('(an element that is gone)');
     end;
 
@@ -2486,32 +2518,12 @@ codeunit 50125 "RAX T Src 2"
     end;
 
     [Test]
-    procedure SVar_GridNamed_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.GridNamedVar(), 1); Rd(Format(L[2]));
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SVar_GridInt_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
     begin
         S := '';
          Rd(Format(P.GridIntVar()[2]));
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SVar_GridInt_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.GridIntVar(), 1); Rd(Format(L[2]));
         Want('v2/');
     end;
 
@@ -2526,32 +2538,12 @@ codeunit 50125 "RAX T Src 2"
     end;
 
     [Test]
-    procedure SVar_Direct_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-        H.Seed(); H.RowVar(Grid[1]); CopyArray(L, P.EchoVarVar(Grid[1]), 1); Rd(Format(L[2]));
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SVRec_LocH_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
     begin
         S := '';
          Rd(NameOf(P.LocHVRec()[2]));
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
-    procedure SVRec_LocH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.LocHVRec(), 1); Rd(NameOf(L[2]));
         Want('(an element that is gone)');
     end;
 
@@ -2563,6 +2555,304 @@ codeunit 50125 "RAX T Src 2"
         S := '';
          Rd(NameOf(P.GlobHVRec()[2]));
         Want('v2/');
+    end;
+
+    local procedure Want(BC: Text)
+    begin
+        if S <> BC then
+            Error('BC gives "%1", got "%2"', BC, S);
+    end;
+
+    local procedure Rd(T: Text)
+    begin
+        S += T + '/';
+    end;
+
+    local procedure Ask()
+    var
+        Pub: Codeunit "RAX Pub";
+    begin
+        S += '<' + Pub.Ask() + '>/';
+    end;
+
+    local procedure Kind(V: Variant): Text
+    begin
+        case true of
+            V.IsInteger():
+                exit('Integer:' + Format(V));
+            V.IsRecord():
+                exit('Record:' + NameOf(V));
+            V.IsCodeunit():
+                exit('Codeunit');
+            Format(V) = '':
+                exit('empty');
+        end;
+        exit('other:' + Format(V));
+    end;
+
+    local procedure NameOf(V: Variant): Text
+    var
+        Rec: Record "RAX Rec";
+    begin
+        Rec := V;
+        exit(Rec.Name);
+    end;
+
+    local procedure ClearVarParam(var A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+
+    local procedure ClearByValue(A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+}
+codeunit 50204 "RAX T Src 2 R"
+{
+    Subtype = Test;
+
+    var
+        S: Text;
+
+    [Test]
+    procedure SCu_GlobH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
+    begin
+        S := '';
+         CopyArray(L, P.GlobHCu(), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SCu_VarH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
+    begin
+        S := '';
+        H.Seed(); CopyArray(L, P.VarHCu(H), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SCu_BvH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
+    begin
+        S := '';
+        H.Seed(); CopyArray(L, P.BvHCu(H), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SCu_LocHeld_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
+    begin
+        S := '';
+         CopyArray(L, P.LocHeldCu(), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SCu_Nest_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
+    begin
+        S := '';
+         CopyArray(L, P.NestCu(), 1); Rd(L[2].GetVal());
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure SCu_NestNamed_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
+    begin
+        S := '';
+         CopyArray(L, P.NestNamedCu(), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SCu_GridGlob_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
+    begin
+        S := '';
+         CopyArray(L, P.GridGlobCu(), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SCu_GridLoc_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
+    begin
+        S := '';
+         CopyArray(L, P.GridLocCu(), 1); Rd(L[2].GetVal());
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure SCu_GridNamed_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
+    begin
+        S := '';
+         CopyArray(L, P.GridNamedCu(), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SCu_GridInt_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
+    begin
+        S := '';
+         CopyArray(L, P.GridIntCu(), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SCu_Direct_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Codeunit "RAX Box"; L: array[3] of Codeunit "RAX Box"; One: array[3] of Codeunit "RAX Box";
+    begin
+        S := '';
+        H.Seed(); H.RowCu(Grid[1]); CopyArray(L, P.EchoVarCu(Grid[1]), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVar_LocH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.LocHVar(), 1); Rd(Format(L[2]));
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure SVar_GlobH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.GlobHVar(), 1); Rd(Format(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVar_VarH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+        H.Seed(); CopyArray(L, P.VarHVar(H), 1); Rd(Format(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVar_BvH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+        H.Seed(); CopyArray(L, P.BvHVar(H), 1); Rd(Format(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVar_LocHeld_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.LocHeldVar(), 1); Rd(Format(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVar_Nest_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.NestVar(), 1); Rd(Format(L[2]));
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure SVar_NestNamed_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.NestNamedVar(), 1); Rd(Format(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVar_GridGlob_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.GridGlobVar(), 1); Rd(Format(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVar_GridLoc_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.GridLocVar(), 1); Rd(Format(L[2]));
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure SVar_GridNamed_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.GridNamedVar(), 1); Rd(Format(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVar_GridInt_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.GridIntVar(), 1); Rd(Format(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVar_Direct_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+        H.Seed(); H.RowVar(Grid[1]); CopyArray(L, P.EchoVarVar(Grid[1]), 1); Rd(Format(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVRec_LocH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.LocHVRec(), 1); Rd(NameOf(L[2]));
+        Want('(an element that is gone)');
     end;
 
     [Test]
@@ -2644,32 +2934,12 @@ codeunit 50126 "RAX T Src 3"
     end;
 
     [Test]
-    procedure SVRec_VarH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-        H.Seed(); CopyArray(L, P.VarHVRec(H), 1); Rd(NameOf(L[2]));
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SVRec_BvH_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
     begin
         S := '';
         H.Seed(); Rd(NameOf(P.BvHVRec(H)[2]));
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SVRec_BvH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-        H.Seed(); CopyArray(L, P.BvHVRec(H), 1); Rd(NameOf(L[2]));
         Want('v2/');
     end;
 
@@ -2684,32 +2954,12 @@ codeunit 50126 "RAX T Src 3"
     end;
 
     [Test]
-    procedure SVRec_LocHeld_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.LocHeldVRec(), 1); Rd(NameOf(L[2]));
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SVRec_Nest_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
     begin
         S := '';
          Rd(NameOf(P.NestVRec()[2]));
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
-    procedure SVRec_Nest_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.NestVRec(), 1); Rd(NameOf(L[2]));
         Want('(an element that is gone)');
     end;
 
@@ -2724,32 +2974,12 @@ codeunit 50126 "RAX T Src 3"
     end;
 
     [Test]
-    procedure SVRec_NestNamed_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.NestNamedVRec(), 1); Rd(NameOf(L[2]));
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SVRec_GridGlob_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
     begin
         S := '';
          Rd(NameOf(P.GridGlobVRec()[2]));
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SVRec_GridGlob_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.GridGlobVRec(), 1); Rd(NameOf(L[2]));
         Want('v2/');
     end;
 
@@ -2764,32 +2994,12 @@ codeunit 50126 "RAX T Src 3"
     end;
 
     [Test]
-    procedure SVRec_GridLoc_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.GridLocVRec(), 1); Rd(NameOf(L[2]));
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
     procedure SVRec_GridNamed_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
     begin
         S := '';
          Rd(NameOf(P.GridNamedVRec()[2]));
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SVRec_GridNamed_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.GridNamedVRec(), 1); Rd(NameOf(L[2]));
         Want('v2/');
     end;
 
@@ -2804,32 +3014,12 @@ codeunit 50126 "RAX T Src 3"
     end;
 
     [Test]
-    procedure SVRec_GridInt_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-         CopyArray(L, P.GridIntVRec(), 1); Rd(NameOf(L[2]));
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SVRec_Direct_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
     begin
         S := '';
         H.Seed(); H.RowVRec(Grid[1]); Rd(NameOf(P.EchoVarVRec(Grid[1])[2]));
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SVRec_Direct_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
-    begin
-        S := '';
-        H.Seed(); H.RowVRec(Grid[1]); CopyArray(L, P.EchoVarVRec(Grid[1]), 1); Rd(NameOf(L[2]));
         Want('v2/');
     end;
 
@@ -2844,32 +3034,12 @@ codeunit 50126 "RAX T Src 3"
     end;
 
     [Test]
-    procedure SItf_LocH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
-    begin
-        S := '';
-         CopyArray(L, P.LocHItf(), 1); Rd(L[2].GetVal());
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
     procedure SItf_GlobH_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
     begin
         S := '';
          Rd(P.GlobHItf()[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SItf_GlobH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
-    begin
-        S := '';
-         CopyArray(L, P.GlobHItf(), 1); Rd(L[2].GetVal());
         Want('v2/');
     end;
 
@@ -2884,32 +3054,12 @@ codeunit 50126 "RAX T Src 3"
     end;
 
     [Test]
-    procedure SItf_VarH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
-    begin
-        S := '';
-        H.Seed(); CopyArray(L, P.VarHItf(H), 1); Rd(L[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SItf_BvH_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
     begin
         S := '';
         H.Seed(); Rd(P.BvHItf(H)[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SItf_BvH_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
-    begin
-        S := '';
-        H.Seed(); CopyArray(L, P.BvHItf(H), 1); Rd(L[2].GetVal());
         Want('v2/');
     end;
 
@@ -2924,32 +3074,12 @@ codeunit 50126 "RAX T Src 3"
     end;
 
     [Test]
-    procedure SItf_LocHeld_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
-    begin
-        S := '';
-         CopyArray(L, P.LocHeldItf(), 1); Rd(L[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SItf_Nest_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
     begin
         S := '';
          Rd(P.NestItf()[2].GetVal());
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
-    procedure SItf_Nest_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
-    begin
-        S := '';
-         CopyArray(L, P.NestItf(), 1); Rd(L[2].GetVal());
         Want('(an element that is gone)');
     end;
 
@@ -2964,32 +3094,12 @@ codeunit 50126 "RAX T Src 3"
     end;
 
     [Test]
-    procedure SItf_NestNamed_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
-    begin
-        S := '';
-         CopyArray(L, P.NestNamedItf(), 1); Rd(L[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SItf_GridGlob_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
     begin
         S := '';
          Rd(P.GridGlobItf()[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SItf_GridGlob_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
-    begin
-        S := '';
-         CopyArray(L, P.GridGlobItf(), 1); Rd(L[2].GetVal());
         Want('v2/');
     end;
 
@@ -3004,32 +3114,12 @@ codeunit 50126 "RAX T Src 3"
     end;
 
     [Test]
-    procedure SItf_GridLoc_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
-    begin
-        S := '';
-         CopyArray(L, P.GridLocItf(), 1); Rd(L[2].GetVal());
-        Want('(an element that is gone)');
-    end;
-
-    [Test]
     procedure SItf_GridNamed_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
     begin
         S := '';
          Rd(P.GridNamedItf()[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
-    procedure SItf_GridNamed_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
-    begin
-        S := '';
-         CopyArray(L, P.GridNamedItf(), 1); Rd(L[2].GetVal());
         Want('v2/');
     end;
 
@@ -3044,22 +3134,280 @@ codeunit 50126 "RAX T Src 3"
     end;
 
     [Test]
-    procedure SItf_GridInt_Cpy()
-    var
-        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
-    begin
-        S := '';
-         CopyArray(L, P.GridIntItf(), 1); Rd(L[2].GetVal());
-        Want('v2/');
-    end;
-
-    [Test]
     procedure SItf_Direct_Idx()
     var
         P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
     begin
         S := '';
         H.Seed(); H.RowItf(Grid[1]); Rd(P.EchoVarItf(Grid[1])[2].GetVal());
+        Want('v2/');
+    end;
+
+    local procedure Want(BC: Text)
+    begin
+        if S <> BC then
+            Error('BC gives "%1", got "%2"', BC, S);
+    end;
+
+    local procedure Rd(T: Text)
+    begin
+        S += T + '/';
+    end;
+
+    local procedure Ask()
+    var
+        Pub: Codeunit "RAX Pub";
+    begin
+        S += '<' + Pub.Ask() + '>/';
+    end;
+
+    local procedure Kind(V: Variant): Text
+    begin
+        case true of
+            V.IsInteger():
+                exit('Integer:' + Format(V));
+            V.IsRecord():
+                exit('Record:' + NameOf(V));
+            V.IsCodeunit():
+                exit('Codeunit');
+            Format(V) = '':
+                exit('empty');
+        end;
+        exit('other:' + Format(V));
+    end;
+
+    local procedure NameOf(V: Variant): Text
+    var
+        Rec: Record "RAX Rec";
+    begin
+        Rec := V;
+        exit(Rec.Name);
+    end;
+
+    local procedure ClearVarParam(var A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+
+    local procedure ClearByValue(A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+}
+codeunit 50205 "RAX T Src 3 R"
+{
+    Subtype = Test;
+
+    var
+        S: Text;
+
+    [Test]
+    procedure SVRec_VarH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+        H.Seed(); CopyArray(L, P.VarHVRec(H), 1); Rd(NameOf(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVRec_BvH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+        H.Seed(); CopyArray(L, P.BvHVRec(H), 1); Rd(NameOf(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVRec_LocHeld_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.LocHeldVRec(), 1); Rd(NameOf(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVRec_Nest_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.NestVRec(), 1); Rd(NameOf(L[2]));
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure SVRec_NestNamed_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.NestNamedVRec(), 1); Rd(NameOf(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVRec_GridGlob_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.GridGlobVRec(), 1); Rd(NameOf(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVRec_GridLoc_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.GridLocVRec(), 1); Rd(NameOf(L[2]));
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure SVRec_GridNamed_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.GridNamedVRec(), 1); Rd(NameOf(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVRec_GridInt_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+         CopyArray(L, P.GridIntVRec(), 1); Rd(NameOf(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SVRec_Direct_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Variant; L: array[3] of Variant; One: array[3] of Variant;
+    begin
+        S := '';
+        H.Seed(); H.RowVRec(Grid[1]); CopyArray(L, P.EchoVarVRec(Grid[1]), 1); Rd(NameOf(L[2]));
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SItf_LocH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
+    begin
+        S := '';
+         CopyArray(L, P.LocHItf(), 1); Rd(L[2].GetVal());
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure SItf_GlobH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
+    begin
+        S := '';
+         CopyArray(L, P.GlobHItf(), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SItf_VarH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
+    begin
+        S := '';
+        H.Seed(); CopyArray(L, P.VarHItf(H), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SItf_BvH_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
+    begin
+        S := '';
+        H.Seed(); CopyArray(L, P.BvHItf(H), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SItf_LocHeld_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
+    begin
+        S := '';
+         CopyArray(L, P.LocHeldItf(), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SItf_Nest_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
+    begin
+        S := '';
+         CopyArray(L, P.NestItf(), 1); Rd(L[2].GetVal());
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure SItf_NestNamed_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
+    begin
+        S := '';
+         CopyArray(L, P.NestNamedItf(), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SItf_GridGlob_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
+    begin
+        S := '';
+         CopyArray(L, P.GridGlobItf(), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SItf_GridLoc_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
+    begin
+        S := '';
+         CopyArray(L, P.GridLocItf(), 1); Rd(L[2].GetVal());
+        Want('(an element that is gone)');
+    end;
+
+    [Test]
+    procedure SItf_GridNamed_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
+    begin
+        S := '';
+         CopyArray(L, P.GridNamedItf(), 1); Rd(L[2].GetVal());
+        Want('v2/');
+    end;
+
+    [Test]
+    procedure SItf_GridInt_Cpy()
+    var
+        P: Codeunit "RAX Get"; H: Codeunit "RAX Holder"; Grid: array[2, 3] of Interface "RAX IBox"; L: array[3] of Interface "RAX IBox"; One: array[3] of Interface "RAX IBox";
+    begin
+        S := '';
+         CopyArray(L, P.GridIntItf(), 1); Rd(L[2].GetVal());
         Want('v2/');
     end;
 
@@ -3280,46 +3628,6 @@ codeunit 50128 "RAX T Self 1"
         S: Text;
 
     [Test]
-    procedure SelfRec_Row()
-    var
-        G: array[2, 3] of Record "RAX Rec"; A: array[3] of Record "RAX Rec"; I: Integer;
-    begin
-        S := '';
-        G[1, 1].Name := 'a'; G[1, 2].Name := 'b'; G[1, 3].Name := 'd'; G[1, 2].SetRange(Name, 'b'); CopyArray(G[1], G[1], 1); Rd(G[1, 1].Name + ':' + G[1, 1].GetFilters()); Rd(G[1, 2].Name + ':' + G[1, 2].GetFilters()); Rd(G[1, 3].Name + ':' + G[1, 3].GetFilters());
-        Want('a:/b:Name: b/d:/');
-    end;
-
-    [Test]
-    procedure SelfRec_Row_Shift()
-    var
-        G: array[2, 3] of Record "RAX Rec"; A: array[3] of Record "RAX Rec"; I: Integer;
-    begin
-        S := '';
-        G[1, 1].Name := 'a'; G[1, 2].Name := 'b'; G[1, 3].Name := 'd'; G[1, 2].SetRange(Name, 'b'); asserterror CopyArray(G[1], G[1], 2, 2); Rd(GetLastErrorText());
-        Want('CopyArray: The length parameter 2 does not match the length of the destination array 3./');
-    end;
-
-    [Test]
-    procedure SelfRec_Row_Part()
-    var
-        G: array[2, 3] of Record "RAX Rec"; A: array[3] of Record "RAX Rec"; I: Integer;
-    begin
-        S := '';
-        G[1, 1].Name := 'a'; G[1, 2].Name := 'b'; G[1, 3].Name := 'd'; G[1, 2].SetRange(Name, 'b'); asserterror CopyArray(G[1], G[1], 1, 2); Rd(GetLastErrorText());
-        Want('CopyArray: The length parameter 2 does not match the length of the destination array 3./');
-    end;
-
-    [Test]
-    procedure SelfRec_Row_After()
-    var
-        G: array[2, 3] of Record "RAX Rec"; A: array[3] of Record "RAX Rec"; I: Integer;
-    begin
-        S := '';
-        G[1, 1].Name := 'a'; G[1, 2].Name := 'b'; G[1, 3].Name := 'd'; G[1, 2].SetRange(Name, 'b'); CopyArray(G[1], G[1], 1); G[1, 1].Name := 'z'; Rd(G[1, 1].Name + ':' + G[1, 1].GetFilters()); Rd(G[1, 2].Name + ':' + G[1, 2].GetFilters()); Rd(G[1, 3].Name + ':' + G[1, 3].GetFilters());
-        Want('z:/b:Name: b/d:/');
-    end;
-
-    [Test]
     procedure SelfRec_Arr()
     var
         G: array[2, 3] of Record "RAX Rec"; A: array[3] of Record "RAX Rec"; I: Integer;
@@ -3457,6 +3765,104 @@ codeunit 50128 "RAX T Self 1"
         S := '';
         Rec.Name := 'r'; V[1] := Rec; CopyArray(V, V, 1); Rd(NameOf(V[1])); Rd(Kind(V[2]));
         Want('r/empty/');
+    end;
+
+    local procedure Want(BC: Text)
+    begin
+        if S <> BC then
+            Error('BC gives "%1", got "%2"', BC, S);
+    end;
+
+    local procedure Rd(T: Text)
+    begin
+        S += T + '/';
+    end;
+
+    local procedure Ask()
+    var
+        Pub: Codeunit "RAX Pub";
+    begin
+        S += '<' + Pub.Ask() + '>/';
+    end;
+
+    local procedure Kind(V: Variant): Text
+    begin
+        case true of
+            V.IsInteger():
+                exit('Integer:' + Format(V));
+            V.IsRecord():
+                exit('Record:' + NameOf(V));
+            V.IsCodeunit():
+                exit('Codeunit');
+            Format(V) = '':
+                exit('empty');
+        end;
+        exit('other:' + Format(V));
+    end;
+
+    local procedure NameOf(V: Variant): Text
+    var
+        Rec: Record "RAX Rec";
+    begin
+        Rec := V;
+        exit(Rec.Name);
+    end;
+
+    local procedure ClearVarParam(var A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+
+    local procedure ClearByValue(A: array[3] of Variant)
+    begin
+        Clear(A);
+    end;
+}
+codeunit 50206 "RAX T Self 1 R"
+{
+    Subtype = Test;
+
+    var
+        S: Text;
+
+    [Test]
+    procedure SelfRec_Row()
+    var
+        G: array[2, 3] of Record "RAX Rec"; A: array[3] of Record "RAX Rec"; I: Integer;
+    begin
+        S := '';
+        G[1, 1].Name := 'a'; G[1, 2].Name := 'b'; G[1, 3].Name := 'd'; G[1, 2].SetRange(Name, 'b'); CopyArray(G[1], G[1], 1); Rd(G[1, 1].Name + ':' + G[1, 1].GetFilters()); Rd(G[1, 2].Name + ':' + G[1, 2].GetFilters()); Rd(G[1, 3].Name + ':' + G[1, 3].GetFilters());
+        Want('a:/b:Name: b/d:/');
+    end;
+
+    [Test]
+    procedure SelfRec_Row_Shift()
+    var
+        G: array[2, 3] of Record "RAX Rec"; A: array[3] of Record "RAX Rec"; I: Integer;
+    begin
+        S := '';
+        G[1, 1].Name := 'a'; G[1, 2].Name := 'b'; G[1, 3].Name := 'd'; G[1, 2].SetRange(Name, 'b'); asserterror CopyArray(G[1], G[1], 2, 2); Rd(GetLastErrorText());
+        Want('CopyArray: The length parameter 2 does not match the length of the destination array 3./');
+    end;
+
+    [Test]
+    procedure SelfRec_Row_Part()
+    var
+        G: array[2, 3] of Record "RAX Rec"; A: array[3] of Record "RAX Rec"; I: Integer;
+    begin
+        S := '';
+        G[1, 1].Name := 'a'; G[1, 2].Name := 'b'; G[1, 3].Name := 'd'; G[1, 2].SetRange(Name, 'b'); asserterror CopyArray(G[1], G[1], 1, 2); Rd(GetLastErrorText());
+        Want('CopyArray: The length parameter 2 does not match the length of the destination array 3./');
+    end;
+
+    [Test]
+    procedure SelfRec_Row_After()
+    var
+        G: array[2, 3] of Record "RAX Rec"; A: array[3] of Record "RAX Rec"; I: Integer;
+    begin
+        S := '';
+        G[1, 1].Name := 'a'; G[1, 2].Name := 'b'; G[1, 3].Name := 'd'; G[1, 2].SetRange(Name, 'b'); CopyArray(G[1], G[1], 1); G[1, 1].Name := 'z'; Rd(G[1, 1].Name + ':' + G[1, 1].GetFilters()); Rd(G[1, 2].Name + ':' + G[1, 2].GetFilters()); Rd(G[1, 3].Name + ':' + G[1, 3].GetFilters());
+        Want('z:/b:Name: b/d:/');
     end;
 
     local procedure Want(BC: Text)

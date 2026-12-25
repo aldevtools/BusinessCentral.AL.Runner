@@ -125,8 +125,8 @@ fn same_cell(a: &Value, b: &Value) -> bool {
     }
 }
 
-/// Counts in `seen` the references to each array and codeunit instance that `v` gives. One whose every reference is counted dies
-/// with the frame, so its elements or globals are counted too.
+/// Counts in `seen` the references to each array, collection and codeunit instance that `v` gives. One whose every reference is
+/// counted dies with the frame, so what it holds is counted too: a List or Dictionary of the frame keeps no instance alive.
 fn count_dying(v: &Value, seen: &mut HashMap<usize, usize>) {
     let mut all_counted = |at: usize, holders: usize| {
         let refs = seen.entry(at).or_default();
@@ -136,6 +136,12 @@ fn count_dying(v: &Value, seen: &mut HashMap<usize, usize>) {
     match v {
         Value::Array(a) if all_counted(Rc::as_ptr(a) as usize, Rc::strong_count(a)) => {
             a.borrow().iter().for_each(|e| count_dying(e, seen));
+        }
+        Value::List(l) if all_counted(Rc::as_ptr(l) as usize, Rc::strong_count(l)) => {
+            l.borrow().iter().for_each(|e| count_dying(e, seen));
+        }
+        Value::Dictionary(d) if all_counted(Rc::as_ptr(d) as usize, Rc::strong_count(d)) => {
+            d.borrow().iter().for_each(|(_, e)| count_dying(e, seen));
         }
         Value::Codeunit(c) if all_counted(Rc::as_ptr(c) as usize, Rc::strong_count(c)) => {
             c.borrow().globals.iter().for_each(|g| count_dying(g, seen));
