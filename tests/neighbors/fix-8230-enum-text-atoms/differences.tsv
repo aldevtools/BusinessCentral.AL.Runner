@@ -119,3 +119,7 @@ EA Landing Tests::L02_DW_View_NeThenEq	ASSUMED testfilter-enum-text-atoms (corpu
 EA Landing Tests::L03_DW_Edit_ValueThenEq	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, "EFK Tests" Replace_DW_*_Edit)
 EA Landing Tests::L04_DW_View_ValueThenEq	ASSUMED testfilter-enum-text-atoms (corpus PR 2713, "EFK Tests" Replace_DW_*_View)
 EA Landing Tests::L05_DW_View_ValueThenOtherEq	ASSUMED testfilter-enum-text-atoms (local BC 28.5 run standalone-p11540-r6, WsEnumAfterOwnFilter; the steps: corpus PR 2713, "EFK Tests" Replace_DW_*_View)
+EA Landing Tests::L07_None_Edit_Range	ASSUMED testfilter-find-worksheet-lands-at-start (corpus PR 2713, "EFK Tests" Landing_*)
+EA Landing Tests::L08_None_View_Range	ASSUMED testfilter-find-worksheet-lands-at-start (corpus PR 2713, "EFK Tests" Landing_*)
+EA Landing Tests::L09_None_Edit_One	ASSUMED testfilter-find-worksheet-lands-at-start (corpus PR 2713, "EFK Tests" Landing_*)
+EA Landing Tests::L10_Curr_Edit_Range	ASSUMED testfilter-find-worksheet-lands-at-start (corpus PR 2713, "EFK Tests" Landing_*); known gap, issue 11988: the expected text is BC's (local BC 28.5) and has F=; before OnAfterGetCurrRecord, which the runner does not ask, on main either
