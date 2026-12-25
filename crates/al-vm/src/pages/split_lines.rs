@@ -583,8 +583,8 @@ fn split_formula(lower: Option<D>, upper: Option<D>, place: u32, blanks: u32, wh
         (Some(l), _) if l < D::ZERO && blanks > 1 => unsupported(
             "AutoSplitKey of a line started from the placeholder line below a negative line or above another line (not pinned)",
         ),
-        // After a negative line the corpus pins exactly these values (corpus:"Probe ASK More Shapes"/
-        // TestPage_New_AppendAfterASingleLine_NegativeZeroAndPositive); the rule behind them is not known.
+        // After a negative line the corpus pins exactly these values; the rule behind them is not known
+        // (corpus:"Probe ASK More Shapes"/TestPage_New_AppendAfterASingleLine_NegativeZeroAndPositive).
         (Some(l), None) if l < D::ZERO => match l.to_i64().filter(|_| whole) {
             Some(-30000) => Ok(D::from(-22500)),
             Some(-20000) => Ok(D::from(-15000)),
