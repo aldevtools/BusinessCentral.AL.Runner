@@ -208,8 +208,8 @@ pub enum Value {
     /// A value read from `SessionInformation.SqlStatementsExecuted()` or `SqlRowsRead()`, or computed from such reads
     /// (issue 5580): a BigInteger whose number is the runtime's model, so only the uses `sqlcount` lists are answered.
     SqlCount(SqlCount),
-    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`) or a number computed from one: only a comparison
-    /// with 0 is answered, and only where it is certain (`crate::unknown_number`).
+    /// The byte size of a placeholder report output (`Blob.Length`, `File.Len`) or a number computed from one: a comparison is
+    /// answered only where it is certain (`crate::unknown_number`).
     PlaceholderSize(Rc<crate::unknown_number::UnknownNumber>),
 }
 

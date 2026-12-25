@@ -238,6 +238,7 @@ mod hand_on_cells;
 mod hand_on_page_shape;
 mod hand_on_route;
 mod host_moves_quiet_parts;
+mod line_breaks;
 mod modal_close_outside_lookup;
 mod modal_handler_error;
 mod page_run_close;
