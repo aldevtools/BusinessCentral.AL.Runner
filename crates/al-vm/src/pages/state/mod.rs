@@ -1318,6 +1318,8 @@ pub struct PageState {
     /// How the page came onto the line not stored yet it stands on (`draft`), set by every entry to one, so it describes the
     /// current one (`array_element_editable.rs`).
     pub new_line_entry: crate::pages::array_element_editable::NewLineEntry,
+    /// The lines the client holds of a ListPart whose link is not applied (`part_host_state/no_row.rs`), set at its landing.
+    pub(crate) held_lines: Option<crate::pages::part_host_state::HeldLines<Vec<Value>>>,
     /// A `Page`-typed modal handler is running on this page: the page never opened, `GetRecord` and `SetRecord`
     /// read and write its Rec (corpus:"PS Modal Typed Probe").
     pub typed_handler: bool,

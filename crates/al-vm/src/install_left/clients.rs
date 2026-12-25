@@ -56,6 +56,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         traps,
         lookup_calls,
         scope_unpinned,
+        scope_saved,
         unlinked_part_unserved,
         bg_worker,
         bg_kept_last_error,
@@ -111,6 +112,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && saved_row_pending.is_empty()
         && traps.is_empty()
         && scope_unpinned.is_empty()
+        && scope_saved.is_empty()
         && unlinked_part_unserved.is_empty()
         && bg_worker.is_none()
         && bg_kept_last_error.borrow().is_none()

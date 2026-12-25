@@ -38,11 +38,19 @@ impl Session {
                 let saved = self.save_row(&host);
                 self.hold_failed_save(&host, depth, saved)?;
             }
+            if self.line_stays_before_action(st)? {
+                // Not saved a second time; `action_with_lines_without_link` puts the typed values back.
+                st.borrow_mut().dirty = false;
+                return Ok(());
+            }
             return self.save_row(st);
         }
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
         for part in parts {
             if part.borrow().open && part.borrow().dirty {
+                if self.line_stays_before_action(&part)? {
+                    continue;
+                }
                 let new_line = part.borrow().draft;
                 self.save_row(&part)?;
                 let inserted = new_line && !part.borrow().draft && part.borrow().cursor == Cursor::Row;

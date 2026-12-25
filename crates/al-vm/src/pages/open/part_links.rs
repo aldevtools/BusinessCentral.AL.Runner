@@ -154,8 +154,10 @@ impl Session {
                 h.borrow().no_row() != crate::pages::blank_record::NoRow::Off && h.borrow().host.is_none()
             })
             && !rec.borrow().temporary;
-        for (n, validate) in [true, false, true].into_iter().take(runs).enumerate() {
+        for n in 0..runs {
             let first = n == 0;
+            // The second run validates nothing; a step of a part whose link is not applied reads more than three lines.
+            let validate = n != 1;
             if validate {
                 self.set_xrec_fields(st, held.clone());
             } else {

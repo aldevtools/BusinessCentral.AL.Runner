@@ -58,6 +58,12 @@
 //! Every other host, route, part, link, part control or area keeps the earlier answer: a FactBox part reads every field No
 //! on BC (CardPartNoRowNeighbours.al `FactBox NYNNNNN`, al-runner issue 10797), which the runner does not serve.
 
+mod find_without_link;
+mod held_lines;
+mod no_row;
+mod typed_line;
+pub(crate) use held_lines::HeldLines;
+
 use super::page_run_close::PageRunCall;
 use super::pinned_shape::TestCall;
 use super::*;
@@ -71,6 +77,10 @@ enum Link {
     Field,
     FieldWithView,
     Const,
+    /// `const(..)` entries together with `filter(..)` entries.
+    ConstAndFilter,
+    /// `filter(..)` entries only.
+    Filter,
     Other,
 }
 
@@ -106,6 +116,8 @@ struct PartControl {
     document_host: bool,
     list_part: bool,
     host_has_source: bool,
+    /// The host is one `Page.Run(Page::"..")`, with or without a record, opened under a trap: only `link_not_applied` has cells for it.
+    run_by_id: bool,
 }
 
 impl PartControl {
@@ -117,6 +129,15 @@ impl PartControl {
     /// A part control with neither Editable nor Enabled, not added by a page extension.
     fn plain(&self) -> bool {
         self.props == Props::None && !self.extension
+    }
+
+    /// A part of a Card linked by `const(..)` or `filter(..)` entries, without a property or with the literal `Editable = true`,
+    /// not added by a page extension (the BC, BCF, BZ and BF cells).
+    fn fixed_link_cells(&self) -> bool {
+        self.card_host
+            && matches!(self.link, Link::Const | Link::ConstAndFilter | Link::Filter)
+            && matches!(self.props, Props::None | Props::EditableTrue)
+            && !self.extension
     }
 
     /// The part controls a host without a source table opened with OpenView shows as opened for edit (see the module
@@ -363,7 +384,8 @@ impl Session {
             && binds_record
             && st.borrow().cursor != Cursor::None;
         let on_row = st.borrow().cursor != Cursor::None;
-        let part_control = literal_true_card_part || pc.reads_as_edit_whatever_its_row(binds_record, on_row);
+        let part_control =
+            literal_true_card_part || pc.reads_as_edit_whatever_its_row(binds_record, on_row) || pc.fixed_link_cells();
         let applies = part_control
             && !pc.host_has_source
             && pc.host.borrow().test_open_view()
@@ -378,6 +400,11 @@ impl Session {
     /// The host of part `st` and its part control, when the cells measure them (see the module header). A host that
     /// `CurrPage.Editable(false)` locked in its OnOpenPage counts only where `locked_measured`.
     fn measured_host_part(&self, st: &St, locked_measured: bool) -> Option<PartControl> {
+        self.host_part(st, locked_measured).filter(|pc| !pc.run_by_id)
+    }
+
+    /// `measured_host_part`, also of a host that `Page.Run(Page::"..")` opened under a trap.
+    fn host_part(&self, st: &St, locked_measured: bool) -> Option<PartControl> {
         let (host, idx) = st.borrow().host.clone()?;
         let host = host.upgrade()?;
         let engine = self.engine();
@@ -402,15 +429,19 @@ impl Session {
         drop(engine);
         let host_has_source = self.has_source(&host);
         let h = host.borrow();
+        let trapped_run = h.trapped_run.filter(|_| h.caught_by_trap && !h.modal);
+        let run_by_id = matches!(
+            trapped_run,
+            Some(PageRunCall::StaticWithoutRecord | PageRunCall::StaticWithRecord)
+        );
         let route = h.test_open_edit()
             || h.test_open_view()
             || h.test_open_new()
-            || (h.caught_by_trap
-                && !h.modal
-                && matches!(
-                    h.trapped_run,
-                    Some(PageRunCall::VariableAfterSetRecord | PageRunCall::VariableRunOnly)
-                ));
+            || run_by_id
+            || matches!(
+                trapped_run,
+                Some(PageRunCall::VariableAfterSetRecord | PageRunCall::VariableRunOnly)
+            );
         let locked = h.editable_off && !locked_measured;
         // No cell calls `CurrPage.Editable(..)` on the host after it opened (an action or a validate), nor on the part
         // page at all: those keep the earlier answer.
@@ -434,6 +465,7 @@ impl Session {
             document_host,
             list_part,
             host_has_source,
+            run_by_id,
         })
     }
 }
@@ -448,11 +480,14 @@ fn link_of(control: &ir::Control) -> Link {
     }
     let fields = l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)));
     let consts = (0..l.entries.len()).all(|i| l.consts.contains(&i));
+    let fixed = l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Filter(..)));
     match (l.entries.is_empty(), l.view.is_some()) {
         (true, false) => Link::None,
         (false, false) if fields => Link::Field,
         (false, true) if fields => Link::FieldWithView,
         (false, false) if consts => Link::Const,
+        (false, false) if fixed && l.consts.is_empty() => Link::Filter,
+        (false, false) if fixed => Link::ConstAndFilter,
         _ => Link::Other,
     }
 }

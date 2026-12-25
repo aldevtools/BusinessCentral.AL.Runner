@@ -50,6 +50,8 @@ pub struct RefreshRequest {
 struct NextRefresh {
     /// The refresh was asked for by `CurrPage.Update` (not by an action that saved an edit).
     by_update: bool,
+    /// `CurrPage.Update` ran before the refresh, also inside an action, whose own ask then sets `by_update` to false.
+    update_called: bool,
     /// The refresh reads the row (OnAfterGetRecord) without OnAfterGetCurrRecord: a card action that only saved.
     without_curr: bool,
     /// The refresh does not make the parts read their rows again (they just did).
@@ -66,6 +68,8 @@ struct NextRefresh {
 pub struct TakenRefresh {
     /// Asked for by `CurrPage.Update`.
     pub by_update: bool,
+    /// `CurrPage.Update` ran, also inside the action that asked for the refresh.
+    pub update_called: bool,
     /// Read the row without OnAfterGetCurrRecord.
     pub without_curr: bool,
     /// The parts do not read their rows again.
@@ -101,6 +105,7 @@ impl RefreshRequest {
     pub fn ask_by_update(&mut self, save: bool) {
         self.asked = true;
         self.next.by_update = true;
+        self.next.update_called = true;
         self.update_false = !save;
     }
 
@@ -114,6 +119,7 @@ impl RefreshRequest {
     pub fn ask_lookup_left(&mut self, with_parts: bool) {
         self.asked = true;
         self.next.by_update = true;
+        self.next.update_called = true;
         self.update_left_view = None;
         self.next.without_parts = !with_parts;
     }
@@ -215,6 +221,7 @@ impl RefreshRequest {
     pub fn cancel_update(&mut self) {
         self.asked = false;
         self.next.by_update = false;
+        self.next.update_called = false;
         self.update_false = false;
     }
 
@@ -224,6 +231,7 @@ impl RefreshRequest {
         let asked = std::mem::take(&mut self.asked);
         (asked && !next.reads_done).then_some(TakenRefresh {
             by_update: next.by_update,
+            update_called: next.update_called,
             without_curr: next.without_curr,
             without_parts: next.without_parts,
             from_code_inserted_line: next.from_code_inserted_line,

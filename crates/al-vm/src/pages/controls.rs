@@ -61,6 +61,7 @@ impl Session {
         }
         if r.is_ok() {
             self.page_code_ran(st)?;
+            self.typed_on_line_without_link(st, idx)?;
         }
         if r.is_ok() && st.borrow().dirty && !st.borrow().draft {
             st.borrow_mut().set_value_held = true;
@@ -1308,11 +1309,17 @@ impl Session {
     /// Card that says `Editable = false` (`read_only_host_part`) and its part control (`part_field_gate`) say; else the
     /// control's own answer.
     fn test_control_editable(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
-        Ok(Value::Boolean(match self.part_field_editable(st, idx)? {
+        let mut editable = match self.part_field_editable(st, idx)? {
             Some(b) => b,
             None if self.read_only_expression_control(st, idx) => false,
             None => self.control_editable(st, idx)?,
-        }))
+        };
+        // Asked last, so that only an answer it changes is flagged.
+        if editable && self.const_card_part_no_row(st, idx) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ConstPartShowsNoRow);
+            editable = false;
+        }
+        Ok(Value::Boolean(editable))
     }
 
     fn assign_control_value(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {

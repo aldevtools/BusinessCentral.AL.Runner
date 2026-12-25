@@ -1249,6 +1249,9 @@ impl Session {
         if self.provider_keeps_no_row(st, how)? {
             return Ok(Value::Boolean(false));
         }
+        if let Some(moved) = self.move_without_link(st, how)? {
+            return Ok(Value::Boolean(moved));
+        }
         if let Some(moved) = self.move_off_untouched_new_line(st, how)? {
             return Ok(Value::Boolean(moved));
         }
@@ -2055,35 +2058,25 @@ impl Session {
             return self.go_to_key_miss(st, result_used);
         }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
+        let want = self.wanted_key(st, key)?;
+        // A part whose link is not applied saves the line itself, or leaves it (`part_host_state/no_row.rs`).
+        if let Some(want) = &want
+            && let Some(found) = self.go_to_key_without_link(st, want)?
+        {
+            return if found {
+                Ok(Value::Boolean(true))
+            } else {
+                self.go_to_key_miss(st, result_used)
+            };
+        }
         self.save_row(st)?;
         // The cursor leaves the new row: the row it was started below no longer decides where Next goes.
         st.borrow_mut().take_after_new();
+        let Some(want) = want else {
+            return self.go_to_key_miss(st, result_used);
+        };
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        // A lowercase text is no key of a Code field: the client compares as typed (corpus:"LT P82 TestPage":
-        // Navigation_GoToKey `lowercase` = No for 'n2' against N2). A row that is not found, as for any other missing key.
-        let lowercase_code = table.keys[0].iter().enumerate().any(|(n, &f)| {
-            matches!(&table.fields[f].ty, RtType::Code(_))
-                && matches!(key.get(n), Some(Value::Text(t)) if *t != t.to_uppercase())
-        });
-        if lowercase_code {
-            return self.go_to_key_miss(st, result_used);
-        }
-        let want: Result<Vec<Value>, Signal> = table.keys[0]
-            .iter()
-            .enumerate()
-            .map(|(n, &f)| match key.get(n) {
-                Some(v) => ops::convert(v.clone(), &table.fields[f].ty),
-                None => Ok(self.default_value(&table.fields[f].ty)),
-            })
-            .collect();
-        // A value that is no value of the key's type is no key of any row (corpus:"LT P82 TestPage"/Navigation_GoToKey
-        // `wrong-type`: GoToKey(1) over a Code key raises the row error).
-        let want = match want {
-            Ok(w) => w,
-            Err(Signal::Error(_)) => return self.go_to_key_miss(st, result_used),
-            Err(e) => return Err(e),
-        };
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {
             return Ok(Value::Boolean(found));
         }
@@ -2339,6 +2332,9 @@ impl Session {
         };
         let wanted = args.get(1).cloned().unwrap_or(Value::Null);
         let result_used = self.ret_used;
+        if let Some(answer) = self.find_field_without_link(st, how, idx, &wanted)? {
+            return Ok(answer);
+        }
         let origin = self.row_key(&self.page_rec(st))?;
         let (first_step, step) = match how {
             PageMethod::FindFirstField => (PageMethod::First, PageMethod::Next),
@@ -2417,6 +2413,47 @@ impl Session {
         }
     }
 
+    /// Whether `frame`, which just ended, holds the last variable of `page`: no other variable, no `var` parameter's caller and
+    /// no instance but the page's own. `page` is the caller's copy of an entry of one of the two lists below.
+    pub(in crate::pages) fn last_variable_leaves(
+        &self,
+        page: &St,
+        frame: &crate::Frame,
+        params: usize,
+        by_var: &[bool],
+    ) -> bool {
+        let mut local_holders = 0;
+        let mut handed_back = false;
+        for (i, v) in frame.locals.iter().enumerate() {
+            if let Value::TestPage(st) = v {
+                if Rc::ptr_eq(st_of(st), page) {
+                    local_holders += 1;
+                    if i < params && by_var.get(i).copied().unwrap_or(false) {
+                        handed_back = true;
+                    }
+                }
+            }
+        }
+        if local_holders == 0 || handed_back {
+            return false;
+        }
+        let listed = [&self.pages.scope_unpinned, &self.pages.scope_saved];
+        let lists = listed.iter().filter(|l| l.iter().any(|p| Rc::ptr_eq(p, page))).count();
+        // The lists and the caller's copy hold one reference each, and the page's own instances hold it as CurrPage.
+        let own = {
+            let s = page.borrow();
+            let held = |i: &Rc<RefCell<al_builtins::value::Instance>>| {
+                i.borrow()
+                    .globals
+                    .iter()
+                    .filter(|v| matches!(v, Value::TestPage(p) if Rc::ptr_eq(st_of(p), page)))
+                    .count()
+            };
+            s.instance.iter().map(held).sum::<usize>() + s.ext_instances.iter().map(|(_, i)| held(i)).sum::<usize>()
+        };
+        Rc::strong_count(page).saturating_sub(1 + lists + local_holders + own) == 0
+    }
+
     /// A routine ends while one of its locals holds the last reference to an open TestPage whose end of scope is not pinned
     /// (see `PageClients::scope_unpinned`): the reason to refuse the call.
     pub(crate) fn end_unpinned_page_scope(
@@ -2430,34 +2467,7 @@ impl Session {
         }
         self.pages.scope_unpinned.retain(|p| p.borrow().open);
         for page in self.pages.scope_unpinned.clone() {
-            let mut local_holders = 0;
-            let mut handed_back = false;
-            for (i, v) in frame.locals.iter().enumerate() {
-                if let Value::TestPage(st) = v {
-                    if Rc::ptr_eq(st_of(st), &page) {
-                        local_holders += 1;
-                        if i < params && by_var.get(i).copied().unwrap_or(false) {
-                            handed_back = true;
-                        }
-                    }
-                }
-            }
-            if local_holders == 0 || handed_back {
-                continue;
-            }
-            // The list and the clone above hold one reference each, and the page's own instances hold it as CurrPage.
-            let own = {
-                let s = page.borrow();
-                let held = |i: &Rc<RefCell<al_builtins::value::Instance>>| {
-                    i.borrow()
-                        .globals
-                        .iter()
-                        .filter(|v| matches!(v, Value::TestPage(p) if Rc::ptr_eq(st_of(p), &page)))
-                        .count()
-                };
-                s.instance.iter().map(held).sum::<usize>() + s.ext_instances.iter().map(|(_, i)| held(i)).sum::<usize>()
-            };
-            if Rc::strong_count(&page).saturating_sub(2 + local_holders + own) == 0 {
+            if self.last_variable_leaves(&page, frame, params, by_var) {
                 self.pages.scope_unpinned.retain(|p| !Rc::ptr_eq(p, &page));
                 let why = page.borrow().unpinned_state.clone().unwrap_or_else(|| {
                     if page.borrow().marked_refill_in_key.is_some() {

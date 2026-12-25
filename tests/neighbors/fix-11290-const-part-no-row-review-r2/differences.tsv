@@ -1,0 +1,13 @@
+# key	entry
+NB R2 Tests::Props_DeleteNotAllowed_List	ASSUMED const-part-shows-no-row (corpus PR 2615)
+NB R2 Tests::Props_InsertNotAllowed_Card	ASSUMED const-part-shows-no-row (corpus PR 2615)
+NB R2 Tests::Props_TemporaryFilledByTrigger	ASSUMED const-part-shows-no-row (corpus PR 2615)
+NB R2 Tests::TypedLineLast_Plain	ASSUMED const-part-shows-no-row (corpus PR 2615)
+NB R2 Tests::TypedLineLast_Sub	ASSUMED const-part-shows-no-row (corpus PR 2615)
+NB R2 Tests::TypedLineLast_Ext	ASSUMED const-part-shows-no-row (corpus PR 2615)
+NB R2 Tests::TypedLineLast_Empty	ASSUMED const-part-shows-no-row (corpus PR 2615)
+NB R2 Tests::Typed_SecondBlankKeyLine_CloseRaises	ASSUMED const-part-shows-no-row (corpus PR 2615)
+NB R2 Refused Tests::Typed_KeyOnStoredLine_Card	ASSUMED const-part-shows-no-row (corpus PR 2615)
+NB R2 Refused Tests::Typed_KeyOnStoredLine_List	ASSUMED const-part-shows-no-row (corpus PR 2615)
+# BC 28.5: a ListPart whose temporary table its OnOpenPage fills answers First() No (ConstPartNoRowRules.al, R1_OwnTrigger_ListPart).
+NB R2 Tests::Props_TemporaryWithProcedure_KeepsMain	ASSUMED const-part-shows-no-row (corpus PR 2615)

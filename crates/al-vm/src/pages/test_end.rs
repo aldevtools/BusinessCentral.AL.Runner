@@ -5,25 +5,49 @@
 //! al-runner issue 6587). Two or more close in reverse order of their declaration, whatever order they were opened in
 //! (corpus:"LT Y86 Close Order"). A host of an unlinked part served at its open on no row does not close; its part reads the
 //! row it stands on as `open/unlinked_part.rs` says (`unlinked_parts_read_at_test_end`).
+//! After an error of the test, a page whose part holds an unsaved line, its link not applied, closes too,
+//! and the error of the save takes the place of the test's (`part_host_state/typed_line.rs`).
 
 use super::*;
 
 impl Session {
+    /// The page variables of `frame` as `routine` ends with `outcome`: the save of typed lines, then the close at a test's end.
+    pub(crate) fn end_page_variables(
+        &mut self,
+        frame: &crate::Frame,
+        routine: &al_ir::Routine,
+        mut outcome: Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        if outcome.is_ok() {
+            outcome = self.save_typed_lines_at_scope_end(frame, routine.params, &routine.by_var);
+        }
+        self.close_test_pages_at_test_end(frame, routine, outcome)
+    }
+
     /// Closes the open TestPages among the declared locals of `frame`, the frame of `routine` that just returned with
     /// `outcome`, when it is the outermost frame of a `[Test]` method that passed so far.
-    pub(crate) fn close_test_pages_at_test_end(
+    fn close_test_pages_at_test_end(
         &mut self,
         frame: &crate::Frame,
         routine: &al_ir::Routine,
         outcome: Result<(), Signal>,
     ) -> Result<(), Signal> {
-        if outcome.is_err()
-            // Under a test runner codeunit (ADR-066) its frames stay below the test method's.
-            || self.frames.len() != self.test_frame_base()
+        // Under a test runner codeunit (ADR-066) its frames stay below the test method's.
+        if self.frames.len() != self.test_frame_base()
             || !routine.attributes.iter().any(|a| a.name.eq_ignore_ascii_case("Test"))
         {
             return outcome;
         }
+        if matches!(outcome, Err(Signal::Error(_))) {
+            for v in frame.locals.iter().take(routine.locals.len()) {
+                if let Value::TestPage(st) = v
+                    && self.holds_unsaved_line_without_link(st_of(st))?
+                {
+                    self.page_close(st_of(st))?;
+                }
+            }
+        }
+        outcome?;
         // A host of an unlinked part served at its open on no row reads that part's row as the test ends
         // (`open/unlinked_part.rs`); it does not close.
         for v in frame.locals.iter().take(routine.locals.len()) {
@@ -63,14 +87,33 @@ impl Session {
                 // yet: assumption test-page-close-query-close-unhandled.
                 Err(Signal::Error(_)) if st.borrow().close.error() => {}
                 Err(Signal::Error(_)) => {
-                    return Err(Signal::Unsupported(
-                        "an error while an open TestPage closes at the end of the test (not pinned)".into(),
-                    ));
+                    return Err(unsaved_at_test_end());
                 }
                 Err(e) => return Err(e),
             }
         }
-        outcome
+        Ok(())
+    }
+
+    /// The last variable of an open page goes away as `frame` ends, the test method's or a procedure's: BC saves what was typed on
+    /// a part whose link is not applied (`Read_*` and `Proc_*` cells, assumption const-part-shows-no-row).
+    fn save_typed_lines_at_scope_end(
+        &mut self,
+        frame: &crate::Frame,
+        params: usize,
+        by_var: &[bool],
+    ) -> Result<(), Signal> {
+        if self.pages.scope_saved.is_empty() {
+            return Ok(());
+        }
+        self.pages.scope_saved.retain(|p| p.borrow().open);
+        for page in self.pages.scope_saved.clone() {
+            if self.last_variable_leaves(&page, frame, params, by_var) {
+                self.pages.scope_saved.retain(|p| !Rc::ptr_eq(p, &page));
+                self.save_lines_without_link(&page)?;
+            }
+        }
+        Ok(())
     }
 
     /// Whether an open TestPage closes at the end of the test. A page that declares a close trigger and was opened with
@@ -125,4 +168,9 @@ impl Session {
             Value::Boolean(true)
         ))
     }
+}
+
+/// The refusal of an error that ends the save of an open TestPage nobody closed.
+fn unsaved_at_test_end() -> Signal {
+    Signal::Unsupported("an error while an open TestPage closes at the end of the test (not pinned)".into())
 }

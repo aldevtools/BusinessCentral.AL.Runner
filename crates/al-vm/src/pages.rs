@@ -475,7 +475,12 @@ impl Session {
                     page_of(&engine, &p).controls[control].kind == ir::ControlKind::Part
                 };
                 if is_part {
-                    return self.part_page(&p, control, runtime).map(|part| page_value(&part));
+                    let part = self.part_page(&p, control, runtime)?;
+                    // `CurrPage.<part>.Page`: page code reads the part without a test call on it.
+                    if runtime {
+                        self.assume_no_row_reached(&part);
+                    }
+                    return Ok(page_value(&part));
                 }
                 Ok(test_control(p, ControlTarget::Control(control)))
             }

@@ -10,6 +10,7 @@ mod model {
     pub struct Flags {
         pub refresh: bool,
         pub refresh_by_update: bool,
+        pub refresh_update_called: bool,
         pub refresh_update_false: bool,
         pub update_left_view: Option<Vec<Vec<Value>>>,
         pub refresh_without_curr: bool,
@@ -27,6 +28,7 @@ mod model {
         pub fn ask_by_update(&mut self, save: bool) {
             self.refresh = true;
             self.refresh_by_update = true;
+            self.refresh_update_called = true;
             self.refresh_update_false = !save;
         }
         pub fn set_update_left_view(&mut self, held: Option<Vec<Vec<Value>>>) {
@@ -36,6 +38,7 @@ mod model {
         pub fn ask_lookup_left(&mut self, with_parts: bool) {
             self.refresh = true;
             self.refresh_by_update = true;
+            self.refresh_update_called = true;
             self.update_left_view = None;
             self.refresh_without_parts = !with_parts;
         }
@@ -99,6 +102,7 @@ mod model {
         pub fn cancel_update(&mut self) {
             self.refresh = false;
             self.refresh_by_update = false;
+            self.refresh_update_called = false;
             self.refresh_update_false = false;
         }
         // pages/actions.rs run_refresh.
@@ -107,12 +111,14 @@ mod model {
             let without_parts = std::mem::take(&mut self.refresh_without_parts);
             let read_done = std::mem::take(&mut self.refresh_read_done);
             let by_update = std::mem::take(&mut self.refresh_by_update);
+            let update_called = std::mem::take(&mut self.refresh_update_called);
             let code_inserted_line = std::mem::take(&mut self.refresh_from_code_inserted_line);
             if !std::mem::take(&mut self.refresh) || read_done {
                 return None;
             }
             Some(TakenRefresh {
                 by_update,
+                update_called,
                 without_curr,
                 without_parts,
                 from_code_inserted_line: code_inserted_line,

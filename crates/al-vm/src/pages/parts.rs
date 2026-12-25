@@ -576,7 +576,7 @@ impl Session {
                 // A part linked by `const` and `filter` terms only reads nothing off the host's row; whether it reads its rows
                 // again after a move is not pinned.
                 let reads_a_field = entries.iter().any(|e| e.host_field().is_some());
-                if !reads_a_field && child.borrow().open {
+                if !reads_a_field && child.borrow().open && !self.gains_its_link(&child) {
                     return unsupported(
                         "a host move with a part linked by const or filter terms only (whether it reads its rows again is not pinned)",
                     );
@@ -1053,7 +1053,8 @@ impl Session {
             s.blank_after_empty_last && s.cursor == Cursor::NewLine && s.draft && !s.dirty
         };
         st.borrow_mut().blank_after_empty_last = false;
-        if !on_it {
+        let link_left_out = self.on_blank_line_without_link(st, idx);
+        if !on_it && !link_left_out {
             return Ok(());
         }
         let engine = self.engine();
@@ -1072,6 +1073,9 @@ impl Session {
         };
         let rec = self.page_rec(st);
         if self.table(&rec)?.keys[0].contains(&pos) {
+            if link_left_out {
+                return Ok(());
+            }
             return unsupported(
                 "a key field typed on the blank line a part's Last() ran on a view without rows, without DelayedInsert and AutoSplitKey (not pinned)",
             );
@@ -1239,7 +1243,10 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, host);
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {
-            let (fresh, fields) = self.link_filters(host, control, child, link)?;
+            let (mut fresh, fields) = self.link_filters(host, control, child, link)?;
+            if self.link_not_applied(child) {
+                fresh.clear();
+            }
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
             if keeps_link.is_some() && !child.borrow().dirty {
@@ -2292,6 +2299,7 @@ impl Session {
         if let Some(host) = &host_of {
             self.run_deferred_part_pass(host)?;
         }
+        self.assume_no_row_reached(child);
         self.refuse_row_access_on_part_left_by_its_view(child, m, target, field_read)?;
         self.note_call_on_part_without_provider_row(child)?;
         self.forget_provider_loaded_no_row(child);
@@ -2759,6 +2767,7 @@ impl Session {
             if child.borrow().open {
                 self.close_denied_modify(&child)?;
                 self.reread_part_at_close(&child)?;
+                self.drop_refused_line_without_link(&child)?;
                 self.save_row(&child)?;
             }
         }

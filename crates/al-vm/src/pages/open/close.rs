@@ -261,13 +261,7 @@ impl Session {
                 }
             }
         }
-        if st.borrow().refused {
-            // The refused line was reported when it was left; closing drops it.
-            let mut s = st.borrow_mut();
-            s.refused = false;
-            s.draft = false;
-            s.dirty = false;
-        }
+        st.borrow_mut().drop_refused_line();
         // A page that still holds a refused entry drops its unsaved row when it closes (corpus:"LT AA Field Tests":
         // AA_CharAllowed_PageField `stored` and AA_CharAllowed_TableField `stored-after-page`: entries accepted before the refused one
         // are not stored either).
@@ -302,6 +296,7 @@ impl Session {
             s.draft = false;
             s.dirty = false;
         }
+        let refused_line = test_close && self.holds_refused_line_without_link(st)?;
         // BC's client saves the child forms before the form's own record on a saving close
         // (corpus:"OKP Ok Part Row Tests"/OkInvoke_HeaderOnModifySeesThePartRowSavedFirst).
         let saved = self.save_parts(st);
@@ -347,6 +342,9 @@ impl Session {
         }
         self.trapped_card_blank_part_saved(st)?;
         self.stale_parts_read_at_close(st, host_saves)?;
+        if refused_line {
+            return self.finish_close(st, action, via_action, test_close);
+        }
         let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
             .iter()
             .map(|m| m.to_string())
