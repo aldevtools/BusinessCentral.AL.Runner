@@ -356,8 +356,8 @@ fn attrs_get_name_lookup(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
-        // The statement raises XmlNodeNotFound naming the attribute (corpus:"LT Y7 Xml Attr Get Missing"/
-        // Y7_AttrGet_EmptyNamespace_Statement `missing, two arguments`).
+        // The statement raises XmlNodeNotFound naming the attribute
+        // (corpus:"LT Y7 Xml Attr Get Missing"/Y7_AttrGet_EmptyNamespace_Statement `missing, two arguments`).
         None => Err(attr_not_found(&name)),
     }
 }
