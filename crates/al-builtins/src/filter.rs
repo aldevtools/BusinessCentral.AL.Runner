@@ -95,12 +95,12 @@ impl FilterExpr {
     pub fn matches_checked(&self, v: &Value) -> bool {
         // A text of spaces only is blank to a filter: `SetRange(Txt, ' ')` finds the rows holding '', ' ' and '  ', and
         // `<> ' '` finds the others (corpus:"W4 Filter Tests"/BlankOnlyFilterValues_MatchOnlyBlankRows, BC 27.5 and 29.0).
-        // Other trailing spaces are not pinned.
+        // A wildcard or `@` pattern counts the value's trailing spaces (`wildcard_matches`).
         if let Value::Blob(b) = v {
             return crate::filter_blob::matches(self, b);
         }
+        let raw = v;
         let v = &*blank_if_spaces(v);
-        let text_value = matches!(v, Value::Text(_));
         let cmp = |x: &Value| {
             let x = blank_if_spaces(x);
             crate::ops::hyphen_filter_order(v, &x).or_else(|| compare(v, &x).ok())
@@ -128,21 +128,21 @@ impl FilterExpr {
             FilterExpr::Le(x) => matches!(ord(x), Some(Ordering::Less | Ordering::Equal)),
             FilterExpr::Gt(x) => ord(x) == Some(Ordering::Greater),
             FilterExpr::Ge(x) => matches!(ord(x), Some(Ordering::Greater | Ordering::Equal)),
-            FilterExpr::Like(p, ci) => crate::native::text_of(v).is_some_and(|t| like(&t, p, *ci, text_value)),
-            FilterExpr::NotLike(p, ci) => crate::native::text_of(v).is_some_and(|t| !like(&t, p, *ci, text_value)),
+            FilterExpr::Like(p, ci) => wildcard_matches(raw, p, *ci) == Some(true),
+            FilterExpr::NotLike(p, ci) => wildcard_matches(raw, p, *ci) == Some(false),
             // The answer of a temporary record; a reader of a database's rows asks `filter_at_sign` first.
             FilterExpr::AtSignAlone(negated) => !negated,
             FilterExpr::AtSignAloneCode(_) => true,
             FilterExpr::EmptyViewValue => true,
-            FilterExpr::Or(xs) => xs.iter().any(|x| x.matches_checked(v)),
-            FilterExpr::And(xs) => xs.iter().all(|x| x.matches_checked(v)),
+            FilterExpr::Or(xs) => xs.iter().any(|x| x.matches_checked(raw)),
+            FilterExpr::And(xs) => xs.iter().all(|x| x.matches_checked(raw)),
             FilterExpr::NumCode(inner) => match code_number(v) {
                 Some(n) => inner.matches_checked(&Value::BigInteger(n)),
-                None => inner.matches_checked(v),
+                None => inner.matches_checked(raw),
             },
             // Refused by `matches` and by a store before it asks (see `matches_checked`).
             FilterExpr::UnpinnedMatch(..) => false,
-            FilterExpr::UnpinnedText(inner) => inner.matches_checked(v),
+            FilterExpr::UnpinnedText(inner) => inner.matches_checked(raw),
         }
     }
 
@@ -164,25 +164,6 @@ impl FilterExpr {
 }
 
 impl FilterExpr {
-    /// What a filter that is one `*`/`?` pattern without `@` answers for a Text value with trailing spaces when they
-    /// count; `None` for every other filter and value, where [`FilterExpr::matches`] answers. A query column filter
-    /// counts them (assumption `query-text-trailing-blanks`); a record filter is not measured.
-    pub fn matches_counting_trailing_blanks(&self, v: &Value) -> Option<bool> {
-        let (pattern, negated) = match self {
-            FilterExpr::Like(p, false) => (p, false),
-            FilterExpr::NotLike(p, false) => (p, true),
-            _ => return None,
-        };
-        match v {
-            Value::Text(t)
-                if !pattern.ends_with(' ') && !t.has_marker() && t.ends_with(' ') && !t.bytes().all(|c| c == b' ') =>
-            {
-                Some(like(t, pattern, false, true) != negated)
-            }
-            _ => None,
-        }
-    }
-
     /// The mark of a placeholder's size the filter holds as a value (`placeholder_output::size`): a filter built from a field
     /// that holds one (a `field(...)` condition of a CalcFormula or a TableRelation). A store refuses a read through it
     /// (ADR-040 amendment 2026-11-12b, point 4): the size answers only a comparison with 0.
@@ -270,6 +251,24 @@ pub(crate) fn blank_if_spaces(v: &Value) -> std::borrow::Cow<'_, Value> {
         Value::Text(s) if s.ends_with(' ') => Cow::Owned(Value::Text(s.trim_end_matches(' ').to_string().into())),
         Value::Code(s) if s.ends_with(' ') => Cow::Owned(Value::Code(s.trim_end_matches(' ').to_string().into())),
         other => Cow::Borrowed(other),
+    }
+}
+
+/// Whether a value matches a `Like` pattern; `None` for a value without text. The trailing spaces of a Text value
+/// count, on a record and in a query, where the plain comparisons of [`blank_if_spaces`] ignore them (assumption
+/// `query-text-trailing-blanks`). The empty pattern (`@''`) keeps ignoring them: not measured.
+fn wildcard_matches(v: &Value, pattern: &str, ci: bool) -> Option<bool> {
+    let text_value = matches!(v, Value::Text(_));
+    let ignored = like(&crate::native::text_of(&blank_if_spaces(v))?, pattern, ci, text_value);
+    match v {
+        Value::Text(t) if t.ends_with(' ') && !pattern.is_empty() => {
+            let counted = like(t, pattern, ci, true);
+            if counted != ignored {
+                crate::assumptions::hit(crate::assumptions::Assumption::QueryTextTrailingBlanks);
+            }
+            Some(counted)
+        }
+        _ => Some(ignored),
     }
 }
 

@@ -30,7 +30,6 @@ const FIELD_TABLE_QUERY_REFUSAL: &str = "a query over the Field table other than
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::cmp::Ordering;
-use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -95,17 +94,9 @@ fn assume_column_filter_removal() {
     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::QueryColumnFilterRemoval);
 }
 
-/// Whether trailing spaces count when a query groups and sorts Text. They do not (assumption
-/// `query-text-trailing-blanks`); they keep counting, as before that entry, where a wildcard filter meets a group
-/// whose values differ by them (not measured: BC filters the group's returned value).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Blanks {
-    Ignored,
-    Counted,
-}
-
-/// The order of two Text or Code values of a query, by the database collation.
-fn query_text_order(a: &str, b: &str, blanks: Blanks) -> Result<Ordering, Signal> {
+/// The order of two Text or Code values of a query, by the database collation, without their trailing spaces
+/// (assumption `query-text-trailing-blanks`).
+fn query_text_order(a: &str, b: &str) -> Result<Ordering, Signal> {
     let compare = |a, b| {
         collation::compare(a, b).map_err(|_| {
             Signal::unsupported("sorting or grouping text with characters whose database collation order is not pinned")
@@ -115,7 +106,7 @@ fn query_text_order(a: &str, b: &str, blanks: Blanks) -> Result<Ordering, Signal
         collation::without_trailing_blanks(a),
         collation::without_trailing_blanks(b),
     );
-    if blanks == Blanks::Counted || (x, y) == (a, b) {
+    if (x, y) == (a, b) {
         return compare(a, b);
     }
     let order = compare(x, y)?;
@@ -127,12 +118,12 @@ fn query_text_order(a: &str, b: &str, blanks: Blanks) -> Result<Ordering, Signal
 
 /// Compares two sort keys: the first `dirs.len()` entries in the given directions, the rest
 /// ascending. Two values that do not compare refuse (al-runner issue 7644: they counted as equal).
-fn key_cmp(a: &[Value], b: &[Value], dirs: &[bool], blanks: Blanks) -> Result<Ordering, Signal> {
+fn key_cmp(a: &[Value], b: &[Value], dirs: &[bool]) -> Result<Ordering, Signal> {
     for (i, (x, y)) in a.iter().zip(b).enumerate() {
         // Text sorts and groups by the database collation (case sensitive), not by code point
         // (corpus:"Probe Query Contracts"/Query_OrderByText_UsesTheDatabaseCollation_NotOrdinalOrder).
         let o = match (text_of(x), text_of(y)) {
-            (Some(s), Some(t)) if matches!(x, Value::Text(_) | Value::Code(_)) => query_text_order(&s, &t, blanks)?,
+            (Some(s), Some(t)) if matches!(x, Value::Text(_) | Value::Code(_)) => query_text_order(&s, &t)?,
             _ => match ops::compare(x, y) {
                 Ok(o) => o,
                 Err(e @ Signal::Unsupported(_)) => return Err(e),
@@ -158,10 +149,10 @@ fn key_cmp(a: &[Value], b: &[Value], dirs: &[bool], blanks: Blanks) -> Result<Or
 }
 
 /// Sorts `items` by the sort key `key` gives ([`key_cmp`]); the first comparison that refuses is the answer.
-fn sort_by_key<T>(items: &mut [T], key: impl Fn(&T) -> &[Value], dirs: &[bool], blanks: Blanks) -> Result<(), Signal> {
+fn sort_by_key<T>(items: &mut [T], key: impl Fn(&T) -> &[Value], dirs: &[bool]) -> Result<(), Signal> {
     let mut refused = None;
     items.sort_by(|a, b| {
-        key_cmp(key(a), key(b), dirs, blanks).unwrap_or_else(|e| {
+        key_cmp(key(a), key(b), dirs).unwrap_or_else(|e| {
             refused.get_or_insert(e);
             Ordering::Equal
         })
@@ -193,11 +184,6 @@ struct Plan {
     /// defaults (corpus:"Probe Query Outer Desc SaveAs":
     /// a filter drops the unmatched parents unless it admits 0).
     outer: Vec<(usize, usize, FilterExpr)>,
-    /// Run-time wildcard filters on columns whose trailing spaces count: (column, filter), checked on the joined row
-    /// ([`counted_pass`]).
-    counted: Vec<(usize, FilterExpr)>,
-    /// The non-aggregated columns under a filter that holds a wildcard.
-    wildcard: Vec<usize>,
 }
 
 /// The row of a dataitem with no match under a left outer join.
@@ -363,6 +349,10 @@ impl Session {
                     run.filters_changed = true;
                 }
                 let ty = def.columns[col].ty.clone();
+                if method == "SetFilter" && unfiltered_blank_expression(&def.columns[col], &qs, col, args) {
+                    assume(Assumption::QueryTextTrailingBlanks);
+                    return Ok(Value::Null);
+                }
                 let expr = if method == "SetRange" {
                     match args.get(1) {
                         // `SetRange(Column)` removes the filter.
@@ -1094,8 +1084,7 @@ impl Session {
             if let Some(last) = &run.last_key {
                 let mut after = Vec::with_capacity(rows.len());
                 for r in rows {
-                    // A wildcard filter never gets here: the pinned re-reads filter by SetRange only.
-                    if key_cmp(&r.key, last, &dirs, Blanks::Ignored)? == Ordering::Greater {
+                    if key_cmp(&r.key, last, &dirs)? == Ordering::Greater {
                         after.push(r);
                     }
                 }
@@ -1276,14 +1265,13 @@ impl Session {
         }
         let aggregated = def.columns.iter().any(|c| c.method.is_some());
         let dirs: Vec<bool> = def.order_by.iter().map(|(_, asc)| *asc).collect();
-        let (mut rows, blanks) = if aggregated {
+        let mut rows = if aggregated {
             self.group_rows(def, &plan, joined)?
         } else {
             let mut rows = Vec::new();
             for j in joined {
                 let columns = self.project(def, &plan, &j)?;
-                if columns_pass(&plan.post, &columns)? && counted_pass(&plan.counted, Blanks::Ignored, |c| &columns[c])?
-                {
+                if columns_pass(&plan.post, &columns)? {
                     // Order by the OrderBy columns, then the primary key of each dataitem.
                     let mut key: Vec<Value> = def.order_by.iter().map(|(c, _)| columns[*c].clone()).collect();
                     for (item, row) in def.items.iter().zip(&j) {
@@ -1294,13 +1282,13 @@ impl Session {
                     rows.push(QueryRow { columns, key });
                 }
             }
-            (rows, Blanks::Ignored)
+            rows
         };
         // Groups with no OrderBy come back sorted by their grouping columns in the order the query
         // declares them (corpus:"PW Query Probe"/Groups_NoOrderBy_GroupColumnsDoNotStartWithKey: grouping by Grp2 then Grp1 gives
         // `A 1`, `A 2`, `B 2`, `C 1`), which `group_rows` already does; grouping columns that start
         // with the root key give that key's order (corpus:"Probe Query Cross Join"/CrossJoin_SumOfTheInnerItem_IsTheSameForEveryOuterRow).
-        sort_by_key(&mut rows, |r| &r.key, &dirs, blanks)?;
+        sort_by_key(&mut rows, |r| &r.key, &dirs)?;
         // Rows that tie on every OrderBy column and still differ are ordered by the primary key
         // ascending (corpus:"QRO Query Order After Write"/ByAmount_NoWrite_ReadsInOrderByOrder, corpus:"QRO Query Order After Write"/ByAmount_ModifyInLoop_ResumesInOrderByOrder, ascending only); grouped rows
         // as below. Ties under a descending OrderBy still ascend by primary key
@@ -1320,8 +1308,6 @@ impl Session {
             post: Vec::new(),
             having: Vec::new(),
             outer: Vec::new(),
-            counted: Vec::new(),
-            wildcard: Vec::new(),
         };
         for (i, item) in def.items.iter().enumerate() {
             let fields = &engine.program.objects[item.table].table.as_ref().expect("table").fields;
@@ -1341,6 +1327,7 @@ impl Session {
                 });
             }
         }
+        let aggregated = def.columns.iter().any(|c| c.method.is_some());
         let has_right = def.items.iter().any(|i| i.right_outer);
         // The table filter of a dataitem other than the right-joined one acts on the joined rows too: a Full join with a filter on
         // the parent drops the child rows no kept parent links to (corpus:"LT P71 Join ParFilter"/Parent_Full_GrpG1).
@@ -1371,8 +1358,9 @@ impl Session {
             }
             let field = c.field.expect("a column over a field");
             let schema = &engine.program.objects[item.table].table.as_ref().expect("table").fields[field];
-            if holds_wildcard(&expr) {
-                plan.wildcard.push(ci);
+            if aggregated && filters_group_value(c, schema, &expr) {
+                plan.having.push((ci, expr));
+                continue;
             }
             if c.filter_element && schema.flow_filter {
                 // corpus:"QFF Query FlowField Tests"/FlowFilterFlowFieldColumn_FilterSet_NarrowsAggregate, corpus:"QFF Query FlowField Tests"/JoinFlowFilterFlowFieldColumn_FilterSet_NarrowsAggregate: it sets the flow filter of the
@@ -1388,11 +1376,6 @@ impl Session {
                 // With a right or full outer join in the query a filter acts on the joined rows: a root row filtered before the join
                 // would turn the child rows it linked into unlinked ones (corpus:"LT P71 Filter Joined RF").
                 plan.outer.push((c.item, field, expr));
-            } else if schema.stored
-                && column_state(runtime, ci).is_some()
-                && wildcard_counts_blanks(def, c, schema, &expr)
-            {
-                plan.counted.push((ci, expr));
             } else if schema.stored {
                 plan.scan[c.item].push(FieldFilter {
                     typed_equal_ends: false,
@@ -2023,7 +2006,7 @@ impl Session {
         def: &ir::Query,
         plan: &Plan,
         joined: Vec<JoinedRow>,
-    ) -> Result<(Vec<QueryRow>, Blanks), Signal> {
+    ) -> Result<Vec<QueryRow>, Signal> {
         use ir::QueryMethod as M;
         let group_cols: Vec<usize> = def
             .columns
@@ -2043,21 +2026,11 @@ impl Session {
             keyed.push((key, j));
         }
         // Rows with the same group columns form one group (SQL's GROUP BY).
-        let blanks = wildcard_group_blanks(&plan.wildcard, &group_cols, &keyed);
-        // A wildcard column of an aggregated query is a group column, so its value is in the group key.
-        let mut kept = Vec::with_capacity(keyed.len());
-        for (key, j) in keyed {
-            let value = |c| &key[group_cols.iter().position(|g| *g == c).expect("a group column")];
-            if counted_pass(&plan.counted, blanks, value)? {
-                kept.push((key, j));
-            }
-        }
-        let mut keyed = kept;
-        sort_by_key(&mut keyed, |k| &k.0, &[], blanks)?;
+        sort_by_key(&mut keyed, |k| &k.0, &[])?;
         let mut groups: Vec<(Vec<Value>, Vec<JoinedRow>)> = Vec::new();
         for (key, j) in keyed {
             match groups.last_mut() {
-                Some((k, rows)) if key_cmp(k, &key, &[], blanks)? == Ordering::Equal => rows.push(j),
+                Some((k, rows)) if key_cmp(k, &key, &[])? == Ordering::Equal => rows.push(j),
                 _ => groups.push((key, vec![j])),
             }
         }
@@ -2208,7 +2181,8 @@ impl Session {
                 columns[ci] = v;
             }
             // HAVING: the filters on aggregated columns see the group's result (corpus
-            // queries/TestQueryAggregation.al:182-221, TestQueryColumnFilter.al:36-100).
+            // queries/TestQueryAggregation.al:182-221, TestQueryColumnFilter.al:36-100), and so do the filters of
+            // `filters_group_value` on the values the group returns.
             if !columns_pass(&plan.having, &columns)? {
                 continue;
             }
@@ -2217,7 +2191,7 @@ impl Session {
             sort.extend(key);
             out.push(QueryRow { columns, key: sort });
         }
-        Ok((out, blanks))
+        Ok(out)
     }
 }
 
@@ -2233,54 +2207,22 @@ fn holds_wildcard(filter: &FilterExpr) -> bool {
     }
 }
 
-/// Whether a run-time filter on a column counts trailing spaces (assumption `query-text-trailing-blanks`): one
-/// wildcard pattern without `@`, `|` or `&` on a stored Text column of a query with one data item, no Method (corpus PR
-/// 2741, QtsTrailingSpace.Codeunit.al). Every other filter is applied as before that entry.
-fn wildcard_counts_blanks(def: &ir::Query, c: &ir::QueryColumn, field: &ir::Field, filter: &FilterExpr) -> bool {
-    def.items.len() == 1
-        && !c.filter_element
-        && matches!(field.ty, RtType::Text(_))
-        && matches!(filter, FilterExpr::Like(_, false) | FilterExpr::NotLike(_, false))
+/// Whether a SetFilter is an unquoted expression of spaces only on a Text column that no filter is on: it is no
+/// filter (assumption `query-text-trailing-blanks`). With a filter to replace it stays refused: not measured.
+fn unfiltered_blank_expression(c: &ir::QueryColumn, qs: &RefCell<QueryState>, col: usize, args: &[Value]) -> bool {
+    matches!(c.ty, RtType::Text(_))
+        && args.len() == 2
+        && text_of(&args[1]).is_some_and(|t| !t.is_empty() && t.bytes().all(|b| b == b' '))
+        && c.static_filter.is_none()
+        && !qs.borrow().filters.iter().any(|(f, _)| *f == col)
 }
 
-/// Whether the columns pass the filters of [`wildcard_counts_blanks`]; `value` gives the value of a column.
-fn counted_pass<'a>(
-    filters: &[(usize, FilterExpr)],
-    blanks: Blanks,
-    value: impl Fn(usize) -> &'a Value,
-) -> Result<bool, Signal> {
-    for (c, filter) in filters {
-        let v = value(*c);
-        let mut passes = filter.matches(v)?;
-        if blanks == Blanks::Ignored {
-            if let Some(counted) = filter.matches_counting_trailing_blanks(v) {
-                if counted != passes {
-                    assume(Assumption::QueryTextTrailingBlanks);
-                }
-                passes = counted;
-            }
-        }
-        if !passes {
-            return Ok(false);
-        }
-    }
-    Ok(true)
-}
-
-/// [`Blanks::Counted`] where a filter with a wildcard is on a group column and one group holds values in that column
-/// that differ by trailing spaces: BC filters the returned value there, which is not measured.
-fn wildcard_group_blanks(wildcard: &[usize], group_cols: &[usize], keyed: &[(Vec<Value>, JoinedRow)]) -> Blanks {
-    let trimmed = |v: &Value| text_of(v).map(|t| collation::without_trailing_blanks(&t).to_string());
-    for (at, _) in group_cols.iter().enumerate().filter(|(_, c)| wildcard.contains(c)) {
-        let mut seen: HashMap<Vec<Option<String>>, &Value> = HashMap::new();
-        for (key, _) in keyed {
-            let group = key.iter().map(trimmed).collect();
-            if text_of(seen.entry(group).or_insert(&key[at])) != text_of(&key[at]) {
-                return Blanks::Counted;
-            }
-        }
-    }
-    Blanks::Ignored
+/// Whether an aggregated query applies this filter to the value the group returns, after grouping: a wildcard filter
+/// (SetFilter or ColumnFilter) on a stored Text group column, the one kind that can answer differently for two values
+/// of one group (assumption `query-text-trailing-blanks`). A filter() element and a DataItemTableFilter filter the
+/// rows before grouping.
+fn filters_group_value(c: &ir::QueryColumn, field: &ir::Field, filter: &FilterExpr) -> bool {
+    !c.filter_element && field.stored && matches!(field.ty, RtType::Text(_)) && holds_wildcard(filter)
 }
 
 /// Whether every column filter `(column, filter)` matches its column; a filter whose matching is not pinned refuses.
@@ -2361,11 +2303,11 @@ mod tests {
     fn sort_keys_that_do_not_compare_refuse() {
         let unknown = Value::Unknown("a column nothing pins".into());
         assert!(matches!(
-            key_cmp(&[unknown], &[Value::Integer(1)], &[], Blanks::Ignored),
+            key_cmp(&[unknown], &[Value::Integer(1)], &[]),
             Err(Signal::Unsupported(_))
         ));
         assert_eq!(
-            key_cmp(&[Value::Integer(2)], &[Value::Integer(1)], &[false], Blanks::Ignored).unwrap(),
+            key_cmp(&[Value::Integer(2)], &[Value::Integer(1)], &[false]).unwrap(),
             Ordering::Less
         );
         let mut rows = vec![
@@ -2374,11 +2316,11 @@ mod tests {
             vec![Value::Integer(1)],
         ];
         assert!(matches!(
-            sort_by_key(&mut rows, |r| r, &[], Blanks::Ignored),
+            sort_by_key(&mut rows, |r| r, &[]),
             Err(Signal::Unsupported(_))
         ));
         let mut rows = vec![vec![Value::Integer(2)], vec![Value::Integer(1)]];
-        sort_by_key(&mut rows, |r| r, &[], Blanks::Ignored).unwrap();
+        sort_by_key(&mut rows, |r| r, &[]).unwrap();
         assert!(matches!(rows[0][0], Value::Integer(1)));
     }
 }

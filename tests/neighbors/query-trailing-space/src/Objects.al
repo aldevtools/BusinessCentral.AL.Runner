@@ -20,6 +20,17 @@ table 50101 "NQT Head"
     {
         field(1; Name; Text[20]) { }
         field(2; "No."; Integer) { }
+        field(3; "Ends A"; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NQT Row" where(G = filter('*A')));
+        }
+        field(4; "G Filter"; Text[20]) { FieldClass = FlowFilter; }
+        field(5; "Flow Filtered"; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NQT Row" where(G = field("G Filter")));
+        }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
@@ -76,6 +87,57 @@ query 50103 "NQT Joined"
                 SqlJoinType = InnerJoin;
                 column(Amt; Amt) { }
             }
+        }
+    }
+}
+
+query 50104 "NQT Grouped Key"
+{
+    elements
+    {
+        dataitem(Row; "NQT Row")
+        {
+            column(Amt; Amt) { }
+            column(G; G) { }
+            column(Cnt) { Method = Count; }
+        }
+    }
+}
+
+query 50105 "NQT Grouped Static"
+{
+    elements
+    {
+        dataitem(Row; "NQT Row")
+        {
+            column(G; G) { ColumnFilter = G = filter('*A'); }
+            column(Cnt) { Method = Count; }
+        }
+    }
+}
+
+query 50106 "NQT Grouped ItemFilter"
+{
+    elements
+    {
+        dataitem(Row; "NQT Row")
+        {
+            DataItemTableFilter = G = filter('*A');
+            column(G; G) { }
+            column(Cnt) { Method = Count; }
+        }
+    }
+}
+
+query 50107 "NQT Grouped Element"
+{
+    elements
+    {
+        dataitem(Row; "NQT Row")
+        {
+            column(G; G) { }
+            column(Cnt) { Method = Count; }
+            filter(RowG; G) { }
         }
     }
 }

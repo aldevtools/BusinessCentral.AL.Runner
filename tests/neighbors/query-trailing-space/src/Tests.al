@@ -231,4 +231,175 @@ codeunit 50110 "NQT Tests"
         Add(5, 'A' + Tab, 16);
         Error(Grouped(Q));
     end;
+
+    [Test]
+    procedure GroupKey_WildcardOtherColumnDiffers()
+    var
+        Q: Query "NQT Grouped Key";
+        Out: Text;
+    begin
+        Three();
+        Q.SetFilter(G, '*A');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Format(Q.Amt) + '|' + Format(Q.G) + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure Group_StaticColumnFilter()
+    var
+        Q: Query "NQT Grouped Static";
+        Out: Text;
+    begin
+        Three();
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Format(Q.G) + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure Group_ItemFilterRowsFirst()
+    var
+        Q: Query "NQT Grouped ItemFilter";
+        Out: Text;
+    begin
+        Three();
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Format(Q.G) + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure Group_ElementRowsFirst()
+    var
+        Q: Query "NQT Grouped Element";
+        Out: Text;
+    begin
+        Three();
+        Q.SetFilter(RowG, '*A');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Format(Q.G) + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure Group_AtPattern()
+    var
+        Q: Query "NQT Grouped";
+        Out: Text;
+    begin
+        Three();
+        Q.SetFilter(G, '@a');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Format(Q.G) + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure Group_SpacesOnly()
+    var
+        Q: Query "NQT Grouped";
+        Out: Text;
+    begin
+        Three();
+        Add(5, ' ', 1);
+        Add(6, '   ', 1);
+        Q.SetFilter(G, '?');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Format(Q.G) + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure Group_BlankExpression()
+    var
+        Q: Query "NQT Grouped";
+        Out: Text;
+    begin
+        Three();
+        Q.SetFilter(G, ' ');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Format(Q.G) + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure Record_Temporary()
+    var
+        Row: Record "NQT Row";
+        Temp: Record "NQT Row" temporary;
+    begin
+        Three();
+        Row.FindSet();
+        repeat
+            Temp := Row;
+            Temp.Insert();
+        until Row.Next() = 0;
+        Temp.SetFilter(G, '*A');
+        Error(Format(Temp.Count()));
+    end;
+
+    [Test]
+    procedure Record_Negated()
+    var
+        Row: Record "NQT Row";
+    begin
+        Three();
+        Row.SetFilter(G, '<>??');
+        Error(Format(Row.Count()));
+    end;
+
+    [Test]
+    procedure Record_Quoted()
+    var
+        Row: Record "NQT Row";
+    begin
+        Three();
+        Row.SetFilter(G, '''*A ''');
+        Error(Format(Row.Count()));
+    end;
+
+    [Test]
+    procedure Record_PlainKeepsIgnoring()
+    var
+        Row: Record "NQT Row";
+    begin
+        Three();
+        Row.SetFilter(G, 'A');
+        Error(Format(Row.Count()));
+    end;
+
+    [Test]
+    procedure FlowField_ConstantFilter()
+    var
+        Head: Record "NQT Head";
+    begin
+        Three();
+        Head.DeleteAll();
+        Head.Name := 'H';
+        Head.Insert();
+        Head.CalcFields("Ends A");
+        Error(Format(Head."Ends A"));
+    end;
+
+    [Test]
+    procedure FlowField_FlowFilter()
+    var
+        Head: Record "NQT Head";
+    begin
+        Three();
+        Head.DeleteAll();
+        Head.Name := 'H';
+        Head.Insert();
+        Head.SetFilter("G Filter", '*A');
+        Head.CalcFields("Flow Filtered");
+        Error(Format(Head."Flow Filtered"));
+    end;
 }
