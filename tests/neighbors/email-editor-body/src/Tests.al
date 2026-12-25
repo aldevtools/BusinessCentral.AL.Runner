@@ -49,6 +49,12 @@ page 50943 "NEB Card"
     local procedure Whole(): Text begin exit(BodyTxt); end;
     var Parts: array[2] of Text; LongTxt: Text; BodyTxt: Text; ShortTxt: Text[100]; Flag: Boolean;
 }
+page 50946 "NEB No Type"
+{
+    layout { area(Content) { field(Plain; BodyTxt) { ApplicationArea = All; } } }
+    trigger OnOpenPage() var K: Codeunit "NEB Keep"; begin BodyTxt := K.Get(); end;
+    var BodyTxt: Text;
+}
 report 50945 "NEB Req"
 {
     UsageCategory = None; ProcessingOnly = true;
@@ -109,6 +115,7 @@ codeunit 50944 "NEB Tests"
         Tmp.Data.CreateInStream(I);
     end;
     [Test] procedure Breaks_CrLf() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(13) + Ch(10) + 'zz'); Same(P.Plain.Value(), 'abc zz'); end;
+    [Test] procedure Breaks_NoPageType() var K: Codeunit "NEB Keep"; P: TestPage "NEB No Type"; begin K.Put('abc' + Ch(10) + 'zz'); P.OpenView(); Same(P.Plain.Value(), 'abc zz'); P.Plain.AssertEquals('abc zz'); end;
     [Test] procedure Breaks_Lf() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); Same(P.Plain.Value(), 'abc zz'); end;
     [Test] procedure Breaks_Cr() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(13) + 'zz'); Same(P.Plain.Value(), 'abc zz'); end;
     [Test] procedure Breaks_CrLfTwice() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(13) + Ch(10) + Ch(13) + Ch(10) + 'zz'); Same(P.Plain.Value(), 'abc zz'); end;

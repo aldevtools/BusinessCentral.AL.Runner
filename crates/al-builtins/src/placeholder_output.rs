@@ -410,7 +410,7 @@ pub fn size_guard(
     }
 }
 
-/// The refusal of a use of a placeholder's size other than a comparison with 0.
+/// The refusal of a use of a placeholder's size that BC's "not empty" does not decide.
 pub fn size_refusal(mark: &str, what: &str) -> Signal {
     Signal::unsupported(size_refusal_text(mark, what))
 }
@@ -419,7 +419,7 @@ pub fn size_refusal(mark: &str, what: &str) -> Signal {
 pub fn size_refusal_text(mark: &str, what: &str) -> String {
     let mark = crate::rendered_text::shown(mark);
     format!(
-        "{what} of the byte size of {mark} (BC's rendering is only known not to be empty: only a comparison of the size with 0 \
+        "{what} of the byte size of {mark} (BC's rendering is only known not to be empty: only a comparison that this decides \
          answers)"
     )
 }

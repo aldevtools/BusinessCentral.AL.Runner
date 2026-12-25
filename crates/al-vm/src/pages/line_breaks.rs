@@ -81,8 +81,9 @@ fn calls_one_procedure(routine: &ir::Routine) -> bool {
 }
 
 /// The page types whose fields were read, in a group or a repeater (cells `Grp_*`, `Rep_*` and `Part_*`, the same on all); a request
-/// page was too (`Req_Known`).
+/// page was too (`Req_Known`). `""` is a page without a PageType, a Card (cells `None_Plain_*` and `None_FromTable_*`).
 const PLACES: &[&str] = &[
+    "",
     "card",
     "cardpart",
     "confirmationdialog",

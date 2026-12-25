@@ -39,6 +39,16 @@ page 50963 "PLB Document"
     SourceTable = "PLB Row";
     layout { area(Content) { field(Plain; Rec.Note) { ApplicationArea = All; } } }
 }
+page 50964 "PLB No Type"
+{
+    SourceTable = "PLB Row";
+    layout { area(Content) {
+        field(Plain; BodyTxt) { ApplicationArea = All; }
+        field(FromTable; Rec.Note) { ApplicationArea = All; }
+    } }
+    trigger OnOpenPage() var C: Text[1]; begin C := '.'; C[1] := 10; BodyTxt := 'abc' + C + 'zz'; end;
+    var BodyTxt: Text;
+}
 codeunit 50962 "PLB Tests"
 {
     Subtype = Test;
@@ -94,6 +104,17 @@ codeunit 50962 "PLB Tests"
         P.OpenView();
         Same('Document', P.Plain.Value(), 'abc zz');
     end;
+    // BC 28.5 cells `None_Plain_Lf`, `None_FromTable_Lf`: a page without a PageType is a Card
+    [Test] procedure OnAPageWithoutPageType()
+    var R: Record "PLB Row"; P: TestPage "PLB No Type";
+    begin
+        R.DeleteAll(); R.Id := 1; R.Note := 'abc' + Ch(10) + 'zz'; R.Insert();
+        P.OpenView();
+        Same('Plain', P.Plain.Value(), 'abc zz');
+        Same('FromTable', P.FromTable.Value(), 'abc zz');
+        P.Plain.AssertEquals('abc zz');
+        P.FromTable.AssertEquals('abc zz');
+    end;
     // BC 28.5 cell `known mid CrLf P`
     [Test] procedure CrLf() begin One('abc' + Ch(13) + Ch(10) + 'zz', 'abc zz'); end;
     // BC 28.5 cell `known mid Lf P`
@@ -115,7 +136,7 @@ codeunit 50962 "PLB Tests"
 #[test]
 fn a_plain_page_field_over_a_text_variable_shows_a_line_break_run_as_one_space() {
     let all = al_testkit::outcomes_in(SRC, "PLB Tests");
-    assert_eq!(all.len(), 9, "{all:?}");
+    assert_eq!(all.len(), 10, "{all:?}");
     let wrong: Vec<_> = all
         .iter()
         .filter(|(_, outcome)| !matches!(outcome, Outcome::Pass))
