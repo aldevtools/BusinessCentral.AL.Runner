@@ -27,30 +27,6 @@ codeunit 50122 "QFNB Refused Tests"
         GlobalLanguage(Language);
     end;
 
-    [Test]
-    procedure LookupReplacedMLGerman()
-    var
-        Q: Query "QFNB Flow";
-        Language: Integer;
-    begin
-        Language := GlobalLanguage();
-        GlobalLanguage(1031);
-        AreEqual('x', Q.ColumnCaption(ReplacedML));
-        GlobalLanguage(Language);
-    end;
-
-    [Test]
-    procedure LookupTwoExtensions()
-    var
-        Q: Query "QFNB Flow";
-        Language: Integer;
-    begin
-        Language := GlobalLanguage();
-        GlobalLanguage(1036);
-        AreEqual('x', Q.ColumnCaption(Twice));
-        GlobalLanguage(Language);
-    end;
-
     local procedure AreEqual(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then

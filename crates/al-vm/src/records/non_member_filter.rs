@@ -176,7 +176,7 @@ impl Session {
         let program = &self.engine.program;
         let object = &program.objects[t.object as usize];
         let own_field = object.table.as_ref().and_then(|x| x.fields.get(pos)).is_some_and(|f| {
-            f.caption_modified_by.is_empty() && f.declared_in.is_none_or(|by| by as usize == t.object as usize)
+            f.caption_set_by.is_empty() && f.declared_in.is_none_or(|by| by as usize == t.object as usize)
         });
         // The lowering gives the caption of a tableextension to a table without one, so the extensions are asked.
         let extension_caption = crate::table_facts::extensions_of(program, t.object as usize)

@@ -2010,14 +2010,24 @@ pub struct Field {
     /// system field. Its app is the app that owns the field's column (test data, ADR-020).
     #[serde(default)]
     pub declared_in: Option<u32>,
-    /// The table extensions (objects) whose `modify` block sets the field's `Caption` or `CaptionML`, in merge order: the last
-    /// one gives the text in `properties`.
+    /// Who sets the field's caption, when a table extension does: the declaration, then every table extension whose `modify`
+    /// block sets `Caption` or `CaptionML`, in merge order. The last one gives the text in `properties`. Empty when no
+    /// extension sets it.
     #[serde(default)]
-    pub caption_modified_by: Vec<u32>,
+    pub caption_set_by: Vec<CaptionSetBy>,
     /// The table extensions (objects) whose `modify` block sets the field's `OptionCaption` or `OptionCaptionML`, in merge
     /// order: the last one gives the text in `properties`.
     #[serde(default)]
     pub option_caption_modified_by: Vec<u32>,
+}
+
+/// What one object says about the caption of a field ([`Field::caption_set_by`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptionSetBy {
+    /// The table or table extension.
+    pub object: u32,
+    /// Its `Caption` and `CaptionML` as written; the declaration may have neither.
+    pub properties: Vec<(String, String)>,
 }
 
 impl Field {

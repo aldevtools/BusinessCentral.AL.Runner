@@ -1660,12 +1660,14 @@ pub(crate) fn culture_name(id: i32) -> Option<&'static str> {
     LANGUAGES.iter().find(|l| l.0 == id).map(|l| l.4)
 }
 
-/// The abbreviated names of Windows language `id` and of its primary language (`DES`, `DEU` for 2055), the codes under which a
-/// CaptionML is searched for the language, `None` for one the table lacks.
-pub(crate) fn language_codes(id: i32) -> [Option<&'static str>; 2] {
-    let code = |id: i32| LANGUAGES.iter().find(|l| l.0 == id).map(|l| l.2);
+/// The three-letter code and the culture of language `id` and of its primary language (`DES`, `de-CH` and `DEU`, `de-DE` for
+/// 2055), where the tables here know them. 1034 shares the tag `es-ES` with 3082, but no `es-ES` file gives it a text (assumption
+/// `query-flowfield-column-name`): its culture is the one Windows has for it.
+pub(crate) fn language_names(id: i32) -> [Option<(&'static str, &'static str)>; 2] {
+    let culture = |id: i32, tag: &'static str| if id == 1034 { "es-ES_tradnl" } else { tag };
+    let names = |id: i32| LANGUAGES.iter().find(|l| l.0 == id).map(|l| (l.2, culture(id, l.4)));
     let primary = PRIMARY_LANGUAGE_IDS.binary_search_by_key(&id, |p| p.0).ok();
-    [code(id), primary.and_then(|i| code(PRIMARY_LANGUAGE_IDS[i].1))]
+    [names(id), primary.and_then(|i| names(PRIMARY_LANGUAGE_IDS[i].1))]
 }
 
 #[cfg(test)]

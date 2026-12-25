@@ -112,7 +112,7 @@ impl Session {
     /// The app and XLIFF unit of property `property` of field `pos` of `t` (table object `o`), declared (`kind` `Field`) or
     /// modified (`Change`) by table extension `extension`, or by the table itself. The ids are the compiler's: an extension
     /// in the table's own app writes `Table <table>`.
-    fn field_unit(
+    pub(crate) fn field_unit(
         &self,
         t: &al_data::TableDef,
         pos: usize,
@@ -144,7 +144,7 @@ impl Session {
             .get(t.object as usize)
             .filter(|o| o.kind == al_ir::ObjKind::Table)?;
         let declares = |k| self.field_property(t, pos, k).is_some();
-        if !o.table.as_ref()?.fields.get(pos)?.caption_modified_by.is_empty()
+        if !o.table.as_ref()?.fields.get(pos)?.caption_set_by.is_empty()
             || !declares("Caption")
             || declares("CaptionML")
             || declares("CaptionClass")

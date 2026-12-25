@@ -156,11 +156,7 @@ impl Session {
     /// OptionCaption) is refused: the language in force is not 1033 and the object's app, or the app of an extension of
     /// it, ships a translation file. `what` names the text read.
     pub(crate) fn translated_read_refusal(&self, object: usize, what: impl FnOnce() -> String) -> Option<String> {
-        self.translated_refusal_in(object, al_builtins::format::FormatCtx::language(self), what)
-    }
-
-    /// [`Self::translated_read_refusal`] for language `language`.
-    fn translated_refusal_in(&self, object: usize, language: i32, what: impl FnOnce() -> String) -> Option<String> {
+        let language = al_builtins::format::FormatCtx::language(self);
         if language == 1033 {
             return None;
         }
@@ -618,7 +614,7 @@ impl Session {
             .table
             .as_ref()
             .and_then(|tb| tb.fields.get(pos))
-            .is_some_and(|f| !f.caption_modified_by.is_empty());
+            .is_some_and(|f| !f.caption_set_by.is_empty());
         if o.kind != al_ir::ObjKind::Table || modified || self.field_property(t, pos, "CaptionClass").is_some() {
             return Err(why);
         }
@@ -633,60 +629,54 @@ impl Session {
         })
     }
 
-    /// The caption a translation file gives field `pos` of `t` as the caption of a query column (assumption
-    /// `query-flowfield-column-name`): `Ok(None)` for the declared one. The unit counts with or without a Caption and beside a
-    /// CaptionClass, but not beside a CaptionML. A Caption that a table extension of the same app sets has a unit of its own
-    /// (`Change <field>`), which goes first. A field an extension declares is read as by `FieldCaption`. Refused where a report's
-    /// language differs from the session's and a file translates into one of them.
-    pub(crate) fn column_caption_translation(
-        &self,
-        t: &al_data::TableDef,
-        pos: usize,
-        [language, session]: [i32; 2],
-    ) -> Result<Option<String>, String> {
+    /// The app and XLIFF unit of the caption that `object`, the table `t` or one of its extensions, gives field `pos` by its
+    /// declaration (`kind` `Field`) or by a `modify` block (`Change`). An app writes the units of all its extensions of another
+    /// app's table under the name of the one with the lowest object id
+    /// (corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_TableOfAnotherApp).
+    pub(crate) fn caption_unit(&self, t: &al_data::TableDef, pos: usize, object: u32, kind: &str) -> (usize, String) {
         let p = &self.engine.program;
-        let object = t.object as usize;
-        let what = || format!("the caption of field {} of table {}", t.fields[pos].name, t.name);
-        if language != session
-            && let Some(why) = self.translated_refusal_in(object, session, what)
-        {
-            return Err(why);
-        }
-        let Some(why) = self.translated_refusal_in(object, language, what) else {
+        let table = &p.objects[t.object as usize];
+        let app = p.objects[object as usize].app;
+        let named = crate::table_facts::extensions_of(p, t.object as usize)
+            .iter()
+            .copied()
+            .filter(|&e| object != t.object && p.objects[e].app == app)
+            .min_by_key(|&e| p.objects[e].id);
+        self.field_unit(t, pos, table, named, kind, "Caption")
+    }
+
+    /// The text of unit `xliff` in the translation file of app `app` for exactly `culture`, `None` without one. Refused: files that
+    /// cannot be read, and two files for the culture that have the unit (not pinned).
+    pub(crate) fn culture_unit(&self, app: usize, xliff: &str, culture: &str) -> Result<Option<String>, String> {
+        let Some(a) = self.engine.program.apps.get(app).filter(|a| a.translations) else {
             return Ok(None);
         };
-        if language != session {
-            return Err(why);
+        let heads = a.translation_heads();
+        if heads.is_empty() || heads.iter().any(|f| f.error.is_some()) {
+            return Err(format!("a translation file of app {} that cannot be read", a.name));
         }
-        if self.declaring_extension(t, pos).is_some() {
-            return self.field_caption_translation(t, pos, true);
-        }
-        let Some(o) = p.objects.get(object).filter(|o| o.kind == al_ir::ObjKind::Table) else {
-            return Err(why);
-        };
-        if self.only_foreign_translating_extensions(object) {
-            return Ok(None);
-        }
-        let field = o.table.as_ref().and_then(|table| table.fields.get(pos));
-        if field.is_some_and(|f| !f.caption_modified_by.is_empty()) {
-            if extensions_of(p, o).any(|e| e.app != o.app) {
-                return Err(why);
+        let mut found = None;
+        let of_culture = |i: &usize| heads[*i].target_language.eq_ignore_ascii_case(culture);
+        for file in (0..heads.len()).filter(of_culture).map(|i| a.translation_file(i)) {
+            if let Some(why) = &file.error {
+                return Err(format!("the translation file {} could not be read: {why}", file.name));
             }
-            let unit = [
-                ("Table", &o.name),
-                ("Change", &t.fields[pos].name),
-                ("Property", &"Caption".into()),
-            ]
-            .map(|(kind, name)| al_ir::xliff_part(kind, name))
-            .join(" - ");
-            if let Some(text) = self.app_translation(o.app as usize, &unit, &what)? {
-                return Ok(Some(text));
+            if let Some(unit) = file.unit(xliff) {
+                if found.is_some() {
+                    return Err(format!(
+                        "the unit {xliff} of translation file {} (not pinned)",
+                        file.name
+                    ));
+                }
+                found = Some(unit);
             }
         }
-        if self.field_property(t, pos, "CaptionML").is_some() {
-            return Ok(None);
-        }
-        self.app_translation(o.app as usize, &field_caption_unit(o, t, pos), &what)
+        unit_text(found)
+    }
+
+    /// Whether app `app` may translate into `language` ([`translates_into`]).
+    pub(crate) fn app_translates(&self, app: usize, language: i32) -> bool {
+        (self.engine.program.apps.get(app)).is_some_and(|a| translates_into(a, language))
     }
 
     /// Whether the file of the language in force of the app of table `t`, or of an app that extends it, may give a unit for the
@@ -983,7 +973,7 @@ impl Session {
             .get(t.object as usize)
             .and_then(|b| b.table.as_ref())
             .and_then(|tb| tb.fields.get(pos))
-            .is_some_and(|f| !f.caption_modified_by.is_empty());
+            .is_some_and(|f| !f.caption_set_by.is_empty());
         if other_translating_extension && (same_app_other || modified) && unit.is_some() {
             return Err(why);
         }

@@ -6,7 +6,7 @@
 
 use crate::Session;
 use crate::hostvalues::{SYSTEM_ID, SYSTEM_ROW_VERSION};
-use crate::platform::language_codes;
+use crate::platform::language_names;
 use crate::recmeta::{WrittenCaption, string_literal};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::format::ml_entries;
@@ -106,7 +106,10 @@ impl Session {
     }
 
     /// The caption of field `field` of `t` in the language in force, as a query column takes it: no CaptionClass counts,
-    /// unlike in `FieldCaption` (`field_caption_written`). `Err` says what nobody measured.
+    /// unlike in `FieldCaption` (`field_caption_written`). `Err` says what nobody measured. Each language is searched on its own,
+    /// by its own code and culture and then by those of its primary language; English is the last one
+    /// (corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_CaptionMLEntries,
+    /// corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_CulturesOfTranslationFiles).
     fn caption_without_class(&self, t: &TableDef, field: usize) -> Result<String, String> {
         let f = &t.fields[field];
         if f.id >= SYSTEM_ID {
@@ -115,51 +118,94 @@ impl Session {
                 .map(str::to_string)
                 .ok_or_else(|| format!("system field {} in language {language} (not pinned)", f.name));
         }
-        let shape = self.engine.program.objects[t.object as usize].table.as_ref();
-        let declared = shape.and_then(|s| s.fields.get(field));
-        let (captions, modified_by) = declared.map_or((Vec::new(), &[][..]), |d| {
-            (declared_captions(&d.properties), &d.caption_modified_by[..])
-        });
-        let unmeasured =
-            |what: &str| -> Result<String, String> { Err(format!("field {} {what} (not pinned)", f.name)) };
-        if modified_by.len() > 1 {
-            return unmeasured("whose caption more than one table extension sets");
+        let sources = self.caption_sources(t, field);
+        for language in self.caption_languages()? {
+            let [own, primary] = language_names(language);
+            for (code, culture) in [own, primary].into_iter().flatten() {
+                if let Some(text) = self.caption_entry(&sources, code, culture)? {
+                    return Ok(text);
+                }
+            }
+            let names_primary = |s: &CaptionSource| s.ml || self.app_translates(s.app, language);
+            if primary.is_none() && sources.iter().any(names_primary) {
+                return Err(format!(
+                    "field {} in language {language}, whose primary language is unknown (not pinned)",
+                    f.name
+                ));
+            }
         }
-        let languages = self.caption_languages()?;
-        if let Some(text) = self.column_caption_translation(t, field, languages)? {
-            return Ok(text);
-        }
-        let entry = |code: &str| {
-            captions
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case(code))
-                .map(|(_, text)| text.clone())
+        let english = self.caption_entry(&sources, "ENU", "en-US")?;
+        Ok(english.unwrap_or_else(|| f.name.clone()))
+    }
+
+    /// The objects that say something about the caption of field `field` of `t`, the one that counts most first: the table
+    /// extensions that set it, last applied first ([`Session::table_extensions_in_order`]), then the declaration
+    /// (corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_SeveralExtensions,
+    /// corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_ExtensionsOfSeveralApps).
+    fn caption_sources(&self, t: &TableDef, field: usize) -> Vec<CaptionSource> {
+        let objects = &self.engine.program.objects;
+        let table = &objects[t.object as usize];
+        let Some(declared) = table.table.as_ref().and_then(|s| s.fields.get(field)) else {
+            return Vec::new();
         };
-        let ml = self.field_property(t, field, "CaptionML").is_some();
-        // The merged table keeps the last CaptionML only: an entry it lacks can stand in the one it replaced.
-        let replaced = !modified_by.is_empty() && ml && self.field_property(t, field, "Caption").is_none();
-        for language in languages {
-            let codes = language_codes(language);
-            if let Some(text) = codes.into_iter().flatten().find_map(entry) {
-                return Ok(text);
+        let source = |object: u32, properties: &[(String, String)], kind: &str| {
+            let (app, unit) = self.caption_unit(t, field, object, kind);
+            CaptionSource {
+                app,
+                unit,
+                ml: properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("CaptionML")),
+                entries: declared_captions(properties),
             }
-            if replaced {
-                return unmeasured(&format!(
-                    "whose CaptionML a table extension sets without an entry for language {language}"
-                ));
+        };
+        let Some((declaration, modified)) = declared.caption_set_by.split_first() else {
+            return vec![source(
+                declared.declared_in.unwrap_or(t.object),
+                &declared.properties,
+                "Field",
+            )];
+        };
+        let by: Vec<usize> = modified.iter().map(|m| m.object as usize).collect();
+        let order = self.table_extensions_in_order(t.object as usize, &by);
+        let mut modified: Vec<_> = modified.iter().collect();
+        modified.sort_by_key(|m| std::cmp::Reverse(order.iter().position(|&e| e == m.object as usize)));
+        modified
+            .into_iter()
+            .map(|m| source(m.object, &m.properties, "Change"))
+            .chain([source(declaration.object, &declaration.properties, "Field")])
+            .collect()
+    }
+
+    /// The text the first of `sources` gives for the language of `code` and `culture`: its entry, or the unit of its app's file
+    /// for that culture, which does not count beside a CaptionML
+    /// (corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_TranslationUnits).
+    fn caption_entry(&self, sources: &[CaptionSource], code: &str, culture: &str) -> Result<Option<String>, String> {
+        for source in sources {
+            if !source.ml
+                && let Some(text) = self.culture_unit(source.app, &source.unit, culture)?
+            {
+                return Ok(Some(text));
             }
-            if ml && codes[1].is_none() {
-                return unmeasured(&format!(
-                    "with a CaptionML in language {language}, whose language code is unknown"
-                ));
+            let entry = source.entries.iter().find(|(k, _)| k.eq_ignore_ascii_case(code));
+            if let Some((_, text)) = entry {
+                return Ok(Some(text.clone()));
             }
         }
-        Ok(entry("ENU").unwrap_or_else(|| f.name.clone()))
+        Ok(None)
     }
 }
 
-/// The captions a field declares by language code. A Caption is the ENU entry; what a table extension sets comes later in
-/// `properties` and replaces the entries of the same language only.
+/// What one object says about the caption of a field.
+struct CaptionSource {
+    /// Its app, whose translation files may hold `unit`.
+    app: usize,
+    unit: String,
+    /// It has a CaptionML.
+    ml: bool,
+    /// Its captions by language code ([`declared_captions`]).
+    entries: Vec<(String, String)>,
+}
+
+/// The captions that `properties` of one object state, by language code. A Caption is the ENU entry.
 fn declared_captions(properties: &[(String, String)]) -> Vec<(String, String)> {
     let mut out: Vec<(String, String)> = Vec::new();
     for (name, value) in properties {
@@ -170,10 +216,7 @@ fn declared_captions(properties: &[(String, String)]) -> Vec<(String, String)> {
             "captionml" => ml_entries(value).unwrap_or_default(),
             _ => continue,
         };
-        for (code, text) in entries {
-            out.retain(|(k, _)| !k.eq_ignore_ascii_case(&code));
-            out.push((code, text));
-        }
+        out.extend(entries);
     }
     out
 }

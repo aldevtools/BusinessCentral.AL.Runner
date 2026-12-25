@@ -984,7 +984,14 @@ impl Lowerer<'_> {
                     calc,
                     calc_refusal: refusal,
                     declared_in: f.declared_in.map(|o| o as u32),
-                    caption_modified_by: f.caption_modified_by.iter().map(|o| *o as u32).collect(),
+                    caption_set_by: f
+                        .caption_set_by
+                        .iter()
+                        .map(|(o, properties)| ir::CaptionSetBy {
+                            object: *o as u32,
+                            properties: properties.clone(),
+                        })
+                        .collect(),
                     option_caption_modified_by: f.option_caption_modified_by.iter().map(|o| *o as u32).collect(),
                 }
             })

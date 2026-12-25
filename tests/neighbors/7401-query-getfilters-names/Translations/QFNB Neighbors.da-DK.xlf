@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="da-DK" original="QFNB Neighbors">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 3426381878 - Field 2960038300 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Unit Base</source>
+          <target>Unit Base da</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table QFNB Setter - Field N Unit - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3426381878 - Change 2960038300 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Unit First</source>
+          <target>Unit First da</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table QFNB Setter - Change N Unit - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3426381878 - Field 4017718172 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Own Of Extension</source>
+          <target>Own da</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table QFNB Setter - Field N Own - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="TableExtension 2694093689 - Field 2897353238 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Added Caption</source>
+          <target>Added da</target>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension QFNB Base Ext - Field B Added - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="TableExtension 2694093689 - Change 2547367364 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Changed Caption</source>
+          <target>Changed da</target>
+          <note from="Xliff Generator" annotates="general" priority="3">TableExtension QFNB Base Ext - Change Base Text - Property Caption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

@@ -145,21 +145,6 @@ codeunit 50121 "QFNB Kept Tests"
     // BC gives `Base German` (local BC, no corpus cell): the merged table keeps the last CaptionML only, for FieldCaption too.
     // Main's answer stays until the merge itself changes.
     [Test]
-    procedure NormalReplacedMLGerman()
-    var
-        Q: Query "QFNB Normal";
-        Language: Integer;
-    begin
-        Language := GlobalLanguage();
-        GlobalLanguage(1031);
-        AreEqual('Extension English', Q.ColumnCaption(ReplacedML));
-        Clear(Q);
-        Q.SetFilter(ReplacedML, 'X');
-        AreEqual('Extension English: X', Q.GetFilters());
-        GlobalLanguage(Language);
-    end;
-
-    [Test]
     procedure NormalSystemFieldInGermanReport()
     var
         R: Report "QFNB Language";

@@ -491,6 +491,45 @@ codeunit 50120 "QFNB Changed Tests"
         AreEqual('German Caption', Names.Get(1));
     end;
 
+    [Test]
+    procedure LookupReplacedMLGerman()
+    var
+        Q: Query "QFNB Flow";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1031);
+        AreEqual('Base German', Q.ColumnCaption(ReplacedML));
+        GlobalLanguage(Language);
+    end;
+
+    [Test]
+    procedure LookupTwoExtensionsFrench()
+    var
+        Q: Query "QFNB Flow";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1036);
+        AreEqual('Twice French', Q.ColumnCaption(Twice));
+        GlobalLanguage(Language);
+    end;
+
+    [Test]
+    procedure NormalReplacedMLGerman()
+    var
+        Q: Query "QFNB Normal";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1031);
+        AreEqual('Base German', Q.ColumnCaption(ReplacedML));
+        Clear(Q);
+        Q.SetFilter(ReplacedML, 'X');
+        AreEqual('Base German: X', Q.GetFilters());
+        GlobalLanguage(Language);
+    end;
+
     local procedure AreEqual(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then
