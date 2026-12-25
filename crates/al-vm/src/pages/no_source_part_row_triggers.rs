@@ -149,6 +149,7 @@ impl Session {
             || !control.part_link.as_ref().is_some_and(measured_link)
             || declares_property(&engine, object, &SIBLING_PROPERTIES)
             || sibling.borrow().window.len() != 1
+            || self.source_rows(sibling) != Some(1)
         {
             return None;
         }
@@ -157,6 +158,20 @@ impl Session {
             ["onaftergetcurrrecord"] if control.factbox && self.declares(sibling, triggers[0]) => Some(Sibling::Box),
             _ => None,
         }
+    }
+
+    /// The rows the source of part `st` holds under its filters now (the window holds those loaded earlier), counted as no
+    /// read of the session. `None` when the runner cannot tell.
+    fn source_rows(&mut self, st: &St) -> Option<usize> {
+        let rec = self.page_rec(st);
+        let (table, filters) = {
+            let r = rec.borrow();
+            (r.table, r.filters.clone())
+        };
+        let t = self.engine.tables[table as usize].clone()?;
+        let cx = self.cx_for(&rec, &t).ok()?;
+        let store = self.store_for(&rec).ok()?;
+        store.read_silently(|s| s.count(&cx, &t, &filters).ok())
     }
 
     /// Refuses a `CurrPage.Update` or `SaveRecord` of the host of a part served above, or of another part of it: no cell has one after the

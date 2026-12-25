@@ -473,6 +473,16 @@ fn unmeasured_actions_beside_row_triggers_are_refused() {
     let saving = changed("CurrPage.Update(false);", "CurrPage.Update(true);");
     let (outcome, marks) = only_test_in(&saving, &with_action(HAND_OVER), SIB);
     assert_refused_by_the_gate("Update(true) from an action", &outcome, &marks);
+    // The sibling's source holds no row although the part loaded one.
+    let deleted = changed_in(
+        &with_action(&format!(
+            "Lines.Get(Rec.\"No.\");\n                    Lines.Delete();\n                    {HAND_OVER}"
+        )),
+        "                trigger OnAction()\n                begin\n                    Lines.Get",
+        "                trigger OnAction()\n                var\n                    Lines: Record \"NSP Row\";\n                begin\n                    Lines.Get",
+    );
+    let (outcome, marks) = only_test_in(PAGES, &deleted, SIB);
+    assert_refused_by_the_gate("a sibling's line deleted before the ask", &outcome, &marks);
     for (label, changed) in [
         ("host update after", host_update_after),
         ("host SaveRecord after", saved_after),
