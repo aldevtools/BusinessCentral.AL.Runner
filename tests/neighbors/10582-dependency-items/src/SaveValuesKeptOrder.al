@@ -1,5 +1,5 @@
 // The data item cells of savevalues-taken-order.al (corpus pull request 2736, "RPT SVS Kept Order Tests" and "RPT SVS Sorted Item
-// Tests") as main and head answer them, and the two shapes left as on main.
+// Tests"), and one shape left as on main: a stored order alone on a data item of a report extension.
 table 50900 "NB SVO Row"
 {
     fields
@@ -316,8 +316,7 @@ codeunit 50900 "NB Dependency Items Kept Order"
         Store(Row);
     end;
 
-    // Each store starts with nothing stored, as the measured cells do: what a request page shows of a caller's unfiltered view
-    // over a stored order is not measured.
+    // Each store starts with nothing stored, as the measured cells do.
     local procedure Store(var Row: Record "NB SVO Row")
     var
         ObjectOptions: Record "Object Options";
