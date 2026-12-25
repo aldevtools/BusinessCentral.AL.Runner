@@ -62,7 +62,7 @@ use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{HeldVersion, LoadState, RecordState, Value, VersionHow, VersionVia};
+use al_builtins::value::{BufferAssumption, HeldVersion, LoadState, RecordState, Value, VersionHow, VersionVia};
 use al_data::Store;
 use al_ir::ObjKind;
 use std::cell::{Cell, RefCell};
@@ -138,7 +138,8 @@ impl XrecBuffer {
         }
         let same_load = !self.load.partial || x.load.buffer == self.load.buffer;
         if !(same_load && fields_identical(&x.fields, &self.fields)) {
-            x.buffer_assumption.get_or_insert(Assumption::XRecInsertDeleteCall);
+            x.buffer_assumption
+                .get_or_insert(Assumption::XRecInsertDeleteCall.into());
         }
         x.fields = self.fields.clone().into();
         x.load = self.load.clone();
@@ -252,7 +253,7 @@ enum RowSubscribers {
 /// ([`WriteCall::end_measured_shape`]).
 struct MainXrec {
     fields: Vec<Value>,
-    assumption: Option<Assumption>,
+    assumption: Option<BufferAssumption>,
 }
 
 /// What code did to Rec's view since the call ([`WriteCall::row_view`]); in a row of a `DeleteAll` it decides who still
@@ -810,10 +811,10 @@ impl WriteCall {
         let mut xs = x.borrow_mut();
         let main = MainXrec {
             fields: xs.fields.to_vec(),
-            assumption: xs.buffer_assumption,
+            assumption: xs.buffer_assumption.clone(),
         };
         xs.fields = self.fields.clone().into();
-        xs.buffer_assumption = Some(Assumption::XrecCopyAtCall);
+        xs.buffer_assumption = Some(Assumption::XrecCopyAtCall.into());
         Some(main)
     }
 
@@ -831,7 +832,7 @@ impl WriteCall {
             let Ok(mut xs) = x.try_borrow_mut() else {
                 continue;
             };
-            xs.buffer_assumption = Some(Assumption::XrecCopyAtCall);
+            xs.buffer_assumption = Some(Assumption::XrecCopyAtCall.into());
             if h.row_copy && !xs.filters.is_empty() && xs.view_assumptions.is_empty() {
                 xs.view_assumptions.insert(Assumption::XrecCopyAtCall);
             }
@@ -1004,7 +1005,7 @@ impl WriteCall {
     ///   xRec (corpus PR 1938 XRecCallShapesTests.al `Chain_*` from :2619: `xrec-copy-at-call`, which its buffer marks).
     fn give_copy(&self, x: &Rec, rec: &Rec, place: CopyPlace, reader: Reader, pinned: bool) {
         let mark = (!pinned).then_some(Assumption::XrecCopyAtCall);
-        x.borrow_mut().buffer_assumption = mark;
+        x.borrow_mut().buffer_assumption = mark.map(Into::into);
         let Some(filters) = self.callers_filters(place, reader) else {
             self.register_as(x, Some(rec), XrecReaders::Every, (false, pinned), None);
             return;
@@ -1114,7 +1115,7 @@ impl WriteCall {
         let mut xs = x.borrow_mut();
         xs.fields = self.fields.clone().into();
         if place == CopyPlace::Subscriber {
-            xs.buffer_assumption = Some(Assumption::XRecInsertDeleteCall);
+            xs.buffer_assumption = Some(Assumption::XRecInsertDeleteCall.into());
             drop(xs);
             self.give_buffer(x);
             return;
@@ -1122,7 +1123,7 @@ impl WriteCall {
         drop(xs);
         self.give_copy(x, rec, place, Reader::Procedure, false);
         if place == CopyPlace::ExtProcedure {
-            x.borrow_mut().buffer_assumption = Some(Assumption::XRecInsertDeleteCall);
+            x.borrow_mut().buffer_assumption = Some(Assumption::XRecInsertDeleteCall.into());
         }
     }
 
@@ -1201,10 +1202,10 @@ fn caller_group_2_measured(r: &RecordState) -> bool {
             .all(|f| (f.group == 0 || f.group == 2) && one_value(&f.expr))
 }
 
-/// A read of `rec`'s buffer (a field read, `Format`, a record method that reads more than the table's metadata, a copy from it):
+/// A read of `rec`'s buffer (a read of field `pos`, or of the whole buffer when it is `None`: `Format`, a record method that reads more than the table's metadata, a copy from it):
 /// marks the assumption it was handed on (`RecordState::buffer_assumption`, set by `WriteCall::hand_out_copy` and `insert_delete_xrec.rs` `Session::run_insert_delete_ext_trigger`).
-pub(crate) fn note_buffer_read(rec: &Rec) {
-    if let Some(a) = rec.borrow().buffer_assumption {
+pub(crate) fn note_buffer_read(rec: &Rec, pos: Option<usize>) {
+    if let Some(a) = rec.borrow().buffer_assumption.as_ref().and_then(|m| m.read(pos)) {
         al_builtins::assumptions::assume(a);
         super::page_insert_xrec::note_lent_read(a);
     }

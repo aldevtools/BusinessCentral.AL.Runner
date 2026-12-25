@@ -8,13 +8,16 @@
 //!
 //! Next: corpus:"LT QJ Part Propagation Tests"/QN_EmptyPart_HostNext_ThenNextAgain `log-move = S.AGCR(50000 r=5 x=3)`, from H3
 //! without lines after H2's line 30000 r=3. GoToKey, GoToRecord, Previous, First and Last on a Card and a Document host: corpus PR 2803,
-//! codeunit "TBL QXP Move Tests" (assumption `xrec-ext-triggers-part-caller`: a read of such an xRec flags the test).
+//! codeunit "TBL QXP Tests" (assumption `xrec-ext-triggers-part-caller`: a read of a
+//! field whose value differs from the xRec main gives flags the test, `RecordState::buffer_assumption`).
 //! The triggers a part runs at the rows such a walk passes belong to `walk_parts.rs`. Entry points: `note_held_row`
-//! (`parts.rs` `sync_parts_with`), `hold_rows_passed` (`rows.rs` `page_go_to_key`).
+//! (`parts.rs` `sync_parts_with`), `pass_host_row` (`rows.rs` `page_go_to_key`).
 
+use super::walk_parts::WalkParts;
 use super::*;
 use al_builtins::assumptions::Assumption;
 use al_builtins::record_op::RecordOp;
+use al_builtins::value::{BufferAssumption, FieldSet};
 
 const UNDER: Assumption = Assumption::XRecExtTriggersPartCaller;
 
@@ -22,13 +25,49 @@ const UNDER: Assumption = Assumption::XRecExtTriggersPartCaller;
 #[derive(Clone, Debug)]
 pub struct HeldRow {
     row: Vec<Value>,
-    /// The page's xRec as the host's move left the blank line: a landing that reads the same values is no assumption.
+    /// The page's xRec as the host's move left the blank line: a field that keeps its value on the landing is no assumption.
     blank_line: Vec<Value>,
     /// The host moved with Next, which the merged corpus measures for a held row and for a landing on a blank line.
     pinned: bool,
 }
 
+/// What the parts have of the host rows a GoToKey or GoToRecord walk passes: the row they show (`walk_parts.rs`, when
+/// the walk reads them) and the row they hold.
+pub(super) struct RowsPassed {
+    walk: Option<WalkParts>,
+    show: Option<Vec<Value>>,
+    hold: Option<Vec<Value>>,
+    first: bool,
+}
+
+impl RowsPassed {
+    /// `stood_on`: the key of the host row the walk starts from, when the host stands on one.
+    pub(super) fn new(walk: Option<WalkParts>, stood_on: Option<Vec<Value>>) -> Self {
+        let show = stood_on.clone().filter(|_| walk.is_some());
+        RowsPassed {
+            walk,
+            show,
+            hold: stood_on,
+            first: true,
+        }
+    }
+}
+
 impl Session {
+    /// The walk passes the host row of key `here`.
+    pub(super) fn pass_host_row(&mut self, host: &St, passed: &mut RowsPassed, here: &[Value]) -> Result<(), Signal> {
+        if passed.show.as_ref().is_some_and(|shown| !Self::same_key(shown, here)) {
+            self.sync_parts_passed(host, passed.walk)?;
+            passed.show = Some(here.to_vec());
+        }
+        if passed.hold.as_ref().is_some_and(|held| !Self::same_key(held, here)) {
+            self.hold_rows_passed(host, passed.first)?;
+            passed.hold = Some(here.to_vec());
+        }
+        passed.first = false;
+        Ok(())
+    }
+
     /// The host of `child` moves and `child` reads again: a part on its untouched blank line hands on the row it holds.
     pub(super) fn note_held_row(&mut self, child: &St) {
         let next = (self.host_move_running).is_some_and(|m| m.method == al_builtins::page_op::PageMethod::Next);
@@ -65,45 +104,52 @@ impl Session {
                 row[pos] = value;
             }
         }
-        let measured = held.pinned && !(none && self.linked_list_part(child));
-        self.mark_held_xrec(child, !measured && !Self::same_values(&row, &held.blank_line));
+        if !held.pinned || (none && self.linked_list_part(child)) {
+            self.assume_xrec_fields(child, Self::differing_fields(&row, &held.blank_line));
+        }
         self.set_xrec_fields(child, row);
         Ok(())
     }
 
     /// The row `st` holds as it lands on a blank line: the one its host's move handed on, else xRec, the row it stood on.
-    pub(super) fn held_row_on_blank_landing(&mut self, st: &St) -> Vec<Value> {
+    /// `New()` on that line reads the same row; main gives it the new line there, so its link values count as assumed too.
+    pub(super) fn held_row_on_blank_landing(&mut self, st: &St) -> Result<Vec<Value>, Signal> {
         let held = st.borrow().held_row.clone();
         let Some(held) = held else {
-            return self.page_xrec_fields(st);
+            return Ok(self.page_xrec_fields(st));
         };
-        self.mark_held_xrec(st, !held.pinned && !Self::same_values(&held.row, &held.blank_line));
-        held.row
+        if !held.pinned {
+            let mut assumed = Self::differing_fields(&held.row, &held.blank_line);
+            for (pos, value) in self.filter_stamps(st)?.1 {
+                if !Self::same_values(&held.row[pos..=pos], &[value]) {
+                    assumed.add(pos);
+                }
+            }
+            self.assume_xrec_fields(st, assumed);
+        }
+        Ok(held.row)
     }
 
     /// After the refill of `child`: on a row, xRec is that row again and measured.
     pub(super) fn held_row_landed(&mut self, child: &St) {
         child.borrow_mut().held_row = None;
-        if child.borrow().cursor == Cursor::Row {
-            self.mark_held_xrec(child, false);
+        if let Some(x) = (self.page_xrec_record(child)).filter(|_| child.borrow().cursor == Cursor::Row) {
+            let mark = &mut x.borrow_mut().buffer_assumption;
+            mark.take_if(|m| m.under == UNDER);
         }
     }
 
-    /// Whether a read of the page's xRec flags the test under [`UNDER`].
-    fn mark_held_xrec(&self, st: &St, on: bool) {
+    /// `fields` of the page's xRec hold a value that is assumed, beside the fields an earlier step of the chain left so: a read
+    /// of one of them flags the test under [`UNDER`], a read of another field does not.
+    pub(super) fn assume_xrec_fields(&self, st: &St, fields: FieldSet) {
         if let Some(x) = self.page_xrec_record(st) {
-            let mut x = x.borrow_mut();
-            if on {
-                x.buffer_assumption.get_or_insert(UNDER);
-            } else if x.buffer_assumption == Some(UNDER) {
-                x.buffer_assumption = None;
-            }
+            BufferAssumption::mark(&mut x.borrow_mut().buffer_assumption, UNDER, fields);
         }
     }
 
     /// A GoToKey or GoToRecord of `host` passes the row in its Rec, whose lines the parts do not show: each linked list part of a
     /// Card or Document host holds a row of it from here on, when it has one. `first`: the first row of the host's view.
-    pub(super) fn hold_rows_passed(&mut self, host: &St, first: bool) -> Result<(), Signal> {
+    fn hold_rows_passed(&mut self, host: &St, first: bool) -> Result<(), Signal> {
         let parts = host.borrow().parts.clone();
         for (control, child) in parts {
             if !child.borrow().open || !self.linked_list_part(&child) {
@@ -127,12 +173,14 @@ impl Session {
                 continue;
             }
             let row = probe.borrow().fields.to_vec();
-            let blank = Self::on_untouched_blank_line(&child.borrow());
-            if blank {
-                child.borrow_mut().empty_part_xrec = Some(row);
-            } else if !Self::same_values(&self.page_xrec_fields(&child), &row) {
+            if Self::on_untouched_blank_line(&child.borrow()) {
+                let mut c = child.borrow_mut();
+                c.empty_part_xrec = Some(row);
+                // The client read those lines from their first one on (`part_new_xrec` asks).
+                c.window.from_start = true;
+            } else {
+                self.assume_xrec_fields(&child, Self::differing_fields(&row, &self.page_xrec_fields(&child)));
                 self.set_xrec_fields(&child, row);
-                self.mark_held_xrec(&child, true);
             }
         }
         Ok(())

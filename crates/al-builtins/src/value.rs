@@ -3,6 +3,7 @@
 //! The state of a page is not here (ADR-072: al-vm `pages/state/mod.rs`). Entry points: `Value`,
 //! `RtType`, `RecordState`, `Instance`, `DotNetObject`.
 
+pub use crate::buffer_assumption::BufferAssumption;
 pub use crate::page_handle::{ControlHandle, PageHandle};
 use rust_decimal::Decimal;
 use std::cell::RefCell;
@@ -820,8 +821,9 @@ pub struct RecordState {
     /// `records/write_call_xrec.rs` hands a table procedure's or an OnValidate's xRec) or `same-app-table-ext-order-by-id`
     /// (an extension trigger's xRec outside the placements main served, al-vm `records/insert_delete_xrec.rs`
     /// `run_insert_delete_ext_trigger`). A read of its buffer marks it (a field read, `Format`, a record method on it, a copy
-    /// from it; al-vm `records/write_call_xrec.rs` `note_buffer_read`). Clones of the state keep it; an assignment into the record ends it.
-    pub buffer_assumption: Option<crate::assumptions::Assumption>,
+    /// from it; al-vm `records/write_call_xrec.rs` `note_buffer_read`); a read of one field only when the mark names it. Clones
+    /// of the state keep it; an assignment into the record ends it.
+    pub buffer_assumption: Option<BufferAssumption>,
     /// A failed guarded Insert nulled the SystemId on assumption `failed-insert-system-id-temp-and-with-id` (al-vm
     /// `records/op_inner.rs` `null_system_id_after_failed_insert`): a read of the SystemId marks it. Clones of the state, `:=`
     /// and `Copy` keep it; a fetch, `Init` and `Clear` end it, and a SystemId written into the variable is no longer the null id it
@@ -1685,6 +1687,17 @@ impl FieldSet {
         if let FieldSet::Of(v) = self {
             v.retain(|&p| p != pos);
         }
+    }
+
+    pub fn add_all(&mut self, other: FieldSet) {
+        match other {
+            FieldSet::All => *self = FieldSet::All,
+            FieldSet::Of(v) => v.into_iter().for_each(|p| self.add(p)),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        matches!(self, FieldSet::Of(v) if v.is_empty())
     }
 }
 

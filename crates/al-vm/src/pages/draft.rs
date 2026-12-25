@@ -7,6 +7,7 @@ use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
+use al_builtins::value::FieldSet;
 use al_builtins::value_codec;
 
 /// The page's own Modify of a stored row in `Session::save_row_outcome`.
@@ -456,6 +457,15 @@ impl Session {
             && a.iter()
                 .zip(b)
                 .all(|(x, y)| ops::compare(x, y).map(|o| o.is_eq()).unwrap_or(false))
+    }
+
+    /// The positions of the fields that differ between two images of one table's record ([`Self::same_values`] per field).
+    pub(super) fn differing_fields(a: &[Value], b: &[Value]) -> FieldSet {
+        if a.len() != b.len() {
+            return FieldSet::All;
+        }
+        let differs = |i: &usize| !Self::same_values(&a[*i..=*i], &b[*i..=*i]);
+        FieldSet::Of((0..a.len()).filter(differs).collect())
     }
 
     /// Whether two images read from the store hold the same row (`value_codec::same_stored` per field).

@@ -26,7 +26,7 @@ use super::insert_delete_xrec::CallKind;
 use super::nested_validate::ProcXrec;
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::Value;
+use al_builtins::value::{BufferAssumption, Value};
 
 /// Location, table 14 of Microsoft's Base Application: the one table the probe measures.
 const LOCATION: u32 = 14;
@@ -47,7 +47,7 @@ pub(crate) struct CardInsert {
     mark: &'static str,
     /// The trigger's xRec a Validate holds now, with its fields when the Validate got it and the flag an earlier lending
     /// left on it.
-    lent: Option<(Rec, Vec<Value>, Option<Assumption>)>,
+    lent: Option<(Rec, Vec<Value>, Option<BufferAssumption>)>,
 }
 
 /// A read of the buffer of a record handed out under assumption `a`: the lent xRec and the copies of it are also the page's
@@ -141,7 +141,9 @@ impl Session {
         if let Some(c) = self.pages.card_insert.as_mut() {
             let mut s = x.borrow_mut();
             s.unpinned_buffer = None;
-            let kept = s.buffer_assumption.replace(Assumption::XRecExtTriggerChainPageCaller);
+            let kept = s
+                .buffer_assumption
+                .replace(Assumption::XRecExtTriggerChainPageCaller.into());
             c.lent = Some((x.clone(), s.fields.to_vec(), kept));
         }
     }
@@ -159,7 +161,9 @@ impl Session {
         s.unpinned_buffer = Some(XREC_OF_PAGE_INSERT);
         // A flag an earlier lending left stays: xRec still holds what that Validate wrote.
         let changed = !Self::same_values(&s.fields, &before);
-        s.buffer_assumption = changed.then_some(Assumption::XRecExtTriggerChainPageCaller).or(kept);
+        s.buffer_assumption = changed
+            .then_some(Assumption::XRecExtTriggerChainPageCaller.into())
+            .or(kept);
     }
 
     /// The xRec of the extensions' insert trigger `name` on `rec` while a measured insert of it by a card or a list part runs.

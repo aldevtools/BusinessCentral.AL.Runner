@@ -1,6 +1,7 @@
 //! The xRec OnInsertRecord of an AutoSplitKey ListPart sees when SetValue on a second control inserts a new line (al-vm
-//! `pages/split_part_second_control_xrec.rs`, corpus:"PG ST Insert Timing"): the
-//! measured shapes get the row the line was started below; every neighbor shape keeps main's outcome, the blank xRec.
+//! `pages/part_insert_xrec.rs`, corpus:"PG ST Insert Timing"): the row the line was started below, in every shape. The
+//! shapes beside the corpus cases hold the values this source gave as an app on BC 28.5 (2026-12-25), also where the
+//! runner does not give them yet (`three_shapes_differ_from_bc_in_another_rule`).
 
 use al_testrun::Outcome;
 
@@ -25,7 +26,7 @@ table 69988 "XS Line W"
     keys { key(PK; "Head Code", "Line No.") { } key(Seq; "Head Code", "Seq No.") { } }
     trigger OnInsert() var Log: Codeunit "XS Log"; begin Log.Add('T-I ' + Format("Line No.")); Descr := Descr + '+ins'; end;
 }
-// Not measured: a field OnValidate that deletes the row the line was started below.
+// A field OnValidate that deletes the row the line was started below.
 table 69989 "XS Line D"
 {
     fields
@@ -38,7 +39,7 @@ table 69989 "XS Line D"
     }
     keys { key(PK; "Head Code", "Line No.") { } key(Seq; "Head Code", "Seq No.") { } }
 }
-// Not measured: a table OnInsert that reads xRec.
+// A table OnInsert that reads xRec.
 table 69990 "XS Line X"
 {
     fields { field(1; "Head Code"; Code[10]) { } field(2; "Line No."; Integer) { } field(3; "Seq No."; Integer) { } field(4; Descr; Text[30]) { } field(5; Qty; Decimal) { } }
@@ -222,7 +223,7 @@ codeunit 69986 C
         P.Close();
     end;
 
-    // Not measured: a SubPageView in descending order. It keeps main's outcome, the blank xRec.
+    // A SubPageView in descending order.
     [Test]
     procedure T_SeqDescAfterLast()
     var P: TestPage "XS Card SeqDesc";
@@ -230,11 +231,11 @@ codeunit 69986 C
         Seed();
         P.OpenEdit(); P.GoToKey('H1'); P.Lines.Last(); P.Lines.New();
         P.Lines.Descr.SetValue('a'); P.Lines."Seq No.".SetValue(5);
-        Check('INS 50000 x=0;');
+        Check('INS 50000 x=30000;');
         P.Close();
     end;
 
-    // Not measured: a part of more rows than the client holds (main's outcome).
+    // A part of more rows than the client holds.
     [Test]
     procedure T_BigPartAfterLast()
     var P: TestPage "XS Card PK";
@@ -242,11 +243,11 @@ codeunit 69986 C
         Seed();
         P.OpenEdit(); P.GoToKey('H3'); P.Lines.Last(); P.Lines.New();
         P.Lines.Descr.SetValue('a'); P.Lines.Qty.SetValue(3);
-        Check('INS 260000 x=0;');
+        Check('INS 260000 x=250000;');
         P.Close();
     end;
 
-    // Not measured: no move before New() (main's outcome).
+    // No move before New().
     [Test]
     procedure T_OneRowNoMove()
     var P: TestPage "XS Card PK";
@@ -254,11 +255,11 @@ codeunit 69986 C
         Seed();
         P.OpenEdit(); P.GoToKey('H2'); P.Lines.New();
         P.Lines.Descr.SetValue('a'); P.Lines.Qty.SetValue(3);
-        Check('INS 20000 x=0;');
+        Check('INS 20000 x=10000;');
         P.Close();
     end;
 
-    // Not measured: First before New() (main's outcome).
+    // First before New().
     [Test]
     procedure T_OneRowFirst()
     var P: TestPage "XS Card Seq";
@@ -266,11 +267,11 @@ codeunit 69986 C
         Seed();
         P.OpenEdit(); P.GoToKey('H2'); P.Lines.First(); P.Lines.New();
         P.Lines.Descr.SetValue('a'); P.Lines.Qty.SetValue(3);
-        Check('INS 20000 x=0;');
+        Check('INS 20000 x=10000;');
         P.Close();
     end;
 
-    // Not measured: the part's own SourceTableView, in primary key order (main's outcome).
+    // The part's own SourceTableView, in primary key order.
     [Test]
     procedure T_OwnViewPK()
     var P: TestPage "XS Card StvPK";
@@ -278,11 +279,11 @@ codeunit 69986 C
         Seed();
         P.OpenEdit(); P.GoToKey('H1'); P.Lines.Last(); P.Lines.New();
         P.Lines.Descr.SetValue('a'); P.Lines.Qty.SetValue(3);
-        Check('INS 50000 x=0;');
+        Check('INS 50000 x=40000;');
         P.Close();
     end;
 
-    // Not measured: the first value typed into the key control (main's outcome).
+    // The first value typed into the key control.
     [Test]
     procedure T_KeyFirst()
     var P: TestPage "XS Card PK";
@@ -290,11 +291,11 @@ codeunit 69986 C
         Seed();
         P.OpenEdit(); P.GoToKey('H1'); P.Lines.Last(); P.Lines.New();
         P.Lines."Line No.".SetValue(45000); P.Lines.Descr.SetValue('a');
-        Check('INS 45000 x=0;');
+        Check('INS 45000 x=40000;');
         P.Close();
     end;
 
-    // Not measured: a field OnValidate that deletes the row the line was started below (main's outcome).
+    // A field OnValidate that deletes the row the line was started below: BC numbers the line after the rows that are left.
     [Test]
     procedure T_ValidateDeletesAnchor()
     var P: TestPage "XS Card D";
@@ -302,11 +303,11 @@ codeunit 69986 C
         Seed();
         P.OpenEdit(); P.GoToKey('H1'); P.Lines.Last(); P.Lines.New();
         P.Lines.Descr.SetValue('a'); P.Lines.Qty.SetValue(3);
-        Check('T-V del;INS 50000 x=0;');
+        Check('T-V del;INS 40000 x=40000;');
         P.Close();
     end;
 
-    // Not measured: a table OnInsert that reads xRec (main's outcome).
+    // A table OnInsert that reads xRec: BC gives it the xRec of the page's OnInsertRecord.
     [Test]
     procedure T_TableReadsXRec()
     var P: TestPage "XS Card X";
@@ -314,11 +315,11 @@ codeunit 69986 C
         Seed();
         P.OpenEdit(); P.GoToKey('H1'); P.Lines.Last(); P.Lines.New();
         P.Lines.Descr.SetValue('a'); P.Lines."Seq No.".SetValue(25);
-        Check('INS 35000 x=0;T-I 35000 tx=35000;');
+        Check('INS 35000 x=20000;T-I 35000 tx=20000;');
         P.Close();
     end;
 
-    // Not measured: OnInsertRecord answers false; the third control inserts again (main's outcome both times).
+    // OnInsertRecord answers false: BC goes on as if the row were stored, and the next control's save does not find it.
     [Test]
     procedure T_InsertFalseThenThird()
     var P: TestPage "XS Card False";
@@ -326,7 +327,8 @@ codeunit 69986 C
         Seed();
         P.OpenEdit(); P.GoToKey('H1'); P.Lines.Last(); P.Lines.New();
         P.Lines.Descr.SetValue('a'); P.Lines.Qty.SetValue(3); P.Lines."Seq No.".SetValue(25);
-        Check('INS 50000 x=0;INS 50000 x=0;');
+        // BC: SetValue on the third control raises "The XS Line does not exist", so this line is not reached there.
+        Error('SetValue raised no error: %1', Log.Take());
     end;
 }
 "#;
@@ -352,7 +354,7 @@ fn a_line_inserted_at_the_second_control_after_the_last_row_sees_that_row_as_xre
 }
 
 #[test]
-fn every_neighbor_shape_keeps_the_blank_xrec_of_main() {
+fn every_neighbor_shape_sees_the_row_the_line_was_started_below() {
     let all = outcomes();
     let mut wrong = Vec::new();
     for name in [
@@ -362,9 +364,6 @@ fn every_neighbor_shape_keeps_the_blank_xrec_of_main() {
         "T_OneRowFirst",
         "T_OwnViewPK",
         "T_KeyFirst",
-        "T_ValidateDeletesAnchor",
-        "T_TableReadsXRec",
-        "T_InsertFalseThenThird",
     ] {
         let got = outcome_of(&all, name);
         if got != Outcome::Pass {
@@ -372,4 +371,20 @@ fn every_neighbor_shape_keeps_the_blank_xrec_of_main() {
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// What the runner logs where BC's value (the text in `SRC`) needs another rule than the page's xRec: the number of the line
+/// after its code deleted the last row, the xRec of the table's own OnInsert, and a list part's insert answered false. A
+/// change that gives BC's value turns this red: move the case to the test above.
+#[test]
+fn three_shapes_differ_from_bc_in_another_rule() {
+    let all = outcomes();
+    for (name, logged) in [
+        ("T_ValidateDeletesAnchor", "got T-V del;INS 50000 x=40000;"),
+        ("T_TableReadsXRec", "got INS 35000 x=20000;T-I 35000 tx=35000;"),
+        ("T_InsertFalseThenThird", "SetValue raised no error: INS 50000 x="),
+    ] {
+        let got = format!("{:?}", outcome_of(&all, name));
+        assert!(got.contains(logged), "{name}: {got}");
+    }
 }

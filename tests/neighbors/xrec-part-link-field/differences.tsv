@@ -91,3 +91,175 @@ TBL XPK Tests::PartXRec_AllLink_Var_0Rows_CommentAndDate_xRecLinkOnly	ASSUMED xr
 TBL XPK Tests::PartXRec_AllLink_Var_Last_CommentOnly_xRecLinkOnly	ASSUMED xrec-ext-triggers-part-caller
 TBL XPK Tests::PartXRec_AllLink_Var_Last_CommentAndDate_xRecLinkOnly	ASSUMED xrec-ext-triggers-part-caller
 TBL XPK Tests::PartXRec_AllLink_Var_0Rows_TwoNewRows_xRecLinkOnly	ASSUMED xrec-ext-triggers-part-caller
+# The 172 cells of corpus PR 2803 (commit 6668bbb45820), objects and expected values unchanged.
+TBL QXP Tests::HostMoveXRec_CardHost_EmptyFirstEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_EmptyKeyEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_EmptyKeyRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_EmptyLastEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_EmptyLastRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_EmptyNextEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_EmptyNextRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_EmptyPreviousEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_EmptyRecordEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_EmptyRecordRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_RowKeyFirstEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_RowKeyFirstRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_RowKeyKeyEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostMoveXRec_CardHost_RowKeyKeyRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostMoveXRec_CardHost_RowKeyLastEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_RowKeyLastRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_RowKeyNextEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_RowKeyNextRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_RowKeyPreviousEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_RowKeyPreviousRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_CardHost_RowKeyRecordEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostMoveXRec_CardHost_RowKeyRecordRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostMoveXRec_CardHost_RowNextNextEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_EmptyFirstEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_EmptyKeyEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_EmptyKeyRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_EmptyLastEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_EmptyLastRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_EmptyNextEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_EmptyNextRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_EmptyPreviousEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_EmptyRecordEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_EmptyRecordRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_RowKeyFirstEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_RowKeyFirstRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_RowKeyKeyEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostMoveXRec_DocumentHost_RowKeyKeyRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostMoveXRec_DocumentHost_RowKeyLastEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_RowKeyLastRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_RowKeyNextEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_RowKeyNextRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_RowKeyPreviousEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_RowKeyPreviousRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostMoveXRec_DocumentHost_RowKeyRecordEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostMoveXRec_DocumentHost_RowKeyRecordRow	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostMoveXRec_DocumentHost_RowNextNextEmpty	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_CardHost_GoToKey_NoneRowsRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToKey_NoneRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToKey_NoneRows_FromLast	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToKey_RowsNoneRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToKey_RowsNoneRows_FromSecond	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToKey_RowsRowsNone_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToKey_RowsRowsRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToKey_RowsRowsRows_FromSecond	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToKey_RowsRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToKey_RowsRows_FromLast	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToKey_RowsRows_FromLast_ToRows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToKey_RowsRows_FromSecond	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToKey_Rows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToRecord_NoneRowsRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToRecord_NoneRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToRecord_NoneRows_FromLast	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToRecord_RowsNoneRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToRecord_RowsNoneRows_FromSecond	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToRecord_RowsRowsNone_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToRecord_RowsRowsRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToRecord_RowsRowsRows_FromSecond	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToRecord_RowsRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToRecord_RowsRows_FromLast	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToRecord_RowsRows_FromLast_ToRows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToRecord_RowsRows_FromSecond	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_CardHost_GoToRecord_Rows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToKey_NoneRowsRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToKey_NoneRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToKey_NoneRows_FromLast	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToKey_RowsNoneRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToKey_RowsNoneRows_FromSecond	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToKey_RowsRowsNone_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToKey_RowsRowsRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToKey_RowsRowsRows_FromSecond	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToKey_RowsRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToKey_RowsRows_FromLast	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToKey_RowsRows_FromLast_ToRows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToKey_RowsRows_FromSecond	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToKey_Rows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToRecord_NoneRowsRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToRecord_NoneRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToRecord_NoneRows_FromLast	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToRecord_RowsNoneRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToRecord_RowsNoneRows_FromSecond	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToRecord_RowsRowsNone_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToRecord_RowsRowsRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToRecord_RowsRowsRows_FromSecond	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToRecord_RowsRows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToRecord_RowsRows_FromLast	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToRecord_RowsRows_FromLast_ToRows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToRecord_RowsRows_FromSecond	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803; fails: the trigger order of the host rows passed, issue 11850
+TBL QXP Tests::HostWalkXRec_DocumentHost_GoToRecord_Rows_FromFirst	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_CardHost_Plain_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_CardHost_Plain_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_CardHost_Plain_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_CardHost_Split_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_CardHost_Split_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_CardHost_Split_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_CardHost_Update_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_CardHost_Update_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_CardHost_Update_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_CardHost_Var_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_CardHost_Var_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_CardHost_Var_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_DocumentHost_Plain_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_DocumentHost_Plain_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_DocumentHost_Plain_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_DocumentHost_Split_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_DocumentHost_Split_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_DocumentHost_Split_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_DocumentHost_Update_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_DocumentHost_Update_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_DocumentHost_Update_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_DocumentHost_Var_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_DocumentHost_Var_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_ProcCall_DocumentHost_Var_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_CardHost_Plain_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_CardHost_Plain_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_CardHost_Plain_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_CardHost_Split_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_CardHost_Split_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_CardHost_Split_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_CardHost_Update_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_CardHost_Update_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_CardHost_Update_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_CardHost_Var_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_CardHost_Var_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_CardHost_Var_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_CodeWithoutPage	ASSUMED xrec-copy-at-call,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_DocumentHost_Plain_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_DocumentHost_Plain_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_DocumentHost_Plain_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_DocumentHost_Split_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_DocumentHost_Split_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_DocumentHost_Split_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_DocumentHost_Update_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_DocumentHost_Update_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_DocumentHost_Update_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_DocumentHost_Var_0Rows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_DocumentHost_Var_First	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertModifyXRec_RecProcCall_DocumentHost_Var_Last	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Delayed_0Rows_LineAndComment	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Delayed_0Rows_LineAndComment_RunModal	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Delayed_0Rows_LineOnly	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Delayed_0Rows_TwoNewRows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Delayed_First_LineAndComment	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Delayed_First_LineAndComment_RunModal	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Delayed_First_LineOnly	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Delayed_Last_LineAndComment	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Delayed_Last_LineOnly	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Delayed_OtherHostRow_LineAndComment	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Plain_0Rows_LineAndComment	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Plain_0Rows_LineAndComment_RunModal	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Plain_0Rows_LineOnly	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Plain_0Rows_TwoNewRows	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Plain_First_LineAndComment	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Plain_First_LineAndComment_RunModal	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Plain_First_LineOnly	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Plain_Last_LineAndComment	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Plain_Last_LineOnly	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::InsertXRec_DocumentHost_Plain_OtherHostRow_LineAndComment	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::ModifyXRec_ProcCall_OwnCard	ASSUMED xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::ModifyXRec_ProcCall_OwnList	ASSUMED xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::ModifyXRec_RecProcCall_OwnCard	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803
+TBL QXP Tests::ModifyXRec_RecProcCall_OwnList	ASSUMED xrec-ext-triggers-part-caller,xrec-insert-delete-call corpus PR 2803

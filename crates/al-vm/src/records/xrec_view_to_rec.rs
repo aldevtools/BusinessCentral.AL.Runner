@@ -386,7 +386,7 @@ impl ViewTouch {
             return flag_at_read(x);
         }
         match x.buffer_assumption {
-            None => x.buffer_assumption = Some(Assumption::XRecRecOneView),
+            None => x.buffer_assumption = Some(Assumption::XRecRecOneView.into()),
             Some(_) => assume(Assumption::XRecRecOneView),
         }
     }
