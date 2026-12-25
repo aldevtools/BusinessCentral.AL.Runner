@@ -150,7 +150,7 @@ impl Session {
         // (corpus:"LT PV Provider Matrix"/Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew,
         // `parts.rs` `stored_blank_key_retyped`).
         let blank = matches!(&rec.borrow().fields[pos], Value::Code(k) if k.is_empty());
-        if blank && st.borrow().mode == PageMode::New && !st.borrow().parts.is_empty() {
+        if blank && st.borrow().mode == PageMode::New && page.controls.iter().any(|c| c.kind == ir::ControlKind::Part) {
             return Ok(false);
         }
         // The Card without parts keeps its own pinned route (`blank_key_retyped.rs`).
