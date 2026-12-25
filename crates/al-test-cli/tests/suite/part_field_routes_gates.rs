@@ -20,10 +20,7 @@ fn an_unmeasured_open_keeps_the_lock_over_the_first_row() {
         .filter(|(name, outcome, marks)| match name.as_str() {
             // A new record reads an expression that is false, which no entry of the rule serves.
             "Gate_OpenNew" => !matches!(outcome, Outcome::NotRun(_)),
-            _ => {
-                !matches!(outcome, Outcome::Pass)
-                    || !marks.contains(&Assumption::PartFieldUnderPartControlProperty)
-            }
+            _ => !matches!(outcome, Outcome::Pass) || !marks.contains(&Assumption::PartFieldUnderPartControlProperty),
         })
         .collect();
     assert!(wrong.is_empty(), "{wrong:#?}");
