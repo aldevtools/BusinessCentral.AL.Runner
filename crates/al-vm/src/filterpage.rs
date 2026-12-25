@@ -295,8 +295,7 @@ impl Session {
                         // Without names the view takes the numeric form of a record's: `Field1=1(1..3)`, `ORDER(1)`
                         // (corpus:"LT PlT FilterPageBuilder"/GetSetView_RoundTrip, corpus:"LT PlT FilterPageBuilder"/AddRecord_WithFilters
                         // AddRecord_WithFilters; corpus:"LT AZ Handler Tests"/FilterPageBuilder_NoHandler).
-                        self.get_view_with(&record, &t, use_names, !use_names, true)
-                            .map(|v| Value::Text(format!("VERSION(1) {v}").into()))
+                        self.get_view(&record, &t, use_names).map(|v| Value::Text(v.into()))
                     }
                 }
             }

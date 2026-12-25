@@ -598,23 +598,12 @@ impl Session {
     /// Record and RecordRef views start with `VERSION(1) ` (corpus
     /// corpus:"Probe Record Texts"/Record_GetView_And_GetFilters_Texts).
     pub(crate) fn get_view(&self, rec: &Rec, t: &TableDef, use_names: bool) -> Result<String, Signal> {
-        Ok(format!(
-            "VERSION(1) {}",
-            self.get_view_with(rec, t, use_names, false, true)?
-        ))
+        Ok(format!("VERSION(1) {}", self.view_text(rec, t, use_names)?))
     }
 
-    /// `get_view`; with `option_ordinals` an Option or Enum filter value is written as its
-    /// ordinal (a FilterPageBuilder's `GetView(Name, false)`, corpus
-    /// corpus:"Test Filter Page Builder"/FilterPageBuilder_GetView_CaptionsFlag_RendersAnOptionFilterDifferently).
-    pub(crate) fn get_view_with(
-        &self,
-        rec: &Rec,
-        t: &TableDef,
-        use_names: bool,
-        option_ordinals: bool,
-        record_form: bool,
-    ) -> Result<String, Signal> {
+    /// [`Self::get_view`] without the `VERSION(1) ` prefix: the one writer of a view's text, for Record, RecordRef and
+    /// FilterPageBuilder.
+    fn view_text(&self, rec: &Rec, t: &TableDef, use_names: bool) -> Result<String, Signal> {
         let name = |pos: usize| {
             if use_names {
                 // The caption stands for the name (corpus:"PA RecordRef Contracts"/GetTable_CopiesBufferFiltersKeyDirection:
@@ -646,7 +635,7 @@ impl Session {
             // numeric form is not pinned.
             if mask == key_bits {
                 // Every field descending reads as the one direction (corpus:"LT SA Edges"/GetView_AllKeyFieldsDescending).
-                out.push_str(if use_names || !record_form {
+                out.push_str(if use_names {
                     " ORDER(Descending)"
                 } else {
                     " ORDER(1)"
@@ -654,7 +643,7 @@ impl Session {
             } else {
                 // The numeric form of a record: 1 descending, 0 ascending (corpus:"LT SA Edges"/GetView_MixedDirections).
                 let dirs: Vec<&str> = (0..fields)
-                    .map(|i| match (mask & (1 << i) != 0, use_names || !record_form) {
+                    .map(|i| match (mask & (1 << i) != 0, use_names) {
                         (true, true) => "Descending",
                         (false, true) => "Ascending",
                         (true, false) => "1",
@@ -664,7 +653,7 @@ impl Session {
                 out.push_str(&format!(" ORDER({})", dirs.join(",")));
             }
         } else if !ascending && !only_ties_descending {
-            out.push_str(if use_names || !record_form {
+            out.push_str(if use_names {
                 " ORDER(Descending)"
             } else {
                 " ORDER(1)"
@@ -674,20 +663,16 @@ impl Session {
         if !filters.is_empty() {
             let mut items = Vec::new();
             for f in &filters {
-                // The numeric form of a record writes an Option filter as its ordinal (record/keys-sorting/
-                // corpus:"LT Y43 SA FlowField Tests"/Y43_G415_SetAscendingFalse_FindSetOrder `WHERE(Field1=1(1))`), and an Enum filter too, from a Record and a RecordRef
-                // (corpus master format-evaluate/EnumCaptionReaders.al:1530-1551, ECR_RecordRefSetViewEnumName_GetViewFalseWritesTheOrdinal).
-                let numeric_option =
-                    !use_names && record_form && matches!(t.fields[f.field].ty, RtType::Option(_) | RtType::Enum(_));
-                let text = if option_ordinals || numeric_option {
-                    // A Date or DateTime value takes the XML form here too (corpus:"LT W Pt Observe"/FilterPageBuilder_Run
-                    // `WHERE(Field5=1(2020-01-01..))`). A Boolean filter of a FilterPageBuilder's GetView(Name, false) is not
-                    // pinned (al-runner issue 7632).
-                    if matches!(t.fields[f.field].ty, RtType::Boolean) {
-                        return unsupported(format!(
-                            "FilterPageBuilder.GetView(Name, false) with a filter on the Boolean field {}: the text is not pinned",
-                            t.fields[f.field].name
-                        ));
+                // The numeric form writes an Option filter as its ordinal (record/keys-sorting/
+                // corpus:"LT Y43 SA FlowField Tests"/Y43_G415_SetAscendingFalse_FindSetOrder `WHERE(Field1=1(1))`), an Enum filter too
+                // (corpus master format-evaluate/EnumCaptionReaders.al:1530-1551, ECR_RecordRefSetViewEnumName_GetViewFalseWritesTheOrdinal;
+                // corpus:"Test Filter Page Builder"/FilterPageBuilder_GetView_CaptionsFlag_RendersAnOptionFilterDifferently), and a
+                // Boolean filter as 1 or 0 (assumption `numeric-view-boolean-filter`). A Date or DateTime value takes the XML
+                // form (corpus:"LT W Pt Observe"/FilterPageBuilder_Run `WHERE(Field5=1(2020-01-01..))`).
+                let ty = &t.fields[f.field].ty;
+                let text = if !use_names && matches!(ty, RtType::Option(_) | RtType::Enum(_) | RtType::Boolean) {
+                    if matches!(ty, RtType::Boolean) {
+                        assume(Assumption::NumericViewBooleanFilter);
                     }
                     self.filter_text_with(&ordinals(&f.expr), true)?
                 } else {
@@ -695,7 +680,7 @@ impl Session {
                     self.filter_text_with(&f.expr, true)?
                 };
                 // The numeric form writes the kind as a number: FILTER is 1, CONST is 0.
-                items.push(if use_names || !record_form {
+                items.push(if use_names {
                     format!("{}=FILTER({text})", name(f.field))
                 } else {
                     format!("{}=1({text})", name(f.field))
@@ -1098,10 +1083,11 @@ pub(crate) fn invalid_view(view: &str) -> Signal {
     }))
 }
 
-/// `e` with every Option and Enum value replaced by its ordinal.
+/// `e` with every Option, Enum and Boolean value replaced by its number.
 fn ordinals(e: &FilterExpr) -> FilterExpr {
     let v = |x: &Value| match x {
         Value::Option(o, _) | Value::Enum(_, o) => Value::Integer(*o),
+        Value::Boolean(b) => Value::Integer((*b).into()),
         other => other.clone(),
     };
     match e {
