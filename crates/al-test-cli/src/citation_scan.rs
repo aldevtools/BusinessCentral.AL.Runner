@@ -5,6 +5,7 @@
 //! bump).
 
 use crate::citation::{self, Corpus};
+use crate::citation_old::outside_generated;
 use crate::config::OracleFile;
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -154,14 +155,21 @@ fn corpus_prs(text: &str) -> Vec<u32> {
 }
 
 /// Every citation in the citing texts of `root` (`citing_texts`) that does not resolve at the checkout
-/// `corpus`, as `path:line: token: reason`, and the number of citations read.
+/// `corpus`, as `path:line: token: reason`, and the number of citations read. A pending citation in a generated table of a
+/// markdown file is not judged: the row is a registry text, read where it is written, and only a merge train and a bump
+/// rewrite the table (al-builtins `check_probes_table_unchanged`), so the row of a deleted entry stays until then.
 pub fn check(root: &Path, corpus: &Path) -> Result<(Vec<String>, usize), String> {
     let pinned = corpus_at_checkout(corpus)?;
     let prs = registry_prs();
     let (mut errors, mut read) = (Vec::new(), 0);
     for (path, text) in citing_texts(root)? {
+        let by_hand = (path.extension().is_some_and(|e| e == "md")).then(|| outside_generated(&text));
         for f in citation::find(&text) {
             read += 1;
+            let pending = matches!(&f.citation, Ok(c) if matches!(c.status, citation::Status::Pending(_)));
+            if pending && (by_hand.as_ref()).is_some_and(|outside| !outside.iter().any(|r| r.contains(&f.at.start))) {
+                continue;
+            }
             let line = text[..f.at.start].matches('\n').count() + 1;
             let token = &text[f.at.clone()];
             // A token resolves and is written as it prints (reviews r1 L2 and r2 C2 of PR 9432), so a search for it
@@ -287,6 +295,23 @@ mod tests {
             texts,
             vec![(PathBuf::from("tests/neighbors/topic/differences.tsv"), row)]
         );
+    }
+
+    /// A row of a generated table is a registry text that a pull request cannot rewrite, so the row of a deleted entry
+    /// stays until a merge train does: its pending citation is not an error. One outside the tables is.
+    #[test]
+    fn a_pending_citation_of_a_generated_row_is_left_to_the_train() {
+        let d = tempfile::tempdir().unwrap();
+        for dir in ["crates", "docs", "corpus/tests"] {
+            std::fs::create_dir_all(d.path().join(dir)).unwrap();
+        }
+        let cite = format!("{}-pr999999:\"Gone\"", citation::PREFIX);
+        let doc = format!("<!-- t:begin (generated from r) -->\n| {cite} |\n<!-- t:end -->\n{cite}\n");
+        std::fs::write(d.path().join("docs/probes-needed.md"), doc).unwrap();
+        let (errors, read) = check(d.path(), &d.path().join("corpus")).unwrap();
+        assert_eq!(read, 2);
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains("probes-needed.md:4:"), "{errors:?}");
     }
 
     #[test]
