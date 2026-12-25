@@ -17,47 +17,9 @@ mod separators;
 mod std_comma;
 mod text_codes;
 use crate::describe::Describe;
-use crate::format::{FormatCtx, civil_from_day, format_value};
+use crate::format::{FormatCtx, civil_from_day, date_names, format_value};
 use crate::value::Value;
 use rust_decimal::{Decimal, RoundingStrategy};
-
-const MONTHS: [&str; 12] = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-];
-const MONTHS_DE: [&str; 12] = [
-    "Januar",
-    "Februar",
-    "März",
-    "April",
-    "Mai",
-    "Juni",
-    "Juli",
-    "August",
-    "September",
-    "Oktober",
-    "November",
-    "Dezember",
-];
-const WEEKDAYS: [&str; 7] = [
-    "Monday",
-    "Tuesday",
-    "Wednesday",
-    "Thursday",
-    "Friday",
-    "Saturday",
-    "Sunday",
-];
 
 /// Marks an error string of [`format_with_string`] as the platform's "invalid field or attribute" error (the caller
 /// raises it; corpus:"PA Text Date Format"/Format_FormatStrings_Number, Format_OptionFieldAndOptionVariable).
@@ -254,6 +216,9 @@ fn format_codes(
     // The `<Comma,x>` cells of corpus PR 1842 that the strings below refuse (owner: `comma_point`).
     if let Some(r) = comma_point::serve(v, length, template, places, ctx) {
         return r;
+    }
+    if let Some(text) = date_names::closing_month_text(v, template, ctx).filter(|_| length == 0) {
+        return Ok(text);
     }
     format_pieces(v, length, template, places, &[], ctx)
 }
@@ -1204,20 +1169,20 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
             ms / 3_600_000 % 12
         }
     };
+    let name = |base: &str, width: Option<usize>| {
+        let month = date.map_or(1, |(_, m, _)| m);
+        let weekday = (day_no.unwrap_or(1) - 1).rem_euclid(7) as usize;
+        date_names::code_name(v, base, month, weekday, width, ctx)
+    };
     // `<Month Text,N>` and `<Weekday Text,N>`: the name cut to N characters and padded with spaces to N when it is shorter;
     // N = 0 is the whole name (corpus:"LT P144 Date Text Width": P144_MonthText_March,
     // P144_MonthText_December, P144_WeekdayText_Monday).
     if let Some((base, width)) = code.split_once(',') {
         if matches!(base, "Month Text" | "Weekday Text") {
             if let (Ok(w), Some(_)) = (width.trim().parse::<usize>(), date) {
-                // The Dutch names cut or padded to a width are not pinned (only `<Month Text> <Weekday Text>`,
-                // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067).
-                if ctx.language() == 2067 {
-                    return Err(format!("{base},{w} in the language 2067 (not pinned)"));
-                }
-                let name = date_name(v, base, date, day_no, Some(w), ctx)?;
+                let name = name(base, Some(w))?;
                 if w == 0 {
-                    return Ok(name);
+                    return Ok(name.to_string());
                 }
                 let cut: String = name.chars().take(w).collect();
                 return Ok(format!("{cut:<w$}"));
@@ -1264,10 +1229,10 @@ fn code(v: &Value, code: &str, numeric: Option<&Numeric>, ctx: &dyn FormatCtx) -
         ("Year", Some((y, _, _)), _) => year_natural(y),
         ("Month", Some((_, m, _)), _) => format!("{m}"),
         ("Month,2", Some((_, m, _)), _) => format!("{m:02}"),
-        ("Month Text", Some(_), _) => date_name(v, "Month Text", date, day_no, None, ctx)?,
+        ("Month Text", Some(_), _) => name("Month Text", None)?.to_string(),
         ("Day", Some((_, _, d)), _) => format!("{d}"),
         ("Day,2", Some((_, _, d)), _) => format!("{d:02}"),
-        ("Weekday Text", Some(_), _) => date_name(v, "Weekday Text", date, day_no, None, ctx)?,
+        ("Weekday Text", Some(_), _) => name("Weekday Text", None)?.to_string(),
         // A Time with an hour of 1 to 9 is padded with a space: 09:00 is ` 9` (corpus:"LT PnB Format Round Power"/PictureCodes_Numbers#'hours24')
         // . A DateTime keeps the zero (types/date-time RoundTrip_AndFormatCodes,
         // codeunit 70120: `02:30:00`); midnight of a Time is not pinned and stays `00`.
@@ -1540,101 +1505,6 @@ fn iso_week(day: i32) -> i32 {
     let thursday = day + (4 - ((day - 1).rem_euclid(7) + 1));
     let (y, _, _) = civil_from_day(thursday);
     (thursday - crate::format::day_from_civil(y, 1, 1)) / 7 + 1
-}
-
-/// The month and weekday names pinned in corpus:"LT GL Month Weekday": March and August
-/// under 1030, 1036, 1044 and 1053, Friday and Tuesday under those and 1031. `weekday` counts from Monday = 0.
-fn reported_name(base: &str, month: u32, weekday: i32, language: i32) -> Option<&'static str> {
-    Some(match (base, language, month, weekday) {
-        ("Month Text", 1030, 3, _) => "marts",
-        ("Month Text", 1036 | 1044 | 1053, 3, _) => "mars",
-        ("Month Text", 1030 | 1044, 8, _) => "august",
-        ("Month Text", 1036, 8, _) => "août",
-        ("Month Text", 1053, 8, _) => "augusti",
-        ("Weekday Text", 1030 | 1044 | 1053, _, 4) => "fredag",
-        ("Weekday Text", 1036, _, 4) => "vendredi",
-        ("Weekday Text", 1031, _, 4) => "Freitag",
-        ("Weekday Text", 1030 | 1044, _, 1) => "tirsdag",
-        ("Weekday Text", 1053, _, 1) => "tisdag",
-        ("Weekday Text", 1036, _, 1) => "mardi",
-        ("Weekday Text", 1031, _, 1) => "Dienstag",
-        _ => return None,
-    })
-}
-
-/// The name `<Month Text>` or `<Weekday Text>` (`width` `None`) or `<Month Text,N>` / `<Weekday Text,N>` (`Some(N)`, before the cut)
-/// shows of `v`. The names of [`reported_name`] are pinned on a plain Date, with no width and
-/// with the widths 3 (a month) and 2 (a weekday) (corpus:"LT GL Month Weekday"/Months, corpus:"LT GL Month Weekday"/Weekdays); another width of these names
-/// refuses, and a DateTime or a closing date takes the pinned names of [`code_name`] only.
-fn date_name(
-    v: &Value,
-    base: &str,
-    date: Option<(i32, u32, u32)>,
-    day_no: Option<i32>,
-    width: Option<usize>,
-    ctx: &dyn FormatCtx,
-) -> Result<String, String> {
-    let weekday = (day_no.unwrap_or(1) - 1).rem_euclid(7);
-    let reported = match v {
-        Value::Date(_, false) => date.and_then(|(_, m, _)| reported_name(base, m, weekday, ctx.language())),
-        _ => None,
-    };
-    let Some(name) = reported else {
-        return code_name(base, date, day_no, ctx.language(), ctx.dutch_report_language());
-    };
-    let measured_width = if base == "Month Text" { 3 } else { 2 };
-    if let Some(w) = width.filter(|w| *w != measured_width) {
-        return Err(format!(
-            "{base},{w} in the language {} (the width is not measured)",
-            ctx.language()
-        ));
-    }
-    Ok(name.to_string())
-}
-
-/// The name `<Month Text>` or `<Weekday Text>` shows.
-/// `dutch`: the language 2067 was set by `CurrReport.Language` in a running report (`FormatCtx::dutch_report_language`).
-fn code_name(
-    base: &str,
-    date: Option<(i32, u32, u32)>,
-    day_no: Option<i32>,
-    language: i32,
-    dutch: bool,
-) -> Result<String, String> {
-    // The month names follow `GlobalLanguage`: German is pinned (corpus:"LT PlT Session":
-    // GlobalLanguage_SetAndRestore, `März`); Dutch only as a report's language (below); another language is not.
-    if !(matches!(language, 1033 | 1031) || language == 2067 && dutch) {
-        return Err(format!("{base} in the language {language} (not pinned)"));
-    }
-    let weekday = (day_no.unwrap_or(1) - 1).rem_euclid(7);
-    Ok(match (base, date) {
-        // Dutch (Belgium): December `december` and Wednesday `woensdag` are pinned (reports/runtime/
-        // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067 `mw=december woensdag`); the other months and days are not.
-        ("Month Text", Some((_, 12, _))) if language == 2067 => "december".to_string(),
-        ("Weekday Text", Some(_)) if language == 2067 && weekday == 2 => "woensdag".to_string(),
-        (_, Some((_, m, _))) if language == 2067 => {
-            return Err(format!(
-                "{base} in the language {language} for month {m}, weekday {} (not pinned)",
-                weekday + 1
-            ));
-        }
-        ("Month Text", Some((_, m, _))) if language == 1031 => MONTHS_DE[m as usize - 1].to_string(),
-        // German weekday names: Monday `Montag` and Thursday `Donnerstag` are pinned (format-evaluate/
-        // corpus:"LT P144 Date Text Width"/P144_TextCodes_German); the other days are not.
-        (_, Some(_)) if language == 1031 => match weekday {
-            0 => "Montag".to_string(),
-            3 => "Donnerstag".to_string(),
-            _ => {
-                return Err(format!(
-                    "{base} in the language {language} for weekday {} (not pinned)",
-                    weekday + 1
-                ));
-            }
-        },
-        ("Month Text", Some((_, m, _))) => MONTHS[m as usize - 1].to_string(),
-        (_, Some(_)) => WEEKDAYS[weekday as usize].to_string(),
-        _ => String::new(),
-    })
 }
 
 #[cfg(test)]
@@ -2287,49 +2157,6 @@ mod tests {
         assert_eq!(text(fmt(at(2031, 3, 5, 12, 0, 0, 0), "<Year>")), "31");
         assert_eq!(text(fmt(at(1998, 3, 5, 12, 0, 0, 0), "<Year>")), "98");
         assert_eq!(text(fmt(at(2099, 3, 5, 12, 0, 0, 0), "<Year>")), "2099");
-    }
-    // corpus:"LT P144 Date Text Width"/P144_TextCodes_German: German weekday names.
-    #[test]
-    fn german_weekday_names_that_are_pinned() {
-        use super::code_name;
-        let mon = day_from_civil(2027, 3, 15);
-        let tue = mon + 1;
-        assert_eq!(
-            code_name("Weekday Text", Some((2027, 3, 15)), Some(mon), 1031, false).unwrap(),
-            "Montag"
-        );
-        assert_eq!(
-            code_name("Weekday Text", Some((2027, 3, 18)), Some(mon + 3), 1031, false).unwrap(),
-            "Donnerstag"
-        );
-        assert!(code_name("Weekday Text", Some((2027, 3, 16)), Some(tue), 1031, false).is_err());
-    }
-    // corpus:"LT GL Month Weekday": the German Tuesday and Friday of a plain Date; Wednesday stays refused.
-    #[test]
-    fn german_weekday_names_the_reporter_measured() {
-        use super::reported_name;
-        assert_eq!(reported_name("Weekday Text", 3, 1, 1031), Some("Dienstag"));
-        assert_eq!(reported_name("Weekday Text", 3, 4, 1031), Some("Freitag"));
-        assert_eq!(reported_name("Weekday Text", 3, 2, 1031), None);
-    }
-    // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067: Dutch December and Wednesday as a report's language; the other months
-    // and days, and 2067 that is not a report's language, are refused.
-    #[test]
-    fn dutch_names_that_are_pinned() {
-        use super::code_name;
-        let wed = day_from_civil(2024, 12, 25);
-        let dec = Some((2024, 12, 25));
-        assert_eq!(code_name("Month Text", dec, Some(wed), 2067, true).unwrap(), "december");
-        assert_eq!(
-            code_name("Weekday Text", dec, Some(wed), 2067, true).unwrap(),
-            "woensdag"
-        );
-        let tue = day_from_civil(2024, 12, 24);
-        assert!(code_name("Weekday Text", Some((2024, 12, 24)), Some(tue), 2067, true).is_err());
-        let mar = day_from_civil(2024, 3, 13);
-        assert!(code_name("Month Text", Some((2024, 3, 13)), Some(mar), 2067, true).is_err());
-        assert!(code_name("Month Text", dec, Some(wed), 2067, false).is_err());
-        assert!(code_name("Weekday Text", dec, Some(wed), 2067, false).is_err());
     }
     #[test]
     fn decimals_of_width_one_on_a_value_with_decimals_is_a_star() {
