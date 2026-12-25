@@ -148,7 +148,7 @@ impl Session {
         let from = self.miss_from(st);
         let gone = self.gone_row_end(st, &from)?;
         let on_list = gone.is_some_and(|end| end != GoneRowEnd::LastRow);
-        // A list still holds the gone row: a search that no other row answers finds it.
+        // A list still holds the gone row: a search that no other row answers finds it. A renamed row is held under its old key.
         let own = on_list
             && how == PageMethod::FindFirstField
             && Self::variant_matches(&self.control_value(st, idx)?, &wanted);
@@ -165,6 +165,9 @@ impl Session {
         while matches!(at, Value::Boolean(true)) {
             let here = self.control_value(st, idx)?;
             if Self::variant_matches(&here, &wanted) {
+                if own && self.is_row_of(st, &from)? {
+                    break;
+                }
                 return Ok(Value::Boolean(true));
             }
             // A list that holds the gone row does not hold it a second time under its new key.
