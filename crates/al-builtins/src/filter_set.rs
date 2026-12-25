@@ -12,8 +12,7 @@
 use std::collections::HashSet;
 use std::ops::{Deref, DerefMut};
 
-use crate::assumptions::{Assumption, assume};
-use crate::filter::{FieldFilter, group_keeps_filters};
+use crate::filter::FieldFilter;
 
 /// A set of this many filters or fewer is scanned, as it always was: the normal record holds none to five.
 const INDEX_FROM: usize = 32;
@@ -29,24 +28,12 @@ pub struct FilterSet {
 }
 
 impl FilterSet {
-    /// Appends `filter` at the end, as `Vec::push`, and keeps the index. A filter of a group that keeps none
-    /// ([`group_keeps_filters`]) is dropped: every method that sets a filter ends here.
+    /// Appends `filter` at the end, as `Vec::push`, and keeps the index.
     pub fn push(&mut self, filter: FieldFilter) {
-        if !group_keeps_filters(filter.group) {
-            assume(Assumption::FilterGroupAbove255);
-            return;
-        }
         if let Some(keys) = &mut self.keys {
             keys.insert((filter.field, filter.group));
         }
         self.items.push(filter);
-    }
-
-    /// [`FilterSet::push`] of each of `filters`. It hides `Vec::extend`, which would skip the group check.
-    pub fn extend(&mut self, filters: impl IntoIterator<Item = FieldFilter>) {
-        for filter in filters {
-            self.push(filter);
-        }
     }
 
     /// Removes the filters of `field` in `group` and keeps the order of the others: `retain` with that predicate.
@@ -187,20 +174,6 @@ mod tests {
 
     fn scans() -> usize {
         SCANS.with(std::cell::Cell::get)
-    }
-
-    /// Corpus PR 2825 FilterGroupHighNumbers.al: Group_255 and Group_Minus1 keep the filter, Group_256 and Group_65536 drop it.
-    #[test]
-    fn a_group_of_256_or_higher_keeps_no_filter() {
-        let groups = [255, 256, 65536, -1].map(|g| filter(1, g));
-        let mut pushed = FilterSet::default();
-        for f in groups.clone() {
-            pushed.push(f);
-        }
-        let mut extended = FilterSet::default();
-        extended.extend(groups);
-        assert_eq!(pairs(&pushed), [(1, 255), (1, -1)]);
-        assert_eq!(pairs(&extended), [(1, 255), (1, -1)]);
     }
 
     #[test]
