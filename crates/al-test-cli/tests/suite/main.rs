@@ -320,6 +320,7 @@ mod savevalues_open_page_order;
 mod selection_filter_linked_part_no_row;
 mod send_checked_handler_error;
 mod single_instance_test_codeunit;
+mod sourceless_host_part_filter;
 mod sourceless_part_first_call;
 mod sourceless_part_own_update;
 mod sourceless_part_stale_text;

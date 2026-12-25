@@ -568,6 +568,7 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         let Some(member) = import_object(c, a, false)? else {
             return Ok(Value::Guid([0; 16]));
         };
+        c.note_media_set_import(current, member);
         store(c)?
             .sets
             .borrow_mut()
@@ -582,6 +583,7 @@ fn set_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out {
         return Ok(Value::Guid([0; 16]));
     };
     let set = c.new_guid();
+    c.note_media_set_import(set, member);
     store(c)?.sets.borrow_mut().insert(set, vec![member]);
     if let Some(slot) = r {
         *slot = Value::Guid(set);
@@ -896,6 +898,7 @@ fn set_import_file(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> O
     let description = text_arg(a, 1)?;
     let member = c.new_guid();
     let set = if held == 0 { c.new_guid() } else { set };
+    c.note_media_set_import(set, member);
     let media = store(c)?;
     media.objects.borrow_mut().insert(
         member,

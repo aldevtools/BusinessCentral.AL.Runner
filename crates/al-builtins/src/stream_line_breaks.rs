@@ -141,6 +141,17 @@ pub struct LineBreakHistory {
     /// The bytes main's write would have left after the last of them, when it stopped and main's write gives other bytes
     /// (al-builtins `xml/write_to_position.rs` `main_after_stop`).
     pub xml_main_after_stop: Option<Vec<u8>>,
+    /// A `WriteTo` stopped where the next write is main's or measured on its own (`stream_after_stop`).
+    pub after_stop: Option<Box<crate::stream_after_stop::AfterStop>>,
+}
+
+/// Replaces the buffer's bytes with `bytes`, the position at their end: a .NET writer rewrote the whole content of the stream
+/// it was handed (al-runner issue 8360). It counts as a write from position 0, then the buffer is cut to the new length.
+pub fn replace_bytes(b: &BlobRef, bytes: &[u8]) {
+    b.borrow_mut().line_breaks.after_stop = None;
+    b.borrow_mut().write_pos = 0;
+    crate::stream::write_bytes(b, bytes);
+    b.borrow_mut().bytes.truncate(bytes.len());
 }
 
 /// One XML `WriteTo(OutStream)` that wrote at the stream's position or stopped (al-builtins `xml/write_to_position.rs`).
@@ -227,6 +238,7 @@ impl LineBreakHistory {
             xml_differs_from_main,
             xml_last,
             xml_main_after_stop,
+            after_stop,
         } = self;
         for n in [
             base_edits,
@@ -261,6 +273,7 @@ impl LineBreakHistory {
         }
         crate::value_codec::put_u8(out, u8::from(xml_main_after_stop.is_some()));
         crate::value_codec::put_bytes(out, xml_main_after_stop.as_deref().unwrap_or_default());
+        crate::stream_after_stop::put(after_stop.as_deref(), out);
     }
 
     /// The history [`LineBreakHistory::put`] wrote; `None` for bytes it did not write.
@@ -293,6 +306,7 @@ impl LineBreakHistory {
                 let bytes = r.bytes()?.to_vec();
                 on.then_some(bytes)
             },
+            after_stop: crate::stream_after_stop::read(r)?,
         })
     }
 

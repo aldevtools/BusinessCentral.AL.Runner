@@ -197,12 +197,15 @@ pub trait Ctx: FormatCtx {
         Ok(None)
     }
 
-    /// Whether the source OptionCaption of a field that table `table` declares is the text a reader sees: the language in
-    /// force is 1033 and the table's app ships no translation file of that language (`conv::option_field_variant`). A
-    /// context without a program answers `false`.
-    fn source_option_captions_in_force(&self, table: i32) -> bool {
-        let _ = table;
-        false
+    /// The captions of the Option field `field` of table `table` a reader sees in the language in force
+    /// (`conv::option_field_variant`); `None` keeps what the value was read with. A context without a program has none.
+    fn option_captions_in_force(
+        &self,
+        table: i32,
+        field: i32,
+    ) -> Result<Option<crate::conv::option_field_variant::CaptionsInForce>, Signal> {
+        let _ = (table, field);
+        Ok(None)
     }
 
     /// `Error` with a text is about to raise: a context may refuse it where the error is not measured (al-vm, a CaptionClass
@@ -224,6 +227,13 @@ pub trait Ctx: FormatCtx {
         false
     }
     fn set_last_error(&mut self, e: AlError);
+    /// Adds `a` to the marks the readers of the last error set (`AlError::read_hits`). The error stays as it is and nothing is
+    /// caught; a context that counts caught errors in [`Ctx::set_last_error`] sets the mark itself.
+    fn mark_last_error(&mut self, a: crate::assumptions::Assumption) {
+        let mut e = self.last_error();
+        e.read_hits = e.read_hits.with(a);
+        self.set_last_error(e);
+    }
     /// Whether the run has the newer behaviour of `gate` (ADR-015 3.4); a context with no target has every gate.
     fn gate(&self, _gate: al_version::Gate) -> bool {
         true
@@ -333,6 +343,9 @@ pub trait Ctx: FormatCtx {
     fn query(&mut self, method: &str, _recv: Option<&mut Value>, _args: &mut [Value]) -> Result<Value, Signal> {
         Err(Signal::unsupported(format!("Query.{method} needs a query runtime")))
     }
+
+    /// A `MediaSet` import made `member` of `set`: a session `StartSession` started that fails later takes it out.
+    fn note_media_set_import(&mut self, _set: [u8; 16], _member: [u8; 16]) {}
 
     /// `RecordRef`, `FieldRef` and `KeyRef` methods need the table schema and
     /// the store, like record methods. `id` is the catalog overload id
@@ -735,6 +748,13 @@ pub trait Ctx: FormatCtx {
     /// return false instead of raising when it is).
     fn ret_used(&self) -> bool {
         true
+    }
+    /// How many handles the changed Json object `object` has when it has one name: the place it was read from (the
+    /// receiver, or `Evaluate`'s `var` argument) and the copy the native gets, or the copy only for a return value
+    /// (`List.Get(1).ReadFrom(..)`), and one handle for each `var` argument of a running call that is this object, since a
+    /// `var` parameter is the caller's variable. A holder beyond them is another name.
+    fn receiver_holders(&self, _object: &Value) -> usize {
+        2
     }
     /// `Message(text)` after argument substitution. The runner decides what a
     /// message does (a test handler, an "Unhandled UI" refusal); a context
