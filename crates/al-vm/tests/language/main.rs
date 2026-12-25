@@ -225,6 +225,7 @@ mod profiler_ops;
 mod profiler_tree;
 mod qe_decimal_digits;
 mod query_getfilters_static_filter;
+mod query_save_denied;
 mod quoted_this_variable;
 mod rec_field_by_var;
 mod record_bare_exit;

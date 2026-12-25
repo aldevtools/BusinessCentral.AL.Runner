@@ -197,6 +197,25 @@ codeunit 50100 C
         K.Modify();
     end;
 }
+codeunit 50108 QueryInstall
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        Q: Query "CM TestType";
+    begin
+        Q.Open();
+    end;
+
+    trigger OnInstallAppPerDatabase()
+    var
+        Q: Query "CM TestType";
+        Opened: Boolean;
+    begin
+        Opened := Q.Open();
+    end;
+}
 codeunit 50101 OwnTest
 {
     Subtype = Test;
@@ -441,15 +460,29 @@ fn an_unmeasured_column_read_in_an_install_has_the_test_sessions_value() {
     assert_eq!((want.as_str(), got.as_str()), ("No", "No"));
 }
 
-/// A query over CodeUnit Metadata raises BC's error at Open, in the test session and in install code. Test session:
-/// assumption `query-over-virtual-table`. Install: this query (same columns and filter) raised the same error in
-/// OnInstallAppPerCompany on a local BC 28.5, standalone probe, so BC fails the install.
+/// A query over CodeUnit Metadata raises BC's error at Open, in the test session and in both triggers of an install
+/// codeunit (standalone probes on a local BC 28.5: the publish fails; assumption `query-over-virtual-table`). A procedure
+/// that code around the tests runs otherwise (no install trigger below it, or the company opening) is not measured and
+/// keeps main's rows.
 #[test]
-fn a_query_over_codeunit_metadata_is_refused_in_an_install_as_in_the_test_session() {
-    let (want, got, marks) = outside_and_in_install(|b| format!("{:?}", int_args(b, "QueryTestType", &[50101])));
-    assert!(want.contains("A query cannot be based on a virtual table."), "{want}");
-    assert!(got.contains("A query cannot be based on a virtual table."), "{got}");
-    assert!(marks.contains(&Assumption::QueryOverVirtualTable), "{marks:?}");
+fn a_query_over_codeunit_metadata_raises_in_install_triggers_and_keeps_its_rows_in_other_setup_code() {
+    const ERROR: &str = "A query cannot be based on a virtual table.";
+    let (want, plain, _) = outside_and_in_install(|b| format!("{:?}", int_args(b, "QueryTestType", &[50101])));
+    assert!(want.contains(ERROR), "{want}");
+    assert!(!plain.contains(ERROR), "{plain}");
+    for trigger in ["OnInstallAppPerCompany", "OnInstallAppPerDatabase"] {
+        let mut b = built();
+        installing(&mut b);
+        let marks = hits(|| {
+            let got = format!("{:?}", b.run_in("QueryInstall", trigger));
+            assert!(got.contains(ERROR), "{trigger}: {got}");
+        });
+        assert!(marks.contains(&Assumption::QueryOverVirtualTable), "{marks:?}");
+    }
+    let mut b = built();
+    b.session.opening_company = true;
+    let got = format!("{:?}", int_args(&mut b, "QueryTestType", &[50101]));
+    assert!(!got.contains(ERROR), "{got}");
 }
 
 /// A Feature Key filter on any column is served as in the test session.

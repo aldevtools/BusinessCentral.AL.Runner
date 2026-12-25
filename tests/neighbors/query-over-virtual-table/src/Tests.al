@@ -71,6 +71,81 @@ query 78708 "QVT Joined"
     }
 }
 
+codeunit 78709 "QVT Switch"
+{
+    SingleInstance = true;
+
+    var
+        Filters: Boolean;
+        Fails: Boolean;
+
+    procedure Set(NewFilters: Boolean; NewFails: Boolean)
+    begin
+        Filters := NewFilters;
+        Fails := NewFails;
+    end;
+
+    procedure Filtering(): Boolean
+    begin
+        exit(Filters);
+    end;
+
+    procedure Failing(): Boolean
+    begin
+        exit(Fails);
+    end;
+}
+
+table 78711 "QVT Log"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+query 78711 "QVT Switch Query"
+{
+    elements { dataitem(D; "QVT Own") { column(Id; Id) { } column(Name; Name) { } } }
+
+    trigger OnBeforeOpen()
+    var
+        Switch: Codeunit "QVT Switch";
+    begin
+        if Switch.Filtering() then
+            CurrQuery.SetRange(Id, 2, 3);
+        if Switch.Failing() then
+            Error('boom');
+    end;
+}
+
+query 78712 "QVT Field Count"
+{
+    elements { dataitem(D; Field) { column(TableNo; TableNo) { } column(Cnt) { Method = Count; } } }
+}
+
+query 78713 "QVT Writes"
+{
+    elements { dataitem(D; "QVT Own") { column(Id; Id) { } } }
+
+    trigger OnBeforeOpen()
+    var
+        Log: Record "QVT Log";
+    begin
+        Log.Id := 1;
+        Log.Insert();
+        Error('boom');
+    end;
+}
+
+query 78714 "QVT Top Trigger"
+{
+    elements { dataitem(D; "QVT Own") { column(Id; Id) { } } }
+
+    trigger OnBeforeOpen()
+    begin
+        CurrQuery.TopNumberOfRows(1);
+    end;
+}
+
 codeunit 78710 "QVT Tests"
 {
     Subtype = Test;
@@ -577,5 +652,560 @@ codeunit 78710 "QVT Tests"
         TempBlob.Content.CreateOutStream(Out);
         asserterror Q.SaveAsXml(Out);
         Check(GetLastErrorText(), Virtual);
+    end;
+
+    local procedure CheckChanged()
+    begin
+        Check(CopyStr(GetLastErrorText(), 1, 73), 'The READ function is called on a query after query metadata has been chan');
+    end;
+
+    local procedure CheckNoRow()
+    begin
+        if StrPos(GetLastErrorText(), 'not yet retrieved') = 0 then
+            Error('actual [%1]', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Change_Range_Close_Read()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Q.SetRange(Id, 3);
+        Q.Close();
+        asserterror Q.Read();
+        CheckChanged();
+        asserterror Q.Read();
+        CheckChanged();
+    end;
+
+    [Test]
+    procedure Change_Filter_Unread_Close_Read()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.SetFilter(Id, '3');
+        Q.Close();
+        asserterror Q.Read();
+        CheckChanged();
+    end;
+
+    [Test]
+    procedure Change_Top_Close_Close_Read()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Q.TopNumberOfRows(1);
+        Q.Close();
+        Q.Close();
+        asserterror Q.Read();
+        CheckChanged();
+    end;
+
+    [Test]
+    procedure Change_Close_Open_Read()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Q.SetRange(Id, 3);
+        Q.Close();
+        Q.Open();
+        Check(Format(Q.Read()), Format(true));
+        Check(Format(Q.Id), '3');
+    end;
+
+    [Test]
+    procedure Change_Clear_Read()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Q.SetRange(Id, 3);
+        Clear(Q);
+        Result := Q.Read();
+        Check(Format(Result), Format(false));
+    end;
+
+    [Test]
+    procedure Change_NeverOpened_Read()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.SetRange(Id, 3);
+        Result := Q.Read();
+        Check(Format(Result), Format(false));
+    end;
+
+    [Test]
+    procedure Change_AfterClose_Read()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Close();
+        Q.SetRange(Id, 3);
+        Result := Q.Read();
+        Check(Format(Result), Format(false));
+    end;
+
+    [Test]
+    procedure Change_None_Close_Read()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Q.Close();
+        Result := Q.Read();
+        Check(Format(Result), Format(false));
+    end;
+
+    [Test]
+    procedure Change_Read_Column()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Q.SetRange(Id, 3);
+        asserterror Q.Read();
+        CheckChanged();
+        asserterror Value := Q.Id;
+        CheckNoRow();
+    end;
+
+    [Test]
+    procedure Change_SaveTrigger_Close_Read()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Switch.Set(true, false);
+        Q.SaveAsCsv(Out);
+        Q.Close();
+        asserterror Q.Read();
+        CheckChanged();
+        asserterror Q.Read();
+        CheckChanged();
+    end;
+
+    [Test]
+    procedure Failed_Used_RowsGoOn()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Switch.Set(false, true);
+        Check(Format(Q.SaveAsCsv(Out)), Format(false));
+        Check(Format(Q.Read()), Format(true));
+        Check(Format(Q.Id), '2');
+    end;
+
+    [Test]
+    procedure Failed_Asserted_RowsGoOn()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Switch.Set(false, true);
+        asserterror Q.SaveAsCsv(Out);
+        Check(Format(Q.Read()), Format(true));
+        Check(Format(Q.Id), '2');
+    end;
+
+    [Test]
+    procedure Failed_Filtered_ReadRaises()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Switch.Set(true, true);
+        Check(Format(Q.SaveAsCsv(Out)), Format(false));
+        asserterror Q.Read();
+        CheckChanged();
+    end;
+
+    [Test]
+    procedure Format0_Used_RowsGoOn()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Check(Format(Q.SaveAsCsv(Out, 0, '')), Format(false));
+        Check(Format(Q.Read()), Format(true));
+        Check(Format(Q.Id), '2');
+    end;
+
+    [Test]
+    procedure Format0_Dropped_Error()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        asserterror Q.SaveAsCsv(Out, 0, '');
+        Check(GetLastErrorText(), 'The query output cannot be saved. The following error occurred: Missing or invalid argument: Positions');
+        Check(Format(Q.Read()), Format(true));
+        Check(Format(Q.Id), '2');
+    end;
+
+    [Test]
+    procedure Writes_Used_Stay()
+    var
+        Q: Query "QVT Writes";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Check(Format(Q.SaveAsCsv(Out)), Format(false));
+        Check(Format(Log.Count()), '1');
+    end;
+
+    [Test]
+    procedure Writes_Asserted_RollBack()
+    var
+        Q: Query "QVT Writes";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        asserterror Q.SaveAsCsv(Out);
+        Check(Format(Log.Count()), '0');
+    end;
+
+    [Test]
+    procedure Field_CountColumn_Open()
+    var
+        Q: Query "QVT Field Count";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        asserterror Q.Open();
+        Check(GetLastErrorText(), Virtual);
+    end;
+
+    [Test]
+    procedure Field_TopCall_Open()
+    var
+        Q: Query "QVT Field";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.TopNumberOfRows(1);
+        asserterror Q.Open();
+        Check(GetLastErrorText(), Virtual);
+    end;
+
+    [Test]
+    procedure TopInTrigger_Open_Read()
+    var
+        Q: Query "QVT Top Trigger";
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Log: Record "QVT Log";
+        Own: Record "QVT Own";
+        Out: OutStream;
+        Value: Integer;
+        Result: Boolean;
+    begin
+        Start();
+        Own.Id := 3;
+        Own.Name := 'THREE';
+        Own.Insert();
+        Log.DeleteAll();
+        Commit();
+        Switch.Set(false, false);
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Result := Q.Read();
+        Check(Format(Result), Format(false));
     end;
 }

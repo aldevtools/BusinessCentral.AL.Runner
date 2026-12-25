@@ -506,6 +506,7 @@ fn fill(m: &mut Maker<'_>) {
                 s.run = None;
                 s.instance = q.instance.map(|i| m.instance(i));
                 s.in_before_open = q.in_before_open;
+                s.changed_while_open = q.changed_while_open;
                 s.closed = q.closed;
                 s.reopen = q.reopen.clone();
             }
