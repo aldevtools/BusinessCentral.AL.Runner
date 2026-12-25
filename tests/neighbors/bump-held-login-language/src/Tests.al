@@ -100,11 +100,11 @@ codeunit 52828 "NB Lang Hub Function"
     end;
 }
 
+// No TestPermissions = Disabled here: under `--isolation required` that would run the codeunit on the hub.
 /// Runner 130450 starts each codeunit with the session's own language, not the one the login set, and keeps what a test sets.
 codeunit 52831 "NB Lang Runner First"
 {
     Subtype = Test;
-    TestPermissions = Disabled;
 
     var
         OnRunLanguage: Integer;
@@ -133,7 +133,6 @@ codeunit 52831 "NB Lang Runner First"
 codeunit 52832 "NB Lang Runner Second"
 {
     Subtype = Test;
-    TestPermissions = Disabled;
 
     [Test]
     procedure Language_AfterACodeunitSetAnother()
