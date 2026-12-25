@@ -1,4 +1,6 @@
 # test	status	ids or text
+NSE Copy Tests::PageSetValue_UnusedCodeunitIsNotShared	ASSUMED array-elements-share-one-object (corpus PRs 2103 and 2811)
+NSE Copy Tests::XRecGlobals_StayAfterClearAllInOnModify	ASSUMED array-elements-share-one-object (corpus PRs 2103 and 2811)
 NSE Extension Tests::ClearAll_InOwner_KeepsTheObject	ASSUMED array-elements-share-one-object (corpus PRs 2103 and 2811)
 NSE Extension Tests::ClearAll_InPageExtension_KeepsBoth	ASSUMED array-elements-share-one-object (corpus PRs 2103 and 2811)
 NSE Extension Tests::ClearAll_InPage_KeepsBoth	ASSUMED array-elements-share-one-object (corpus PRs 2103 and 2811)
