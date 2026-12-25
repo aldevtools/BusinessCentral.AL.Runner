@@ -1,5 +1,6 @@
 //! The reads that the row code of a descending DeleteAll may make (records/delete_all_order.rs
-//! `row_code_read_starts`, assumption `delete-all-webhook-is-empty`) where the corpus does not reach: the reads of
+//! `row_code_read_starts`, assumptions `delete-all-webhook-is-empty` and
+//! `delete-all-change-log-setup-get`) where the corpus does not reach: the reads of
 //! corpus-pr2642:"DRO Probe" (DeleteAllRowCodeReads.al) and the shapes next to them that stay refused.
 
 use al_builtins::assumptions::{Assumption, take_hits};
@@ -212,7 +213,11 @@ fn the_measured_reads_keep_the_scan_order_at_the_four_places() {
     for (place, kind, run) in cells {
         take_hits();
         let r = go(place, kind, run);
-        let flagged = take_hits().contains(&Assumption::DeleteAllWebhookIsEmpty);
+        let entry = match kind {
+            "cached get" => Assumption::DeleteAllChangeLogSetupGet,
+            _ => Assumption::DeleteAllWebhookIsEmpty,
+        };
+        let flagged = take_hits().contains(&entry);
         if !matches!(&r, Ok(v) if text(Ok(v.clone())) == "321") || !flagged {
             wrong.push(format!("{place} {kind} {run}: {r:?}, flagged {flagged}"));
         }
