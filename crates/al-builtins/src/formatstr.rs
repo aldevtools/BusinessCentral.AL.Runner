@@ -1608,8 +1608,14 @@ fn code_name(
     }
     let weekday = (day_no.unwrap_or(1) - 1).rem_euclid(7);
     Ok(match (base, date) {
+        ("Month Text", Some((_, 3, _)))
+            if language == 2067
+                && crate::assumptions::hit(crate::assumptions::Assumption::ReportRegionLanguageWords) =>
+        {
+            "maart".to_string()
+        }
         // Dutch (Belgium): December `december` and Wednesday `woensdag` are pinned (reports/runtime/
-        // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067 `mw=december woensdag`); the other months and days are not.
+        // corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067 `mw=december woensdag`); March is assumed above, the other months and days are refused.
         ("Month Text", Some((_, 12, _))) if language == 2067 => "december".to_string(),
         ("Weekday Text", Some(_)) if language == 2067 && weekday == 2 => "woensdag".to_string(),
         (_, Some((_, m, _))) if language == 2067 => {

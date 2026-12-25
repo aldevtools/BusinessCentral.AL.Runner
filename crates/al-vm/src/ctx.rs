@@ -23,12 +23,13 @@ impl al_builtins::format::FormatCtx for Session {
         self.report.format_region.clone()
     }
     /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
-    /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
+    /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067), and in the
+    /// OnInitReport that `Language` or `FormatRegion` of a variable runs (assumption `report-region-language-words`).
     fn dutch_report_language(&self) -> bool {
         self.report.curr_report_language == Some(2067)
             && matches!(
                 self.report.report_preview_pinned.last(),
-                Some(ReportStart::Execute | ReportStart::SaveAs | ReportStart::Run)
+                Some(ReportStart::Execute | ReportStart::SaveAs | ReportStart::Run | ReportStart::Culture)
             )
     }
     fn key_ref_fields(
@@ -128,6 +129,20 @@ impl al_builtins::format::FormatCtx for Session {
             Some(n) => self.region_language_pinned_for(n),
             None => self.report.run_language.unwrap_or(self.global_language()) == 1033,
         }
+    }
+    /// The region and the language come from `CurrReport` in a trigger, not from the report property or the report variable.
+    fn region_words_measured(&self) -> bool {
+        let r = &self.report;
+        let set_by_trigger = !r.region_property && !r.variable_region && r.run_language.is_none();
+        set_by_trigger
+            && self.global_language() == 1033
+            && r.format_region.as_deref().is_some_and(|region| {
+                crate::reports::format_region::region_words_measured(
+                    r.report_preview_pinned.last(),
+                    r.curr_report_language,
+                    region,
+                )
+            })
     }
     /// A read through Format or Evaluate takes the caption a translation file gives (ADR-053 step 2): refused only where
     /// that cannot be looked up.

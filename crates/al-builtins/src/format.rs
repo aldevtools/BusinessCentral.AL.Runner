@@ -4,6 +4,7 @@
 //!
 //! Entry points: `FormatCtx`, `FormatFail`, `try_format`, `format_value`.
 
+use crate::assumptions::{Assumption, hit};
 use crate::native::Signal;
 use crate::value::Value;
 use std::sync::Arc;
@@ -38,6 +39,11 @@ pub trait FormatCtx {
     /// `CurrReport.FormatRegion` is measured, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_D, corpus:"BD Region Tests"/Y89_Lang_DaDK_1030_R, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_D, corpus:"BD Region Tests"/Y89_Lang_NlNL_1043_R, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_D, corpus:"BD Region Tests"/Y89_Lang_EsES_1034_R, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_D, corpus:"BD Region Tests"/Y89_Lang_SvSE_1053_R, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_D, corpus:"BD Region Tests"/Y89_Lang_NbNO_1044_R, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_D, corpus:"BD Region Tests"/Y89_Lang_EnGB_2057_R, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R).
     fn region_language_pinned(&self) -> bool {
         true
+    }
+    /// Whether the words of a value under the format region in force are measured for the running report: the caption of an
+    /// Option or Enum value and the month of the long date (assumption `report-region-language-words`).
+    fn region_words_measured(&self) -> bool {
+        false
     }
     /// Why the culture of `Format` is not known here (a report trigger whose region is not pinned), else None. A value whose text
     /// would depend on the culture is then refused.
@@ -169,6 +175,12 @@ fn format_in_region(
     }
     let r = Region::parse_setter(region).ok_or_else(refuse)?;
     let text = match v {
+        // The caption follows the language of the report and no region.
+        Value::Option(..) | Value::Enum(..)
+            if standard == 0 && ctx.region_words_measured() && hit(Assumption::ReportRegionLanguageWords) =>
+        {
+            format_value(v, 0, standard, &plain)?
+        }
         // `bool=Yes` under de-DE, fr-FR and da-DK (corpus:"LT PnH CurrRpt Tests"/Culture_FormatRegion_ChangesFormat).
         Value::Boolean(_) if standard == 0 && matches!(r, Region::DeDE | Region::FrFR | Region::DaDK) => {
             format_value(v, 0, standard, &plain)?
@@ -182,12 +194,17 @@ fn format_in_region(
         }
         Value::Date(day, false) if *day != 0 && standard == 4 => {
             let (y, m, d) = civil_from_day(*day);
-            if plain.language() != 1033 && !ctx.region_language_pinned() {
+            if plain.language() != 1033
+                && !ctx.region_language_pinned()
+                && !(ctx.region_words_measured() && hit(Assumption::ReportRegionLanguageWords))
+            {
                 return Err(refuse());
             }
             let month = region::long_month(plain.language(), m).ok_or_else(refuse)?;
             match r {
                 Region::ZzZZ | Region::EnUS if plain.language() == 1033 => format_value(v, 0, standard, &plain)?,
+                // `mars 15, 2026`: the month of the language in the order of en-US.
+                Region::EnUS if ctx.region_words_measured() => format_value(v, 0, standard, &plain)?,
                 Region::ZzZZ | Region::EnUS => return Err(refuse()),
                 _ => r.long_date(y, m, d, month).ok_or_else(refuse)?,
             }
