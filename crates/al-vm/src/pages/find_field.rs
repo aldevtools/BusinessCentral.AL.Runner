@@ -2,9 +2,9 @@
 //! what BC shows when the row the page stood on was deleted while the page was open.
 
 use super::*;
-use al_builtins::assumptions::{assume, Assumption};
-use al_builtins::page_op::PageMethod;
 use crate::pages::blank_record::NoRow;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// `FindFirstField` / `FindNextField` / `FindPreviousField`: walks the rows of the view from the
