@@ -173,13 +173,13 @@ impl Session {
     }
 
     /// The text the first of `sources` gives for the language of `code` and `culture`: its entry, or the unit of its app's file
-    /// for that culture, which does not count beside a CaptionML
-    /// (corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_TranslationUnits).
+    /// for that culture. Beside a CaptionML the unit does not count
+    /// (corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_TranslationUnits), but it is looked up too: a file that
+    /// `culture_unit` refuses may give one that does.
     fn caption_entry(&self, sources: &[CaptionSource], code: &str, culture: &str) -> Result<Option<String>, String> {
         for source in sources {
-            if !source.ml
-                && let Some(text) = self.culture_unit(source.app, &source.unit, culture, source.entry("ENU"))?
-            {
+            let unit = self.culture_unit(source.app, &source.unit, culture, source.entry("ENU"))?;
+            if let Some(text) = unit.filter(|_| !source.ml) {
                 return Ok(Some(text));
             }
             if let Some(text) = source.entry(code) {

@@ -83,3 +83,4 @@ QFNB Setter Danish Tests::FlowNOneDanish	ASSUMED query-flowfield-column-name (co
 QFNB Setter Danish Tests::NormalNOneDanish	ASSUMED query-flowfield-column-name (corpus PR 2809)
 QFNB Setter Tests::FlowNStaleEnglish	ASSUMED query-flowfield-column-name (corpus PR 2809)
 QFNB Setter Tests::FlowSystemFieldAfterACaughtError	ASSUMED query-flowfield-column-name (corpus PR 2809)
+QFNB Refused Tests::LookupCaptionMLFileOfAnotherAppSwedish	REFUSED the caption of query column

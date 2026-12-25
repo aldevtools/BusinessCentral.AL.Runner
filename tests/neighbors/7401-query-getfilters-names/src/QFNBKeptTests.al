@@ -142,6 +142,19 @@ codeunit 50121 "QFNB Kept Tests"
         GlobalLanguage(Language);
     end;
 
+    // BC gives `Base Two sv` (QFNB Refused Tests, the same shape over a FlowField). Main's refusal stays.
+    [Test]
+    procedure NormalCaptionMLFileOfAnotherAppSwedish()
+    var
+        Q: Query "QFNB Base Normal";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1053);
+        AreEqual('Base Two Swedish', Q.ColumnCaption(BaseTwoLanguages));
+        GlobalLanguage(Language);
+    end;
+
     // BC gives `Base German` (local BC, no corpus cell): the merged table keeps the last CaptionML only, for FieldCaption too.
     // Main's answer stays until the merge itself changes.
     [Test]

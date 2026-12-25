@@ -66,6 +66,7 @@ table 50133 "QFNB Setter Host"
         field(9; "O B Plain"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Base Row"."B Plain"); }
         field(10; "O Base Text"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Base Row"."Base Text"); }
         field(11; "O N Stale"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Setter"."N Stale"); }
+        field(12; "O Base Two Languages"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Base Row"."Base Two Languages"); }
     }
     keys { key(PK; "O Key") { } }
 }
@@ -86,6 +87,7 @@ query 50134 "QFNB Setter Flow"
             column(BAdded; "O B Added") { }
             column(BPlain; "O B Plain") { }
             column(BaseText; "O Base Text") { }
+            column(BaseTwoLanguages; "O Base Two Languages") { }
         }
     }
 }
@@ -116,6 +118,7 @@ query 50136 "QFNB Base Normal"
             column(BAdded; "B Added") { }
             column(BPlain; "B Plain") { }
             column(BaseText; "Base Text") { }
+            column(BaseTwoLanguages; "Base Two Languages") { }
         }
     }
 }

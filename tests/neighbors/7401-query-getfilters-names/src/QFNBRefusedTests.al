@@ -41,6 +41,19 @@ codeunit 50122 "QFNB Refused Tests"
         AreEqual('x', Names.Get(1));
     end;
 
+    // The Swedish file of the base app was written for an app of another name: BC takes its unit, beside a CaptionML too.
+    [Test]
+    procedure LookupCaptionMLFileOfAnotherAppSwedish()
+    var
+        Q: Query "QFNB Setter Flow";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1053);
+        AreEqual('Base Two sv', Q.ColumnCaption(BaseTwoLanguages));
+        GlobalLanguage(Language);
+    end;
+
     local procedure AreEqual(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then
