@@ -59,6 +59,7 @@ mod flowfield_field_filter_flowfilter;
 mod flowfield_key_lookup_temporary;
 mod flowfield_key_order;
 mod flowfield_lookup_enum_into_option;
+mod flowfield_readers;
 mod flowfield_signed_recordid_lookup;
 mod flowfield_validate_negated_sum;
 mod flowfield_write;

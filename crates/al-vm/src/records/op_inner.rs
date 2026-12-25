@@ -1714,6 +1714,7 @@ impl Session {
                                         al_ir::CalcValue::Field(_)
                                             | al_ir::CalcValue::UpperLimit(_)
                                             | al_ir::CalcValue::FieldFilter(_)
+                                            | al_ir::CalcValue::UpperLimitOfFilter(_)
                                     )
                                 })
                             })

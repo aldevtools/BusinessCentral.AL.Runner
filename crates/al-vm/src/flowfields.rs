@@ -10,6 +10,7 @@
 //! the store (`tally_stored`) or through the condition FlowFields of source rows
 //! (`tally_source_rows`), then one `aggregate` and `finish_value` (the pinned value exceptions).
 
+use crate::flowfield_readers::Reader;
 use crate::platform::relation_field_no_readers::relation_field_no_database_row_read;
 use crate::{Engine, Session};
 use al_builtins::describe::Describe;
@@ -44,13 +45,20 @@ pub(crate) struct CalcFrame {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Asked {
     /// The AL call `Record.CalcFields` of one field on a Record variable, by codeunit code (`Session::flow_op`). Other callers of `Session::calc_fields` (SetAutoCalcFields, pages,
-    /// reports, xmlports, table relations) pass `Other`.
+    /// reports, xmlports, table relations) pass another one.
     CalcFields,
     /// A source row's condition on a FlowField of its own table.
     SourceRow,
     /// A filter on the FlowField that a row is checked against (`Session::passes_flow_field_filters`: the scan of a read,
     /// `CalcSums`, a table relation).
     RecordFilter,
+    /// `Record.CalcFields` as AL wrote it, in a form [`Asked::CalcFields`] leaves out: several fields, or page, table or other
+    /// code on the call stack.
+    CalcFieldsWider,
+    /// A row read into a record with `SetAutoCalcFields`.
+    AutoCalc,
+    /// A filter or the key compares a `-lookup` FlowField of a row (`Session::asked_by_rows`).
+    RowRead,
     /// Any other caller: a query, a page, a field(..) condition, a FlowField key.
     Other,
 }
@@ -488,6 +496,13 @@ impl Session {
                 f.name
             ));
         };
+        if calc
+            .conds
+            .iter()
+            .any(|c| matches!(c.value, ir::CalcValue::UpperLimitOfFilter(_)))
+        {
+            return unsupported("Validate on a FlowField with field(upperlimit(filter())) in its formula (not pinned)");
+        }
         use ir::CalcMethod as M;
         let decimal_sum = calc.method == M::Sum && f.ty == RtType::Decimal;
         let typed_error = matches!(
@@ -734,6 +749,12 @@ impl Session {
         self.calc_value_in(rec, pos, &mut Vec::new(), Asked::Other)
     }
 
+    /// The value of FlowField `pos` of the row `probe` of `rec`, whose key starts with it.
+    pub(crate) fn calc_key_value(&mut self, rec: &Rec, probe: &Rec, pos: usize) -> Result<Value, Signal> {
+        let asked = self.asked_by_rows(rec, pos, Asked::Other);
+        self.calc_value_in(probe, pos, &mut Vec::new(), asked)
+    }
+
     /// The value of FlowField `pos` of `rec` while the FlowFields on `stack` are being calculated; `asked` says who asks for it.
     fn calc_value_in(&mut self, rec: &Rec, pos: usize, stack: &mut CalcStack, asked: Asked) -> Result<Value, Signal> {
         let table = rec.borrow().table as usize;
@@ -805,7 +826,7 @@ impl Session {
             self.tally_source_rows(rec, &cx, &src_t, &stored, &flow, calc, stack)
         };
         self.show_queued_to_test_session(hidden);
-        self.aggregate(f, calc, tally?, !flow.is_empty())
+        self.aggregate(f, calc, tally?, !flow.is_empty(), self.reader_of(stack))
     }
 
     /// The rows of the source table that pass `filters`, read from the store: a count and an exist ask the store, a lookup reads
@@ -927,6 +948,7 @@ impl Session {
         calc: &ir::CalcFormula,
         tally: Tally,
         over_conditions: bool,
+        reader: Reader,
     ) -> Result<Value, Signal> {
         use ir::CalcMethod as M;
         let value = match calc.method {
@@ -954,14 +976,6 @@ impl Session {
                 return to_number(d, &f.ty, calc.method == M::Average);
             }
             M::Min | M::Max | M::Lookup => {
-                // A sign on a lookup of a RecordId gives the stored RecordId unchanged (record/flowfields/
-                // corpus:table:"REC Signed RecordId Row", corpus:"REC Signed RecordId Tests"/CalcFormula_SignedRecordIdLookup_ReturnsStoredTarget, corpus pull request
-                // 1199, al-runner issue 7266). A sign on min or max, or on a lookup of any other type, is not pinned.
-                let signed_record_id = calc.method == M::Lookup
-                    && matches!(f.ty, RtType::Library(al_builtins::library_kind::LibraryKind::RecordId));
-                if calc.negate && !signed_record_id {
-                    return unsupported("a sign on min, max or lookup");
-                }
                 let at = calc.field.expect("field");
                 let src_ty = self.engine.program.objects[calc.table]
                     .table
@@ -984,9 +998,14 @@ impl Session {
                 }
                 // Nothing matched: the type default (corpus:"CFM Tests"/Record_CalcFields_Average_FlowFieldTypeDiffersFromSource_Throws). A Time held past
                 // the day reads 00:00:00 (`sqltime::read_back`).
-                match tally.best {
+                let value = match tally.best {
                     Some(v) => crate::sqltime::read_back_value(v),
                     None => self.default_value(&f.ty),
+                };
+                if calc.negate {
+                    self.signed_value(f, calc.method, value, reader)?
+                } else {
+                    value
                 }
             }
         };
@@ -1071,6 +1090,7 @@ impl Session {
                 .find(|x| x.field == q)
                 .map(|x| x.expr.clone())
         };
+        let reader = self.reader_of(stack);
         // (source field, filter, replaces other conditions on that field)
         let mut parts: Vec<(usize, FilterExpr, bool)> = Vec::new();
         for c in &calc.conds {
@@ -1152,40 +1172,15 @@ impl Session {
                     if !own[*q].flow_filter {
                         return unsupported("upperlimit() of a field that is not a flow filter");
                     }
-                    // corpus:"CFF Tests"/Record_CalcFields_FieldUpperLimit_AppliesOnlyTheUpperBoundOfTheFlowFilter: only the
-                    // upper bound of the caller's range; none set means none.
-                    match flow(*q) {
-                        None => {}
-                        Some(FilterExpr::Range(_, Some(hi))) => {
-                            parts.push((c.field, FilterExpr::Range(None, Some(hi)), false));
-                        }
-                        // A filter of one value is its own upper limit, and so is `<=` a value (corpus:"LT UL Upper Limit":
-                        // UpperLimit_OneValue `setfilter_format_d`, `setfilter_le_d`).
-                        Some(FilterExpr::Eq(hi) | FilterExpr::Le(hi)) => {
-                            parts.push((c.field, FilterExpr::Range(None, Some(hi)), false));
-                        }
-                        // An open end, `<`, `>`, `<>` and several values are more than one range (corpus:"LT UL Upper Limit":
-                        // UpperLimit_OneValue `setfilter_lt_d`, UpperLimit_OpenAndEmpty). The code is DB:NotIntervalFilter
-                        // (corpus:"LT AD UL Error Code"/UpperLimit_MoreThanOneRange_ErrorCode, corpus:"LT AD UL Error Code"/UpperLimit_ErrorCode_ThenClear).
-                        Some(
-                            e @ (FilterExpr::Range(Some(_), None)
-                            | FilterExpr::Lt(_)
-                            | FilterExpr::Gt(_)
-                            | FilterExpr::Ne(_)
-                            | FilterExpr::Or(_)),
-                        ) => {
-                            let text = self.filter_text(&e)?;
-                            let t = self.table(rec)?;
-                            return Err(crate::transactions::al_error_code(
-                                &format!(
-                                    "The filter expression \"{text}\" applied to the field {} in the {} table results in more than one range.",
-                                    self.field_caption(&t, *q),
-                                    self.caption(&t)
-                                ),
-                                "DB:NotIntervalFilter",
-                            ));
-                        }
-                        Some(_) => return unsupported("upperlimit() of a filter that is not a range"),
+                    // The upper bound of the caller's filter; none set means none (`flowfield_readers`).
+                    if let Some(e) = flow(*q) {
+                        let e = self.upper_limit(rec, (calc.table, c.field), *q, e, reader)?;
+                        parts.push((c.field, e, false));
+                    }
+                }
+                ir::CalcValue::UpperLimitOfFilter(q) => {
+                    if let Some(e) = self.upper_limit_of_filter(rec, (calc.table, c.field), *q, flow(*q), reader)? {
+                        parts.push((c.field, e, false));
                     }
                 }
                 ir::CalcValue::FieldFilter(q) if own[*q].flow_filter => {
@@ -1197,7 +1192,16 @@ impl Session {
                     // Code FlowFilter (al-runner issue 7433; corpus:"REC FfDate Tests"/DateFlowFilter_NotSet_AndOneDate, corpus:"REC FfDate Tests"/DateFlowFilter_Ranges,
                     // corpus:"REC FfDate Tests"/DateFlowFilter_ListsNotEqualAndBlank, corpus:"REC FfDate Tests"/DateFlowFilter_WithCodeFlowFilter). Other forms (`>=`, `<=`, `&`, ...) are not pinned. Another type is not pinned.
                     let pf = &own[*q];
-                    match (&pf.ty, flow(*q)) {
+                    let set = flow(*q);
+                    let alone = calc.conds.iter().filter(|o| o.field == c.field).count() == 1;
+                    if let Some(e) = &set
+                        && alone
+                        && self.dates_match_no_integer(rec, (calc.table, c.field), *q, e, reader)?
+                    {
+                        parts.push((c.field, FilterExpr::Or(Vec::new()), false));
+                        continue;
+                    }
+                    match (&pf.ty, set) {
                         (_, None) => {}
                         (RtType::Date, Some(e)) if !date_flow_filter_pinned(&e) => {
                             return unsupported(
@@ -1219,7 +1223,7 @@ impl Session {
                             }
                             // Whether it takes over from another condition on the same source field, as a normal field's
                             // filter text does, is not pinned.
-                            if calc.conds.iter().filter(|o| o.field == c.field).count() > 1 {
+                            if !alone {
                                 return unsupported(
                                     "field(filter()) of a FlowFilter beside another condition on the same field (not pinned)",
                                 );
@@ -1482,7 +1486,8 @@ impl Session {
         };
         for f in filters.iter() {
             self.check_calc_field(table, f.field)?;
-            let v = self.calc_value_in(&probe, f.field, &mut Vec::new(), Asked::RecordFilter)?;
+            let asked = self.asked_by_rows(rec, f.field, Asked::RecordFilter);
+            let v = self.calc_value_in(&probe, f.field, &mut Vec::new(), asked)?;
             if !f.expr.matches(&v)? {
                 return Ok(false);
             }
@@ -1564,7 +1569,7 @@ impl Session {
         // A temporary record loads an auto-calculated Blob like a stored row (corpus:"LT TB Temporary Blob":
         // Temporary_SetAutoCalcFields_ThenFind).
         self.permission_autocalc = true;
-        let r = self.calc_fields(rec, &auto);
+        let r = self.calc_fields_asked(rec, &auto, Asked::AutoCalc);
         self.permission_autocalc = false;
         r
     }

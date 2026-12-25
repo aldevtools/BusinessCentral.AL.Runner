@@ -1,0 +1,216 @@
+// What no corpus test measures: refused on main and on the branch. A codeunit of its own, because a refused test marks the later ones.
+codeunit 50112 "NFF Refused"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SignedMin_Filter()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetFilter(NMin, '<-1');
+        Assert('2', Format(H.Count()));
+    end;
+
+    [Test]
+    procedure SignedMin_Key()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetCurrentKey(NMin);
+        Assert('H2,H1,H3,', Rows(H));
+    end;
+
+    [Test]
+    procedure SignedMin_Integer()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.CalcFields(NMinInt);
+        Assert('-1', Format(H.NMinInt));
+    end;
+
+    [Test]
+    procedure SignedMin_FieldRef()
+    var
+        H: Record "NFF Head";
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        Seed(H);
+        RR.GetTable(H);
+        FR := RR.Field(H.FieldNo(NMin));
+        FR.CalcField();
+        Assert('-3', Format(FR.Value()));
+    end;
+
+    [Test]
+    procedure SignedMin_TemporaryRecord()
+    var
+        H: Record "NFF Head";
+        X: Record "NFF Head" temporary;
+    begin
+        Seed(H);
+        X."Code" := 'H1';
+        X.Insert();
+        X.CalcFields(NMin);
+        Assert('-3', Format(X.NMin));
+    end;
+
+    [Test]
+    procedure SignedLookup_FindFirst()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetFilter(NLook, '<-1');
+        H.FindFirst();
+        Assert('H1', H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyBufferBeforeCalcFields()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        Assert('10.5', Format(H.NLook));
+    end;
+
+    [Test]
+    procedure SignedLookup_Query()
+    var
+        H: Record "NFF Head";
+        QN: Query "NFF Signed Look";
+    begin
+        Seed(H);
+        QN.Open();
+        QN.Read();
+        Assert('10.5', Format(QN.V));
+    end;
+
+    [Test]
+    procedure SignedLookup_ConditionOfAnotherFormula()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.CalcFields(OverSigned);
+        Assert('1', Format(H.OverSigned));
+    end;
+
+    [Test]
+    procedure UpperLimitOfFilter_OneValue()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetRange(DateF, 20260210D);
+        H.CalcFields(UpToF);
+        Assert('13.5', Format(H.UpToF));
+    end;
+
+    [Test]
+    procedure UpperLimitOfFilter_Filter()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetRange(DateF, 20260110D, 20260210D);
+        H.SetFilter(UpToF, '>1');
+        Assert('3', Format(H.Count()));
+    end;
+
+    [Test]
+    procedure UpperLimitOfFilter_Validate()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.Validate(UpToF, 5);
+        Assert('5', Format(H.UpToF));
+    end;
+
+    [Test]
+    procedure DateRangeOverIntegerField_RowBeyondSeven()
+    var
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        L.Get(1);
+        L.Qty := 8;
+        L.Modify();
+        H.SetRange(DateF, 20260110D, 20260210D);
+        H.CalcFields(Mixed);
+        Assert('0', Format(H.Mixed));
+    end;
+
+    [Test]
+    procedure DateOverIntegerField_OneValue()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetRange(DateF, 20260210D);
+        H.CalcFields(Mixed);
+        Assert('0', Format(H.Mixed));
+    end;
+
+    local procedure Seed(var H: Record "NFF Head")
+    var
+        L: Record "NFF Line";
+    begin
+        L.DeleteAll();
+        H.DeleteAll();
+        AddLine(1, 'H1', 10.5, 20260110D);
+        AddLine(2, 'H1', 3, 20260210D);
+        AddLine(3, 'H2', 7, 20260310D);
+        AddHead('H1', 3);
+        AddHead('H2', 2);
+        AddHead('H3', 1);
+        H.Get('H1');
+    end;
+
+    local procedure AddLine(Id: Integer; Owner: Code[10]; Amt: Decimal; Day: Date)
+    var
+        L: Record "NFF Line";
+    begin
+        L.Id := Id;
+        L.Owner := Owner;
+        L.Amt := Amt;
+        L.Qty := Id;
+        L.Day := Day;
+        L.State := L.State::Closed;
+        L.Insert();
+    end;
+
+    local procedure AddHead(HeadCode: Code[10]; Rank: Integer)
+    var
+        H: Record "NFF Head";
+    begin
+        H."Code" := HeadCode;
+        H.Rank := Rank;
+        H.Insert();
+    end;
+
+    local procedure Rows(var H: Record "NFF Head") Result: Text
+    begin
+        if H.FindSet() then
+            repeat
+                Result += H."Code" + ',';
+            until H.Next() = 0;
+    end;
+
+    local procedure Assert(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('expected [%1] but was [%2]', Expected, Actual);
+    end;
+}
