@@ -1764,3 +1764,62 @@ codeunit 50103 "WR4 Holder" implements "WR4 Keeper"
         exit(Held);
     end;
 }
+
+page 50163 "WR4 HeaderListAlias"
+{
+    PageType = Worksheet;
+    SourceTable = "WR4 Line";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(OrderNoFld; OrderNo)
+            {
+                ApplicationArea = All;
+                trigger OnValidate()
+                begin
+                    if OrderNo = 'F' then
+                        CurrPage.Update(false);
+                    if OrderNo = 'U' then
+                        CurrPage.Update(true);
+                end;
+            }
+            field(OtherFld; Other) { ApplicationArea = All; }
+            field(HV; Names.Get(1)) { ApplicationArea = All; }
+            repeater(Lines)
+            {
+                field(Tag; Rec.Tag) { ApplicationArea = All; Editable = false; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Names.Add('');
+        Spare := Names;
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add(Rec.Tag);
+        Spare.Set(1, Rec.Tag);
+    end;
+
+    protected var
+        HeaderTxt: Text;
+
+    var
+        Held: Record "WR4 Line";
+        Log: Codeunit "WR4 Log";
+        OrderNo: Code[20];
+        Other: Code[20];
+        RowOn: Boolean;
+        Names: List of [Text];
+        Spare: List of [Text];
+}

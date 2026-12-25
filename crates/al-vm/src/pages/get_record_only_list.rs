@@ -17,7 +17,8 @@ struct PageVars {
     /// Loaded, or handed on by `var`.
     read: HashSet<usize>,
     /// Assigned, handed on by `var`, or loaded when its type is one object under several names (`shares_object`): a routine
-    /// that holds such an object can change it in more ways than this scan sees.
+    /// that holds such an object can change it in more ways than this scan sees. One such variable in the set puts every
+    /// such variable of the page in it.
     set: HashSet<usize>,
     /// A `ClearAll()` resets every variable.
     clear_all: bool,
@@ -64,6 +65,13 @@ impl PageVars {
                     _ => {}
                 }
             });
+        }
+        // Two page variables may hold one object (`Spare := Names` in OnOpenPage), so a change through one shows in every
+        // other. Rec is left out: the trigger sets it only as itself.
+        let rec = program.objects[page].rec_slot;
+        let shared = |n: usize| Some(n) != rec && shares_object(&globals[n].ty);
+        if out.set.iter().any(|n| shared(*n)) {
+            out.set.extend((0..globals.len()).filter(|n| shared(*n)));
         }
         out
     }
