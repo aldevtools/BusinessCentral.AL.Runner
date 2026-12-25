@@ -1660,6 +1660,14 @@ pub(crate) fn culture_name(id: i32) -> Option<&'static str> {
     LANGUAGES.iter().find(|l| l.0 == id).map(|l| l.4)
 }
 
+/// The abbreviated names of Windows language `id` and of its primary language (`DES`, `DEU` for 2055), the codes under which a
+/// CaptionML is searched for the language, `None` for one the table lacks.
+pub(crate) fn language_codes(id: i32) -> [Option<&'static str>; 2] {
+    let code = |id: i32| LANGUAGES.iter().find(|l| l.0 == id).map(|l| l.2);
+    let primary = PRIMARY_LANGUAGE_IDS.binary_search_by_key(&id, |p| p.0).ok();
+    [code(id), primary.and_then(|i| code(PRIMARY_LANGUAGE_IDS[i].1))]
+}
+
 #[cfg(test)]
 mod tests {
     use super::LANGUAGE_SELECTION;

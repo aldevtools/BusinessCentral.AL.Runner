@@ -5,22 +5,17 @@
 //! What the pinned corpus does not cover yet is assumption `query-flowfield-column-name` (al-runner issue 7401).
 
 use crate::Session;
-use crate::hostvalues::{
-    SYSTEM_CREATED_AT, SYSTEM_CREATED_BY, SYSTEM_ID, SYSTEM_MODIFIED_AT, SYSTEM_MODIFIED_BY, SYSTEM_ROW_VERSION,
-};
-use crate::platform::objects::ml_entry;
-use crate::recmeta::string_literal;
+use crate::hostvalues::{SYSTEM_ID, SYSTEM_ROW_VERSION};
+use crate::platform::language_codes;
+use crate::recmeta::{WrittenCaption, string_literal};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::format::FormatCtx;
+use al_builtins::format::{FormatCtx, ml_entries};
 use al_builtins::native::{Signal, unsupported};
 use al_data::TableDef;
 use al_ir as ir;
 
 /// The caption of the SystemRowVersion field in every measured language, and the name of a column over an Exist FlowField.
 const TIMESTAMP: &str = "timestamp";
-
-/// The language beside English in which captions of system fields and of CaptionML are measured.
-const GERMAN: i32 = 1031;
 
 impl Session {
     /// The caption of column `col`: its `Caption` property, its name when it has a `Method`, else the caption of its field.
@@ -29,8 +24,9 @@ impl Session {
         let c = &def.columns[col];
         let table = def.items[c.item].table;
         let read = |f: usize| self.engine.program.objects[table].table.as_ref()?.fields.get(f);
-        if let Some(flow) = c.field.and_then(read).filter(|f| !f.stored) {
-            // A Caption beside a Method does not count here, as it does for a column over a normal field.
+        if let Some(flow) = c.field.and_then(read).filter(|f| !f.stored && !f.flow_filter) {
+            // The name, as over a normal field (corpus-pr2809:"LT QOJ Outer Flow Below Join"/GetFilters_FlowField_MethodColumns).
+            // A Caption beside the Method does not count, as it does there.
             if c.method.is_some() && c.caption.is_none() {
                 return Ok(c.name.clone());
             }
@@ -52,7 +48,7 @@ impl Session {
         let Some(field) = c.field else {
             return unsupported("the caption of a Count column without a Caption property (not pinned)");
         };
-        self.field_caption_of_column(c, table, field)
+        self.normal_field_caption(c, table, field)
     }
 
     /// The caption of the field that the CalcFormula of a column's FlowField reads: the field it names, the first field of the
@@ -72,35 +68,9 @@ impl Session {
                 c.name
             ));
         };
-        if let Some(what) = self.unmeasured_source(calc.table, field) {
-            return unsupported(format!(
-                "the caption of query column {} over a FlowField that reads {what}, in language {} (not pinned)",
-                c.name,
-                FormatCtx::language(self)
-            ));
-        }
-        self.field_caption_of_column(c, calc.table, field)
-    }
-
-    /// What makes the caption of field `field` of table `table` in the language in force one that nobody measured: a system field
-    /// outside English and German, or a CaptionML outside English without a German entry under 1031. A column over a normal
-    /// field keeps the English caption there.
-    fn unmeasured_source(&self, table: usize, field: usize) -> Option<&'static str> {
-        let language = FormatCtx::language(self);
-        let t = self.engine.tables[table].as_ref()?;
-        if (SYSTEM_ID..SYSTEM_ROW_VERSION).contains(&t.fields[field].id) {
-            return (![1033, GERMAN].contains(&language)).then_some("a system field");
-        }
-        let ml = self.caption_ml(t, field)?;
-        (language != 1033 && german_entry(&ml, language).is_none()).then_some("a field with a CaptionML")
-    }
-
-    /// The CaptionML of a field without a Caption.
-    fn caption_ml(&self, t: &TableDef, field: usize) -> Option<String> {
-        match self.field_property(t, field, "Caption") {
-            Some(_) => None,
-            None => self.field_property(t, field, "CaptionML"),
-        }
+        let t = self.engine.tables[calc.table].clone().expect("table");
+        self.caption_without_class(&t, field)
+            .or_else(|why| unsupported(format!("the caption of query column {}: {why}", c.name)))
     }
 
     /// The first field of the primary key of table `table`. A table that declares no key has the field with the lowest number
@@ -116,57 +86,187 @@ impl Session {
             .min_by_key(|&pos| t.fields[pos].id)
     }
 
-    /// The caption field `field` of table `table` gives a query column. It is the field's caption without its CaptionClass:
-    /// no literal area and no expression counts here, unlike in `FieldCaption` (`field_caption_written`).
-    fn field_caption_of_column(&self, c: &ir::QueryColumn, table: usize, field: usize) -> Result<String, Signal> {
+    /// The caption a column over normal field `field` of table `table` takes. Where `FieldCaption` has the same text, or this
+    /// rule refuses, the column goes by that text as before; every other text is the assumption's.
+    fn normal_field_caption(&self, c: &ir::QueryColumn, table: usize, field: usize) -> Result<String, Signal> {
         let t = self.engine.tables[table].clone().expect("table");
-        if let Some(why) = self.field_caption_class_refusal(&t, field) {
-            return unsupported(why);
-        }
-        if let Some(class) = self.field_property(&t, field, "CaptionClass") {
-            if string_literal(&class).is_some_and(|text| !text.contains(',')) {
-                return unsupported(format!(
-                    "the caption of query column {} whose field's CaptionClass {class} has no comma (not pinned)",
-                    c.name
-                ));
+        let read = match self.field_caption_written(&t, field, false) {
+            Ok(WrittenCaption::Text(text)) => Some(text),
+            _ => None,
+        };
+        match (self.caption_without_class(&t, field), read) {
+            (Ok(text), Some(read)) if text == read => Ok(text),
+            (Err(_), Some(read)) => Ok(read),
+            (Ok(text), _) => {
+                assume(Assumption::QueryFlowFieldColumnName);
+                Ok(text)
             }
-            assume(Assumption::QueryFlowFieldColumnName);
+            (Err(why), None) => unsupported(format!("the caption of query column {}: {why}", c.name)),
         }
-        match self.field_caption_translation(&t, field, false) {
-            Err(why) => return unsupported(why),
-            Ok(Some(text)) => return Ok(text),
-            Ok(None) => {}
-        }
+    }
+
+    /// The caption of field `field` of `t` in the language in force, as a query column takes it: no CaptionClass counts,
+    /// unlike in `FieldCaption` (`field_caption_written`). `Err` says what nobody measured.
+    fn caption_without_class(&self, t: &TableDef, field: usize) -> Result<String, String> {
         let language = FormatCtx::language(self);
-        if let Some(caption) = system_field_caption(&t, field, language) {
-            assume(Assumption::QueryFlowFieldColumnName);
-            return Ok(caption.into());
+        let f = &t.fields[field];
+        if f.id >= SYSTEM_ID {
+            return system_field_caption(f.id, language)
+                .map(str::to_string)
+                .ok_or_else(|| format!("system field {} in language {language} (not pinned)", f.name));
         }
-        let entry = self.caption_ml(&t, field).and_then(|ml| german_entry(&ml, language));
-        if let Some(text) = entry {
-            assume(Assumption::QueryFlowFieldColumnName);
+        if let Some(text) = self.column_caption_translation(t, field)? {
             return Ok(text);
         }
-        Ok(self.field_caption(&t, field))
+        let shape = self.engine.program.objects[t.object as usize].table.as_ref();
+        let declared = shape.and_then(|s| s.fields.get(field));
+        let (captions, modified) = declared.map_or((Vec::new(), false), |d| {
+            (declared_captions(&d.properties), d.caption_modified)
+        });
+        let entry = |code: &str| {
+            captions
+                .iter()
+                .find(|(k, _)| k.eq_ignore_ascii_case(code))
+                .map(|(_, text)| text.clone())
+        };
+        let ml = self.field_property(t, field, "CaptionML").is_some();
+        let unmeasured =
+            |what: &str| -> Result<String, String> { Err(format!("field {} {what} (not pinned)", f.name)) };
+        if ml && modified && self.table_extensions(t.object as usize) > 1 {
+            return unmeasured("whose captions table extensions set, of a table with more than one");
+        }
+        let codes = language_codes(language);
+        // The merged table keeps the last CaptionML only: an entry it lacks can stand in the one it replaced.
+        let replaced = modified && ml && self.field_property(t, field, "Caption").is_none();
+        match codes.into_iter().flatten().find_map(&entry) {
+            Some(text) => Ok(text),
+            None if replaced => unmeasured(&format!(
+                "whose CaptionML a table extension sets without an entry for language {language}"
+            )),
+            None if ml && codes[1].is_none() => unmeasured(&format!(
+                "with a CaptionML in language {language}, whose language code is unknown"
+            )),
+            None => Ok(entry("ENU").unwrap_or_else(|| f.name.clone())),
+        }
     }
 }
 
-/// The German entry of a CaptionML, when `language` is German: the one language beside English whose entry is measured.
-/// `None` without one: no English entry in its place.
-fn german_entry(ml: &str, language: i32) -> Option<String> {
-    (language == GERMAN).then(|| ml_entry(ml, "DEU").ok()?).flatten()
+/// The captions a field declares by language code. A Caption is the ENU entry; what a table extension sets comes later in
+/// `properties` and replaces the entries of the same language only.
+fn declared_captions(properties: &[(String, String)]) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = Vec::new();
+    for (name, value) in properties {
+        let entries = match name.to_ascii_lowercase().as_str() {
+            "caption" => string_literal(value)
+                .map(|text| vec![("ENU".into(), text)])
+                .unwrap_or_default(),
+            "captionml" => ml_entries(value).unwrap_or_default(),
+            _ => continue,
+        };
+        for (code, text) in entries {
+            out.retain(|(k, _)| !k.eq_ignore_ascii_case(&code));
+            out.push((code, text));
+        }
+    }
+    out
 }
 
-/// The caption of a system field where it is not the English one the field declares: `timestamp` for SystemRowVersion in every
-/// language, and the German captions.
-fn system_field_caption(t: &TableDef, field: usize, language: i32) -> Option<&'static str> {
-    match (t.fields[field].id, language) {
-        (SYSTEM_ROW_VERSION, _) => Some(TIMESTAMP),
-        (SYSTEM_ID, GERMAN) => Some("System-ID"),
-        (SYSTEM_CREATED_AT, GERMAN) => Some("Erstellt am"),
-        (SYSTEM_CREATED_BY, GERMAN) => Some("Erstellt von"),
-        (SYSTEM_MODIFIED_AT, GERMAN) => Some("Geändert am"),
-        (SYSTEM_MODIFIED_BY, GERMAN) => Some("Geändert von"),
-        _ => None,
+/// The caption of system field `id`: `timestamp` for SystemRowVersion in every language, else the measured texts.
+fn system_field_caption(id: u32, language: i32) -> Option<&'static str> {
+    if id == SYSTEM_ROW_VERSION {
+        return Some(TIMESTAMP);
     }
+    // SystemId, SystemCreatedAt, SystemCreatedBy, SystemModifiedAt, SystemModifiedBy.
+    let texts: [&str; 5] = match language {
+        1033 | 2057 | 3081 | 4105 | 2068 | 1078 | 4103 | 5132 => {
+            ["System ID", "Created At", "Created By", "Modified At", "Modified By"]
+        }
+        1031 | 2055 | 3079 => [
+            "System-ID",
+            "Erstellt am",
+            "Erstellt von",
+            "Geändert am",
+            "Geändert von",
+        ],
+        1036 | 2060 => ["ID système", "Créé à", "Créé par", "Modifié à", "Modifié par"],
+        3084 => ["Code système", "Créé à", "Créé par", "Modifié à", "Modifié par"],
+        1030 => [
+            "System-id",
+            "Oprettet kl.",
+            "Oprettet af",
+            "Redigeret kl.",
+            "Redigeret af",
+        ],
+        1034 | 2058 | 3082 => [
+            "Id. de sistema",
+            "Hora de creación",
+            "Autor",
+            "Hora de modificación",
+            "Autor de la modificación",
+        ],
+        1035 => ["Järjestelmän tunnus", "Luotu", "Luonut", "Muokattu", "Muokannut"],
+        1040 | 2064 => [
+            "ID sistema",
+            "Ora creazione",
+            "Autore creazione",
+            "Ora modifica",
+            "Autore modifica",
+        ],
+        1043 | 2067 => [
+            "Systeem-id",
+            "Gemaakt om",
+            "Gemaakt door",
+            "Gewijzigd op",
+            "Gewijzigd door",
+        ],
+        1044 => ["System-ID", "Opprettet", "Opprettet av", "Endret", "Endret av"],
+        1053 => [
+            "System-ID",
+            "Skapades vid",
+            "Skapades av",
+            "Ändrades vid",
+            "Ändrades av",
+        ],
+        1045 => [
+            "Identyfikator systemu",
+            "Utworzono o",
+            "Utworzone przez",
+            "Zmodyfikowano o",
+            "Zmodyfikowane przez",
+        ],
+        1046 => [
+            "ID do Sistema",
+            "Criação em",
+            "Criação de",
+            "Modificação em",
+            "Modificação de",
+        ],
+        2070 => [
+            "ID do Sistema",
+            "Criado Em",
+            "Criado Por",
+            "Modificado Em",
+            "Modificado Por",
+        ],
+        1041 => ["システム ID", "作成日時", "作成者", "変更日時", "更新者"],
+        1049 => [
+            "ИД системы",
+            "Когда создано",
+            "Кем создано",
+            "Когда изменено",
+            "Кем изменено",
+        ],
+        1050 => [
+            "ID sustava",
+            "Izrađeno u",
+            "Autor izrade",
+            "Izmijenjeno na",
+            "Autor izmjene",
+        ],
+        9242 => ["ID sistema", "Vreme kreiranja", "Autor", "Vreme izmene", "Autor izmene"],
+        2052 => ["系统 ID", "创建时间", "创建者", "修改时间", "修改者"],
+        1028 | 3076 => ["系統識別碼", "建立時間", "建立者", "修改時間", "修改者"],
+        _ => return None,
+    };
+    texts.get((id - SYSTEM_ID) as usize).copied()
 }

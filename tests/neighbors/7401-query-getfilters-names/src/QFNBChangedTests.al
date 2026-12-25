@@ -267,6 +267,208 @@ codeunit 50120 "QFNB Changed Tests"
         AreEqual('Erstellt von', Caption);
     end;
 
+    [Test]
+    procedure LookupNoComma()
+    var
+        Q: Query "QFNB Flow";
+    begin
+        AreEqual('No Comma Caption', Q.ColumnCaption(NoComma));
+        Clear(Q);
+        Q.SetFilter(NoComma, 'X');
+        AreEqual('No Comma Caption: X', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure NormalNoComma()
+    var
+        Q: Query "QFNB Normal";
+    begin
+        AreEqual('No Comma Caption', Q.ColumnCaption(NoComma));
+        Clear(Q);
+        Q.SetFilter(NoComma, 'X');
+        AreEqual('No Comma Caption: X', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure LookupTwoClasses()
+    var
+        Q: Query "QFNB Flow";
+    begin
+        AreEqual('Two Classes Caption', Q.ColumnCaption(TwoClasses));
+        Clear(Q);
+        Q.SetFilter(TwoClasses, 'X');
+        AreEqual('Two Classes Caption: X', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure NormalTwoClasses()
+    var
+        Q: Query "QFNB Normal";
+    begin
+        AreEqual('Two Classes Caption', Q.ColumnCaption(TwoClasses));
+        Clear(Q);
+        Q.SetFilter(TwoClasses, 'X');
+        AreEqual('Two Classes Caption: X', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure MaxSystemFieldFrench()
+    var
+        Q: Query "QFNB Flow";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1036);
+        AreEqual('Créé à', Q.ColumnCaption(Created));
+        GlobalLanguage(Language);
+    end;
+
+    [Test]
+    procedure NormalSystemFieldFrench()
+    var
+        Q: Query "QFNB Normal";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1036);
+        AreEqual('Créé par', Q.ColumnCaption(CreatedBy));
+        GlobalLanguage(Language);
+    end;
+
+    [Test]
+    procedure LookupCaptionMLFrench()
+    var
+        Q: Query "QFNB Flow";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1036);
+        AreEqual('French Caption', Q.ColumnCaption(TwoLanguages));
+        Clear(Q);
+        Q.SetFilter(TwoLanguages, 'X');
+        AreEqual('French Caption: X', Q.GetFilters());
+        GlobalLanguage(Language);
+    end;
+
+    [Test]
+    procedure LookupCaptionMLSwissGerman()
+    var
+        Q: Query "QFNB Flow";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(2055);
+        AreEqual('German Caption', Q.ColumnCaption(TwoLanguages));
+        Clear(Q);
+        Q.SetFilter(TwoLanguages, 'X');
+        AreEqual('German Caption: X', Q.GetFilters());
+        GlobalLanguage(Language);
+    end;
+
+    [Test]
+    procedure NormalCaptionMLSwissGerman()
+    var
+        Q: Query "QFNB Normal";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(2055);
+        AreEqual('German Caption', Q.ColumnCaption(TwoLanguages));
+        Clear(Q);
+        Q.SetFilter(TwoLanguages, 'X');
+        AreEqual('German Caption: X', Q.GetFilters());
+        GlobalLanguage(Language);
+    end;
+
+    [Test]
+    procedure NormalCaptionMLFrench()
+    var
+        Q: Query "QFNB Normal";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1036);
+        AreEqual('French Caption', Q.ColumnCaption(TwoLanguages));
+        Clear(Q);
+        Q.SetFilter(TwoLanguages, 'X');
+        AreEqual('French Caption: X', Q.GetFilters());
+        GlobalLanguage(Language);
+    end;
+
+    [Test]
+    procedure LookupEnglishOnlyGerman()
+    var
+        Q: Query "QFNB Flow";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1031);
+        AreEqual('English Only', Q.ColumnCaption(EnglishOnly));
+        Clear(Q);
+        Q.SetFilter(EnglishOnly, 'X');
+        AreEqual('English Only: X', Q.GetFilters());
+        GlobalLanguage(Language);
+    end;
+
+    [Test]
+    procedure LookupCaptionThenGerman()
+    var
+        Q: Query "QFNB Flow";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1031);
+        AreEqual('Extension German', Q.ColumnCaption(ThenGerman));
+        Clear(Q);
+        Q.SetFilter(ThenGerman, 'X');
+        AreEqual('Extension German: X', Q.GetFilters());
+        GlobalLanguage(Language);
+    end;
+
+    [Test]
+    procedure LookupReplacedMLEnglish()
+    var
+        Q: Query "QFNB Flow";
+    begin
+        AreEqual('Extension English', Q.ColumnCaption(ReplacedML));
+        Clear(Q);
+        Q.SetFilter(ReplacedML, 'X');
+        AreEqual('Extension English: X', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure FlowFilterElementWithClass()
+    var
+        Q: Query "QFNB Flow";
+    begin
+        AreEqual('Filter Class Caption', Q.ColumnCaption(FlowFilterClass));
+        Clear(Q);
+        Q.SetFilter(FlowFilterClass, 'X');
+        AreEqual('Filter Class Caption: X', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure NegatedCount()
+    var
+        Q: Query "QFNB Flow";
+    begin
+        AreEqual('Line Caption', Q.ColumnCaption(NegatedCount));
+        Clear(Q);
+        Q.SetFilter(NegatedCount, '-1');
+        AreEqual('Line Caption: -1', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure NegatedMax()
+    var
+        Q: Query "QFNB Flow";
+    begin
+        AreEqual('S Amount', Q.ColumnCaption(NegatedMax));
+        Clear(Q);
+        Q.SetFilter(NegatedMax, '1');
+        AreEqual('S Amount: 1', Q.GetFilters());
+    end;
+
     local procedure AreEqual(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then

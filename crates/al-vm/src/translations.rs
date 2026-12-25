@@ -448,6 +448,15 @@ impl Session {
         base.id.is_some() && extensions_of(p, base).next().is_some()
     }
 
+    /// How many extensions the object with index `object` has.
+    pub(crate) fn table_extensions(&self, object: usize) -> usize {
+        let p = &self.engine.program;
+        p.objects
+            .get(object)
+            .filter(|o| o.id.is_some())
+            .map_or(0, |base| extensions_of(p, base).count())
+    }
+
     /// The caption of value `ordinal` of enum `id` in the language in force, when a translation file can give it: `Ok(None)`
     /// for the source caption. Where the language in force reads as the source, the en-US file of the enum's app gives the
     /// unit of a value of an enum no extension extends (assumption `translated-option-fieldref-value-text`). A value without a declared caption, an extended enum outside [`Self::extended_enum_unit`], or
@@ -627,6 +636,52 @@ impl Session {
         self.app_translation(o.app as usize, &field_caption_unit(o, t, pos), &|| {
             format!("the caption of field {} of table {}", t.fields[pos].name, t.name)
         })
+    }
+
+    /// The caption a translation file gives field `pos` of `t` as the caption of a query column (assumption
+    /// `query-flowfield-column-name`): `Ok(None)` for the declared one. The unit counts with or without a Caption and beside a
+    /// CaptionClass, but not beside a CaptionML. A Caption that a table extension of the same app sets has a unit of its own
+    /// (`Change <field>`), which goes first. A field an extension declares is read as by `FieldCaption`.
+    pub(crate) fn column_caption_translation(
+        &self,
+        t: &al_data::TableDef,
+        pos: usize,
+    ) -> Result<Option<String>, String> {
+        let p = &self.engine.program;
+        let object = t.object as usize;
+        let what = || format!("the caption of field {} of table {}", t.fields[pos].name, t.name);
+        let Some(why) = self.translated_read_refusal(object, what) else {
+            return Ok(None);
+        };
+        if self.declaring_extension(t, pos).is_some() {
+            return self.field_caption_translation(t, pos, true);
+        }
+        let Some(o) = p.objects.get(object).filter(|o| o.kind == al_ir::ObjKind::Table) else {
+            return Err(why);
+        };
+        if self.only_foreign_translating_extensions(object) {
+            return Ok(None);
+        }
+        let field = o.table.as_ref().and_then(|table| table.fields.get(pos));
+        if field.is_some_and(|f| f.caption_modified) {
+            if extensions_of(p, o).any(|e| e.app != o.app) {
+                return Err(why);
+            }
+            let unit = [
+                ("Table", &o.name),
+                ("Change", &t.fields[pos].name),
+                ("Property", &"Caption".into()),
+            ]
+            .map(|(kind, name)| al_ir::xliff_part(kind, name))
+            .join(" - ");
+            if let Some(text) = self.app_translation(o.app as usize, &unit, &what)? {
+                return Ok(Some(text));
+            }
+        }
+        if self.field_property(t, pos, "CaptionML").is_some() {
+            return Ok(None);
+        }
+        self.app_translation(o.app as usize, &field_caption_unit(o, t, pos), &what)
     }
 
     /// Whether the file of the language in force of the app of table `t`, or of an app that extends it, may give a unit for the

@@ -91,33 +91,72 @@ codeunit 50121 "QFNB Kept Tests"
         AreEqual('SumFlow: 1', Q.GetFilters());
     end;
 
-    // Not measured (BC may translate it): main's answer stays.
-    [Test]
-    procedure NormalSystemFieldFrench()
-    var
-        Q: Query "QFNB Normal";
-    begin
-        GlobalLanguage(1036);
-        AreEqual('Created By', Q.ColumnCaption(CreatedBy));
-    end;
-
-    // Not measured in the corpus: main's answer stays.
-    [Test]
-    procedure NormalCaptionMLFrench()
-    var
-        Q: Query "QFNB Normal";
-    begin
-        GlobalLanguage(1036);
-        AreEqual('English Caption', Q.ColumnCaption(TwoLanguages));
-    end;
-
     [Test]
     procedure NormalEnglishOnlyGerman()
     var
         Q: Query "QFNB Normal";
+        Language: Integer;
     begin
+        Language := GlobalLanguage();
         GlobalLanguage(1031);
         AreEqual('English Only', Q.ColumnCaption(EnglishOnly));
+        GlobalLanguage(Language);
+    end;
+
+    [Test]
+    procedure FlowFilterElements()
+    var
+        Q: Query "QFNB Flow";
+    begin
+        AreEqual('Filter Caption', Q.ColumnCaption(FlowFilterElement));
+        Clear(Q);
+        Q.SetFilter(FlowFilterElement, 'X');
+        AreEqual('Filter Caption: X', Q.GetFilters());
+        AreEqual('Element Caption', Q.ColumnCaption(FlowFilterCaption));
+        Clear(Q);
+        Q.SetFilter(FlowFilterCaption, 'X');
+        AreEqual('Element Caption: X', Q.GetFilters());
+    end;
+
+    [Test]
+    procedure NormalCaptionThenGerman()
+    var
+        Q: Query "QFNB Normal";
+    begin
+        AreEqual('Base Caption', Q.ColumnCaption(ThenGerman));
+        Clear(Q);
+        Q.SetFilter(ThenGerman, 'X');
+        AreEqual('Base Caption: X', Q.GetFilters());
+    end;
+
+    // Not measured on BC: main's answer stays.
+    [Test]
+    procedure NormalSystemFieldCzech()
+    var
+        Q: Query "QFNB Normal";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1029);
+        AreEqual('Created By', Q.ColumnCaption(CreatedBy));
+        GlobalLanguage(Language);
+    end;
+
+    // BC gives `Base German` (local BC, no corpus cell): the merged table keeps the last CaptionML only, for FieldCaption too.
+    // Main's answer stays until the merge itself changes.
+    [Test]
+    procedure NormalReplacedMLGerman()
+    var
+        Q: Query "QFNB Normal";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1031);
+        AreEqual('Extension English', Q.ColumnCaption(ReplacedML));
+        Clear(Q);
+        Q.SetFilter(ReplacedML, 'X');
+        AreEqual('Extension English: X', Q.GetFilters());
+        GlobalLanguage(Language);
     end;
 
     local procedure AreEqual(Expected: Text; Actual: Text)

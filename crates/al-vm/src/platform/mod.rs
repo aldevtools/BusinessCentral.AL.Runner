@@ -32,7 +32,7 @@ pub(crate) use field_key_lookup::{unmeasured_find, unmeasured_key_read};
 mod fields;
 pub(crate) use fields::user_name_system_field;
 mod host_tables;
-pub(crate) use host_tables::culture_name;
+pub(crate) use host_tables::{culture_name, language_codes};
 mod identity;
 mod ids;
 mod installed_rows;

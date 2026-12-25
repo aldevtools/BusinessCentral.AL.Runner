@@ -4,48 +4,51 @@ codeunit 50122 "QFNB Refused Tests"
     Subtype = Test;
 
     [Test]
-    procedure NormalNoComma()
-    var
-        Q: Query "QFNB Normal";
-    begin
-        AreEqual('x', Q.ColumnCaption(NoComma));
-        Q.SetRange(NoComma, 'X');
-        AreEqual('x: X', Q.GetFilters());
-    end;
-
-    [Test]
-    procedure LookupNoComma()
+    procedure MaxSystemFieldCzech()
     var
         Q: Query "QFNB Flow";
+        Language: Integer;
     begin
-        AreEqual('x', Q.ColumnCaption(NoComma));
-    end;
-
-    [Test]
-    procedure MaxSystemFieldFrench()
-    var
-        Q: Query "QFNB Flow";
-    begin
-        GlobalLanguage(1036);
+        Language := GlobalLanguage();
+        GlobalLanguage(1029);
         AreEqual('x', Q.ColumnCaption(Created));
+        GlobalLanguage(Language);
     end;
 
     [Test]
-    procedure LookupCaptionMLFrench()
+    procedure LookupCaptionMLChinese()
     var
         Q: Query "QFNB Flow";
+        Language: Integer;
     begin
-        GlobalLanguage(1036);
+        Language := GlobalLanguage();
+        GlobalLanguage(2052);
         AreEqual('x', Q.ColumnCaption(TwoLanguages));
+        GlobalLanguage(Language);
     end;
 
     [Test]
-    procedure LookupEnglishOnlyGerman()
+    procedure LookupReplacedMLGerman()
     var
         Q: Query "QFNB Flow";
+        Language: Integer;
     begin
+        Language := GlobalLanguage();
         GlobalLanguage(1031);
-        AreEqual('x', Q.ColumnCaption(EnglishOnly));
+        AreEqual('x', Q.ColumnCaption(ReplacedML));
+        GlobalLanguage(Language);
+    end;
+
+    [Test]
+    procedure LookupTwoExtensions()
+    var
+        Q: Query "QFNB Flow";
+        Language: Integer;
+    begin
+        Language := GlobalLanguage();
+        GlobalLanguage(1036);
+        AreEqual('x', Q.ColumnCaption(Twice));
+        GlobalLanguage(Language);
     end;
 
     local procedure AreEqual(Expected: Text; Actual: Text)

@@ -18,6 +18,9 @@ table 50110 "QFNB Source"
         }
         field(10; "S Two Languages"; Text[30]) { CaptionML = ENU = 'English Caption', DEU = 'German Caption', FRA = 'French Caption'; }
         field(11; "S English Only"; Text[30]) { CaptionML = ENU = 'English Only'; }
+        field(12; "S Two Classes"; Text[30]) { Caption = 'Two Classes Caption'; CaptionClass = '3,Base'; }
+        field(13; "S Then German"; Text[30]) { Caption = 'Base Caption'; }
+        field(14; "S Replaced ML"; Text[30]) { CaptionML = ENU = 'Base English', DEU = 'Base German'; }
     }
     keys { key(PK; "S Line", "S Parent") { } }
 
@@ -45,9 +48,53 @@ table 50111 "QFNB Parent"
         field(12; "P Created"; DateTime) { FieldClass = FlowField; CalcFormula = max("QFNB Source".SystemCreatedAt where("S Parent" = field("P No."))); }
         field(13; "P Other App"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Base Row"."Base Text" where("Base Key" = field("P No."))); }
         field(15; "P English Only"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Source"."S English Only" where("S Parent" = field("P No."))); }
+        field(16; "P Two Classes"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Source"."S Two Classes" where("S Parent" = field("P No."))); }
+        field(17; "P Then German"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Source"."S Then German" where("S Parent" = field("P No."))); }
+        field(18; "P Replaced ML"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Source"."S Replaced ML" where("S Parent" = field("P No."))); }
+        field(19; "P Neg Count"; Integer) { FieldClass = FlowField; CalcFormula = - count("QFNB Source" where("S Parent" = field("P No."))); }
+        field(20; "P Neg Max"; Decimal) { FieldClass = FlowField; CalcFormula = - max("QFNB Source"."S Amount" where("S Parent" = field("P No."))); }
+        field(21; "P Twice"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Twice"."T Text" where("T No." = field("P No."))); }
+        field(22; "P Filter"; Code[10]) { FieldClass = FlowFilter; Caption = 'Filter Caption'; }
+        field(23; "P Filter Class"; Code[10]) { FieldClass = FlowFilter; Caption = 'Filter Class Caption'; CaptionClass = '3,Class Text'; }
         field(14; "P Plain"; Text[30]) { Caption = 'Plain Caption'; }
     }
     keys { key(PK; "P No.") { } }
+}
+
+table 50119 "QFNB Twice"
+{
+    fields
+    {
+        field(1; "T No."; Code[10]) { }
+        field(2; "T Text"; Text[30]) { CaptionML = ENU = 'Twice English', FRA = 'Twice French'; }
+    }
+    keys { key(PK; "T No.") { } }
+}
+
+tableextension 50119 "QFNB Twice Ext 1" extends "QFNB Twice"
+{
+    fields
+    {
+        modify("T Text") { Caption = 'Twice First'; }
+    }
+}
+
+tableextension 50123 "QFNB Twice Ext 2" extends "QFNB Twice"
+{
+    fields
+    {
+        field(50123; "T Other"; Integer) { }
+    }
+}
+
+tableextension 50124 "QFNB Source Ext" extends "QFNB Source"
+{
+    fields
+    {
+        modify("S Two Classes") { CaptionClass = '3,Extension'; }
+        modify("S Then German") { CaptionML = DEU = 'Extension German'; }
+        modify("S Replaced ML") { CaptionML = ENU = 'Extension English'; }
+    }
 }
 
 table 50112 "QFNB Child"
@@ -98,6 +145,15 @@ query 50115 "QFNB Flow"
             column(EnglishOnly; "P English Only") { }
             column(OtherApp; "P Other App") { }
             filter(CountElement; "P Line Count") { }
+            column(TwoClasses; "P Two Classes") { }
+            column(ThenGerman; "P Then German") { }
+            column(ReplacedML; "P Replaced ML") { }
+            column(NegatedCount; "P Neg Count") { }
+            column(NegatedMax; "P Neg Max") { }
+            column(Twice; "P Twice") { }
+            filter(FlowFilterElement; "P Filter") { }
+            filter(FlowFilterClass; "P Filter Class") { }
+            filter(FlowFilterCaption; "P Filter") { Caption = 'Element Caption'; }
         }
     }
 }
@@ -119,6 +175,9 @@ query 50116 "QFNB Normal"
             column(TwoLanguages; "S Two Languages") { }
             column(CreatedBy; SystemCreatedBy) { }
             column(EnglishOnly; "S English Only") { }
+            column(TwoClasses; "S Two Classes") { }
+            column(ThenGerman; "S Then German") { }
+            column(ReplacedML; "S Replaced ML") { }
             column(RowVersion; SystemRowVersion) { }
         }
     }
