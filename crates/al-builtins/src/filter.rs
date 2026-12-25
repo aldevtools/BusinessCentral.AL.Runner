@@ -352,6 +352,8 @@ pub const EMPTY_TERM: &str = "empty filter term";
 /// `setfilter_empty_or_side`).
 pub const LEFT_OF_OR_EMPTY: &str = "The left side of '|' operators cannot be empty.";
 pub const RIGHT_OF_OR_EMPTY: &str = "The right side of '|' operators cannot be empty.";
+/// The reason BC gives for a range without a value on either side (corpus:"Filter Dots Only Types"/SetFilter_DotsOnly_PerType).
+pub const BOTH_SIDES_EMPTY: &str = "Both sides of the range ('..') cannot be empty.";
 
 /// The prefix of the error for a filter value BC cannot evaluate into the field's type: the type's name, a tab, the value
 /// (`The value "abc" can't be evaluated into type Integer.`, corpus:"LT RcA SetFilter"/SetFilter_Integer_Invalid,
@@ -762,7 +764,7 @@ pub fn set_filter_text_error(text: &str, ty: &crate::value::RtType) -> Option<&'
         return None;
     }
     match text {
-        ".." => Some("Both sides of the range ('..') cannot be empty."),
+        ".." => Some(BOTH_SIDES_EMPTY),
         ">" => Some("A value is expected after the '>'."),
         _ if text
             .strip_suffix('&')
@@ -1777,9 +1779,7 @@ impl Parser<'_> {
                 self.i += 1;
                 // `..` alone on a Date (corpus:"LT P81 Date Filters"/SetFilter_Date_RangeForms).
                 if self.date() && self.i == self.toks.len() && self.i == 1 {
-                    return Err(format!(
-                        "{FILTER_SYNTAX}Both sides of the range ('..') cannot be empty."
-                    ));
+                    return Err(format!("{FILTER_SYNTAX}{BOTH_SIDES_EMPTY}"));
                 }
                 let hi = self.value().ok_or("value expected after ..")?;
                 if let Some(e) = self.datetime_range(None, Some(hi.clone()))? {
