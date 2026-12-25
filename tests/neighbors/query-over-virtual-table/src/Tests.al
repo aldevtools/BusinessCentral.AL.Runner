@@ -78,6 +78,17 @@ codeunit 78709 "QVT Switch"
     var
         Filters: Boolean;
         Fails: Boolean;
+        Seen: Text;
+
+    procedure Put(Value: Text)
+    begin
+        Seen := Value;
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(Seen);
+    end;
 
     procedure Set(NewFilters: Boolean; NewFails: Boolean)
     begin
@@ -1252,5 +1263,201 @@ codeunit 78715 "QVT State Tests"
         Q.TopNumberOfRows(1);
         asserterror Q.Open();
         Check(GetLastErrorText(), Virtual);
+    end;
+}
+
+query 78716 "QVT Column Trigger"
+{
+    elements { dataitem(D; "QVT Own") { column(Id; Id) { } column(Name; Name) { } } }
+
+    trigger OnBeforeOpen()
+    var
+        Switch: Codeunit "QVT Switch";
+    begin
+        if Switch.Filtering() then
+            Switch.Put(Format(CurrQuery.Id) + '[' + CurrQuery.Name + ']');
+    end;
+}
+
+query 78717 "QVT Field Ordered"
+{
+    OrderBy = ascending(TableNo);
+    elements { dataitem(D; Field) { column(TableNo; TableNo) { } } }
+}
+
+codeunit 78716 "QVT Column Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    local procedure Start()
+    var
+        Own: Record "QVT Own";
+        Switch: Codeunit "QVT Switch";
+    begin
+        Own.DeleteAll();
+        Own.Id := 1;
+        Own.Name := 'ONE';
+        Own.Insert();
+        Own.Id := 2;
+        Own.Name := '';
+        Own.Insert();
+        Commit();
+        Switch.Set(false, false);
+        Switch.Put('no run');
+        ClearLastError();
+    end;
+
+    local procedure Check(Actual: Text; Expected: Text)
+    begin
+        if Actual <> Expected then
+            Error('actual [%1] expected [%2]', Actual, Expected);
+    end;
+
+    local procedure Arm()
+    var
+        Switch: Codeunit "QVT Switch";
+    begin
+        Switch.Set(true, false);
+    end;
+
+    local procedure SaveReads(var Q: Query "QVT Column Trigger"; Expected: Text)
+    var
+        Switch: Codeunit "QVT Switch";
+        TempBlob: Record "Tenant Media" temporary;
+        Out: OutStream;
+    begin
+        Arm();
+        TempBlob.Content.CreateOutStream(Out);
+        Q.SaveAsCsv(Out);
+        Check(Switch.Get(), Expected);
+    end;
+
+    local procedure SaveRaisesIllegal(var Q: Query "QVT Column Trigger")
+    var
+        TempBlob: Record "Tenant Media" temporary;
+        Out: OutStream;
+    begin
+        Arm();
+        TempBlob.Content.CreateOutStream(Out);
+        asserterror Q.SaveAsCsv(Out);
+        Check(GetLastErrorCode(), 'QueryIllegalCallInTrigger');
+    end;
+
+    [Test]
+    procedure Column_Save_OpenRow()
+    var
+        Q: Query "QVT Column Trigger";
+    begin
+        Start();
+        Q.Open();
+        Q.Read();
+        SaveReads(Q, '1[ONE]');
+    end;
+
+    [Test]
+    procedure Column_Save_DefaultValueRow()
+    var
+        Q: Query "QVT Column Trigger";
+    begin
+        Start();
+        Q.Open();
+        Q.Read();
+        Q.Read();
+        SaveReads(Q, '2[]');
+    end;
+
+    [Test]
+    procedure Column_Save_NotOpen()
+    var
+        Q: Query "QVT Column Trigger";
+    begin
+        Start();
+        SaveRaisesIllegal(Q);
+    end;
+
+    [Test]
+    procedure Column_Save_BeforeFirstRead()
+    var
+        Q: Query "QVT Column Trigger";
+    begin
+        Start();
+        Q.Open();
+        SaveRaisesIllegal(Q);
+    end;
+
+    [Test]
+    procedure Column_Save_AfterLastRow()
+    var
+        Q: Query "QVT Column Trigger";
+    begin
+        Start();
+        Q.Open();
+        while Q.Read() do;
+        SaveRaisesIllegal(Q);
+    end;
+
+    [Test]
+    procedure Column_Save_Closed()
+    var
+        Q: Query "QVT Column Trigger";
+    begin
+        Start();
+        Q.Open();
+        Q.Read();
+        Q.Close();
+        SaveRaisesIllegal(Q);
+    end;
+
+    [Test]
+    procedure Column_Open()
+    var
+        Q: Query "QVT Column Trigger";
+    begin
+        Start();
+        Arm();
+        asserterror Q.Open();
+        Check(GetLastErrorCode(), 'QueryIllegalCallInTrigger');
+    end;
+
+    [Test]
+    procedure FailedOpen_Changed_ReadAnswersNo()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+    begin
+        Start();
+        Q.Open();
+        Q.Read();
+        Q.SetRange(Id, 2);
+        Q.Close();
+        Switch.Set(false, true);
+        asserterror Q.Open();
+        Check(Format(Q.Read()), Format(false));
+    end;
+
+    [Test]
+    procedure FailedOpen_Unchanged_ReadAnswersNo()
+    var
+        Q: Query "QVT Switch Query";
+        Switch: Codeunit "QVT Switch";
+    begin
+        Start();
+        Q.Open();
+        Q.Read();
+        Q.Close();
+        Switch.Set(false, true);
+        asserterror Q.Open();
+        Check(Format(Q.Read()), Format(false));
+    end;
+
+    [Test]
+    procedure Field_OrderBy_Open()
+    var
+        Q: Query "QVT Field Ordered";
+    begin
+        Start();
+        asserterror Q.Open();
+        Check(GetLastErrorText(), 'A query cannot be based on a virtual table. Please contact your system administrator.');
     end;
 }
