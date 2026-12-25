@@ -103,6 +103,59 @@ report 50230 "LT RFU Data Rpt"
     end;
 }
 
+report 50233 "LT RFU Proc Rpt"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; "LT RFU Row")
+        {
+            DataItemTableView = sorting("Entry No.");
+
+            trigger OnAfterGetRecord()
+            begin
+                Mode.Note('row ' + Format("Entry No."));
+            end;
+        }
+    }
+
+    var
+        Mode: Codeunit "LT RFU Mode";
+        Amount: Integer;
+
+    trigger OnInitReport()
+    begin
+        Amount := 5;
+        Mode.Note('init');
+        if Mode.Is('preview') then
+            Mode.Note('preview ' + Format(CurrReport.Preview(), 0, 9));
+        if Mode.Is('region') or Mode.Is('region then format') or Mode.Is('region then read') then
+            CurrReport.FormatRegion := Mode.GetRegion();
+        if Mode.Is('region then format') then
+            Mode.Note(Format(1234.5));
+        if Mode.Is('region then read') then
+            Mode.Note(CurrReport.FormatRegion);
+    end;
+
+    trigger OnPreReport()
+    begin
+        Mode.Note('pre ' + Format(Amount));
+    end;
+
+    procedure SetAmount(NewAmount: Integer)
+    begin
+        Amount := NewAmount;
+    end;
+
+    procedure GetAmount(): Integer
+    begin
+        exit(Amount);
+    end;
+}
+
 report 50231 "LT RFU Page Rpt"
 {
     ProcessingOnly = true;
@@ -202,7 +255,7 @@ codeunit 50231 "LT RFU Tests"
     [Test]
     procedure ReadLanguageThenProcedureThenRun()
     var
-        Rpt: Report "LT RFU Data Rpt";
+        Rpt: Report "LT RFU Proc Rpt";
     begin
         SeedRows();
         Mode.Start('', '');
@@ -241,7 +294,7 @@ codeunit 50231 "LT RFU Tests"
     procedure ReadLanguageThenSetTableViewThenRun()
     var
         Row: Record "LT RFU Row";
-        Rpt: Report "LT RFU Data Rpt";
+        Rpt: Report "LT RFU Proc Rpt";
     begin
         SeedRows();
         Mode.Start('', '');
@@ -266,7 +319,7 @@ codeunit 50231 "LT RFU Tests"
     [Test]
     procedure RunModalThenReadLanguage()
     var
-        Rpt: Report "LT RFU Data Rpt";
+        Rpt: Report "LT RFU Proc Rpt";
     begin
         SeedRows();
         Mode.Start('', '');
