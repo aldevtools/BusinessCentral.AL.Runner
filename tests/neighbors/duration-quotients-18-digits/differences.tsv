@@ -47,3 +47,5 @@ Neighbors Dur Quot Tests::LargeDurModInt	ASSUMED duration-quotients (corpus PR 2
 Neighbors Dur Quot Tests::LargeDurDivIntExact	ASSUMED duration-quotients (corpus PR 2825)
 Neighbors Dur Quot Tests::LargeDurDivDur	ASSUMED duration-quotients (corpus PR 2825)
 Neighbors Dur Quot Tests::LargeDurModBigOperand	ASSUMED duration-quotients (corpus PR 2825)
+Neighbors Dur Quot Tests::Digits18DurModInt	PINNED corpus:"LT DtT Arithmetic"/Duration_Arithmetic
+Neighbors Dur Quot Tests::DurDivIntZero	PINNED corpus:"LT Dur Div Duration"/Div_Duration_ZeroDivisor
