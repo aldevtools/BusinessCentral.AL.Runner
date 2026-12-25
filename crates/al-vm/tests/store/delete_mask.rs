@@ -265,12 +265,19 @@ fn other_reads_in_the_row_code_stay_refused() {
         "Filtered",
         "Counted",
         "ThroughRecordRef",
-        "OtherTable",
-        "ThenOtherTable",
-        "AfterOtherTable",
         "InOnDelete",
         "HoldsARow",
     ];
     let wrong = not_refused(&reads, "DeleteAll with delete events, database triggers or OnDelete");
     assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// `IsEmpty` of another table is measured, alone and next to Base App's webhook one (corpus-pr2642:"DRO Probe"/
+/// RowCodeReads_OtherTableIsEmpty_Order, whose OnDatabaseDelete rows also run that subscriber).
+#[test]
+fn an_is_empty_of_another_table_is_served_next_to_the_webhook_one() {
+    for routine in ["OtherTable", "ThenOtherTable", "AfterOtherTable"] {
+        let r = al_testkit::run_in(SRC, "C", routine);
+        assert!(r.is_ok(), "{routine}: {r:?}");
+    }
 }

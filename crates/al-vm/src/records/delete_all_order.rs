@@ -52,7 +52,8 @@ pub(crate) enum RowPlace {
 /// A measured read that is running: the mark as it was before it, restored by [`Session::row_code_read_ends`].
 pub(crate) struct RowRead {
     before: bool,
-    /// The probe's read found its row (`Get`, `FindFirst`, `FindSet`) or an empty table (the webhook `IsEmpty`).
+    /// The probe's read found its row (`Get`, `FindFirst`, `FindSet` of another table) or an empty table (the webhook
+    /// `IsEmpty`).
     needs_true: bool,
     find_set: Option<usize>,
 }
@@ -208,7 +209,10 @@ impl Session {
             webhook || self.change_log_setup_get(place, method, t, rec) || self.probed_read(row, method, t, rec, args);
         measured.then(|| RowRead {
             before: row.unmeasured,
-            needs_true: webhook || matches!(method, RecordOp::Get | RecordOp::FindFirst | RecordOp::FindSet),
+            // A `FindSet` of the DeleteAll's own table finds nothing after the last row, which the probe measured.
+            needs_true: webhook
+                || matches!(method, RecordOp::Get | RecordOp::FindFirst)
+                || (method == RecordOp::FindSet && row.probed_reads != Some(t.object)),
             find_set: (method == RecordOp::FindSet).then(|| Rc::as_ptr(rec) as usize),
         })
     }

@@ -89,7 +89,7 @@ codeunit 69823 "RR Subs"
         if TableId = Database::"RR Row" then OnDatabaseDelete := true;
     end;
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseDelete', '', false, false)]
-    local procedure Database(RecRef: RecordRef)
+    local procedure OnDbDelete(RecRef: RecordRef)
     var Ctl: Codeunit "RR Ctl"; Row: Record "RR Row";
     begin
         if Ctl.Place() <> 'd' then exit;
