@@ -245,17 +245,7 @@ codeunit 50984 "RE Tests"
     procedure ExtTriggerBody(): Text begin exit(Body(Report::"RE Ext Trigger Base", 'plain')); end;
     procedure LegacyNestedBody(): Text begin exit(Body(Report::"RE Legacy Nested", '')); end;
     // The answer used: one of the two measured forms of a tree (`Body` saves as a statement without a RecordRef).
-    procedure StatedBody(): Text
-    var R: Record "RT Row"; Tmp: Record "RT Row" temporary; O: OutStream; I: InStream; T: Text; Ok: Boolean;
-    begin
-        R.DeleteAll();
-        R.Id := 1; R.Insert();
-        Tmp.Data.CreateOutStream(O);
-        Ok := Report.SaveAs(Report::"RE Stated", '', ReportFormat::Html, O);
-        Tmp.Data.CreateInStream(I);
-        I.Read(T);
-        exit(T);
-    end;
+    procedure StatedBody(): Text begin exit(Used(Report::"RE Stated")); end;
     local procedure Used(ReportId: Integer): Text
     var R: Record "RT Row"; Tmp: Record "RT Row" temporary; O: OutStream; I: InStream; T: Text; Ok: Boolean;
     begin
