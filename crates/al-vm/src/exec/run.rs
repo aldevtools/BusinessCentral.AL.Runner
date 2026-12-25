@@ -890,6 +890,10 @@ impl Session {
                 self.var_param_store(f, *i, *store, &v)?;
                 v
             }
+            AuxSite::RefIntoVarVariant => {
+                self.variant_refs.note_bound_to_var(&v);
+                v
+            }
             AuxSite::TddStub { stub, ty } => {
                 drop(v);
                 if !self.tdd_reached.contains(stub) {

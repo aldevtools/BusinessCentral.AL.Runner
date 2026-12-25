@@ -591,6 +591,8 @@ pub(crate) enum AuxSite {
         i: u16,
         store: Option<al_builtins::ops::VarStore>,
     },
+    /// A RecordRef a call binds to a `var` Variant parameter (`VariantRefs::note_bound_to_var`).
+    RefIntoVarVariant,
     /// `--tdd` (ADR-051 decision 4): the initial value of `ty` (`Null` for a statement), noting that the stub ran.
     TddStub {
         stub: String,

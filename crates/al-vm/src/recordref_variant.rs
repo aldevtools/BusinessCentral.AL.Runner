@@ -43,24 +43,11 @@ pub(crate) struct VariantRefs {
     typed_aliases: Vec<(WeakLib, WeakLib, PairMade)>,
     /// RecordRef handles a Variant holds (`variant_copy`): a RecordRef assigned from one makes no typed alias.
     variant_held: Vec<WeakLib>,
-    /// RecordRef handles that are not open and came into a Variant another way than `V := R` (`note_not_open`), each with the
-    /// way it came: `Page.Run` of one asks (`unopened_refs.rs`).
-    not_open: Vec<(WeakLib, IntoVariant)>,
+    /// RecordRef handles that were not open when a call bound a RecordRef to a `var` Variant parameter (`note_bound_to_var`).
+    bound_to_var: Vec<WeakLib>,
     /// RecordRef handles the write-back of a `var` parameter handed back (`note_handed_back`): a GetTable on a buffer one of
     /// them holds runs through an assumption (`install_get_table_buffer`).
     handed_back: Vec<HandedBack>,
-}
-
-/// How a RecordRef that is not open came into a Variant, other than by `V := R` with `R` the variable that came to be not open
-/// (`VariantRefs::note_not_open`).
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum IntoVariant {
-    /// By a conversion (`Op::Convert`: a by-value argument, an `exit`, a call result, an array element or another Variant), or
-    /// from a copy of the RecordRef (`R2 := R`, a by-value RecordRef parameter).
-    Copied,
-    /// Bound to a `var` Variant parameter. BC does not compile that call (AL0133, corpus PR 2757, must-not-compile 6216), the
-    /// checker lets it through.
-    BoundToVar,
 }
 
 /// A RecordRef handle the write-back of a `var` RecordRef parameter handed back (`VariantRefs::note_handed_back`).
@@ -183,14 +170,14 @@ impl VariantRefs {
             page_run_record,
             typed_aliases,
             variant_held,
-            not_open,
+            bound_to_var,
             handed_back,
         } = self;
         !get_table
             && !page_run_record
             && typed_aliases.is_empty()
             && variant_held.is_empty()
-            && not_open.is_empty()
+            && bound_to_var.is_empty()
             && handed_back.is_empty()
     }
 
@@ -204,7 +191,7 @@ impl VariantRefs {
             page_run_record,
             typed_aliases,
             variant_held,
-            not_open,
+            bound_to_var,
             handed_back,
         } = self;
         !get_table
@@ -213,7 +200,7 @@ impl VariantRefs {
                 .iter()
                 .all(|(a, b, _)| a.strong_count() == 0 || b.strong_count() == 0)
             && variant_held.iter().all(|h| h.strong_count() == 0)
-            && not_open.iter().all(|(h, _)| h.strong_count() == 0)
+            && bound_to_var.iter().all(|h| h.strong_count() == 0)
             && handed_back.iter().all(|e| e.handle.strong_count() == 0)
     }
 
@@ -225,18 +212,12 @@ impl VariantRefs {
         handed_on(&handle);
         match ty {
             RtType::Variant if by_var => {
-                if !self.is_variant_held(&handle) {
-                    self.note_not_open(&handle, IntoVariant::BoundToVar);
-                }
                 self.note_variant_held(&handle);
                 Value::Library(LibraryKind::RecordRef, handle)
             }
             RtType::Variant => self.variant_copy(&handle),
             _ if is_subscriber => self.copy_typed_alias(&handle, PairMade::EventArgument),
-            _ => {
-                self.note_not_open(&handle, IntoVariant::Copied);
-                own_copy(&handle)
-            }
+            _ => own_copy(&handle),
         }
     }
 
@@ -311,23 +292,23 @@ impl VariantRefs {
             .filter(|(h, _)| holds_buffer(h, current))
     }
 
-    /// Whether a Variant holds `handle` (`note_variant_held`).
-    fn is_variant_held(&self, handle: &Lib) -> bool {
-        (self.variant_held.iter()).any(|h| h.upgrade().is_some_and(|h| Rc::ptr_eq(&h, handle)))
-    }
-
-    /// Notes that RecordRef `handle` came into a Variant by `how`; nothing for one that is open. A Variant shares the handle of
-    /// a RecordRef that is not open (`own_copy`), so the note stays with the handle, also for a later `V := R` of it.
-    pub(crate) fn note_not_open(&mut self, handle: &Lib, how: IntoVariant) {
-        if al_builtins::recordref_closed::not_open(&handle.borrow()) && !self.came_by(handle, how) {
-            self.not_open.retain(|(h, _)| h.strong_count() > 0);
-            self.not_open.push((Rc::downgrade(handle), how));
+    /// Notes the RecordRef `v`, a RecordRef place a call binds to a `var` Variant parameter (`AuxSite::RefIntoVarVariant`), when it
+    /// is not open. BC does not compile that call (AL0133, corpus PR 2757, must-not-compile 6216), the checker lets it through:
+    /// `Page.Run` of it refuses (`unopened_refs.rs`). A Variant shares the handle of a RecordRef that is not open (`own_copy`),
+    /// so the note holds for every Variant that has it.
+    pub(crate) fn note_bound_to_var(&mut self, v: &Value) {
+        if let Value::Library(LibraryKind::RecordRef, h) = v
+            && al_builtins::recordref_closed::not_open(&h.borrow())
+            && !self.bound_to_var(h)
+        {
+            self.bound_to_var.retain(|h| h.strong_count() > 0);
+            self.bound_to_var.push(Rc::downgrade(h));
         }
     }
 
-    /// Whether RecordRef `handle` came into a Variant by `how` (`note_not_open`).
-    pub(crate) fn came_by(&self, handle: &Lib, how: IntoVariant) -> bool {
-        (self.not_open.iter()).any(|(h, by)| *by == how && h.as_ptr() == Rc::as_ptr(handle))
+    /// Whether a call bound the RecordRef `handle` to a `var` Variant parameter (`note_bound_to_var`).
+    pub(crate) fn bound_to_var(&self, handle: &Lib) -> bool {
+        self.bound_to_var.iter().any(|h| h.as_ptr() == Rc::as_ptr(handle))
     }
 
     /// Notes `handle` as held by a Variant: a Variant's copy, or a RecordRef bound to a `var` Variant parameter.
@@ -340,8 +321,11 @@ impl VariantRefs {
     /// kept as a typed alias (an assigned RecordRef, a by-value event argument: corpus:"REC RecordRefGetTable Tests"/GetTableInByValueSubscriberChangesPublisherRow,
     /// corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable) only when `source` is not a handle a Variant holds; a RecordRef assigned from a Variant was not measured.
     pub(crate) fn copy_typed_alias(&mut self, source: &Lib, made: PairMade) -> Value {
-        self.note_not_open(source, IntoVariant::Copied);
-        if self.is_variant_held(source) {
+        if self
+            .variant_held
+            .iter()
+            .any(|h| h.upgrade().is_some_and(|h| Rc::ptr_eq(&h, source)))
+        {
             return own_copy(source);
         }
         let copy = own_copy(source);

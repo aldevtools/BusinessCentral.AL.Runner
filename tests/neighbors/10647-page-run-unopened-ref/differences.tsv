@@ -1,12 +1,12 @@
 # key	entry
 # Every other test keeps main's answer and differs only if the gate in al-vm unopened_refs.rs widens.
-NB PR Tests::Measured_NeverOpened	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened
-NB PR Tests::Measured_OpenZero	PINNED corpus:"LT RUO Page Run Tests"/Card_AfterOpenZero
-NB PR Tests::Measured_Closed	PINNED corpus:"LT RUO Page Run Tests"/Card_Closed
-NB PR Tests::Measured_GetBlank	PINNED corpus:"LT RUO Page Run Tests"/Card_AfterGetEmpty
-NB PR Tests::Measured_GetMissing	PINNED corpus:"LT RUO Page Run Tests"/Card_AfterGetMissing
-NB PR Tests::Chain_AssertError	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with the error caught by asserterror
-NB PR Tests::Chain_GlobalVariant	PINNED corpus:"LT RUO Page Run Tests"/Card_NeverOpened with V a global
+NB PR Tests::Measured_NeverOpened	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Measured_OpenZero	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Measured_Closed	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Measured_GetBlank	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Measured_GetMissing	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_AssertError	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_GlobalVariant	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
 NB PR Tests::Chain_VariantByValue	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
 NB PR Tests::Chain_PassedToVariantByValue	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
 NB PR Tests::Chain_PassedAfterAssignment	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
@@ -20,3 +20,10 @@ NB PR Tests::Chain_Ternary	ASSUMED page-run-unopened-ref-into-variant (corpus PR
 NB PR Tests::Chain_RecordRefCopied	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
 NB PR Tests::Chain_PassedAsRecordRef	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
 NB PR Tests::Chain_GetMissingOnOtherTable	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_ListGet	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_ListGetResult	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_ListForEach	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_DictionaryGet	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_DictionaryGetResult	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_ArrayCopied	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)
+NB PR Tests::Chain_ArrayByValue	ASSUMED page-run-unopened-ref-into-variant (corpus PR 2757)

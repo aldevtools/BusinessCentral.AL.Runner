@@ -198,6 +198,14 @@ codeunit 70701 "NB PR Tests"
         Page.Run(Page::"NB PR Card", V);
     end;
 
+    local procedure ElementAndRun(X: array[2] of RecordRef)
+    var
+        V: Variant;
+    begin
+        V := X[1];
+        Page.Run(Page::"NB PR Card", V);
+    end;
+
     local procedure RefOf(var R: RecordRef): RecordRef
     begin
         exit(R);
@@ -480,6 +488,110 @@ codeunit 70701 "NB PR Tests"
     end;
 
     [Test]
+    procedure Chain_ListGet()
+    var
+        R: RecordRef;
+        L: List of [RecordRef];
+        R2: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        L.Add(R);
+        L.Get(1, R2);
+        V := R2;
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_ListGetResult()
+    var
+        R: RecordRef;
+        L: List of [RecordRef];
+        V: Variant;
+    begin
+        Seed();
+        L.Add(R);
+        V := L.Get(1);
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_ListForEach()
+    var
+        R: RecordRef;
+        L: List of [RecordRef];
+        R2: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        L.Add(R);
+        foreach R2 in L do
+            V := R2;
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_DictionaryGet()
+    var
+        R: RecordRef;
+        D: Dictionary of [Integer, RecordRef];
+        R2: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        D.Add(1, R);
+        D.Get(1, R2);
+        V := R2;
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_DictionaryGetResult()
+    var
+        R: RecordRef;
+        D: Dictionary of [Integer, RecordRef];
+        V: Variant;
+    begin
+        Seed();
+        D.Add(1, R);
+        V := D.Get(1);
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_ArrayCopied()
+    var
+        R: RecordRef;
+        Refs: array[2] of RecordRef;
+        Copied: array[2] of RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        Refs[1] := R;
+        CopyArray(Copied, Refs, 1);
+        V := Copied[1];
+        asserterror Page.Run(Page::"NB PR Card", V);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Chain_ArrayByValue()
+    var
+        R: RecordRef;
+        Refs: array[2] of RecordRef;
+    begin
+        Seed();
+        Refs[1] := R;
+        asserterror ElementAndRun(Refs);
+        IsConversion();
+    end;
+
+    [Test]
     procedure Chain_GetMissingOnOtherTable()
     var
         R: RecordRef;
@@ -738,7 +850,7 @@ codeunit 70701 "NB PR Tests"
         IsConversion();
     end;
 
-    // BC does not compile RunByVar(R) (AL0133); the runner's checker lets it through and Page.Run refuses.
+    // BC does not compile RunByVar of a RecordRef (AL0133), here and in the two tests below; the runner's checker lets it through and Page.Run refuses.
     [Test]
     procedure Record_PassedToVariantByVar()
     var
@@ -746,6 +858,28 @@ codeunit 70701 "NB PR Tests"
     begin
         Seed();
         asserterror RunByVar(R);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Record_PassedToVariantByVar_AfterAssignment()
+    var
+        R: RecordRef;
+        V: Variant;
+    begin
+        Seed();
+        V := R;
+        asserterror RunByVar(R);
+        IsConversion();
+    end;
+
+    [Test]
+    procedure Record_PassedToVariantByVar_ArrayElement()
+    var
+        Refs: array[2] of RecordRef;
+    begin
+        Seed();
+        asserterror RunByVar(Refs[1]);
         IsConversion();
     end;
 

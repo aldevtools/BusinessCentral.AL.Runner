@@ -627,6 +627,7 @@ impl<'a> Compiler<'a> {
                 self.var_arg_writes(args);
                 let (arg_regs, site_args) = self.arg_regs(args)?;
                 self.end_try_args(guard);
+                self.note_refs_into_var_variant((*object, *routine), args, &arg_regs);
                 self.chunk.calls.push(CallSite {
                     object: *object,
                     routine: *routine,
@@ -758,6 +759,9 @@ impl<'a> Compiler<'a> {
                     self.emit(Op::IfaceResolve { r: recv, s });
                 }
                 let (arg_regs, site_args) = self.arg_regs(args)?;
+                if let Some(t) = targets.first() {
+                    self.note_refs_into_var_variant(*t, args, &arg_regs);
+                }
                 self.chunk.ifaces[s as usize].arg_regs = arg_regs;
                 self.chunk.ifaces[s as usize].args = site_args;
                 self.emit(Op::IfaceCall { s, d });
@@ -940,9 +944,28 @@ impl<'a> Compiler<'a> {
         Ok((regs, out))
     }
 
-    /// Whether `e` reads a variable of type RecordRef: a local, a parameter or a global.
-    fn is_recordref_variable(&self, e: &ir::Expr) -> bool {
-        matches!(e, ir::Expr::Load(p) if matches!(self.variable_ty(p), Some(RtType::Library(al_builtins::library_kind::LibraryKind::RecordRef))))
+    /// Notes at run time each argument that is a RecordRef variable or array element and goes to a `var` Variant parameter of
+    /// `callee` (object, routine): `VariantRefs::note_bound_to_var`. `regs`: the registers of `args`.
+    fn note_refs_into_var_variant(&mut self, callee: (usize, usize), args: &[ir::Arg], regs: &[u16]) {
+        let r = &self.program.objects[callee.0].routines[callee.1];
+        let is_ref = |t: &RtType| matches!(t, RtType::Library(al_builtins::library_kind::LibraryKind::RecordRef));
+        let bound: Vec<u16> = (args.iter().zip(regs).enumerate())
+            .filter(|(i, (a, _))| {
+                r.by_var.get(*i) == Some(&true)
+                    && matches!(r.locals.get(*i).map(|s| &s.ty), Some(RtType::Variant))
+                    && match a {
+                        ir::Arg::Ref(ir::Place::Index(base, _)) => {
+                            matches!(self.variable_ty(base), Some(RtType::Array(_, t)) if is_ref(t))
+                        }
+                        ir::Arg::Ref(p) => self.variable_ty(p).is_some_and(is_ref),
+                        ir::Arg::Value(_) => false,
+                    }
+            })
+            .map(|(_, (_, r))| *r)
+            .collect();
+        for r in bound {
+            self.aux(AuxSite::RefIntoVarVariant, r, r);
+        }
     }
 
     /// The declared type of a local variable, a parameter or a global; `None` for any other place.
@@ -1475,12 +1498,6 @@ impl<'a> Compiler<'a> {
         let single = match p {
             ir::Place::Global(g) if free_of_global(e, *g, 0) => Some((*g as u32, SingleWriteKind::Replace)),
             _ => None,
-        };
-        // `V := R`, the step the cells of `unopened_refs::page_run_of_unopened_ref` run: without the `Op::Convert` that notes
-        // every other way of a RecordRef into a Variant (`VariantRefs::note_not_open`). The store makes the Variant's copy.
-        let e = match e {
-            ir::Expr::Convert(RtType::Variant, x) if self.is_recordref_variable(x) => &**x,
-            e => e,
         };
         if self.variant_copy(p, e, single)? {
             return Ok(());
