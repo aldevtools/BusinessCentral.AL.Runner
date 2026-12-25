@@ -1,0 +1,13 @@
+# key	entry
+LT DR Route::EmptyTable_NothingDenied	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2783)
+LT DR Route::ExtensionMediaField_DeleteAll	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2783)
+LT DR Route::ExtensionTrigger_DeleteAllTrue_ReadsFirst	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2783)
+LT DR Route::ExtensionTrigger_ModifyAllTrue_ReadsFirst	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2783)
+LT DR Route::ExtensionTrigger_NoRunTrigger_NeedsNoRead	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2783)
+LT DR Route::ExtensionTrigger_OtherOperation_NeedsNoRead	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2783)
+LT DR Route::MediaField_DeleteAll_ReadsFirst	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2783)
+LT DR Route::MediaSetField_DeleteAll	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2783)
+LT DR Route::PermissionsProperty_IndirectRead	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2783)
+LT DR Route::RecordRef_DeleteAll_AsRecord	ASSUMED inherent-permissions-lower-case-letters (corpus PR 2783)
+LT DR Route::BulkWrite_FirstRowCodeRunsBeforeDenial	ASSUMED ran-after-refused-step same cells fail on main and head (issue 11762); only the name of the earlier refused test differs
+LT DR Route::SingleWrite_CodeRunsBeforeDenial	ASSUMED ran-after-refused-step same cells fail on main and head (issue 11762); only the name of the earlier refused test differs

@@ -1694,19 +1694,20 @@ impl Session {
             R::ModifyAll | R::DeleteAll => {
                 let triggers = permission_probed::bulk_by_row::bulk_run_trigger(method, args);
                 let rows = self.permission_row_count(rec, &[])?;
-                let by_row = self.bulk_goes_by_row(rec, method, triggers)?;
                 if rows == 0 {
                     // Over an empty table BC raises nothing without Read, on every route (corpus PR 2487). Set-based, without
-                    // RunTrigger, by a Record of code that grants nothing: corpus:"LT P116 Mock Basics"/P116_ReadOnlySet.
+                    // RunTrigger: corpus:"LT P116 Mock Basics"/P116_ReadOnlySet. A Media field alone adds no flag here: the
+                    // empty DeleteAll cells of "LT DR Route".EmptyTable_NothingDenied (corpus PR 2783) are all allowed.
                     self.denied_used_try_write(method)?;
-                    if triggers || by_row || indirect || caller != RecordCaller::Record {
+                    if triggers || self.bulk_runs_row_code(rec, method, triggers)? {
                         assume(Assumption::InherentPermissionsLowerCaseLetters);
                     }
                     return Ok(());
                 }
                 let filters = rec.borrow().filters.clone();
                 if self.permission_row_count(rec, &filters)? == 0 {
-                    if by_row {
+                    // Asked only here: it can run the database trigger setup.
+                    if self.bulk_goes_by_row(rec, method, triggers)? {
                         // `bulk_by_row_read_check` raised a denied Read before: allowed, no row is written and nothing raised.
                         self.denied_used_try_write(method)?;
                         assume(Assumption::InherentPermissionsLowerCaseLetters);

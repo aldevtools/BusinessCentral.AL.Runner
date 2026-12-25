@@ -3,6 +3,7 @@
 //!
 //! Corpus master, tests/al-language/permissions/testpermissions/InherentLowerCaseRowByRow.al ("LT IX Row By Row", 252 cells):
 //! grants none, R, r, MD, md and RMD, on three matching rows, no matching row and an empty table.
+//! Table extension triggers and Media or MediaSet fields: "LT DR Route" (corpus PR 2783, open).
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
 use crate::permission_bulk_no_match::RecordCaller;
@@ -58,10 +59,23 @@ impl Session {
         self.in_other_company(rec, read, indirect, denied)
     }
 
-    /// Whether bulk write `method` goes row by row: a subscriber of the table's events (also an unbound manual one),
-    /// database events on for the table, with RunTrigger a trigger of the table or of a table extension for the operation,
-    /// or a DeleteAll of a table with a Media or MediaSet field, its own or a table extension's.
+    /// Whether bulk write `method` goes row by row: it runs code for each row, or it is a DeleteAll of a table with a
+    /// Media or MediaSet field, its own or a table extension's.
     pub(crate) fn bulk_goes_by_row(
+        &mut self,
+        rec: &crate::records::Rec,
+        method: RecordOp,
+        run_trigger: bool,
+    ) -> Result<bool, Signal> {
+        // Media first: such a DeleteAll runs no database trigger setup here.
+        let media = method == RecordOp::DeleteAll && media_fields(&*self.table(rec)?) != (vec![], vec![]);
+        Ok(media || self.bulk_runs_row_code(rec, method, run_trigger)?)
+    }
+
+    /// Whether bulk write `method` runs code for each row: a subscriber of the table's events (also an unbound manual
+    /// one), database events on for the table, or with RunTrigger a trigger of the table or of a table extension for the
+    /// operation.
+    pub(crate) fn bulk_runs_row_code(
         &mut self,
         rec: &crate::records::Rec,
         method: RecordOp,
@@ -82,8 +96,7 @@ impl Session {
         };
         let subscribed = |e: &&str| self.engine.events.is_subscribed(t.object as usize, e);
         let declared = |name: &&str| self.table_trigger(&t, name).is_some() || !self.ext_triggers(&t, name).is_empty();
-        let media = || method == RecordOp::DeleteAll && media_fields(&t) != (vec![], vec![]);
-        if events.iter().any(subscribed) || (run_trigger && triggers.iter().any(declared)) || media() {
+        if events.iter().any(subscribed) || (run_trigger && triggers.iter().any(declared)) {
             return Ok(true);
         }
         self.global_enabled(&t, op)
