@@ -540,6 +540,7 @@ impl Session {
             m => m,
         };
         self.refuse_after_swallowed_part_save(&c.page, call, Some(&c.target))?;
+        self.refuse_action_while_insert_waits(&c.page, call)?;
         // After a failed Close of a page the probe measured: a field read, the one correction of the edited control and, as it
         // changes nothing, an Editable read keep the failure; any other call forgets it and takes main's path.
         let measured_call = match (method.method(), &c.target) {

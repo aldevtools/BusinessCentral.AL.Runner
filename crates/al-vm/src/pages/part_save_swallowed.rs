@@ -108,7 +108,10 @@ impl Session {
         let kind = if e.code == "TestField" {
             SwallowedSave::TestField
         } else {
-            SwallowedSave::Error(e.message.as_str().into())
+            SwallowedSave::Error {
+                text: e.message.as_str().into(),
+                part: st.borrow().host.as_ref().map(|&(_, i)| i),
+            }
         };
         st.borrow_mut().dirty = silent || kind == SwallowedSave::TestField;
         if !silent {
@@ -119,7 +122,7 @@ impl Session {
 
     /// Whether a failed save of a part call ended every later save of `st`'s page (module header).
     pub(super) fn stores_nothing_after_swallow(st: &St) -> bool {
-        matches!(Self::tree_root(st).0.borrow().part_save_swallowed, Some(SwallowedSave::Error(_)))
+        matches!(Self::tree_root(st).0.borrow().part_save_swallowed, Some(SwallowedSave::Error { .. }))
     }
 
     /// TestPage.Close() of `st` after the swallowed save of a part call: after a TestField error it is refused, corpus PR 2213
@@ -145,25 +148,28 @@ impl Session {
     ) -> Result<Option<Value>, Signal> {
         use PageMethod::*;
         let host = Self::tree_root(st).0;
-        let Some(SwallowedSave::Error(text)) = host.borrow().part_save_swallowed.clone() else {
+        let Some(SwallowedSave::Error { text, part }) = host.borrow().part_save_swallowed.clone() else {
             return Ok(None);
         };
         let on_part = !Rc::ptr_eq(&host, st);
         let kind = self.target_kind(st, target);
         let answer = match (on_part, target, m) {
-            (false, None, Next | Previous | Last) => Value::Boolean(false),
-            (false, None, First) => Value::Boolean(true),
+            (false, None, Next | Previous | Last) => super::Value::Boolean(false),
+            (false, None, First) => super::Value::Boolean(true),
             (false, None, FindFirstField | FindNextField | FindPreviousField) => {
                 self.go_to_key_miss(st, self.ret_used)?
             }
-            (false, None, ValidationErrorCount) => Value::Integer(1),
-            (false, None, GetValidationError) if args.is_empty() => Value::Text(text.as_ref().into()),
+            (false, None, ValidationErrorCount) => super::Value::Integer(1),
+            (false, None, GetValidationError) if args.is_empty() => super::Value::Text(text.as_ref().into()),
             (false, None, New)
-            | (false, Some(ControlTarget::Filter), SetFilter | SetCurrentKey) => Value::Null,
-            (false, Some(ControlTarget::BuiltIn(name)), Invoke) if name == "View" => Value::Null,
-            (false, _, Invoke) if kind == Some(ir::ControlKind::Action) => Value::Null,
+            | (false, Some(ControlTarget::Filter), SetFilter | SetCurrentKey) => super::Value::Null,
+            (false, Some(ControlTarget::BuiltIn(name)), Invoke) if name == "View" => super::Value::Null,
+            (false, _, Invoke) if kind == Some(ir::ControlKind::Action) => super::Value::Null,
             (true, None, New) => return Err(self.new_denied_error(st)?),
-            (true, _, Editable) if kind == Some(ir::ControlKind::Field) => Value::Boolean(false),
+            // The part whose own row failed stays editable (S_PartReads); every other one is not.
+            (true, _, Editable) if kind == Some(ir::ControlKind::Field) && !Self::is_part(st, part) => {
+                super::Value::Boolean(false)
+            }
             _ => return Ok(None),
         };
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSaveFailureSwallowed);
@@ -185,6 +191,11 @@ impl Session {
         let table = self.table(&shown)?;
         let shown = table.primary_key(&shown.borrow().fields);
         Ok(Some(Self::same_key(want, &shown)))
+    }
+
+    /// Whether `st` is the part in control `part` of its host.
+    fn is_part(st: &St, part: Option<usize>) -> bool {
+        part.is_some() && st.borrow().host.as_ref().map(|&(_, i)| i) == part
     }
 
     fn target_kind(&self, st: &St, target: Option<&ControlTarget>) -> Option<ir::ControlKind> {
@@ -209,6 +220,19 @@ impl Session {
         };
         let on_part = !Rc::ptr_eq(&host, st);
         let any_error = swallowed != SwallowedSave::TestField;
+        // The part whose row failed, and the host's moves and error list then, are not measured (BC itself raises a CLR
+        // exception at the GoToRecord, S_GoToRecord).
+        if let SwallowedSave::Error { part: Some(part), .. } = swallowed
+            && target.is_none()
+            && match m {
+                GoToRecord | GoToKey | FindFirstField | FindNextField | FindPreviousField => !on_part,
+                ValidationErrorCount | GetValidationError => true,
+                New => Self::is_part(st, Some(part)),
+                _ => false,
+            }
+        {
+            return unsupported(format!("TestPage.{m} after a swallowed failure to store the row of a part (not pinned)"));
+        }
         let measured = match (on_part, target) {
             _ if !any_error => !on_part && m == if target.is_none() { Close } else { Value },
             (false, None) => matches!(

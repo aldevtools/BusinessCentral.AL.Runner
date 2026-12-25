@@ -1243,7 +1243,7 @@ pub struct PageState {
     pub part_save_swallowed: Option<SwallowedSave>,
     /// The control that had the focus when a call on a part stored this page's row, until the test types elsewhere: an edit in
     /// that same control is held until Close (`part_call_stores_pending.rs` `held_until_close`).
-    pub saved_by_part_call: Option<usize>,
+    pub saved_by_part_call: Option<SavedAtPartCall>,
     /// The save of this host's edit that the first call on a part makes is running
     /// (`part_call_stores_pending.rs`): a DB:RecordNotFound of its triggers, with the row still stored, is their own error
     /// (`draft.rs`).
@@ -2082,11 +2082,21 @@ pub enum LiteralClassesAtOpen {
     Resolved { revision: u64 },
 }
 
+/// The row a call on a part stored (`PageState::saved_by_part_call`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SavedAtPartCall {
+    /// The control that had the focus.
+    pub control: usize,
+    /// The row was new: the call inserted it.
+    pub inserted: bool,
+}
+
 /// The failure of the save that the first call on a part made, which BC swallowed (`part_save_swallowed.rs`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SwallowedSave {
-    /// Any error but a TestField one, with its text: the page and its parts store nothing any more.
-    Error(Rc<str>),
+    /// Any error but a TestField one: the page and its parts store nothing any more. `part`: the control of the part whose row
+    /// failed, `None` for the host's.
+    Error { text: Rc<str>, part: Option<usize> },
     /// A TestField error: only reads of the host's fields, and the test's end with the page left open.
     TestField,
 }

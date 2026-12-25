@@ -404,6 +404,8 @@ pub(crate) struct DeferredInsert {
     pub(crate) table: usize,
     pub(crate) error: AlError,
     pub(crate) kind: DeferredKind,
+    /// The host page (its address) whose save at a part call left the error (`pages/part_call_stores_pending.rs`).
+    pub(crate) left_by_page: Option<usize>,
     /// How many calls ran when the Insert left it (`Session::call_stack`): the frame of the statement, which
     /// `Session::pending_at_assert_end` compares with the frame of an `asserterror`.
     pub(crate) frames: usize,
@@ -520,6 +522,7 @@ impl Session {
                 table: object as usize,
                 error: e,
                 kind,
+                left_by_page: None,
                 frames: self.call_stack.len(),
             });
             self.note_insert_deferred(rec);

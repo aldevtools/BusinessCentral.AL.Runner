@@ -20,9 +20,11 @@
 //! of a new host nothing was typed into is another rule (`new_host_on_part_access`). A part without a source table has its own
 //! rule, `sourceless_part_first_call`, under assumption `sourceless-part-first-call-no-save` (corpus PRs 2519 and 2646).
 
+use super::close_save_failed::Route;
 use super::new_row_focus::TypedRow;
 use super::pinned_body::{Callees, Names, callees_deep_are, page_lines, page_table};
 use super::pinned_shape::{PartStep, TestCall};
+use super::state::SavedAtPartCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -194,7 +196,10 @@ impl Session {
     /// Close of page `st` stores the host's pending row before those of its parts when one of them is a held edit, the host's
     /// (F_Card_Name_Name_ExtrasSetValue, H_Card_Name_Name_LinesSetValue `close`) or a part's (C_Card_HeldSibling_Name `close`);
     /// every other host edit follows its parts. `true`: the host's row was stored.
-    pub(super) fn close_saves_held_edit_first(&mut self, st: &St) -> Result<bool, Signal> {
+    /// When the host's save raises, the parts are stored all the same and Close raises the host's error (E_Card_Held_FAIL_LinesSetValue,
+    /// E_Card_HeldSibling_NameFAIL). A key typed again in a new host the part call inserted is dropped: the stored row keeps its
+    /// key (C_Card_HeldNewHost_LinesSetValue).
+    pub(super) fn close_saves_held_edit_first(&mut self, st: &St, test_close: bool) -> Result<bool, Signal> {
         let pending: Vec<St> = {
             let h = st.borrow();
             let parts = h.parts.iter().map(|(_, c)| c.clone());
@@ -203,18 +208,57 @@ impl Session {
         if pending.is_empty() || !st.borrow().dirty || !pending.iter().chain([st]).any(Self::held_until_close) {
             return Ok(false);
         }
-        match self.save_row(st) {
-            Err(Signal::Error(_)) => unsupported(
-                "a Close that stores a host edit and then a row of a part, where the host's save raises an error (not pinned)",
-            ),
-            r => r.map(|()| true),
+        let hrec = self.page_rec(st);
+        if st.borrow().saved_by_part_call.is_some_and(|s| s.inserted) && self.stored_row(&hrec)?.is_none() {
+            st.borrow_mut().dirty = false;
+            return Ok(false);
         }
+        let saved = if test_close {
+            self.close_save_row(st, Route::TestClose)
+        } else {
+            self.save_row(st)
+        };
+        let Err(Signal::Error(e)) = saved else {
+            return saved.map(|()| true);
+        };
+        if !test_close || matches!(self.save_parts(st), Err(Signal::Error(_))) {
+            return unsupported(
+                "a Close that stores a host edit and then a row of a part, where the host's save raises an error, other than \
+                 TestPage.Close() with parts that store (not pinned)",
+            );
+        }
+        Err(Signal::Error(e))
+    }
+
+    /// The error of a duplicate Insert that waits when TestPage.Close() of `st` has stored everything, for Close to raise
+    /// (assumption `page-close-raises-waiting-insert`): one the save at a part call of this page left (D_Card_DUP_*,
+    /// D_List_DUP_OthersValue, D_Card_NewDup_LinesValue, D_Card_SiblingDup_LinesValue), or on a Card one its own Close left
+    /// (D_Card_DUP_Close). `waited`: an error waited before the Close.
+    pub(super) fn take_insert_error_left_by_page(&mut self, st: &St, waited: bool) -> Option<al_builtins::native::AlError> {
+        let left_by_page = self.tx.open.deferred_insert.as_ref()?.left_by_page;
+        let card = self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
+        let of_page = left_by_page == Some(Rc::as_ptr(st) as usize) || (!waited && card);
+        if !of_page || st.borrow().host.is_some() || !self.deferred_insert_is_duplicate_key() {
+            return None;
+        }
+        assume(Assumption::PageCloseRaisesWaitingInsert);
+        self.take_deferred_insert_error()
+    }
+
+    /// An action of the page while such an error waits: BC ends the page with a CLR exception (E_Card_DUP_LinesValue_Action).
+    pub(super) fn refuse_action_while_insert_waits(&self, st: &St, m: PageMethod) -> Result<(), Signal> {
+        let host = Rc::as_ptr(&Self::tree_root(st).0) as usize;
+        let waits = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.left_by_page == Some(host));
+        if waits && m == PageMethod::Invoke {
+            return unsupported("an action while the duplicate Insert of a save at a part call waits (BC ends the page)");
+        }
+        Ok(())
     }
 
     /// The test types into control `idx` of `st`: the focus leaves the control another page of the tree, or `st`, was saved at.
     /// A held edit of another page stays held (F_Card_Name_Name_ExtrasSetValue).
     pub(super) fn focus_left_saved_control(st: &St, idx: usize) {
-        if st.borrow().saved_by_part_call != Some(idx) {
+        if st.borrow().saved_by_part_call.is_none_or(|s| s.control != idx) {
             st.borrow_mut().saved_by_part_call = None;
         }
         let (root, _) = Self::tree_root(st);
@@ -233,16 +277,22 @@ impl Session {
         let before = self.page_rec(st).borrow().fields.clone();
         let used = self.ret_used;
         let pending = self.tx.open.deferred_insert.is_some();
+        let inserted = st.borrow().draft;
         st.borrow_mut().part_call_saving = Rc::ptr_eq(host, st);
         let r = self.save_row(st);
         st.borrow_mut().part_call_saving = false;
         self.ret_used = used;
         if !pending && self.tx.open.deferred_insert.is_some() {
-            // A duplicate Insert of the triggers, whose error waits for the next read (`records.rs`): corpus PR 2213 holds
-            // that cell (Held_Fail_*_Exists, the error reached the test where no TryFunction caught it).
-            return unsupported(
-                "a duplicate Insert whose error waits, in the save at the first call on a part (not pinned)",
-            );
+            // A duplicate Insert of the triggers, whose error waits (`records.rs`): the save counts as done, later calls answer
+            // and save as after any other (D_Card_DUP_*), and Close raises the error (`take_insert_error_left_by_page`).
+            if !self.deferred_insert_is_duplicate_key() {
+                return unsupported(
+                    "an Insert whose value its SQL column cannot hold, in the save at the first call on a part (not pinned)",
+                );
+            }
+            if let Some(d) = self.tx.open.deferred_insert.as_mut() {
+                d.left_by_page = Some(Rc::as_ptr(host) as usize);
+            }
         }
         match r {
             Err(Signal::Error(e)) => {
@@ -251,7 +301,7 @@ impl Session {
             }
             Ok(()) => {
                 let focus = st.borrow().focus;
-                st.borrow_mut().saved_by_part_call = focus;
+                st.borrow_mut().saved_by_part_call = focus.map(|control| SavedAtPartCall { control, inserted });
                 Ok(())
             }
             r => r,

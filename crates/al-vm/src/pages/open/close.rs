@@ -54,6 +54,7 @@ impl Session {
         self.pages.test_close = true;
         let page_run = self.page_run_close(st, action, false, true)?;
         let format_procedures = self.format_procedures_close_saves(st)?;
+        let waited = self.tx.open.deferred_insert.is_some();
         let (r, origin) = self.traced(st, |s| s.close_with(st, action, false, false));
         if let Some(r) = self.after_failed_close_save(st, &r) {
             return r;
@@ -89,6 +90,12 @@ impl Session {
             }
             other => other,
         };
+        if r.is_ok()
+            && let Some(e) = self.take_insert_error_left_by_page(st, waited)
+        {
+            self.mark_closed(st);
+            return Err(crate::pages::relation_lookup_close::closing_error(&e.message));
+        }
         if r.is_ok() {
             // A Close() the page's OnQueryClosePage refused inside the handler of a modal run closes the TestPage all the same;
             // RunModal then raises (PageModalQueryCloseVeto.al:167 Modal_HandlerClose_VetoAlways, :236
@@ -303,7 +310,7 @@ impl Session {
         }
         // BC's client saves the child forms before the form's own record on a saving close
         // (corpus:"OKP Ok Part Row Tests"/OkInvoke_HeaderOnModifySeesThePartRowSavedFirst).
-        let held_saved = self.close_saves_held_edit_first(st)?;
+        let held_saved = self.close_saves_held_edit_first(st, test_close)?;
         let saved = self.save_parts(st);
         if let Some(end) = self.document_part_save_error(st, &saved, via_action)? {
             return end;
