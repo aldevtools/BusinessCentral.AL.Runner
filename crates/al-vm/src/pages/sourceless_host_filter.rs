@@ -1,7 +1,8 @@
 //! A TestPage filter on a part whose host page has no source table (al-runner issue 11239). The gates that compare a filtered
 //! part against measured shapes read the host's Rec, which such a host has none of. The one shape corpus PRs 2587, 2656 and 2726 measure
 //! and the runner gives BC's values on runs the ordinary path, under an assumption; every other one is refused. Entry
-//! points: `Session::sourceless_host_filter` (by `measured_reread`) and `refuse_sourceless_host_filter` (by `served`); `refuse_after_sourceless_host_filter` (by `refuse_after_pinned_end`); `sourceless_view_blank_line`
+//! points: `sourceless_filter_on_empty_part` (by `served`), `refilled_after_empty_look` (the SetFilter after it),
+//! `sourceless_key_right_after_action`, `Session::sourceless_host_filter` (by `measured_reread`) and `refuse_sourceless_host_filter` (by `served`); `refuse_after_sourceless_host_filter` (by `refuse_after_pinned_end`); `sourceless_view_blank_line`
 //! (by a part's Next; al-runner issue 11310).
 
 use super::part_update_left_view::HostStep;
@@ -226,7 +227,7 @@ impl Session {
         let rec = self.page_rec(st);
         let reset = {
             let r = rec.borrow();
-            r.filters.is_empty() && r.key == 0 && r.ascending && !r.marked_only
+            r.filters.is_empty() && r.key == 0 && r.ascending && r.field_descending == 0 && !r.marked_only
         };
         // Both cells of the key have rows: a refill that left none is not measured.
         let used = self.ret_used;

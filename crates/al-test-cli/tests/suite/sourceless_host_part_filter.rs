@@ -311,6 +311,26 @@ codeunit 79872 "NB SL Key After Emptied"
     end;
 }
 
+codeunit 79873 "NB SL Key After Descending Refill"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Extra Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Down.Invoke();
+        Host.Lines.Filter.SetCurrentKey("Component No.");
+        Host.Close();
+    end;
+}
+
 codeunit 79792 "NB SL Previous After"
 {
     Subtype = Test;
@@ -484,6 +504,13 @@ page 79797 "NB SL Extra Part"
         CurrPage.Update(false);
     end;
 
+    procedure Down()
+    begin
+        Refill();
+        Rec.SetAscending("Line No.", false);
+        CurrPage.Update(false);
+    end;
+
     procedure Empty()
     begin
         Rec.Reset();
@@ -513,6 +540,7 @@ page 79798 "NB SL Extra Host"
             action(Ranged) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Ranged(); end; }
             action(Quiet) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Quiet(); end; }
             action(Keep) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Keep(); end; }
+            action(Down) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Down(); end; }
             action(Empty) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Empty(); end; }
             action(BuildAndUpdate) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); CurrPage.Update(false); end; }
         }
@@ -1405,6 +1433,16 @@ fn a_refill_that_keeps_the_filter_after_the_empty_look_is_refused() {
 fn a_key_after_a_first_alone_is_refused() {
     let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
     let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL Key After First Alone");
+    assert!(
+        matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why), _)] if why.starts_with("SetCurrentKey() on a part whose view")),
+        "{outcomes:?}"
+    );
+}
+
+#[test]
+fn a_key_over_a_part_left_descending_is_refused() {
+    let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
+    let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL Key After Descending Refill");
     assert!(
         matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why), _)] if why.starts_with("SetCurrentKey() on a part whose view")),
         "{outcomes:?}"
