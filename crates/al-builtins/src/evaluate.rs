@@ -594,7 +594,8 @@ fn language_boolean(language: i32, text: &str, call: EvaluateCall) -> Option<Res
 }
 
 /// [`boolean`] with the words of the session language when it has pinned ones (number 0 only).
-fn boolean_in_language(language: Option<i32>, text: &str, number: i64, call: EvaluateCall) -> Result<Parsed, Signal> {
+fn boolean_in_language(c: &dyn Ctx, text: &str, number: i64, call: EvaluateCall) -> Result<Parsed, Signal> {
+    let language = c.session_locale().map(|l| l.0);
     match language
         .filter(|_| number == 0)
         .and_then(|l| language_boolean(l, text, call))
@@ -614,6 +615,17 @@ fn boolean_call(c: &dyn Ctx, place: Place, a: &[Value]) -> EvaluateCall {
 
 fn raise_boolean_error(language: i32, text: &str) -> Result<Value, Signal> {
     crate::native::raise(boolean_error(language, text), "Evaluate")
+}
+
+/// The rejected Boolean of the statement form under 1044 and 1053: only the measured call and words raise
+/// (corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053).
+fn norwegian_swedish_error(language: i32, text: &str, call: EvaluateCall) -> Result<Value, Signal> {
+    if measured_statement_error(language, text, call) {
+        return raise_boolean_error(language, text);
+    }
+    unsupported(format!(
+        "the error of Evaluate into a Boolean under GlobalLanguage {language} (not measured)"
+    ))
 }
 
 /// The error text of a rejected Boolean under Danish, French, Norwegian, Swedish or Dutch (the quotes of the French text are \u{ab} and \u{bb}
@@ -2271,12 +2283,7 @@ fn evaluate_with_max(
         Value::BigInteger(_) => filter_text::or_rejected(c, place, &text, big_integer(&text, number))?,
         Value::Decimal(_) => filter_text::or_rejected(c, place, &text, decimal(&text, number))?,
         Value::Duration(_) => duration(&text, number, c.language())?,
-        Value::Boolean(_) => boolean_in_language(
-            c.session_locale().map(|l| l.0),
-            &text,
-            number,
-            boolean_call(c, place, a),
-        )?,
+        Value::Boolean(_) => boolean_in_language(c, &text, number, boolean_call(c, place, a))?,
         Value::Guid(_) => guid(&text)?,
         // A Char reads one character, any (a blank, `?`, NUL, `é`, `¶`, `€`), with format 0 and 9 alike, in English and German; the
         // empty text, two characters and more (`AB`, `65`, `256`, `-1`, `a b`, `1D`) are rejected (format-evaluate/format-matrix/
@@ -2433,16 +2440,9 @@ fn evaluate_with_max(
                 // corpus:"LT EL Evaluate Language" EL_Errors_NLB_2067, _NLD_1043, _FRA_1036, _DAN_1030 (the quotes of the
                 // French text are « and » with a no-break space inside).
                 (Some(n @ (1030 | 1036 | 1043 | 2067)), "Boolean") => raise_boolean_error(n, &text),
-                // Under 1044 and 1053 only the measured call and words (localization/global-language/
-                // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053).
-                (Some(n @ (1044 | 1053)), "Boolean")
-                    if measured_statement_error(n, &text, boolean_call(c, place, a)) =>
-                {
-                    raise_boolean_error(n, &text)
+                (Some(n @ (1044 | 1053)), "Boolean") if number == 0 => {
+                    norwegian_swedish_error(n, &text, boolean_call(c, place, a))
                 }
-                (Some(n @ (1044 | 1053)), "Boolean") if number == 0 => unsupported(format!(
-                    "the error of Evaluate into a Boolean under GlobalLanguage {n} (not measured)"
-                )),
                 // The flag hides the text (corpus:"LT P70 LastErr Flag Rt"/Flag_EvaluateAndOverflow
                 // `eval_int|true`, `eval_int_var|true`); for the other types it is not pinned.
                 (_, "Integer") => crate::native::raise_redacted(
