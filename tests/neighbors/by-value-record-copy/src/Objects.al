@@ -9,6 +9,19 @@ table 50100 "BVC Row"
     }
     keys { key(PK; Id) { Clustered = true; } key(Q; Qty) { } }
 
+    /// A caller of this kind of object hands the record on by value.
+    procedure Hand()
+    var
+        Taker: Codeunit "BVC Taker";
+        Other: Record "BVC Row";
+        Take: Interface "BVC Take";
+    begin
+        Take := Taker;
+        Taker.Stored(Rec);
+        Take.Stored(Rec);
+        Other.TakeStored(Rec);
+    end;
+
     procedure Raise(var Given: Record "BVC Row")
     begin
         OnTab(Given, Given);
@@ -17,6 +30,20 @@ table 50100 "BVC Row"
     [IntegrationEvent(false, false)]
     local procedure OnTab(var Given: Record "BVC Row"; Got: Record "BVC Row")
     begin
+    end;
+
+    procedure TakeStored(R: Record "BVC Row")
+    var
+        Log: Codeunit "BVC Log";
+    begin
+        Log.Add('tab', Log.Describe(R));
+    end;
+
+    procedure TakeTemp(R: Record "BVC Row" temporary)
+    var
+        Log: Codeunit "BVC Log";
+    begin
+        Log.Add('tab', Log.Describe(R));
     end;
 }
 
@@ -29,6 +56,19 @@ table 50101 "BVC Line"
         field(3; Amt; Integer) { }
     }
     keys { key(PK; Id) { Clustered = true; } }
+
+    /// A caller of this kind of object hands the record on by value.
+    procedure Hand(var Row: Record "BVC Row")
+    var
+        Taker: Codeunit "BVC Taker";
+        Other: Record "BVC Row";
+        Take: Interface "BVC Take";
+    begin
+        Take := Taker;
+        Taker.Stored(Row);
+        Take.Stored(Row);
+        Other.TakeStored(Row);
+    end;
 }
 
 table 50102 "BVC Buffer"
@@ -345,6 +385,19 @@ report 50100 "BVC Report"
     UseRequestPage = false;
     ProcessingOnly = true;
 
+    /// A caller of this kind of object hands the record on by value.
+    procedure Hand(var Row: Record "BVC Row")
+    var
+        Taker: Codeunit "BVC Taker";
+        Other: Record "BVC Row";
+        Take: Interface "BVC Take";
+    begin
+        Take := Taker;
+        Taker.Stored(Row);
+        Take.Stored(Row);
+        Other.TakeStored(Row);
+    end;
+
     procedure Raise(var S: Record "BVC Row")
     begin
         OnRep(S, S);
@@ -354,11 +407,38 @@ report 50100 "BVC Report"
     local procedure OnRep(var Given: Record "BVC Row"; Got: Record "BVC Row")
     begin
     end;
+
+    procedure TakeStored(R: Record "BVC Row")
+    var
+        Log: Codeunit "BVC Log";
+    begin
+        Log.Add('rep', Log.Describe(R));
+    end;
+
+    procedure TakeTemp(R: Record "BVC Row" temporary)
+    var
+        Log: Codeunit "BVC Log";
+    begin
+        Log.Add('rep', Log.Describe(R));
+    end;
 }
 
 page 50100 "BVC Page"
 {
     SourceTable = "BVC Row";
+
+    /// A caller of this kind of object hands the record on by value.
+    procedure Hand(var Row: Record "BVC Row")
+    var
+        Taker: Codeunit "BVC Taker";
+        Other: Record "BVC Row";
+        Take: Interface "BVC Take";
+    begin
+        Take := Taker;
+        Taker.Stored(Row);
+        Take.Stored(Row);
+        Other.TakeStored(Row);
+    end;
 
     procedure Raise(var S: Record "BVC Row")
     begin
@@ -368,5 +448,19 @@ page 50100 "BVC Page"
     [IntegrationEvent(false, false)]
     local procedure OnPag(var Given: Record "BVC Row"; Got: Record "BVC Row")
     begin
+    end;
+
+    procedure TakeStored(R: Record "BVC Row")
+    var
+        Log: Codeunit "BVC Log";
+    begin
+        Log.Add('pag', Log.Describe(R));
+    end;
+
+    procedure TakeTemp(R: Record "BVC Row" temporary)
+    var
+        Log: Codeunit "BVC Log";
+    begin
+        Log.Add('pag', Log.Describe(R));
     end;
 }
