@@ -1,0 +1,13 @@
+# main flags every test of the program with moved-table-stub-of-dependency; the head flags a test that uses the pair
+MTM Clean Before::PlainRecord_InsertGetCount	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'
+MTM Clean After::PlainRecord_InsertGetCount	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'
+MTM Clean Before::ObjectRow_OfAnotherTable	PINNED corpus:"Test AllObj Virtual Table"/AllObj_Get_TableObject_ReturnsMatchingRow
+MTM Clean Before::FieldRows_OfAnotherTable	PINNED corpus:"Test Temporary Virtual Tbl Rec"/Record_Field_Temporary_DoesNotAnswerFromRealFieldMetadata
+MTM Value In Global::Global_BeforeTheValueIsRead	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'
+MTM Other Kind::CodeunitRow_WithTheNumberOfThePair	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'
+# BC 27 runs codeunit 50620 under TestIsolation = Codeunit, so 50621 finds no row on main and head. 50621 uses no table of the pair, so the head
+# gives it no id.
+MTM Reads Rows::Disabled_LaterCodeunitReadsTheRow	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'	27
+# BC 27 also rolls back what codeunits 50627 and 50629 kept: 50628 and 50630 find nothing on main and head, and use no table of the pair.
+MTM Reads Storage::Storage_LaterCodeunitReadsTheValue	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'	27
+MTM Reads Sequence::Sequence_LaterCodeunitReadsTheNumber	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'	27
