@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use crate::assumptions::{Assumption, assume};
 use crate::filter::FieldFilter;
+use crate::record_op::RecordOp;
 use crate::value::RecordState;
 
 /// The filter group of the link of a linked nested table element: BC's Link group.
@@ -104,9 +105,42 @@ struct Slot {
 }
 
 impl XportNote {
-    /// Code or the export writes the filters `slot` (field, group) names.
+    /// Code or the export writes the filters `slot` (field, group) names, or takes them off.
     pub fn written(&mut self, slot: impl Fn(usize, i32) -> bool) {
         self.without.retain(|s| !slot(s.field, s.group));
+        if let Some(v) = &mut self.restored
+            && v.start
+                .filters
+                .iter()
+                .chain(&v.left.filters)
+                .any(|f| slot(f.field, f.group))
+        {
+            Rc::make_mut(v).filters_written(slot);
+        }
+    }
+}
+
+/// `method` ran on `r` with `args` arguments: a key, a direction or MarkedOnly that code wrote whole is the same with both views.
+pub fn part_written(r: &mut RecordState, method: RecordOp, args: usize) {
+    let writes = match method {
+        RecordOp::SetCurrentKey | RecordOp::SetView => true,
+        RecordOp::Ascending | RecordOp::MarkedOnly => args > 0,
+        _ => false,
+    };
+    let Some(v) = r.filters.xport.restored.as_mut().filter(|_| writes) else {
+        return;
+    };
+    let Restored { start, left, .. } = Rc::make_mut(v);
+    match method {
+        RecordOp::MarkedOnly => left.marked_only = start.marked_only,
+        RecordOp::Ascending => (left.ascending, left.field_descending) = (start.ascending, start.field_descending),
+        _ => {
+            // Another key ends the directions of single fields.
+            if (left.key, &left.adhoc) != (r.key, &r.adhoc) {
+                left.field_descending = 0;
+            }
+            (left.key, left.adhoc) = (start.key, start.adhoc.clone());
+        }
     }
 }
 
@@ -196,7 +230,9 @@ fn link_filters_differ(r: &RecordState) -> bool {
     gone || new
 }
 
-/// `start` replaced `left` at the start of a pass; `links` are the fields of the link, which each pass sets anew.
+/// `start` replaced `left` at the start of a pass; `links` are the fields of the link, which each pass sets anew. A part the code
+/// of the pass wrote since stands in `left` as in `start`: it is the same with both.
+#[derive(Clone)]
 pub struct Restored {
     pub start: ViewStart,
     pub left: ViewStart,
@@ -234,6 +270,16 @@ impl Restored {
             left,
             links,
         })
+    }
+
+    /// Code wrote the filters `slot` names. In the group the pass started with they could have gone to the group the pass before
+    /// left: that stays open ([`Restored::undone`]).
+    fn filters_written(&mut self, slot: impl Fn(usize, i32) -> bool) {
+        let Restored { start, left, .. } = self;
+        let open = (start.filter_group != left.filter_group).then_some(start.filter_group);
+        let ended = |f: &FieldFilter| slot(f.field, f.group) && Some(f.group) != open;
+        left.filters.retain(|f| !ended(f));
+        left.filters.extend(start.filters.iter().filter(|f| ended(f)).cloned());
     }
 
     /// Whether each part of view `a` differs from the same part of `b`: the filters by field and group, then group, key,
@@ -351,8 +397,8 @@ pub fn filters_read(r: &RecordState, field: Option<usize>, only_whether: bool) {
     }
     let fields: Vec<_> = slots.iter().map(|s| s.field).collect();
     let in_group = |f: &FieldFilter| f.group == r.filter_group;
+    let now = r.filters.iter().any(in_group);
     let others = r.filters.iter().any(|f| in_group(f) && !fields.contains(&f.field));
-    let now = others || r.filters.iter().any(in_group);
     let without = others || without_link_group(r, &fields).iter().any(in_group);
     if !only_whether || now != without {
         assume(Assumption::XmlportLinkedPassView);

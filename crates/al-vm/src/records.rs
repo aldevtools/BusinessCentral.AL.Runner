@@ -1841,7 +1841,7 @@ impl Session {
         // The record remembers the row as its own only when the row passed its filters when it was read; a filter set later forgets it
         // (corpus:"FSK Tests"/OwnFilter_ModifiedOutOfIt_FindStillFindsTheRow against misc/lt-probes-needed-3/
         // corpus:"LT PnC Find Forms"/FindEqual_OutsideFilter and corpus:"LT RcA CountMark"/MarkedOnly_With_Find_Get_And_Order).
-        let passes = self.row_passes(rec, &t, &row)?;
+        let passes = self.xp_row_passes(rec, &t, &row)?;
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
         let entry = self.load_version_entry(&t, rec, version, (via_get, via_sysid, find_how), &pk);

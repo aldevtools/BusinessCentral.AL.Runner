@@ -14,6 +14,7 @@ use al_builtins::value::Value;
 impl Session {
     /// `method` ran on `rec`, a record variable or the record of a RecordRef: notes the filters it wrote without a cell.
     pub(crate) fn note_filter_writer(&self, method: RecordOp, rec: &Rec, args: &[Value]) {
+        al_builtins::xport_view::part_written(&mut rec.borrow_mut(), method, args.len());
         match method {
             RecordOp::Copy => rec.borrow_mut().filters.note_unread_writer(|_| true),
             // The view replaces the filters of the current group; the other groups stay.

@@ -936,11 +936,8 @@ impl Session {
     /// the body left it). The filters, key, direction, key values and Rename of the body are record states Next() serves through its
     /// own owner (`RecordOp::Next`), not a second copy here. Whether there was a record to step to.
     fn xp_step(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        // The rows this read gives are compared with those of the pass (`for_each_row`), not the filters behind them.
-        let note = std::mem::take(&mut rec.borrow_mut().filters.xport);
-        let next = self.record_op(RecordOp::Next, rec, &mut []);
-        rec.borrow_mut().filters.xport = note;
-        Ok(!matches!(next?, Value::Integer(0)))
+        let next = self.record_op(RecordOp::Next, rec, &mut [])?;
+        Ok(!matches!(next, Value::Integer(0)))
     }
 
     /// Whether `rec` holds what the table row `row` holds. A FlowField has no stored value, and a read hands out its own

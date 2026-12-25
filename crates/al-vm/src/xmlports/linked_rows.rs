@@ -4,6 +4,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, add_hit_bits, assume, take_hit_bits};
+use al_data::TableDef;
 
 /// More rows than this are not compared: the Integer table holds two billion. Such a read counts as assumed.
 const COMPARED: usize = 100_000;
@@ -79,8 +80,27 @@ impl Session {
         }
     }
 
+    /// [`Session::row_passes`] for a row `rec` loads: the filters can differ and let it through all the same.
+    pub(crate) fn xp_row_passes(&mut self, rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
+        if !al_builtins::xport_view::is_noted(&rec.borrow()) {
+            return self.row_passes(rec, t, row);
+        }
+        self.xp_read_both(rec, |me, now, other| {
+            Ok(me.row_passes(now, t, row)? == me.row_passes(other, t, row)?)
+        });
+        let note = std::mem::take(&mut rec.borrow_mut().filters.xport);
+        let passes = self.row_passes(rec, t, row);
+        Self::xp_noted_read_end(rec, Some(note));
+        passes
+    }
+
     /// `rec` is read as `taken`: assumed when the view without the two rules gives something else.
     pub(super) fn xp_rows_read(&mut self, rec: &Rec, taken: Taken) {
+        self.xp_read_both(rec, |me, now, other| me.xp_same_rows(now, other, taken));
+    }
+
+    /// `same` reads `rec` as it is and as it would be without the two rules, both without a note: assumed when they do not give the same.
+    fn xp_read_both(&mut self, rec: &Rec, same: impl FnOnce(&mut Session, &Rec, &Rec) -> Result<bool, Signal>) {
         if !xport_view::view_differs(&rec.borrow()) {
             return;
         }
@@ -91,7 +111,7 @@ impl Session {
         let hits = take_hit_bits();
         let same = other.is_some_and(|other| {
             let [now, other] = [now, other].map(|r| Rc::new(RefCell::new(r)));
-            self.xp_same_rows(&now, &other, taken).unwrap_or(false)
+            same(self, &now, &other).unwrap_or(false)
         });
         take_hit_bits();
         add_hit_bits(hits);

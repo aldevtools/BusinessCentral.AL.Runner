@@ -280,6 +280,15 @@ codeunit 78965 "NV State"
                 begin
                     L.Ascending(false);
                 end;
+            'KeyBack':
+                if Hits = 1 then
+                    L.SetCurrentKey(Other)
+                else
+                    L.SetCurrentKey(Id);
+            'DirectionBack':
+                L.Ascending(Hits <> 1);
+            'MarkedOnlyBack':
+                L.MarkedOnly(Hits = 1);
             'Reset':
                 begin
                     L.Reset();
