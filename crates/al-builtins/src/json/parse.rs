@@ -155,6 +155,10 @@ impl Parser<'_> {
             Some(b't') if self.lit("true") => new_handle(JsonNode::Scalar(Scalar::Val(Value::Boolean(true)))),
             Some(b'f') if self.lit("false") => new_handle(JsonNode::Scalar(Scalar::Val(Value::Boolean(false)))),
             Some(b'n') if self.lit("null") => new_handle(JsonNode::Scalar(Scalar::Null)),
+            // BC reads `new Date(1)` from such a stream as a constructor, a kind this runtime has no value for.
+            Some(b'n') if self.zero_stream && self.lit("new ") => {
+                return Err(ParseError::Unsupported("a JSON constructor (`new Date(..)`) in a stream"));
+            }
             // `Infinity` and `-Infinity` where `tolerant.rs` measured them; elsewhere `-Infinity` is no number and
             // `Infinity` is refused, as before.
             Some(b'-')
@@ -286,8 +290,9 @@ impl Parser<'_> {
             self.i += 1;
         }
         let int_len = self.i - int_start;
-        // `.5` stands only where `value` checked `Tolerated::LeadingDot`.
-        if int_len == 0 && !(start == int_start && self.s.get(self.i) == Some(&b'.')) {
+        // `.5` stands only where `value` checked `Tolerated::LeadingDot`; a stream with a zero byte takes `-.5` too.
+        let signed_dot = self.zero_stream && self.tolerated(Tolerated::LeadingDot, Some(at));
+        if int_len == 0 && !((start == int_start || signed_dot) && self.s.get(self.i) == Some(&b'.')) {
             return Err(ParseError::Invalid);
         }
         if start == int_start
@@ -303,6 +308,11 @@ impl Parser<'_> {
                 .map_err(|_| ParseError::Unsupported("a hexadecimal JSON number beyond a BigInteger (not pinned)"))?;
             self.i = from + n;
             return Ok(new_handle(JsonNode::Scalar(Scalar::Val(Value::BigInteger(v)))));
+        }
+        // From a stream with a zero byte, `-0x10` is no number (corpus PR 2680, `JsonReadFromZeroByteShapes.al`).
+        if self.zero_stream && start != int_start && &self.s[int_start..self.i] == b"0" && self.s.get(self.i) == Some(&b'x')
+        {
+            return Err(ParseError::Invalid);
         }
         // `007` reads as 7 (corpus:"LT P88 Value ReadFrom"/ReadFrom_Invalid `leading_zero`). In front of a fraction or an
         // exponent, a leading zero is read where `tolerant.rs` measured it; elsewhere it is refused.

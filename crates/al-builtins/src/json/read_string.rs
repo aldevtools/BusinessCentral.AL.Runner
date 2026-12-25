@@ -307,10 +307,17 @@ mod tests {
             ("{\"a\":[,1]}\0", Object),
             (",1\0", Value),
             (",1\0", Token),
+            ("{\"a\":Infinity}\0", Object),
+            ("-.5\0", Value),
+            ("[-5.]\0", Array),
         ] {
             assert!(matches!(parse_by(text, S, Some(into)), Ok(Some(_))), "{text:?} {into:?}");
         }
         assert!(matches!(parse_by("{\"a\":.5}", S, Some(Object)), Ok(None)));
+        for text in ["-0x10\0", "+1\0", "[-0x10]\0"] {
+            assert!(matches!(parse_by(text, S, Some(Value)), Ok(None)), "{text:?}");
+        }
+        assert!(matches!(parse_by("[new Date(1)]\0", S, Some(Array)), Err(Signal::Unsupported(_))));
         assert!(matches!(parse_by("[,1]", S, Some(Token)), Err(Signal::Unsupported(_)) | Ok(None)));
     }
 

@@ -1032,3 +1032,103 @@ codeunit 50102 "Zero Byte Json Shapes"
         OutStr.WriteText(Document);
     end;
 }
+
+codeunit 50103 "Zero Byte Json Signs"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PositiveInfinityElement()
+    var
+        J: JsonArray;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        OutStr.Write('[Infinity]');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure NegativeLeadingDotRoot()
+    var
+        J: JsonValue;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        OutStr.Write('-.5');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure NegativeHexRoot()
+    var
+        J: JsonValue;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        OutStr.Write('-0x10');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure ConstructorElement()
+    var
+        J: JsonArray;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        OutStr: OutStream;
+        Out: Text;
+    begin
+        TempBlob.CreateOutStream(OutStr);
+        OutStr.Write('[new Date(1)]');
+        TempBlob.CreateInStream(InStr);
+        ClearLastError();
+        if not J.ReadFrom(InStr) then
+            Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    local procedure Fill(var TempBlob: Codeunit "Temp Blob"; Document: Text)
+    var
+        OutStr: OutStream;
+        Tab: Text;
+        B: Byte;
+    begin
+        Tab := ' ';
+        Tab[1] := 9;
+        TempBlob.CreateOutStream(OutStr, TextEncoding::UTF8);
+        Document := Document.Replace('^', Tab);
+        // '~' is a zero byte.
+        while Document.IndexOf('~') > 0 do begin
+            OutStr.WriteText(CopyStr(Document, 1, Document.IndexOf('~') - 1));
+            OutStr.Write(B);
+            Document := CopyStr(Document, Document.IndexOf('~') + 1);
+        end;
+        OutStr.WriteText(Document);
+    end;
+}
