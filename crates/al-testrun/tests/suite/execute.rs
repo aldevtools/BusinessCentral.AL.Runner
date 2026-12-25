@@ -167,7 +167,7 @@ fn a_kept_compile_is_reused_only_for_the_runs_it_was_made_with() {
     };
     let inline_app = SuiteRun {
         name: "inline".into(),
-        app: Some(0),
+        apps: Some(vec![0]),
         runner: None,
         driver: None,
     };

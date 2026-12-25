@@ -205,8 +205,8 @@ fn run_source_bytes() -> u64 {
     let oracle = std::fs::read_to_string(root.join("oracle/oracle.toml")).unwrap();
     let oracle = al_test_cli::config::OracleFile::parse(&oracle).unwrap();
     let leg = oracle.select(Some(WITH_APPS_MAJOR)).unwrap();
-    let mut apps = al_test_cli::deps::corpus_publish_dirs(&root.join(&oracle.corpus_app)).unwrap();
-    apps.push(root.join(&oracle.corpus_app));
+    let mut apps = al_test_cli::deps::corpus_publish_dirs(&root.join(&oracle.main_apps()[0])).unwrap();
+    apps.push(root.join(&oracle.main_apps()[0]));
     apps.extend(leg.suites.iter().map(|s| root.join(&s.app)));
     apps.iter()
         .map(|a| {

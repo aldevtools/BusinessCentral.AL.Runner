@@ -20,30 +20,53 @@ fn root_with_two_main_apps(first: &str, second: &str, cases: &[(u32, &str)]) -> 
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
     };
-    put("al-language-support/app.json", &app_json(support, "Harness Support", "", 61900, 61909));
+    put(
+        "al-language-support/app.json",
+        &app_json(support, "Harness Support", "", 61900, 61909),
+    );
     put(
         "al-language-support/Shared.al",
         "codeunit 61900 \"Harness Shared\" { procedure Value(): Integer begin exit(7); end; }",
     );
     // The corpus always publishes the internals fixture next to a main app: an empty one.
     let fixture = "0a1b2c3d-0000-4000-8000-000000000002";
-    put("al-language-internals-fixture/app.json", &app_json(fixture, "Harness Internals Fixture", "", 61910, 61919));
+    put(
+        "al-language-internals-fixture/app.json",
+        &app_json(fixture, "Harness Internals Fixture", "", 61910, 61919),
+    );
     let main = "0a1b2c3d-0000-4000-8000-000000000001";
-    put("app/app.json", &app_json(main, "Harness Fixture", &on_support, 60900, 60949));
+    put(
+        "app/app.json",
+        &app_json(main, "Harness Fixture", &on_support, 60900, 60949),
+    );
     put("app/area/Fixture.al", first);
     let other = "0a1b2c3d-0000-4000-8000-000000000003";
-    put("app-two/app.json", &app_json(other, "Harness Second", &on_support, 60950, 60999));
+    put(
+        "app-two/app.json",
+        &app_json(other, "Harness Second", &on_support, 60950, 60999),
+    );
     put("app-two/area/Second.al", second);
     // The corpus pin is the head of the "corpus" repository. Signing is off: the machine's own git may ask for a key.
     let git = |args: &[&str]| {
         let out = Command::new("git")
             .arg("-C")
             .arg(root.path().join("fixture"))
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"])
+            .args([
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                "-c",
+                "commit.gpgsign=false",
+            ])
             .args(args)
             .output()
             .unwrap();
-        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        assert!(
+            out.status.success(),
+            "git {args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     };
     git(&["init", "-q"]);

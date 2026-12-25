@@ -177,7 +177,7 @@ fn selection() -> BTreeSet<u32> {
         }
     }
     let passed_by_bc = main_passed_by_bc(&versions);
-    let areas = declared_areas(&cfg.corpus_app);
+    let areas = declared_areas(&cfg.main_apps()[0]);
     let common = drift::common(&passed_by_bc);
     for area in ["json", "record"] {
         let first = common.iter().find(|c| areas[&c.codeunit] == area);
@@ -319,7 +319,7 @@ fn every_oracle_codeunit_is_in_the_index_in_the_area_of_its_folder() {
     require_corpus();
     let cfg = oracle_file();
     for v in &cfg.versions {
-        let main = (&cfg.corpus_app, oracle_cases(&v.junit, OracleFormat::Junit));
+        let main = (&cfg.main_apps()[0], oracle_cases(&v.junit, OracleFormat::Junit));
         let suites = v.suites.iter().map(|s| (&s.app, suite_cases(s)));
         for (app, cases) in std::iter::once(main).chain(suites) {
             let index = al_test_cli::corpus::discover(&root().join(app)).unwrap();
@@ -344,7 +344,7 @@ fn every_oracle_codeunit_is_in_the_index_in_the_area_of_its_folder() {
 fn every_selected_case_is_reported_in_its_area_on_every_version() {
     let run = all_versions();
     let cfg = oracle_file();
-    let areas = declared_areas(&cfg.corpus_app);
+    let areas = declared_areas(&cfg.main_apps()[0]);
     for v in &cfg.versions {
         let r = run.json(v.major);
         let cases = run.selected_of(oracle_cases(&v.junit, OracleFormat::Junit));

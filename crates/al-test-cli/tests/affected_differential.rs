@@ -77,7 +77,7 @@ fn run(a: &Apps, apps: Vec<AppSource>, narrow: Option<Narrow>) -> CorpusRuntime 
         a.dotnet.clone(),
         &[SuiteRun {
             name: String::new(),
-            app: Some(a.tested),
+            apps: Some(vec![a.tested]),
             runner: None,
             driver: None,
         }],
