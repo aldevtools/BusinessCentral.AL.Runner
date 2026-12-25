@@ -169,27 +169,41 @@ pub(super) fn conversion_error(
     result: Result<Value, Signal>,
 ) -> Result<Value, Signal> {
     match result {
-        Err(Signal::Error(e)) if held && language != 1033 && e.code == "TypeConversion" => {
-            Err(translated_conversion_error(language, text_target))
+        Err(Signal::Error(e))
+            if !source_text(language) && e.code == "TypeConversion" && (held || text_target.is_some()) =>
+        {
+            Err(translated_conversion_error(language, held, text_target))
         }
         other => other,
     }
 }
 
-/// The TypeConversion of a Variant into a Text or Code (`code`) place that the lowering's guard found. A held Option field
-/// takes the text of the session language; any other content keeps the English text in every language.
-pub(super) fn guarded_conversion_error(language: i32, held: bool, code: bool) -> Signal {
-    if held && language != 1033 {
-        return translated_conversion_error(language, Some(code));
+/// Whether `language` is an English one (primary language 9), which keeps the source's text: pinned for 1033, and what the
+/// runner always gave for the others.
+fn source_text(language: i32) -> bool {
+    language & 0x3ff == 9
+}
+
+/// The TypeConversion of a Variant into a Text or Code (`code`) where `Variant.Into#1` raises it.
+pub(super) fn text_conversion_error(language: i32, held: bool, code: bool) -> Signal {
+    if !source_text(language) {
+        return translated_conversion_error(language, held, Some(code));
     }
     type_conversion(super::variant::text_conversion_text(1033, code))
 }
 
-/// The TypeConversion of a held Option field in a language other than the source's. BC translates the text (corpus PR 2594,
-/// localization/app-xliff/TranslatedOptionSwitchDa.al), so it is raised with the pinned text of the language, and without
-/// one only a read of its text refuses.
-fn translated_conversion_error(language: i32, text_target: Option<bool>) -> Signal {
-    let text = text_target.and_then(|code| super::variant::text_conversion_text(language, code));
+/// The TypeConversion of a held Option field handed to a by-value Text or Code (`code`) parameter.
+pub fn held_argument_error(language: i32, code: bool) -> Signal {
+    text_conversion_error(language, true, code)
+}
+
+/// The TypeConversion in a language other than the source's, whose text BC translates. For a held Option field it is raised
+/// with the known text of the language (corpus PR 2594, localization/app-xliff/TranslatedOptionSwitchDa.al). Any other content
+/// is pinned for a by-value argument only (al-vm `variant_to_text_error`), so here just a read of the text refuses.
+fn translated_conversion_error(language: i32, held: bool, text_target: Option<bool>) -> Signal {
+    let text = text_target
+        .filter(|_| held)
+        .and_then(|code| super::variant::text_conversion_text(language, code));
     if text.is_some() {
         assume(Assumption::TranslatedOptionFieldrefValueText);
     }
@@ -205,7 +219,7 @@ fn type_conversion(text: Option<String>) -> Signal {
         },
         None => crate::native::unpinned_text_error(
             "TypeConversion",
-            "the text of a held Option field's TypeConversion in this language and place",
+            "the text of a Variant's TypeConversion in this language and place",
         ),
     }))
 }
@@ -402,7 +416,7 @@ mod tests {
             other => panic!("not an error: {other:?}"),
         };
         for code in [false, true] {
-            let (c, unpinned, message) = text(guarded_conversion_error(1030, true, code));
+            let (c, unpinned, message) = text(text_conversion_error(1030, true, code));
             assert_eq!((c.as_str(), unpinned), ("TypeConversion", false));
             assert!(
                 message.starts_with("Udtrykket ") && message.ends_with("-v\u{e6}rdi."),
@@ -410,27 +424,33 @@ mod tests {
             );
             assert_eq!(message.contains("NavCode"), code);
         }
-        // A language without a pinned text, and German into a Code: raised, the text not readable.
+        // A language without a known text, and any content that is no held Option field outside English: raised, the text not
+        // readable.
         for s in [
-            guarded_conversion_error(1036, true, false),
-            guarded_conversion_error(1031, true, true),
+            text_conversion_error(1043, true, false),
+            text_conversion_error(1031, false, false),
+            text_conversion_error(1030, false, true),
         ] {
             let (c, unpinned, _) = text(s);
             assert_eq!((c.as_str(), unpinned), ("TypeConversion", true));
         }
-        // English, and any content that is no held Option field.
-        for s in [
-            guarded_conversion_error(1033, true, false),
-            guarded_conversion_error(1030, false, false),
-        ] {
-            assert!(text(s).2.starts_with("The expression "));
+        for held in [false, true] {
+            assert!(
+                text(text_conversion_error(1033, held, false))
+                    .2
+                    .starts_with("The expression ")
+            );
         }
         let raised = || crate::native::raise::<Value>("x", "TypeConversion");
-        for (language, held, message) in [(1033, true, "x"), (1030, false, "x")] {
-            let Err(s) = conversion_error(language, held, Some(false), raised()) else {
+        for (language, held, target) in [
+            (1033, true, Some(false)),
+            (1033, false, Some(false)),
+            (1030, false, None),
+        ] {
+            let Err(s) = conversion_error(language, held, target, raised()) else {
                 panic!("no error");
             };
-            assert_eq!(text(s).2, message);
+            assert_eq!(text(s).2, "x");
         }
         let Err(s) = conversion_error(1030, true, None, raised()) else {
             panic!("no error");

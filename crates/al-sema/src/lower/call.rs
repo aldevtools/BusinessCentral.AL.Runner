@@ -615,11 +615,17 @@ impl Lowerer<'_> {
                         }
                         let value = self.expr_into(&p.ty, a)?;
                         // A Variant handed to a by-value Text or Code parameter goes in as it is: the callee's binding converts it, and
-                        // raises TypeConversion for a number, Boolean, Date, Enum or Option (types/variant/
-                        // corpus:"LT VarNum Text Param"; the text follows the session language, corpus:"LT P147 Date To Text").
+                        // raises TypeConversion for every content that is no text (corpus:"LT VarNum Text Param"; the text follows the session language, corpus:"LT P147 Date To Text").
                         // The cells the matrix pins for a Variant apply first (`Variant.Into#1`: a Byte is its character).
                         if matches!(p.ty, Ty::Text(_) | Ty::Code(_)) && matches!(self.ty_ref(a), Ty::Variant) {
-                            out.push(ir::Arg::Value(self.variant_into(&p.ty, value)?));
+                            // An event has no binding of its own, and for a TryFunction callee it is not pinned whether an Option or
+                            // a Duration raises inside the try: both convert at the call as before.
+                            let value = if try_call || self.is_event_publisher(object, routine) {
+                                self.variant_into(&p.ty, value)?
+                            } else {
+                                self.variant_into_text(&p.ty, value, al_builtins::conv::BY_VALUE_ARGUMENT)?
+                            };
+                            out.push(ir::Arg::Value(value));
                             continue;
                         }
                         // A Variant handed to a by-value Record parameter goes in as it is too: the binding gives a RecordRef of

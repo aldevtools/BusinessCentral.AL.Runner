@@ -652,10 +652,7 @@ const CODED_USAGE: &[&str] = &[
     "field KindName in Kinds = expr begin exit(TempKind.\"Name\"); end {caption='Kind'; drilldown=true; \
         style=Unfavorable; styleexpr=Stale}",
     "  trigger ondrilldown: begin Stale := true; end",
-    "  trigger __sourceset: begin TempKind.\"Name\" := ((((NewValue.IsInteger() or NewValue.IsBigInteger()) or \
-        NewValue.IsDecimal()) or (NewValue.IsOption() or NewValue.IsDate())) ? fail('The expression \
-        Microsoft.Dynamics.Nav.Runtime.NavIndirectValue cannot be type-converted to a \
-        Microsoft.Dynamics.Nav.Runtime.NavText value.', 'TypeConversion') : NewValue); end",
+    "  trigger __sourceset: begin TempKind.\"Name\" := Into(NewValue, 49158); end",
     "trigger onaftergetcurrrecord: var Log: Codeunit \"«L»\"; Parameters: Dictionary of [Text, Text]; begin if Stale \
         then begin Log.Add((('W.AGCR(' + Rec.\"Name\") + '/s)')); end else begin Log.Add((('W.AGCR(' + Rec.\"Name\") \
         + ')')); end; if (((GroupCode = Rec.\"Group Code\") and (EntryNo = Rec.\"Entry No.\")) and (not Stale)) then \

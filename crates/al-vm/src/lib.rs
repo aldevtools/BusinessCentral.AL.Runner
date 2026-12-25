@@ -2631,24 +2631,20 @@ impl Session {
                 // corpus:"LT VarNum Var Param"/VarTextParam_VariantArgument, `integer ok = Yes`, `variant after = filled`). Another
                 // number is not pinned and keeps the conversion.
                 (a @ Value::Integer(_), true) if matches!(r.locals[i].ty, RtType::Text(_)) => a,
-                // A Variant holding a number, a Boolean, a Date, an Enum or an Option handed to a by-value Text or Code parameter
-                // raises TypeConversion (corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers,
-                // CodeParam_ByValue_VariantNumbers, TextParam_ByValue_VariantTextAndBoolean; reports/request-page/
-                // corpus:"LT P147 Date To Text"/P147_DateVariant_DefaultLanguage for a Date; QO_TimeVariant_EachConversion and
-                // QO_DateTimeVariant_EachConversion for a Time and a DateTime).
-                (
-                    Value::Integer(_)
-                    | Value::BigInteger(_)
-                    | Value::Decimal(_)
-                    | Value::Boolean(_)
-                    | Value::Date(..)
-                    | Value::Time(_)
-                    | Value::DateTime(_)
-                    | Value::Enum(..)
-                    | Value::Option(..),
-                    false,
-                ) if matches!(r.locals[i].ty, RtType::Text(_) | RtType::Code(_)) => {
-                    return Err(self.variant_to_text_error(matches!(r.locals[i].ty, RtType::Code(_))));
+                // A Variant holding no text handed to a by-value Text or Code parameter raises TypeConversion
+                // (`conv::raises_into_text`; corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers,
+                // corpus:"LT VarNum Text Param"/CodeParam_ByValue_VariantNumbers, corpus:"LT Y31 Cv Variant"/Variant_To_Text `arg_byvalue`).
+                (a, false)
+                    if matches!(r.locals[i].ty, RtType::Text(_) | RtType::Code(_))
+                        && al_builtins::conv::raises_into_text(&a) =>
+                {
+                    let code = matches!(r.locals[i].ty, RtType::Code(_));
+                    return Err(match a {
+                        Value::CaptionedOption(_) => {
+                            al_builtins::conv::option_field_variant::held_argument_error(self.global_language(), code)
+                        }
+                        _ => self.variant_to_text_error(code),
+                    });
                 }
                 // An event argument the platform leaves unknown (RequestPageXml of SubstituteReport for an Html SaveAs, reports.rs)
                 // is passed on by value as it is: a routine that never reads it runs, a read is refused where it happens.
@@ -2801,10 +2797,8 @@ impl Session {
         Ok((value, frame.locals))
     }
 
-    /// The TypeConversion a Variant raises when it holds something that is no text and meets a Text or Code. The text follows
-    /// the session language: English, and German for Text (corpus:"LT P147 Date To Text":
-    /// P147_DateVariant_German, `Der Ausdruck ... kann nicht in einen ...NavText-Wert typkonvertiert werden.`); another language and the
-    /// German text for Code are not pinned and are refused.
+    /// The TypeConversion a Variant raises when it holds something that is no text and meets a by-value Text or Code. The text
+    /// follows the session language (`conv::text_conversion_text`); a language without a pinned text refuses.
     pub(crate) fn variant_to_text_error(&self, code: bool) -> Signal {
         let lang = self.global_language();
         // Danish is measured for a held Option field only; any other content keeps the refusal there.

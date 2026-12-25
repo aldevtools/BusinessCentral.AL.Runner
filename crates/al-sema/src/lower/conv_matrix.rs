@@ -241,17 +241,20 @@ impl super::Lowerer<'_> {
         }
     }
 
+    /// `value`, of type Variant, on its way into the Text or Code `target` at a place whose rules `at` names
+    /// (`conv::FROM_VARIABLE`, `INTO_FIELD`, `AT_ASSIGNMENT`, `BY_VALUE_ARGUMENT`).
+    pub(super) fn variant_into_text(&self, target: &Ty, value: al_ir::Expr, at: i32) -> super::L<al_ir::Expr> {
+        match kind(target).and_then(al_builtins::conv::kind_code) {
+            Some(code) => into_call(value, code | at),
+            None => Ok(value),
+        }
+    }
+
     /// `value`, of type Variant, used as an AL condition (`if`, `while`, `until`, `not`): `Variant.Into#1` with `AS_CONDITION`
     /// answers the Boolean for the values measured as a condition and refuses the others (`conv::variant`).
     pub(super) fn variant_condition(&self, value: al_ir::Expr) -> super::L<al_ir::Expr> {
         into_call(value, al_builtins::conv::AS_CONDITION)
     }
-}
-
-/// The raise of the guard that found a Variant's content (`source`) not going into a Text or (`code`) a Code place:
-/// `Variant.Into#1`, which knows a held Option field and the session language.
-pub(super) fn variant_raises(source: al_ir::Place, code: bool) -> super::L<al_ir::Expr> {
-    into_call(al_ir::Expr::Load(source), al_builtins::conv::raising_code(code))
 }
 
 fn into_call(value: al_ir::Expr, code: i32) -> super::L<al_ir::Expr> {
