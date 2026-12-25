@@ -193,6 +193,15 @@ codeunit 52105 "TUT Readers Same"
     end;
 
     [Test]
+    procedure FieldCaption_ExtensionFileWithIrregularBody_NoUnit()
+    var
+        R: Record "TUT Empty Base Row";
+    begin
+        GlobalLanguage(1031);
+        Same('Empty base plain', R.FieldCaption(Plain));
+    end;
+
+    [Test]
     procedure Evaluate_OrdinalOfNoValue_BothUnits_1033()
     var
         E: Enum "TUT B Enum";

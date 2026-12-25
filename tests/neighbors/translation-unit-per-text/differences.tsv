@@ -31,3 +31,18 @@ TUT Enu Unit::TableAndFieldCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-un
 TUT Tests::RecordIdFormat_EnUsUnitOnly_1031	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Tests::Enum_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Refused::PageCaption_WithUnit	ASSUMED xliff-caption-without-unit,ran-after-refused-step (corpus PR 2733)
+TUT Readers::Evaluate_OrdinalOfNoValue_DeDeUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::Evaluate_OrdinalOfNoValue_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::Evaluate_Captions_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::Evaluate_Statement_ReplacedSourceCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::ClosedPageCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::ClosedPageCaption_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::GetEnumValueCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::GetEnumValueCaption_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::GetEnumValueCaptionFromOrdinalValue_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::GetEnumValueCaptionFromOrdinalValue_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::OptionCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::OptionCaption_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::RecordIdFormat_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers Refused::Evaluate_Statement_ReplacedSourceCaption_ErrorText	REFUSED GetLastErrorText of an error whose text is not pinned
+TUT Readers Refused::Evaluate_Statement_ReplacedSourceCaption_OtherValueDeDe	REFUSED the error of Evaluate of `Enum one` into an Enum whose captions a translation file changes
