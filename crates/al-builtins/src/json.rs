@@ -1348,12 +1348,14 @@ fn load_text(r: Option<&mut Value>, text: &str, want: Option<&str>, reader: Read
         } else {
             // corpus:"PA Json Contracts"/ReadFrom_ArrayIntoObject_Statement, ReadFrom_ObjectIntoArray_Statement.
             // A scalar names its own type (corpus:"LT PnA Json ReadKinds"/StatementForm_WrongKind: Integer, String,
-            // Null, Boolean); a fractional number is not pinned.
+            // Null, Boolean); a fractional number is not pinned. `Undefined` comes from a stream with a zero byte only
+            // (`,1`; `Assumption::JsonStreamZeroByte`).
             let kind = syntax.as_ref().map(|p| {
                 with_node(p, |n| match n {
                     JsonNode::Array(_) => Some("Array"),
                     JsonNode::Object(_) => Some("Object"),
                     JsonNode::Scalar(Scalar::Null) => Some("Null"),
+                    JsonNode::Scalar(Scalar::Undefined) => Some("Undefined"),
                     JsonNode::Scalar(Scalar::Val(Value::Text(_))) => Some("String"),
                     JsonNode::Scalar(Scalar::Val(Value::Boolean(_))) => Some("Boolean"),
                     JsonNode::Scalar(Scalar::Val(Value::BigInteger(_) | Value::Integer(_))) => Some("Integer"),

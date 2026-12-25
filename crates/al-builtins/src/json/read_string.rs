@@ -313,6 +313,8 @@ mod tests {
             ("{\"a\":[,1]}\0", Object),
             (",1\0", Value),
             (",1\0", Token),
+            (",1\0", Object),
+            ("\0,1", Array),
             ("{\"a\":Infinity}\0", Object),
             ("-.5\0", Value),
             ("[-5.]\0", Array),
