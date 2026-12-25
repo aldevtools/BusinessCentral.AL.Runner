@@ -16,3 +16,5 @@ NB PF Tests::Route_ListPlusOpenEdit_GetDay29	ASSUMED openedit-part-second-read (
 NB PF Tests::Route_ListPlusOpenView_FindFirst	ASSUMED openedit-part-second-read (corpus PR 2838)
 NB PF Tests::Rows_Four_CardOpenView_FindFirst	ASSUMED openedit-part-second-read (corpus PR 2838)
 NB PF Tests::Rows_Two_ListPlusOpenEdit_FindFirst	ASSUMED openedit-part-second-read (corpus PR 2838)
+NB PF Tests::Kept_UpdateTrue_CardOpenEdit	ASSUMED openedit-part-second-read (corpus PR 2838)
+NB PF Tests::Kept_UpdateTrue_ListPlusOpenView	ASSUMED openedit-part-second-read (corpus PR 2838)

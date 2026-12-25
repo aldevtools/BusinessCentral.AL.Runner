@@ -183,8 +183,8 @@ const CELLS: &[Cell] = &[
         opens: &[OPEN_EDIT],
         read: OpenRead::HostOwn,
     },
-    // Probe PR 2747 measured each call after the second read on these three opens; the other routes and row counts it
-    // measured for the open and Close alone, so they are not here.
+    // Probe PR 2747 measured each call after the second read on these three opens, the host's moves among them; the other
+    // routes and row counts are the `ForwardPartMoves` cells below.
     Cell {
         host: CARD_HOST,
         part: FIRST_PART,
@@ -245,7 +245,7 @@ const CELLS: &[Cell] = &[
         part: FIND_PART,
         own_open_page: true,
         callees: FIND_CALLEES,
-        opens: CARD_ASKS_THE_TEST_SET,
+        opens: ASKS_THE_TEST_SET,
         read: OpenRead::ForwardPartMoves,
     },
     Cell {
@@ -253,7 +253,7 @@ const CELLS: &[Cell] = &[
         part: FIND_PART,
         own_open_page: true,
         callees: FIND_CALLEES,
-        opens: PLUS_ASKS_THE_TEST_SET,
+        opens: ASKS_THE_TEST_SET,
         read: OpenRead::ForwardPartMoves,
     },
 ];
@@ -274,20 +274,15 @@ const fn any_rows(route: Route) -> Open {
     }
 }
 
-/// The asks of the procedure the test sets, on a Card: `Update(true)` and two Updates were measured by OpenView alone.
-const CARD_ASKS_THE_TEST_SET: &[Open] = &[
-    any_rows(Route::OpenEdit),
-    any_rows(Route::OpenView),
-    asking(Route::OpenView, &[true]),
-    asking(Route::OpenView, &[false, false]),
-];
-
-/// The same on a ListPlus, where they were measured by OpenEdit alone.
-const PLUS_ASKS_THE_TEST_SET: &[Open] = &[
+/// The asks of the procedure the test sets. `Update(true)` and two Updates were measured on a Card by OpenView and a
+/// ListPlus by OpenEdit, one `Update(false)` on both hosts by both routes: a chain serves every pair.
+const ASKS_THE_TEST_SET: &[Open] = &[
     any_rows(Route::OpenEdit),
     any_rows(Route::OpenView),
     asking(Route::OpenEdit, &[true]),
+    asking(Route::OpenView, &[true]),
     asking(Route::OpenEdit, &[false, false]),
+    asking(Route::OpenView, &[false, false]),
 ];
 
 const fn asking(route: Route, asks: &'static [bool]) -> Open {
@@ -317,9 +312,10 @@ impl Session {
     }
 
     /// Whether the part's open read of `part`, about to start, asks `OnFindRecord('=>')`: its OnOpenPage left Rec on a row,
-    /// on the host and part of a measured cell opened on a measured route. Among those that alone decides (probe PRs 2071,
-    /// 2694 and 2747, FindFirst, Get, FindLast and Insert alike, `O28;U(G);F(=>)=Y:30;...`): not the host's kind or rows,
-    /// what the host asks or whether the rows are still there (`OpenView_Card_FindFirstKeepRows_NoUpdate_Close`); a part
+    /// on the host and part of a measured cell opened on a measured route. How it got there does not matter (probe PRs 2071,
+    /// 2694 and 2747, FindFirst, Get, FindLast and Insert alike, `O28;U(G);F(=>)=Y:30;...`), nor the host's kind or rows,
+    /// what the host asks or whether the rows are still there, except after the part's own `Update(false)`
+    /// (`Cell::measured_own_update`, one host row by OpenView) (`OpenView_Card_FindFirstKeepRows_NoUpdate_Close`); a part
     /// with no rows asks `=><` (`OpenView_Card_NoRowsPart_Close`).
     pub(super) fn open_cell_first_read_forward(&mut self, part: &St) -> Result<bool, Signal> {
         let Some((host, idx)) = (part.borrow().host.as_ref()).and_then(|(h, i)| h.upgrade().map(|h| (h, *i))) else {

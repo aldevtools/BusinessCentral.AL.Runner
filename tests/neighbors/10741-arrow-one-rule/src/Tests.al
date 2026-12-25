@@ -901,4 +901,38 @@ codeunit 70430 "NB PF Tests"
         Host.Close();
         Error('%1 || %2', Log, Walker.Take());
     end;
+
+    [Test]
+    procedure Kept_UpdateTrue_CardOpenEdit()
+    var
+        Host: TestPage "NB PF Kept Card";
+        Log: Text;
+    begin
+        Initialize(1);
+        Walker.SetAsk(1, true, false);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Log := Walker.Take();
+        Host.Close();
+        Error('%1 || %2', Log, Walker.Take());
+    end;
+
+    [Test]
+    procedure Kept_UpdateTrue_ListPlusOpenView()
+    var
+        Host: TestPage "NB PF Kept ListPlus";
+        Log: Text;
+    begin
+        Initialize(1);
+        Walker.SetAsk(1, true, false);
+        Host.OpenView();
+        Host.Close();
+        Walker.Take();
+        Host.OpenView();
+        Log := Walker.Take();
+        Host.Close();
+        Error('%1 || %2', Log, Walker.Take());
+    end;
 }
