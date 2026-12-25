@@ -1881,9 +1881,13 @@ impl Session {
             rec.borrow_mut().view_assumptions.clear();
             return;
         }
-        if !reads_no_view(method) {
-            self.mark_view_assumptions(assumed);
+        if reads_no_view(method) {
+            return;
         }
+        // `SetRange` and `SetFilter` only write the view of a restarted `FilterPageBuilder` control (`filterpage::ref_wrote_filter`).
+        let written = matches!(method, RecordOp::SetRange | RecordOp::SetFilter);
+        let read = |a: &&Assumption| !(written && **a == Assumption::FilterPageHandlerRecordRef);
+        self.mark_view_assumptions(&assumed.iter().filter(read).copied().collect());
     }
 
     /// The view marks `record_op_inner` checks before `method` runs on `rec` with `args`. Copy and CopyFilters give `rec` the

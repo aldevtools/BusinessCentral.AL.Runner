@@ -423,8 +423,12 @@ impl Session {
                 let state = state_of(&cell)?.clone();
                 match state.controls.as_slice() {
                     [control] => self.run_filter_control(&cell, control, ret_used).map(Value::Boolean),
-                    // `FPB := FPB` emptied it: the answer is false and no handler runs (W_Self_*).
-                    [] if state.emptied && self.has_ui_handler(crate::ui::UiKind::FilterPage) => Ok(Value::Boolean(false)),
+                    // Without a control the answer is false, and no handler runs or is needed: never filled, after `Clear`, after
+                    // `FPB := FPB` (S_*, W_Self_* of the assumption `filter-page-handler-record-ref`).
+                    [] => {
+                        assume(Assumption::FilterPageHandlerRecordRef);
+                        Ok(Value::Boolean(false))
+                    }
                     // Every pin runs a builder of one table (see `ui_filter_page`); what a handler gets for several is not
                     // pinned.
                     controls => unsupported(format!(

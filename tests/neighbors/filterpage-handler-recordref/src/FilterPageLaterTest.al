@@ -95,6 +95,16 @@ codeunit 78636 "FPN Later Tests"
             Error(NotSame, Expected, Actual);
     end;
 
+    local procedure AssignByVar(var Target: FilterPageBuilder; var Source: FilterPageBuilder)
+    begin
+        Target := Source;
+    end;
+
+    local procedure AssignByValue(var Target: FilterPageBuilder; Source: FilterPageBuilder)
+    begin
+        Target := Source;
+    end;
+
     local procedure OpenCaller(TableNo: Integer)
     begin
         Clear(LaterFPB);
@@ -176,6 +186,69 @@ codeunit 78636 "FPN Later Tests"
     begin
         FPB.AddRecord('Rows', Row);
         FPB := FPB;
+        Expect('0', Format(FPB.Count()));
+    end;
+
+    [Test]
+    procedure AssignedToItselfNeedsNoHandler()
+    var
+        Row: Record "FPN Row";
+        FPB: FilterPageBuilder;
+    begin
+        FPB.AddRecord('Rows', Row);
+        FPB := FPB;
+        Expect('false', Format(FPB.RunModal(), 0, 9));
+    end;
+
+    [Test]
+    procedure NeverFilledRunsNoHandler()
+    var
+        FPB: FilterPageBuilder;
+    begin
+        Expect('false', Format(FPB.RunModal(), 0, 9));
+    end;
+
+    [Test]
+    procedure ClearedRunsNoHandler()
+    var
+        Row: Record "FPN Row";
+        FPB: FilterPageBuilder;
+    begin
+        FPB.AddRecord('Rows', Row);
+        Clear(FPB);
+        Expect('false', Format(FPB.RunModal(), 0, 9));
+    end;
+
+    [Test]
+    procedure TwoControlsRefuse()
+    var
+        Row: Record "FPN Row";
+        FPB: FilterPageBuilder;
+    begin
+        FPB.AddRecord('Rows', Row);
+        FPB.AddRecord('More', Row);
+        Expect('false', Format(FPB.RunModal(), 0, 9));
+    end;
+
+    [Test]
+    procedure AssignedToItselfByVarHasNoControls()
+    var
+        Row: Record "FPN Row";
+        FPB: FilterPageBuilder;
+    begin
+        FPB.AddRecord('Rows', Row);
+        AssignByVar(FPB, FPB);
+        Expect('0', Format(FPB.Count()));
+    end;
+
+    [Test]
+    procedure AssignedToItselfByValueHasNoControls()
+    var
+        Row: Record "FPN Row";
+        FPB: FilterPageBuilder;
+    begin
+        FPB.AddRecord('Rows', Row);
+        AssignByValue(FPB, FPB);
         Expect('0', Format(FPB.Count()));
     end;
 
