@@ -275,17 +275,17 @@ TBL QXS Tests::Split_OwnView_Doc	ASSUMED ran-after-refused-step,xrec-ext-trigger
 TBL QXS Tests::Split_KeyFirst_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: xRec in the table's own OnInsert, as on main, issue 10948
 TBL QXS Tests::Split_SaveRecord_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: xRec in OnValidate after an earlier edit, as on main, issue 10948
 TBL QXS Tests::Miss_FirstHost_OnRow_Card	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: xRec in the table's own OnInsert, as on main, issue 10948
-TBL QXS Tests::Miss_FirstHost_NewThenMiss_Card	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing keeps the part on its blank line, as on main
+TBL QXS Tests::Miss_FirstHost_NewThenMiss_Card	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing keeps the part on its blank line, as on main (#11883)
 TBL QXS Tests::Miss_FirstHost_MissThenNew_Card	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: xRec in the table's own OnInsert, as on main, issue 10948
 TBL QXS Tests::Miss_LaterHost_OnRow_Card	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: xRec in the table's own OnInsert, as on main, issue 10948
-TBL QXS Tests::Miss_LaterHost_NewThenMiss_Card	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing keeps the part on its blank line, as on main
+TBL QXS Tests::Miss_LaterHost_NewThenMiss_Card	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing keeps the part on its blank line, as on main (#11883)
 TBL QXS Tests::Miss_LaterHost_MissThenNew_Card	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: xRec in the table's own OnInsert, as on main, issue 10948
-TBL QXS Tests::Miss_FirstHost_OnRow_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing leaves the host on its last row, as on main
-TBL QXS Tests::Miss_FirstHost_NewThenMiss_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing leaves the host on its last row, as on main
-TBL QXS Tests::Miss_FirstHost_MissThenNew_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing leaves the host on its last row, as on main
-TBL QXS Tests::Miss_LaterHost_OnRow_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing leaves the host on its last row, as on main
-TBL QXS Tests::Miss_LaterHost_NewThenMiss_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing leaves the host on its last row, as on main
-TBL QXS Tests::Miss_LaterHost_MissThenNew_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing leaves the host on its last row, as on main
+TBL QXS Tests::Miss_FirstHost_OnRow_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing leaves the host on its last row, as on main (#11883)
+TBL QXS Tests::Miss_FirstHost_NewThenMiss_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing leaves the host on its last row, as on main (#11883)
+TBL QXS Tests::Miss_FirstHost_MissThenNew_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing leaves the host on its last row, as on main (#11883)
+TBL QXS Tests::Miss_LaterHost_OnRow_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing leaves the host on its last row, as on main (#11883)
+TBL QXS Tests::Miss_LaterHost_NewThenMiss_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing leaves the host on its last row, as on main (#11883)
+TBL QXS Tests::Miss_LaterHost_MissThenNew_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: a host GoToKey that finds nothing leaves the host on its last row, as on main (#11883)
 TBL QXS Tests::Try_True_Card	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: xRec in the table's own OnInsert, as on main, issue 10948
 TBL QXS Tests::Try_Fails_Card	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: xRec in the table's own OnInsert, as on main, issue 10948
 TBL QXS Tests::Try_True_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: xRec in the table's own OnInsert, as on main, issue 10948
