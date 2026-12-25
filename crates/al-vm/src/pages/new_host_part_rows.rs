@@ -43,60 +43,114 @@ impl Session {
         Ok(())
     }
 
-    /// Whether a cell of corpus PR 2840 opens `host` so: the test's OpenNew of a ListPlus or a List page over a stored table,
-    /// whose one part control is a ListPart over a stored table, linked by one `field(..)` entry per field of the host's
-    /// primary key and nothing else. The part stands in the FactBoxes, editable (NewHost_LPFactBox_*) or not
-    /// (NewHost_LPFactBoxRO_*, NewHost_ListFactBoxRO_*), or, on a ListPlus, in the content area with a part page that says
-    /// nothing against editing (NewHost_LPContent_*).
+    /// Whether a cell of corpus PR 2840 opens `host` so, every fact by equality:
+    /// - the test's OpenNew of a page over a stored table with a primary key of one Code field, which is still blank, and
+    ///   nothing typed or written into the new record;
+    /// - host type, area of the part and part page as one arm of `measured_triggers` has them, and no page trigger outside
+    ///   that arm;
+    /// - neither page has a page extension, an event subscriber, or a property but the plain ones (`page_declares_within`;
+    ///   the part page also the four that make it read-only): no SourceTableView, no `Editable` of the host;
+    /// - one part control: a ListPart over a stored table, linked by one `field(..)` entry of the key to a Code field, without
+    ///   a SubPageView or a Provider, and neither the control nor a group around it says `Visible`, `Enabled` or `Editable`.
     fn open_new_cell(&self, host: &St, child: &St, control: usize) -> Result<bool, Signal> {
         let engine = self.engine();
-        let (object, part_object) = (host.borrow().object as usize, child.borrow().object as usize);
+        let part_object = child.borrow().object as usize;
         let controls = &page_of(&engine, host).controls;
-        let part = &controls[control];
-        let area_measured = match engine.object_facts[object].page_type {
-            Some(ir::PageType::ListPlus) => part.factbox || part_page_plain(&engine, part_object)?,
-            Some(ir::PageType::List) => part.factbox,
-            _ => false,
+        let host_type = engine.object_facts[host.borrow().object as usize].page_type.as_ref();
+        let Some((host_triggers, part_triggers)) = measured_triggers(
+            host_type,
+            controls[control].factbox,
+            says_read_only(&engine, part_object),
+        ) else {
+            return Ok(false);
         };
         let opened_so = {
             let h = host.borrow();
-            h.test_open_new() && h.draft_from_open
+            h.test_open_new() && h.draft_from_open && !h.dirty
         };
         let list_part = matches!(&engine.object_facts[part_object].page_type,
             Some(ir::PageType::Other(t)) if t == "listpart");
-        if !(area_measured
-            && opened_so
+        if !(opened_so
             && list_part
-            && controls.iter().filter(|c| c.kind == ir::ControlKind::Part).count() == 1)
+            && controls.iter().filter(|c| c.kind == ir::ControlKind::Part).count() == 1
+            && std::iter::successors(Some(control), |&i| controls[i].parent).all(|i| {
+                controls[i]
+                    .props
+                    .iter()
+                    .all(|(n, _)| PLAIN_CONTROL_PROPERTIES.contains(&n.as_str()))
+            })
+            && self.page_declares_within(host, host_triggers, &[])
+            && self.page_declares_within(child, part_triggers, &READ_ONLY_PROPERTIES))
         {
             return Ok(false);
         }
-        let host_rec = self.page_rec(host);
-        if host_rec.borrow().temporary || self.page_rec(child).borrow().temporary {
+        let (host_rec, part_rec) = (self.page_rec(host), self.page_rec(child));
+        if host_rec.borrow().temporary || part_rec.borrow().temporary {
             return Ok(false);
         }
-        let key = self.table(&host_rec)?.keys[0].clone();
-        Ok(part.part_link.as_ref().is_some_and(|l| {
+        let (host_table, part_table) = (self.table(&host_rec)?, self.table(&part_rec)?);
+        let code = |table: &al_data::TableDef, f: usize| matches!(table.fields[f].ty, RtType::Code(_));
+        let [key] = host_table.keys[0][..] else {
+            return Ok(false);
+        };
+        let link = controls[control].part_link.as_ref();
+        let linked_to_key = link.is_some_and(|l| {
             l.provider.is_none()
                 && l.view.is_none()
-                && l.entries.len() == key.len()
-                && key.iter().all(|k| {
-                    l.entries
-                        .iter()
-                        .any(|e| matches!(e, ir::LinkEntry::Field(_, hf) if hf == k))
-                })
-        }))
+                && matches!(l.entries[..], [ir::LinkEntry::Field(pf, hf)] if hf == key && code(&part_table, pf))
+        });
+        Ok(linked_to_key && code(&host_table, key) && self.host_key_blank(host)?)
+    }
+
+    /// Whether every field of the primary key of page `host`'s record is blank.
+    pub(super) fn host_key_blank(&self, host: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(host);
+        for &k in &self.table(&rec)?.keys[0] {
+            if !crate::recmeta::is_blank(&rec.borrow().fields[k])? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 }
 
-/// Whether part page `object` says nothing against editing, as the content part of the cells.
-fn part_page_plain(engine: &Engine, object: usize) -> Result<bool, Signal> {
-    for name in ["Editable", "InsertAllowed", "ModifyAllowed", "DeleteAllowed"] {
-        if effective_prop(engine, object, name)?.is_some() {
-            return Ok(false);
-        }
+/// The properties of the part control, and of a group around it, that decide no row: the cells' part control has
+/// ApplicationArea alone.
+const PLAIN_CONTROL_PROPERTIES: [&str; 3] = ["applicationarea", "caption", "tooltip"];
+
+/// The properties the read-only part pages of the cells set to false.
+const READ_ONLY_PROPERTIES: [&str; 4] = ["editable", "insertallowed", "modifyallowed", "deleteallowed"];
+
+/// The page triggers the host and the part page of a cell with this host type, area of the part and part page
+/// (`says_read_only`) may declare; `None` when there is no such cell. NewHost_LPFactBoxTrace_* have these triggers,
+/// NewHost_LPFactBoxRO_* none; NewHost_LPContent_*, NewHost_LPFactBox_* and NewHost_ListFactBoxRO_* none.
+fn measured_triggers(
+    host: Option<&ir::PageType>,
+    factbox: bool,
+    read_only: Option<bool>,
+) -> Option<(&'static [&'static str], &'static [&'static str])> {
+    match (host?, factbox, read_only?) {
+        (ir::PageType::ListPlus, true, true) => Some((
+            &["onopenpage", "onnewrecord", "onaftergetrecord", "onaftergetcurrrecord"],
+            &["onopenpage", "onaftergetrecord", "onaftergetcurrrecord"],
+        )),
+        (ir::PageType::ListPlus, _, false) | (ir::PageType::List, true, true) => Some((&[], &[])),
+        _ => None,
     }
-    Ok(true)
+}
+
+/// `Some(true)`: page `object` sets the four `READ_ONLY_PROPERTIES` to false; `Some(false)`: it declares none of them;
+/// `None`: anything between, which no cell has.
+fn says_read_only(engine: &Engine, object: usize) -> Option<bool> {
+    let values: Vec<_> = (engine.program.objects[object].properties.iter())
+        .filter(|(n, _)| READ_ONLY_PROPERTIES.iter().any(|p| n.eq_ignore_ascii_case(p)))
+        .map(|(_, v)| v.trim())
+        .collect();
+    match values.len() {
+        0 => Some(false),
+        4 if values.iter().all(|v| v.eq_ignore_ascii_case("false")) => Some(true),
+        _ => None,
+    }
 }
 
 /// Refuses `call`, made on the open page `host` or on one of its parts or controls, when the host opened through assumption
@@ -105,7 +159,7 @@ pub(super) fn refuse_uncelled_call(host: &St, call: PageMethod, celled: bool) ->
     let h = host.borrow();
     if h.open && h.open_new_cells && !celled {
         return unsupported(format!(
-            "{call} after OpenNew of a ListPlus or List page whose part shows rows of the blank key, other than Close, a field read or First and Visible of the part (not pinned)"
+            "{call} after OpenNew of a ListPlus or List page whose part shows rows of the blank key, other than Close, Value of a field, or First and Visible of the part (not pinned)"
         ));
     }
     Ok(())

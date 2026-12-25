@@ -153,10 +153,12 @@ impl Session {
         let r = self.save_row(host);
         self.pages.insert_keeps_parts = false;
         self.ret_used = used;
-        // The cells of `open-new-part-rows` hold no insert that fails or is vetoed.
-        if host.borrow().open_new_cells && (matches!(r, Err(Signal::Error(_))) || host.borrow().draft) {
+        // The insert of the `open-new-part-rows` cells succeeds and leaves the key blank, so the part keeps its rows.
+        if host.borrow().open_new_cells
+            && (matches!(r, Err(Signal::Error(_))) || host.borrow().draft || !self.host_key_blank(host)?)
+        {
             return unsupported(format!(
-                "a failed or vetoed insert of the new host that {m} on a part of a ListPlus or List page tried while the part shows rows of the blank key (not pinned)"
+                "an insert that fails, is vetoed or sets the key of the new host, by {m} on a part of a ListPlus page that shows rows of the blank key (not pinned)"
             ));
         }
         match r {
