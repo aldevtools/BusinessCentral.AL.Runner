@@ -1,6 +1,9 @@
 //! `ErrorInfo.AddAction` on codeunits that declare a procedure of the method's name (al-runner issue 11351, assumption
 //! `errorinfo-add-action-own-procedure`, corpus PR 2753) and on ones that do not (corpus:"LT EnT ErrorInfo Run Action").
 
+use al_sema::check::Roots;
+use al_sema::workspace::AppKind;
+
 const HANDLERS: &str = r#"
 codeunit 50101 "Bare" { }
 codeunit 50102 "Own Run" { procedure Run(Info: ErrorInfo) begin end; procedure FixIt(Info: ErrorInfo) begin end; }
@@ -36,8 +39,13 @@ fn add(codeunit: i32, method: &str, description: &str) -> String {
         "{HANDLERS}codeunit 50100 C {{ procedure F(): Text var E: ErrorInfo; begin
             E.AddAction('Fix it', {codeunit}, '{method}'{description}); exit('taken'); end; }}"
     );
+    answer(al_testkit::compile(&src))
+}
+
+/// What `F` of the codeunit C answers, as [`add`] gives it.
+fn answer(lowered: al_sema::lower::Lowered) -> String {
     al_builtins::assumptions::clear_hits();
-    let answer = match al_testkit::run_in(&src, "C", "F") {
+    let answer = match al_testkit::Built::new(lowered).run_in("C", "F") {
         Ok(v) => al_testkit::text(Ok(v)),
         Err(al_builtins::native::Signal::Error(e)) => {
             assert_eq!(e.code, "NotSupportedType");
@@ -115,7 +123,7 @@ fn own_procedures_that_cannot_handle_the_error_are_passed_over() {
     }
     // A name that goes on without a space or an underscore is another name.
     assert_eq!(add(50111, "Run", ""), format!("{DATA_ERROR} *"));
-    assert_eq!(add(50112, "OfText", ""), "taken");
+    assert_eq!(add(50112, "OfText", ""), "taken *");
     assert_eq!(add(50112, "None", ""), "taken");
     assert_eq!(add(50112, "NoSuchMethod", ""), "taken");
 }
@@ -132,12 +140,60 @@ fn an_array_parameter_raises_the_error_that_names_it() {
 }
 
 #[test]
-fn a_parameter_whose_type_the_runner_does_not_know_is_no_variant() {
-    // The runner refuses the query (no DataItemLink), so the slot of the parameter holds a placeholder.
-    let answer = add(50117, "Run", "");
+fn a_procedure_the_runner_refused_counts_with_the_type_it_declares() {
+    // The runner refuses the query (no DataItemLink), and so each procedure that has it as a parameter.
+    assert_eq!(add(50117, "Run", ""), format!("{DATA_ERROR} *"));
+    assert_eq!(add(50117, "OfQuery", ""), "taken *");
+}
+
+/// The answer of `add` for the app `lib`, compiled beside the caller's app as `kind` and with `roots`.
+fn add_beside(lib: &str, kind: AppKind, roots: Roots, codeunit: &str, method: &str) -> String {
+    let caller = format!(
+        "codeunit 50100 C {{ Subtype = Test; [Test] procedure T() begin F(); end; procedure F(): Text var E: ErrorInfo; begin
+            E.AddAction('Fix it', {codeunit}, '{method}'); exit('taken'); end; }}"
+    );
+    let mut caller = al_testkit::app_named("caller", &caller);
+    caller.id = "b".into();
+    caller.dependencies = vec!["a".into()];
+    let apps = vec![al_testkit::app_named("lib", lib), caller];
+    let kinds = vec![kind, AppKind::Workspace];
+    let (ws, lowered) = al_sema::lower::compile_apps_with(apps, kinds, &Default::default(), None, roots);
+    assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
+    answer(lowered)
+}
+
+/// corpus PR 2753: ErrorInfo_AddAction_MemberNamesOnDependencyCodeunit_Refuse; corpus PR 9999:
+/// ErrorInfo_AddAction_OwnProcedureOfAnotherApp_Counts.
+#[test]
+fn procedures_nobody_calls_count_in_a_dependency_app_and_in_a_compile_for_selected_tests() {
+    let selected = || Roots {
+        only_tests: Some(vec![(1, 50100)]),
+        reach_only: true,
+        ..Default::default()
+    };
+    for (kind, roots) in [
+        (AppKind::Dependency, Roots::default as fn() -> Roots),
+        (AppKind::Workspace, selected),
+        (AppKind::Dependency, selected),
+    ] {
+        let add = |codeunit, method| add_beside(HANDLERS, kind, roots(), codeunit, method);
+        let refused = format!("{DATA_ERROR} *");
+        let array = "The type Microsoft.Dynamics.Nav.Runtime.NavArray`1[System.Int32] is unknown. *";
+        assert_eq!(add("Codeunit::\"Own Run\"", "Run"), "taken *", "{kind:?}");
+        assert_eq!(add("Codeunit::\"Two Parameters\"", "Run"), refused, "{kind:?}");
+        assert_eq!(add("Codeunit::\"Array First\"", "Run"), array, "{kind:?}");
+        assert_eq!(add("Codeunit::\"Names\"", "Ba"), array, "{kind:?}");
+    }
+}
+
+/// An id that is only a number compiles no codeunit of a dependency app, so its procedures are not known.
+#[test]
+fn a_codeunit_that_was_not_compiled_refuses_the_six_names_and_flags_the_others() {
+    let add = |method| add_beside(HANDLERS, AppKind::Dependency, Roots::default(), "50102", method);
+    let answer = add("Run");
     assert!(answer.starts_with("refused: "), "{answer}");
-    assert!(answer.contains("was not compiled"), "{answer}");
-    assert_eq!(add(50117, "OfQuery", ""), "taken");
+    assert!(answer.contains("which was not compiled"), "{answer}");
+    assert_eq!(add("FixIt"), "taken *");
 }
 
 #[test]
@@ -151,14 +207,14 @@ fn a_platform_option_type_raises_the_error_that_names_it() {
         assert_eq!(add(50112, method, ""), expected, "{method}");
     }
     // An Option with the members of Verbosity is another type.
-    assert_eq!(add(50112, "OfUserVerbosity", ""), "taken");
+    assert_eq!(add(50112, "OfUserVerbosity", ""), "taken *");
 }
 
+/// corpus PR 9999: ErrorInfo_AddAction_ArrayOfOtherShape_RefusesWithTheTypeName.
 #[test]
-fn an_array_no_cell_has_refuses() {
-    let answer = add(50112, "OfPlane", "");
-    assert!(
-        answer.starts_with("refused: ") && answer.contains("has an array parameter"),
-        "{answer}"
+fn an_array_of_two_dimensions_raises_the_same_error() {
+    assert_eq!(
+        add(50112, "OfPlane", ""),
+        "The type Microsoft.Dynamics.Nav.Runtime.NavArray`1[System.Int32] is unknown. *"
     );
 }

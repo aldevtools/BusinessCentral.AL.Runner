@@ -94,9 +94,7 @@ impl Lowerer<'_> {
             Err(e) => {
                 lw.reasons.push(format!("`{name}`: {e}"));
                 lw.locals.insert(name.to_lowercase(), locals.len());
-                let mut slot = ir::Slot::new(name, RtType::Variant);
-                slot.declared_type = ir::DeclaredType::NotLowered;
-                locals.push(slot);
+                locals.push(ir::Slot::new(name, RtType::Variant));
             }
         };
         for p in r.params() {
@@ -105,9 +103,6 @@ impl Lowerer<'_> {
             mock_value.push(mock);
             by_var.push(p.is_var() || mock);
             add(self, p.name(), ty, &mut locals);
-            if let Some(slot) = locals.last_mut() {
-                note_platform_option(&p, slot);
-            }
         }
         let params = locals.len();
         self.var_params.clone_from(&by_var);
@@ -319,6 +314,7 @@ impl Lowerer<'_> {
             has_with: self.has_with,
             local: r.is_local(),
             internal: r.is_internal(),
+            signature: signature(r),
         }
     }
 
@@ -878,6 +874,7 @@ impl Lowerer<'_> {
             has_with: false,
             local: r.is_local(),
             internal: r.is_internal(),
+            signature: signature(r),
         }
     }
 
@@ -2284,15 +2281,25 @@ impl Lowerer<'_> {
     }
 }
 
-/// Keeps the name of the platform option type the parameter `p` declares: `Ty` only has the members of some (`PromptMode`,
-/// `TextEncoding`), so the source is read.
-fn note_platform_option(p: &ast::Param, slot: &mut ir::Slot) {
-    if let Some(name) = p.type_ref().map(|t| t.type_name())
-        && matches!(slot.ty, RtType::Option(_))
-        && !name.eq_ignore_ascii_case("Option")
-    {
-        slot.declared_type = ir::DeclaredType::PlatformOption(name.to_string());
+/// `ir::Routine::signature`.
+fn signature(r: &ast::Routine) -> al_builtins::native::Signature {
+    use al_builtins::native::{DeclaredParameter, Signature};
+    if r.is_trigger() || r.is_local() {
+        return Signature::Other;
     }
+    let mut params = r.params();
+    let Some(one) = params.next() else {
+        return Signature::NoParameter;
+    };
+    let (Some(ty), None) = (one.type_ref(), params.next()) else {
+        return Signature::Other;
+    };
+    let array = ty.type_name().eq_ignore_ascii_case("array");
+    let element = if array { ty.type_args().into_iter().next() } else { None };
+    Signature::One(DeclaredParameter {
+        type_name: element.unwrap_or(ty).type_name(),
+        array,
+    })
 }
 
 /// A call as a statement: its result is not used.

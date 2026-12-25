@@ -2176,22 +2176,6 @@ pub struct Slot {
     /// `temp_blob_impl_field` (the repro of al-runner issue 9322 declares the record without it).
     #[serde(default)]
     pub declared_temporary: bool,
-    /// What `ty` does not say about the declared type. Read by al-vm `procedures_named`.
-    #[serde(default)]
-    pub declared_type: DeclaredType,
-}
-
-/// What the type of a [`Slot`] of a routine does not say about the type its source declares.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub enum DeclaredType {
-    /// Nothing, or a difference nothing reads yet (a platform option type of a local variable).
-    #[default]
-    AsLowered,
-    /// The declared type could not be lowered: `Slot::ty` is only a placeholder.
-    NotLowered,
-    /// The option type of the platform with this name. `Slot::ty` only has its members, like the type of an `Option` variable
-    /// that lists the same ones.
-    PlatformOption(String),
 }
 
 impl Slot {
@@ -2207,7 +2191,6 @@ impl Slot {
             locked_label: false,
             label: false,
             declared_temporary: false,
-            declared_type: DeclaredType::AsLowered,
         }
     }
 }
@@ -2263,6 +2246,10 @@ pub struct Routine {
     /// The routine is declared `internal`.
     #[serde(default)]
     pub internal: bool,
+    /// The parameters its source declares, as far as a caller by name needs them (`ErrorInfo.AddAction`). Also set on a routine that
+    /// has no body because nothing reached it or it was refused, whose `params` and `locals` are empty.
+    #[serde(default)]
+    pub signature: al_builtins::native::Signature,
 }
 
 fn no_pos() -> u32 {
@@ -2766,6 +2753,7 @@ mod tests {
             has_with: false,
             local: false,
             internal: false,
+            signature: Default::default(),
         }
     }
 
@@ -2888,6 +2876,7 @@ mod tests {
                     has_with: false,
                     local: false,
                     internal: false,
+                    signature: Default::default(),
                     body: vec![
                         Stmt::Pos(0),
                         Stmt::Assign(

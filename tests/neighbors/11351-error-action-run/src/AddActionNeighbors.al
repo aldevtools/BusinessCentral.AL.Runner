@@ -236,6 +236,54 @@ codeunit 78620 "NB AddAction Tests"
         Check(Codeunit::"NB AA Names", 'OfUserVerbosity', '', '');
     end;
 
+    [Test]
+    procedure Names_ActionParameter()
+    begin
+        Check(Codeunit::"NB AA Names", 'OfAction', '', 'The type Microsoft.Dynamics.Nav.Types.FormResult is unknown.');
+    end;
+
+    [Test]
+    procedure Names_TransactionModelParameter()
+    begin
+        Check(Codeunit::"NB AA Names", 'OfModel', '', 'The type Microsoft.Dynamics.Nav.Runtime.TestTransactionModel is unknown.');
+    end;
+
+    [Test]
+    procedure Names_BooleanArray()
+    begin
+        Check(Codeunit::"NB AA Names", 'OfBooleans', '', 'The type Microsoft.Dynamics.Nav.Runtime.NavArray`1[System.Boolean] is unknown.');
+    end;
+
+    [Test]
+    procedure Names_ArrayOfTwoDimensions()
+    begin
+        Check(Codeunit::"NB AA Names", 'OfPlane', '', 'The type Microsoft.Dynamics.Nav.Runtime.NavArray`1[System.Int32] is unknown.');
+    end;
+
+    [Test]
+    procedure OwnRun_Test()
+    begin
+        Check(Codeunit::"NB AA Test Own", 'Run', '', '');
+    end;
+
+    [Test]
+    procedure OwnRun_Install()
+    begin
+        Check(Codeunit::"NB AA Install Own", 'Run', '', '');
+    end;
+
+    [Test]
+    procedure OwnRun_SingleInternalManual()
+    begin
+        Check(Codeunit::"NB AA Single Own", 'Run', '', '');
+    end;
+
+    [Test]
+    procedure Overloads_UpperCaseFirst()
+    begin
+        Check(Codeunit::"NB AA Letter Case", 'Run', '', '');
+    end;
+
     local procedure Check(CodeunitId: Integer; Method: Text; Description: Text; Expected: Text)
     var
         Actual: Text;
@@ -366,6 +414,18 @@ codeunit 78632 "NB AA Names"
     procedure OfVerbosity(V: Verbosity)
     begin
     end;
+    procedure OfAction(V: Action)
+    begin
+    end;
+    procedure OfModel(V: TransactionModel)
+    begin
+    end;
+    procedure OfBooleans(V: array[2] of Boolean)
+    begin
+    end;
+    procedure OfPlane(V: array[2, 2] of Integer)
+    begin
+    end;
     procedure OfText(V: Text)
     begin
     end;
@@ -424,6 +484,42 @@ codeunit 78639 "NB AA Events"
     end;
     [IntegrationEvent(false, false)]
     local procedure CompareTo(Info: ErrorInfo)
+    begin
+    end;
+}
+
+codeunit 78640 "NB AA Test Own"
+{
+    Subtype = Test;
+    procedure Run(Info: ErrorInfo)
+    begin
+    end;
+}
+
+codeunit 78641 "NB AA Install Own"
+{
+    Subtype = Install;
+    procedure Run(Info: ErrorInfo)
+    begin
+    end;
+}
+
+codeunit 78642 "NB AA Single Own"
+{
+    Access = Internal;
+    SingleInstance = true;
+    EventSubscriberInstance = Manual;
+    procedure Run(Info: ErrorInfo)
+    begin
+    end;
+}
+
+codeunit 78643 "NB AA Letter Case"
+{
+    procedure run(V: array[2] of Integer)
+    begin
+    end;
+    procedure RUN(Info: ErrorInfo)
     begin
     end;
 }

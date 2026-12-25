@@ -89,7 +89,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `datefns/range.rs`: CalcDate at the ends of the date range. Entry: `low_base`.
 - `autoformat11.rs`: `Format` in code of an AutoFormatType 11 field… Entry: `format`.
 - `errorinfo.rs`: ErrorInfo, collected errors. Entry: `raise`.
-- `errorinfo/add_action.rs`: AddAction. Entry: `check`.
+- `errorinfo/add_action.rs`: AddAction (`add_action/types.rs`). Entry: `check`.
 - `features.rs`: `catalog/alc-features.txt`. Entry: `feature`.
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`.
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
@@ -412,7 +412,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable.
-- `clear_shared_codeunit/` (5 files): parts, by what the variable holds. Files: `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`
+- `clear_shared_codeunit/` (5 files): by what the variable holds. Files: `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`
 - `crm.rs`: `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.

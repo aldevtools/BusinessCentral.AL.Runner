@@ -44,17 +44,25 @@ pub enum ProcedureLookup {
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct DeclaredProcedure {
     pub name: String,
-    pub local: bool,
-    /// The parameters; `None` for a procedure that was not compiled or has a parameter whose type was not.
-    pub parameters: Option<Vec<DeclaredParameter>>,
+    pub signature: Signature,
 }
 
-/// The type of a parameter of a [`DeclaredProcedure`].
-#[derive(Clone, PartialEq, Eq, Debug)]
+/// The parameters a routine declares, as far as `ErrorInfo.AddAction` looks at them.
+#[derive(Clone, PartialEq, Eq, Default, Debug, serde::Serialize, serde::Deserialize)]
+pub enum Signature {
+    NoParameter,
+    One(DeclaredParameter),
+    /// More than one parameter, a `local` procedure or a trigger.
+    #[default]
+    Other,
+}
+
+/// The type of a parameter as its source names it. It does not depend on whether the runner compiled the procedure.
+#[derive(Clone, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub struct DeclaredParameter {
-    pub ty: crate::value::RtType,
-    /// The name of the platform's option type it declares; `ty` only has the members.
-    pub platform_option: Option<String>,
+    /// `Text`, `Record`, `ObjectType`, ... without length, object name or members; of an array the type of its elements.
+    pub type_name: String,
+    pub array: bool,
 }
 
 impl CodeunitShape {

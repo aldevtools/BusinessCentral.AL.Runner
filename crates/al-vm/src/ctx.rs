@@ -678,22 +678,7 @@ impl al_builtins::native::Ctx for Session {
         let routines = self.engine.program.objects[o].routines.iter();
         let declared = |r: &al_ir::Routine| al_builtins::native::DeclaredProcedure {
             name: r.name.clone(),
-            local: r.local,
-            // A routine that nothing reached or that was refused is lowered without parameters and position.
-            parameters: (r.params > 0 || r.pos != al_ir::NO_POS)
-                .then(|| {
-                    let one = |s: &al_ir::Slot| {
-                        let platform_option = match &s.declared_type {
-                            al_ir::DeclaredType::NotLowered => return None,
-                            al_ir::DeclaredType::PlatformOption(name) => Some(name.clone()),
-                            al_ir::DeclaredType::AsLowered => None,
-                        };
-                        let ty = s.ty.clone();
-                        Some(al_builtins::native::DeclaredParameter { ty, platform_option })
-                    };
-                    r.locals[..r.params].iter().map(one).collect()
-                })
-                .flatten(),
+            signature: r.signature.clone(),
         };
         Some(
             routines
