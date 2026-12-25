@@ -431,13 +431,14 @@ impl Session {
             .unwrap_or(0)
     }
 
-    /// xRec := Rec, the row as the client read it.
+    /// xRec := Rec, the row as the client read it: no field of it is assumed.
     pub(super) fn set_xrec(&mut self, st: &St) {
         if !self.has_source(st) {
             return;
         }
         let fields = self.page_rec(st).borrow().fields.clone();
         self.set_xrec_fields(st, fields.into_vec());
+        self.xrec_measured(st);
     }
 
     /// xRec holds `fields`: the row as it was read.

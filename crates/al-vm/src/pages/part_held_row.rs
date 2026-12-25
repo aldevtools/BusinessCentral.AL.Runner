@@ -16,6 +16,7 @@
 use super::walk_parts::WalkParts;
 use super::*;
 use al_builtins::assumptions::Assumption;
+use al_builtins::filter::FieldFilter;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{BufferAssumption, FieldSet};
 
@@ -38,6 +39,17 @@ pub(super) struct RowsPassed {
     show: Option<Vec<Value>>,
     hold: Option<Vec<Value>>,
     first: bool,
+    /// The passed rows no part holds a row of yet, in walk order. A walk that finds no row drops them.
+    links: Vec<PassedLink>,
+}
+
+/// The link of one part to a host row the walk passed.
+struct PassedLink {
+    part: St,
+    filters: Vec<FieldFilter>,
+    fields: Vec<usize>,
+    /// The first row of the host's view.
+    first: bool,
 }
 
 impl RowsPassed {
@@ -49,6 +61,7 @@ impl RowsPassed {
             show,
             hold: stood_on,
             first: true,
+            links: Vec::new(),
         }
     }
 }
@@ -57,11 +70,12 @@ impl Session {
     /// The walk passes the host row of key `here`.
     pub(super) fn pass_host_row(&mut self, host: &St, passed: &mut RowsPassed, here: &[Value]) -> Result<(), Signal> {
         if passed.show.as_ref().is_some_and(|shown| !Self::same_key(shown, here)) {
+            self.hold_rows_passed(passed)?;
             self.sync_parts_passed(host, passed.walk)?;
             passed.show = Some(here.to_vec());
         }
         if passed.hold.as_ref().is_some_and(|held| !Self::same_key(held, here)) {
-            self.hold_rows_passed(host, passed.first)?;
+            self.note_passed_links(host, passed)?;
             passed.hold = Some(here.to_vec());
         }
         passed.first = false;
@@ -133,9 +147,15 @@ impl Session {
     /// After the refill of `child`: on a row, xRec is that row again and measured.
     pub(super) fn held_row_landed(&mut self, child: &St) {
         child.borrow_mut().held_row = None;
-        if let Some(x) = (self.page_xrec_record(child)).filter(|_| child.borrow().cursor == Cursor::Row) {
-            let mark = &mut x.borrow_mut().buffer_assumption;
-            mark.take_if(|m| m.under == UNDER);
+        if child.borrow().cursor == Cursor::Row {
+            self.xrec_measured(child);
+        }
+    }
+
+    /// The page's xRec holds a row no assumption gave: a read of it flags nothing under [`UNDER`].
+    pub(super) fn xrec_measured(&self, st: &St) {
+        if let Some(x) = self.page_xrec_record(st) {
+            x.borrow_mut().buffer_assumption.take_if(|m| m.under == UNDER);
         }
     }
 
@@ -147,42 +167,73 @@ impl Session {
         }
     }
 
-    /// A GoToKey or GoToRecord of `host` passes the row in its Rec, whose lines the parts do not show: each linked list part of a
-    /// Card or Document host holds a row of it from here on, when it has one. `first`: the first row of the host's view.
-    fn hold_rows_passed(&mut self, host: &St, first: bool) -> Result<(), Signal> {
+    /// The walk passes the row in the Rec of `host`, whose lines the parts do not hold: the link of each linked list part to it.
+    fn note_passed_links(&mut self, host: &St, passed: &mut RowsPassed) -> Result<(), Signal> {
+        let engine = self.engine();
         let parts = host.borrow().parts.clone();
-        for (control, child) in parts {
-            if !child.borrow().open || !self.linked_list_part(&child) {
+        for (control, part) in parts {
+            if !part.borrow().open || !self.linked_list_part(&part) {
                 continue;
             }
-            let engine = self.engine();
             let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
                 continue;
             };
-            let (fresh, fields) = self.link_filters(host, control, &child, link)?;
-            let probe = Rc::new(RefCell::new(self.page_rec(&child).borrow().clone()));
-            {
-                let mut p = probe.borrow_mut();
-                p.filters
-                    .retain(|f| !(f.group == super::parts::LINK_GROUP && fields.contains(&f.field)));
-                p.filters.extend(fresh);
-            }
-            let end = if first { RecordOp::FindLast } else { RecordOp::FindFirst };
-            self.ret_used = true;
-            if !matches!(self.record_op(end, &probe, &mut [])?, Value::Boolean(true)) {
-                continue;
-            }
-            let row = probe.borrow().fields.to_vec();
-            if Self::on_untouched_blank_line(&child.borrow()) {
-                let mut c = child.borrow_mut();
-                c.empty_part_xrec = Some(row);
-                // The client read those lines from their first one on (`part_new_xrec` asks).
-                c.window.from_start = true;
-            } else {
-                self.assume_xrec_fields(&child, Self::differing_fields(&row, &self.page_xrec_fields(&child)));
-                self.set_xrec_fields(&child, row);
-            }
+            let (filters, fields) = self.link_filters(host, control, &part, link)?;
+            passed.links.push(PassedLink {
+                part,
+                filters,
+                fields,
+                first: passed.first,
+            });
         }
         Ok(())
+    }
+
+    /// The parts read next, or the walk found its row: each part holds a row of the last passed host row that has part rows.
+    pub(super) fn hold_rows_passed(&mut self, passed: &mut RowsPassed) -> Result<(), Signal> {
+        let mut holding: Vec<St> = Vec::new();
+        for link in std::mem::take(&mut passed.links).into_iter().rev() {
+            if holding.iter().any(|part| Rc::ptr_eq(part, &link.part)) {
+                continue;
+            }
+            let Some(row) = self.passed_part_row(&link)? else {
+                continue;
+            };
+            self.hold_passed_row(&link.part, row);
+            holding.push(link.part);
+        }
+        Ok(())
+    }
+
+    /// The part row of the passed host row: its last one at the first row of the host's view, its first one at a later row.
+    fn passed_part_row(&mut self, link: &PassedLink) -> Result<Option<Vec<Value>>, Signal> {
+        let probe = Rc::new(RefCell::new(self.page_rec(&link.part).borrow().clone()));
+        {
+            let mut p = probe.borrow_mut();
+            p.filters
+                .retain(|f| !(f.group == super::parts::LINK_GROUP && link.fields.contains(&f.field)));
+            p.filters.extend(link.filters.iter().cloned());
+        }
+        let end = if link.first {
+            RecordOp::FindLast
+        } else {
+            RecordOp::FindFirst
+        };
+        self.ret_used = true;
+        let found = matches!(self.record_op(end, &probe, &mut [])?, Value::Boolean(true));
+        let row = probe.borrow().fields.to_vec();
+        Ok(found.then_some(row))
+    }
+
+    fn hold_passed_row(&mut self, part: &St, row: Vec<Value>) {
+        if Self::on_untouched_blank_line(&part.borrow()) {
+            let mut c = part.borrow_mut();
+            c.empty_part_xrec = Some(row);
+            // The client read those lines from their first one on (`part_new_xrec` asks).
+            c.window.from_start = true;
+        } else {
+            self.assume_xrec_fields(part, Self::differing_fields(&row, &self.page_xrec_fields(part)));
+            self.set_xrec_fields(part, row);
+        }
     }
 }

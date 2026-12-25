@@ -374,8 +374,8 @@ fn every_neighbor_shape_sees_the_row_the_line_was_started_below() {
 }
 
 /// What the runner logs where BC's value (the text in `SRC`) needs another rule than the page's xRec: the number of the line
-/// after its code deleted the last row, the xRec of the table's own OnInsert, and a list part's insert answered false. A
-/// change that gives BC's value turns this red: move the case to the test above.
+/// after its code deleted the last row (issue 11855), the xRec of the table's own OnInsert (issue 10948), and a list part's
+/// insert answered false (issue 11856). A change that gives BC's value turns this red: move the case to the test above.
 #[test]
 fn three_shapes_differ_from_bc_in_another_rule() {
     let all = outcomes();

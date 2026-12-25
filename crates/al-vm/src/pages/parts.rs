@@ -1958,10 +1958,11 @@ impl Session {
     }
 
     /// A ListPart on a stored row other than the first of its view, after its control's OnValidate ran `CurrPage.Update` on a
-    /// Document host whose row did not change: it stays on its row (`read_part_rows_around`; writer TH, pages/lt-th-part-update-
+    /// Document or Card host whose row did not change: it stays on its row (`read_part_rows_around`; writer TH, pages/lt-th-part-update-
     /// corpus:"LT TH Part Update Cursor", al-runner issue 6038, assumption part-keeps-row-after-update-in-validate). On the first row it
     /// reads as the part read again with its host (`sync_part`, pinned: pages/parts/QjPartPropagation.al:1134,
-    /// :1162). Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
+    /// :1162). On a Card host a linked list part (`linked_list_part_on_card`) does so under assumption
+    /// xrec-ext-triggers-part-caller. Another host type, a part that serves its rows from OnFindRecord or OnNextRecord, a row its view no longer holds
     /// and a view longer than a window are refused. Returns whether it handled the part.
     fn part_keeps_later_row(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
@@ -1982,7 +1983,7 @@ impl Session {
             || self.declares(st, "onnextrecord")
         {
             return unsupported(
-                "a part's CurrPage.Update in a control's OnValidate on a row other than its first, other than a list part on a Document host without OnFindRecord (which row it shows then is not pinned)",
+                "a part's CurrPage.Update in a control's OnValidate on a row other than its first, other than a list part on a Document or Card host without OnFindRecord (which row it shows then is not pinned)",
             );
         }
         let Some(at) = at else {
