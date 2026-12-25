@@ -8,21 +8,21 @@ TUT Tests::Enum_NoUnit	PINNED corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Eval
 TUT Tests::OptionCaption_NoUnit	PINNED corpus:"LT EL Evaluate Language"/EL_Option_NLD_1043
 TUT Tests::PageCaption_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Tests::PageCaption_SetByForeignPageExtension	ASSUMED xliff-caption-without-unit (corpus PR 2733)
-TUT Tests::TableCaption_EmptyFileExtension_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::TableCaption_EmptyFileExtension_NoUnit	ASSUMED xliff-caption-without-unit,xliff-irregular-body (corpus PR 2733)
 TUT Tests::TableCaption_ForeignExtension_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Tests::VariantOfOptionField_1033_NoUnit	ASSUMED variant-of-option-field-caption
 TUT Refused::ControlCaptionClass_OnPart	REFUSED translations are not supported: the caption of control ClassText
 TUT Refused::ExtendedPage_PageCaption_NoUnit	ASSUMED xliff-caption-without-unit,ran-after-refused-step (corpus PR 2733)
 TUT Refused::PageCaption_ExtendedPageAsPart_1031	ASSUMED xliff-caption-without-unit,ran-after-refused-step (corpus PR 2733)
 TUT Refused::PageCaption_ForeignPageExtension_OtherLanguage	ASSUMED ran-after-refused-step main answer under 1043: the page's own caption
-TUT Tests::PageCaption_CaptionAndNoCaptionExtension	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::PageCaption_CaptionAndNoCaptionExtension	ASSUMED xliff-caption-without-unit,xliff-irregular-body (corpus PR 2733)
 TUT Tests::PageCaption_CurrPageReadOfExtendedPage	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Tests::PageCaption_ExtendedPageAsPart	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Tests::PageCaption_ExtensionUnit_1031	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Tests::PageCaption_ExtensionUnit_1033	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Tests::PageCaption_OwnAppExtensionOfUncaptionedPage	ASSUMED xliff-caption-without-unit (corpus PR 2733)
-TUT Tests::PageCaption_PageUnit_ExtensionNoUnit_1031	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::PageCaption_PageUnit_ExtensionNoUnit_1031	ASSUMED xliff-caption-without-unit,xliff-irregular-body (corpus PR 2733)
 TUT Tests::PageCaption_PageUnit_ExtensionNoUnit_1033	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Tests::PageCaption_TwoCaptions_1033	ASSUMED xliff-caption-without-unit (corpus PR 2733)
-TUT Tests::PageCaption_TwoPageExtensionCaptions	ASSUMED xliff-caption-without-unit (corpus PR 2733)
-TUT Tests::TableCaption_TwoExtensions_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::PageCaption_TwoPageExtensionCaptions	ASSUMED xliff-caption-without-unit,xliff-irregular-body (corpus PR 2733)
+TUT Tests::TableCaption_TwoExtensions_NoUnit	ASSUMED xliff-caption-without-unit,xliff-irregular-body (corpus PR 2733)
