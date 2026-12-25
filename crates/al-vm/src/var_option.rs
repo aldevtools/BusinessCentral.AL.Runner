@@ -615,8 +615,8 @@ impl crate::Session {
                     }
                     _ => None,
                 };
-                let hop =
-                    pin == Some(Pin::Any) || pin == Some(Pin::OneStatic) && self.sole_static_subscriber(object, routine);
+                let hop = pin == Some(Pin::Any)
+                    || pin == Some(Pin::OneStatic) && self.sole_static_subscriber(object, routine);
                 if other
                     || (!hop && !memberless(&declared) && self.memberless_subscriber_param(object, routine, &slot.name))
                 {
@@ -1045,10 +1045,13 @@ impl crate::Session {
         let Some(p) = events.publishers.get(&(object, routine)) else {
             return false;
         };
-        events.subscribers.get(&(p.object, p.event.clone())).is_some_and(|subs| {
-            let mut live = subs.iter().filter(|s| s.can_run(|o| self.is_bound_object(o)));
-            matches!((live.next(), live.next()), (Some(s), None) if !s.manual)
-        })
+        events
+            .subscribers
+            .get(&(p.object, p.event.clone()))
+            .is_some_and(|subs| {
+                let mut live = subs.iter().filter(|s| s.can_run(|o| self.is_bound_object(o)));
+                matches!((live.next(), live.next()), (Some(s), None) if !s.manual)
+            })
     }
 
     /// Whether a subscriber of event publisher `routine` of `object` declares its parameter `name` an Option without members.

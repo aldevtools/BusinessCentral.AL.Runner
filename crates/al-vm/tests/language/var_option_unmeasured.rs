@@ -812,10 +812,7 @@ fn further_callers_of_a_memberless_subscriber_read_the_caller_s_members() {
     assert_eq!(clean("GlobalRecordFieldHop"), "Second|1");
     assert_eq!(clean("MemberlessLocalHop"), "Second|1");
     assert_eq!(clean("DirectLocalToMembersPublisher"), "Second|1");
-    assert_eq!(
-        heard_subscriber("DirectMemberlessLocalToMembersPublisher"),
-        "Second|1"
-    );
+    assert_eq!(heard_subscriber("DirectMemberlessLocalToMembersPublisher"), "Second|1");
 }
 
 // A publisher called directly with a variable of another member list refuses when a subscriber hears it, unless the event
