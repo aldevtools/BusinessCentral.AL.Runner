@@ -713,6 +713,20 @@ impl RowsRead {
     }
 }
 
+struct OwnView {
+    key: (usize, Option<(usize, Vec<usize>)>),
+    direction: (bool, u32),
+    filters: u32,
+    values: Vec<Value>,
+}
+
+impl OwnView {
+    fn same(&self, other: &OwnView) -> bool {
+        (self.key == other.key && self.direction == other.direction && self.filters == other.filters)
+            && self.values.iter().zip(&other.values).all(|(a, b)| a.identical(b))
+    }
+}
+
 /// Runs `body` on each row of a text-format export's table element `node`.
 ///
 /// The element reads its next record after OnAfterGetRecord and the body, from the record as they left it (`xp_step`), also after
@@ -740,13 +754,28 @@ pub(super) fn for_each_row(
         return Ok(RowsRead::NoRecord);
     };
     me.load(&rec, first)?;
+    // A FixedText element whose triggers write its own record goes on with the rows as read before them, as main did: those
+    // writes are measured in VariableText and XML only.
+    let fixed = !once && schema.xp().format == ir::XmlFormat::FixedText;
+    let mut as_read = false;
     loop {
+        let own = if fixed && !as_read { Some(me.xp_own_view(&rec)?) } else { None };
         let skipped = match me.xp_site(inst, schema, node, "onaftergetrecord")? {
             Some(Flow::Break) => return Ok(RowsRead::Broken),
             flow => flow == Some(Flow::Skip),
         };
         if !skipped {
             body(me, inst, schema)?;
+        }
+        if let Some(own) = own {
+            as_read = !own.same(&me.xp_own_view(&rec)?);
+        }
+        if as_read {
+            let Some(next) = rows.next() else {
+                return Ok(RowsRead::Read);
+            };
+            me.load(&rec, next)?;
+            continue;
         }
         let more = me.xp_step(&rec)?;
         let as_before = rows.next();
@@ -785,6 +814,19 @@ impl Session {
             self.record_op(RecordOp::Next, rec, &mut [])?,
             Value::Integer(0)
         ))
+    }
+
+    /// What a trigger can write of `rec` that the next step reads: its current key, direction, filters and key values.
+    fn xp_own_view(&self, rec: &Rec) -> Result<OwnView, Signal> {
+        let t = self.table(rec)?;
+        let r = rec.borrow();
+        let key_values = t.keys.first().into_iter().chain(t.keys.get(r.key)).flatten();
+        Ok(OwnView {
+            key: (r.key, r.adhoc.clone()),
+            direction: (r.ascending, r.field_descending),
+            filters: r.filter_generation.get(),
+            values: key_values.map(|&f| r.fields[f].clone()).collect(),
+        })
     }
 
     /// Whether `rec` holds what the table row `row` holds. A FlowField has no stored value, and a read hands out its own
