@@ -138,7 +138,8 @@ Files the regen bot also writes today:
   stale table fails only on `main`, a merge train and a corpus bump (`PROBES_TABLE_MUST_BE_CURRENT`), because
   every pull request that changed it conflicted with the next merge and got no CI. The same holds for the
   refusal keys table. A pull request run with a stale table records no tested tree, so the push to `main` runs the
-  tests and fails on it.
+  tests and fails on it. A pull request into `main` that is neither a merge train nor a corpus bump fails in `test`
+  when it changes a generated table (`PROBES_TABLE_UNCHANGED_SINCE`; hand-written lines may change).
 
 ### 6. What changes in code, tools and documents
 

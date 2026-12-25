@@ -48,17 +48,12 @@ pub const TABLE_END: &str = "<!-- refusal-keys:end -->";
 /// `docs/probes-needed.md` (`text`) with the table between its two markers replaced by [`markdown_table`]; the rest
 /// of the file is kept.
 pub fn probes_needed_doc(text: &str) -> Result<String, String> {
-    let (Some(a), Some(b)) = (text.find("<!-- refusal-keys:begin"), text.find(TABLE_END)) else {
-        return Err("docs/probes-needed.md has no refusal-keys block: add the two marker lines".into());
-    };
-    if b < a {
-        return Err("docs/probes-needed.md: the refusal-keys end marker comes before the begin marker".into());
-    }
+    let span = al_builtins::assumptions::table_span(text, "refusal-keys")?;
     Ok(format!(
         "{}{TABLE_BEGIN}\n{}{TABLE_END}{}",
-        &text[..a],
+        &text[..span.start],
         markdown_table(),
-        &text[b + TABLE_END.len()..]
+        &text[span.end..]
     ))
 }
 

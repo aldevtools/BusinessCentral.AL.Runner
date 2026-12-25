@@ -27,8 +27,8 @@ merge train and a corpus bump):
   for a case the oracle already had is a regression and needs the owner's OK
   (CLAUDE.md hard rule 2); CI shows it in the job summary.
 - The assumptions table in `docs/probes-needed.md`
-  (`al-test-cli --assumptions-doc`). The merge train regenerates it, so another
-  pull request does not change it: the row text a reviewer reads is the entry
+  (`al-test-cli --assumptions-doc`). The merge train regenerates it, and CI fails
+  another pull request that changes it: the row text a reviewer reads is the entry
   file itself. A corpus bump is the exception: no train regenerates it, so after
   any registry or refusal key change the bump runs `--assumptions-doc` and
   `--refusals-doc` itself. The text outside the tables is still yours to edit.
