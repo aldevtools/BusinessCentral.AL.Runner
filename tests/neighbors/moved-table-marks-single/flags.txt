@@ -1,0 +1,2 @@
+# Codeunits 50657 to 50659: single instances last from codeunit to codeunit in one session.
+--strict-order

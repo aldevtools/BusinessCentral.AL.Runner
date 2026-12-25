@@ -368,7 +368,19 @@ impl Lowerer<'_> {
         Ok(())
     }
 
-    /// Whether the routine being lowered was made from a property expression (a control's source).
+    /// The number `id` of the object that `n` names (`Database::"X"`, `Page::"X"`), marked when it is the number of a Moved
+    /// table bound over a table of an app that is not seen (`Workspace::moved_number_over_unseen`; assumption
+    /// `moved-table-without-live-app`).
+    fn object_number(&self, n: &SyntaxNode, id: i32) -> ir::Expr {
+        let app = self.ws.files[self.file].app;
+        if self.ws.moved_number_over_unseen(app, id as u32)
+            && al_syntax::ast::first_significant_green_token(n).is_some_and(|t| t.text.eq_ignore_ascii_case("database"))
+        {
+            self.assume(al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp);
+        }
+        ir::Expr::Const(ir::Const::Integer(id))
+    }
+
     /// The kind of object `Kw::Name` names when it is an object literal (`Database::"X"`, `Report::"X"`, ...) and
     /// neither the file's app nor an app it sees declares that object (al-runner issues 8101, 8099).
     fn names_no_loaded_object(&self, kw: &str, name: &str) -> Option<ObjKind> {
@@ -415,6 +427,7 @@ impl Lowerer<'_> {
         })
     }
 
+    /// Whether the routine being lowered was made from a property expression (a control's source).
     pub(crate) fn in_synthetic_routine(&self) -> bool {
         self.routine_nodes
             .get(self.oi)
@@ -1269,7 +1282,7 @@ impl Lowerer<'_> {
                     Ty::Integer => Ok(ir::Expr::Const(ir::Const::Integer(i))),
                     _ => Err("option value without its option type".into()),
                 },
-                Some(Res::ObjectId(id)) => Ok(ir::Expr::Const(ir::Const::Integer(id))),
+                Some(Res::ObjectId(id)) => Ok(self.object_number(n, id)),
                 _ => {
                     // `Enum::Member` of a system enum whose member list has no such member.
                     let text = n.text_string();
@@ -1339,7 +1352,7 @@ impl Lowerer<'_> {
                     })
                 }
                 // `Database::A.B."Name"`: a namespace-qualified object id.
-                Some(Res::ObjectId(id)) => Ok(ir::Expr::Const(ir::Const::Integer(id))),
+                Some(Res::ObjectId(id)) => Ok(self.object_number(n, id)),
                 // `this.BaseVar` in a reportextension compiles and raises when it runs (corpus:"PY This Probe":
                 // ReportExtension_ThisBaseVariable_ReadInATrigger, BC 27.5 and 29.0). For a page extension BC aborts the
                 // page with a text this corpus does not pin.
