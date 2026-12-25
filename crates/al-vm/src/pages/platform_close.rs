@@ -70,7 +70,8 @@ pub struct VariableRuns {
 }
 
 /// The refusal of a Page variable's run of the other kind than the one before.
-pub(crate) const OTHER_KIND_RUN: &str = "a Page variable run modal after a non-modal run, or the other way round (whether OnInit runs again is not pinned)";
+pub(crate) const OTHER_KIND_RUN: &str =
+    "a Page variable run modal after a non-modal run, or the other way round (whether OnInit runs again is not pinned)";
 
 impl VariableRuns {
     /// A RunModal that ended in an error leaves a variable without an earlier run, except after `closed_in_handler`.
