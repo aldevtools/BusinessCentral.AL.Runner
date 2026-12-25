@@ -1169,21 +1169,8 @@ impl Session {
         }))
     }
 
-    /// `SetTableView` and the record parameter of the static `Run`: the filters of the given record
-    /// go to the one data item over its table
-    /// (corpus:"STV Tests"/Report_SetTableView_FiltersDataItemToTheAppliedView, corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem, corpus:"RGF Tests"/Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem).
-    pub(crate) fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
-        // A RecordRef handed to `SaveAs` filters the data item over its table the way a view does
-        // (corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord).
-        let view = match view {
-            Some(Value::Record(view)) => view.clone(),
-            Some(Value::Library(_, h)) => match &*h.borrow() {
-                al_builtins::value::LibraryValue::RecordRef(rec) => rec.clone(),
-                _ => return unsupported(format!("a table view of {}", h.borrow().describe())),
-            },
-            other => return unsupported(format!("a table view of {}", other.describe())),
-        };
-        self.by_value_view_handed(&view, || "a report's table view of a record".into())?;
+    /// The data item record a view over its table goes to; an error or a refusal where the report has none for it.
+    pub(crate) fn report_view_target(&mut self, inst: &Inst, schema: &Schema, view: &Rec) -> Result<Rec, Signal> {
         let table = view.borrow().table;
         let items: Vec<&ir::ReportItem> = schema
             .report()
@@ -1194,7 +1181,7 @@ impl Session {
         // No data item over the table is an error; with several the view filters the first
         // (corpus:"LT P136 Report Tests"/P136_Report_ViewOverTableWithoutDataItem and
         // P136_Report_ViewWithTwoDataItemsOverTheTable: `A:a;A:b;B:a;B:b;B:c;`).
-        let target = if let Some(&item) = items.first() {
+        Ok(if let Some(&item) = items.first() {
             self.base_item_record(inst, item)?
         } else {
             // A data item a reportextension adds over the table: the view reaches it as it reaches a base item
@@ -1258,7 +1245,25 @@ impl Session {
                     );
                 }
             }
+        })
+    }
+
+    /// `SetTableView` and the record parameter of the static `Run`: the filters of the given record
+    /// go to the one data item over its table
+    /// (corpus:"STV Tests"/Report_SetTableView_FiltersDataItemToTheAppliedView, corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem, corpus:"RGF Tests"/Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem).
+    pub(crate) fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
+        // A RecordRef handed to `SaveAs` filters the data item over its table the way a view does
+        // (corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord).
+        let view = match view {
+            Some(Value::Record(view)) => view.clone(),
+            Some(Value::Library(_, h)) => match &*h.borrow() {
+                al_builtins::value::LibraryValue::RecordRef(rec) => rec.clone(),
+                _ => return unsupported(format!("a table view of {}", h.borrow().describe())),
+            },
+            other => return unsupported(format!("a table view of {}", other.describe())),
         };
+        self.by_value_view_handed(&view, || "a report's table view of a record".into())?;
+        let target = self.report_view_target(inst, schema, &view)?;
         let v = view.borrow();
 
         // The data item reads the table itself, so a temporary record's rows do not count, only its filters do; the marks of a

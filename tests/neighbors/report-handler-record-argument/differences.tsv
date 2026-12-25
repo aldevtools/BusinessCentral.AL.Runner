@@ -5,8 +5,10 @@ RHR Handler Record Arg Tests::ProcessingOnlyWithoutRequestPageOrWindowKeepsTheFi
 RHR Handler Record Arg Tests::ProcessingOnlyWithoutWindowIsNotHandedOverAndKeepsTheFilter	ASSUMED report-handler-record-argument (corpus PR 2707)
 RHR Handler Record Arg Tests::ProcessingOnlyWithoutWindowRejectsARecordOfAnotherTable	ASSUMED report-handler-record-argument (corpus PR 2707)
 RHR Handler Record Arg Tests::RunDropsTheFilterOfTheRecord	ASSUMED report-handler-record-argument (corpus PR 2707)
+RHR Handler Record Arg Tests::RunDropsTheSortDirectionOfTheRecord	ASSUMED report-handler-record-argument (corpus PR 2707)
 RHR Handler Record Arg Tests::RunModalDropsTheFilterOfAVariantRecord	ASSUMED report-handler-record-argument (corpus PR 2707)
 RHR Handler Record Arg Tests::RunModalTakesARecordOfAnotherTable	ASSUMED report-handler-record-argument (corpus PR 2707)
 RHR Handler Record Arg Tests::RunModalWithoutWindowDropsTheFilterOfTheRecord	ASSUMED report-handler-record-argument (corpus PR 2707)
 RHR Handler Record Arg Tests::RunModalWithoutWindowTakesARecordOfAnotherTable	ASSUMED report-handler-record-argument (corpus PR 2707)
 RHR Handler Record Arg Tests::RunWithoutWindowDropsTheFilterOfAVariantRecordRef	ASSUMED report-handler-record-argument (corpus PR 2707)
+RHR Handler Record Arg Tests::RunWithAnUnfilteredRecordRunsAsBefore	PINNED corpus:"LT Y43 SP Request Page Tests"/Y43_G411_Layout_Run_ReqFalse_Sp_ReportHandler

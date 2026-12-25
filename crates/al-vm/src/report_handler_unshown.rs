@@ -11,13 +11,26 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use al_builtins::value::{Instance, LibraryValue, Value};
+use al_builtins::value::{Instance, LibraryValue, RecordState, Value};
 
 use crate::reports::Schema;
 use crate::ui::UiKind;
 use crate::{Session, Signal};
 
 type Inst = Rc<RefCell<Instance>>;
+type Rec = Rc<RefCell<RecordState>>;
+
+/// What `report_set_view` copies to a data item record, each at its value in a new variable.
+fn has_no_view(r: &RecordState) -> bool {
+    r.filters.is_empty()
+        && r.filter_group == 0
+        && r.key == 0
+        && r.adhoc.is_none()
+        && r.ascending
+        && r.field_descending == 0
+        && r.marks.is_empty()
+        && !r.marked_only
+}
 
 impl Session {
     /// Whether the test's `[ReportHandler]` took this run over (and ran): see the module comment.
@@ -52,7 +65,8 @@ impl Session {
 
     /// The record argument of a static `Report.Run` or `RunModal`. Where the handler gets the run (not after a Quit in
     /// OnInitReport) a Record or RecordRef is dropped: its filter does not reach the report, and a record of another table
-    /// raises no error (`report-handler-record-argument`). Otherwise it filters the report (`report_set_view`).
+    /// raises no error (`report-handler-record-argument`). Otherwise, and where applying it would change nothing, it goes
+    /// to `report_set_view`.
     pub(crate) fn report_static_record(
         &mut self,
         inst: &Inst,
@@ -61,16 +75,33 @@ impl Session {
         shows_page: bool,
         quit: bool,
     ) -> Result<(), Signal> {
-        let is_record = match record {
-            Value::Record(_) => true,
-            Value::Library(_, held) => matches!(&*held.borrow(), LibraryValue::RecordRef(_)),
-            _ => false,
+        let held = match record {
+            Value::Record(rec) => Some(rec.clone()),
+            Value::Library(_, held) => match &*held.borrow() {
+                LibraryValue::RecordRef(rec) => Some(rec.clone()),
+                _ => None,
+            },
+            _ => None,
         };
-        if is_record && !quit && self.report_handler_gets_run(schema, shows_page) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHandlerRecordArgument);
-            return Ok(());
+        if let Some(rec) = held {
+            if !quit
+                && self.report_handler_gets_run(schema, shows_page)
+                && !self.report_view_changes_nothing(inst, schema, &rec)
+            {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHandlerRecordArgument);
+                return Ok(());
+            }
         }
         self.report_set_view(inst, schema, Some(record))
+    }
+
+    /// Neither the record nor the data item record it would go to has a view of its own, so applying it and dropping it
+    /// leave the report the same. No data item for its table: applying raises, so it changes something.
+    fn report_view_changes_nothing(&mut self, inst: &Inst, schema: &Schema, record: &Rec) -> bool {
+        has_no_view(&record.borrow())
+            && self
+                .report_view_target(inst, schema, record)
+                .is_ok_and(|target| has_no_view(&target.borrow()))
     }
 
     /// The request page's OnInit, then the handler gets the report, and the run ends there.

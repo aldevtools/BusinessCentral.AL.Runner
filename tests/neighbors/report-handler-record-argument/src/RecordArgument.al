@@ -255,6 +255,33 @@ codeunit 95290 "RHR Handler Record Arg Tests"
         Assert.AreEqual('init;rp.init;H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
     end;
 
+    // A record without a view changes nothing by being applied: main's answer, and no mark.
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure RunWithAnUnfilteredRecordRunsAsBefore()
+    var
+        Row: Record "RHR Rec Row";
+    begin
+        Start(Row);
+        Row.Reset();
+        Report.Run(Report::"RHR Rec Page", true, false, Row);
+        Assert.AreEqual('init;rp.init;H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
+    end;
+
+    // A key alone is a view: dropped, with the mark.
+    [Test]
+    [HandlerFunctions('HandlePage')]
+    procedure RunDropsTheSortDirectionOfTheRecord()
+    var
+        Row: Record "RHR Rec Row";
+    begin
+        Start(Row);
+        Row.Reset();
+        Row.Ascending(false);
+        Report.Run(Report::"RHR Rec Page", true, false, Row);
+        Assert.AreEqual('init;rp.init;H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
+    end;
+
     [Test]
     [HandlerFunctions('HandlePage')]
     procedure RunModalWithoutWindowDropsTheFilterOfTheRecord()
