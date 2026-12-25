@@ -86,12 +86,7 @@ impl DeclaredEncoding {
         match self {
             Utf8 => Some([UTF8_MARK, text.as_bytes()].concat()),
             // U+FEFF is the mark.
-            Utf16 => Some(
-                std::iter::once(0xFEFF)
-                    .chain(text.encode_utf16())
-                    .flat_map(u16::to_le_bytes)
-                    .collect(),
-            ),
+            Utf16 => Some(utf16_with_mark(text)),
             Utf32 => Some(
                 std::iter::once('\u{FEFF}')
                     .chain(text.chars())
@@ -147,6 +142,15 @@ pub(super) fn write_declared(stream: &mut Value, enc: DeclaredEncoding, text: &s
     buf.line_breaks.note_xml_write_to(None, false, None);
     buf.line_breaks.xml_next_write_unmeasured = Some(edits);
     Ok(true)
+}
+
+/// `text` as little endian UTF-16 behind its byte order mark.
+pub(super) fn utf16_with_mark(text: &str) -> Vec<u8> {
+    // U+FEFF is the mark.
+    std::iter::once(0xFEFF)
+        .chain(text.encode_utf16())
+        .flat_map(u16::to_le_bytes)
+        .collect()
 }
 
 #[cfg(test)]

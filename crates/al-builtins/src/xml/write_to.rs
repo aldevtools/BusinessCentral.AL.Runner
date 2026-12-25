@@ -1,6 +1,6 @@
 //! `WriteTo` natives.
 
-use super::declared_encoding::{DeclaredEncoding, with_references, write_declared};
+use super::declared_encoding::{DeclaredEncoding, utf16_with_mark, with_references, write_declared};
 use super::first_stops::{self, Target, preserves_whitespace};
 use super::write_to_position::{Placed, Receiver};
 use super::*;
@@ -372,11 +372,7 @@ fn write_node_to_outstream(
     }
     super::write_to_position::before_main_write(&a[stream])?;
     let bytes = if utf16 {
-        let mut b = vec![0xFF, 0xFE];
-        for u in text.encode_utf16() {
-            b.extend_from_slice(&u.to_le_bytes());
-        }
-        b
+        utf16_with_mark(&text)
     } else if appends {
         text.as_bytes().to_vec()
     } else {
