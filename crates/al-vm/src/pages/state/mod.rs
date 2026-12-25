@@ -1029,6 +1029,9 @@ pub struct PageState {
     /// (pages/parts/QjPartPropagation.al:1346 QL_PartLastNew_NoLines `x=3 x.ln=30000`, the row the part stood on
     /// for the host row before).
     pub empty_part_xrec: Option<Vec<Value>>,
+    /// The host moved while the part stood on its untouched blank line, that line its xRec: on the next blank line the part
+    /// holds no row (`open/part_links.rs` `part_blank_line`).
+    pub left_blank_line: bool,
     /// The part stands on the blank line its Last() ran on a view without rows: a part without DelayedInsert and AutoSplitKey
     /// inserts that line at the first write to a field outside the key (corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_ThenType).
     pub blank_after_empty_last: bool,
@@ -1145,7 +1148,7 @@ pub struct PageState {
     /// is saved, `Next()` goes to the row below that one, as the client's own row order has it.
     pub after_new: Option<Vec<Value>>,
     /// The store's write mark (`Session::write_mark`) when `New()` had started its line (OnNewRecord ran): a later write to the
-    /// store before the line is inserted moves it (`split_part_second_control_xrec.rs`). Cleared with `after_new`.
+    /// store before the line is inserted moves it (`code_inserted_extra.rs`, `code_inserted_new_line.rs`). Cleared with `after_new`.
     pub new_line_writes: Option<(i64, u64)>,
     /// The end of the noted Record writes when `New()` started its line; the rewrite gate of a code-inserted line uses the
     /// exact writes between this and the save. Cleared with `new_line_writes`.

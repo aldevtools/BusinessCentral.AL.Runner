@@ -39,7 +39,7 @@ impl Session {
                 .then(|| self.card_insert_caller(rec, self.page_xrec_fields(st)))
                 .flatten()
                 .or_else(|| {
-                    let part = self.linked_list_part_on_card(st);
+                    let part = self.linked_list_part(st);
                     part.then(|| Self::part_insert_caller(rec, self.page_xrec_fields(st)))
                 })
         };

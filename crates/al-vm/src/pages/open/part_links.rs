@@ -132,7 +132,15 @@ impl Session {
         // OpenEdit onto an empty first host :2441) sees a blank xRec all three times. The part's Last() and New() see it again
         // (`PageState::empty_part_xrec`).
         let held = self.page_xrec_fields(st);
-        st.borrow_mut().empty_part_xrec = Some(held.clone());
+        // From one blank line to the next, New() and the insert see no row: OnNewRecord a blank xRec (corpus PR 2769, part Var,
+        // GoToKey from a host row without lines to another).
+        let left_blank = st.borrow().left_blank_line;
+        let kept = if left_blank {
+            self.initial_fields(table).into_vec()
+        } else {
+            held.clone()
+        };
+        st.borrow_mut().empty_part_xrec = Some(kept);
         // A value typed on this blank line without New() is stored with the first AutoSplitKey number, 10000
         // (corpus:"LT New Line Stamps Filters" QP_TwoKeyLink_TypeFirst_BlankLine `db.first =
         // Order|H1|10000|...`); a line New() starts from it burns one interval (20000: QP_TwoKeyLink_TypeFirst_NewLine,

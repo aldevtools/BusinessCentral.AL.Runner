@@ -1287,8 +1287,14 @@ impl Session {
                 .part_link
                 .as_ref()
                 .is_some_and(|l| l.entries.iter().any(|e| matches!(e, ir::LinkEntry::FieldFilter(..)))));
+        let left_blank_line =
+            {
+                let c = child.borrow();
+                c.cursor == Cursor::NewLine && c.draft && !c.dirty && c.empty_part_xrec.is_some()
+            } && Self::same_values(&self.page_rec(child).borrow().fields, &self.page_xrec_fields(child));
         {
             let mut s = child.borrow_mut();
+            s.left_blank_line = left_blank_line;
             s.cursor = Cursor::None;
             s.draft = false;
             s.dirty = false;
