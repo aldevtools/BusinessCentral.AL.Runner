@@ -12,14 +12,13 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::value::{Instance, RecordState, RtType, Value};
+use al_builtins::value::{Instance, RecordState, Value};
 use al_ir::Place;
 
 use crate::named_places::{stmts_name, stmts_read_marks};
 use crate::reports::{Schema, report_view_record};
 use crate::ui::UiKind;
-use crate::var_option::ArrayOf;
-use crate::{Frame, Session, Signal};
+use crate::{Session, Signal};
 
 type Inst = Rc<RefCell<Instance>>;
 type Rec = Rc<RefCell<RecordState>>;
@@ -30,18 +29,24 @@ pub(crate) struct DroppedView {
     pub(crate) inst: Weak<RefCell<Instance>>,
     /// The record of the data item that would have got the view.
     record: Weak<RefCell<RecordState>>,
-    /// A record of the database with MarkedOnly, as it was at the call: a SaveAs of the instance still reads its view
-    /// (`dropped_view_saved`).
+    /// A record of the database with MarkedOnly, as it was at the call, until the hand-over takes it (`HandedOver`).
     marked_only: Option<RecordState>,
     /// The view is its marks and nothing else, over a data item that has no view: without MarkedOnly they choose no row and
     /// stand in no filter text, so only code that reads marks sees them.
     only_marks: bool,
+}
+
+/// A run whose `[ReportHandler]` runs now.
+pub(crate) struct HandedOver {
+    /// The report (object index).
+    report: usize,
     /// The run showed its request page.
     with_page: bool,
-    /// The data item got another view, or the report was saved or cleared: only a SaveAs still reads this one.
-    ended: bool,
-    /// The instance is the one a `Clear` in the handler gave (`dropped_view_outlives_clear`), and its page's OnInit has not run.
-    after_clear: bool,
+    /// The call depth of the handler's own statements.
+    own: usize,
+    /// The record argument of the run, where it is a record of the database with MarkedOnly: a SaveAs of the report in the
+    /// handler's own body reads its view (`handler_record_saved`).
+    marked_only: Option<RecordState>,
 }
 
 impl DroppedView {
@@ -128,79 +133,52 @@ impl Session {
             record: Rc::downgrade(&target),
             marked_only: (view.marked_only && !view.temporary).then(|| view.clone()),
             only_marks,
-            with_page: shows_page,
-            ended: false,
-            after_clear: false,
         });
         Ok(())
     }
 
-    /// A SaveAs of the instance starts. A record argument with MarkedOnly was not dropped for it: its whole view (marks, filters,
-    /// key and direction) is in force from here on, also over a view the handler set, after a Clear of the report and for a
-    /// SaveAs after an earlier one and a Clear. The first SaveAs without the request page and without those always read it here:
-    /// that does not rest on the entry. Returns whether there was one.
-    pub(crate) fn dropped_view_saved(&mut self, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
-        let views = &mut self.report.dropped_views;
-        let Some(dropped) = views.iter_mut().find(|d| d.marked_only.is_some() && d.is_of(inst)) else {
+    /// The run whose `[ReportHandler]` runs now, where it is one of this report and has a MarkedOnly record.
+    fn handler_with_record(&self, report: usize) -> Option<&HandedOver> {
+        let handed = self.report.handed_over.last();
+        handed.filter(|h| h.report == report && h.marked_only.is_some())
+    }
+
+    /// Whether the running handler got its report from a static `RunModal(id, false)` or a `Run` without the page.
+    pub(crate) fn handed_without_page(&self, report: usize) -> bool {
+        (self.report.handed_over.last()).is_some_and(|h| h.report == report && !h.with_page)
+    }
+
+    /// A SaveAs of a report starts, by a variable or static. As a statement of the handler's own body it reads the MarkedOnly
+    /// record of the run the handler took over: the whole view (marks, filters, key and direction), over any view the report
+    /// has, for every instance of that report. In a procedure the handler calls it does not: there the report's own view counts.
+    /// Only the first SaveAs of the handed report without the request page and without another view always read it: that does
+    /// not rest on the entry. Returns whether there was one.
+    pub(crate) fn handler_record_saved(&mut self, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
+        let depth = self.call_stack.len();
+        let Some(handed) = self.handler_with_record(schema.object).filter(|h| h.own == depth) else {
             return Ok(false);
         };
-        if dropped.with_page || dropped.ended {
+        let view = handed.marked_only.clone().map(|r| Value::Record(Rc::new(RefCell::new(r))));
+        if handed.with_page || !self.report.dropped_views.iter().any(|d| d.is_of(inst)) {
             assume(Assumption::ReportHandlerRecordArgument);
         }
-        dropped.ended = true;
-        let view = dropped
-            .marked_only
-            .clone()
-            .map(|r| Value::Record(Rc::new(RefCell::new(r))));
         self.report_set_view(inst, schema, view.as_ref())?;
         Ok(true)
     }
 
-    /// The handler clears its report parameter, which gives `v` a fresh instance: a SaveAs of that one still reads the MarkedOnly
-    /// record. The instance is made here, so that the native `Clear` finds an unused one and keeps it.
-    pub(crate) fn dropped_view_outlives_clear(&mut self, p: &Place, v: &mut Value, f: &Frame) {
-        let (Value::Codeunit(old), ArrayOf::VarParameter) = (&*v, self.array_of(p, f)) else {
-            return;
-        };
-        let views = &mut self.report.dropped_views;
-        views.retain(|d| d.inst.strong_count() > 0);
-        let Some(d) = views.iter().find(|d| d.marked_only.is_some() && d.is_of(old)) else {
-            return;
-        };
-        let fresh = Value::default_for(&RtType::Codeunit(old.borrow().object));
-        let Value::Codeunit(inst) = &fresh else { return };
-        let outlives = DroppedView {
-            inst: Rc::downgrade(inst),
-            record: Weak::new(),
-            marked_only: d.marked_only.clone(),
-            only_marks: false,
-            with_page: d.with_page,
-            ended: true,
-            after_clear: true,
-        };
-        views.push(outlives);
-        *v = fresh;
-    }
-
     /// A method that does not run the report (SetTableView, UseRequestPage, ObjectId) is the first use of `inst` and ran its
-    /// OnInitReport. Where a `Clear` in the handler gave the instance, the request page's OnInit runs right after it, before the
-    /// method does anything: it sees no view, and SetTableView replaces a filter it sets. A report variable without a kept view
-    /// keeps the order it had (issue 11933).
-    pub(crate) fn dropped_view_page_init(&mut self, inst: &Inst) -> Result<(), Signal> {
-        let cleared = self.report.dropped_views.iter().any(|d| d.after_clear && d.is_of(inst));
-        if cleared && !self.request_page_init_done(inst) {
+    /// OnInitReport. In a handler with a MarkedOnly record the request page's OnInit runs right after it, before the method does
+    /// anything: it sees no view, and SetTableView replaces a filter it sets. Everywhere else it runs with the report, as before
+    /// (issue 11933).
+    pub(crate) fn handler_first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
+        let report = inst.borrow().object as usize;
+        if self.handler_with_record(report).is_some() {
             self.request_page_init_at_first_use(inst)?;
             if self.request_page_init_done(inst) {
                 assume(Assumption::ReportHandlerRecordArgument);
             }
         }
         Ok(())
-    }
-
-    /// The request page's OnInit of the instance runs: a later SetTableView does not run it again.
-    pub(crate) fn dropped_view_page_opened(&mut self, inst: &Inst) {
-        let views = self.report.dropped_views.iter_mut();
-        views.filter(|d| d.is_of(inst)).for_each(|d| d.after_clear = false);
     }
 
     /// The report runs its data items: a view a hand-over dropped is missing there.
@@ -233,37 +211,25 @@ impl Session {
         });
     }
 
-    /// Marks the assumption for the dropped views `sees` accepts, and forgets them: the test is marked from there on. Only a
-    /// view a SaveAs still reads stays.
+    /// Marks the assumption for the dropped views `sees` accepts, and forgets them: the test is marked from there on.
     fn dropped_view_seen(&mut self, sees: impl Fn(&DroppedView) -> bool) {
-        let mut seen = false;
-        self.report.dropped_views.retain(|d| {
-            let sees = !d.ended && sees(d);
-            seen |= sees;
-            !sees || d.marked_only.is_some()
-        });
-        if seen {
+        let views = &mut self.report.dropped_views;
+        let before = views.len();
+        views.retain(|d| !sees(d));
+        if views.len() < before {
             assume(Assumption::ReportHandlerRecordArgument);
         }
     }
 
     /// The data item over `target` got a view (`report_set_view`), which replaces the dropped one.
     pub(crate) fn dropped_view_replaced(&mut self, target: &Rec) {
-        self.dropped_view_ends(|d| d.record.ptr_eq(&Rc::downgrade(target)));
+        let target = Rc::downgrade(target);
+        self.report.dropped_views.retain(|d| !d.record.ptr_eq(&target));
     }
 
     /// The report was cleared: it holds no view, as if none had been given.
     pub(crate) fn dropped_view_cleared(&mut self, inst: &Inst) {
-        self.dropped_view_ends(|d| d.is_of(inst));
-    }
-
-    /// Nothing can see any more that the views `ends` accepts were dropped, except a SaveAs, which reads a MarkedOnly one.
-    fn dropped_view_ends(&mut self, ends: impl Fn(&DroppedView) -> bool) {
-        self.report.dropped_views.retain_mut(|d| {
-            let ends = ends(d);
-            d.ended |= ends;
-            !ends || d.marked_only.is_some()
-        });
+        self.report.dropped_views.retain(|d| !d.is_of(inst));
     }
 
     /// The request page's OnInit, then the handler gets the report, and the run ends there. A run the handler of a report that
@@ -275,11 +241,13 @@ impl Session {
         schema: &Schema,
         with_page: bool,
     ) -> Result<bool, Signal> {
-        let shows = |(report, page): &(usize, bool)| *report == schema.object && (with_page || *page);
-        if self.report.handed_over.iter().any(shows) {
+        let shows = |h: &HandedOver| h.report == schema.object && (with_page || h.with_page);
+        if !schema.report().processing_only && self.report.handed_over.iter().any(shows) {
             assume(Assumption::ReportHandlerNestedRun);
         }
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
+        let mut dropped = self.report.dropped_views.iter_mut();
+        let marked_only = dropped.find(|d| d.is_of(inst)).and_then(|d| d.marked_only.take());
         self.request_page_init_unshown(inst, schema)?;
         self.report.rp_init_by_handler.push(Rc::downgrade(inst));
         let (o, r, hi) = self.bind_page_handler(UiKind::Report, schema.object as u32)?;
@@ -287,9 +255,12 @@ impl Session {
         // instance does not count as running while the handler runs.
         let running = std::mem::take(&mut self.report.report_running);
         let outer = self.report.handed_over.len();
-        if !schema.report().processing_only {
-            self.report.handed_over.push((schema.object, with_page));
-        }
+        self.report.handed_over.push(HandedOver {
+            report: schema.object,
+            with_page,
+            own: self.call_stack.len() + 1,
+            marked_only,
+        });
         let called = self.in_report_handler(|s| s.call(o, r, hi, vec![Value::Codeunit(inst.clone())]));
         self.report.handed_over.truncate(outer);
         self.report.report_running = running;

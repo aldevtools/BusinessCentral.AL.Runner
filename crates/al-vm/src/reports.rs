@@ -1570,7 +1570,7 @@ impl Session {
             }
         }
         if let Some(xml) = save_as.filter(|x| !x.is_empty()) {
-            // A SaveAs with parameters and a RecordRef, or a kept view (`dropped_view_saved`), runs the request page's OnOpenPage;
+            // A SaveAs with parameters and a RecordRef, or a kept view (`handler_record_saved`), runs the request page's OnOpenPage;
             // with neither it is not pinned and runs neither, as before.
             let opens = record_ref.is_some() || kept_view && self.save_opens_page(schema);
             self.apply_run_parameters(inst, schema, &run, xml, ParamsCall::SaveAs, record_ref)?;
@@ -2503,7 +2503,7 @@ impl Session {
         } else {
             RefCall::StaticSaveAs
         };
-        let kept_view = self.dropped_view_saved(&inst, &schema)?;
+        let kept_view = self.handler_record_saved(&inst, &schema)?;
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
         let plain_call = parameters.is_empty() && record_ref.is_none();

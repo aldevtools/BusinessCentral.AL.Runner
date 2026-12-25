@@ -132,12 +132,11 @@ impl Session {
     /// the RunModal a [ReportHandler] makes of the report it got from a static `RunModal(id, false)`, with the page left as
     /// it was. That run has no request page (`report-handler-nested-run`); the getter stays refused there.
     pub(super) fn run_shows_page(&self, id: BuiltinId, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
-        let handed_without_page = self.report.handed_over.last() == Some(&(schema.object, false));
         let flag_unread = matches!(
             inst.borrow().globals[schema.report().request_flag_slot],
             Value::Integer(REQUEST_PAGE_OFF_UNPINNED_GETTER)
         );
-        if id == ids::REPORT_RUNMODAL_1 && handed_without_page && flag_unread {
+        if id == ids::REPORT_RUNMODAL_1 && self.handed_without_page(schema.object) && flag_unread {
             assume(Assumption::ReportHandlerNestedRun);
             return Ok(false);
         }

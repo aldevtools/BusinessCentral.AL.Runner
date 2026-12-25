@@ -1582,7 +1582,6 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 if let Some(v) = values.first_mut() {
-                    self.dropped_view_outlives_clear(p, v, f);
                     self.clear_shared_codeunit(p, v, f)?;
                     self.temp_blob_cleared(v);
                 }
