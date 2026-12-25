@@ -1,0 +1,11 @@
+{
+  "id": "0b8f5a41-6d2e-4c97-9a13-10811fe5e001",
+  "name": "Neighbors: DeleteAll row reads and a setup ask with older session state",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [ { "from": 78750, "to": 78779 } ],
+  "dependencies": []
+}

@@ -148,6 +148,15 @@ pub struct AccessContext {
     pub user: std::sync::Arc<str>,
 }
 
+impl AccessContext {
+    pub fn new(company: impl Into<std::sync::Arc<str>>, user: impl Into<std::sync::Arc<str>>) -> Self {
+        Self {
+            company: company.into(),
+            user: user.into(),
+        }
+    }
+}
+
 pub type Row = Vec<Value>;
 
 #[derive(Clone, PartialEq, Eq)]
