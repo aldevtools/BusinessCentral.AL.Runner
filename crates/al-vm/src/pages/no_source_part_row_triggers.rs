@@ -3,15 +3,17 @@
 //! `sourceless-part-own-update`.
 //!
 //! The cells are the `Sib_HostAGR_*`, `Sib_Sub_*`, `Sib_Box_*`, `Sib_All_*` and `Sib_Card_*` ones of corpus PR 2658
-//! (testpage/parts/NoSrcPartOwnUpdate.al:4229 to :5702, pages 69190 to 69200 in NoSrcPartOwnUpdateSiblingsPages.al). They
-//! agree that the Update adds nothing to any trigger's log, whatever parts stand beside the asking one. The gate checks
-//! the ask and the part, and admits the siblings and hosts those cells have. Not admitted: an empty or two-row sibling,
-//! `const()`, UpdatePropagation (`Sib_P130_*`) and a trapped `Page.Run` (where this runner logs other triggers than BC: al-runner issue 11649), and
-//! counts no cell has (two siblings of one kind, two extension triggers, two link fields).
+//! (testpage/parts/NoSrcPartOwnUpdate.al:4229 to :5702, pages 69190 to 69200 in NoSrcPartOwnUpdateSiblingsPages.al) and the
+//! `Cnt_*` ones of corpus PR 2765. They agree that the Update adds nothing to any trigger's log, whatever parts stand beside
+//! the asking one; `Cnt_*` with two and three of each sibling, hidden part and extension, so no count of those is a limit.
+//! The gate checks the ask and the part, and admits the siblings and hosts those cells have. Not admitted: an empty or
+//! two-row sibling, `const()`, UpdatePropagation (`Sib_P130_*`), a trapped `Page.Run`, and a SubPageLink of three entries
+//! or over a Boolean field (on both this runner logs other triggers than BC: al-runner issue 11649).
 //!
 //! A host or sibling Update before the ask is refused here; one after it by
 //! [`Session::refuse_update_after_row_trigger_ask`]: no cell has either.
 
+use al_builtins::value::RtType;
 use al_ir::{self as ir, LinkEntry, PartLink};
 
 use super::code_close_veto::TriggerKind;
@@ -24,25 +26,34 @@ impl Session {
     /// - the ask from an action's OnAction, or from the OnAfterGetCurrRecord a page extension has (`save`: only the latter,
     ///   on a Document after OpenEdit);
     /// - a Document opened with OpenEdit or OpenView, or a Card with OpenEdit, over a
-    ///   table, without OnAfterGetCurrRecord of its own, with one page extension's, without find triggers, an extension's
-    ///   OnAfterGetRecord or subscribers, on a stored row without an unsaved edit, the ask not from its OnAfterGetRecord;
+    ///   table, without OnAfterGetCurrRecord of its own, with page extensions', without find triggers, an extension's
+    ///   OnAfterGetRecord or subscribers, on a stored row without an unsaved edit, the ask not from its OnAfterGetRecord,
+    ///   and from an OnAfterGetCurrRecord only from the first extension's;
     /// - the part a CardPart in the FactBoxes without parts, row triggers or subscriber, added by a page extension, without
     ///   UpdatePropagation, hidden when the host opened, shown from the open on (at the open, at each action start and now);
-    /// - beside it at most one part of each measured kind, all visible now (`measured_sibling`);
+    /// - the other hidden parts like it, never shown;
+    /// - beside it parts of the measured kinds, all visible now (`measured_sibling`);
     /// - no page of them asked for an Update, and the host declares none of `HOST_PROPERTIES`.
     pub(in crate::pages) fn row_trigger_shape(&mut self, part: &St, host: &St, route: Route, save: bool) -> bool {
         let engine = self.engine();
         let object = |st: &St| st.borrow().object as usize;
         let page_type = |st: &St| engine.object_facts[object(st)].page_type_lower();
         let host_page = page_of(&engine, host);
-        let ext_count = |name: &str| host_page.ext_triggers.iter().filter(|(n, _, _)| n == name).count();
+        let ext_of = |name: &str| {
+            let found = host_page.ext_triggers.iter().find(|(n, _, _)| n == name);
+            found.map(|(_, ext, _)| *ext)
+        };
         let running = |kind: TriggerKind| {
             self.pages
                 .trigger_kinds
                 .iter()
                 .any(|t| t.kind == kind && std::ptr::eq(t.page, Rc::as_ptr(host)))
         };
-        let asked_from = self.pages.trigger_kinds.last().map(|t| t.kind);
+        let asked_from = self
+            .pages
+            .trigger_kinds
+            .last()
+            .map(|t| (t.kind, self.frames.get(t.frame).copied()));
         let document = page_type(host) == "document";
         // A trapped `Page.Run` has a cell (Sib_All_AGCR_UpdFalse_Trap, :5571) but stays refused: this runner runs the
         // host's OnAfterGetRecord less often than BC after the action there (al-runner issue 11649).
@@ -52,8 +63,10 @@ impl Session {
             _ => false,
         };
         let from_measured = match asked_from {
-            Some(TriggerKind::AfterGetCurrRecord) => !save || (document && route == Route::Edit),
-            Some(TriggerKind::Action) => !save,
+            Some((TriggerKind::AfterGetCurrRecord, running)) => {
+                running == ext_of("onaftergetcurrrecord") && (!save || (document && route == Route::Edit))
+            }
+            Some((TriggerKind::Action, _)) => !save,
             _ => false,
         };
         if !route_measured
@@ -61,8 +74,8 @@ impl Session {
             || running(TriggerKind::AfterGetRecord)
             || !self.has_source(host)
             || self.declares(host, "onaftergetcurrrecord")
-            || ext_count("onaftergetcurrrecord") != 1
-            || ext_count("onaftergetrecord") != 0
+            || ext_of("onaftergetcurrrecord").is_none()
+            || ext_of("onaftergetrecord").is_some()
             || engine.events.any_subscriber_of(object(host))
             || ["onfindrecord", "onnextrecord"]
                 .iter()
@@ -78,27 +91,18 @@ impl Session {
             }
             (h.parts.clone(), h.hidden_parts.clone())
         };
-        let [(asking, asking_st)] = &hidden[..] else {
+        let Some((asking, _)) = hidden.iter().find(|(_, st)| Rc::ptr_eq(st, part)) else {
             return false;
         };
-        let asking_control = &host_page.controls[*asking];
-        if !Rc::ptr_eq(asking_st, part)
-            || asking_control.owner.is_none()
-            || !asking_control.factbox
-            || asking_control.prop("updatepropagation").is_some()
-            || page_type(part) != "cardpart"
-            || !parts_of(part).is_empty()
-            || ROW_TRIGGERS.iter().any(|t| self.declares_or_ext_declares(part, t))
-            || engine.events.any_subscriber_of(object(part))
-            || !part.borrow().seen_visible
+        if !hidden
+            .iter()
+            .all(|(i, st)| self.measured_hidden(&host_page.controls[*i], st, Rc::ptr_eq(st, part)))
         {
             return false;
         }
-        let mut kinds = Vec::new();
         for (idx, sibling) in &shown {
-            match self.measured_sibling(host, *idx, &host_page.controls[*idx], sibling) {
-                Some(kind) if !kinds.contains(&kind) => kinds.push(kind),
-                _ => return false,
+            if !self.measured_sibling(host, *idx, &host_page.controls[*idx], sibling) {
+                return false;
             }
         }
         drop(engine);
@@ -113,12 +117,27 @@ impl Session {
         visible
     }
 
-    /// The kind of the part `sibling`, at `control` of the host, if a cell has it beside the asking one:
+    /// Whether the hidden part at `control` is as the cells have it: a CardPart in the FactBoxes a page extension adds,
+    /// without UpdatePropagation, parts, row triggers or subscriber; the `asking` one shown since the open, any other never.
+    fn measured_hidden(&self, control: &ir::Control, st: &St, asking: bool) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        control.owner.is_some()
+            && control.factbox
+            && control.prop("updatepropagation").is_none()
+            && engine.object_facts[object].page_type_lower() == "cardpart"
+            && parts_of(st).is_empty()
+            && !ROW_TRIGGERS.iter().any(|t| self.declares_or_ext_declares(st, t))
+            && !engine.events.any_subscriber_of(object)
+            && st.borrow().seen_visible == asking
+    }
+
+    /// Whether a cell has the part `sibling`, at `control` of the host, beside the asking one:
     /// - a CardPart in the FactBoxes without a source table, link, parts, row triggers or subscriber;
     /// - a ListPart, `Editable = false`, one row, linked by one `field()` alone, without parts, subscriber or
     ///   `SIBLING_PROPERTIES`: outside the FactBoxes with only OnAfterGetRecord, or in them with only
     ///   OnAfterGetCurrRecord.
-    fn measured_sibling(&mut self, host: &St, index: usize, control: &ir::Control, sibling: &St) -> Option<Sibling> {
+    fn measured_sibling(&mut self, host: &St, index: usize, control: &ir::Control, sibling: &St) -> bool {
         let engine = self.engine();
         let object = sibling.borrow().object as usize;
         let page_type = engine.object_facts[object].page_type_lower();
@@ -132,14 +151,13 @@ impl Session {
             || engine.events.any_subscriber_of(object)
             || sibling.borrow().updates_asked != 0
         {
-            return None;
+            return false;
         }
         if !self.has_source(sibling) {
-            return (page_type == "cardpart"
+            return page_type == "cardpart"
                 && control.factbox
                 && control.part_link.as_ref().is_none_or(unlinked)
-                && triggers.is_empty())
-            .then_some(Sibling::Sourceless);
+                && triggers.is_empty();
         }
         let read_only = engine.program.objects[object]
             .properties
@@ -147,18 +165,34 @@ impl Session {
             .any(|(n, v)| n.eq_ignore_ascii_case("editable") && v.trim().eq_ignore_ascii_case("false"));
         if page_type != "listpart"
             || !read_only
-            || !control.part_link.as_ref().is_some_and(measured_link)
+            || !control
+                .part_link
+                .as_ref()
+                .is_some_and(|l| self.measured_link(sibling, l))
             || declares_property(&engine, object, &SIBLING_PROPERTIES)
             || sibling.borrow().window.len() != 1
             || self.source_rows(host, index, control, sibling) != Some(1)
         {
-            return None;
+            return false;
         }
         match triggers[..] {
-            ["onaftergetrecord"] if !control.factbox && self.declares(sibling, triggers[0]) => Some(Sibling::Lines),
-            ["onaftergetcurrrecord"] if control.factbox && self.declares(sibling, triggers[0]) => Some(Sibling::Box),
-            _ => None,
+            ["onaftergetrecord"] => !control.factbox && self.declares(sibling, triggers[0]),
+            ["onaftergetcurrrecord"] => control.factbox && self.declares(sibling, triggers[0]),
+            _ => false,
         }
+    }
+
+    /// A SubPageLink of one or two `field()` entries over fields that are not Boolean, without SubPageView or Provider.
+    fn measured_link(&mut self, sibling: &St, link: &PartLink) -> bool {
+        let rec = self.page_rec(sibling);
+        let Ok(table) = self.table(&rec) else { return false };
+        matches!(link.entries.len(), 1 | 2)
+            && link
+                .entries
+                .iter()
+                .all(|e| matches!(e, LinkEntry::Field(part, _) if !matches!(table.fields[*part].ty, RtType::Boolean)))
+            && link.view.is_none()
+            && link.provider.is_none()
     }
 
     /// The rows the source of part `st` holds now for the host's current row (the window holds those loaded earlier, and
@@ -195,13 +229,6 @@ impl Session {
         }
         Ok(())
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Sibling {
-    Sourceless,
-    Lines,
-    Box,
 }
 
 /// Whether the page or a page extension of it declares one of `names`.
@@ -244,9 +271,4 @@ const SIBLING_PROPERTIES: [&str; 9] = [
 /// No SubPageLink, SubPageView or Provider.
 fn unlinked(link: &PartLink) -> bool {
     link.entries.is_empty() && link.view.is_none() && link.provider.is_none()
-}
-
-/// A SubPageLink of one `field()` entry alone, without SubPageView or Provider.
-fn measured_link(link: &PartLink) -> bool {
-    matches!(link.entries[..], [LinkEntry::Field(..)]) && link.view.is_none() && link.provider.is_none()
 }

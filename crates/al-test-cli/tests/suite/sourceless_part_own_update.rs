@@ -349,6 +349,80 @@ fn a_host_and_parts_with_row_triggers_are_served() {
     }
 }
 
+const FACTBOXES: &str = "        area(FactBoxes)\n        {\n";
+const SECOND_EXT: &str = "\npageextension 79946 \"NSP Sib Doc Ext2\" extends \"NSP Sib Doc\"\n{\n    trigger OnAfterGetCurrRecord()\n    \
+begin\n    end;\n}\n";
+
+/// `SIBLINGS` with a second part the extension adds that shows as `ShowOther` says.
+fn with_second_hidden(show: &str) -> String {
+    let part = changed_in(
+        SIBLINGS,
+        "        addlast(FactBoxes)\n        {\n",
+        "        addlast(FactBoxes)\n        {\n            part(Other; \"NSP Message Part\") { ApplicationArea = All; Visible = ShowOther; }\n",
+    );
+    let var = changed_in(
+        &part,
+        "        ShowPart: Boolean;",
+        "        ShowPart: Boolean;\n        ShowOther: Boolean;",
+    );
+    changed_in(
+        &var,
+        "        ShowPart := true;",
+        &format!("        ShowPart := true;\n        ShowOther := {show};"),
+    )
+}
+
+/// The Cnt_* cells have two and three of each thing beside the asking part, and links of two `field()` entries.
+#[test]
+fn more_than_one_of_each_beside_the_part_is_served() {
+    let second = |of: &str, name: &str| {
+        let added = changed_in(of, &format!("part({name};"), &format!("part({name}2;"));
+        format!("{of}{added}")
+    };
+    for (label, changed) in [
+        (
+            "two subforms",
+            changed_in(SIBLINGS, LINES_PART, &second(LINES_PART, "Lines")),
+        ),
+        (
+            "two list FactBoxes",
+            changed_in(SIBLINGS, BOX_PART, &second(BOX_PART, "Box")),
+        ),
+        (
+            "two sourceless FactBoxes",
+            changed_in(
+                SIBLINGS,
+                FACTBOXES,
+                &format!(
+                    "{FACTBOXES}            part(Quiet; \"NSP Quiet Part\") {{ ApplicationArea = All; }}\n            \
+                     part(Quiet2; \"NSP Quiet Part\") {{ ApplicationArea = All; }}\n"
+                ),
+            ),
+        ),
+        (
+            "two link fields",
+            changed_in(SIBLINGS, BOX_LINK, &format!("{BOX_LINK}, Message = field(Message)")),
+        ),
+        ("a second hidden part", with_second_hidden("false")),
+        ("a second extension", format!("{SIBLINGS}{SECOND_EXT}")),
+    ] {
+        let (outcome, marks) = only_test_in(PAGES, &changed, SIB);
+        assert!(matches!(outcome, Outcome::Pass), "{label}: {outcome:?}");
+        assert_eq!(marks, vec![A], "{label}");
+    }
+}
+
+/// No cell shows the second hidden part, or asks from the second extension.
+#[test]
+fn another_hidden_part_shown_or_another_extension_asking_is_refused() {
+    let (outcome, marks) = only_test_in(PAGES, &with_second_hidden("true"), SIB);
+    assert_refused_by_the_gate("second hidden part shown", &outcome, &marks);
+    let second_asks = changed_in(SECOND_EXT, "    begin\n", &format!("    begin\n        {HAND_OVER}\n"));
+    let quiet_first = changed_in(SIBLINGS, &format!("        {HAND_OVER}\n"), "");
+    let (outcome, marks) = only_test_in(PAGES, &format!("{quiet_first}{second_asks}"), SIB);
+    assert_refused_by_the_gate("second extension asks", &outcome, &marks);
+}
+
 /// Sib_All_AGCR_UpdTrue_GoTo_PartFollowsRow measures `Update(true)` from the extension's OnAfterGetCurrRecord.
 #[test]
 fn an_update_true_beside_row_triggers_is_served() {
@@ -370,7 +444,7 @@ const LINES_AGR: &str = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\
 /// One fact changed away from the measured shape each.
 #[test]
 fn unmeasured_row_trigger_neighbors_are_refused() {
-    let changes: [(&str, &str, String); 24] = [
+    let changes: [(&str, &str, String); 25] = [
         ("list plus", "PageType = Document;", "PageType = ListPlus;".into()),
         ("sibling card part", "PageType = ListPart;", "PageType = CardPart;".into()),
         ("no FactBox trigger", BOX_AGCR, "}\n\npage 79942".into()),
@@ -392,7 +466,12 @@ fn unmeasured_row_trigger_neighbors_are_refused() {
         ),
         ("no link", LINES_LINK, "part(Lines; \"NSP Sib Lines\")\n            {\n                ApplicationArea = All;\n                Caption = 'L'".into()),
         ("filter link", LINES_LINK, LINES_LINK.replace("field(\"No.\")", "filter('R*')")),
-        ("two fields", BOX_LINK, format!("{BOX_LINK}, Message = field(Message)")),
+        (
+            "three fields",
+            BOX_LINK,
+            format!("{BOX_LINK}, Message = field(Message), Extra = field(Extra)"),
+        ),
+        ("a Boolean field", BOX_LINK, format!("{BOX_LINK}, Flag = field(Flag)")),
         ("const() on the subform", LINES_LINK, format!("{LINES_LINK}, Message = const('x')")),
         ("SubPageView", LINES_LINK, format!("{LINES_LINK};\n                SubPageView = sorting(\"No.\")")),
         ("host's ModifyAllowed", "PageType = Document;", "PageType = Document;\n    ModifyAllowed = false;".into()),

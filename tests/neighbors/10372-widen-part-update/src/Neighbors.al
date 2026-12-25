@@ -160,6 +160,101 @@ pageextension 79943 "NSP Sib Doc Ext" extends "NSP Sib Doc"
         ShowPart: Boolean;
 }
 
+// Two of each beside the part, and a SubPageLink of two field() entries (the Cnt_* cells of corpus PR 2765).
+page 79947 "NSP Two Doc"
+{
+    PageType = Document;
+    SourceTable = "NSP Row";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines1; "NSP Sib Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "No." = field("No.");
+            }
+            part(Lines2; "NSP Sib Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "No." = field("No.");
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Box1; "NSP Sib Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = "No." = field("No."), Message = field(Message);
+            }
+            part(Box2; "NSP Sib Box")
+            {
+                ApplicationArea = All;
+                SubPageLink = "No." = field("No."), Message = field(Message);
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Noop)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+
+pageextension 79948 "NSP Two Doc Ext1" extends "NSP Two Doc"
+{
+    layout
+    {
+        addlast(FactBoxes)
+        {
+            part(Added; "NSP Message Part")
+            {
+                ApplicationArea = All;
+                Visible = ShowPart;
+            }
+            part(Never; "NSP Message Part")
+            {
+                ApplicationArea = All;
+                Visible = ShowNever;
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        ShowPart := true;
+        CurrPage.Added.Page.SetMessage(Rec.Message);
+    end;
+
+    var
+        ShowPart: Boolean;
+        ShowNever: Boolean;
+}
+
+pageextension 79949 "NSP Two Doc Ext2" extends "NSP Two Doc"
+{
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+}
+
 codeunit 79944 "NSP Sib Triggers"
 {
     Subtype = Test;
@@ -171,6 +266,23 @@ codeunit 79944 "NSP Sib Triggers"
         Check: Codeunit "NSP Check";
         Row: Record "NSP Row";
         Doc: TestPage "NSP Sib Doc";
+    begin
+        Check.SeedRows();
+        SeedLines();
+        Doc.OpenEdit();
+        Row.Get('R2');
+        Doc.GoToRecord(Row);
+        Doc.Noop.Invoke();
+        Check.Expect(Doc.Added.MessageText.Value(), 'Hello from R2');
+        Doc.Close();
+    end;
+
+    [Test]
+    procedure TwoOfEachBesideThePart()
+    var
+        Check: Codeunit "NSP Check";
+        Row: Record "NSP Row";
+        Doc: TestPage "NSP Two Doc";
     begin
         Check.SeedRows();
         SeedLines();
