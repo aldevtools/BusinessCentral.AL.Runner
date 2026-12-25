@@ -536,8 +536,8 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         };
         // The empty name: a reader of the last error is pinned on content headers only, and so is what a statement on
         // response headers raises; both run through the assumption (corpus PR 2770 HttpGetValuesNamesLastError.al
-        // EMPTY_NAME_*). A statement on request and client headers raises as for any missing name (pinned_missing;
-        // corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_1 reads it on request headers).
+        // EMPTY_NAME_*). A statement on request and client headers raises as for any missing name
+        // (corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_1 reads it on request headers).
         if name.is_empty() && kind != HeaderKind::Content && !kept {
             if used {
                 error.read_hits =
