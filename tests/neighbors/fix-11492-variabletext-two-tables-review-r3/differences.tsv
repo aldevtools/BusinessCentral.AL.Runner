@@ -110,3 +110,4 @@ NB XTF Tests::Variable_INS15_Then_RENHIGH	ASSUMED xmlport-text-once-element (BC 
 NB XTF Tests::Variable_INS15_Then_TO10	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
 NB XTF Tests::Variable_INS15_Then_TO30	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
 NB XTF Tests::Variable_MARK	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
+NB XTF Tests::Variable_NEXT	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
