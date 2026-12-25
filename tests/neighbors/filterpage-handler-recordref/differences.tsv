@@ -48,29 +48,29 @@ FPN Tests::RecordRefOfTheCallerFollowsAfterRun	ASSUMED filter-page-handler-recor
 FPN Tests::SetFilterThenRunAgainStartsAsAdded	ASSUMED filter-page-handler-record-ref
 FPN Tests::SetViewBetweenRunsIsDropped	ASSUMED filter-page-handler-record-ref
 FPN Tests::UntouchedThenRunAgainDropsSetView	ASSUMED filter-page-handler-record-ref
-FPN Later Tests::CloseThenOpen1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::CloseThenOpen1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
 FPN Later Tests::CloseThenOpen2	ASSUMED filter-page-handler-record-ref
-FPN Later Tests::CloseThenOpen3	ASSUMED filter-page-handler-record-ref
-FPN Later Tests::CloseThenReadAnAlias1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::CloseThenOpen3	ASSUMED ran-after-refused-step (runs after TwoControlsRefuse)
+FPN Later Tests::CloseThenReadAnAlias1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
 FPN Later Tests::CloseThenReadAnAlias2	ASSUMED filter-page-handler-record-ref
-FPN Later Tests::MoveThenAliasStays1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::MoveThenAliasStays1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
 FPN Later Tests::MoveThenAliasStays3	ASSUMED filter-page-handler-record-ref
-FPN Later Tests::MoveThenCopy1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::MoveThenCopy1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
 FPN Later Tests::MoveThenCopy2	ASSUMED filter-page-handler-record-ref
 FPN Later Tests::MoveThenCopy3	ASSUMED filter-page-handler-record-ref
-FPN Later Tests::MoveThenGetTableOfAVariant1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::MoveThenGetTableOfAVariant1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
 FPN Later Tests::MoveThenGetTableOfAVariant2	ASSUMED filter-page-handler-record-ref
-FPN Later Tests::MoveThenReadADuplicate1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::MoveThenReadADuplicate1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
 FPN Later Tests::MoveThenReadADuplicate2	ASSUMED filter-page-handler-record-ref
-FPN Later Tests::MoveThenReadAFieldRef1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::MoveThenReadAFieldRef1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
 FPN Later Tests::MoveThenReadAFieldRef2	ASSUMED filter-page-handler-record-ref
-FPN Later Tests::MoveThenReadAKeyRef1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::MoveThenReadAKeyRef1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
 FPN Later Tests::MoveThenReadAKeyRef2	ASSUMED filter-page-handler-record-ref
-FPN Later Tests::MoveThenReadAnAlias1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::MoveThenReadAnAlias1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
 FPN Later Tests::MoveThenReadAnAlias2	ASSUMED filter-page-handler-record-ref
-FPN Later Tests::MoveThenReadAVariant1	ASSUMED filter-page-handler-record-ref
-FPN Later Tests::MoveThenReadAVariant2	ASSUMED filter-page-handler-record-ref
-FPN Later Tests::NoHandlerOnAClosedControl1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::MoveThenReadAVariant1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
+FPN Later Tests::MoveThenReadAVariant2	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
+FPN Later Tests::NoHandlerOnAClosedControl1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
 FPN Later Tests::NoHandlerOnAClosedControl2	ASSUMED filter-page-handler-record-ref
 FPN Later Tests::RestartThenSetView1	ASSUMED filter-page-handler-record-ref
 FPN Later Tests::RestartThenSetView2	ASSUMED filter-page-handler-record-ref
