@@ -1,4 +1,4 @@
-// Shapes nobody measured: refused. Main gives the FlowField's own caption for two of them.
+// Shapes nobody measured: refused. Main gives the FlowField's own caption for the three over a FlowField.
 codeunit 50122 "QFNB Refused Tests"
 {
     Subtype = Test;
@@ -28,6 +28,15 @@ codeunit 50122 "QFNB Refused Tests"
     begin
         GlobalLanguage(1036);
         AreEqual('x', Q.ColumnCaption(Created));
+    end;
+
+    [Test]
+    procedure LookupCaptionMLFrench()
+    var
+        Q: Query "QFNB Flow";
+    begin
+        GlobalLanguage(1036);
+        AreEqual('x', Q.ColumnCaption(TwoLanguages));
     end;
 
     local procedure AreEqual(Expected: Text; Actual: Text)

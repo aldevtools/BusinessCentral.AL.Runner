@@ -18,6 +18,9 @@ use al_ir as ir;
 /// The caption of the SystemRowVersion field in every measured language, and the name of a column over an Exist FlowField.
 const TIMESTAMP: &str = "timestamp";
 
+/// The language beside English in which captions of system fields and of CaptionML are measured.
+const GERMAN: i32 = 1031;
+
 impl Session {
     /// The caption of column `col`: its `Caption` property, its name when it has a `Method`, else the caption of its field.
     /// A column over a FlowField has none of its own: `flow_source_caption`.
@@ -68,15 +71,35 @@ impl Session {
                 c.name
             ));
         };
-        let language = FormatCtx::language(self);
-        let system = self.engine.tables[calc.table].as_ref().map(|t| t.fields[field].id);
-        if ![1031, 1033].contains(&language) && system.is_some_and(|id| (SYSTEM_ID..SYSTEM_ROW_VERSION).contains(&id)) {
+        if let Some(what) = self.unmeasured_source(calc.table, field) {
             return unsupported(format!(
-                "the caption of query column {} over a FlowField that reads a system field, in language {language} (not pinned)",
-                c.name
+                "the caption of query column {} over a FlowField that reads {what}, in language {} (not pinned)",
+                c.name,
+                FormatCtx::language(self)
             ));
         }
         self.field_caption_of_column(c, calc.table, field)
+    }
+
+    /// What makes the caption of field `field` of table `table` in the language in force one that nobody measured: a system field
+    /// outside English and German, or a CaptionML outside English without a German entry under 1031. A column over a normal
+    /// field keeps the English caption there.
+    fn unmeasured_source(&self, table: usize, field: usize) -> Option<&'static str> {
+        let language = FormatCtx::language(self);
+        let t = self.engine.tables[table].as_ref()?;
+        if (SYSTEM_ID..SYSTEM_ROW_VERSION).contains(&t.fields[field].id) {
+            return (![1033, GERMAN].contains(&language)).then_some("a system field");
+        }
+        let ml = self.caption_ml(t, field)?;
+        (language != 1033 && german_entry(&ml, language).is_none()).then_some("a field with a CaptionML")
+    }
+
+    /// The CaptionML of a field without a Caption.
+    fn caption_ml(&self, t: &TableDef, field: usize) -> Option<String> {
+        match self.field_property(t, field, "Caption") {
+            Some(_) => None,
+            None => self.field_property(t, field, "CaptionML"),
+        }
     }
 
     /// The first field of the primary key of table `table`. A table that declares no key has the field with the lowest number
@@ -118,11 +141,7 @@ impl Session {
             assume(Assumption::QueryFlowFieldColumnName);
             return Ok(caption.into());
         }
-        // CaptionML gives the entry of the language in force.
-        let entry = (language != 1033 && self.field_property(&t, field, "Caption").is_none())
-            .then(|| self.field_property(&t, field, "CaptionML"))
-            .flatten()
-            .and_then(|ml| ml_entry_in_language(&ml, language).ok()?.0);
+        let entry = self.caption_ml(&t, field).and_then(|ml| german_entry(&ml, language));
         if let Some(text) = entry {
             assume(Assumption::QueryFlowFieldColumnName);
             return Ok(text);
@@ -131,16 +150,23 @@ impl Session {
     }
 }
 
+/// The German entry of a CaptionML, when `language` is German: the one language beside English whose entry is measured.
+fn german_entry(ml: &str, language: i32) -> Option<String> {
+    (language == GERMAN)
+        .then(|| ml_entry_in_language(ml, GERMAN).ok()?.0)
+        .flatten()
+}
+
 /// The caption of a system field where it is not the English one the field declares: `timestamp` for SystemRowVersion in every
 /// language, and the German captions.
 fn system_field_caption(t: &TableDef, field: usize, language: i32) -> Option<&'static str> {
     match (t.fields[field].id, language) {
         (SYSTEM_ROW_VERSION, _) => Some(TIMESTAMP),
-        (SYSTEM_ID, 1031) => Some("System-ID"),
-        (SYSTEM_CREATED_AT, 1031) => Some("Erstellt am"),
-        (SYSTEM_CREATED_BY, 1031) => Some("Erstellt von"),
-        (SYSTEM_MODIFIED_AT, 1031) => Some("Geändert am"),
-        (SYSTEM_MODIFIED_BY, 1031) => Some("Geändert von"),
+        (SYSTEM_ID, GERMAN) => Some("System-ID"),
+        (SYSTEM_CREATED_AT, GERMAN) => Some("Erstellt am"),
+        (SYSTEM_CREATED_BY, GERMAN) => Some("Erstellt von"),
+        (SYSTEM_MODIFIED_AT, GERMAN) => Some("Geändert am"),
+        (SYSTEM_MODIFIED_BY, GERMAN) => Some("Geändert von"),
         _ => None,
     }
 }

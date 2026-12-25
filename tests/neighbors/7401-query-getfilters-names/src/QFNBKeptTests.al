@@ -101,6 +101,16 @@ codeunit 50121 "QFNB Kept Tests"
         AreEqual('Created By', Q.ColumnCaption(CreatedBy));
     end;
 
+    // Not measured in the corpus: main's answer stays.
+    [Test]
+    procedure NormalCaptionMLFrench()
+    var
+        Q: Query "QFNB Normal";
+    begin
+        GlobalLanguage(1036);
+        AreEqual('English Caption', Q.ColumnCaption(TwoLanguages));
+    end;
+
     local procedure AreEqual(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then

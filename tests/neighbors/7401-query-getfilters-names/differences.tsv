@@ -26,3 +26,4 @@ QFNB Changed Tests::TwoFlowFieldsOverOneTable	ASSUMED query-flowfield-column-nam
 QFNB Changed Tests::VarParameter	ASSUMED query-flowfield-column-name (corpus PR PRNUM)
 QFNB Refused Tests::LookupNoComma	REFUSED the caption of query column
 QFNB Refused Tests::MaxSystemFieldFrench	REFUSED the caption of query column
+QFNB Refused Tests::LookupCaptionMLFrench	REFUSED the caption of query column

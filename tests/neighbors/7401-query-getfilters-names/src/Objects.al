@@ -16,7 +16,7 @@ table 50110 "QFNB Source"
             FieldClass = FlowField;
             CalcFormula = count("QFNB Source" where("S Parent" = field("S Parent")));
         }
-        field(10; "S Two Languages"; Text[30]) { CaptionML = ENU = 'English Caption', DEU = 'German Caption'; }
+        field(10; "S Two Languages"; Text[30]) { CaptionML = ENU = 'English Caption', DEU = 'German Caption', FRA = 'French Caption'; }
     }
     keys { key(PK; "S Line", "S Parent") { } }
 
