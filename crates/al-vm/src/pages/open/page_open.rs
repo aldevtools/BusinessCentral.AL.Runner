@@ -392,13 +392,19 @@ impl Session {
     }
 
     /// OnOpenPage, noting the lookup mode the page was opened in where the trigger switched it (`opened_as_lookup`).
-    fn on_open_page_noting_lookup(&mut self, st: &St) -> Result<Option<Value>, Signal> {
-        let opened_in = st.borrow().lookup;
+    /// A TableRelation lookup runs the trigger before the open too (`lookup_pre_open`): the mode before that first run counts.
+    pub(in crate::pages) fn on_open_page_noting_lookup(&mut self, st: &St) -> Result<Option<Value>, Signal> {
+        let opened_in = {
+            let s = st.borrow();
+            if s.lookup_kind == LookupKind::Relation {
+                s.opened_as_lookup()
+            } else {
+                s.lookup
+            }
+        };
         let opened = self.page_trigger(st, "onopenpage", vec![]);
         let mut s = st.borrow_mut();
-        if s.lookup != opened_in {
-            s.lookup_before_open_trigger = Some(opened_in);
-        }
+        s.lookup_before_open_trigger = (s.lookup != opened_in).then_some(opened_in);
         opened
     }
 

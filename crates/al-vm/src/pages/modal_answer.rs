@@ -12,7 +12,14 @@ impl Session {
     /// (`CurrPage.Close()`) reads as OK in a plain modal and as LookupCancel in lookup mode (corpus
     /// corpus:"MQC Tests", corpus:"MQC Self Close Tests").
     pub(super) fn close_action(&self, st: &St, requested: &str) -> String {
-        let lookup = self.opened_in_lookup(st);
+        self.by_opened_mode(
+            st,
+            |lookup| self.close_action_in(st, requested, lookup),
+            Self::action_seen,
+        )
+    }
+
+    fn close_action_in(&self, st: &St, requested: &str, lookup: bool) -> String {
         let (modal, object) = {
             let s = st.borrow();
             (s.modal, s.object as usize)
@@ -39,7 +46,10 @@ impl Session {
     /// What a modal page reports when its handler invoked nothing: the page type decides (corpus
     /// corpus:"TBA Tests" (i)-(k), corpus:"MQC Tests" (b) and (e)).
     pub(super) fn unattended_action(&self, st: &St) -> &'static str {
-        let lookup = self.opened_in_lookup(st);
+        self.by_opened_mode(st, |lookup| self.unattended_action_in(st, lookup), Self::action_seen)
+    }
+
+    fn unattended_action_in(&self, st: &St, lookup: bool) -> &'static str {
         let object = st.borrow().object as usize;
         let page_type = self.engine.object_facts[object].page_type_lower().to_string();
         match page_type.as_str() {
@@ -70,17 +80,46 @@ impl Session {
         self.modal_rule(st) && !self.page_rec(st).borrow().temporary
     }
 
-    /// The lookup mode page `st` was opened in: `CurrPage.LookupMode` in its OnOpenPage does not change it.
-    fn opened_in_lookup(&self, st: &St) -> bool {
+    /// The lookup mode page `st` is in now and the one it was opened in: `CurrPage.LookupMode` in its OnOpenPage does not change
+    /// what the page offers and answers. Outside `modal_rule` the mode of now counts.
+    fn lookup_modes(&self, st: &St) -> (bool, bool) {
         let (now, opened) = {
             let s = st.borrow();
             (s.lookup, s.opened_as_lookup())
         };
-        if now == opened || !self.modal_rule(st) {
-            return now;
+        (
+            now,
+            if now != opened && self.modal_rule(st) {
+                opened
+            } else {
+                now
+            },
+        )
+    }
+
+    /// `answer` for the lookup mode page `st` was opened in. Assumed where the switched mode gives another one and `seen` says
+    /// that AL code can read it.
+    fn by_opened_mode<T: PartialEq>(&self, st: &St, answer: impl Fn(bool) -> T, seen: fn(&Self, &St) -> bool) -> T {
+        let (now, opened) = self.lookup_modes(st);
+        let answered = answer(opened);
+        if now != opened && answered != answer(now) && seen(self, st) {
+            assume(Assumption::ModalBuiltinOkCancelShapes);
         }
-        assume(Assumption::ModalBuiltinOkCancelShapes);
-        opened
+        answered
+    }
+
+    /// AL code reads the `Action` page `st` closes with: its OnQueryClosePage, or the caller of the run (a static
+    /// `Page.RunModal` called as a statement drops it; a TableRelation lookup keeps it to itself, `relation_row_written`).
+    fn action_seen(&self, st: &St) -> bool {
+        let returned = {
+            let s = st.borrow();
+            match s.modal_run {
+                ModalRun::Static => s.lookup_kind == LookupKind::StaticRunModal,
+                ModalRun::Variable => true,
+                ModalRun::Other => false,
+            }
+        };
+        returned || self.declares_or_ext_declares(st, "onqueryclosepage")
     }
 
     /// The built-in actions a page offers by its type and the lookup mode it was opened in (corpus:"TBA Tests",
@@ -102,7 +141,11 @@ impl Session {
                 .controls
                 .iter()
                 .any(|c| c.kind == ir::ControlKind::SystemAction && c.name.eq_ignore_ascii_case("OK")),
-            (_, "Cancel") => st.borrow().modal && self.opened_in_lookup(st) && !self.lookup_part_without_cancel(st),
+            (_, "Cancel") => {
+                st.borrow().modal
+                    && !self.lookup_part_without_cancel(st)
+                    && self.by_opened_mode(st, |lookup| lookup, |_, _| true)
+            }
             _ => true,
         }
     }
@@ -114,22 +157,24 @@ impl Session {
         }
         let engine = self.engine();
         let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
-        let rule = self.modal_rule(st);
         if which != "OK"
             || !st.borrow().modal
-            || !self.opened_in_lookup(st)
             || self.is_request_page(st)
             || !self.has_source(st)
             || matches!(page_type, "confirmationdialog" | "promptdialog" | "navigatepage")
-            || (page_type == "standarddialog" && !rule)
         {
             return Ok(true);
         }
-        let pinned = self.lookup_ok_pinned(st, page_type);
-        let measured = if rule {
-            self.shows_record_or_new_line(st, page_type)?
+        let (now, opened) = self.lookup_modes(st);
+        let pinned = if now {
+            self.lookup_ok_pinned(st, page_type)
         } else {
-            None
+            Some(true)
+        };
+        let measured = match (self.modal_rule(st), opened) {
+            (false, _) => None,
+            (true, false) => Some(true),
+            (true, true) => self.shows_record_or_new_line(st, page_type)?,
         };
         if measured.is_some() && measured != pinned {
             assume(Assumption::ModalBuiltinOkCancelShapes);
@@ -201,15 +246,55 @@ impl Session {
         Ok(measured)
     }
 
-    /// `Enabled` of a built-in action the page has (`modal_builtin_found` answered when the handler named it): true.
+    /// `Enabled` of a built-in action the page has (`modal_builtin_found` answered when the handler named it): true, assumed outside the
+    /// shapes `pinned_builtin_enabled` names.
     pub(in crate::pages) fn builtin_enabled(&self, st: &St, which: &str) -> Result<Value, Signal> {
         if !self.modal_rule(st) {
             return unsupported(format!(
                 "Enabled of the built-in action {which} on this page (not measured)"
             ));
         }
-        assume(Assumption::ModalBuiltinOkCancelShapes);
+        if !self.pinned_builtin_enabled(st) {
+            assume(Assumption::ModalBuiltinOkCancelShapes);
+        }
         Ok(Value::Boolean(true))
+    }
+
+    /// The shapes of corpus:"PGA BA Builtin Action Enabled" (pages/run-modal/BuiltinActionEnabled.al:201-367): a page on
+    /// a row with no trigger, extension, subscriber, `Editable`, `SourceTableView` or temporary source and no
+    /// `SetRecord`, `SetTableView` or `Editable` call on its variable; a List run by `Page.RunModal` of its id with its
+    /// return value used, with or without Rec, or by a variable; a Card or Worksheet run with Rec and the value used, or
+    /// by a variable with `LookupMode(true)`. No field argument.
+    fn pinned_builtin_enabled(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
+        let page = page_of(&engine, st);
+        let plain = page.triggers.is_empty()
+            && page.ext_triggers.is_empty()
+            && self.unextended_unsubscribed(st)
+            && !engine.program.objects[st.borrow().object as usize]
+                .properties
+                .iter()
+                .any(|(k, _)| {
+                    ["Editable", "SourceTableTemporary", "SourceTableView"]
+                        .iter()
+                        .any(|p| k.eq_ignore_ascii_case(p))
+                });
+        let s = st.borrow();
+        let used_static = s.modal_run == ModalRun::Static
+            && s.lookup_kind == LookupKind::StaticRunModal
+            && s.lookup
+            && !s.field_run
+            && !s.lookup_page_from_table;
+        let variable =
+            s.modal_run == ModalRun::Variable && s.set_record.is_none() && !s.set_view && s.editable_preset.is_none();
+        plain
+            && s.cursor == Cursor::Row
+            && match page_type {
+                "list" => used_static || variable,
+                "card" | "worksheet" => (used_static && s.static_run_record) || (variable && s.lookup),
+                _ => false,
+            }
     }
 
     /// Notes the record a closing page hands back. `Page.RunModal(Id, Rec)` called as a statement leaves `Rec` alone
@@ -269,7 +354,8 @@ impl Session {
                 None
             };
             match (on_row, dropped) {
-                (true, true) => (stored.map_or(blank, |_| row), true),
+                (true, true) if stored.is_some() => (row, false),
+                (true, true) => (blank, true),
                 (true, false) => (row, !pinned),
                 _ if on_new => (row, !pinned),
                 // The new line under the rows the handler walked past, or a row that came in later: not measured.
@@ -294,6 +380,10 @@ impl Session {
         outcome: &Value,
     ) -> Result<bool, Signal> {
         if Self::action_is(outcome, "LookupOK") {
+            // The switched mode would have read OK as plain OK, which writes nothing.
+            if related.borrow().lookup != related.borrow().opened_as_lookup() {
+                assume(Assumption::ModalBuiltinOkCancelShapes);
+            }
             return Ok(true);
         }
         let left_alone = {

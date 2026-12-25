@@ -1794,7 +1794,6 @@ impl PageState {
     /// name their starting variant with `#[default]`). A new field needs no line here.
     /// The page opens: what the rules pinned for one scenario noted on its last run is gone (`pinned_shape.rs`).
     pub(crate) fn forget_pinned_scenario(&mut self) {
-        self.lookup_before_open_trigger = None;
         self.updates_asked = 0;
         self.asked_before_first_read = false;
         self.object_opened_before = false;
