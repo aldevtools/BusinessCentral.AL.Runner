@@ -1,0 +1,23 @@
+{
+  "id": "5b0e7d3a-2c41-4f6e-8a19-106030000002",
+  "name": "Neighbors 10603 declared encodings",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "dependencies": [
+    {
+      "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f",
+      "publisher": "Microsoft",
+      "name": "System Application",
+      "version": "27.0.0.0"
+    }
+  ],
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 79600,
+      "to": 79619
+    }
+  ]
+}
