@@ -992,7 +992,8 @@ impl Session {
     /// `AssertEquals for Field: <control> Expected = '<expected>', Actual = '<actual>'`.
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
-        let actual_text = if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
+        let no_row = self.shows_no_row(st, idx) && !self.emptied_list_shows_value(st, idx)?;
+        let actual_text = if no_row || self.failed_step_reads_blank(st, idx) {
             String::new()
         } else {
             self.control_text_for(st, idx, &actual, ControlRead::AssertEquals)?
