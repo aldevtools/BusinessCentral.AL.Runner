@@ -2,12 +2,12 @@
 //!
 //! The control keeps its value and nothing is raised, also for a text longer than the field (assumption
 //! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests", corpus-pr2631:"TVM Tests", corpus-pr2702:"TVS Tests",
-//! corpus-pr2730:"TVR Tests"). A new or edited host row, a sibling part's pending edit and a part's pending row under a host
+//! corpus-pr2730:"TVR Tests", corpus-pr2767:"TVE Tests"). A new or edited host row, a sibling part's pending edit and a part's pending row under a host
 //! key are saved as before any write. One rule on the row the page is left on: it holds a stored row (loaded, or inserted by
 //! the page), not a blank new line nor a blank key on a new record's page with parts, and the control shows its single Code
 //! primary key.
 //! Page triggers and what they left, properties, extensions, subscribers, `CurrPage.Editable`, pending edits and the way
-//! the row was reached make no difference (the same cells). A part counts on a Card or Document host. A field outside the
+//! the row was reached make no difference (the same cells). A part counts in the content area of a Card or Document host. A field outside the
 //! key is written. Not measured, so written as before: a composite key, a key of another type, a validate
 //! trigger or subscriber or TableRelation on the key, a property on the key, its control or their groups beyond names and
 //! captions, a lookup page, a request page, other page types and other hosts.
@@ -63,11 +63,21 @@ impl Session {
             return Ok(false);
         }
         let engine = self.engine();
-        // A part is measured on a Card and a Document host (corpus-pr2702:"TVS Tests", corpus-pr2730:"TVR Tests").
-        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-        if host.is_some_and(|h| {
+        // A part is measured in the content area of a Card and a Document host (corpus-pr2702:"TVS Tests",
+        // corpus-pr2730:"TVR Tests"). In the FactBoxes BC shows the typed key and stores nothing
+        // (corpus-pr2767:"TVE Tests"/TestField_SetValue_FactBoxListPart_PartKey_Other), so the write is not ignored there.
+        let host = st
+            .borrow()
+            .host
+            .as_ref()
+            .and_then(|(h, i)| h.upgrade().map(|h| (h, *i)));
+        if host.is_some_and(|(h, i)| {
             let h = h.borrow();
             h.lookup
+                || engine.program.objects[h.object as usize]
+                    .page
+                    .as_ref()
+                    .is_some_and(|p| p.controls[i].factbox)
                 || !matches!(
                     engine.object_facts[h.object as usize].page_type,
                     Some(PageType::Card | PageType::Document)

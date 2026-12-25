@@ -1230,3 +1230,62 @@ codeunit 50737 "NB Dialog Host Tests"
             Error('value %1', P.Lines.IdCtl.Value());
     end;
 }
+
+page 50738 "NB FactBox Host"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+        }
+        area(FactBoxes)
+        {
+            part(Lines; "NB Temp Part") { ApplicationArea = All; }
+        }
+    }
+}
+
+codeunit 50739 "NB Blank Key Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure BlankKeyListOpenNew()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code List";
+    begin
+        R.DeleteAll();
+        P.OpenNew();
+        P.NameCtl.SetValue('typed');
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> '' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+}
+
+codeunit 50740 "NB FactBox Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure FactBoxPartKey()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB FactBox Host";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.Lines.IdCtl.SetValue('K');
+        if P.Lines.IdCtl.Value() <> 'K' then
+            Error('value %1', P.Lines.IdCtl.Value());
+    end;
+}

@@ -16,3 +16,4 @@ NB Tests::ViewActionKey	ASSUMED testpage-stored-key-setvalue (corpus PR 2702; is
 NB Tests::SiblingPendingPartKey	ASSUMED testpage-stored-key-setvalue (corpus PR 2730; issue 11491: the sibling edit is stored and the key write is ignored)
 NB Tests::UnsavedHostPartKey	ASSUMED testpage-stored-key-setvalue (corpus PR 2730; issue 11491: the new host row is stored and the key write is ignored)
 NB Tests::PendingHostThenPartKey	ASSUMED testpage-stored-key-setvalue (corpus PR 2702; issue 11491: the stored host edit is saved and the key write is ignored)
+NB Blank Key Tests::BlankKeyListOpenNew	ASSUMED testpage-stored-key-setvalue (corpus PR 2767; issue 11491: a stored row with a blank key keeps it)
