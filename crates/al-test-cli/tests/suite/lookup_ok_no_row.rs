@@ -152,9 +152,10 @@ fn get_record_after_a_typed_handler_set_the_record() {
     }
 }
 
-// A page that showed a row when it opened, whose row the handler took out of the view before OK, is not pinned: refused.
+// A page that showed a row when it opened, whose row the handler took out of the view before OK, has OK and answers LookupOK
+// (measured in a BC container; the same state in corpus PR 2804 `LookupOkShapes*.al`, not pinned).
 #[test]
-fn ok_on_a_static_lookup_whose_row_left_the_view_is_refused() {
+fn ok_on_a_static_lookup_whose_row_left_the_view_answers_lookup_ok() {
     let o = outcomes(
         "[Test] [HandlerFunctions('DeleteThenOkHandler')] procedure RowLeft() var R: Record \"LNR Row\"; begin
              R.DeleteAll();
@@ -165,9 +166,5 @@ fn ok_on_a_static_lookup_whose_row_left_the_view_is_refused() {
          [ModalPageHandler] procedure DeleteThenOkHandler(var P: TestPage \"LNR List\") var R: Record \"LNR Row\"; begin
              R.Get('A'); R.Grp := 'Y'; R.Modify(); P.OK().Invoke(); end;",
     );
-    assert!(
-        matches!(&o[0].1, Outcome::NotRun(why) if why.contains("left its view")),
-        "{:?}",
-        o[0]
-    );
+    assert_eq!(o[0].1, Outcome::Pass, "{:?}", o[0]);
 }

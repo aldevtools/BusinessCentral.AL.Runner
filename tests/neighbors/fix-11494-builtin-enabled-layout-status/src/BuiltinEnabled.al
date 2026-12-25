@@ -349,8 +349,7 @@ codeunit 78945 "NB BE Tests"
     [ModalPageHandler]
     procedure PlainHandler(var P: TestPage "NB BE Plain")
     begin
-        asserterror Require(P.OK().Enabled());
-        RequireNotFound();
+        Require(P.OK().Enabled());
     end;
 
     local procedure Require(Value: Boolean)
