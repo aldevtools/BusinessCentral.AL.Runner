@@ -1176,7 +1176,7 @@ fn resource_bytes_without_an_encoding() {
 }
 
 #[test]
-fn get_resource_as_json_raises_invalid_json_data_only_for_ascii_text() {
+fn get_resource_as_json_raises_invalid_json_data_for_a_text_that_is_no_object() {
     // corpus:"W5 NavApp Resource Tests"/GetResourceAsJson_NotJson: an ASCII text that is no JSON raises InvalidJsonData.
     let r = module_text(
         "asserterror o := NavApp.GetResourceAsJson('greeting.txt'); exit(GetLastErrorText() + '|' + GetLastErrorCode());",
@@ -1185,11 +1185,14 @@ fn get_resource_as_json_raises_invalid_json_data_only_for_ascii_text() {
         r.unwrap(),
         "The data does not represent a valid JSON token.|InvalidJsonData"
     );
-    // Bytes that are not ASCII (here a UTF-8 byte order mark) are not pinned: refused, not raised.
-    let r = module_text("asserterror o := NavApp.GetResourceAsJson('bom.csv'); exit(GetLastErrorText());");
-    assert!(
-        matches!(&r, Err(Signal::Unsupported(w)) if w.contains("not pinned")),
-        "{r:?}"
+    // A text behind a UTF-8 byte order mark raises the same error (corpus PR 2300, `jx/j08.json`; assumption
+    // resource-json-one-error).
+    let r = module_text(
+        "asserterror o := NavApp.GetResourceAsJson('bom.csv'); exit(GetLastErrorText() + '|' + GetLastErrorCode());",
+    );
+    assert_eq!(
+        r.unwrap(),
+        "The data does not represent a valid JSON token.|InvalidJsonData"
     );
 }
 
@@ -1222,12 +1225,12 @@ fn resources_are_listed_with_an_optional_wildcard_filter() {
 }
 
 /// A `ListResources` without a filter and a `GetResourceAsJson` that answers an object run through their assumption
-/// entries (al-runner issue 9817); the pinned errors do not. A filtered list keeps main's unmarked path (its match rule
-/// is al-runner issue 9823).
+/// entries (al-runner issue 9817), and so does the error of a text the pin does not measure; the pinned errors do not.
+/// A filtered list keeps main's unmarked path (its match rule is al-runner issue 9823).
 #[test]
 fn unmeasured_resource_reads_are_marked() {
     use al_builtins::assumptions::{Assumption as A, clear_hits, take_hits};
-    let cases: [(&str, &[A]); 5] = [
+    let cases: [(&str, &[A]); 6] = [
         (
             "names := NavApp.ListResources(); exit(Format(names.Count()));",
             &[A::ListResourcesNamesOrder],
@@ -1247,6 +1250,10 @@ fn unmeasured_resource_reads_are_marked() {
         (
             "asserterror o := NavApp.GetResourceAsJson('missing.json'); exit('');",
             &[],
+        ),
+        (
+            "asserterror o := NavApp.GetResourceAsJson('bom.csv'); exit('');",
+            &[A::ResourceJsonOneError],
         ),
     ];
     for (body, want) in cases {

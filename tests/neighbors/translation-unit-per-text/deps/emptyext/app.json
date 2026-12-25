@@ -1,0 +1,44 @@
+{
+  "id": "7c0e51d4-93ab-4f6e-8d27-5b1f0a6c9e33",
+  "name": "Translation Unit Empty Ext",
+  "publisher": "alrunner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "idRanges": [
+    {
+      "from": 52150,
+      "to": 52159
+    }
+  ],
+  "resourceExposurePolicy": {
+    "allowDebugging": true,
+    "allowDownloadingSource": true,
+    "includeSourceInSymbolFile": true
+  },
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "dependencies": [
+    {
+      "id": "7c0e51d4-93ab-4f6e-8d27-5b1f0a6c9e36",
+      "name": "Translation Unit Own Base",
+      "publisher": "alrunner",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "7c0e51d4-93ab-4f6e-8d27-5b1f0a6c9e32",
+      "name": "Translation Unit Base",
+      "publisher": "alrunner",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "7c0e51d4-93ab-4f6e-8d27-5b1f0a6c9e34",
+      "name": "Translation Unit Enu Base",
+      "publisher": "alrunner",
+      "version": "1.0.0.0"
+    }
+  ],
+  "features": [
+    "TranslationFile"
+  ]
+}
