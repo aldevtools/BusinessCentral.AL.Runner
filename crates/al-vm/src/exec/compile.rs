@@ -726,21 +726,7 @@ impl<'a> Compiler<'a> {
                 let end = self.here();
                 self.patch(over, end);
             }
-            E::DotNet { ty, receiver, op, args } => {
-                let recv = receiver.as_deref().map(|r| self.expr_copy(r)).transpose()?;
-                let (arg_regs, site_args) = self.arg_regs(args)?;
-                self.chunk.dotnets.push(DotNetSite {
-                    ty: *ty,
-                    result_ty: None,
-                    op: op.clone(),
-                    recv,
-                    arg_regs,
-                    args: site_args,
-                    header_pos: None,
-                });
-                let s = (self.chunk.dotnets.len() - 1) as u32;
-                self.emit(Op::DotNet { s, d });
-            }
+            E::DotNet { .. } => self.dotnet_into(e, d)?,
             E::InterfaceCall {
                 receiver,
                 targets,
@@ -943,6 +929,27 @@ impl<'a> Compiler<'a> {
             out.push(arg);
         }
         Ok((regs, out))
+    }
+
+    /// Compiles a call, property or constructor of a .NET type (`ir::Expr::DotNet`) into `d`; any other expression is left alone.
+    fn dotnet_into(&mut self, e: &'a ir::Expr, d: u16) -> R<()> {
+        let ir::Expr::DotNet { ty, receiver, op, args } = e else {
+            return Ok(());
+        };
+        let recv = receiver.as_deref().map(|r| self.expr_copy(r)).transpose()?;
+        let (arg_regs, site_args) = self.arg_regs(args)?;
+        self.chunk.dotnets.push(DotNetSite {
+            ty: *ty,
+            result_ty: None,
+            op: op.clone(),
+            recv,
+            arg_regs,
+            args: site_args,
+            header_pos: None,
+        });
+        let s = (self.chunk.dotnets.len() - 1) as u32;
+        self.emit(Op::DotNet { s, d });
+        Ok(())
     }
 
     /// Notes at run time each argument of a call that hands a RecordRef place to a `var` Variant parameter of `callee` (object,
