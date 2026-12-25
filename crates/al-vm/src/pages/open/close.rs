@@ -1,6 +1,7 @@
 use super::*;
 use crate::pages::close_save_failed::Route;
 use crate::pages::page_run_close::PageRunClose;
+use crate::state::ImmediateErrors;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -322,9 +323,9 @@ impl Session {
             let rec = self.page_rec(st);
             rec.borrow_mut().fields = fields.into();
             self.ret_used = false;
-            self.tx.immediate_errors = true;
+            self.tx.immediate_errors = ImmediateErrors::All;
             let inserted = self.record_op(RecordOp::Insert, &rec, &mut [Value::Boolean(true)]);
-            self.tx.immediate_errors = false;
+            self.tx.immediate_errors = ImmediateErrors::No;
             inserted?;
         }
         self.rename_changed_key_at_close(st, action)?;

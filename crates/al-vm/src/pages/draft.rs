@@ -5,6 +5,7 @@
 use super::pinned_shape::TestCall;
 use super::*;
 use crate::hostvalues::same_value;
+use crate::state::ImmediateErrors;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value_codec;
@@ -1211,9 +1212,14 @@ impl Session {
             return Ok(());
         }
         self.ret_used = false;
-        self.tx.immediate_errors = true;
+        // A duplicate Insert of the triggers waits as after a stored row's save (`save_at_part_call`; D_Card_NewDup_LinesValue,
+        // E_Card_NewDup_LinesValue of corpus PR 2805).
+        self.tx.immediate_errors = match st.borrow().part_call_saving {
+            Some(_) => ImmediateErrors::OwnInsert(self.call_stack.len()),
+            None => ImmediateErrors::All,
+        };
         let inserted = self.insert_typed_card_row(st, &rec);
-        self.tx.immediate_errors = false;
+        self.tx.immediate_errors = ImmediateErrors::No;
         inserted?;
         {
             let mut s = st.borrow_mut();

@@ -714,7 +714,7 @@ impl Session {
                         if !self.ret_used
                             && !has_blob
                             && auto.is_none()
-                            && !self.tx.immediate_errors
+                            && !self.insert_error_at_once()
                             && !rec.borrow().temporary
                             && !rec.borrow().crm
                         {
