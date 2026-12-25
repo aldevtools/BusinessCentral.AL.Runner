@@ -113,12 +113,8 @@ impl Session {
     /// Whether every field of the primary key of page `host`'s record is blank.
     pub(super) fn host_key_blank(&self, host: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(host);
-        for &k in &self.table(&rec)?.keys[0] {
-            if !crate::recmeta::is_blank(&rec.borrow().fields[k])? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+        let table = self.table(&rec)?;
+        Self::key_is_blank(&rec, &table)
     }
 }
 
@@ -168,6 +164,30 @@ pub(super) fn refuse_uncelled_call(host: &St, call: PageMethod, celled: bool) ->
     if h.open && h.open_new_cells && !celled {
         return unsupported(format!(
             "{call} after OpenNew of a ListPlus or List page whose part shows rows of the blank key, other than Close, Value of a field, or First and Visible of the part (not pinned)"
+        ));
+    }
+    Ok(())
+}
+
+/// Refuses the test client's page call `name` on `host` where a mark of the host says so: on the hosts of the cells
+/// everything but Close (`refuse_uncelled_call`), and on every host with `new_host_part_rows` what is not pinned for it.
+pub(super) fn refuse_new_host_page_call(host: &St, name: PageMethod) -> Result<(), Signal> {
+    refuse_uncelled_call(host, name, name == PageMethod::Close)?;
+    let h = host.borrow();
+    let measured = matches!(
+        name,
+        PageMethod::Close | PageMethod::New | PageMethod::OK | PageMethod::Next | PageMethod::Last
+    );
+    if h.new_host_part_rows
+        && h.host.is_none()
+        && (!measured || (h.trapped_blank_part_edit && name != PageMethod::Close))
+    {
+        // A new host whose part shows rows of the blank key: Close and New() are pinned (PartLineBeforeHostKey.al:1944
+        // QH_BlankRows_OpenNew_CloseOnly, :1909 QH_BlankRows_HostNew_ThenClose), and Next and Last, which answer No, run no
+        // trigger and store nothing (corpus:"LT Y17 AH Tests"/QH_BlankRows_HostNext, corpus:"LT Y17 AH Tests"/QH_BlankRows_HostLast
+        // QH_BlankRows_HostLast); nothing else. After the SetValue of `trapped_card_blank_part.rs`, only Close.
+        return unsupported(format!(
+            "TestPage.{name} on a new, unsaved host whose part shows rows of the blank key (not pinned)"
         ));
     }
     Ok(())
