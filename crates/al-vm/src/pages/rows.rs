@@ -1413,7 +1413,9 @@ impl Session {
         if !pinned_shape || !Self::same_values(&self.page_rec(st).borrow().fields, &before) {
             return Ok(unpinned());
         }
-        let caption = self.test_page_caption(st)?;
+        // Without the caption of a page extension: this text with one is not measured (the standalone probe of BC 28.5
+        // raised no `has to close` for any card, so it could not be read).
+        let caption = self.test_page_caption_from(st, false)?;
         Ok(self.has_to_close(st, e, caption))
     }
 
