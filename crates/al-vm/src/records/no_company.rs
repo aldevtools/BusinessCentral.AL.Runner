@@ -130,7 +130,7 @@ impl Session {
         let source = &self.engine.program.objects[table].name;
         let condition = &self.schema(table).fields[of_source].name;
         unsupported(format!(
-            "{read} of the FlowField {}.{asked} with no company chosen: it needs {source}.{condition}, a FlowField in a condition on the DataPerCompany = false table {source} that reads a per-company table (BC: the whole install fails, and no AL code catches that; measured on a local BC, not by a corpus case)",
+            "{read} of {}.{asked} with no company chosen: it needs {source}.{condition}, a FlowField in a condition on the DataPerCompany = false table {source} that reads a per-company table (BC: the whole install fails, and no AL code catches that; measured on a local BC)",
             t.name
         ))
     }
