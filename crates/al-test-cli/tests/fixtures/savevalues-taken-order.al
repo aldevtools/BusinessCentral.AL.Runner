@@ -185,10 +185,15 @@ codeunit 50891 T
         Store(Row);
     end;
 
+    // Each store starts with nothing stored, as the measured cells do: what a request page shows of a caller's unfiltered view
+    // over a stored order is not measured.
     local procedure Store(var Row: Record "SVO Row")
     var
+        ObjectOptions: Record "Object Options";
         Saved: Report "SVO Saved";
     begin
+        ObjectOptions.SetRange("Object ID", Report::"SVO Saved");
+        ObjectOptions.DeleteAll();
         Add();
         Saved.SetTableView(Row);
         Saved.RunModal();
