@@ -277,28 +277,29 @@ pub(super) fn held_marks(
         singles,
         setups,
         asked,
-        marks: marks.lasting(),
+        marks,
     });
     hits.without(marks)
 }
 
-/// The held login's marks among those a test (`object`, `routine`) ended with, still this thread's, that every later test of
-/// its codeunit carries too: a value the test read of the held login may be what a later test reads, without a read of the
-/// login's state of its own. Nothing where the test read only answers of Global Triggers setups that a login of the
-/// codeunit's own gives too (al-vm own_login_asks.rs, al-builtins `HitBits::lasting`), and where the test can hand on no value: by its static reach, known to its end, it writes no table, no
+/// The held login's marks among `marks`, those a test (`object`, `routine`) ended with, that every later test of its codeunit
+/// carries too: a value the test read of the held login may be what a later test reads, without a read of the login's state
+/// of its own. Nothing where the test can hand on no value: by its static reach, known to its end, it writes no table, no
 /// session state, and no global of a codeunit instance that outlives the test ([`keeps_in_an_instance`]).
 pub(super) fn handed_on(
     wrote: &crate::install::CompanyOpenWrites,
+    marks: &[al_builtins::assumptions::Assumption],
     lowered: &super::Lowered,
     engine: &al_vm::Engine,
     (object, routine): (usize, usize),
 ) -> al_builtins::assumptions::HitBits {
     use al_builtins::assumptions::HitBits;
     let held = wrote.held_marks.as_ref().map_or(HitBits::EMPTY, |m| m.marks);
-    let hits = al_builtins::assumptions::hit_bits();
-    let carried = hits.without(hits.without(held));
-    if !carried.is_lasting() {
-        return HitBits::EMPTY;
+    let carried = (marks.iter().copied())
+        .filter(|a| held.has(*a))
+        .fold(HitBits::EMPTY, HitBits::with);
+    if carried == HitBits::EMPTY {
+        return carried;
     }
     let index = engine.derived(|| super::written::ReachIndex::new(&engine.events, lowered));
     let facts = super::written::test_reach_facts(&engine.events, lowered, &index, object, routine);
@@ -406,10 +407,10 @@ pub(super) fn against_fresh(
     session: &mut Session,
     held: &al_vm::HeldLogin,
     wrote: &crate::install::CompanyOpenWrites,
-    fresh: Option<&mut (Session, crate::install::CompanyOpenWrites)>,
+    fresh: Option<(Session, crate::install::CompanyOpenWrites)>,
     (hub_leg, isolation): (bool, TestIsolation),
 ) -> AgainstFresh {
-    let (Some(opened), Some((fresh, fresh_wrote))) = (held_opened(held), fresh) else {
+    let (Some(opened), Some((mut fresh, fresh_wrote))) = (held_opened(held), fresh) else {
         return AgainstFresh::Whole;
     };
     // The rest of the session state a test reads (the session language, WorkDate, the manual bindings, ...): one
@@ -422,20 +423,20 @@ pub(super) fn against_fresh(
         let changed = login_changed_tables(held, session);
         return AgainstFresh::Differs {
             // Rows with no byte form: every changed table.
-            tables: differing_rows(session, fresh, &changed).unwrap_or(changed),
+            tables: differing_rows(session, &mut fresh, &changed).unwrap_or(changed),
             singles: Default::default(),
-            setups: session.setups_differing_from(fresh),
+            setups: session.setups_differing_from(&fresh),
             asked: session.asks_again(),
         };
     }
     let mut tables = written(&opened.wrote);
     tables.extend(written(wrote));
-    tables.extend(written(fresh_wrote));
+    tables.extend(written(&fresh_wrote));
     // A table whose rows differ, or whose AutoIncrement counter does (the next insert there takes another value).
-    let Some(mut differ) = differing_rows(session, fresh, &tables) else {
+    let Some(mut differ) = differing_rows(session, &mut fresh, &tables) else {
         return AgainstFresh::Whole;
     };
-    differ.extend(session.auto_increment_tables_differing(fresh));
+    differ.extend(session.auto_increment_tables_differing(&fresh));
     let (kept, left) = (session.single_states(), fresh.single_states());
     let Some(singles) = differing_singles(&kept, &left, |o| fresh.single_new_state(o)) else {
         return AgainstFresh::Whole;
@@ -443,7 +444,7 @@ pub(super) fn against_fresh(
     AgainstFresh::Differs {
         tables: differ,
         singles,
-        setups: session.setups_differing_from(fresh),
+        setups: session.setups_differing_from(&fresh),
         asked: false,
     }
 }

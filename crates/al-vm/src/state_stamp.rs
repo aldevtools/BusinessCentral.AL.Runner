@@ -17,7 +17,7 @@
 use crate::Session;
 use crate::sessionops::Sequence;
 use crate::single_track::Fp;
-use crate::state_render::{Stamps, content};
+use crate::state_render::content;
 use al_builtins::value::{Instance, LibraryValue, RecordState, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -275,7 +275,7 @@ impl Session {
 
     /// The state [`LeftStamp`] takes, now.
     pub fn left_stamp(&mut self) -> LeftStamp {
-        let singles = self.singles_of(None, &mut FreshGlobals::new(), Stamps::AsRead);
+        let singles = self.singles_of(None, &mut FreshGlobals::new());
         let group1 = self.global_group1.signatures();
         LeftStamp {
             state: self.state_stamp(),
@@ -304,7 +304,6 @@ impl Session {
         &mut self,
         only: Option<&BTreeMap<usize, BTreeSet<usize>>>,
         fresh: &mut FreshGlobals,
-        stamps: Stamps,
     ) -> BTreeMap<usize, Single> {
         let made: Vec<(usize, Rc<RefCell<Instance>>)> = match only {
             Some(m) => (m.keys())
@@ -325,7 +324,7 @@ impl Session {
             for g in indices {
                 let v = &inst.borrow().globals[g].clone();
                 if !comparable {
-                    globals.push(self.left_fp(v, stamps));
+                    globals.push(self.left_fp(v));
                     continue;
                 }
                 let (fresh_fp, fresh_left) = match fresh.get(&(o, g)) {
@@ -336,7 +335,7 @@ impl Session {
                         // Taken while `f` is the only holder of its value.
                         let left = match fp {
                             Fp::Val(_) => fp.clone(),
-                            Fp::Opaque(_) => self.left_fp(&f, stamps),
+                            Fp::Opaque(_) => self.left_fp(&f),
                         };
                         fresh.insert((o, g), (fp.clone(), left.clone()));
                         (fp, left)
@@ -364,10 +363,10 @@ impl Session {
                 globals.push(if at {
                     // Only a codeunit variable's instance counts through its declared form (assumption
                     // clear-shared-codeunit); a temporary record compares by its rendered rows (`left_fp`).
-                    declared_form |= matches!(v, Value::Codeunit(_)) && fresh_left != self.left_fp(v, stamps);
+                    declared_form |= matches!(v, Value::Codeunit(_)) && fresh_left != self.left_fp(v);
                     fresh_left
                 } else {
-                    self.left_fp(v, stamps)
+                    self.left_fp(v)
                 });
             }
             singles.insert(
@@ -386,12 +385,11 @@ impl Session {
 
 impl Session {
     /// The fingerprint of SingleInstance global `v` in a [`LeftStamp`]: `single_track::fp`; for a value that has none there
-    /// (a temporary record), the exact text `state_render` gives it, its rows included and its stamps written as `stamps`
-    /// says, when it has one there.
-    fn left_fp(&self, v: &Value, stamps: Stamps) -> crate::single_track::Fp {
+    /// (a temporary record), the exact text `state_render` gives it, its rows included, when it has one there.
+    fn left_fp(&self, v: &Value) -> crate::single_track::Fp {
         let fp = crate::single_track::fp(v, &self.engine);
         if let crate::single_track::Fp::Opaque(_) = fp {
-            let mut render = crate::state_render::Render::stamped(self, stamps);
+            let mut render = crate::state_render::Render::new(self);
             if let Ok(text) = render.value(v, 0) {
                 let mut bytes = vec![0xFF];
                 for line in std::iter::once(&text).chain(&render.lines) {

@@ -135,15 +135,12 @@ impl Session {
             return Ok(s);
         }
         let again = self.second_ask(table);
-        let own = self.own_ask_starts();
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
         let ((asked, uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
         let answer = asked.as_ref().ok().map(GlobalSetup::answer);
-        let alike = self.own_ask_agrees(own, t, answer);
-        let held = held.of_answer(alike);
         let held = match again {
-            Some(again) => self.second_ask_left(&again, answer, &uses, held, alike),
+            Some(again) => self.second_ask_left(&again, answer, &uses, held),
             None => held,
         };
         match asked {

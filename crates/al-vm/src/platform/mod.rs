@@ -108,8 +108,6 @@ pub(crate) struct EventStats {
     pub binding_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
     /// The marks of what a second ask of a Global Triggers setup left (`Session::mark_second_asks`, its one writer).
     pub second_ask_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
-    /// The session with a login of its own this one's setup asks are compared with (`Session::compare_asks_with`).
-    pub own_login_asks: RefCell<Option<Box<crate::own_login_asks::OwnLoginAsks>>>,
 }
 
 /// The apps an install has not reached, and the app whose install runs: the "NAV App Installed App" list leaves them out

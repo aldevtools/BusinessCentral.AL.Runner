@@ -118,15 +118,13 @@ impl Session {
     /// The ask `again` ended with `answer` (`None`: it raised an error) and read `uses` and `held`. A SingleInstance
     /// codeunit it changed marks its readers; anything else it left, or an error, marks the test that asked, which hands the
     /// marks on (al-testrun runtime/held_login.rs `handed_on`). Returned is what a take of the answer reads: BC takes the
-    /// first answer, so an equal one reads what that ask read, and another one is not BC's, which every later test may read.
-    /// `alike`: a login of the session's own answers as this ask did ([`Session::own_ask_agrees`]).
+    /// first answer, so an equal one reads what that ask read, and another one is not BC's.
     pub(crate) fn second_ask_left(
         &mut self,
         again: &SecondAsk,
         answer: Option<[bool; 6]>,
         uses: &crate::MarkedUses,
         mut held: AskReads,
-        alike: bool,
     ) -> AskReads {
         let (singles, more) = again.before.left_apart(self, uses, |_| true);
         let unmarked = (singles.into_iter()).filter(|&o| !self.mark_single_asked_again(o, again.marks));
@@ -135,11 +133,10 @@ impl Session {
         }
         let (first, marks) = again.first;
         if answer == Some(first) {
-            let first = AskReads {
+            return AskReads {
                 marks,
                 ..AskReads::default()
             };
-            return first.of_answer(alike);
         }
         held.marks = held.marks | again.marks;
         held
@@ -415,16 +412,6 @@ impl AskReads {
         self.marks
     }
 
-    /// These reads as an ask's whose answer a login of the session's own gives too (`alike`), and which so hands nothing of
-    /// the held login on to a later test, or gives otherwise (al-builtins `HitBits::lasting`).
-    pub(crate) fn of_answer(self, alike: bool) -> AskReads {
-        let marks = match alike || self.marks.passing() == al_builtins::assumptions::HitBits::EMPTY {
-            true => self.marks.passing(),
-            false => self.marks.lasting(),
-        };
-        AskReads { marks, ..self }
-    }
-
     /// The answer is taken again: its marks are this test's, and its tables are noted as read again (al-data
     /// `MemStore::note_again`, al-testrun `CompanyOpenWrites::held_hit`).
     pub(crate) fn again(&self, store: &mut al_data::memory::MemStore) {
@@ -448,8 +435,7 @@ impl Session {
             .filter(|a| made.has(*a))
             .fold(HitBits::EMPTY, HitBits::with);
         // Every other mark the ask made stays this thread's; the held login's are the answer's.
-        add_hit_bits(before | made.passing().without(marks));
-        let marks = if made.is_lasting() { marks.lasting() } else { marks };
+        add_hit_bits(before | made.without(marks));
         (r, AskReads { marks, tables })
     }
 }

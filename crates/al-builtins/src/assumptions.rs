@@ -124,11 +124,8 @@ pub fn awaiting_text(w: &Awaiting) -> String {
 
 include!(concat!(env!("OUT_DIR"), "/assumption_registry.rs"));
 
-/// The bit after the registry's ([`HitBits::lasting`]).
-const LASTING: usize = Assumption::ALL.len();
-
-/// The words of a [`HitBits`]: one bit per registry entry and [`LASTING`], so the set grows with the registry.
-const HIT_WORDS: usize = (LASTING + 1).div_ceil(64);
+/// The words of a [`HitBits`]: one bit per registry entry, so the set grows with the registry.
+const HIT_WORDS: usize = Assumption::ALL.len().div_ceil(64);
 
 /// The assumption marks as a bit set: bit `a as u32` for assumption `a`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -158,24 +155,6 @@ impl HitBits {
     #[inline]
     pub fn without(self, o: HitBits) -> HitBits {
         HitBits(std::array::from_fn(|i| self.0[i] & !o.0[i]))
-    }
-
-    /// These marks, made by a read whose value a later test can read again without a mark of its own: they stay so
-    /// with whatever they are added to (al-testrun runtime/held_login.rs `handed_on`).
-    pub fn lasting(self) -> HitBits {
-        let mut w = self.0;
-        w[LASTING / 64] |= 1u64 << (LASTING % 64);
-        HitBits(w)
-    }
-
-    /// These marks, not [`HitBits::lasting`].
-    pub fn passing(self) -> HitBits {
-        self.without(HitBits::EMPTY.lasting())
-    }
-
-    /// Whether a read that made one of these marks was [`HitBits::lasting`].
-    pub fn is_lasting(self) -> bool {
-        self.passing() != self
     }
 }
 
@@ -217,11 +196,6 @@ pub fn clear_hits() {
 /// caller that replays a recorded run of code puts back the marks that run made.
 pub fn take_hit_bits() -> HitBits {
     HITS.with(|h| h.replace(HitBits::EMPTY))
-}
-
-/// The marks of this thread as a bit set; keeps them.
-pub fn hit_bits() -> HitBits {
-    HITS.with(|h| h.get())
 }
 
 /// Adds the marks of the bit set `bits` (from [`take_hit_bits`]) to this thread's marks.

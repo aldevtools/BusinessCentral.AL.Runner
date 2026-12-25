@@ -31,7 +31,6 @@
 //! `raise_global` calls `raise_watch_boundary`, dispatch.rs `raise_to_subscribers` calls `raise_watch_subscriber`.
 
 use crate::Session;
-use crate::state_render::Stamps;
 use crate::state_stamp::{FreshGlobals, Single, singles_changed};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -94,7 +93,7 @@ impl Session {
     /// changes ([`RaiseChanges`]), until [`Session::take_global_trigger_changes`].
     pub fn watch_global_trigger_changes(&mut self, globals: BTreeMap<usize, BTreeSet<usize>>) {
         let mut fresh = FreshGlobals::new();
-        let last = self.singles_of(Some(&globals), &mut fresh, Stamps::AsRead);
+        let last = self.singles_of(Some(&globals), &mut fresh);
         self.events.raise_watch = Some(Box::new(RaiseWatch {
             globals,
             last,
@@ -151,7 +150,7 @@ impl Session {
     /// innermost raise, under its subscriber running and, for a nested ask, the subscriber that ran when it opened; inside
     /// an insert raise that is the innermost raise, under its subscriber running.
     fn note_raise_watch(&mut self, w: &mut RaiseWatch) {
-        let now = self.singles_of(Some(&w.globals), &mut w.fresh, Stamps::AsRead);
+        let now = self.singles_of(Some(&w.globals), &mut w.fresh);
         let at = (w.open.iter().map(|(e, _)| e.as_str())).collect::<Vec<_>>().join(">");
         let innermost = |mark: usize| w.subs.get(mark..).and_then(<[_]>::last).copied();
         let (asker, opener, inserter) = match w.open.last() {

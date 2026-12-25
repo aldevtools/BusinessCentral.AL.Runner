@@ -241,8 +241,6 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         binding_marks: _,
         // `Session::mark_second_asks`: set by al-testrun on a test codeunit's session, never on install code's.
         second_ask_marks: _,
-        // `Session::compare_asks_with`: set by al-testrun on a test codeunit's session, never on install code's.
-        own_login_asks: _,
     } = &**event_stats;
     vec![
         reads::live_as_new(

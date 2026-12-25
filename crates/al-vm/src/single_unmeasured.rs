@@ -149,16 +149,13 @@ impl Session {
     /// that ask read of the held login counts again, as the answer comes from it. Its reads of an instance with the mark
     /// [`SingleMark::Held`] now (the mark the instance carries in this codeunit, which an earlier codeunit's ask did not
     /// see), and the held login's marks and watched tables it read ([`crate::held_login::AskReads`]). Not of one with the mark
-    /// [`SingleMark::AskedAgain`]: this ask ran before the one that left it, or carries what it read of it. The marks of the
-    /// instances are not handed on to a later test where the setups were compared with a login of the session's own: an answer
-    /// that differs carries its own (`Session::mark_setups_held`, `Session::own_ask_agrees`).
+    /// [`SingleMark::AskedAgain`]: this ask ran before the one that left it, or carries what it read of it.
     pub(crate) fn reads_again(&mut self, uses: &MarkedUses, held: &crate::held_login::AskReads) {
-        let compared = self.asks_compared();
         for o in &uses.read {
             if let Some(i) = self.singletons.get(o)
                 && let Some(SingleMark::Held(marks)) = i.borrow().unmeasured
             {
-                al_builtins::assumptions::add_hit_bits(if compared { marks.passing() } else { marks });
+                al_builtins::assumptions::add_hit_bits(marks);
             }
         }
         held.again(&mut self.store);
