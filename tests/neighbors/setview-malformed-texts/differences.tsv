@@ -1,0 +1,42 @@
+# key	entry
+SVM EmptyWhere_Ref::Test	PINNED corpus:"LT SVR RecordRef"/SetView_EmptyWhere
+SVM EmptyWhere_TempRef::Test	PINNED corpus:"LT SVR RecordRef Temp"/SetView_EmptyWhere
+SVM EmptyWhere_Temp::Test	PINNED corpus:"LT SVR Temp Record"/SetView_EmptyWhere
+SVM LowerWhere_Record::Test	PINNED corpus:"LT SVR Value Forms Record"/SetView_LowerEmptyWhere
+SVM NoKeyword_Integer_Ref::Test	PINNED corpus:"LT SVR RecordRef"/SetView_ValidNoKeyword
+SVM NoKeyword_Caption_Record::Test	PINNED corpus:"LT SVR Caption Record"/SetView_CaptionNoKeyword
+SVM NoKeyword_Number_Record::Test	PINNED corpus:"LT SVR Value Forms Record"/SetView_FieldNumberBare
+SVM NoKeyword_Range_Temp::Test	PINNED corpus:"LT SVR Temp Record"/SetView_ValueRangeBare
+SVM EmptyName_Temp::Test	PINNED corpus:"LT SVR Temp Record"/SetView_EmptyFieldName
+SVM EmptyName_Const_Record::Test	PINNED corpus:"LT SVR Value Forms Record"/SetView_EqConstNoField
+SVM OpenParenthesis_Ref::Test	PINNED corpus:"LT SVR RecordRef"/SetView_StrayOpenBefore
+SVM Pair_Number_Ref::Test	PINNED corpus:"LT SVR RecordRef"/SetView_ValidThenUnknown
+SVM Three_Unknown_Record::Test	PINNED corpus:"LT SVR Multi Record"/SetView_UnknownMiddle
+SVM Three_Unknown_Ref::Test	PINNED corpus:"LT SVR Multi RecordRef"/SetView_UnknownMiddle
+SVM Four_TwoOtherPlaces_Record::Test	PINNED corpus:"LT SVR Multi Record"/SetView_FourOneUnknownTwice
+SVM Three_KeptOption_Record::Test	PINNED corpus:"LT SVR Multi Record"/SetView_UnknownLast
+SVM DoubleComma_Record::Test	PINNED corpus:"LT SVR Multi Record"/SetView_DoubleComma
+SVM TrailingComma_Ref::Test	PINNED corpus:"LT SVR Multi RecordRef"/SetView_TrailingComma
+SVM MissingComma_Record::Test	PINNED corpus:"LT SVR Multi Record"/SetView_MissingComma
+SVM Try_Temp::Test	PINNED corpus:"LT SVR Try Temp Record"/TrySetView_EmptyWhere
+SVM Try_Ref_Pair::Test	PINNED corpus:"LT SVR RecordRef"/SetView_ValidThenUnknown
+SVM TryAroundRun::Test	PINNED corpus:"LT SVR Run Record"/CodeunitRun_EmptyWhere
+SVM Run_Temp::Test	PINNED corpus:"LT SVR Run Record"/CodeunitRun_EmptyWhere
+SVM Group2_Record::Test	PINNED corpus:"LT SVR Multi Record"/SetView_UnknownMiddle
+SVM OtherGroupKept_Raise::Test	PINNED corpus:"LT SVR Value Forms Record"/SetView_LowerEmptyWhere
+SVM KeyMarksDirection_Raise::Test	PINNED corpus:"LT SVR Value Forms Record"/SetView_LowerEmptyWhere
+SVM RowHeld_NextAfterRaise::Test	PINNED corpus:"LT SVR Value Forms Record"/SetView_LowerEmptyWhere
+SVM RowHeld_FindAfterRaise::Test	PINNED corpus:"LT SVR Value Forms Record"/SetView_LowerEmptyWhere
+SVM PageAction::Test	PINNED corpus:"LT SVR Value Forms Record"/SetView_LowerEmptyWhere
+SVM EmptyCode_CopyFilters::Test	PINNED corpus:"LT SetView Malformed"/SetView_EmptyFilterValue
+SVM Prefix_Ref::Test	REFUSED SetView
+SVM Prefix_ShorterStart_Record::Test	REFUSED SetView
+SVM Prefix_OfCaption_Record::Test	REFUSED SetView
+SVM Prefix_Timestamp_Record::Test	REFUSED SetView
+SVM EmptyName_Quoted_Record::Test	REFUSED SetView
+SVM NoKeyword_ExtensionField::Test	REFUSED view 
+SVM NoKeyword_FlowField::Test	REFUSED view 
+SVM NoKeyword_One::Test	REFUSED view 
+SVM Blank_BeforeParenthesis::Test	REFUSED view 
+SVM EmptyWhere_TwoSortFields::Test	REFUSED view 
+SVM Pair_PrefixName::Test	REFUSED view 

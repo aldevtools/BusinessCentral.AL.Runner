@@ -3,7 +3,7 @@
 //! corpus:"LT P86 SetView"/SetView_Sorting, corpus:"LT P86 SetView"/SetView_Malformed). `Field0` (the timestamp column) and lists that mix a known and an unknown name stay refused.
 
 use al_builtins::native::Signal;
-use al_testkit::text;
+use al_testkit::{refusal, text};
 
 fn run(view: &str) -> Result<al_builtins::value::Value, Signal> {
     let src = format!(
@@ -49,6 +49,26 @@ fn field_zero_and_mixed_lists_stay_refused() {
         "SORTING(Name,Nonexistent)",
     ] {
         assert!(matches!(run(view), Err(Signal::Unsupported(_))), "{view}");
+    }
+}
+
+#[test]
+fn a_name_that_is_empty_or_begins_a_field_name_is_refused_not_dropped() {
+    // BC does not drop them (corpus:"LT SetView Malformed"/SetView_EmptyFieldName, SetView_UnknownFieldPrefixOfReal); no cell
+    // has these spellings.
+    for (view, name) in [
+        ("WHERE(Na=FILTER(X))", "Na"),
+        ("where(NA=const(X))", "NA"),
+        ("SORTING(Id) WHERE(I=FILTER(1))", "I"),
+        ("WHERE(time=FILTER(1))", "time"),
+        ("WHERE( =FILTER(X))", ""),
+        ("WHERE(=FILTER(X|Y))", ""),
+    ] {
+        assert_eq!(
+            refusal(run(view)),
+            format!("SetView with a condition whose name `{name}` is empty or the start of a field name"),
+            "{view}"
+        );
     }
 }
 

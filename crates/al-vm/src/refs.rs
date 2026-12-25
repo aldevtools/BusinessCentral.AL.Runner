@@ -1432,7 +1432,7 @@ impl Session {
             }
             "SetView" => {
                 let view = al_builtins::native::text_of(args.first().unwrap_or(&Value::Null)).unwrap_or_default();
-                self.set_view(&rec, &t, &view)?;
+                self.set_view_of(crate::view_malformed::ViewOf::RecordRef, &rec, &t, &view)?;
                 self.relation_field_no_filter_set(&rec, None);
                 Ok(Value::Null)
             }
