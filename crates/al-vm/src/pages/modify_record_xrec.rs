@@ -93,7 +93,7 @@ impl Session {
         )
     }
     /// The page's xRec record, `None` on a page without a source table.
-    fn page_xrec_record(&self, st: &St) -> Option<Rec> {
+    pub(super) fn page_xrec_record(&self, st: &St) -> Option<Rec> {
         if !self.has_source(st) {
             return None;
         }

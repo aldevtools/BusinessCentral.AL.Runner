@@ -441,33 +441,14 @@ impl Session {
 
     /// xRec holds `fields`: the row as it was read.
     pub(super) fn set_xrec_fields(&mut self, st: &St, fields: Vec<Value>) {
-        if !self.has_source(st) {
-            return;
-        }
-        let object = st.borrow().object as usize;
-        let Some(slot) = self.engine.program.objects[object].xrec_slot else {
-            return;
-        };
-        let inst = st.borrow().instance.clone().expect("open page");
-        if let Value::Record(x) = &inst.borrow().globals[slot] {
+        if let Some(x) = self.page_xrec_record(st) {
             x.borrow_mut().fields = fields.into();
         }
     }
 
     pub(super) fn page_xrec_fields(&self, st: &St) -> Vec<Value> {
-        if !self.has_source(st) {
-            return Vec::new();
-        }
-        let object = st.borrow().object as usize;
-        let slot = self.engine.program.objects[object]
-            .xrec_slot
-            .expect("page with a source table");
-        let inst = st.borrow().instance.clone().expect("open page");
-        let v = inst.borrow().globals[slot].clone();
-        match v {
-            Value::Record(x) => x.borrow().fields.to_vec(),
-            _ => Vec::new(),
-        }
+        self.page_xrec_record(st)
+            .map_or_else(Vec::new, |x| x.borrow().fields.to_vec())
     }
 
     pub(crate) fn same_values(a: &[Value], b: &[Value]) -> bool {

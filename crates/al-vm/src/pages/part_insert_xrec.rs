@@ -11,6 +11,7 @@
 //! without SubPageLink and a temporary part keep the rule of `insert_draft_row`. Entry point: `Session::insert_draft`.
 
 use super::*;
+use al_builtins::assumptions::Assumption;
 
 impl Session {
     /// The insert of the new line, with the xRec of the module's rule. A line that stays new gets its xRec back.
@@ -19,15 +20,26 @@ impl Session {
             return self.insert_draft_row(st, false);
         };
         let before = self.page_xrec_fields(st);
+        // The pins above are parts with AutoSplitKey or lines started above the last row: another value the page's own code reads
+        // is measured by corpus PR 2769 alone.
+        let page_reads_under = (!self.has_auto_split_key(st) && !Self::same_values(&xrec, &before))
+            .then_some(Assumption::XRecExtTriggersPartCaller);
         self.set_xrec_fields(st, xrec);
+        let x = self.page_xrec_record(st);
+        let mark = |a: Option<Assumption>| {
+            x.as_ref()
+                .and_then(|x| std::mem::replace(&mut x.borrow_mut().buffer_assumption, a))
+        };
+        let kept = mark(page_reads_under);
         let inserted = self.insert_draft_row(st, true);
+        mark(kept);
         if inserted.is_err() || st.borrow().draft {
             self.set_xrec_fields(st, before);
         }
         inserted
     }
 
-    fn part_insert_xrec(&self, st: &St) -> Option<Vec<Value>> {
+    fn part_insert_xrec(&mut self, st: &St) -> Option<Vec<Value>> {
         if !self.linked_list_part_on_card(st) {
             return None;
         }
