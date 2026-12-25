@@ -665,15 +665,19 @@ impl Session {
         let on_first = along(start) == 0;
         match name {
             PageMethod::GoToKey | PageMethod::GoToRecord if found => walk_to(on_first, along(end)),
+            // A missed key walks to the last row. On a List the walk asks for one row more when the view has only one, and that
+            // step off the last row fails the save too (corpus-pr2633:"LT OVN Walk Tests"/L_R1S1Miss); a Card or Document walks back.
             PageMethod::GoToKey | PageMethod::GoToRecord => {
-                let rest = rows.len().saturating_sub(1).min(2);
-                if rest == 0 && self.is_list(st) {
+                if rows.is_empty() {
                     return unsupported(
-                        "GoToKey() of a key a List host of one row does not show while a part holds an entry longer than its field (not pinned)",
+                        "GoToKey() on a host without rows while a part holds an entry longer than its field (not pinned)",
                     );
                 }
-                walk_to(on_first, rest);
-                if !self.is_list(st) {
+                let rest = rows.len() - 1;
+                if self.is_list(st) {
+                    walk_to(on_first, rest.max(1));
+                } else {
+                    walk_to(on_first, rest);
                     walk_to(rest == 0, along(start));
                 }
             }
@@ -691,7 +695,8 @@ impl Session {
 
     /// The host of `part` takes `step` and leaves its row: the save of the part fails. Once it has failed a List goes on with nothing
     /// raised, and so does a GoToKey's step to the first row on every host (corpus-pr2633:"LT OVN Walk Tests"/C_TwoKey1). A Card or Document
-    /// that goes on to another row ends the test with an exception of the client that asserterror does not catch (C_S1Key3).
+    /// that goes on to another row ends the test with an exception of the client that asserterror does not catch, so no corpus case can hold it
+    /// (assumption overlong-entry-held-for-save, corpus PR 2633).
     fn part_at_host_step(&mut self, host: &St, part: &St, step: HostStep) -> Result<(), Signal> {
         if part.borrow().held_entries.failed().is_none() {
             return self.fail_at_step(part);

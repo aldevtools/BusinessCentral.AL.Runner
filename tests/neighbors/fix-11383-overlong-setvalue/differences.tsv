@@ -103,3 +103,16 @@ NB OVW Tests::Served_PartLinkEmpty_Text	ASSUMED overlong-entry-held-for-save,ran
 NB OVW Tests::Served_TempDialog_NoRow	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
 NB OVW Tests::Served_TempDialog_Row	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
 NB OVW Tests::Served_ValidatedText_Integer	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
+NB OVM Walk Tests::Card_First_StepsNowhere	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
+NB OVM Walk Tests::Card_Key3_Refused	REFUSED a Card or Document that moves past another row after the save of its part failed
+NB OVM Walk Tests::Card_Miss_ThreeRows_Refused	REFUSED a Card or Document that moves past another row after the save of its part failed
+NB OVM Walk Tests::Card_Miss_TwoRows_Fails	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
+NB OVM Walk Tests::Card_Miss_OneRow_Keeps	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
+NB OVM Walk Tests::List_Key3_GoesOn	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
+NB OVM Walk Tests::List_Miss_Fails	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
+NB OVM Walk Tests::List_Miss_OneRow_Fails	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
+NB OVM Walk Tests::List_NextOffLastRow_Fails	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
+NB OVM Walk Tests::Card_SecondKeyToFirstRow_Silent	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
+NB OVM Walk Tests::Card_FirstAfterFailure_Refused	REFUSED First() or Last() of a host after the save of its part failed
+NB OVM Walk Tests::List_FindFirstFieldThirdRow_Refused	REFUSED TestPage.FindFirstField() of a host while a part holds an entry longer than its field
+NB OVM Walk Tests::Dlg_PartEntry_Close	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
