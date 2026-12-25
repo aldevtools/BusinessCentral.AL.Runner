@@ -470,8 +470,8 @@ impl Session {
             return None;
         }
         let failed = st.borrow().held_entries.failed();
-        if let Some(refused) = self.refuse_part_of_failed_host(st, name) {
-            return Some(refused);
+        if let Some(answer) = self.call_on_part_of_failed_host(st, name, false) {
+            return Some(answer);
         }
         if failed.is_none() && !Self::holds_unsaved(st) {
             return None;
@@ -535,7 +535,7 @@ impl Session {
         let found = match args.first() {
             _ if !looks_for_row => false,
             Some(Value::Record(r)) => Self::same_key(&self.row_key(r)?, &own),
-            _ if name == PageMethod::FindFirstField => self.first_match_is_own_row(st, args, &own)?,
+            _ if name == PageMethod::FindFirstField => self.own_row_shows(st, args)?,
             _ => Self::same_key(args, &own),
         };
         let back = matches!(step, PageMethod::First | PageMethod::Previous);
@@ -561,63 +561,25 @@ impl Session {
         Ok((false, answer))
     }
 
-    /// Whether FindFirstField(`args`) stops on the row of page `st`, whose key is `own`: the control shows the value there and on
-    /// no earlier row of the view (corpus-pr2633:"LT OVN Own Row Tests"/L_FindSame, L_FindSame2).
-    fn first_match_is_own_row(&mut self, st: &St, args: &[Value], own: &[Value]) -> Result<bool, Signal> {
+    /// Whether FindFirstField(`args`) stops on the row page `st` stands on: its control shows the value there, the text of an entry
+    /// it holds too. An earlier row that shows the value too changes nothing: the step to the first row fails, so the search starts
+    /// on the row the page stays on (corpus-pr2633:"LT OVN Own Find Tests").
+    fn own_row_shows(&mut self, st: &St, args: &[Value]) -> Result<bool, Signal> {
         let (Some(Value::TestControl(c)), Some(wanted)) = (args.first(), args.get(1)) else {
             return Ok(false);
         };
         let ControlTarget::Control(idx) = control_of(c).target else {
             return Ok(false);
         };
-        if st.borrow().held_entries.text(idx).is_some() {
-            return unsupported("FindFirstField on the control that holds an entry longer than its field (not pinned)");
-        }
-        if !Self::variant_matches(&self.control_value(st, idx)?, wanted) {
-            return Ok(false);
-        }
-        let stored = self.control_field(st, idx).is_some_and(|f| f.stored);
-        let field = match page_of(&self.engine(), st).controls[idx].binding {
-            ir::Binding::Field(pos) if stored => Some(pos),
-            _ => None,
-        };
-        let rec = self.page_rec(st);
-        let shown = field.map(|pos| rec.borrow().fields[pos].clone());
-        for fields in self.gate_read(|s| s.view_rows(&rec, usize::MAX))? {
-            let row = Rc::new(RefCell::new(rec.borrow().clone()));
-            row.borrow_mut().fields = fields.into();
-            if Self::same_values(&self.row_key(&row)?, own) {
-                break;
-            }
-            let (Some(pos), Some(shown)) = (field, &shown) else {
-                return unsupported(
-                    "FindFirstField on a control without a stored field from a later row while the page holds an entry longer than its field (not pinned)",
-                );
-            };
-            if Self::same_values(&[row.borrow().fields[pos].clone()], std::slice::from_ref(shown)) {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+        Ok(Self::variant_matches(&self.control_value(st, idx)?, wanted))
     }
 
-    /// The first call on a part since its host opened saves the host. On an entry the host holds the save fails, nothing is raised
-    /// and the call goes on (corpus-pr2633:"LT OVN Own Row Tests"/L_ReadPart, C_ReadPart, D_ReadPart, L_PartFirst, C_PartFirst).
-    /// Whether that is what happened; a later call on the part saves nothing (corpus-pr2633:"LT OVH Part Tests"/C_HostHeld_PartNext).
-    pub(super) fn first_part_call_fails_host(
-        &mut self,
-        host: &St,
-        m: PageMethod,
-        target: Option<&ControlTarget>,
-        field_read: bool,
-    ) -> Result<bool, Signal> {
-        if !Self::holds_unsaved(host) || (target.is_some() && !field_read) {
+    /// The first call on a part since its host opened saves the host, whatever the call is. On an entry the host holds the save
+    /// fails, nothing is raised and the call goes on (corpus-pr2633:"LT OVN Part Call Tests"). Whether that is what happened; a
+    /// later call on the part saves nothing (corpus-pr2633:"LT OVH Part Tests"/C_HostHeld_PartNext).
+    pub(super) fn first_part_call_fails_host(&mut self, host: &St) -> Result<bool, Signal> {
+        if !Self::holds_unsaved(host) {
             return Ok(false);
-        }
-        if target.is_none() && m != PageMethod::First {
-            return unsupported(format!(
-                "TestPart.{m} as the first call on a part of a host that holds an entry longer than its field (not pinned)"
-            ));
         }
         self.fail_at_step(host).map(|()| true)
     }
@@ -655,19 +617,36 @@ impl Session {
         })
     }
 
-    /// A call on a part whose host's save failed on an entry: only reads are measured (corpus-pr2633:"LT OVH Part Tests"/C_HostHeld_PartSet).
-    fn refuse_part_of_failed_host(&self, st: &St, name: PageMethod) -> Option<Result<Value, Signal>> {
+    /// The call `name` on part `st`, or on a control of it (`on_control`), after the host's save failed on an entry; `None` when it
+    /// goes on as on any page. After a failure at a step the part takes no new line and its fields say they are not editable, but a
+    /// SetValue still writes them (corpus-pr2633:"LT OVN Part Call Tests"). After one at Close or at a validated SetValue only reads
+    /// are measured (corpus-pr2633:"LT OVH Part Tests"/C_HostHeld_PartSet).
+    fn call_on_part_of_failed_host(
+        &mut self,
+        st: &St,
+        name: PageMethod,
+        on_control: bool,
+    ) -> Option<Result<Value, Signal>> {
         let host = Self::top_page(st);
-        let own = Rc::ptr_eq(&host, st);
-        if own
-            || host.borrow().held_entries.failed().is_none()
-            || matches!(name, PageMethod::Value | PageMethod::ValidationErrorCount)
-        {
+        if Rc::ptr_eq(&host, st) {
             return None;
         }
-        Some(unsupported(format!(
-            "{name} on a part of a page whose save failed on an entry longer than its field (not pinned)"
-        )))
+        let failed = host.borrow().held_entries.failed()?;
+        match name {
+            PageMethod::Value | PageMethod::ValidationErrorCount => None,
+            PageMethod::New if failed == FailedBy::Step => {
+                assume(Assumption::OverlongEntryHeldForSave);
+                Some(Err(self.new_denied_error(st).unwrap_or_else(|refused| refused)))
+            }
+            PageMethod::Editable if failed == FailedBy::Step && on_control => {
+                assume(Assumption::OverlongEntryHeldForSave);
+                Some(Ok(Value::Boolean(false)))
+            }
+            _ if failed == FailedBy::Step => None,
+            _ => Some(unsupported(format!(
+                "{name} on a part of a page whose save failed on an entry longer than its field (not pinned)"
+            ))),
+        }
     }
 
     /// `TestField.*`, `TestAction.*` and `TestFilter.*` in a page tree that holds an entry or whose save failed on one; `None`
@@ -682,8 +661,8 @@ impl Session {
         if !st.borrow().open {
             return None;
         }
-        if let Some(refused) = self.refuse_part_of_failed_host(st, m) {
-            return Some(refused);
+        if let Some(answer) = self.call_on_part_of_failed_host(st, m, true) {
+            return Some(answer);
         }
         let unsaved = Self::holds_unsaved(st);
         let failed = st.borrow().held_entries.failed();

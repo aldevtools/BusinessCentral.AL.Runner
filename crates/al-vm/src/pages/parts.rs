@@ -2375,7 +2375,7 @@ impl Session {
         let hrec = self.page_rec(&host);
         if hrec.borrow().temporary
             || self.stored_row(&hrec)?.is_none()
-            || (self.has_source(child) && self.first_part_call_fails_host(&host, m, target, field_read)?)
+            || (self.has_source(child) && self.first_part_call_fails_host(&host)?)
         {
             return Ok(());
         }
