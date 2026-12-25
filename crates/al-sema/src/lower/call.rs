@@ -638,8 +638,8 @@ impl Lowerer<'_> {
                             out.push(ir::Arg::Value(value));
                             continue;
                         }
-                        if let Some(textconst) = self.refuse_variant_argument(&p.ty, a)? {
-                            out.push(ir::Arg::Value(self.text_constant(value, textconst)?));
+                        if let Some(from) = self.refuse_variant_argument(&p.ty, a)? {
+                            out.push(ir::Arg::Value(self.text_constant(value, from)?));
                             continue;
                         }
                         // A Text or Code handed to a by-value Text or Code parameter of a TryFunction is converted by the callee's

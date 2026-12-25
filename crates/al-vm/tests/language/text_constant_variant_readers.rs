@@ -3,6 +3,7 @@
 //! corpus:"LT VaM Is Matrix"/Simple_Kinds); every other reader of a Label gets the Text it got before the TextConstant
 //! existed; every other reader of a TextConst is refused.
 
+use al_builtins::assumptions::{Assumption, clear_hits, take_hits};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 
@@ -158,55 +159,40 @@ fn sites(subtype: &str, attrs: &str, decl: &str, body: &str) -> String {
     out(al_testkit::run_in(&src, "C", "F"))
 }
 
+/// Each step is pinned: a Label or an ENU TextConst becomes a TextConstant (corpus:"LT VaM Is Matrix"/Simple_Kinds,
+/// corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests), and a Variant parameter, return value or variable keeps
+/// it (the same case, `throughParameterAndReturn`; corpus:"LT Y81 Label Variant 1" routes 8 and 13).
 #[test]
-fn a_text_constant_goes_into_a_variant_only_at_the_pinned_sites() {
-    // Pinned (corpus:"LT VaT TextConst"/TextConst_In_Variant, corpus:"LT VaT TextConst"/PW_TextConst_In_Variant_OtherIsTests): in a [Test] procedure of a test codeunit, a plain Label or ENU
-    // TextConst assigned to a local Variant, and a global TextConst handed to a bare `local procedure` with a by-value Variant
-    // parameter, make the Variant a TextConstant. Every other site keeps the earlier answer: a Label is a Text there, a
-    // TextConst is refused.
+fn a_text_constant_goes_into_a_variant_at_every_site() {
     let run = |decl: &str, body: &str| sites("Subtype = Test;", "[Test]", decl, body);
-    for decl in [TEXTCONST, LABEL] {
-        assert_eq!(run(decl, "V := Simple; Error(Shape(V));"), "TC:abc", "{decl}");
+    for decl in [TEXTCONST, LABEL, "Label 'abc', MaxLength = 10"] {
+        for body in [
+            "V := Simple; Error(Shape(V));",
+            "Error(Take(Simple));",
+            "Error(TakePublic(Simple));",
+            "TakeTry(Simple);",
+            "V := Give(); Error(Shape(V));",
+            "G := Simple; Error(Shape(G));",
+        ] {
+            assert_eq!(run(decl, body), "TC:abc", "{decl} {body}");
+        }
     }
-    assert_eq!(run(TEXTCONST, "Error(Take(Simple));"), "TC:abc");
-    // A Label at an unpinned site or of an unpinned form stays a Text.
-    for body in [
-        "Error(Take(Simple));",
-        "Error(TakePublic(Simple));",
-        "TakeTry(Simple);",
-        "V := Give(); Error(Shape(V));",
-        "G := Simple; Error(Shape(G));",
-    ] {
-        assert_eq!(run(LABEL, body), "T:abc", "{body}");
+    // An empty text is a TextConstant too (text/verbatim-literals/VerbatimLiteralDeclarations.al:109).
+    for decl in ["Label ''", "Label '', MaxLength = 5", "TextConst ENU = ''"] {
+        assert_eq!(run(decl, "V := Simple; Error(Shape(V));"), "TC:", "{decl}");
     }
-    for decl in [
-        "Label 'abc', Locked = true",
-        "Label 'abc', Comment = 'c'",
-        "Label 'abc', MaxLength = 10",
-    ] {
-        assert_eq!(run(decl, "V := Simple; Error(Shape(V));"), "T:abc", "{decl}");
-    }
-    // An empty global Label is a TextConstant too (text/verbatim-literals/VerbatimLiteralDeclarations.al:109).
-    assert_eq!(run("Label ''", "V := Simple; Error(Shape(V));"), "TC:");
-    assert_eq!(run("TextConst ENU = ''", "V := Simple; Error(Shape(V));"), "TC:");
-    // The routine is not a [Test] procedure of a test codeunit: a Label stays a Text, a TextConst is refused.
+    // The routine and its object do not matter.
     for (subtype, attrs) in [("", ""), ("Subtype = Test;", ""), ("", "[TryFunction]")] {
-        let r = sites(subtype, attrs, LABEL, "V := Simple; Error(Shape(V));");
-        assert_eq!(r, "T:abc", "{subtype} {attrs}");
-        let r = sites(subtype, attrs, TEXTCONST, "V := Simple; Error(Shape(V));");
-        assert!(
-            r.starts_with("refused:") && r.contains("TextConst"),
-            "{subtype} {attrs}: {r}"
-        );
+        for decl in [LABEL, TEXTCONST] {
+            let r = sites(subtype, attrs, decl, "V := Simple; Error(Shape(V));");
+            assert_eq!(r, "TC:abc", "{subtype} {attrs} {decl}");
+        }
     }
-    // A TextConst at an unpinned site or of an unpinned form is refused.
+    // A TextConst of another form is refused, and so is one that `+=` adds to a Variant.
     for (decl, body) in [
-        (TEXTCONST, "Error(TakePublic(Simple));"),
-        (TEXTCONST, "TakeTry(Simple);"),
-        (TEXTCONST, "V := Give(); Error(Shape(V));"),
-        (TEXTCONST, "G := Simple; Error(Shape(G));"),
         ("TextConst ENU = 'abc', DEU = 'Hallo'", "V := Simple; Error(Shape(V));"),
         ("TextConst ENU = 'abc', Comment = 'c'", "V := Simple; Error(Shape(V));"),
+        ("TextConst DEU = 'Hallo'", "Error(Take(Simple));"),
     ] {
         let r = run(decl, body);
         assert!(
@@ -218,9 +204,30 @@ fn a_text_constant_goes_into_a_variant_only_at_the_pinned_sites() {
     assert_eq!(run(TEXTCONST, "Error(Simple);"), "abc");
 }
 
+/// A Label with `Locked` or `Comment` answers the kind tests as any Label does, and only a test that asks them runs
+/// through the assumption (corpus PR 2825 LabelInVariantSources.al Label_GlobalLocked, Label_GlobalComment).
 #[test]
-fn a_table_procedure_keeps_a_label_a_text() {
+fn a_label_with_locked_or_comment_is_flagged_only_when_its_kind_is_asked() {
+    let run = |decl: &str, body: &str| {
+        clear_hits();
+        (sites("Subtype = Test;", "[Test]", decl, body), take_hits())
+    };
+    for decl in ["Label 'abc', Locked = true", "Label 'abc', Comment = 'c'"] {
+        let (r, ids) = run(decl, "V := Simple; Error(Shape(V));");
+        assert_eq!(r, "TC:abc", "{decl}");
+        assert!(ids.contains(&Assumption::LabelPropertyVariantKind), "{decl}: {ids:?}");
+        let (r, ids) = run(decl, "V := Simple; if V.IsCode() then Error('code'); Error(Format(V));");
+        assert_eq!(r, "abc", "{decl}");
+        assert!(!ids.contains(&Assumption::LabelPropertyVariantKind), "{decl}: {ids:?}");
+    }
+    let (_, ids) = run(LABEL, "V := Simple; Error(Shape(V));");
+    assert!(ids.is_empty(), "{ids:?}");
+}
+
+#[test]
+fn a_label_in_a_table_procedure_is_a_text_constant() {
     let src = "table 50202 R { fields { field(1; K; Integer) { } } \
-               procedure F() var V: Variant; L: Label 'abc'; begin V := L; if V.IsText() then Error('T'); Error('other'); end; }";
-    assert_eq!(out(al_testkit::run_in(src, "R", "F")), "T");
+               procedure F() var V: Variant; L: Label 'abc'; begin V := L; if V.IsText() then Error('T'); \
+               if V.IsTextConstant() then Error('TC'); Error('other'); end; }";
+    assert_eq!(out(al_testkit::run_in(src, "R", "F")), "TC");
 }

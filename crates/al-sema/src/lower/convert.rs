@@ -4,6 +4,9 @@
 //! `rt`, `convert_to`.
 use super::*;
 
+/// The refusal of a TextConst that goes into a Variant in a form or by an operator no corpus case has.
+const UNPINNED_TEXT_CONST: &str = "a TextConst in a Variant at a place or of a form the corpus does not pin";
+
 impl<'a> Lowerer<'a> {
     /// What `n` resolved to; a name a `with` statement supplied is read as the member it names.
     pub(crate) fn res(&self, n: &SyntaxNode) -> Option<&Res> {
@@ -276,49 +279,55 @@ impl<'a> Lowerer<'a> {
     ///   `throughParameterAndReturn`; corpus:"LT Y81 Label Variant 1" routes 8 and 13.
     ///
     /// A TextConst of another form (several languages, a language other than ENU) is refused: no case puts one into a Variant.
-    /// `Some(true)` for a TextConst, `Some(false)` for a Label.
-    pub(crate) fn text_constant_into_variant(&self, target: &Ty, node: &SyntaxNode) -> L<Option<bool>> {
+    /// `Some` with what the declaration is (`shared::text_constant_form`).
+    pub(crate) fn text_constant_into_variant(&self, target: &Ty, node: &SyntaxNode) -> L<Option<TextConstFrom>> {
         if !matches!(target, Ty::Variant) {
             return Ok(None);
         }
         // Every site that puts a value into a Variant comes here: an interface of a list family refuses.
         self.multi_extends_into_variant(target, node)?;
-        let (textconst, enu) = match self.res(node) {
-            Some(Res::Local(n)) => (self.local_textconsts.contains(n), self.local_enu_textconsts.contains(n)),
+        let (textconst, form) = match self.res(node) {
+            Some(Res::Local(n)) => (self.local_textconsts.contains(n), self.local_text_constant_forms.get(n)),
             Some(Res::Global(n)) => (
                 self.global_textconsts.contains(n),
-                self.global_enu_textconsts.contains(n),
+                self.global_text_constant_forms.get(n),
             ),
             _ => return Ok(None),
         };
-        if textconst && !enu {
-            return Err("a TextConst in a Variant at a place or of a form the corpus does not pin".into());
+        if textconst && form.is_none() {
+            return Err(UNPINNED_TEXT_CONST.into());
         }
-        Ok(matches!(self.ty_ref(node), Ty::Label).then_some(textconst))
+        Ok(form.copied())
     }
 
     /// `target := source` (`kids`) with `value` the lowered source: the TextConstant a Variant then holds
-    /// (`text_constant_into_variant`), or `None` for every other assignment.
+    /// (`text_constant_into_variant`), or `None` for every other assignment. `V += X` stores the text the operator gives; a
+    /// TextConst there is refused, because no case has one.
     pub(crate) fn text_constant_assigned(
         &self,
+        op: Option<SyntaxKind>,
         kids: &[SyntaxNode],
         target: &Ty,
         value: &ir::Expr,
     ) -> L<Option<ir::Expr>> {
         match self.text_constant_into_variant(target, &kids[1])? {
-            Some(textconst) => Ok(Some(self.text_constant(value.clone(), textconst)?)),
+            Some(from) if matches!(op, Some(SyntaxKind::Assign) | None) => {
+                Ok(Some(self.text_constant(value.clone(), from)?))
+            }
+            Some(TextConstFrom::TextConst) => Err(UNPINNED_TEXT_CONST.into()),
+            Some(_) => Ok(None),
             None => Ok(None),
         }
     }
 
-    /// `value`, the text of a Label or TextConst (`textconst`), as the TextConstant a Variant holds.
-    pub(crate) fn text_constant(&self, value: ir::Expr, textconst: bool) -> L<ir::Expr> {
+    /// `value`, the text of a Label or TextConst (`from`), as the TextConstant a Variant holds.
+    pub(crate) fn text_constant(&self, value: ir::Expr, from: TextConstFrom) -> L<ir::Expr> {
         Ok(ir::Expr::Builtin {
             id: super::call::builtin_id("Variant.FromTextConstant#1")?,
             receiver: None,
             args: vec![
                 ir::Arg::Value(value),
-                ir::Arg::Value(ir::Expr::Const(ir::Const::Boolean(textconst))),
+                ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(from.code()))),
             ],
             ret_used: true,
         })
@@ -900,7 +909,7 @@ impl<'a> Lowerer<'a> {
             } else {
                 let value = self.expr_into(&p.ty, a)?;
                 out.push(ir::Arg::Value(match self.refuse_variant_argument(&p.ty, a)? {
-                    Some(textconst) => self.text_constant(value, textconst)?,
+                    Some(from) => self.text_constant(value, from)?,
                     None => self.convert_arg(&p.ty, self.ty_ref(a), value)?,
                 }));
             }

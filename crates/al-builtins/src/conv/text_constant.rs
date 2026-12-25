@@ -20,8 +20,9 @@
 //! What a reader gets from a Label or TextConst a Variant holds as a TextConstant (`Value::TextConst`
 //! with `TextConstFrom`): the one rule, called by `variant_into`, `ops::convert` and al-vm
 //! `exec/run.rs` (`text_constant_arguments`, the by-value arguments of every builtin). Entry points:
-//! `read`, `read_arguments`.
+//! `read`, `read_arguments`, `is_kind` (the two kind tests whose answer a TextConstant changes).
 
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, Signal, unsupported};
 use crate::value::{RtType, TextConstFrom, Value};
@@ -57,7 +58,9 @@ pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
     };
     let pinned = matches!(reader, Reader::VariantInto(RtType::Text(_) | RtType::Code(_)));
     match (from, pinned) {
-        (TextConstFrom::Label, _) | (TextConstFrom::TextConst, true) => Ok(Value::Text(text)),
+        (TextConstFrom::Label | TextConstFrom::PropertyLabel, _) | (TextConstFrom::TextConst, true) => {
+            Ok(Value::Text(text))
+        }
         (TextConstFrom::TextConst, false) => {
             let by = match reader {
                 Reader::VariantInto(t) | Reader::Slot(t) => format!("converted to {}", t.describe()),
@@ -70,6 +73,15 @@ pub fn read(v: Value, reader: Reader<'_>) -> Result<Value, Signal> {
             ))
         }
     }
+}
+
+/// `V.IsText()` or `V.IsTextConstant()` (`kind`). A Label with `Locked` or `Comment` answers as every other Label, and the
+/// test that asks is a flagged pass until the pin moves (assumption `label-property-variant-kind`).
+pub fn is_kind(receiver: Option<&mut Value>, kind: &str) -> Result<Value, Signal> {
+    if matches!(receiver, Some(Value::TextConst(_, TextConstFrom::PropertyLabel))) {
+        assume(Assumption::LabelPropertyVariantKind);
+    }
+    Ok(Value::Boolean(receiver.is_some_and(|v| v.is(kind))))
 }
 
 /// Whether builtin `name` given `count` arguments reads a TextConstant argument itself: `Format(V)` with no length or

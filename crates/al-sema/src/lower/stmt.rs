@@ -40,8 +40,8 @@ impl Lowerer<'_> {
         if t.as_ref().is_some_and(label_locked) {
             self.local_locked_labels.insert(key.clone());
         }
-        if t.as_ref().is_some_and(enu_textconst) {
-            self.local_enu_textconsts.insert(key.clone());
+        if let Some(form) = t.as_ref().and_then(text_constant_form) {
+            self.local_text_constant_forms.insert(key.clone(), form);
         }
         if let Some(max) = t.as_ref().and_then(label_maxlength) {
             self.local_maxlength_labels.insert(key, max);
@@ -72,7 +72,7 @@ impl Lowerer<'_> {
         self.local_labels.clear();
         self.local_label_xliff.clear();
         self.local_textconsts.clear();
-        self.local_enu_textconsts.clear();
+        self.local_text_constant_forms.clear();
         self.local_textconst_languages.clear();
         self.local_locked_labels.clear();
         self.local_maxlength_labels.clear();
@@ -1305,8 +1305,8 @@ impl Lowerer<'_> {
                 None => Ok(ir::Stmt::Exit(None)),
                 Some(e) => self.expr_into(&self.ret_decl.clone().unwrap_or(Ty::Boolean), e).and_then(|v| {
                     if let Some(decl) = self.ret_decl.clone() {
-                        if let Some(textconst) = self.refuse_variant_argument(&decl, e)? {
-                            return Ok(ir::Stmt::Exit(Some(self.text_constant(v, textconst)?)));
+                        if let Some(from) = self.refuse_variant_argument(&decl, e)? {
+                            return Ok(ir::Stmt::Exit(Some(self.text_constant(v, from)?)));
                         }
                     }
                     // A DotNet result must fit the return type exactly (ADR-014). An interface
@@ -1848,7 +1848,7 @@ impl Lowerer<'_> {
                 ));
             }
         }
-        if let Some(text_constant) = self.text_constant_assigned(kids, &target_ty, &value)? {
+        if let Some(text_constant) = self.text_constant_assigned(op_kind, kids, &target_ty, &value)? {
             return Ok(ir::Stmt::Assign(place, text_constant));
         }
         // A Byte assigned to a character of a Text or Code goes in unconverted: the runtime maps a byte from 0x80 up to the

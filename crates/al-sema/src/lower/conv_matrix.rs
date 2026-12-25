@@ -5,6 +5,7 @@
 
 use crate::types::Ty;
 use al_builtins::conv::{Family, Kind, verdict};
+use al_builtins::value::TextConstFrom;
 
 /// The kind of the matrix a type is, `None` for a type the matrix does not try.
 pub(super) fn kind(ty: &Ty) -> Option<Kind> {
@@ -153,9 +154,9 @@ impl super::Lowerer<'_> {
 }
 
 impl super::Lowerer<'_> {
-    /// The shapes refused for an argument handed to a Variant parameter; `Ok(Some(textconst))` when the argument goes in as a
+    /// The shapes refused for an argument handed to a Variant parameter; `Ok(Some(..))` when the argument goes in as a
     /// TextConstant (`text_constant_into_variant`).
-    pub(super) fn refuse_variant_argument(&self, target: &Ty, node: &al_syntax::SyntaxNode) -> super::L<Option<bool>> {
+    pub(super) fn refuse_variant_argument(&self, target: &Ty, node: &al_syntax::SyntaxNode) -> super::L<Option<TextConstFrom>> {
         self.refuse_session_ending_ternary(target, node)?;
         self.text_constant_into_variant(target, node)
     }

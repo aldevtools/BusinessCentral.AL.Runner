@@ -536,7 +536,7 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Variant.IsDecimal#1", |_, r, _| is(r, "Decimal")),
     ("Variant.IsByte#1", |_, r, _| is(r, "Byte")),
     ("Variant.IsChar#1", |_, r, _| is(r, "Char")),
-    ("Variant.IsText#1", |_, r, _| is(r, "Text")),
+    ("Variant.IsText#1", |_, r, _| crate::conv::text_constant::is_kind(r, "Text")),
     ("Variant.IsCode#1", |_, r, _| is(r, "Code")),
     ("Variant.IsDate#1", |_, r, _| is(r, "Date")),
     ("Variant.IsTime#1", |_, r, _| is(r, "Time")),
@@ -611,12 +611,9 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     // else converts as any value does.
     // The text of a Label or TextConst going into a Variant where the lowering says (`Lowerer::text_constant_into_variant`,
     // a Label by a conditional expression: corpus:"LT Y81 Label Variant 1"): the Variant holds a TextConstant, answering
-    // IsTextConstant and no IsText. A second argument `true` says the declaration is a TextConst.
+    // IsTextConstant and no IsText. The second argument says what the declaration is (`TextConstFrom::code`).
     ("Variant.FromTextConstant#1", |_, _, a| {
-        let from = match a.get(1) {
-            Some(Value::Boolean(true)) => crate::value::TextConstFrom::TextConst,
-            _ => crate::value::TextConstFrom::Label,
-        };
+        let from = crate::value::TextConstFrom::from_code(a.get(1));
         match a.first() {
             Some(Value::Text(t) | Value::Code(t) | Value::TextConst(t, _)) => Ok(Value::TextConst(t.clone(), from)),
             _ => unsupported("a TextConstant from a value that is no text"),
@@ -672,7 +669,9 @@ pub(super) const REGISTRY: &[(&str, NativeFn)] = &[
     ("Record.SetPermissionFilter#1", |_, _, _| Ok(Value::Null)),
     ("RecordRef.SetPermissionFilter#1", |_, _, _| Ok(Value::Null)),
     // Kinds the value model has no variant for yet are never true.
-    ("Variant.IsTextConstant#1", |_, r, _| is(r, "TextConstant")),
+    ("Variant.IsTextConstant#1", |_, r, _| {
+        crate::conv::text_constant::is_kind(r, "TextConstant")
+    }),
     ("Variant.IsAutomation#1", |_, _, _| Ok(Value::Boolean(false))),
     // IsFile is false for a Variant of another kind (corpus:"LT VaM Is Matrix"/FlagsB); one holding a File is not measured
     // (the file header of corpus:"LT VaM Is Matrix"): refused.
