@@ -6,6 +6,18 @@ codeunit 50157 "BVX Prepared Tests"
         Log: Codeunit "BVX Log";
 
     [Test]
+    procedure Prepared_TableExtensionEvent_LoadThenReset()
+    var
+        Row: Record "BVX Row";
+        Other: Record "BVX Row";
+    begin
+        Start(21, false);
+        Row.SetLoadFields(Txt);
+        Other.RaiseOneX(Row);
+        Check('A( ld=TQN)');
+    end;
+
+    [Test]
     procedure Prepared_PageEvent_Group0()
     var
         Row: Record "BVX Row";
@@ -504,18 +516,6 @@ codeunit 50157 "BVX Prepared Tests"
         Other.RaiseOneX(Row);
         Log.Caller(Row);
         Check('A( ld=TQN id=1 txt=row1 tot=0 f= key=Id asc=true n=3 mo=false fg=0 g0= g2= g4= get: ld=TQN tot=0 first:1 ld=TQN tot=0) caller( ld=TQN id=1 txt=row1 tot=0 f= key=Id asc=true n=0 mo=false other)');
-    end;
-
-    [Test]
-    procedure Prepared_TableExtensionEvent_LoadThenReset()
-    var
-        Row: Record "BVX Row";
-        Other: Record "BVX Row";
-    begin
-        Start(21, false);
-        Row.SetLoadFields(Txt);
-        Other.RaiseOneX(Row);
-        Check('A( ld=TQN)');
     end;
 
     [Test]
