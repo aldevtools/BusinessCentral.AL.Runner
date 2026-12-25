@@ -241,6 +241,28 @@ impl super::Lowerer<'_> {
         }
     }
 
+    /// The value of argument `i` of the builtin `id`, as it is; a Variant passed as the fill of `PadLeft` or `PadRight` is
+    /// converted as into a by-value Char parameter (`al_builtins::conv::AS_PAD_FILL`).
+    pub(super) fn builtin_value_arg(&mut self, id: &str, i: usize, a: &al_syntax::SyntaxNode) -> super::L<al_ir::Expr> {
+        let value = self.expr(a)?;
+        let fill = i == 1
+            && matches!(
+                id,
+                "Text.PadLeft#1"
+                    | "Text.PadRight#1"
+                    | "Label.PadLeft#1"
+                    | "Label.PadRight#1"
+                    | "TextConst.PadLeft#1"
+                    | "TextConst.PadRight#1"
+            );
+        match kind(&Ty::Char).and_then(al_builtins::conv::kind_code) {
+            Some(code) if fill && matches!(self.ty_ref(a), Ty::Variant) => {
+                into_call(value, code | al_builtins::conv::AS_PAD_FILL)
+            }
+            _ => Ok(value),
+        }
+    }
+
     /// `value`, of type Variant, used as an AL condition (`if`, `while`, `until`, `not`): `Variant.Into#1` with `AS_CONDITION`
     /// answers the Boolean for the values measured as a condition and refuses the others (`conv::variant`).
     pub(super) fn variant_condition(&self, value: al_ir::Expr) -> super::L<al_ir::Expr> {

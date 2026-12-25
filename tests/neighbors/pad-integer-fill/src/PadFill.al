@@ -15,6 +15,16 @@ codeunit 79100 "Pad Fill Neighbors"
     end;
 
     [Test]
+    procedure VariantHoldingAGuid()
+    var
+        Fill: Variant;
+        Result: Text;
+    begin
+        Fill := CreateGuid();
+        Result := 'ab'.PadLeft(4, Fill);
+    end;
+
+    [Test]
     procedure CharFill()
     var
         Fill: Char;
@@ -71,16 +81,6 @@ codeunit 79100 "Pad Fill Neighbors"
     end;
 
     [Test]
-    procedure VariantHoldingABoolean()
-    var
-        Fill: Variant;
-        Result: Text;
-    begin
-        Fill := true;
-        Result := 'ab'.PadLeft(4, Fill);
-    end;
-
-    [Test]
     procedure SurrogateFromAnInteger()
     var
         Fill: Integer;
@@ -88,5 +88,111 @@ codeunit 79100 "Pad Fill Neighbors"
     begin
         Fill := 55296;
         Result := 'ab'.PadLeft(4, Fill);
+    end;
+
+    [Test]
+    procedure VariantHoldingABoolean()
+    var
+        Fill: Variant;
+        Result: Text;
+        First: Integer;
+    begin
+        Fill := true;
+        Result := 'ab'.PadLeft(4, Fill);
+        First := Result[1];
+        if First <> 1 then
+            Error('%1', First);
+    end;
+
+    [Test]
+    procedure VariantHoldingATwoDigitText()
+    var
+        Fill: Variant;
+        Result: Text;
+        First: Integer;
+    begin
+        Fill := '12';
+        Result := 'ab'.PadLeft(4, Fill);
+        First := Result[1];
+        if First <> 12 then
+            Error('%1', First);
+    end;
+
+    [Test]
+    procedure VariantHoldingAnInteger()
+    var
+        Fill: Variant;
+        Result: Text;
+        First: Integer;
+    begin
+        Fill := 65;
+        Result := 'ab'.PadLeft(4, Fill);
+        First := Result[1];
+        if First <> 65 then
+            Error('%1', First);
+    end;
+
+    [Test]
+    procedure VariantHoldingADecimalFraction()
+    var
+        Fill: Variant;
+        Number: Decimal;
+        Result: Text;
+    begin
+        Number := 65.5;
+        Fill := Number;
+        asserterror Result := 'ab'.PadLeft(4, Fill);
+        if GetLastErrorText() <> 'Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 65.5 to System.Int32.' then
+            Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure VariantHoldingALargeBigInteger()
+    var
+        Fill: Variant;
+        Number: BigInteger;
+        Result: Text;
+    begin
+        Number := 3000000000L;
+        Fill := Number;
+        asserterror Result := 'ab'.PadLeft(4, Fill);
+        if GetLastErrorText() <> 'The expression Variant cannot be type-converted to a Char value.' then
+            Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure VariantHoldingTwoLetters()
+    var
+        Fill: Variant;
+        Result: Text;
+    begin
+        Fill := 'ab';
+        asserterror Result := 'ab'.PadLeft(4, Fill);
+        if GetLastErrorText() <> 'The expression Variant cannot be type-converted to a Char value.' then
+            Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure VariantHoldingAnEmptyText()
+    var
+        Fill: Variant;
+        Result: Text;
+    begin
+        Fill := '';
+        asserterror Result := 'ab'.PadLeft(4, Fill);
+        if GetLastErrorText() <> 'The expression Variant cannot be type-converted to a Char value.' then
+            Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure VariantHoldingADigitTextBeyondAChar()
+    var
+        Fill: Variant;
+        Result: Text;
+    begin
+        Fill := '70000';
+        asserterror Result := 'ab'.PadLeft(4, Fill);
+        if GetLastErrorText() <> 'Overflow under conversion of System.Int32 value 70000 to System.Char.' then
+            Error('%1', GetLastErrorText());
     end;
 }
