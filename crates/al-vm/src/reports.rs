@@ -3473,21 +3473,7 @@ impl Session {
         let own = self.engine.program.objects[object].report.is_some();
         let (regional, media) = (region.is_some(), self.media_field(&t, c, own));
         // In German the values of a Decimal, Date, Time, DateTime, Integer, Boolean and text column read as in en-US
-        // (corpus:"W3 ObjId Probe"/RB_SaveAs_AfterGlobalLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031); an Option or Enum column is not pinned there.
-        // An Option column of a German session shows the DEU caption (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage); in a
-        // language only the report has (its variable or a trigger set it) that is not pinned.
-        let report_language = self.report.curr_report_language.or(self.report.run_language);
-        if let Some(l) = self.report.dataset.as_ref().and_then(|d| d.language.clone()) {
-            if matches!(value, Value::Option(..) | Value::Enum(..))
-                && report_language.is_some_and(|r| r != self.global_language())
-            {
-                return unsupported(format!(
-                    "report column {} holds {} in a dataset in {l} (not pinned)",
-                    c.name,
-                    value.describe()
-                ));
-            }
-        }
+        // (corpus:"W3 ObjId Probe"/RB_SaveAs_AfterGlobalLanguage1031, corpus:"W3 ObjId Probe"/RB_SaveAs_ReportVariableLanguage1031).
         let text = match &value {
             // A Date, DateTime or Decimal column in the report's FormatRegion (YReportPropsTests.al:34-148); other shapes are refused.
             Value::Date(..) | Value::DateTime(_) | Value::Decimal(_) | Value::Time(_) if region.is_some() => {
@@ -3548,38 +3534,12 @@ impl Session {
                 };
                 al_builtins::decimal_scale::shown(*d).to_string()
             }
-            // The column's OptionCaptionML: the caption of the session language, ENU where it has none
-            // (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage, `EnuOnly` shows `Only B` in 1031).
-            Value::Option(n, _) if c.option_caption_ml.is_some() => {
-                let ml = c.option_caption_ml.as_deref().expect("checked");
-                let list =
-                    al_builtins::format::ml_text_in_language(ml, al_builtins::format::FormatCtx::language(&*self))
-                        .map_err(|e| Signal::unsupported(format!("OptionCaptionML of report column {} {e}", c.name)))?;
-                match usize::try_from(*n).ok().and_then(|i| list.split(',').nth(i)) {
-                    Some(caption) => dataset::escape(caption)?,
-                    None => n.to_string(),
-                }
+            Value::Option(..) | Value::Enum(..) => {
+                let (text, ty) = self.member_column_text(c, &t, own, &value)?;
+                schema_type = ty;
+                text
             }
-            // An Option field (`blob_column::option_field`) shows its OptionCaption (`Beta cap`), the way Format(Opt) does;
-            // its OptionCaptionML the caption of the session language (corpus:"LT X Table Props Tests"/ReportColumn_OptionCaptionML_CaptionPerLanguage, `Plain` shows `Zwei` in 1031).
-            Value::Option(n, _) if blob_column::option_field(&t, c).is_some() => {
-                let (t, pos) = blob_column::option_field(&t, c).expect("checked");
-                match self.members_of_field_in(t, pos, Some(CaptionRead::Member(*n)))? {
-                    Some((enum_field, members)) => match members.iter().find(|(ord, _, _)| ord == n) {
-                        Some((_, name, caption)) => {
-                            // A SaveAsXml data file: `xs:string`, the member, pinned for an Option field without captions
-                            // (corpus:"LT AQ OP SaveAsXml Tests"/SaveAsXml_ColumnTypes_DataFile `<KindC>Gamma</KindC>`).
-                            if !enum_field && name == caption {
-                                schema_type = Some("xs:string");
-                            }
-                            dataset::escape(caption)?
-                        }
-                        None => n.to_string(),
-                    },
-                    None => n.to_string(),
-                }
-            }
-            Value::Option(..) | Value::Enum(..) | Value::Duration(_) => {
+            Value::Duration(_) => {
                 dataset::escape(&al_builtins::format::try_format(&value, 0, 0, self).map_err(Signal::unsupported)?)?
             }
             Value::Blob(b) => self.blob_column_text(c, (rec, owner, own), b)?,
@@ -3650,6 +3610,7 @@ pub(crate) mod format_region;
 mod header_tests;
 mod html_record;
 pub(crate) mod item_view;
+mod member_column;
 mod permission_gates;
 mod pre_rendering;
 mod property_gates;

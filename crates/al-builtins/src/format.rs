@@ -44,6 +44,11 @@ pub trait FormatCtx {
     fn region_unpinned(&self) -> Option<String> {
         None
     }
+    /// Whether the reason of [`Self::region_unpinned`] is only that a running report has a language of its own, with no format
+    /// region in force.
+    fn report_language_alone(&self) -> bool {
+        false
+    }
     /// The caption and the namespace of the table with object index `table`, for the text of a RecordId: the caption as the
     /// source declares it, which no translation file changes (`Format(RecordId, 0, 1)`). None where the context does not know
     /// the program or the caption (a RecordId format that names them is then refused).
@@ -502,6 +507,10 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         let same_everywhere = match v {
             Value::Null | Value::Text(_) | Value::Code(_) => true,
             Value::Integer(_) | Value::BigInteger(_) => standard == 0,
+            // The caption follows the language only (assumption `report-language-member-column`).
+            Value::Option(..) | Value::Enum(..) if standard == 0 && length == 0 && ctx.report_language_alone() => {
+                crate::assumptions::hit(crate::assumptions::Assumption::ReportLanguageMemberColumn)
+            }
             _ => false,
         };
         if !same_everywhere {
