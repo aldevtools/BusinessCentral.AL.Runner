@@ -512,10 +512,17 @@ impl Session {
             return unsupported(format!("CopyFilters from {}", args.first().describe()));
         };
         if !Rc::ptr_eq(src, rec) {
-            let filters = src.borrow().filters.clone();
+            let (filters, group) = (src.borrow().filters.clone(), src.borrow().filter_group);
             let mut r = rec.borrow_mut();
             r.filters = filters;
             r.position = None;
+            // The target takes the source's current group too. Measured for a source in a group that keeps no filter and a
+            // target in group 0 (corpus PR 2825 FilterGroupHighNumbers.al G256_CopyFiltersInGroup); every other pair of
+            // groups keeps the target's group, as before.
+            if !al_builtins::filter::group_keeps_filters(group) && r.filter_group == 0 {
+                assume(Assumption::FilterGroupAbove255);
+                r.filter_group = group;
+            }
         }
         Ok(Value::Null)
     }

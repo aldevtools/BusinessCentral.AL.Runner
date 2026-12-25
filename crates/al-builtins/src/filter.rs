@@ -1954,6 +1954,13 @@ pub fn filter_language() -> i32 {
 /// match (corpus:"PW FilterGroup Or Probe").
 pub const OR_GROUP: i32 = -1;
 
+/// Whether filter group `group` keeps a filter set in it. BC drops a filter set in a group of 256 or higher: no row is
+/// filtered and GetFilters is empty, while `FilterGroup()` returns the number (assumption `filter-group-above-255`; groups
+/// 0 to 255 and the negative ones keep it). Every writer asks through [`crate::filter_set::FilterSet::push`].
+pub fn group_keeps_filters(group: i32) -> bool {
+    group < 256
+}
+
 /// The refusal of a read that selects rows through `filters`, when one of them has a matching that is not pinned.
 pub fn unpinned_match(filters: &[FieldFilter]) -> Option<String> {
     filters.iter().find_map(|f| f.expr.unpinned_match())
