@@ -562,8 +562,10 @@ impl Session {
         // Rec is blank after a view without rows: no row was shown, so none is read before the load.
         let was_empty = st.borrow().cursor != Cursor::Row;
         let with_current = self.declares_or_ext_declares(st, "onaftergetcurrrecord");
-        let same_first_read = self.first_read_is_any_lists(st, &rec)?;
-        match self.settled_row(&rec)? {
+        let had_view = st.borrow().marked_action.had_view;
+        let settled = self.settled_row(&rec)?;
+        let same_first_read = had_view || self.first_read_is_any_lists(st, &settled)?;
+        match settled {
             SettledRow::NoRow => return self.refresh_empty_marked_view(st, &rec),
             _ if !self.declares(st, "onaftergetrecord")
                 || with_current && !self.current_row_refresh_measured(st)
@@ -574,7 +576,6 @@ impl Session {
             }
             _ => {}
         }
-        let had_view = st.borrow().marked_action.had_view;
         let any_list = self.reads_as_any_list(st, &rec, with_current)?;
         if !was_empty {
             self.populate_current(st)?;
@@ -660,11 +661,10 @@ impl Session {
     /// did not move it, and the list holds its rows from the first one. A row trigger can take the last marked row out of the view
     /// while that read runs, and then the refresh of any list answers. It can take over only after such a read (review round 9 of
     /// al-runner pull request 11487: from every other start it reads the row once more, or refuses). So where the row triggers may
-    /// do that (`row_triggers_may_change_view`), this refresh runs only from here.
-    fn first_read_is_any_lists(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
-        Ok(st.borrow().window.from_start
-            && self.rec_on_row_shown(st)?
-            && matches!(self.settled_row(rec)?, SettledRow::InView))
+    /// do that (`row_triggers_may_change_view`), this refresh runs only from here. A list that showed a marked view before the
+    /// action is not asked: the refresh of any list never takes over there (`B_op_toggle_m0`).
+    fn first_read_is_any_lists(&mut self, st: &St, settled: &SettledRow) -> Result<bool, Signal> {
+        Ok(matches!(settled, SettledRow::InView) && st.borrow().window.from_start && self.rec_on_row_shown(st)?)
     }
 
     /// Whether the code that runs when the list reads a row may change the marks, MarkedOnly or the filters of Rec: the row

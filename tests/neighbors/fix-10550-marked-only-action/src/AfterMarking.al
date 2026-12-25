@@ -8,7 +8,7 @@
 // waits for al-runner issue 11929.
 // The RL_ tests: the row that is unmarked is not the row the list started on, or the action moved Rec or changed the row. BC did
 // not measure them: they expect main's log, and main refuses RL_G_Unmark_FirstRow.
-// Only the cells main answers, else. The expected log is BC's where BC 28.5 measured the cell (83 cells, corpus pull request
+// Main answers every other cell here. The expected log is BC's where BC 28.5 measured the cell (83 cells, corpus pull request
 // 2675), else main's.
 
 table 64711 "MA Row"
