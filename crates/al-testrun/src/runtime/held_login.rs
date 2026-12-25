@@ -366,7 +366,7 @@ pub(super) enum AgainstFresh {
         singles: std::collections::BTreeSet<usize>,
         setups: std::collections::BTreeSet<usize>,
         /// An earlier codeunit of the hub's session asked a setup this session asks again (al-vm `Session::asks_again`).
-        /// Only under Disabled and Codeunit isolation: a [`later_runner`] compares the SingleInstance codeunits.
+        /// On the hub under every isolation; the codeunits of runner 130450 run in a session of their own.
         asked: bool,
     },
     /// Not known where they differ: the fresh login did not end, a row has no byte form, the fresh login left an
@@ -460,7 +460,7 @@ fn rows_and_singles_against(
         tables: differ,
         singles,
         setups: session.setups_differing_from(&fresh),
-        asked: false,
+        asked: hub_leg && session.asks_again(),
     }
 }
 

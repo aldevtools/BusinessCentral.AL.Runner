@@ -691,10 +691,15 @@ const SECOND_ASK_SRC: &str = "table 50100 A { fields { field(1; No; Integer) { }
         procedure RaisedNoInsert() var R: Codeunit Raised; begin R.None(); end;
         procedure ReadsCount() begin C.Get(); end; }";
 
-/// The calls of `then` that carry the held login's mark in a hub codeunit under Disabled isolation that runs after one
-/// (the login's holder) that ran the calls `first`.
+/// [`marked_after_asks_under`] Disabled isolation.
 fn marked_after_asks<'a>(first: &[&str], then: &[&'a str]) -> Vec<&'a str> {
-    use super::held_login::{against_fresh, carried_marks, held_hits, held_marks};
+    marked_after_asks_under(TestIsolation::Disabled, first, then)
+}
+
+/// The calls of `then` that carry a mark of the held login in a hub codeunit under `isolation` that runs after one (the
+/// login's holder) that ran the calls `first`.
+fn marked_after_asks_under<'a>(isolation: TestIsolation, first: &[&str], then: &[&'a str]) -> Vec<&'a str> {
+    use super::held_login::{against_fresh, carried_marks, held_hits, held_marks, later_runner, later_runner_marks};
     let (l, engine) = super::tests::engine_for(SECOND_ASK_SRC);
     let calls = object(&l, "Calls");
     let call = |s: &mut Session, name: &str| {
@@ -703,7 +708,8 @@ fn marked_after_asks<'a>(first: &[&str], then: &[&'a str]) -> Vec<&'a str> {
         al_builtins::assumptions::clear_hits();
         assert!(s.call(calls, at.expect(name), inst, Vec::new()).is_ok(), "{name}");
         s.commit_transaction();
-        al_builtins::assumptions::take_hit_bits().has(Assumption::HubDisabledLoginOnce)
+        let marks = al_builtins::assumptions::take_hit_bits();
+        al_vm::HELD_LOGIN_MARKS.into_iter().any(|a| marks.has(a))
     };
     let opened = || HeldOpened {
         wrote: CompanyOpenWrites::default(),
@@ -724,8 +730,9 @@ fn marked_after_asks<'a>(first: &[&str], then: &[&'a str]) -> Vec<&'a str> {
     let (mut session, mut wrote) = (on(), CompanyOpenWrites::default());
     let held = session.login_held().expect("the login the holder left");
     let fresh = Some((on(), CompanyOpenWrites::default()));
-    let (against, rest) = against_fresh(&mut session, &held, &wrote, fresh, (true, TestIsolation::Disabled));
-    let hits = held_hits(false, HitBits::EMPTY, &against);
+    let (against, rest) = against_fresh(&mut session, &held, &wrote, fresh, (true, isolation));
+    let hits = held_hits(later_runner(true, isolation), HitBits::EMPTY, &against);
+    let hits = later_runner_marks(true, true, isolation, hits);
     let hits = held_marks(Some(&held), false, hits, &mut wrote, against) | rest;
     let (_, every) = carried_marks(&mut session, wrote, hits);
     assert_eq!(every, HitBits::EMPTY, "a mark for every test");
@@ -756,6 +763,22 @@ fn a_setup_an_earlier_codeunit_asked_marks_only_the_reader_of_the_second_ask() {
         &["WritesByWorkDate", "WritesByWorkDate"],
     );
     assert_eq!(otherwise, ["WritesByWorkDate", "WritesByWorkDate"]);
+}
+
+// Under Function isolation too: the hub runs that codeunit in the same session (corpus pull request 1644,
+// LgnHeldLoginRunners.al:491, :528), so its ask of a table an earlier codeunit asked is one BC does not make.
+#[test]
+fn a_second_ask_under_function_isolation_marks_the_reader_of_what_it_left() {
+    let marked = |first: &[&str], then: &[&'static str]| marked_after_asks_under(TestIsolation::Function, first, then);
+    assert_eq!(
+        marked(&["WritesA"], &["ReadsCount", "WritesA", "ReadsCount"]),
+        ["ReadsCount"]
+    );
+    assert_eq!(
+        marked(&["WritesLogged"], &["WritesLogged", "WritesLogged"]),
+        ["WritesLogged"]
+    );
+    assert!(marked(&["WritesB"], &["WritesA", "ReadsCount"]).is_empty());
 }
 
 // BC keeps the first answer of the session (corpus pull request 2755, LgnHeldLoginAfterChange.al:586, :641, :696): the ask
