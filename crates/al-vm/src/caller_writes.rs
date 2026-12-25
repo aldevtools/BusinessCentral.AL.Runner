@@ -95,7 +95,7 @@ impl Session {
 
     /// `note_ext_write` where only the value `v` that comes back is seen: a procedure's or a subscriber's `var` parameter, a
     /// builtin's write-back. Another value than the global holds is a write; the same value may be one (`ExtWrite::Unsure`) where
-    /// the callee `may_write` the parameter, and is none where it does not.
+    /// the callee `may_write` the parameter, and is none where it does not, nor for the receiver of a builtin.
     #[inline]
     pub(crate) fn note_ext_write_back(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value, may_write: bool) {
         if !self.report.ext_writes.is_empty() {
@@ -107,7 +107,8 @@ impl Session {
     pub(crate) fn note_ext_store(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value, how: Store) {
         match how {
             Store::CallBack { may_write, .. } => self.note_ext_write_back(inst, g, v, may_write),
-            Store::Builtin(_) | Store::HandedBack => self.note_ext_write_back(inst, g, v, true),
+            Store::Builtin(_) => self.note_ext_write_back(inst, g, v, true),
+            Store::Receiver | Store::HandedBack => self.note_ext_write_back(inst, g, v, false),
             _ => self.note_ext_write(inst, g),
         }
     }

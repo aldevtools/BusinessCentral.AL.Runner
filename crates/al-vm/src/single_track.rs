@@ -388,7 +388,7 @@ impl Session {
     pub(crate) fn single_wrote_by_var(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value, may_write: bool) {
         self.note_ext_write_back(inst, g, v, may_write);
         if self.si_track.is_some() && inst.borrow().single {
-            self.single_wrote_slow(inst, g, true);
+            self.single_wrote_slow(inst, g, false);
         }
     }
 
@@ -417,10 +417,16 @@ impl Session {
     /// A builtin writes global `g` of `inst` back (a `var` receiver or argument) with `v`: a write only when `v` is not
     /// the value the global holds (a list or a dictionary the builtin changed in place comes back as the same handle;
     /// `ContainsKey` and `Count` change nothing). Returns whether it was noted, so the caller calls
-    /// [`Session::single_written`].
+    /// [`Session::single_written`]. `may_write`: see `note_ext_write_back`.
     #[inline]
-    pub(crate) fn single_wrote_back(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value) -> bool {
-        self.note_ext_write_back(inst, g, v, true);
+    pub(crate) fn single_wrote_back(
+        &mut self,
+        inst: &Rc<RefCell<Instance>>,
+        g: usize,
+        v: &Value,
+        may_write: bool,
+    ) -> bool {
+        self.note_ext_write_back(inst, g, v, may_write);
         if self.si_track.is_none() || !inst.borrow().single {
             return false;
         }

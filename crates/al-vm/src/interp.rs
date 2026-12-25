@@ -170,11 +170,7 @@ impl Session {
             self.var_decimal_builtin_back(id, args, values, f)?;
         }
         if let Some((p, v, unchanged)) = recv {
-            let how = if unchanged {
-                Store::HandedBack
-            } else {
-                Store::Builtin(id)
-            };
+            let how = if unchanged { Store::HandedBack } else { Store::Receiver };
             self.write_native_back(p, v, f, id, how)?;
         }
         if !f.declared_reports.is_empty() {
@@ -1935,7 +1931,8 @@ impl Session {
         self.marked_wrote(&f.instance);
         // A builtin's write-back of the value the global holds is no write (`D.ContainsKey(K)` on a global).
         let noted = match how {
-            Store::Builtin(_) | Store::HandedBack => self.single_wrote_back(&f.instance, i, &v),
+            Store::Builtin(_) => self.single_wrote_back(&f.instance, i, &v, true),
+            Store::Receiver | Store::HandedBack => self.single_wrote_back(&f.instance, i, &v, false),
             Store::CallBack { may_write, .. } => {
                 self.single_wrote_by_var(&f.instance, i, &v, may_write);
                 true
