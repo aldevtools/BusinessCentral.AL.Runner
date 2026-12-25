@@ -8,6 +8,9 @@
 //! any builtin AL code calls that is not a call on a TestPage (`note_early_stored_call`): it can ask for the transaction. The
 //! note ends where the edit was stored before (`early_store_ends`); after a Commit or a rollback in between the two differ for
 //! good, so its end takes the assumption too.
+//!
+//! A page left open whose variable is gone never stored the edit before, so there the stored row itself differs: its note stays
+//! until a rollback, or the way back to the test runner's checkpoint, takes the row back (`early_stores_rolled_back`).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -22,6 +25,12 @@ pub(crate) struct EarlyStoredHost {
     /// The write transaction the row went into (`Tx::ended`), and whether the save opened it.
     transaction: u64,
     opened: bool,
+}
+
+impl EarlyStoredHost {
+    fn page_gone(&self) -> bool {
+        self.host.strong_count() == 0
+    }
 }
 
 /// Whether builtin `id` is a call on a TestPage, a part, a field or an action of one.
@@ -53,7 +62,11 @@ impl Session {
         let table = self.table(&hrec)?.object;
         let transaction = self.tx.ended;
         let notes = &mut self.pages.early_stored_hosts;
-        notes.retain(|n| n.host.strong_count() > 0);
+        // The new note stands for one of a gone page that says the same.
+        notes.retain(|n| {
+            !(n.page_gone()
+                && (n.table, n.assumption, n.transaction, n.opened) == (table, assumption, transaction, opened))
+        });
         notes.push(EarlyStoredHost {
             host: Rc::downgrade(host),
             table,
@@ -68,17 +81,19 @@ impl Session {
     #[inline]
     pub(crate) fn note_early_stored_access(&self, table: u32) {
         for n in &self.pages.early_stored_hosts {
-            if n.table == table && n.host.strong_count() > 0 {
+            if n.table == table {
                 assume(n.assumption);
             }
         }
     }
 
-    /// AL code calls builtin `id` (`None`: a DotNet member).
+    /// AL code calls builtin `id` (`None`: a DotNet member). The transaction a gone page's save opened can be asked for until it
+    /// ends.
     #[inline]
     pub(super) fn note_early_stored_call(&self, id: Option<BuiltinId>) {
         for n in &self.pages.early_stored_hosts {
-            if n.opened && n.host.strong_count() > 0 && !id.is_some_and(on_test_page) {
+            let asked = n.opened && !(n.page_gone() && n.transaction != self.tx.ended);
+            if asked && !id.is_some_and(on_test_page) {
                 assume(n.assumption);
             }
         }
@@ -91,6 +106,13 @@ impl Session {
                 assume(n.assumption);
             }
         }
+    }
+
+    /// The rows written since the last Commit are taken back, with `committed` also those of earlier transactions: the edits of
+    /// gone pages among them are stored no more, as before.
+    pub(crate) fn early_stores_rolled_back(&mut self, committed: bool) {
+        let transaction = self.tx.ended;
+        (self.pages.early_stored_hosts).retain(|n| !n.page_gone() || !(committed || n.transaction == transaction));
     }
 
     /// The runner stored the edit of `host` here before.
