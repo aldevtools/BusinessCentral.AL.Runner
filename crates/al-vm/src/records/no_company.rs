@@ -13,7 +13,10 @@ enum Calculated {
     /// The choose-company error with the caption of this table.
     Raises(usize),
     /// The whole install fails: no AL code catches it. A condition on FlowField `field` of `table`, which is not per company.
-    EndsInstall { table: usize, field: usize },
+    EndsInstall {
+        table: usize,
+        field: usize,
+    },
     NotMeasured,
 }
 
@@ -66,9 +69,10 @@ impl Session {
         }
         match self.calculated_with_no_company(t.object as usize, field, &[]) {
             Calculated::Raises(table) => Err(self.assumed_choose_a_company(table)),
-            Calculated::EndsInstall { table, field: of_source } => {
-                self.refused_install_ends("FieldRef.CalcField", t, field, (table, of_source))
-            }
+            Calculated::EndsInstall {
+                table,
+                field: of_source,
+            } => self.refused_install_ends("FieldRef.CalcField", t, field, (table, of_source)),
             Calculated::Answers | Calculated::NotMeasured => Ok(()),
         }
     }
@@ -107,7 +111,12 @@ impl Session {
         });
         match of_source {
             Calculated::Raises(_) => {
-                let raises = |f| matches!(self.calculated_with_no_company(calc.table, f, &path), Calculated::Raises(_));
+                let raises = |f| {
+                    matches!(
+                        self.calculated_with_no_company(calc.table, f, &path),
+                        Calculated::Raises(_)
+                    )
+                };
                 let field = calc.conds.iter().map(|c| c.field).find(|&f| raises(f));
                 Calculated::EndsInstall {
                     table: calc.table,
@@ -174,7 +183,10 @@ impl Session {
                     Ok(())
                 }
                 Calculated::Raises(table) => Err(self.assumed_choose_a_company(table)),
-                Calculated::EndsInstall { table, field: of_source } => {
+                Calculated::EndsInstall {
+                    table,
+                    field: of_source,
+                } => {
                     let asked = fields.iter().copied().find(|&f| {
                         matches!(
                             self.calculated_with_no_company(t.object as usize, f, &[]),
