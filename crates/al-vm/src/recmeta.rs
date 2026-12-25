@@ -1078,6 +1078,7 @@ impl Session {
                     }
                     return unsupported("CopyFilter between fields of different types (not pinned)");
                 }
+                al_builtins::xport_view::filters_read(&rec.borrow(), Some(from), false);
                 // The filters of the source's current group go to the target's current group; a field the source
                 // does not filter in that group clears the target's (same file, :386-393).
                 let (to_group, copied): (i32, Vec<_>) = {
@@ -1105,6 +1106,7 @@ impl Session {
 
     /// The checks every record meta method makes first (`record_meta_op`, `record_ref_copy`).
     fn meta_op_checks(&mut self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<(), Signal> {
+        Self::note_view_read(method, rec, args);
         self.method_connection_check(rec, method)?;
         self.other_record_connection_check(method, args)?;
         self.crm_method_check(t, rec, method, args)

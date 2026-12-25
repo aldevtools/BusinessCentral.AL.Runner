@@ -432,6 +432,7 @@ impl Session {
     pub(crate) fn field_filter_text(&self, rec: &Rec, pos: usize) -> Result<String, Signal> {
         let table = self.table(rec)?;
         let r = rec.borrow();
+        al_builtins::xport_view::filters_read(&r, Some(pos), false);
         let parts = r
             .filters
             .iter()
@@ -521,6 +522,7 @@ impl Session {
 
     /// Whether the current filter group has a filter (`HasFilter`).
     pub(crate) fn has_filter(rec: &Rec) -> bool {
+        al_builtins::xport_view::filters_read(&rec.borrow(), None, true);
         !Self::filters_in_field_order(rec).is_empty()
     }
 
@@ -556,6 +558,7 @@ impl Session {
     /// such a pair refuses, also RecordRef.GetFilters and the filter list of a Find error: the order over field classes is not
     /// measured.
     fn get_filters_order(&self, rec: &Rec, t: &TableDef, record: bool) -> Result<Vec<FieldFilter>, Signal> {
+        al_builtins::xport_view::filters_read(&rec.borrow(), None, false);
         let filters = Self::filters_in_field_order(rec);
         let schema = self.engine.program.objects[t.object as usize]
             .table
@@ -670,6 +673,7 @@ impl Session {
                 " ORDER(1)"
             });
         }
+        al_builtins::xport_view::filters_read(&rec.borrow(), None, false);
         let filters = Self::filters_in_field_order(rec);
         if !filters.is_empty() {
             let mut items = Vec::new();

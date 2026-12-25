@@ -40,6 +40,7 @@ use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Instance, LibraryValue, RtType, Value};
 use al_builtins::xmlport::{Elem, Node, ReadFailure};
+use al_builtins::xport_view::{Restored, ViewStart};
 use al_data::{Store, position};
 use al_ir as ir;
 use legacy_guid::Written;
@@ -692,7 +693,7 @@ const XP_VIEW_GROUP: i32 = crate::reports::ITEM_VIEW_GROUP;
 
 /// The filter group of the link of a nested table element (`pass::linked_below`): BC's Link group, apart from the view's group
 /// and the caller's.
-const XP_LINK_GROUP: i32 = 4;
+const XP_LINK_GROUP: i32 = al_builtins::xport_view::LINK_GROUP;
 
 /// The `Instance::xp_text` kind that says an export ran on the instance (its SourceTableView keys are not set again).
 const XP_EXPORTED: u8 = 14;

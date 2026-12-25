@@ -8,6 +8,21 @@ use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
 
 impl Session {
+    /// A method that reads the view of `rec`, or gives it to another record, uses the view an XmlPort export restored
+    /// (`al_builtins::xport_view`). One that only writes the view does not.
+    pub(crate) fn note_view_read(method: RecordOp, rec: &Rec, args: &[Value]) {
+        if rec.borrow().filters.xport.restored.is_none()
+            || by_value_view::reads_no_view(method)
+            || method.writes_filters() && !matches!(method, RecordOp::FilterGroup | RecordOp::CopyFilter)
+            || method.writes_order(args.len())
+            || matches!(method, RecordOp::FilterGroup | RecordOp::MarkedOnly) && !args.is_empty()
+            || matches!(method, RecordOp::Mark | RecordOp::ClearMarks)
+        {
+            return;
+        }
+        al_builtins::xport_view::view_used(&rec.borrow());
+    }
+
     /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver,
     /// and for `CopyFilter` its target argument. One that writes the receiver's key or direction moves its order counter.
     pub(super) fn note_filter_write(method: RecordOp, rec: &Rec, args: &[Value]) {

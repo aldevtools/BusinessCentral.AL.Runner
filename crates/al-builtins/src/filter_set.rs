@@ -25,6 +25,8 @@ pub struct FilterSet {
     /// The (field, group) of the filters a writer without a reading cell put there ([`FilterSet::note_unread_writer`]). A
     /// copy of the set carries it.
     unread_writer: Vec<(usize, i32)>,
+    /// What an XmlPort export notes about the view it gave the record; no state AL can see. A copy of the set carries it.
+    pub xport: crate::xport_view::XportNote,
 }
 
 impl FilterSet {
@@ -58,6 +60,7 @@ impl FilterSet {
         self.items.clear();
         self.keys = None;
         self.unread_writer.clear();
+        self.xport = Default::default();
     }
 
     /// Notes that a writer whose filters no cell reads back through a TestPage wrote the filters `which` names (al-vm
@@ -100,6 +103,7 @@ impl Clone for FilterSet {
             items: self.items.clone(),
             keys: None,
             unread_writer: self.unread_writer.clone(),
+            xport: self.xport.clone(),
         }
     }
 }
@@ -110,6 +114,7 @@ impl From<Vec<FieldFilter>> for FilterSet {
             items,
             keys: None,
             unread_writer: Vec::new(),
+            xport: Default::default(),
         }
     }
 }

@@ -2424,6 +2424,7 @@ impl Session {
         self.appended_key_record_op(method, rec)?;
         self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);
+        Self::note_view_read(method, rec, args);
         let stored = self.relation_field_no_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {
             write_call_xrec::note_buffer_read(rec);

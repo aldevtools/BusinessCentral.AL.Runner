@@ -428,12 +428,18 @@ impl Session {
     }
 
     /// The view of each linked nested table element's record as SetTableView left it ([`linked_below`]), read before OnPreXmlPort.
+    /// A later export of the instance starts from what the last pass before left, without filter group 2 where the element has no
+    /// SourceTableView ([`ViewStart::without_group_2`]).
     pub(super) fn xp_linked_views(&self, inst: &Inst, schema: &Schema) -> Vec<(usize, ViewStart)> {
+        let again = inst.borrow().xp_text.iter().any(|(k, _)| *k == XP_EXPORTED);
         (0..schema.xp().nodes.len())
             .filter(|&node| linked_below(schema, node))
             .filter_map(|node| {
                 let rec = self.xp_record(inst, schema.node(node)).ok()?;
-                let view = ViewStart::of(&rec.borrow());
+                let mut view = ViewStart::of(&rec.borrow());
+                if again && schema.node(node).source_view.is_none() {
+                    view = view.without_group_2();
+                }
                 Some((node, view))
             })
             .collect()
@@ -472,8 +478,8 @@ impl Session {
     ///
     /// Every pass of an element with LinkFields ([`linked_below`]), the first included, starts from the one view fixed before
     /// OnPreXmlPort: what SetTableView left and the SourceTableView. No key, direction, filter, filter group or MarkedOnly a trigger
-    /// set reaches a later pass (corpus-pr2678:"LT XTN View Tests", assumption `xmlport-text-once-element`: only a pass whose record holds another view
-    /// than that one is assumed).
+    /// set reaches a later pass (corpus-pr2678:"LT XTN View Tests", assumption `xmlport-text-once-element`: only a pass that uses a part of
+    /// that view which the record did not hold is assumed, `al_builtins::xport_view`).
     pub(super) fn xp_pass_start(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<(), Signal> {
         let n = schema.node(node);
         let with_fields = linked_below(schema, node);
@@ -492,10 +498,10 @@ impl Session {
         if v.started {
             // Pinned by corpus:"LT QR XP Container Tests" TT_Confirm_Export_NpFilters, TT_Confirm_Export_NoKindFilter, TT_Confirm_Export_TwoReplies, TU_LinkedKey_KeyAtFirstPass, TU_LinkedKey_DescendingAtFirstPass (was assumption `xmlport-link-pass-reset`).
             let mut r = rec.borrow_mut();
-            if with_fields && !v.view.same_but_link(&r, n) {
-                assume(Assumption::XmlportTextOnceElement);
-            }
+            let links = n.link_fields.iter().map(|(own, _)| *own).collect();
+            let restored = with_fields.then(|| Restored::over(&v.view, &r, links)).flatten();
             v.view.restore(&mut r);
+            r.filters.xport.restored = restored.map(Rc::new);
             return Ok(());
         }
         let r = rec.borrow();
@@ -544,6 +550,9 @@ impl Session {
             let set = self.record_op(RecordOp::SetRange, &rec, &mut [Value::Integer(own as i32), v]);
             rec.borrow_mut().filter_group = group;
             set?;
+            if anded.is_some() && !zero_once_root_with_lines(schema, link) {
+                rec.borrow_mut().filters.xport.link_in = Some(group);
+            }
         }
         Ok(())
     }
@@ -600,6 +609,8 @@ impl Session {
         let t = self.table(&rec)?;
         if linked_below(schema, node) {
             assume_link_as_left(schema, n, &rec.borrow());
+            al_builtins::xport_view::view_used(&rec.borrow());
+            rec.borrow_mut().filters.xport.restored = None;
         } else {
             self.xp_link_filter(inst, schema, node)?;
         }
@@ -629,61 +640,6 @@ pub(crate) struct UnlinkedPass {
     pub(super) view_start: Option<ViewStart>,
     /// The key and direction at the end of the last pass.
     pub(super) end_key: Option<String>,
-}
-
-/// The filters, key, direction and MarkedOnly of a table element record at the start of its first pass.
-#[derive(Clone)]
-pub(crate) struct ViewStart {
-    filters: Vec<al_builtins::filter::FieldFilter>,
-    filter_group: i32,
-    key: usize,
-    adhoc: Option<(usize, Vec<usize>)>,
-    ascending: bool,
-    field_descending: u32,
-    marked_only: bool,
-}
-
-impl ViewStart {
-    fn of(r: &al_builtins::value::RecordState) -> ViewStart {
-        ViewStart {
-            filters: r.filters.to_vec(),
-            filter_group: r.filter_group,
-            key: r.key,
-            adhoc: r.adhoc.clone(),
-            ascending: r.ascending,
-            field_descending: r.field_descending,
-            marked_only: r.marked_only,
-        }
-    }
-
-    /// Whether `r`, the record of linked element `n`, has this view, its link apart.
-    fn same_but_link(&self, r: &al_builtins::value::RecordState, n: &ir::XmlNode) -> bool {
-        let own = |list: &[al_builtins::filter::FieldFilter]| {
-            let link = |f: &&al_builtins::filter::FieldFilter| {
-                f.group == XP_LINK_GROUP && n.link_fields.iter().any(|(field, _)| *field == f.field)
-            };
-            list.iter().filter(|f| !link(f)).cloned().collect::<Vec<_>>()
-        };
-        (
-            self.filter_group,
-            self.key,
-            self.ascending,
-            self.field_descending,
-            self.marked_only,
-        ) == (r.filter_group, r.key, r.ascending, r.field_descending, r.marked_only)
-            && self.adhoc == r.adhoc
-            && crate::records::same_filters(&own(&self.filters), &own(&r.filters))
-    }
-
-    fn restore(self, r: &mut al_builtins::value::RecordState) {
-        r.filters = self.filters.into();
-        r.filter_group = self.filter_group;
-        r.key = self.key;
-        r.adhoc = self.adhoc;
-        r.ascending = self.ascending;
-        r.field_descending = self.field_descending;
-        r.marked_only = self.marked_only;
-    }
 }
 
 impl UnlinkedPass {

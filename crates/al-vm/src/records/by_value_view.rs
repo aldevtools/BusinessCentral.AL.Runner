@@ -321,7 +321,7 @@ impl<'a> ByValueCall<'a> {
 /// Whether record method `method` reads neither the view (filters, key, order) nor the marks of the record it is called on: it
 /// reads or writes the record's own fields or its row by primary key, reads the table's metadata, or names the fields to load.
 /// The one list [`Session::by_value_view_read`] and [`Session::by_value_view_runs`] take.
-fn reads_no_view(method: RecordOp) -> bool {
+pub(super) fn reads_no_view(method: RecordOp) -> bool {
     matches!(
         method,
         RecordOp::Get
