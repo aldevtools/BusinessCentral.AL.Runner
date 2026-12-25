@@ -4,14 +4,15 @@
 //! Which tables are virtual is a fact of the platform table registry (`al_builtins::platform::computed_by_bc`). The error
 //! comes after the trigger OnBeforeOpen ran. `Query.Open` of the Field table with one data item and no trigger is pinned by
 //! corpus:"RFR Relation Readers Tests"/Query_OverFieldTable_OpenAndRead; the other tables and shapes run under the
-//! assumption `query-over-virtual-table`. In setup code only the triggers of an install codeunit were measured: a
-//! subscriber in an install, company-open code and test runner code keep their rows, and only a query over Field raises
-//! there.
+//! assumption `query-over-virtual-table`. In setup code only the triggers of an install codeunit were measured, with what
+//! they call or raise: code of an install that starts elsewhere (a subscriber with no install trigger below it),
+//! company-open code and test runner code keep their rows, and only a query over Field raises there.
 //!
 //! Every save (`SaveAsXml`, `SaveAsCsv`, `SaveAsJson` on a variable, and the static forms) runs the trigger too, and the
 //! trigger's filters apply to the file and its error ends the save (assumption `query-save-runs-before-open`). A save over a
 //! virtual table writes the file of a query without rows, then ends with the error: No when the result is used, else the
-//! error. The Read permission is checked after the trigger and that error; a denied SaveAsCsv ends the same way.
+//! error. A save does not check Execute on the query. The Read permission is checked after the trigger and that error; a
+//! denied SaveAsCsv ends the same way.
 //! A save that succeeds on an open query leaves it without rows (assumption `query-save-ends-open-rows`).
 //!
 //! Entry points: `refuse_open_over_virtual_table`, `query_save_read`, `query_save_answer`,
@@ -19,7 +20,7 @@
 
 use crate::Session;
 use crate::platform::relation_field_no_readers::FIELD_TABLE;
-use crate::queries::{Qs, QueryReader};
+use crate::queries::{Qs, QueryReader, TriggerRun};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::query_run::QueryRow;
@@ -59,6 +60,13 @@ impl Session {
         !self.runs_around_the_tests()
     }
 
+    /// Whether a data item of the query `def` is a virtual table.
+    pub(crate) fn over_virtual_table(&self, def: &ir::Query) -> bool {
+        let objects = &self.engine.program.objects;
+        let virtual_item = |i: &ir::QueryItem| objects[i.table].id.is_some_and(al_builtins::platform::computed_by_bc);
+        def.items.iter().any(virtual_item)
+    }
+
     /// The error of `Query.Open` of the query variable `qs`, when a data item of its definition `def` is a virtual table.
     /// Code around the tests that is not measured keeps its rows; over Field no query ever opened there, so it raises.
     pub(crate) fn refuse_open_over_virtual_table(&self, def: &ir::Query, qs: &Qs) -> Result<(), Signal> {
@@ -68,8 +76,7 @@ impl Session {
         if !over_field && !self.virtual_table_error_measured_here() {
             return Ok(());
         }
-        let virtual_item = |i: &ir::QueryItem| objects[i.table].id.is_some_and(al_builtins::platform::computed_by_bc);
-        if !def.items.iter().any(virtual_item) {
+        if !self.over_virtual_table(def) {
             return Ok(());
         }
         // The pinned shape: one Field data item, plain columns, no row cap, no trigger, in the test session.
@@ -79,7 +86,11 @@ impl Session {
             && def.columns.iter().all(|c| c.method.is_none())
             && def.top == 0
             && top.is_none()
-            && !objects[object].routines.iter().any(|r| r.is_trigger);
+            && !objects[object].routines.iter().any(|r| r.is_trigger)
+            && objects[object]
+                .properties
+                .iter()
+                .all(|(n, v)| n.eq_ignore_ascii_case("QueryType") && v.trim().eq_ignore_ascii_case("Normal"));
         if !pinned {
             assume(Assumption::QueryOverVirtualTable);
         }
@@ -94,11 +105,16 @@ impl Session {
         Rc::new(RefCell::new(QueryState::new(object as u32)))
     }
 
-    /// The read check of a save, after the trigger and the virtual-table error: a denied SaveAsCsv, of a variable or static,
-    /// ends as a save whose trigger raised (measured for an own table and a trigger that changes nothing). A denied SaveAsXml
-    /// or SaveAsJson, and a query without Execute, keep the runner's answer: a variable raises, a static save is refused.
+    /// The read check of a save, after the trigger and the virtual-table error: the Read permission on the tables only, since
+    /// a save does not check Execute on the query. A denied SaveAsCsv, of a variable or static, ends as a save whose trigger
+    /// raised (measured for an own table and a trigger that changes nothing). A denied SaveAsXml or SaveAsJson keeps the
+    /// runner's answer: a variable raises, a static save is refused.
     fn query_save_gate(&mut self, run: QueryReader, def: &ir::Query, csv: bool) -> Result<Option<Signal>, Signal> {
-        match self.query_read_gate(run, def) {
+        if !self.permission_checks() {
+            return Ok(None);
+        }
+        let tables: Vec<usize> = def.items.iter().map(|i| i.table).collect();
+        match self.permission_gate_save_read(run.object, &tables) {
             Err(Signal::Error(denied)) if csv && denied.code == "DB:ClientReadDenied" => {
                 assume(Assumption::QuerySaveRunsBeforeOpen);
                 Ok(Some(Signal::Error(denied)))
@@ -120,7 +136,7 @@ impl Session {
     ) -> Result<SaveRead, Signal> {
         let object = qs.borrow().object as usize;
         // An error of the trigger ends the save as the virtual-table error does: the start of the file, then No or the error.
-        let trigger = match self.query_before_open(object, qs) {
+        let trigger = match self.query_before_open(object, qs, TriggerRun::Save) {
             Err(other) if !matches!(other, Signal::Error(_)) => return Err(other),
             done => done,
         };

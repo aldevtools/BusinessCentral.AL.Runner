@@ -146,6 +146,11 @@ query 78714 "QVT Top Trigger"
     end;
 }
 
+query 78715 "QVT All Objects"
+{
+    elements { dataitem(D; AllObj) { column(Id; "Object ID") { } } }
+}
+
 codeunit 78710 "QVT Tests"
 {
     Subtype = Test;
@@ -247,6 +252,16 @@ codeunit 78710 "QVT Tests"
         Start();
         TempBlob.Content.CreateOutStream(Out);
         Q.Open();
+    end;
+
+    [Test]
+    procedure Open_AllObj()
+    var
+        Q: Query "QVT All Objects";
+    begin
+        Start();
+        asserterror Q.Open();
+        Check(GetLastErrorText(), Virtual);
     end;
 
     [Test]

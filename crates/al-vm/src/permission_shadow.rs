@@ -111,6 +111,11 @@ impl Session {
         self.shadow_unit("object read", r)
     }
 
+    pub(crate) fn permission_gate_save_read(&mut self, object: usize, tables: &[usize]) -> Result<(), Signal> {
+        let r = self.permission_gate_save_read_decided(object, tables);
+        self.shadow_unit("object read", r)
+    }
+
     pub(crate) fn permission_gate_execute(&mut self, object: usize) -> Result<(), Signal> {
         let r = self.permission_gate_execute_decided(object);
         self.shadow_unit("execute", r)

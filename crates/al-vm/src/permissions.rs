@@ -1512,6 +1512,11 @@ impl Session {
     ) -> Result<(), Signal> {
         // Execute on the query or xmlport itself, by the code that runs it (corpus:"LT Y24 Perm Execute" tdonly_query_open, tdonly_xmlport_export).
         self.permission_gate_execute(object)?;
+        self.permission_gate_save_read_decided(object, tables)
+    }
+
+    /// The Read check on `tables` for the object `object`, without its Execute check: a query saved.
+    pub(crate) fn permission_gate_save_read_decided(&mut self, object: usize, tables: &[usize]) -> Result<(), Signal> {
         self.permission_caller = Some(object);
         let r = self.object_read_inner(tables);
         self.permission_caller = None;

@@ -194,6 +194,22 @@ impl QueryReader {
     }
 }
 
+/// BC's error for a call OnBeforeOpen may not make on its own query.
+fn illegal_in_before_open() -> Signal {
+    Signal::Error(Box::new(AlError {
+        message: "It is not possible to execute the current query from within the 'OnBeforeOpen' trigger.".into(),
+        code: "QueryIllegalCallInTrigger".into(),
+        ..Default::default()
+    }))
+}
+
+/// What runs OnBeforeOpen.
+#[derive(Clone, Copy)]
+pub(crate) enum TriggerRun {
+    Open,
+    Save,
+}
+
 impl Session {
     /// An instance of query `object` whose hidden `__query` slot holds `q`, so a procedure's
     /// unqualified `SetRange` and the like act on the query the caller holds
@@ -218,7 +234,7 @@ impl Session {
 
     /// Runs the trigger OnBeforeOpen of query object `object`, when it has one, on the query variable `qs`; `true` when it
     /// ran.
-    pub(crate) fn query_before_open(&mut self, object: usize, qs: &Qs) -> Result<bool, Signal> {
+    pub(crate) fn query_before_open(&mut self, object: usize, qs: &Qs, by: TriggerRun) -> Result<bool, Signal> {
         let engine = self.engine.clone();
         let Some(ri) = engine.program.objects[object]
             .routines
@@ -229,7 +245,15 @@ impl Session {
         };
         let inst = self.query_instance(object, qs.clone());
         qs.borrow_mut().in_before_open = true;
-        let r = self.call(object, ri, inst, Vec::new());
+        let r = match by {
+            TriggerRun::Open => self.call(object, ri, inst, Vec::new()),
+            // A save does not check Execute on the query (assumption `query-save-runs-before-open`), so its trigger starts
+            // without that check; what the trigger calls is checked as always.
+            TriggerRun::Save => {
+                let facts = self.engine.routine_facts(object, ri);
+                self.call_past_execute_gate(object, ri, inst, Vec::new(), facts)
+            }
+        };
         qs.borrow_mut().in_before_open = false;
         r.map(|_| true)
     }
@@ -268,13 +292,7 @@ impl Session {
                 // CurrQuery.Open and CurrQuery.Close inside OnBeforeOpen raise; the trigger does not run again
                 // (corpus:"LT CH Query Leads"/OnBeforeOpen_CallsOpen, corpus:"LT CH Query Leads"/OnBeforeOpen_CallsSaveAsXml, corpus:"LT CH Query Leads"/OnBeforeOpen_CallsClose, OnBeforeOpen_CallsOpen / _CallsClose).
                 "Open" | "Close" => {
-                    return Err(Signal::Error(Box::new(al_builtins::native::AlError {
-                        message:
-                            "It is not possible to execute the current query from within the 'OnBeforeOpen' trigger."
-                                .into(),
-                        code: "QueryIllegalCallInTrigger".into(),
-                        ..Default::default()
-                    })));
+                    return Err(illegal_in_before_open());
                 }
                 // SaveAsXml there returns false after writing bytes the corpus only counts
                 // (corpus:"LT CH Query Leads"/OnBeforeOpen_CallsSaveAsXml): their content is not pinned.
@@ -309,8 +327,16 @@ impl Session {
                 }
                 // OnBeforeOpen runs inside Open, after the filters set so far, and a filter it sets
                 // applies to this read (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables).
-                let trigger = self.query_before_open(object, &qs);
+                let trigger = self.query_before_open(object, &qs, TriggerRun::Open);
                 self.reopening_trigger_ended(rows_left, &trigger)?;
+                if let Err(Signal::Error(_)) = trigger {
+                    // An Open that raised leaves the query not open and without the change mark: Read returns false.
+                    let mut q = qs.borrow_mut();
+                    if q.run.take().is_some() && q.changed_while_open {
+                        assume(Assumption::QueryChangeOutlivesClose);
+                    }
+                    q.changed_while_open = false;
+                }
                 trigger?;
                 self.refuse_open_over_virtual_table(def, &qs)?;
                 // Open does not run the query; the first Read does.
@@ -775,7 +801,15 @@ impl Session {
             .as_ref()
             .expect("a query object");
         let qs = qs.borrow();
-        Self::refuse_in_reopening_trigger(&qs, "column read")?;
+        // In OnBeforeOpen only a save of a query with a current row has a column to read (assumption
+        // `query-save-runs-before-open`); every Open, and a save without a row, raises.
+        let has_row = qs.run.as_ref().is_some_and(|r| !r.reopening && r.current.is_some());
+        if qs.in_before_open {
+            assume(Assumption::QuerySaveRunsBeforeOpen);
+            if !has_row {
+                return Err(illegal_in_before_open());
+            }
+        }
         mark_removal(qs.run.as_ref());
         if def.columns[column].filter_element {
             // A filter() element read before Open, or after Open without a Read, raises as a column read without a

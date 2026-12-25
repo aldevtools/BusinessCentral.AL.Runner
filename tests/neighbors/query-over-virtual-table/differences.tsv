@@ -1,5 +1,6 @@
 # key	entry
 # Over a virtual table and for the trigger in a save the values are BC 28.5 standalone probes; the corpus cells are in the probe pull request.
+QVT Tests::Open_AllObj	ASSUMED query-over-virtual-table
 QVT Tests::Open_Field	PINNED corpus:"RFR Relation Readers Tests"/Query_OverFieldTable_OpenAndRead
 QVT Tests::Open_Integer	ASSUMED query-over-virtual-table
 QVT Tests::Open_Integer_ResultUsed	ASSUMED query-over-virtual-table
