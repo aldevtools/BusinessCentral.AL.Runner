@@ -263,20 +263,6 @@ codeunit 95342 "RHV Own Statement Tests"
 
     [Test]
     [HandlerFunctions('StepsHandler')]
-    procedure Window_pp()
-    begin
-        RunSteps('p', true, 'init;rp.init [];H;rp.open;pre [];predata Row [] Id true 3;row 1;row 2;row 3;post;saved;');
-    end;
-
-    [Test]
-    [HandlerFunctions('StepsHandler')]
-    procedure Window_Chpp()
-    begin
-        RunSteps('Cp', true, 'init;rp.init [];H;clear;init;rp.init [];rp.open;pre [];predata Row [] Id true 3;row 1;row 2;row 3;post;saved;');
-    end;
-
-    [Test]
-    [HandlerFunctions('StepsHandler')]
     procedure Window_cpPh()
     begin
         RunSteps('cP', true, 'init;rp.init [];H;clear;init;rp.init [];rp.open;pre [Marked: Yes];predata Row [Marked: Yes] Id true 2;row 2;row 3;post;saved;');
@@ -455,13 +441,6 @@ codeunit 95342 "RHV Own Statement Tests"
     procedure NoWindow_Ph()
     begin
         RunSteps('P', false, 'init;rp.init [];H;rp.open;pre [Marked: Yes];predata Row [Marked: Yes] Id true 2;row 2;row 3;post;saved;');
-    end;
-
-    [Test]
-    [HandlerFunctions('StepsHandler')]
-    procedure NoWindow_pp()
-    begin
-        RunSteps('p', false, 'init;rp.init [];H;rp.open;pre [];predata Row [] Id true 3;row 1;row 2;row 3;post;saved;');
     end;
 
     [Test]

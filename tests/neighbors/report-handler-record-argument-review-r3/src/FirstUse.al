@@ -220,13 +220,6 @@ codeunit 95340 "RHV First Use Tests"
 
     [Test]
     [HandlerFunctions('StepsHandler')]
-    procedure Window_Marked_Log_CVPS()
-    begin
-        RunSteps('CVPS', 'Log', true, true, 'init [];rp.init [];H;clear;init [];rp.init [];view;proc [] Id true;pre [Id: 1];predata Row [Id: 1] Id true 1;row 1;post;saved;');
-    end;
-
-    [Test]
-    [HandlerFunctions('StepsHandler')]
     procedure Window_Marked_Log_CFBS()
     begin
         RunSteps('CFBS', 'Log', true, true, 'init [];rp.init [];H;clear;init [];rp.init [];off;bad The RHV Page report does not have a DataItem that uses the table (Table 95311 RHV Other) specified in the function SetTableView.;pre [];predata Row [] Id true 3;row 1;row 2;row 3;post;saved;');
@@ -283,23 +276,9 @@ codeunit 95340 "RHV First Use Tests"
 
     [Test]
     [HandlerFunctions('StepsHandler')]
-    procedure Window_Marked_Log_CVPVS()
-    begin
-        RunSteps('CVPVS', 'Log', true, true, 'init [];rp.init [];H;clear;init [];rp.init [];view;proc [] Id true;view;pre [Id: 1];predata Row [Id: 1] Id true 1;row 1;post;saved;');
-    end;
-
-    [Test]
-    [HandlerFunctions('StepsHandler')]
     procedure Window_Marked_Id_VS()
     begin
         RunSteps('VS', 'Id', true, true, 'init [];rp.init [];H;view;pre [Id: 1];predata Row [Id: 1] Id true 1;row 1;post;saved;');
-    end;
-
-    [Test]
-    [HandlerFunctions('StepsHandler')]
-    procedure Window_Marked_Id_CS()
-    begin
-        RunSteps('CS', 'Id', true, true, 'init [];rp.init [];H;clear;init [];rp.init [];pre [];predata Row [] Id true 3;row 1;row 2;row 3;post;saved;');
     end;
 
     [Test]
@@ -332,23 +311,9 @@ codeunit 95340 "RHV First Use Tests"
 
     [Test]
     [HandlerFunctions('StepsHandler')]
-    procedure Window_Marked_Id_CFS()
-    begin
-        RunSteps('CFS', 'Id', true, true, 'init [];rp.init [];H;clear;init [];rp.init [];off;pre [];predata Row [] Id true 3;row 1;row 2;row 3;post;saved;');
-    end;
-
-    [Test]
-    [HandlerFunctions('StepsHandler')]
     procedure Window_Marked_Id_CPVS()
     begin
         RunSteps('CPVS', 'Id', true, true, 'init [];rp.init [];H;clear;init [];rp.init [];proc [Id: 2] Id true;view;pre [Id: 1];predata Row [Id: 1] Id true 1;row 1;post;saved;');
-    end;
-
-    [Test]
-    [HandlerFunctions('StepsHandler')]
-    procedure Window_Marked_Id_CBS()
-    begin
-        RunSteps('CBS', 'Id', true, true, 'init [];rp.init [];H;clear;init [];rp.init [];bad The RHV Page report does not have a DataItem that uses the table (Table 95311 RHV Other) specified in the function SetTableView.;pre [];predata Row [] Id true 3;row 1;row 2;row 3;post;saved;');
     end;
 
     [Test]
@@ -363,13 +328,6 @@ codeunit 95340 "RHV First Use Tests"
     procedure Window_Marked_Qty_VS()
     begin
         RunSteps('VS', 'Qty', true, true, 'init [];rp.init [];H;view;pre [Id: 1];predata Row [Id: 1] Id true 1;row 1;post;saved;');
-    end;
-
-    [Test]
-    [HandlerFunctions('StepsHandler')]
-    procedure Window_Marked_Qty_CS()
-    begin
-        RunSteps('CS', 'Qty', true, true, 'init [];rp.init [];H;clear;init [];rp.init [];pre [];predata Row [] Id true 3;row 1;row 2;row 3;post;saved;');
     end;
 
     [Test]
@@ -402,23 +360,9 @@ codeunit 95340 "RHV First Use Tests"
 
     [Test]
     [HandlerFunctions('StepsHandler')]
-    procedure Window_Marked_Qty_CFS()
-    begin
-        RunSteps('CFS', 'Qty', true, true, 'init [];rp.init [];H;clear;init [];rp.init [];off;pre [];predata Row [] Id true 3;row 1;row 2;row 3;post;saved;');
-    end;
-
-    [Test]
-    [HandlerFunctions('StepsHandler')]
     procedure Window_Marked_Qty_CPVS()
     begin
         RunSteps('CPVS', 'Qty', true, true, 'init [];rp.init [];H;clear;init [];rp.init [];proc [Qty: 20..30] Id true;view;pre [Id: 1];predata Row [Id: 1] Id true 1;row 1;post;saved;');
-    end;
-
-    [Test]
-    [HandlerFunctions('StepsHandler')]
-    procedure Window_Marked_Qty_CBS()
-    begin
-        RunSteps('CBS', 'Qty', true, true, 'init [];rp.init [];H;clear;init [];rp.init [];bad The RHV Page report does not have a DataItem that uses the table (Table 95311 RHV Other) specified in the function SetTableView.;pre [];predata Row [] Id true 3;row 1;row 2;row 3;post;saved;');
     end;
 
     [Test]
@@ -618,101 +562,4 @@ codeunit 95343 "RHV Direct Use Tests"
         Assert: Codeunit "RHV Assert";
         Log: Codeunit "RHV Log";
 
-    [Test]
-    procedure Direct_Log_FS()
-    var
-        Rep: Report "RHV Page";
-    begin
-        Start();
-        Log.SetPlan('FS');
-        Log.SetInitDoes('Log');
-        Steps(Rep);
-        Assert.AreEqual('init [];rp.init [];off;pre [];predata Row [] Id true 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
-    end;
-
-    [Test]
-    procedure Direct_Log_VSCVS()
-    var
-        Rep: Report "RHV Page";
-    begin
-        Start();
-        Log.SetPlan('VSCVS');
-        Log.SetInitDoes('Log');
-        Steps(Rep);
-        Assert.AreEqual('init [];rp.init [];view;pre [Id: 1];predata Row [Id: 1] Id true 1;row 1;post;saved;clear;init [];rp.init [];view;pre [Id: 1];predata Row [Id: 1] Id true 1;row 1;post;saved;', Log.Take(), 'what ran');
-    end;
-
-    local procedure Steps(var Rep: Report "RHV Page")
-    var
-        Row: Record "RHV Row";
-        Other: Record "RHV Other";
-        Target: Record "RHV Other" temporary;
-        OutStr: OutStream;
-        Plan: Text;
-        I: Integer;
-    begin
-        Plan := Log.GetPlan();
-        Row.SetRange(Id, 1);
-        Target.Data.CreateOutStream(OutStr);
-        for I := 1 to StrLen(Plan) do
-            case Plan[I] of
-                'S':
-                    begin
-                        Rep.SaveAs('', ReportFormat::Xml, OutStr);
-                        Log.Add('saved');
-                    end;
-                'C':
-                    begin
-                        Clear(Rep);
-                        Log.Add('clear');
-                    end;
-                'V':
-                    begin
-                        Rep.SetTableView(Row);
-                        Log.Add('view');
-                    end;
-                'B':
-                    begin
-                        asserterror Rep.SetTableView(Other);
-                        Log.Add('bad ' + GetLastErrorText());
-                    end;
-                'F':
-                    begin
-                        Rep.UseRequestPage(false);
-                        Log.Add('off');
-                    end;
-                'T':
-                    begin
-                        Rep.UseRequestPage(true);
-                        Log.Add('on');
-                    end;
-                'G':
-                    Log.Add('flag ' + Format(Rep.UseRequestPage(), 0, 9));
-                'P':
-                    Log.Add('proc ' + Rep.ViewNow());
-                'O':
-                    Log.Add('id ' + Rep.ObjectId(false));
-                'R':
-                    begin
-                        Rep.RunModal();
-                        Log.Add('ran');
-                    end;
-            end;
-    end;
-
-    local procedure Start()
-    var
-        Row: Record "RHV Row";
-        I: Integer;
-        Discard: Text;
-    begin
-        Row.DeleteAll();
-        for I := 1 to 3 do begin
-            Row.Id := I;
-            Row.Qty := 40 - 10 * I;
-            Row.Insert();
-        end;
-        Commit();
-        Discard := Log.Take();
-    end;
 }

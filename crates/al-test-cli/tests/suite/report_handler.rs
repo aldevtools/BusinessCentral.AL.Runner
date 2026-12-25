@@ -56,6 +56,19 @@ report 61509 "RH Batch"
     PreviewMode = PrintLayout;
     requestpage { }
 }
+report 61510 "RH Frame"
+{
+    dataset { dataitem(Row; "RH Row") { column(Id; Id) { } trigger OnAfterGetRecord() var L: Codeunit "RH Log"; begin L.Add('row ' + Format(Row.Id)); end; } }
+    requestpage { trigger OnInit() var L: Codeunit "RH Log"; begin L.Add('RP OnInit'); end; }
+    trigger OnInitReport() var L: Codeunit "RH Log"; begin L.Add('OnInitReport'); end;
+}
+codeunit 61511 "RH Saver"
+{
+    [IntegrationEvent(false, false)] procedure OnSave(var R: Report "RH Frame") begin end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"RH Saver", 'OnSave', '', false, false)] local procedure Saves(var R: Report "RH Frame") begin Save(R); end;
+    procedure Save(var R: Report "RH Frame") var B: Record "RH Blob" temporary; O: OutStream;
+    begin B.Data.CreateOutStream(O); R.SaveAs('', ReportFormat::Xml, O); end;
+}
 report 61503 "RH Layout"
 {
     dataset { dataitem(Row; "RH Row") { column(Id; Id) { } } }
@@ -229,4 +242,102 @@ fn a_nested_run_marks_the_test_where_the_outer_or_the_inner_run_shows_the_page()
         + &test("Innermost", false, [false, true]);
     let nested = vec![Assumption::ReportHandlerNestedRun];
     assert_eq!(marks(&tests), [vec![], nested.clone(), nested.clone(), nested]);
+}
+
+/// A handler that takes one step per letter of `Steps`, and the runs that call it: `Marked` with a MarkedOnly record of row 2.
+/// The handler's own statements: S SaveAs, X Execute, W Print, U RunModal, C Clear, V UseRequestPage, I Insert, L LockTable.
+/// What it calls: P a SaveAs in a procedure, E one in an event subscriber, J an Insert in a procedure. A handler that is called
+/// again while it runs only says so. Every log below is that of the named cell on Business Central (corpus pull request 2707).
+const FRAME: &str = r#"
+    var Steps: Text; Calls: Integer;
+    [ReportHandler] procedure FrameHandler(var R: Report "RH Frame") var B: Record "RH Blob" temporary; Row: Record "RH Row"; P: Codeunit "RH Saver"; O: OutStream; I: Integer;
+    begin
+        Calls += 1; if Calls > 1 then begin L.Add('again'); exit; end;
+        L.Take(); B.Data.CreateOutStream(O); Row.Id := 3;
+        for I := 1 to StrLen(Steps) do case Steps[I] of
+            'S': R.SaveAs('', ReportFormat::Xml, O);
+            'X': R.Execute('');
+            'W': R.Print('');
+            'U': R.RunModal();
+            'C': begin Clear(R); L.Add('clear'); end;
+            'V': begin R.UseRequestPage(false); L.Add('used'); end;
+            'P': P.Save(R);
+            'E': P.OnSave(R);
+            'I': begin Row.Insert(); L.Add('written'); end;
+            'J': begin Write(); L.Add('written'); end;
+            'L': begin Row.LockTable(); L.Add('locked'); end;
+        end;
+    end;
+    [ReportHandler] procedure ProcHandler(var R: Report "RH Proc") var Row: Record "RH Row"; begin L.Take(); Row.Id := 3; Row.Insert(); L.Add('written'); end;
+    local procedure Write() var Row: Record "RH Row"; begin Row.Id := 3; Row.Insert(); end;
+    local procedure Go(NewSteps: Text; WithPage: Boolean; Marked: Boolean; Expected: Text) var R: Record "RH Row";
+    begin
+        Seed(); Steps := NewSteps; Calls := 0; R.Get(2); R.Mark(true); R.MarkedOnly(true);
+        if Marked then Report.RunModal(Report::"RH Frame", WithPage, false, R) else Report.RunModal(Report::"RH Frame", WithPage, false);
+        Check(NewSteps + ': ' + Expected, NewSteps + ': ' + L.Take());
+    end;
+    local procedure Raises(NewSteps: Text; WithPage: Boolean; Marked: Boolean; Expected: Text) begin asserterror Go(NewSteps, WithPage, Marked, ''); Check(Expected, GetLastErrorText()); end;
+"#;
+
+/// One test per window (`true`, `false`), `body` with `{w}` for it; all of them pass.
+fn frame_passes(handler: &str, body: &str) {
+    let test = |w: bool| {
+        let body = body.replace("{w}", &w.to_string());
+        format!("[Test] [HandlerFunctions('{handler}')] procedure Window_{w}() begin {body} end;")
+    };
+    let got = outcomes(&format!("{FRAME} {} {}", test(true), test(false)));
+    assert!(got.len() == 2 && got.iter().all(|(_, o)| *o == Outcome::Pass), "{got:?}");
+}
+
+/// The MarkedOnly record of the run belongs to the handler's own statements: a SaveAs in a procedure it calls, in a subscriber or
+/// in the handler that runs again reads every row (cells Window_Su, Window_sp, Window_Eu).
+#[test]
+fn the_marked_only_record_is_read_by_the_own_statements_of_the_handler_only() {
+    frame_passes(
+        "FrameHandler",
+        "Go('S', {w}, true, 'row 2;'); Go('P', {w}, true, 'row 1;row 2;'); Go('E', {w}, true, 'row 1;row 2;'); Go('S', {w}, false, 'row 1;row 2;');",
+    );
+}
+
+/// The first use after a Clear runs OnInitReport and the request page's OnInit before the method does anything, in a handler
+/// with a MarkedOnly record (cell Window_Marked_Log_CVS).
+#[test]
+fn the_first_use_after_a_clear_in_the_handler_runs_the_request_pages_on_init() {
+    frame_passes("FrameHandler", "Go('CVS', {w}, true, 'clear;OnInitReport;RP OnInit;used;row 2;');");
+}
+
+/// The report the handler got runs once: a second SaveAs raises, wherever the first one was (cells Window_EuSu, Window_Shsp).
+#[test]
+fn a_second_save_as_of_the_report_the_handler_got_raises() {
+    let once = "'The object has been run. Use the function CLEAR(Report).'";
+    let raises = |steps: &str| format!("Raises('{steps}', {{w}}, true, {once}); Raises('{steps}', {{w}}, false, {once});");
+    frame_passes("FrameHandler", &["SS", "ES", "SP"].map(raises).concat());
+}
+
+/// Execute, Print and RunModal of the report the handler got call the handler again, any number of times and after a SaveAs. The
+/// record ends there: a SaveAs after them reads every row (cells Window_XuSu, _WuSu, _UuSu, _SuXu, _XuXu, and the same _Plain).
+#[test]
+fn execute_print_and_run_modal_in_the_handler_call_it_again_and_end_the_record() {
+    let ends = |s: &str| format!("Go('{s}S', {{w}}, true, 'again;row 1;row 2;'); Go('{s}S', {{w}}, false, 'again;row 1;row 2;');");
+    let more = "Go('SX', {w}, true, 'row 2;again;'); Go('SX', {w}, false, 'row 1;row 2;again;'); Go('XX', {w}, true, 'again;again;');
+        Go('XX', {w}, false, 'again;again;');";
+    frame_passes("FrameHandler", &(["X", "W", "U"].map(ends).concat() + more));
+}
+
+/// The own code of a handler whose run shows the request page has no transaction, for a processing-only report too; without the
+/// page it writes (cells Page_RunModal_*, Proc_RunModal_Window_Insert).
+#[test]
+fn a_report_handler_writes_only_where_the_run_shows_no_request_page() {
+    let none = "'A transaction must be started before changes can be made to the database.'";
+    let tests = format!(
+        "{FRAME}
+        [Test] [HandlerFunctions('FrameHandler')] procedure WithThePage() begin Raises('I', true, false, {none}); Raises('J', true, false, {none});
+            Raises('L', true, false, {none}); Raises('I', true, true, {none}); end;
+        [Test] [HandlerFunctions('FrameHandler')] procedure WithoutThePage() begin Go('I', false, false, 'written;'); Go('J', false, false, 'written;');
+            Go('L', false, false, 'locked;'); end;
+        [Test] [HandlerFunctions('ProcHandler')] procedure ProcessingOnly() begin Seed(); asserterror Report.RunModal(Report::\"RH Proc\", true, false);
+            Check({none}, GetLastErrorText()); Check('', L.Take()); end;"
+    );
+    let marks: Vec<_> = marks(&tests).iter().map(|m| m.contains(&Assumption::ReportHandlerReportKinds)).collect();
+    assert_eq!(marks, [true, false, true]);
 }
