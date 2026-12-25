@@ -464,18 +464,18 @@ impl Session {
     pub(super) fn refresh_marked_only_action(&mut self, st: &St) -> Result<bool, Signal> {
         let saved = self.has_source(st) && st.borrow().marked_action.last_save == LastSave::StoredBySaveRecord;
         let on_marks = saved && (st.borrow().marked_action.had_view || self.page_rec(st).borrow().marked_only);
+        // Code deleted the row the save stored: the client stands on the row before it (`V_SR_Del_Nx` `r=2.t2`), which is not
+        // built, so the calls that follow on the marked rows are refused.
+        if on_marks && self.saved_row_deleted(st)? {
+            st.borrow_mut().marked_action.unbuilt = true;
+            return Ok(true);
+        }
         if saved && (on_marks || st.borrow().marked_action.save_seen) {
             if self.keep_rows_after_save_record(st)? {
                 return Ok(true);
             }
             if !on_marks {
                 return Ok(false);
-            }
-            // Code deleted the row after the save: the client stands on the row before it (`V_SR_Del_Nx` `r=2.t2`), which is
-            // not built, so the calls that follow are refused.
-            if self.saved_row_deleted(st)? {
-                st.borrow_mut().marked_action.unbuilt = true;
-                return Ok(true);
             }
             st.borrow_mut().marked_action.reads_unbuilt = true;
         }
