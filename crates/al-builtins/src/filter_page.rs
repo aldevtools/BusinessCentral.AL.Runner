@@ -19,6 +19,11 @@ pub struct FilterControl {
     /// FilterPageBuilder_Assignment_ViewOnCopyDoesReachOriginal), so a move to another record reaches them. `None` after a
     /// handler left its RecordRef not open (`Close`, `Clear`): a copy made before stays open.
     pub held: Option<Rc<RefCell<HeldRecord>>>,
+    /// This control came with a `:=` of its builder (`al-vm/src/filterpage.rs` `stored_copy`).
+    pub copied: bool,
+    /// A handler of a `:=` copy left its RecordRef not open: the control keeps its record, and a later run of this builder
+    /// hands the handler a RecordRef that is not open.
+    pub handle_closed: bool,
 }
 
 /// The record of a [`FilterControl`].
@@ -49,6 +54,8 @@ impl FilterControl {
             added,
             caller,
             held: HeldRecord::shared(record, false),
+            copied: false,
+            handle_closed: false,
         }
     }
 }

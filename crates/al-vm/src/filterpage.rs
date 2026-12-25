@@ -71,12 +71,19 @@ fn state_of(cell: &Lib) -> Result<std::cell::RefMut<'_, FilterPageState>, Signal
 /// the variable: `:=` gives the value `replaced` of the variable, not the source's (R_AssignFresh_*, R_AssignIntoAnswered_*,
 /// R_CopyAfter_TwoRuns_* of the assumption `filter-page-handler-record-ref`). Any other write (`None`) hands a variable its
 /// own builder back.
-pub(crate) fn stored_copy(cell: &Lib, replaced: Option<bool>) -> Lib {
+pub(crate) fn stored_copy(cell: &Lib, replaced: Option<bool>, by_assignment: bool) -> Lib {
     let copy = match &*cell.borrow() {
-        LibraryValue::FilterPageBuilder(s) => LibraryValue::FilterPageBuilder(FilterPageState {
-            answered: replaced.unwrap_or(s.answered),
-            ..s.clone()
-        }),
+        LibraryValue::FilterPageBuilder(s) => {
+            let mut copy = FilterPageState {
+                answered: replaced.unwrap_or(s.answered),
+                ..s.clone()
+            };
+            // `:=` alone: not a `var` parameter's write-back, and not a by-value argument (V_ByValueRunTwice_*).
+            for control in &mut copy.controls {
+                control.copied |= by_assignment;
+            }
+            LibraryValue::FilterPageBuilder(copy)
+        }
         _ if replaced == Some(true) => LibraryValue::FilterPageBuilder(FilterPageState {
             answered: true,
             ..Default::default()
@@ -402,19 +409,23 @@ impl Session {
         }
         let answered = state_of(cell)?.answered;
         let record = held_record(control);
+        let not_open = || Value::Library(LibraryKind::RecordRef, Rc::new(RefCell::new(LibraryValue::Empty)));
         let handed = match &record {
+            // A copy whose own run closed its RecordRef (V_CopyRunsClose_*, V_CopyRunsClear_*).
+            Some(_) if control.handle_closed => not_open(),
             Some(r) => {
                 if answered {
                     self.restart_filter_control(control, r)?;
                 }
                 // The caller's RecordRef is the handler's while it still is on the control's record.
-                match control.caller.as_ref().filter(|c| is_on(c, r)) {
+                // A copy gets a RecordRef of its own: closing it leaves the caller's open (V_CopyRunsClose_RecRef).
+                match control.caller.as_ref().filter(|c| !control.copied && is_on(c, r)) {
                     Some(c) => Value::Library(LibraryKind::RecordRef, c.clone()),
                     None => crate::refs::record_ref_shared(r),
                 }
             }
             None if answered => return Ok(false),
-            None => Value::Library(LibraryKind::RecordRef, Rc::new(RefCell::new(LibraryValue::Empty))),
+            None => not_open(),
         };
         let Value::Library(_, given) = &handed else {
             return unsupported("a RecordRef for a [FilterPageHandler]");
@@ -483,7 +494,27 @@ impl Session {
                 *c.borrow_mut() = value;
             }
         }
+        let mut handle_closed = control.handle_closed;
         let held = match (after, &control.held) {
+            (Some(_), _) if control.handle_closed => {
+                return unsupported(
+                    "a [FilterPageHandler] that opens the closed RecordRef of a copied builder (not measured)",
+                );
+            }
+            (Some(after), Some(held)) if control.copied && control.caller.is_some() => {
+                if !Rc::ptr_eq(&held.borrow().record, &after) {
+                    return unsupported(
+                        "a [FilterPageHandler] that moves the RecordRef of a copied builder with AddRecordRef (not measured)",
+                    );
+                }
+                Some(held.clone())
+            }
+            // The copy's own handle is closed, its control stays open (V_CopyRunsClose_*, V_CopyRunsClear_*).
+            (None, Some(held)) if control.copied => {
+                handle_closed = true;
+                held.borrow_mut().assumed = true;
+                Some(held.clone())
+            }
             (Some(after), Some(held)) => {
                 if !Rc::ptr_eq(&held.borrow().record, &after) {
                     *held.borrow_mut() = HeldRecord {
@@ -499,6 +530,7 @@ impl Session {
         // A moved or closed control marks the run that made it so as every later reader.
         let kept = FilterControl {
             held,
+            handle_closed,
             ..control.clone()
         };
         held_record(&kept);

@@ -2017,7 +2017,7 @@ impl Session {
             // own history of runs (`filterpage::stored_copy`).
             Value::Library(kind @ al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => {
                 let replaced = assign.then(|| self.run_answered_at(p, f));
-                Value::Library(kind, filterpage::stored_copy(&cell, replaced))
+                Value::Library(kind, filterpage::stored_copy(&cell, replaced, how == Store::Assign))
             }
             // `:=` from a KeyRef cleared after it held a key (`recordref_closed::keyref_assigned_copy`); a builtin's write-back
             // (`Clear` itself) keeps the handle.
