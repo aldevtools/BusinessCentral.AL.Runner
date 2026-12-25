@@ -32,7 +32,7 @@ impl Session {
     ///   and from an OnAfterGetCurrRecord only from the first extension's;
     /// - the part a CardPart in the FactBoxes without parts, row triggers or subscriber, added by a page extension, without
     ///   UpdatePropagation, hidden when the host opened, shown from the open on (at the open, at each action start and now);
-    /// - the other hidden parts like it, never shown;
+    /// - the other hidden parts like it, not visible at the open, at any action start or now;
     /// - beside it parts of the measured kinds, all visible now (`measured_sibling`);
     /// - no page of them asked for an Update, and the host declares none of `HOST_PROPERTIES`.
     pub(in crate::pages) fn row_trigger_shape(&mut self, part: &St, host: &St, route: Route, save: bool) -> bool {

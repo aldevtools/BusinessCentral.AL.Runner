@@ -442,6 +442,8 @@ fn another_hidden_part_shown_or_another_extension_asking_is_refused() {
     // Shown by an earlier action, still shown when the next one starts, hidden by the asking action before it asks.
     let earlier = changed_in(&asking_action, &format!("                    {HAND_OVER}\n"), "");
     let earlier = changed_in(&earlier, "        ShowOther := false;\n", "");
+    // Only `Later` asks: not the extension's trigger, which would refuse on the visible part first.
+    let earlier = changed_in(&earlier, &format!("        {HAND_OVER}\n"), "");
     let earlier = changed_in(
         &earlier,
         "Doc.Ask.Invoke();",
