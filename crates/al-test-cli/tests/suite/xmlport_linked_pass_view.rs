@@ -97,7 +97,7 @@ const SET_ID: &str = "L.SetFilter(Id, '<>220');";
 #[track_caller]
 fn check(at: &str, given: &str, twice: bool, expected: &str, marked: bool) {
     let (outcome, marks) = export(at, given, twice, expected);
-    assert_eq!(outcome, "Passed", "{at} {given}");
+    assert_eq!(outcome, "Pass", "{at} {given}");
     let expected_marks: &[Assumption] = if marked {
         &[Assumption::XmlportLinkedPassView]
     } else {
