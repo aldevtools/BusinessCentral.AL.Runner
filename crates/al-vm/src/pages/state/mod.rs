@@ -645,6 +645,9 @@ pub struct PageState {
     pub handed_rec_moved_by_onopenpage: bool,
     /// The row Rec stood on before OnOpenPage, on a modal Card or ListPlus (`get_record_only_card.rs` `note_start_row`).
     pub start_row: Option<Vec<Value>>,
+    /// Per row of a page with a start row (its key): the page variables as the row's last OnAfterGetRecord left them
+    /// (`row_read_vars.rs`).
+    pub row_read_vars: RowKeyed<super::row_read_vars::RowReadVars>,
     /// The value the page's DataCaptionExpression returned at its last evaluation, which happens when a row arrives
     /// (`data_caption_run.rs`); a TestPage's Caption() shows it without evaluating the expression again.
     pub data_caption_value: Option<String>,

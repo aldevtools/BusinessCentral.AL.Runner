@@ -448,7 +448,7 @@ impl Session {
                 continue;
             };
             // What BC shows for an expression that fails when the page refreshes is not pinned: its reads are refused.
-            shown.push((idx, self.control_routine(st, idx, r).ok()));
+            shown.push((idx, self.with_row_read_vars(st, |s| s.control_routine(st, idx, r)).ok()));
         }
         let mut s = st.borrow_mut();
         s.shown_exprs = shown;

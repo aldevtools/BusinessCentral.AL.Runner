@@ -260,6 +260,7 @@ mod read_only_host_part;
 mod relation_lookup;
 pub(crate) mod relation_lookup_close;
 mod relation_text_entry;
+mod row_read_vars;
 mod row_var_outside_call;
 mod split_key_view;
 mod split_part_second_control_xrec;
@@ -757,7 +758,11 @@ impl Session {
             let key = self.row_key(&rec)?;
             let mut s = st.borrow_mut();
             s.agr_rows.insert(key.clone(), ());
-            s.agr_row = Some(key);
+            s.agr_row = Some(key.clone());
+            drop(s);
+            if declared {
+                self.note_row_read_vars(st, key);
+            }
         }
         // What the repeater's page-variable controls show for the row: what the variables hold after its OnAfterGetRecord, and for
         // the current row after OnAfterGetCurrRecord (pages/row-page-variable/QiRowPageVar.al:208 QI_RV_List_Navigation, :312

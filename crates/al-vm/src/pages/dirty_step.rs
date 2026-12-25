@@ -445,7 +445,13 @@ impl Session {
             return Ok(Value::Null);
         }
         st.borrow_mut().moved_rec_write = validated;
-        let result = self.reading_empty_list_rec(st, call, |s| s.test_control_op_noted(method, c, args));
+        let result = self.reading_empty_list_rec(st, call, |s| {
+            if Self::reads_control(method.method()) && args.is_empty() {
+                s.with_row_read_vars(st, |s| s.test_control_op_noted(method, c, args))
+            } else {
+                s.test_control_op_noted(method, c, args)
+            }
+        });
         st.borrow_mut().moved_rec_write = None;
         self.note_control_call_before_new(c, method.method(), args, read, result.as_ref().err(), typed_row);
         if let Some(next) = scan {
