@@ -336,22 +336,55 @@ fn an_unchanged_text_constant_is_no_subscriber_write() {
 
 /// `in` and `case` read a Label a Variant holds as its text: `T in [V]` and `case T of V` with a Text T answer as for a Variant
 /// that holds a Text (BC 28.5 run of corpus PR 2825, LabelInVariantReaders, tests Read_TextInVariants and
-/// Read_CaseOfVariant). BC raises for a Variant on the left of `in`, whatever it holds: the runner answers as for a Text there
-/// (issue 11966).
+/// Read_CaseOfVariant). With the Label on the left of `in`, BC raises (Read_VariantIn).
 #[test]
 fn a_label_is_read_by_in_and_case() {
+    const RAISES: &str = "Unable to compare operands of type NavVariant with NavVariant.";
     for (want, body) in [
         ("yes", "if T in [V] then Error('yes'); Error('no');"),
         ("no", "T := 'abd'; if T in [V, 'x'] then Error('yes'); Error('no');"),
         ("yes", "case T of V: Error('yes'); end; Error('no');"),
         ("no", "T := 'abd'; case T of V: Error('yes'); end; Error('no');"),
         ("yes", "if T in [V..'abd'] then Error('yes'); Error('no');"),
-        ("yes", "if V in ['abc', 'def'] then Error('yes'); Error('no');"),
-        ("yes", "if V in ['abb'..'abd'] then Error('yes'); Error('no');"),
+        (RAISES, "if V in ['abc', 'def'] then Error('yes'); Error('no');"),
+        (RAISES, "if V in ['abb'..'abd'] then Error('yes'); Error('no');"),
     ] {
         for value in ["Src", "'abc'"] {
             let body = format!("T := 'abc'; V := {value}; {body}");
             assert_eq!(run("Label 'abc'", &body), want, "{body}");
         }
     }
+}
+
+/// The empty global Variant of another instance: reaching it by its name while the call runs is refused, as for a Text.
+/// An empty one of the same instance is assumed one variable (corpus PR 2825, Alias_OwnProcedure), and a run is flagged
+/// only when the parameter or the global got a value.
+#[test]
+fn an_empty_global_variant_passed_by_var() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    let run = |body: &str| {
+        let src = format!(
+            "codeunit 50201 B {{ procedure Look(var V: Variant; Main: Codeunit C) begin if Main.Held() then Error('x'); end; }}
+            codeunit 50200 C {{ Subtype = Test; var G: Variant;
+            procedure Held(): Boolean begin exit(G.IsText()); end;
+            local procedure Idle() begin end;
+            local procedure Reads(var V: Variant) begin Idle(); if G.IsText() then Error('x'); Idle(); end;
+            local procedure Writes(var V: Variant) begin V := 'new'; if not G.IsText() then Error('two'); end;
+            local procedure WritesThenCalls(var V: Variant) begin V := 'new'; Idle(); end;
+            local procedure WritesGlobal(var V: Variant) begin G := 'new'; if not V.IsText() then Error('two'); end;
+            local procedure Resets(var V: Variant) begin ClearAll(); end;
+            [Test] procedure F() var B: Codeunit B; This: Codeunit C; begin Clear(G); {body} end; }}"
+        );
+        take_hits();
+        let got = al_testkit::run_in(&src, "C", "F");
+        let hit = take_hits().contains(&Assumption::EmptyGlobalVariantVarIsOneVariable);
+        (got.err().map(|e| out(Err(e))), hit)
+    };
+    assert_eq!(run("Reads(G);"), (None, false));
+    assert_eq!(run("Resets(G);"), (None, false));
+    for body in ["Writes(G);", "WritesThenCalls(G);", "WritesGlobal(G);"] {
+        assert_eq!(run(body), (None, true), "{body}");
+    }
+    let (other, _) = run("B.Look(G, This);");
+    assert!(other.is_some_and(|e| e.starts_with("refused:")));
 }

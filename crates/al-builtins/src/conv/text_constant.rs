@@ -35,7 +35,7 @@ pub enum Reader<'a> {
     Operator,
     /// An AL condition (`if V then`).
     Condition,
-    /// The tested value or a label of `in` or `case`.
+    /// A label of `in` or `case`. As the tested value of `in` a TextConstant raises instead (al-vm `exec/run.rs`).
     CaseLabel,
     /// An argument of a .NET member, or of `GetDotNetType`. Not measured on BC: a Label goes as its text, as before.
     DotNet,

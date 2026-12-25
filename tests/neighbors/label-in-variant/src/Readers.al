@@ -85,6 +85,7 @@ codeunit 50108 "LVF Readers"
     Subtype = Test;
 
     var
+        EnuTxt: TextConst ENU = 'abc';
         PlainLbl: Label 'abc';
         TrueLbl: Label 'true';
         GlobalV: Variant;
@@ -129,6 +130,40 @@ codeunit 50108 "LVF Readers"
         T := 'new';
         Clear(GlobalV);
         WriteGlobal(GlobalV, T, 'Text|new');
+    end;
+
+    [Test]
+    procedure Read_InListTextConst()
+    var
+        V: Variant;
+    begin
+        V := EnuTxt;
+        asserterror
+            if V in ['abc', 'def'] then
+                Error('yes');
+        Check(GetLastErrorCode(), 'InvalidComparison');
+    end;
+
+    // An empty global Variant passed by var while nothing writes either of the two: no assumption.
+    [Test]
+    procedure Alias_EmptyNothingWritten()
+    begin
+        Clear(GlobalV);
+        ReadEmpty(GlobalV);
+    end;
+
+    local procedure ReadEmpty(var V: Variant)
+    var
+        W: Variant;
+    begin
+        W := GlobalV;
+        Check(Format(W), Format(V));
+        ResetWhileEmpty();
+    end;
+
+    local procedure ResetWhileEmpty()
+    begin
+        ClearAll();
     end;
 
     [Test]
@@ -230,8 +265,8 @@ codeunit 50108 "LVF Readers"
         Check(GetLastErrorCode(), 'TypeConversion');
     end;
 
-    // BC raises "Unable to compare operands of type NavVariant with NavVariant." for every Variant left of `in`; the runner
-    // answers as for a Text (issue 11966).
+    // BC raises for every Variant left of `in`; the runner raises for a Label or a TextConst and answers as for a Text
+    // for the other values (issue 11966).
     [Test]
     procedure Read_InList()
     var
@@ -240,9 +275,11 @@ codeunit 50108 "LVF Readers"
     begin
         V := PlainLbl;
         Seen := 'no';
-        if V in ['abc', 'def'] then
-            Seen := 'yes';
-        Check(Seen, 'yes');
+        asserterror
+            if V in ['abc', 'def'] then
+                Seen := 'yes';
+        Check(GetLastErrorCode(), 'InvalidComparison');
+        Check(Seen, 'no');
     end;
 
     [Test]

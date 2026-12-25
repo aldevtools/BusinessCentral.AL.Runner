@@ -2923,6 +2923,8 @@ pub(crate) struct AliasWatch {
     /// The assumption a read or write of the global by its name runs under while the call runs: a MockGraphQuery parameter
     /// (`dotnet/mock_param.rs`). `None` for the pinned scalars.
     pub(crate) assumed: Option<al_builtins::assumptions::Assumption>,
+    /// The variable was an empty Variant at the call (`interp.rs` `empty_alias_synced`).
+    pub(crate) empty: bool,
 }
 
 struct Frame {

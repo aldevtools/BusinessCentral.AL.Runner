@@ -72,12 +72,20 @@ fn release(f: &mut Frame, r: u16, nl: u16) {
     }
 }
 
-/// `test` of the value that `in` or `case` tests and one of its labels: a Label that a Variant holds is its text on either side.
+/// `test` of the value that `in` or `case` tests and one of its labels. A Label that a Variant holds is its text as a
+/// label. As the tested value it raises, a TextConst too (only `in` gets here: `case` on a Variant is refused at lowering):
+/// BC 28.5 run of corpus PR 2825, LabelInVariantReaders.al Read_VariantIn.
 #[inline(always)]
 fn label_test<T>(v: &Value, label: &Value, test: impl Fn(&Value, &Value) -> Result<T, Signal>) -> Result<T, Signal> {
-    if matches!(v, Value::TextConst(..)) || matches!(label, Value::TextConst(..)) {
-        let text = |v: &Value| text_constant::read_text_constant(v.clone(), text_constant::Reader::CaseLabel);
-        return test(&text(v)?, &text(label)?);
+    if matches!(v, Value::TextConst(..)) {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TextConstantLeftOfInRaises);
+        return crate::sessionops::error_code(
+            "Unable to compare operands of type NavVariant with NavVariant.".into(),
+            "InvalidComparison",
+        );
+    }
+    if matches!(label, Value::TextConst(..)) {
+        return test(v, &text_constant::read_text_constant(label.clone(), text_constant::Reader::CaseLabel)?);
     }
     test(v, label)
 }

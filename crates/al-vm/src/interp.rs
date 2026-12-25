@@ -985,6 +985,7 @@ impl Session {
             // amendment 3, R1).
             self.marked_wrote(inst);
             self.single_wrote(inst, *g);
+            self.empty_alias_synced(inst, *g, &f.locals[*slot]);
             inst.borrow_mut().globals[*g] = f.locals[*slot].clone();
             self.single_written(inst, *g);
             self.receiver.synced(inst, *g, &f.locals[*slot]);
@@ -1090,6 +1091,7 @@ impl Session {
             self.events.raise_args = Default::default();
         }
         for (slot, inst, g) in &f.aliases {
+            self.empty_alias_synced(inst, *g, &f.locals[*slot]);
             f.locals[*slot] = inst.borrow().globals[*g].clone();
             self.receiver.synced(inst, *g, &f.locals[*slot]);
         }
@@ -1195,6 +1197,7 @@ impl Session {
                 global,
                 live,
                 assumed,
+                empty: !mock && matches!(values.get(i), Some(Value::Null)),
             });
             added += 1;
         }
@@ -1274,6 +1277,7 @@ impl Session {
                 Some(false) => {}
                 Some(true) => match own_alias_of_global(f, i) {
                     Some(slot) => {
+                        self.empty_alias_synced(&f.instance, i, &f.locals[slot]);
                         f.instance.borrow_mut().globals[i] = f.locals[slot].clone();
                     }
                     None => return Err(self.alias_refusal(i, &f.instance, "from code the procedure did not call")),
@@ -1324,8 +1328,20 @@ impl Session {
             return;
         }
         if let Some(slot) = own_alias_of_global(f, i) {
+            self.empty_alias_synced(&f.instance, i, &f.locals[slot]);
             let v = f.instance.borrow().globals[i].clone();
             f.locals[slot] = v;
+        }
+    }
+
+    /// Before global `g` or the parameter that aliases it is copied over the other: when the two were an empty Variant at
+    /// the call and are not both empty now, two variables would answer otherwise than the one served here, so that is
+    /// assumed (corpus pull request 2825, LabelInVariantReaders.al Alias_OwnProcedure).
+    fn empty_alias_synced(&self, instance: &Rc<RefCell<Instance>>, g: usize, param: &Value) {
+        if (self.var_alias_watch.iter()).any(|w| w.empty && w.global == g && Rc::ptr_eq(&w.instance, instance))
+            && !(matches!(param, Value::Null) && matches!(instance.borrow().globals[g], Value::Null))
+        {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::EmptyGlobalVariantVarIsOneVariable);
         }
     }
 

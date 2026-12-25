@@ -62,7 +62,9 @@ impl Session {
         by: Option<&Frame>,
         why: &str,
     ) -> Result<Unwatched<'a>, Signal> {
-        match (self.var_alias_watch.iter()).find(|w| self.watch_covers(w, instance, by)) {
+        // A reset is not stopped by an empty Variant: it ran before that was one variable, and `empty_alias_synced` flags
+        // a value the parameter brings back.
+        match (self.var_alias_watch.iter()).find(|w| !w.empty && self.watch_covers(w, instance, by)) {
             Some(w) => Err(self.alias_refusal(w.global, instance, why)),
             None => Ok(Unwatched(instance)),
         }
