@@ -894,24 +894,18 @@ pub struct PageState {
     pub marked_refill_in_key: Option<Vec<Value>>,
     /// What a GoToKey that moved a list without OnAfterGetCurrRecord left for the next calls (`after_go_to_key.rs`).
     pub after_goto: AfterGoToKey,
-    /// The test client moved a plain List to a row the page has not read (`plain_list_reads.rs`): the key of the row an action ran on since, if one did.
-    pub unread_step: Option<Option<Vec<Value>>>,
+    /// The row of the page's last OnAfterGetRecord (`plain_list_reads.rs` `stands_on_unread_row`).
+    pub read_key: Option<Vec<Value>>,
     /// The page reads its rows again because the test set the key or the order (`plain_list_reads.rs` `note_sort_refill`).
     pub sort_refill: bool,
-    /// The read `plain_list_reads.rs` `read_once_more_after_sort` owes.
+    /// The rows read again after that are read once more.
     pub sort_reads_more: bool,
-    /// The key and order the test set on a List of the measured shape.
-    pub sorted_view: Option<(usize, bool)>,
-    /// The test moved the list, or changed a value, a filter or ran an action.
-    pub touched: bool,
-    /// The test's key or order is one `plain_list_reads.rs` does not measure.
-    pub sort_lost: bool,
-    /// The writes of the page's table when the running action started.
-    pub action_writes: Option<u64>,
-    /// The rows were read again for a sort and no action has read the row since.
-    pub sort_unread: bool,
-    /// The row an action on a sorted plain List started on.
+    /// The test set the key or the order, from the primary key ascending on.
+    pub test_sorted: bool,
+    /// The row an action started on, on a plain List with `test_sorted`.
     pub sort_action_row: Option<Vec<Value>>,
+    /// The writes of the page's table when the last action started.
+    pub action_writes: Option<u64>,
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,

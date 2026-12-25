@@ -301,7 +301,7 @@ impl Session {
     /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`).
     fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
         if set_filter {
-            Self::forget_unread_row(st);
+            Self::forget_read_row(st);
         }
         let quiet_from = match set_filter {
             true => self.quiet_parts_key_before_filter(st)?,

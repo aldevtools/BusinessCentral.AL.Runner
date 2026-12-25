@@ -656,7 +656,6 @@ impl Session {
             st.borrow_mut().after_goto.moved(quiet);
         }
         if moved && st.borrow().open {
-            self.note_step_move(st, name, triggers_before);
             if st.borrow().host.is_some() {
                 self.sync_dependents_then_host_follows(st, name)?;
             } else if self.journal_part_stays(st, name, journal_before.as_ref())? {
