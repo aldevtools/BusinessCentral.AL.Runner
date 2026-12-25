@@ -44,12 +44,11 @@ pub(crate) use values_test_end::TestEndValues;
 pub use values_test_end::{FunctionRunner, PageValuesCheckpoint};
 
 /// The filter group of the cut that hides the rows below indentation 0 of a tree repeater.
-pub(crate) const TREE_GROUP: i32 = 6;
+pub(super) const TREE_GROUP: i32 = 6;
 
 /// A tree's cut taken off the page's Rec while the page's AL code runs (`hide_tree_cut`), with the view and the row Rec had then.
 pub(super) struct TreeCut {
     cut: Vec<al_builtins::filter::FieldFilter>,
-    rows: Option<std::rc::Rc<Vec<Vec<Value>>>>,
     view: super::actions::ListView,
     key: Option<Vec<Value>>,
 }

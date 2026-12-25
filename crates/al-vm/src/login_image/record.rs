@@ -277,8 +277,6 @@ impl Walker<'_> {
             row_source,
             // No kind of mark exists yet (ADR-088): the set is empty, and the thaw makes an empty one.
             value_marks: _,
-            // Never set here: only a page's own Rec holds it, and `hide_tree_cut` takes it off while AL code runs.
-            tree_rows: _,
         } = r;
         let refuse = |what: &str| NotImaged::Value {
             path: path.to_string(),
@@ -671,7 +669,6 @@ impl Maker<'_> {
             page_view: Default::default(),
             codeunit_read: Default::default(),
             row_source: *row_source,
-            tree_rows: None,
             value_marks: Default::default(),
             rolled_read: Default::default(),
             failed_insert_id: false,

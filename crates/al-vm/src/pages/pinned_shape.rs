@@ -277,8 +277,7 @@ impl Session {
         if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
             self.refuse_marked_since_open(&root)?;
         }
-        let pinned = root.borrow().pinned_end;
-        let Some(end) = pinned.or_else(|| self.tree_rows_cut_end(st)) else {
+        let Some(end) = root.borrow().pinned_end else {
             return Ok(());
         };
         if end.no_writes && call.is_some() && root.borrow().tree_calls_unknown {

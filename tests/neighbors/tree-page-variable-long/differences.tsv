@@ -10,7 +10,3 @@ TV Tests::Refused_ShortFilterKeepsTheRow	REFUSED a tree over a page variable: a 
 TV Tests::Served_GoToMissFurtherUp	ASSUMED tree-page-variable-long-view,ran-after-refused-step (corpus PR 2627)
 TV Tests::Served_StyledOpen	ASSUMED tree-page-variable-long-view (corpus PR 2627)
 TV Tests::Served_StyledFilterAndExpand	ASSUMED tree-page-variable-long-view (corpus PR 2627)
-TV Tests::Served_HiddenRowNoKeyFieldTells	ASSUMED tree-page-rows-cut-by-keys (corpus PR 2761)
-TV Tests::Served_RowsCutPageCodeSeesAllRows	ASSUMED tree-page-rows-cut-by-keys (corpus PR 2761)
-TV Tests::Refused_WriteOnRowsCut	REFUSED a call on a tree whose rows no key field tells apart
-TV Tests::Refused_PageEventOnRowsCut	REFUSED a subscriber of a page event on a tree whose rows no key field tells apart

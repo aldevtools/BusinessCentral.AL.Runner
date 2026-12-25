@@ -744,10 +744,6 @@ pub struct RecordState {
     /// Primary keys marked with `Mark(true)`, and whether `MarkedOnly` restricts the set to them.
     pub marks: Vec<Vec<Value>>,
     pub marked_only: bool,
-    /// The primary keys of the rows a tree page's TestPage shows, where no filter can say them (al-vm
-    /// `records/tree_rows.rs`). They narrow the record only while it holds the filter of the tree's cut, which the page takes
-    /// off while its AL code runs, so AL never sees them.
-    pub tree_rows: Option<Rc<Vec<Vec<Value>>>>,
     pub read_isolation: crate::read_isolation::ReadIsolation,
     /// `SecurityFiltering` as a member index of its platform option type.
     pub security_filtering: i32,

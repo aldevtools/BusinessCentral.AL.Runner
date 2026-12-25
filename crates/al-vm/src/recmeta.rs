@@ -2398,7 +2398,6 @@ impl Session {
                     filters: r.filters.clone(),
                     marks: Vec::new(),
                     marked_only: false,
-                    tree_rows: None,
                     position: None,
                     last_modify: None,
                     failed_insert: None,
