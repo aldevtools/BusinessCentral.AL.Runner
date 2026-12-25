@@ -245,7 +245,7 @@ impl HeardArg {
             return None;
         };
         let inside = usize::try_from(*handed).is_ok_and(|o| o < declared.len());
-        inside.then(|| HeardArg {
+        inside.then_some(HeardArg {
             i,
             handed: *handed,
             members: declared.len(),
