@@ -31,7 +31,10 @@ pub(crate) fn row(arr: &Cells, start: usize, len: usize) -> Value {
 /// (corpus-pr2103:"LRE TextBuilder Tests"/Global_ClearElement_ClearAll,
 /// corpus-pr2811:"COL ASO TB Tests"/TextBuilder_ClearAll_InTableExtension_BaseAndExtensionArray and its siblings),
 /// a reset of a codeunit in place (`TextBuilder_ClearAll_InOwnerOfSharedCodeunit`),
-/// `Clear` and `Reset` of a record (corpus-pr2811:"COL ASO TB Tests"/TextBuilder_ResetAndInit_Table_BaseAndExtensionArray).
+/// `Clear` and `Reset` of a record (corpus-pr2811:"COL ASO TB Tests"/TextBuilder_ResetAndInit_Table_BaseAndExtensionArray),
+/// and that of the source table's globals when a page validates or saves its record
+/// (corpus-pr2811:"COL ASO TB Tests"/TextBuilder_Page_SetValueAfterFill_ArrayOfSourceTable, `..._SaveAfterFill_...`,
+/// `..._NewRowKeySetByAction_...`, `..._NewRowKeyTyped_...`).
 /// In an object of another kind the global becomes a new array, as before.
 pub(crate) fn reset_keeps(o: &al_ir::Object, i: usize, v: &Value) -> bool {
     use ObjKind::{Codeunit, Page, PageExtension, Report, Table, TableExtension};

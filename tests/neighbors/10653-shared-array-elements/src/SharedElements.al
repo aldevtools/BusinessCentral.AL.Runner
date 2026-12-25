@@ -1,5 +1,6 @@
 // Neighbors of the arrays whose elements are one object (al-runner issue 10653). Of the cells of corpus PR 2103 and corpus PR 2811
-// only the resets of a record, a page, their extensions and a codeunit's owner are repeated here, for TextBuilder. The others are chains of measured steps, places the rule must not reach, and shapes that keep main's result.
+// only the resets of a record, a page, their extensions, a codeunit's owner and a page's source table are
+// repeated here, for TextBuilder. The others are chains of measured steps, places the rule must not reach, and shapes that keep main's result.
 table 50100 "NSE Row"
 {
     fields
@@ -481,6 +482,196 @@ codeunit 50106 "NSE Extension Tests"
         Owner: Codeunit "NSE Owner";
     begin
         AreEqual('aa', Owner.FillClearAllRead());
+    end;
+
+    local procedure AreEqual(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('expected %1, got %2', Expected, Actual);
+    end;
+}
+
+// A page resets the globals of its source table before it validates or saves the record: the arrays of the table keep their object.
+table 50111 "NSE Paged"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Payload; Integer)
+        {
+            trigger OnValidate()
+            begin
+                SeenInValidate := '<' + ReadArray() + '>';
+            end;
+        }
+        field(3; SeenInValidate; Text[50]) { }
+        field(4; SeenInSave; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+
+    var
+        G: array[2] of TextBuilder;
+
+    trigger OnInsert()
+    begin
+        SeenInSave := '<' + ReadArray() + '>';
+    end;
+
+    trigger OnModify()
+    begin
+        SeenInSave := '<' + ReadArray() + '>';
+    end;
+
+    procedure FillArray()
+    begin
+        G[1].Append('a');
+    end;
+
+    procedure ReadArray(): Text
+    begin
+        exit(G[1].ToText() + G[2].ToText());
+    end;
+}
+
+page 50112 "NSE Paged Card"
+{
+    PageType = Card;
+    SourceTable = "NSE Paged";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { }
+            field(Payload; Rec.Payload) { }
+            field(Shown; Shown) { }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                trigger OnAction()
+                begin
+                    Rec.FillArray();
+                end;
+            }
+            action(Show)
+            {
+                trigger OnAction()
+                begin
+                    Shown := '<' + Rec.ReadArray() + '>';
+                end;
+            }
+            action(FillAndSetKey)
+            {
+                trigger OnAction()
+                begin
+                    Rec.FillArray();
+                    Rec.Id := 9;
+                end;
+            }
+        }
+    }
+
+    var
+        Shown: Text;
+}
+
+codeunit 50113 "NSE Page Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure ActionOnly_KeepsTheArray()
+    var
+        Card: TestPage "NSE Paged Card";
+    begin
+        Open(Card);
+        Card.Fill.Invoke();
+        Card.Show.Invoke();
+        AreEqual('<aa>', Card.Shown.Value());
+        Card.Close();
+    end;
+
+    [Test]
+    procedure SetValue_KeepsTheObject()
+    var
+        Row: Record "NSE Paged";
+        Card: TestPage "NSE Paged Card";
+    begin
+        Open(Card);
+        Card.Fill.Invoke();
+        Card.Payload.SetValue(5);
+        Card.Show.Invoke();
+        AreEqual('<aa>', Card.Shown.Value());
+        Card.Close();
+        Row.Get(1);
+        AreEqual('<aa>', Row.SeenInValidate);
+        AreEqual('<aa>', Row.SeenInSave);
+    end;
+
+    [Test]
+    procedure SaveAfterFill_KeepsTheObject()
+    var
+        Row: Record "NSE Paged";
+        Card: TestPage "NSE Paged Card";
+    begin
+        Open(Card);
+        Card.Payload.SetValue(5);
+        Card.Fill.Invoke();
+        Card.Payload.SetValue(6);
+        Card.Fill.Invoke();
+        Card.Close();
+        Row.Get(1);
+        AreEqual('<aa>', Row.SeenInSave);
+    end;
+
+    [Test]
+    procedure NewRow_KeySetByAction_KeepsTheObject()
+    var
+        Row: Record "NSE Paged";
+        Card: TestPage "NSE Paged Card";
+    begin
+        Row.DeleteAll();
+        Card.OpenNew();
+        Card.FillAndSetKey.Invoke();
+        Card.Close();
+        Row.Get(9);
+        AreEqual('<aa>', Row.SeenInSave);
+    end;
+
+    [Test]
+    procedure NewRow_KeyTyped_IsStoredBeforeTheFill()
+    var
+        Row: Record "NSE Paged";
+        Card: TestPage "NSE Paged Card";
+    begin
+        Row.DeleteAll();
+        Card.OpenNew();
+        Card.Id.SetValue(8);
+        Card.Fill.Invoke();
+        Card.Show.Invoke();
+        Card.Close();
+        Row.Get(8);
+        AreEqual('<>', Row.SeenInSave);
+    end;
+
+    local procedure Open(var Card: TestPage "NSE Paged Card")
+    var
+        Row: Record "NSE Paged";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Card.OpenEdit();
+        Card.GoToKey(1);
     end;
 
     local procedure AreEqual(Expected: Text; Actual: Text)
