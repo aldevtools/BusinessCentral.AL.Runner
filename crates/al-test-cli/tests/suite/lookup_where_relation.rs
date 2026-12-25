@@ -81,7 +81,7 @@ fn a_where_relation_lookup_is_filtered_and_refuses_a_page_that_filters_itself() 
 }
 
 /// A lookup list with `ShowCaption = false` on its repeater and `Image` on its action group and action is served; a
-/// `ShowCaption` anywhere else is not.
+/// `ShowCaption` anywhere else is not (assumption `lookup-list-where-relation`, corpus PR 2760).
 #[test]
 fn a_where_relation_lookup_list_may_hide_the_repeater_caption_and_give_actions_images() {
     let list = |repeater: &str, field: &str| {

@@ -459,7 +459,7 @@ impl Session {
                         || matches!(v, ir::PropVal::Lit(text) if text.trim().eq_ignore_ascii_case("false"))
                 })
             });
-        // `ShowCaption = false` on the repeater and `Image` on an action or action group, nowhere else (awaiting their cell).
+        // `ShowCaption = false` on the repeater and `Image` on an action or action group, nowhere else (corpus PR 2760, "LKF Lookup List Facts" ListWithFurtherFacts_FirstRow_OK).
         let captions_and_images = definition.controls.iter().all(|c| {
             c.props.iter().all(|(k, v)| {
                 if k.eq_ignore_ascii_case("showcaption") {
