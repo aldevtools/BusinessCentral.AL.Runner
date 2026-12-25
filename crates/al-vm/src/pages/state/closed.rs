@@ -66,7 +66,6 @@ closed_check! {
     draft_start: draft_start.is_none(),
     draft_from_open: !*draft_from_open,
     draft_from_new: !*draft_from_new,
-    left_opened_shape: !*left_opened_shape,
     unmeasured_new_line_call: !*unmeasured_new_line_call,
     moved_since_open: !*moved_since_open,
     seen_visible: !*seen_visible,

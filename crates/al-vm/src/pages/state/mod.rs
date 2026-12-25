@@ -546,8 +546,6 @@ pub struct PageState {
     /// The new row is the one TestPage.New() started (`new_record`): a part without a link inserts it at its first call as on
     /// OpenNew's row (`new_host_part_access.rs`).
     pub draft_from_new: bool,
-    /// The page has stood on a new row since it opened, stored or not (`stored_key_write.rs`).
-    pub left_opened_shape: bool,
     /// The test made a call on a new line that the caption cells of a standalone ListPart do not make there
     /// (`listpart_own_caption.rs` `note_new_line_call`); an open clears it.
     pub unmeasured_new_line_call: bool,
