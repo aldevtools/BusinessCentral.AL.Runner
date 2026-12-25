@@ -14,8 +14,10 @@
 //! corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit pins; every shape outside it refuses).
 
 use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::conv::option_field_variant::captions_or_main;
 use al_builtins::describe::Describe;
-use al_builtins::filter::{FieldFilter, FilterExpr, needs_quotes};
+use al_builtins::filter::{EqualEnds, FieldFilter, FilterExpr, needs_quotes};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
@@ -38,6 +40,17 @@ fn equal_sign(v: &Value) -> &'static str {
         }
         _ => "",
     }
+}
+
+/// Who reads the list of filters (`Session::get_filters`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FiltersOf {
+    /// `Record.GetFilters`.
+    Record,
+    /// `RecordRef.GetFilters`.
+    RecordRef,
+    /// The text of a Find error.
+    FindError,
 }
 
 impl Session {
@@ -137,16 +150,20 @@ impl Session {
                 return Ok(format!("{y:04}-{m:02}-{dd:02}T{h:02}:{mi:02}:{sec:02}{frac}Z"));
             }
         }
-        // A date filter writes a two-digit year for 2031 to 2038 too, where Format(Date) writes four digits
-        // (corpus:"LT DTF Tests"/GetRange_DateTextForms_English `filter 02/01/31`,
-        // GetRange_FourDigits_OtherWorkDate `filter 02/01/38`). The years 2039 to 2049 are not pinned.
+        // A date filter writes a two-digit year for 2031 to 2049 (corpus:"LT DTF Tests"/GetRange_DateTextForms_English
+        // `filter 02/01/31`, corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_29To39 `01/02/39`,
+        // corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_40To50 `01/02/45`, `01/02/49`,
+        // corpus:"LT AS TestField Texts"/DateFilter_TwoDigitYear_Range `01/02/39..12/30/49`).
         if let Value::Date(d, false) = v {
             let (y, m, day) = al_builtins::format::civil_from_day(*d);
-            if (2031..=2038).contains(&y) {
-                return Ok(format!("{m:02}/{day:02}/{:02}", y % 100));
+            // The pins of 2039 to 2049 run outside a report. In one the text follows its format region.
+            if (2039..=2049).contains(&y) && self.report_code_runs() {
+                return unsupported(
+                    "the text of a date filter value in the years 2039 to 2049 in a report (not pinned)",
+                );
             }
-            if (2039..=2049).contains(&y) {
-                return unsupported("the text of a date filter value in the years 2039 to 2049 (not pinned)");
+            if (2031..=2049).contains(&y) {
+                return Ok(format!("{m:02}/{day:02}/{:02}", y % 100));
             }
         }
         if let Value::Text(s) | Value::Code(s) = v {
@@ -244,6 +261,19 @@ impl Session {
             return Ok(format!("'{text}'"));
         }
         Ok(text)
+    }
+
+    /// A call of a report builtin runs (with all it raises: events, handlers, the request page), a report was started another
+    /// way, or a procedure of a report is on the call stack.
+    fn report_code_runs(&self) -> bool {
+        use al_ir::ObjKind::{Report, ReportExtension};
+        let of_report = |&f: &usize| {
+            let o = &self.engine.program.objects[f];
+            o.is_kind(Report) || o.is_kind(ReportExtension)
+        };
+        self.report.report_calls > 0
+            || !self.report.report_preview_pinned.is_empty()
+            || self.frames.iter().any(of_report)
     }
 
     pub(crate) fn filter_text(&self, e: &FilterExpr) -> Result<String, Signal> {
@@ -344,7 +374,59 @@ impl Session {
         let Ok(Some((false, members))) = self.members_of_field(t, pos) else {
             return e.clone();
         };
-        let captions: std::sync::Arc<[String]> = members.iter().map(|m| m.2.clone()).collect::<Vec<_>>().into();
+        Self::with_captions(&crate::refs::member_captions(&members), e)
+    }
+
+    /// `e` as `GetFilter` and `GetFilters` write a filter on field `pos`: the Option values show the captions in force at the
+    /// call, however the filter was set (corpus PR 2594, localization/app-xliff/TranslatedOptionFiltersDa.al; assumption
+    /// `translated-option-fieldref-value-text`). `SetFilter(F, '%1..%2', X, X)` of an Option field shows both ends,
+    /// `SetRange(F, X, X)` one value.
+    fn filter_text_in_force(&self, t: &TableDef, f: &FieldFilter) -> Result<String, Signal> {
+        let pos = f.field;
+        let option = matches!(t.fields[pos].ty, RtType::Option(_));
+        let both_ends = match (f.equal_ends, &f.expr) {
+            (Some(EqualEnds::Placeholders), FilterExpr::Range(Some(end), Some(_))) if option => {
+                assume(Assumption::TranslatedOptionFieldrefValueText);
+                Some(FilterExpr::RangeSame(end.clone()))
+            }
+            _ => None,
+        };
+        let e = both_ends.as_ref().unwrap_or(&f.expr);
+        let source = self.filter_text(&self.with_option_captions(t, pos, e))?;
+        let id = self.engine.program.objects[t.object as usize].id;
+        let numbers = id.and_then(|n| Some((i32::try_from(n).ok()?, i32::try_from(t.fields[pos].id).ok()?)));
+        let Some(shown_captions) = numbers
+            .filter(|_| option)
+            .and_then(|(table, field)| captions_or_main(self, table, field))
+        else {
+            return Ok(source);
+        };
+        let shown = self.filter_text(&Self::with_captions(&shown_captions.texts, e))?;
+        if shown != source {
+            assume(Assumption::TranslatedOptionFieldrefValueText);
+        }
+        Ok(shown)
+    }
+
+    /// The caption of field `pos` in `GetFilters` of a Record or RecordRef: in the language in force where a translation
+    /// gives it (corpus PR 2594), else [`Self::field_caption`].
+    fn filter_field_caption(&self, t: &TableDef, pos: usize) -> String {
+        let source = self.field_caption(t, pos);
+        let translated = match self.field_caption_translation(t, pos, true) {
+            Ok(Some(caption)) => Some(caption),
+            _ => self.filter_caption_unit(t, pos),
+        };
+        match translated {
+            Some(caption) if caption != source => {
+                assume(Assumption::TranslatedOptionFieldrefValueText);
+                caption
+            }
+            _ => source,
+        }
+    }
+
+    /// `e` with its Option values carrying `captions`.
+    fn with_captions(captions: &std::sync::Arc<[String]>, e: &FilterExpr) -> FilterExpr {
         let map = |v: &Value| match v {
             Value::Option(o, _) => Value::Option(*o, captions.clone()),
             other => other.clone(),
@@ -358,8 +440,8 @@ impl Session {
             FilterExpr::Le(v) => FilterExpr::Le(map(v)),
             FilterExpr::Gt(v) => FilterExpr::Gt(map(v)),
             FilterExpr::Ge(v) => FilterExpr::Ge(map(v)),
-            FilterExpr::Or(xs) => FilterExpr::Or(xs.iter().map(|x| self.with_option_captions(t, pos, x)).collect()),
-            FilterExpr::And(xs) => FilterExpr::And(xs.iter().map(|x| self.with_option_captions(t, pos, x)).collect()),
+            FilterExpr::Or(xs) => FilterExpr::Or(xs.iter().map(|x| Self::with_captions(captions, x)).collect()),
+            FilterExpr::And(xs) => FilterExpr::And(xs.iter().map(|x| Self::with_captions(captions, x)).collect()),
             other => other.clone(),
         }
     }
@@ -372,20 +454,29 @@ impl Session {
             .filters
             .iter()
             .filter(|f| f.field == pos && f.group == r.filter_group)
-            .map(|f| self.filter_get_text(&table, f))
+            .map(|f| self.filter_get_text(&table, f, true))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(parts.join(""))
     }
 
-    /// One filter of `table` as `GetFilter` writes it (also the filter texts of a profile, `profile_ops.rs`).
-    pub(crate) fn filter_get_text(&self, table: &al_data::TableDef, f: &FieldFilter) -> Result<String, Signal> {
+    /// One filter of `table` as `GetFilter` writes it (`in_force`); the filter texts of a profile (`profile_ops.rs`) keep the
+    /// source captions, no probe measured them.
+    pub(crate) fn filter_get_text(
+        &self,
+        table: &al_data::TableDef,
+        f: &FieldFilter,
+        in_force: bool,
+    ) -> Result<String, Signal> {
         self.enum_ml_filter_check(table, f)?;
         // `<>'XYZ-* '`: corpus PR 1503 (open) record/filters/PlaceholderWildcardSuffix.al Text_NotEqualPlaceholder_StarSuffixValues;
         // assumption `filter-placeholder-wildcard-edges`.
         if let Some(p) = f.expr.edge_blank_not_like() {
             return Ok(format!("<>'{p}'"));
         }
-        self.filter_text(&self.with_option_captions(table, f.field, &f.expr))
+        match in_force {
+            true => self.filter_text_in_force(table, f),
+            false => self.filter_text(&self.with_option_captions(table, f.field, &f.expr)),
+        }
     }
 
     /// The filters of the current filter group, in declaration order (field position).
@@ -452,21 +543,25 @@ impl Session {
     }
 
     /// `GetFilters`: `Caption: filter` pairs joined by `, ` (docs/probes-needed.md), in the order `get_filters_order` gives
-    /// (`record`: the record method GetFilters, not RecordRef.GetFilters or the text of a Find error).
-    pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, record: bool) -> Result<String, Signal> {
+    /// (`reader`). The text of a Find error keeps the source captions: no probe measured it.
+    pub(crate) fn get_filters(&self, rec: &Rec, t: &TableDef, reader: FiltersOf) -> Result<String, Signal> {
+        let in_force = reader != FiltersOf::FindError;
         let mut parts = Vec::new();
         // A record on MarkedOnly names it first (corpus:"LT P128 Sel Tests" `marked A only`,
         // corpus:"LT P135 Sel Filter Tests"/P135_SelFilter_GroupMarkedPresetTwice `filters=[Marked: Yes]` with no other filter).
         if rec.borrow().marked_only {
             parts.push("Marked: Yes".to_string());
         }
-        for f in self.get_filters_order(rec, t, record)? {
+        for f in self.get_filters_order(rec, t, reader == FiltersOf::Record)? {
             self.enum_ml_filter_check(t, &f)?;
-            parts.push(format!(
-                "{}: {}",
-                self.field_caption(t, f.field),
-                self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?
-            ));
+            let (caption, text) = match in_force {
+                true => (self.filter_field_caption(t, f.field), self.filter_text_in_force(t, &f)?),
+                false => (
+                    self.field_caption(t, f.field),
+                    self.filter_text(&self.with_option_captions(t, f.field, &f.expr))?,
+                ),
+            };
+            parts.push(format!("{caption}: {text}"));
         }
         Ok(parts.join(", "))
     }
@@ -822,7 +917,7 @@ impl Session {
                         };
                         filters.retain(|f| f.field != pos);
                         filters.push(FieldFilter {
-                            typed_equal_ends: false,
+                            equal_ends: None,
                             lang: al_builtins::filter::filter_language(),
                             field: pos,
                             expr,

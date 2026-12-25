@@ -192,6 +192,16 @@ pub(crate) fn carry<T>(
     Ok(done)
 }
 
+/// Puts `bytes` in the place of what `buf` holds, the position its streams share at `shared`, if any (`stream_after_stop`).
+pub(crate) fn put_bytes(buf: &mut BlobBuf, bytes: Vec<u8>, shared: Option<usize>) {
+    let phase = valid(buf).map_or(Phase::Out, |p| p.phase);
+    buf.shared_pos = None;
+    buf.bytes = bytes;
+    if let Some(at) = shared {
+        set(buf, at, phase);
+    }
+}
+
 /// Where the copy from `src` into `out` starts reading, when both are streams of one Blob, else `None` (main's copy from the
 /// InStream's own position). The answer is the Blob's shared position: the copy reads the bytes from there, the caller then sets
 /// the write position after them and writes them there. Measured (corpus probe ImageHandlerSelfCopy.al, on a Temp Blob, a

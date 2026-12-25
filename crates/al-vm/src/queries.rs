@@ -7,23 +7,22 @@
 //! Every behaviour is pinned by a corpus test cited at the code or is refused with
 //! `Signal::Unsupported`; the open questions are in docs/probes-needed.md.
 //!
-//! Query objects: Open, Read, column values, SaveAs. Entry points: `query_op`, `query_open_started`,
-//! `query_column`.
+//! Query objects: Open, Read, column values, SaveAs. Entry points: `query_op`, `query_column`. An `Open` on a query that is
+//! open: `query_reopen`.
 
 use crate::Session;
 use crate::query_getter_pins;
 use crate::query_group_key::{ScanKeys, group_columns};
-use crate::query_reopen::ReopenCall;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::collation;
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr, all_match_on};
-
 use al_builtins::native::{AlError, Signal, text_of, unsupported};
 use al_builtins::ops;
 use al_builtins::query_column_filter::{ColumnFilterCall, ColumnFilterState};
+use al_builtins::query_run::{QueryRow, QueryRun};
 use al_builtins::stream_borrowed::{Route, unmarked_behind_bytes, write_routed};
-use al_builtins::value::{QueryRow, QueryRun, QueryState, RtType, Value};
+use al_builtins::value::{QueryState, RtType, Value};
 use al_data::TableDef;
 use al_ir as ir;
 
@@ -265,8 +264,6 @@ impl Session {
         recv: Option<&mut Value>,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
-        // The global the call goes through, when `run_native` saw one (`query_reopen`).
-        let receiver = self.query_receiver.take();
         self.note_other_tx_call();
         if method == "SaveAsCsvStatic" {
             return self.query_save_csv_static(args);
@@ -288,6 +285,9 @@ impl Session {
             self.refuse_query_read_while_deferred(def, method)?;
         }
         if qs.borrow().in_before_open {
+            let row_limit_read = method == "TopNumberOfRows" && args.is_empty();
+            let what = if row_limit_read { "TopNumberOfRows()" } else { method };
+            Self::refuse_in_reopening_trigger(&qs.borrow(), what)?;
             match method {
                 // CurrQuery.Open and CurrQuery.Close inside OnBeforeOpen raise; the trigger does not run again
                 // (corpus:"LT CH Query Leads"/OnBeforeOpen_CallsOpen, corpus:"LT CH Query Leads"/OnBeforeOpen_CallsSaveAsXml, corpus:"LT CH Query Leads"/OnBeforeOpen_CallsClose, OnBeforeOpen_CallsOpen / _CallsClose).
@@ -317,8 +317,10 @@ impl Session {
                 _ => {}
             }
         }
-        if self.query_reopen_step(def, &qs, ReopenCall::Method(method, args), receiver)? {
-            return Ok(Value::Boolean(true));
+        if matches!(method, "SaveAsXml" | "SaveAsJson" | "SaveAsCsv") {
+            if let Some(run) = qs.borrow_mut().run.as_mut() {
+                run.saved_as = true;
+            }
         }
         match method {
             "Open" if self.field_table_query_open(def, object) => {
@@ -331,10 +333,8 @@ impl Session {
             "Open" if self.field_table_query(def) => unsupported(FIELD_TABLE_QUERY_REFUSAL),
             "Open" => {
                 // Opening an open query is not an error (corpus:"Probe Query Contracts":
-                // Query_StateMisuse_DoesNotThrow); once rows were read what it does is not pinned.
-                if qs.borrow().run.as_ref().is_some_and(|r| r.started) {
-                    Self::query_open_started(&qs)?;
-                }
+                // Query_StateMisuse_DoesNotThrow); once rows were read: `query_reopen`.
+                let rows_left = self.query_open_started(def, &qs)?;
                 // OnBeforeOpen runs inside Open, after the filters set so far, and a filter it sets
                 // applies to this read (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables).
                 if let Some(ri) = engine.program.objects[object]
@@ -346,12 +346,13 @@ impl Session {
                     qs.borrow_mut().in_before_open = true;
                     let r = self.call(object, ri, inst, Vec::new());
                     qs.borrow_mut().in_before_open = false;
+                    self.reopening_trigger_ended(rows_left, &r)?;
                     r?;
                 }
                 // Open does not run the query; the first Read does.
                 let mut q = qs.borrow_mut();
                 q.closed = false;
-                q.run = Some(QueryRun::opened());
+                q.run = Some(QueryRun::opened(self.query_opened_at()));
                 Ok(Value::Boolean(true))
             }
             "Read" => self.query_read(def, &qs),
@@ -786,6 +787,7 @@ impl Session {
         // A second SaveAsCsv into the stream a SaveAsCsv wrote, with nothing written between them: the file is the second one
         // (corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_UnknownId, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Twice, a longer second file). Whether a shorter one
         // leaves the end of the first, and a SaveAsCsv after other writes, are not pinned.
+        al_builtins::stream_after_stop::before_other_writer(&blob);
         let (pos, len) = {
             let b = blob.borrow();
             (b.write_pos, b.bytes.len())
@@ -807,13 +809,7 @@ impl Session {
     }
 
     /// The value of column `column` in the row `Read` returned last.
-    /// `global` is the global variable the read goes through (object index of the routine, slot), if it is one.
-    pub(crate) fn query_column(
-        &mut self,
-        q: Value,
-        column: usize,
-        global: Option<(usize, usize)>,
-    ) -> Result<Value, Signal> {
+    pub(crate) fn query_column(&mut self, q: Value, column: usize) -> Result<Value, Signal> {
         // Reading a buffered column bypasses builtin dispatch and makes no store access.
         if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
             *hook = crate::stale_own_modify::HookGet::Unmeasured;
@@ -826,8 +822,8 @@ impl Session {
             .query
             .as_ref()
             .expect("a query object");
-        self.query_reopen_step(def, &qs, ReopenCall::Column(column), global)?;
         let qs = qs.borrow();
+        Self::refuse_in_reopening_trigger(&qs, "column read")?;
         mark_removal(qs.run.as_ref());
         if def.columns[column].filter_element {
             // A filter() element read before Open, or after Open without a Read, raises as a column read without a
@@ -1035,29 +1031,6 @@ impl Session {
         placed.into_iter().map(|i| filters[i].clone()).collect()
     }
 
-    /// `Open` on a query that was read from. After a filter changed mid-read it runs again with the new filters
-    /// (corpus:"LT PnA Q OpenRead"/SetRangeAndOpenAfterRead, corpus:"LT PnA Q OpenRead"/CloseSetRangeReopen, SetRangeAndOpenAfterRead: `next-entry` 4). After the last row
-    /// (with or without a SetRange or SetFilter since) it runs again too, with the new filters
-    /// (corpus:"LT Query Read To End"/SetRange_AfterLastRow_ThenOpenAndRead, corpus:"LT Query Read To End"/SetFilter_AfterLastRow_ThenOpenAndRead, corpus:"LT Query Read To End"/Open_Twice_AfterLastRow: SetRange_AfterLastRow_ThenOpenAndRead,
-    /// SetFilter_AfterLastRow_ThenOpenAndRead, Open_Twice_AfterLastRow). The one pinned Open while rows are left is
-    /// `query_reopen`'s; any other is not pinned.
-    fn query_open_started(qs: &Qs) -> Result<(), Signal> {
-        let filters_changed = qs.borrow().run.as_ref().is_some_and(|r| r.filters_changed);
-        if !Self::query_read_to_the_end(qs) && !filters_changed {
-            return unsupported("Open on a query that is already open and was read from (not pinned)");
-        }
-        qs.borrow_mut().run = None;
-        Ok(())
-    }
-
-    /// Whether the query was read to its last row (its last Read returned false).
-    fn query_read_to_the_end(qs: &Qs) -> bool {
-        qs.borrow()
-            .run
-            .as_ref()
-            .is_some_and(|r| r.started && r.current.is_none() && r.next >= r.rows.len())
-    }
-
     fn query_read(&mut self, def: &ir::Query, qs: &Qs) -> Result<Value, Signal> {
         // Read on a query that is not open returns false
         // (corpus:"Probe Query Contracts"/Query_StateMisuse_DoesNotThrow).
@@ -1131,6 +1104,7 @@ impl Session {
         let row = run.rows[run.next].clone();
         run.next += 1;
         run.returned += 1;
+        run.read_at = self.store.change_counter();
         run.current = Some(row.columns);
         run.last_key = Some(row.key);
         Ok(Value::Boolean(true))
@@ -1330,7 +1304,7 @@ impl Session {
                     _ => return unsupported("a table filter condition of this form"),
                 };
                 plan.scan[i].push(FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: c.field,
                     expr,
@@ -1378,7 +1352,7 @@ impl Session {
                     group.outer.push((at, expr));
                 } else {
                     group.scan.push(FieldFilter {
-                        typed_equal_ends: false,
+                        equal_ends: None,
                         lang: al_builtins::filter::filter_language(),
                         field: at,
                         expr,
@@ -1391,7 +1365,7 @@ impl Session {
                 // corpus:"QFF Query FlowField Tests"/FlowFilterFlowFieldColumn_FilterSet_NarrowsAggregate, corpus:"QFF Query FlowField Tests"/JoinFlowFilterFlowFieldColumn_FilterSet_NarrowsAggregate: it sets the flow filter of the
                 // FlowFields of the dataitem; it never constrains the rows.
                 plan.flow[c.item].push(FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field,
                     expr,
@@ -1403,7 +1377,7 @@ impl Session {
                 plan.outer.push((c.item, field, expr));
             } else if schema.stored {
                 plan.scan[c.item].push(FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field,
                     expr,
@@ -1819,7 +1793,7 @@ impl Session {
                 let linked = item.link_items.get(k).copied().unwrap_or(parent);
                 let v = ops::convert(chosen[linked][*theirs].clone(), &t.fields[*own].ty)?;
                 filters.push(FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: *own,
                     expr: FilterExpr::Eq(v),
