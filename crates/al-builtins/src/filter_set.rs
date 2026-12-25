@@ -53,6 +53,17 @@ impl FilterSet {
         self.items.retain(|f| !(f.field == field && f.group == group));
     }
 
+    /// Replaces the filters of every group `covers` names with those of `from`, the notes on them included: a filter and
+    /// its note move as one. With every group covered the set ends equal to `from`, order included.
+    pub fn replace_groups(&mut self, from: &FilterSet, covers: impl Fn(i32) -> bool) {
+        self.items.retain(|f| !covers(f.group));
+        self.items.extend(from.items.iter().filter(|f| covers(f.group)).cloned());
+        self.unread_writer.retain(|k| !covers(k.1));
+        self.unread_writer
+            .extend(from.unread_writer.iter().filter(|k| covers(k.1)));
+        self.keys = None;
+    }
+
     /// Takes every filter off, and the notes on them.
     pub fn clear(&mut self) {
         self.items.clear();

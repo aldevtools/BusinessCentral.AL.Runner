@@ -1393,3 +1393,65 @@ fn a_call_between_the_landing_and_the_first_flag_set_filter_that_no_cell_makes_k
         assert_eq!(got, want, "before {pre}");
     }
 }
+
+// ---- round 11: OnInit neither removes nor adds the note on a handed filter ----
+
+const NOTES_SRC: &str = r#"
+table 50190 "Note Row" { fields { field(1; "No."; Integer) { } field(2; Flag; Boolean) { } } keys { key(PK; Flag, "No.") { } } }
+table 50191 "Note Cfg" { fields { field(1; PK; Code[10]) { } field(2; Form; Code[20]) { } } keys { key(PK; PK) { } } }
+page 50192 "Note List"
+{
+    PageType = List; SourceTable = "Note Row";
+    layout { area(Content) { repeater(R) { field("No."; Rec."No.") { } } } }
+    trigger OnInit()
+    var Cfg: Record "Note Cfg"; Src: Record "Note Row";
+    begin
+        Cfg.Get('');
+        case Cfg.Form of
+            'RESET': Rec.Reset();
+            'SAME': Rec.SetRange(Flag, true);
+            'VIEW': Rec.SetView('WHERE(Flag=CONST(false))');
+            'CFIL': begin Src.SetRange(Flag, false); Src.CopyFilter(Flag, Rec.Flag); end;
+        end;
+    end;
+}
+codeunit 50193 T
+{
+    var Seen: Text;
+    procedure Go(Writer: Text; Init: Text): Text
+    var Cfg: Record "Note Cfg"; Row: Record "Note Row"; Src: Record "Note Row"; P: TestPage "Note List";
+    begin
+        Row."No." := 1; Row.Flag := true; Row.Insert();
+        Cfg.Form := Init; Cfg.Insert();
+        Row.Reset();
+        case Writer of
+            'RANGE': Row.SetRange(Flag, true);
+            'CFILTER': begin Src.SetRange(Flag, true); Src.CopyFilter(Flag, Row.Flag); end;
+            'SETVIEW': Row.SetView('WHERE(Flag=CONST(true))');
+            'COPY': begin Src.SetRange(Flag, true); Row.Copy(Src); end;
+            'RECFILTER': begin Row.Get(true, 1); Row.SetRecFilter(); end;
+        end;
+        P.Trap();
+        Page.Run(Page::"Note List", Row);
+        exit(P.Filter.GetFilter(Flag));
+    end;
+}
+"#;
+
+#[test]
+fn oninit_neither_removes_nor_adds_the_writer_note_of_a_handed_filter() {
+    // corpus-pr2568:"LT SQX Handed Note Tests" (BC 28.5): the handed filter reads as after an OnInit without a write.
+    let get = |writer: &str, init: &str| {
+        let args = vec![
+            Value::Text(writer.to_string().into()),
+            Value::Text(init.to_string().into()),
+        ];
+        text(run_with(NOTES_SRC, "T", "Go", args).map(|(v, _)| v))
+    };
+    for writer in ["RANGE", "CFILTER", "SETVIEW", "COPY", "RECFILTER"] {
+        let want = get(writer, "NONE");
+        for init in ["RESET", "SAME", "VIEW", "CFIL"] {
+            assert_eq!(get(writer, init), want, "{writer} {init}");
+        }
+    }
+}
