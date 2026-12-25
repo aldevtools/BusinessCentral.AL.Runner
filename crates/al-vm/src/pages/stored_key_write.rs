@@ -7,6 +7,8 @@
 //! the page), not a blank new line nor a blank key on a page in create mode that has parts or on the Card
 //! of `blank_key_retyped.rs`, and the control shows its single Code
 //! primary key.
+//! The assumption is marked at the write, or, where only a later call could show what it left, at that call
+//! (`key_write_unseen_until_a_later_call`).
 //! Page triggers and what they left, properties, extensions, subscribers, `CurrPage.Editable`, pending edits and the way
 //! the row was reached make no difference (the same cells). A part counts in the content area of a Card or Document host. A field outside the
 //! key is written. Not measured, so written as before: a composite key, a key of another type, a validate
@@ -32,12 +34,22 @@ fn inert<'a>(mut names: impl Iterator<Item = &'a String>) -> bool {
 
 impl Session {
     /// Whether the write is one BC ignores; if so, does what BC does for it all the same.
-    pub(super) fn ignore_stored_key_write(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+    pub(super) fn ignore_stored_key_write(
+        &mut self,
+        st: &St,
+        idx: usize,
+        value: Option<&Value>,
+    ) -> Result<bool, Signal> {
         if !self.stored_key_write_ignored(st, idx)? {
             return Ok(false);
         }
         // Before the saves, so that a test which catches one of their errors is flagged too.
-        assume(Assumption::TestpageStoredKeySetvalue);
+        // Where nothing can see yet what the write left, the mark waits for the call that can (`see_unseen_key_write`).
+        if self.key_write_unseen_until_a_later_call(st, idx, value)? {
+            st.borrow_mut().unseen_key_write = true;
+        } else {
+            assume(Assumption::TestpageStoredKeySetvalue);
+        }
         // A control write ends the shape `next_held_row_read` reads in, as in `set_value_reading_held_row`.
         st.borrow_mut().next_held_row = None;
         if st.borrow().host.is_some() {
@@ -50,6 +62,88 @@ impl Session {
         self.refresh_host_before_set_value(st, idx, PageMethod::SetValue)?;
         self.activate_for_set_value(st, idx)?;
         Ok(true)
+    }
+
+    /// Whether only a later call on the page could show what the ignored write left: a page the test opened itself, over a
+    /// temporary source with no parts, with no page code but OnOpenPage and no modify or rename code on the table, and a
+    /// value the key holds. The database is untouched, so
+    /// a test that writes and only closes ends alike either way (corpus:"LT PnG Temp Source"/NewRowOfTheTemporarySource
+    /// pins that the write raises nothing).
+    fn key_write_unseen_until_a_later_call(
+        &mut self,
+        st: &St,
+        idx: usize,
+        value: Option<&Value>,
+    ) -> Result<bool, Signal> {
+        // A text longer than the key raises in the ordinary write and not here: the write itself shows that.
+        let fits = matches!(
+            (self.control_field(st, idx).map(|f| f.ty.clone()), value),
+            (Some(RtType::Code(max)), Some(Value::Text(v) | Value::Code(v)))
+                if max.is_none_or(|m| v.chars().count() <= m as usize)
+        );
+        if !fits {
+            return Ok(false);
+        }
+        {
+            let s = st.borrow();
+            if !s.opened_by_test
+                || s.modal
+                || s.caught_by_trap
+                || s.host.is_some()
+                || !s.parts.is_empty()
+                || !s.hidden_parts.is_empty()
+            {
+                return Ok(false);
+            }
+        }
+        if !self.page_rec(st).borrow().temporary || self.declares_record_trigger(st, &["onmodify", "onrename"]) {
+            return Ok(false);
+        }
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        if page.triggers.iter().any(|(n, _)| n != "onopenpage") || !page.ext_triggers.is_empty() {
+            return Ok(false);
+        }
+        let object = st.borrow().object as usize;
+        for event in [
+            "onqueryclosepageevent",
+            "onclosepageevent",
+            "onmodifyrecordevent",
+            "oninsertrecordevent",
+            "onaftergetrecordevent",
+            "onaftergetcurrrecordevent",
+        ] {
+            if self.has_listeners(object, event, None)? {
+                return Ok(false);
+            }
+        }
+        let table = self.table(&self.page_rec(st))?;
+        for when in ["onbefore", "on", "onafter"] {
+            for op in ["modify", "rename"] {
+                if !self.ext_triggers(&table, &format!("{when}{op}")).is_empty() {
+                    return Ok(false);
+                }
+            }
+        }
+        for event in [
+            "onbeforemodifyevent",
+            "onaftermodifyevent",
+            "onbeforerenameevent",
+            "onafterrenameevent",
+        ] {
+            if self.listened(&table, event, None)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// The test makes call `method` on `st`: any call but `Close` can show what an ignored key write left, so the write's
+    /// assumption is marked now.
+    pub(super) fn see_unseen_key_write(st: &St, method: PageMethod) {
+        if method != PageMethod::Close && std::mem::take(&mut st.borrow_mut().unseen_key_write) {
+            assume(Assumption::TestpageStoredKeySetvalue);
+        }
     }
 
     fn stored_key_write_ignored(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {

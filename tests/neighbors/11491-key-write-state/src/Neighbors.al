@@ -682,6 +682,76 @@ page 50741 "NB Hidden Part Card"
         ShowLines: Boolean;
 }
 
+page 50742 "NB Temp Close Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Id := 'H';
+        Rec.Insert();
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+}
+
+table 50743 "NB Ext Code"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+tableextension 50744 "NB Ext Code Ext" extends "NB Ext Code"
+{
+    trigger OnBeforeRename()
+    begin
+    end;
+}
+
+page 50745 "NB Temp Ext Card"
+{
+    PageType = Card;
+    SourceTable = "NB Ext Code";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.Id := 'H';
+        Rec.Insert();
+    end;
+}
+
 codeunit 50715 "NB Tests"
 {
     Subtype = Test;
@@ -1306,6 +1376,62 @@ codeunit 50739 "NB Blank Key Tests"
         P.IdCtl.SetValue('K');
         if P.IdCtl.Value() <> '' then
             Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure TempWriteThenClose()
+    var
+        P: TestPage "NB Temp Card";
+    begin
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        P.Close();
+    end;
+
+    [Test]
+    procedure TempWriteThenCloseTrigger()
+    var
+        P: TestPage "NB Temp Close Card";
+    begin
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        P.Close();
+    end;
+
+    [Test]
+    procedure StoredWriteThenClose()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Code Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        P.Close();
+        if not R.Get('H') then
+            Error('renamed');
+    end;
+
+    [Test]
+    procedure TempExtTriggerWriteThenClose()
+    var
+        P: TestPage "NB Temp Ext Card";
+    begin
+        P.OpenEdit();
+        P.IdCtl.SetValue('K');
+        P.Close();
+    end;
+
+    [Test]
+    procedure TempLongWriteThenClose()
+    var
+        P: TestPage "NB Temp Card";
+    begin
+        P.OpenEdit();
+        P.IdCtl.SetValue('ABCDEFGHIJK');
         P.Close();
     end;
 }

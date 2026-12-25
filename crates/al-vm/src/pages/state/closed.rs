@@ -203,6 +203,7 @@ closed_check! {
     action_refresh_unheld: !*action_refresh_unheld,
     server_lag: server_lag.is_none(),
     next_held_row: next_held_row.is_none(),
+    unseen_key_write: !*unseen_key_write,
     test_calls: test_calls.is_empty(),
     test_calls_overflow: !*test_calls_overflow,
     first_last_stay: !*first_last_stay,

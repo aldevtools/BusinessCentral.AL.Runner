@@ -18,3 +18,8 @@ NB Tests::UnsavedHostPartKey	ASSUMED testpage-stored-key-setvalue (corpus PR 273
 NB Tests::PendingHostThenPartKey	ASSUMED testpage-stored-key-setvalue (corpus PR 2702; issue 11491: the stored host edit is saved and the key write is ignored)
 NB Blank Key Tests::BlankKeyListOpenNew	ASSUMED testpage-stored-key-setvalue (corpus PR 2767; issue 11491: a stored row with a blank key keeps it)
 NB Blank Key Tests::BlankKeyHiddenPartCard	ASSUMED testpage-stored-key-setvalue (corpus PR 2767; issue 11491: a stored row with a blank key keeps it)
+NB Blank Key Tests::StoredWriteThenClose	ASSUMED testpage-stored-key-setvalue (issue 11491: a stored source keeps the mark, a later read of the table can see the write)
+NB Blank Key Tests::TempWriteThenClose	PINNED corpus:"LT PnG Temp Source"/NewRowOfTheTemporarySource a write and Close on a temporary source is clean
+NB Blank Key Tests::TempWriteThenCloseTrigger	ASSUMED testpage-stored-key-setvalue (issue 11491: OnClosePage can see the write, so it keeps the mark)
+NB Blank Key Tests::TempExtTriggerWriteThenClose	ASSUMED testpage-stored-key-setvalue (issue 11491: a table extension rename trigger could see the write, so it keeps the mark)
+NB Blank Key Tests::TempLongWriteThenClose	ASSUMED testpage-stored-key-setvalue (issue 11491: the ordinary write raises on a text longer than the key, so it keeps the mark)

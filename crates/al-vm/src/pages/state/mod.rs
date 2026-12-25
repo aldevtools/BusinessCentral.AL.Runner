@@ -948,6 +948,8 @@ pub struct PageState {
     /// The key of the row a `Next` that started `server_lag` just moved onto, on the page `held_row_page_pinned` names, and
     /// the store's write mark then (`next_held_row_read`). Any other call on the page or its controls clears it.
     pub next_held_row: Option<(Vec<Value>, (i64, u64))>,
+    /// A key write was ignored and no call since could show it (`stored_key_write.rs`): the next one marks the assumption.
+    pub(in crate::pages) unseen_key_write: bool,
     /// The calls the test client made on the page since it opened, the running one last (`pinned_shape.rs`).
     pub test_calls: Vec<crate::pages::pinned_shape::TestCall>,
     /// The test made more calls than `test_calls` keeps.
