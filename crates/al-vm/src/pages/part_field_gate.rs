@@ -19,6 +19,9 @@
 //!   with one and parts linked by `field(...)`), opened by the test's OpenEdit or OpenView, behind any mix of an Editable or
 //!   Enabled expression, the literal `Editable = false`, `Editable = true` or `Enabled = false`; `Enabled()` of an action of
 //!   the part. The facts of the host's state that the probes flip, where they flip them, are `flips_measured`.
+//! - **A host however it opened** (assumption part-field-under-part-control-property; corpus PR 2794
+//!   `pages/parts/PartEditableModalHost.al`, `modal_host_measured`): also a host AL code opened for edit (Page.RunModal,
+//!   Page.Run, a Page variable, an action), and a host that `CurrPage.Editable(false)` or `Editable(false)` locked.
 //! - **The host's state first and last** (`part_host_state`): a group of the host that says false, a CardPart that shows no
 //!   row, and a host without a source table that the test opened with OpenView, or whose page says `Editable = false`, answer there, before and after the part
 //!   control (al-runner issue 10745).
@@ -31,8 +34,8 @@
 //!   where the runner's own answer is Yes (PartEditableFlips.al `CardLnkCP_Base_EmptyPart`, corpus PR 2169).
 //! - **Every other shape answers as before** (`part_field_gate_unmeasured`): a part further down a chain of parts, a host
 //!   that is no Card or Document, a part that is no ListPart or CardPart, a link other than `field(...)` entries, a literal
-//!   `Enabled = true`, a host the test did not open with its own OpenEdit or OpenView, and a state of the host that
-//!   `flips_measured` does not list.
+//!   `Enabled = true`, a host the test opened with OpenNew or code opened in another mode, and a state of the host that
+//!   neither `flips_measured` nor `modal_host_measured` takes.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -53,6 +56,8 @@ struct Layout {
     has_source: bool,
     /// The host is in view mode.
     view: bool,
+    /// The test's own OpenEdit or OpenView opened the host.
+    test_opened: bool,
 }
 
 /// A fact of the host's state that the probes flip (`flips_measured`).
@@ -128,8 +133,17 @@ impl Session {
         // PartUnderGroupState.al Card_View `EdOffEnPart`: an Enabled() read behind a part control whose only property is an
         // Enabled expression, under a group that says Editable = false, opened for view (corpus PR 2163).
         let enabled_expression_read = !editable && ed.is_none() && matches!(en, Some(ir::PropVal::Routine(_)));
-        if !flips_measured(&layout, &flips, enabled_expression_read) {
-            return self.part_field_gate_unmeasured(st, editable);
+        if !layout.test_opened || !flips_measured(&layout, &flips, enabled_expression_read) {
+            if !field || !modal_host_measured(&layout, &flips, ed, en) {
+                return self.part_field_gate_unmeasured(st, editable);
+            }
+            // With the property true the answer stays the earlier one, under its own assumption.
+            let property = if ed.is_some() { "editable" } else { "enabled" };
+            if self.prop_bool_now(&host, idx, property, true)? {
+                return self.part_field_gate_unmeasured(st, editable);
+            }
+            assume(Assumption::PartFieldUnderPartControlProperty);
+            return Ok((editable == ed.is_some()).then_some(false));
         }
         if field && flips.contains(&Flip::GroupFalse) {
             // GrpEdOff_Action, GrpEnOff_Action: BC answers No. Behind a part control that says No too, that is the rule's
@@ -162,12 +176,16 @@ impl Session {
     /// The layout of the part control `idx` of `host` that shows `st`, when the probes measure it (see the module header).
     fn part_layout(&self, st: &St, host: &St, idx: usize) -> Option<Layout> {
         // `test_open_edit` and `test_open_view` also say the host is no part itself.
-        let view = {
+        let (view, test_opened) = {
             let h = host.borrow();
-            if !h.test_open_edit() && !h.test_open_view() {
+            let test_opened = h.test_open_edit() || h.test_open_view();
+            // PartEditableModalHost.al: a page AL code opened for edit, not switched since.
+            let code_opened =
+                h.host.is_none() && !h.opened_by_test && h.mode == PageMode::Edit && !h.mode_switched_since_open;
+            if !test_opened && !code_opened {
                 return None;
             }
-            h.test_open_view()
+            (h.test_open_view(), test_opened)
         };
         let engine = self.engine();
         let control = &page_of(&engine, host).controls[idx];
@@ -199,7 +217,7 @@ impl Session {
         let list = part_type == "listpart";
         let card_list_with_source = host_type == "card" && list && has_source;
         Some(Layout {
-            pinned: card_list_with_source && linked,
+            pinned: card_list_with_source && linked && test_opened,
             linked,
             flipped: if has_source {
                 linked && (list || host_type == "card")
@@ -210,6 +228,7 @@ impl Session {
             card_part: !list,
             has_source,
             view,
+            test_opened,
         })
     }
 
@@ -462,6 +481,25 @@ impl Session {
 /// Whether `p` is the literal false.
 fn literal_false(p: Option<&ir::PropVal>) -> bool {
     matches!(p, Some(ir::PropVal::Lit(v)) if !is_true(v))
+}
+
+/// The cells of PartEditableModalHost.al (corpus PR 2794): a Card or a Document with a source table and its linked
+/// ListPart, in edit mode; the part control's only property is an Editable or an Enabled expression or the literal
+/// `Editable = false`; the host may be locked by code, the part may show no row. A field only.
+fn modal_host_measured(layout: &Layout, flips: &[Flip], ed: Option<&ir::PropVal>, en: Option<&ir::PropVal>) -> bool {
+    let one_property = match (ed, en) {
+        (Some(ir::PropVal::Routine(_)), None) | (None, Some(ir::PropVal::Routine(_))) => true,
+        (Some(_), None) => literal_false(ed),
+        _ => false,
+    };
+    one_property
+        && layout.linked
+        && layout.has_source
+        && !layout.card_part
+        && !layout.view
+        && flips
+            .iter()
+            .all(|f| matches!(f, Flip::HostLockedByCode | Flip::PartOnNoRow))
 }
 
 /// Whether the probes measure `flips` on `layout`. None on every layout, in either mode (PartEditableMatrix.al). On the
