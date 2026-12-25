@@ -986,6 +986,120 @@ codeunit 50100 "NB FAR Tests"
             Error('seen %1', Seen);
     end;
 
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure Host_SetView()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        Seen := '';
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.DoSetView.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;| R2 R2' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure Host_SetRecFilter()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        Seen := '';
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.DoSetRecFilter.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;| R2 R2' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure Host_CopyFilters()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        Seen := '';
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.DoCopyFilters.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;| R2 R2' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure Host_SetFilter()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        Seen := '';
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.DoSetFilter.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;| R2 R2' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure Host_Refill()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        Seen := '';
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.DoRefill.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;|' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure Host_ExtensionAction()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        Seen := '';
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.ExtReset.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;| R2 R2' then
+            Error('seen %1', Seen);
+    end;
+
     [MessageHandler]
     procedure MessageHandler(Message: Text[1024])
     begin

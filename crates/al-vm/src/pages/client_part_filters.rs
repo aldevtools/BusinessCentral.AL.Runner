@@ -20,50 +20,58 @@ pub(super) struct HeldPart {
 }
 
 impl Session {
-    /// The part of `st` whose group 0 filters are the test's. Measured: a Card the test did not switch, opened with OpenEdit,
+    /// The parts of `st` whose group 0 filters are the test's. Measured: a Card the test did not switch, opened with OpenEdit,
     /// or with OpenView when it has no source table and the part's is temporary (corpus PR 2776, NoSrcHostPartViewBlankLine.al
-    /// "PAG VBL Tests"/ValueFilter_BuildQuiet_FilterStillApplies); its one part an unlinked ListPart without a row trigger; the
-    /// part's primary key ascending, no marks, no other filter group; the test's filters matching a row. With no test filter,
-    /// or with a filter page code added beside it, no cell says what BC does, and the part keeps what the action leaves. Where
-    /// the action leaves `Rec` decides nothing: it is on a blanked record after Copy ("LT FSR Test"/
-    /// TPart_One_Copy_HostAction_ViewKept).
+    /// "PAG VBL Tests"/ValueFilter_BuildQuiet_FilterStillApplies); no hidden part; each held part an unlinked ListPart
+    /// without a row trigger, however many parts the host has ("LT FSR2 Test"/TwoParts_BothFiltered_ChangeBoth,
+    /// ThreeParts_ChangeLast, ListPartAndCardPart_Reset); its primary key ascending, no marks, no other filter group; the
+    /// test's filters matching a row. With no test filter, or with a filter page code added beside it, no cell says what BC
+    /// does, and the part keeps what the action leaves. Where the action leaves `Rec` decides nothing: it is on a blanked
+    /// record after Copy ("LT FSR Test"/TPart_One_Copy_HostAction_ViewKept).
     pub(super) fn hold_test_filtered_parts(&mut self, st: &St) -> Result<Vec<HeldPart>, Signal> {
         let engine = self.engine();
-        let page_type = |object: u32| engine.object_facts[object as usize].page_type.clone();
-        let (idx, part) = {
+        let parts = {
             let host = st.borrow();
             if !(host.test_open_edit() || host.test_open_view())
                 || host.mode_switched_since_open
-                || page_type(host.object) != Some(ir::PageType::Card)
+                || engine.object_facts[host.object as usize].page_type != Some(ir::PageType::Card)
+                || !host.hidden_parts.is_empty()
             {
                 return Ok(Vec::new());
             }
-            match (&host.parts[..], host.hidden_parts.is_empty()) {
-                ([(idx, part)], true) => (*idx, part.clone()),
-                _ => return Ok(Vec::new()),
-            }
+            host.parts.clone()
         };
+        let mut held = Vec::new();
+        for (idx, part) in parts {
+            held.extend(self.hold_test_filtered_part(st, idx, &part)?);
+        }
+        Ok(held)
+    }
+
+    /// The part `part` shown by control `idx` of the host `st`, when it is one of those above.
+    fn hold_test_filtered_part(&mut self, st: &St, idx: usize, part: &St) -> Result<Option<HeldPart>, Signal> {
+        let engine = self.engine();
+        let object = part.borrow().object as usize;
         let control = &page_of(&engine, st).controls[idx];
-        if control
-            .part_link
-            .as_ref()
-            .is_some_and(|l| !l.entries.is_empty() || l.view.is_some())
-            || page_type(part.borrow().object) != Some(ir::PageType::Other("listpart".into()))
-            || engine.program.objects[part.borrow().object as usize].rec_slot.is_none()
-            || self.declares_or_ext_declares(&part, "onfindrecord")
-            || self.declares_or_ext_declares(&part, "onnextrecord")
-            || self.declares_or_ext_declares(&part, "onaftergetrecord")
-            || self.declares_or_ext_declares(&part, "onaftergetcurrrecord")
+        if part.borrow().test_filters.is_empty()
+            || control
+                .part_link
+                .as_ref()
+                .is_some_and(|l| !l.entries.is_empty() || l.view.is_some())
+            || engine.object_facts[object].page_type != Some(ir::PageType::Other("listpart".into()))
+            || engine.program.objects[object].rec_slot.is_none()
+            || self.declares_or_ext_declares(part, "onfindrecord")
+            || self.declares_or_ext_declares(part, "onnextrecord")
+            || self.declares_or_ext_declares(part, "onaftergetrecord")
+            || self.declares_or_ext_declares(part, "onaftergetcurrrecord")
             // An OnAfterGetRecordEvent subscriber needs no line: opening the part refuses it without the trigger.
-            || engine
-                .events
-                .is_subscribed(part.borrow().object as usize, "onaftergetcurrrecordevent")
+            || engine.events.is_subscribed(object, "onaftergetcurrrecordevent")
         {
-            return Ok(Vec::new());
+            return Ok(None);
         }
         let view = st.borrow().test_open_view();
         let sourceless = engine.program.objects[st.borrow().object as usize].rec_slot.is_none();
-        let rec = self.page_rec(&part);
+        let rec = self.page_rec(part);
         let held = {
             let p = part.borrow();
             let r = rec.borrow();
@@ -71,7 +79,6 @@ impl Session {
             let typed = (!view || sourceless && r.temporary)
                 && default_sorting(&r)
                 && filters.len() == r.filters.len()
-                && !p.test_filters.is_empty()
                 && filters.len() == p.test_filters.len()
                 && p.test_filters
                     .iter()
@@ -86,14 +93,14 @@ impl Session {
             })
         };
         let Some(held) = held else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
-        // Every cell's filter shows a row.
+        // Every cell's filter shows a row when the action starts.
         let copy = Rc::new(RefCell::new(rec.borrow().clone()));
         let used = self.ret_used;
         let rows = self.view_rows(&copy, 1);
         self.ret_used = used;
-        Ok(if rows?.is_empty() { Vec::new() } else { vec![held] })
+        Ok((!rows?.is_empty()).then_some(held))
     }
 
     /// Puts the test's filters back on each held part whose code asked no Update or SaveRecord, left the sorting and did not
