@@ -6,3 +6,8 @@ NB BE Tests::ModalListVariableWithoutARow	ASSUMED modal-builtin-ok-cancel-shapes
 NB BE Tests::LookupModeSetOnOpenPage	ASSUMED modal-builtin-ok-cancel-shapes
 NB BE Tests::ModalListNotEditable	ASSUMED modal-builtin-ok-cancel-shapes
 NB BE Tests::ModalListWithoutARow	ASSUMED modal-builtin-ok-cancel-shapes
+NB BE Tests::EmptyNoPageTypeLookup	ASSUMED modal-builtin-ok-cancel-shapes
+NB BE Tests::EmptyWorksheetLookup	ASSUMED modal-builtin-ok-cancel-shapes
+NB BE Tests::EmptyWorksheetLookupNotEditable	ASSUMED modal-builtin-ok-cancel-shapes
+NB BE Tests::EmptyWorksheetLookupWithoutInsert	ASSUMED modal-builtin-ok-cancel-shapes
+NB BE Tests::LookupListWhoseFindTriggerAnswersNoRow	ASSUMED modal-builtin-ok-cancel-shapes
