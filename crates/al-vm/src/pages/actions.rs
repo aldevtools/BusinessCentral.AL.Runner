@@ -2076,7 +2076,6 @@ impl Session {
         {
             return Ok(true);
         }
-        self.refuse_first_row_left_filter_line(st)?;
         let shape = {
             let s = st.borrow();
             s.open && !s.dirty && (!s.draft || s.cursor == Cursor::NewLine) && s.host.is_none()

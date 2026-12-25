@@ -452,7 +452,7 @@ impl Session {
             Self::finish_saved_scan(st, next, result.is_ok());
         }
         let r = result?;
-        self.filter_line_call_ends(st, call)?;
+        self.filter_line_call_ends(st)?;
         self.moved_rec_after_validated_write(st, validated)?;
         Ok(r)
     }
