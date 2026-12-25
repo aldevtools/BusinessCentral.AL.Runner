@@ -349,8 +349,10 @@ impl Session {
         }
         let left = self.rec_on_a_stored_row(child)?;
         let mut c = child.borrow_mut();
-        c.onopenpage_left_a_row = left;
-        c.onopenpage_asked_one_update = left && c.updates_asked == 1 && c.refresh.asked_by_update_false();
+        // Of the part's own asks, one Update(false) alone was measured (probe PR 2838 `OpenView_Card_UpdateRec_Close`).
+        let one_update = c.updates_asked == 1 && c.refresh.asked_by_update_false();
+        c.onopenpage_left_a_row = left && (c.updates_asked == 0 || one_update);
+        c.onopenpage_asked_one_update = left && one_update;
         Ok(())
     }
 
@@ -431,7 +433,7 @@ fn part_is(engine: &crate::Engine, object: usize, cell: &Cell, callees: &mut Cal
         return false;
     };
     let all = lines.len();
-    // No cell's OnOpenPage sets the page's position variable, which OnFindRecord reads.
+    // No cell's OnOpenPage assigns the page's position variable, which OnFindRecord reads.
     lines.retain(|l| !l.starts_with("trigger onopenpage:") || l.contains("Pos :="));
     lines.len() < all && !engine.events.any_subscriber_of(object) && names.lines_are(&lines, cell.part)
 }
