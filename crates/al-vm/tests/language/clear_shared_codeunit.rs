@@ -752,7 +752,7 @@ fn clear_all_of_a_temp_store_in_an_unmeasured_pair_refuses() {
 }
 
 // "CLB Store" with one more Integer that nothing else holds, rows now, under a SingleInstance owner, is reset in place
-// (corpus PR 9999 ClearSharedCodeunitInterfaceStores.al ClearAll_SIOwner_PlusStore_Rows_*, 'owner only').
+// (corpus PR 9999 CODClearFacePlus.Codeunit.al ClearAll_SIOwner_PlusStore_Rows_*, 'owner only').
 #[test]
 fn clear_all_of_an_unshared_store_in_a_probed_owner_runs() {
     let entry = Assumption::ClearAllStoreOwnersAndStates;
