@@ -207,38 +207,34 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         if c.ret_used() {
             refuse_read_only(&r, "the result of a change")?;
         }
-        let done = (|| {
-            with_list(r, |l| {
-                let i = index(&a[0])?;
-                if i >= l.len() {
-                    // GetLastErrorText(true): the text for an error without a privacy classification
-                    // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listremoveat_true`; corpus pull
-                    // request 1327).
-                    return crate::native::with_origin(out_of_range(), not_classified());
-                }
-                l.remove(i);
-                Ok(Value::Boolean(true))
-            })
-        })();
+        let done = with_list(r, |l| {
+            let i = index(&a[0])?;
+            if i >= l.len() {
+                // GetLastErrorText(true): the text for an error without a privacy classification
+                // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listremoveat_true`; corpus pull
+                // request 1327).
+                return crate::native::with_origin(out_of_range(), not_classified());
+            }
+            l.remove(i);
+            Ok(Value::Boolean(true))
+        });
         false_when_used(c.ret_used(), done)
     }),
     ("List.RemoveRange#1", |c, r, a| {
         if c.ret_used() {
             refuse_read_only(&r, "the result of a change")?;
         }
-        let done = (|| {
-            with_list(r, |l| {
-                let i = index(&a[0])?;
-                let n = count(&a[1])?;
-                if i + n > l.len() {
-                    return range_past_end();
-                }
-                if n > 0 {
-                    l.drain(i..i + n);
-                }
-                Ok(Value::Boolean(true))
-            })
-        })();
+        let done = with_list(r, |l| {
+            let i = index(&a[0])?;
+            let n = count(&a[1])?;
+            if i + n > l.len() {
+                return range_past_end();
+            }
+            if n > 0 {
+                l.drain(i..i + n);
+            }
+            Ok(Value::Boolean(true))
+        });
         false_when_used(c.ret_used(), done)
     }),
     ("List.Reverse#1", |_, r, _| {
