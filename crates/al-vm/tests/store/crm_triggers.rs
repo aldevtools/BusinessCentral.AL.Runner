@@ -189,10 +189,20 @@ codeunit 50103 Sub {
             'trigger decides': OnDatabaseModify := L.Get() <> '';
         end;
     end; }
+codeunit 50106 Idle { EventSubscriberInstance = Manual;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::Pub, 'OnNothing', '', false, false)]
+    local procedure Nothing() begin end; }
+codeunit 50107 Heard { EventSubscriberInstance = Manual;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer) begin end; }
+codeunit 50108 Pub { [IntegrationEvent(false, false)] procedure OnNothing() begin end; }
 codeunit 50100 C {
+    var Silent: Codeunit Idle; Listens: Codeunit Heard;
     procedure Go(Mode: Text; Wide: Boolean; Asked: Boolean): Text
     var R: Record Row; W: Record Wide; L: Codeunit Log;
     begin
+        if Mode = 'binds an idle instance' then BindSubscription(Silent);
+        if Mode = 'binds a subscriber of the ask' then BindSubscription(Listens);
         RegisterTableConnection(TableConnectionType::CRM, 'A', '@@test@@');
         SetDefaultTableConnection(TableConnectionType::CRM, 'A');
         if Asked then begin R.K := CreateGuid(); R.Insert(false); R.K := CreateGuid(); end;
@@ -223,6 +233,7 @@ fn a_setup_ask_that_leaves_nothing_runs_the_trigger() {
         ("", false),
         ("reads a row", false),
         ("turns on another", false),
+        ("binds an idle instance", false),
         ("logs", true),
         ("trigger decides", true),
     ] {
@@ -250,6 +261,7 @@ fn a_setup_ask_that_could_show_its_order_is_refused() {
         ("writes a row", false, order),
         ("commits", false, order),
         ("trigger decides", false, order),
+        ("binds a subscriber of the ask", false, order),
         ("raises", false, "a subscriber that raises an error"),
         ("raises", true, "a primary key that is not one Guid field"),
         ("turns on", false, "whether the database trigger runs"),

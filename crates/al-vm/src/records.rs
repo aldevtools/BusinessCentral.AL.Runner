@@ -18,6 +18,7 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::stream::AssignedWrite;
 use al_builtins::value::{Instance, RecordState, RtType, Value};
 use al_data::{InsertOutcome, RenameOutcome, Scan, Store, TableDef, WriteOutcome, memory::MemStore, position};
+use delete_all_order::RowPlace;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -1179,13 +1180,17 @@ impl Session {
         }
         let at_call = self.rec_at_ext_before_call(t, run, "OnBeforeDelete", "OnDelete", true, rec);
         let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all, run);
-        self.before_delete_event(t, rec, run, &call)?;
+        self.in_row_place(RowPlace::BeforeDeleteEvent, |s| {
+            s.before_delete_event(t, rec, run, &call)
+        })?;
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
             self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.0.as_ref())?;
             let by = ByStatement::of(&call, of_al && delete_all.is_none());
-            self.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))?;
+            self.in_row_place(RowPlace::OnDelete, |s| {
+                s.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))
+            })?;
             self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.0.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
@@ -1238,7 +1243,9 @@ impl Session {
                 if run {
                     self.run_insert_delete_ext_trigger(t, "OnAfterDelete", rec, call.0.as_ref())?;
                 }
-                self.table_event(t, "onafterdeleteevent", rec, None, run, None)?;
+                self.in_row_place(RowPlace::AfterDeleteEvent, |s| {
+                    s.table_event(t, "onafterdeleteevent", rec, None, run, None)
+                })?;
                 Ok(Value::Boolean(true))
             }
             WriteOutcome::NotFound => self.fail(t, &row, false),

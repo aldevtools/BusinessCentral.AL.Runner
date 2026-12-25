@@ -147,9 +147,11 @@ impl Session {
         let _operation = self.begin_operation_of(method, rec, args);
         let temporary = rec.borrow().temporary;
         let start = self.tx_call_begins();
+        let row_read = self.row_code_read_starts(method, rec, &t, args);
         let done = self.as_database_write(method, &t.clone(), rec, args, |s, args| {
             s.record_op_checked(t, method, rec, args)
         });
+        self.row_code_read_ends(row_read, &done);
         self.tx_call_ends(start, done.is_ok());
         if !temporary {
             self.note_company_open_read(method, args, &done);
@@ -2207,7 +2209,6 @@ impl Session {
             n
         };
         let n = self.cached_count(rec, cx, t, method, flow_field_filters.is_empty(), n)?;
-        self.note_row_code_not_empty(method, n as usize);
         Ok(if method == RecordOp::Count {
             Value::Integer(n as i32)
         } else {

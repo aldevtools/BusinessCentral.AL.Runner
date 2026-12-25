@@ -1,7 +1,7 @@
 //! What the corpus does not reach next to corpus:"DRO Probe" (record/crud/DeleteAllRowCodeOrder.al, al-runner issue
 //! 10811): the writes and setups that stay refused under the global trigger mask 4
 //! (delete_mask.rs), and the reads that stay refused in the row code of a descending DeleteAll
-//! (records/delete_all_order.rs `webhook_is_empty_in_database_delete`).
+//! (records/delete_all_order.rs `row_code_read_starts`).
 
 use al_builtins::native::Signal;
 use al_testkit::text;
