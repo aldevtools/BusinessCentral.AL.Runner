@@ -735,6 +735,76 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
+    procedure Kept_Part_HostGoToKeyFromNoRows()
+    var
+        T: TestPage "PFN Card";
+        X: Text;
+    begin
+        Seed.Lines('A', 3);
+        Seed.Lines('B', 0);
+        L.Take();
+        T.OpenView();
+        X := 'open ' + L.Take();
+        X += ' / HGoToKey B ' + Format(T.GoToKey('B')) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        X += ' / HGoToKey A ' + Format(T.GoToKey('A')) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
+    procedure Kept_Part_HostGoToKeyBack()
+    var
+        T: TestPage "PFN Card";
+        X: Text;
+    begin
+        Seed.Lines('A', 3);
+        Seed.Lines('B', 2);
+        L.Take();
+        T.OpenEdit();
+        X := 'open ' + L.Take();
+        X += ' / HGoToKey B ' + Format(T.GoToKey('B')) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        X += ' / HGoToKey A ' + Format(T.GoToKey('A')) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
+    procedure Kept_Part_HostGoToRecordFromNoRows()
+    var
+        H: Record "PFN Head";
+        T: TestPage "PFN Card";
+        X: Text;
+    begin
+        Seed.Lines('A', 3);
+        Seed.Lines('B', 0);
+        L.Take();
+        T.OpenView();
+        X := 'open ' + L.Take();
+        H.Get('B');
+        X += ' / HGoToRecord B ' + Format(T.GoToRecord(H)) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        H.Get('A');
+        X += ' / HGoToRecord A ' + Format(T.GoToRecord(H)) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
+    procedure Kept_Part_HostGoToRecordBack()
+    var
+        H: Record "PFN Head";
+        T: TestPage "PFN Card";
+        X: Text;
+    begin
+        Seed.Lines('A', 3);
+        Seed.Lines('B', 2);
+        L.Take();
+        T.OpenEdit();
+        X := 'open ' + L.Take();
+        H.Get('B');
+        X += ' / HGoToRecord B ' + Format(T.GoToRecord(H)) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        H.Get('A');
+        X += ' / HGoToRecord A ' + Format(T.GoToRecord(H)) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
     [HandlerFunctions('ModalF')]
     procedure Kept_RunModal()
     var

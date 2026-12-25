@@ -837,7 +837,7 @@ impl Session {
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
                 self.require_open(st)?;
-                self.test_field_search(st, m, args)
+                self.page_find_field(st, m, args)
             }
             // A page that is not a tree has nothing to expand (docs only; the corpus calls them,
             // corpus:"Test Page Advanced"/Page_Expand_DoesNotThrow, corpus:"Test Page Advanced"/Page_IsExpanded_ReturnsBoolean, asserting nothing about the answer).

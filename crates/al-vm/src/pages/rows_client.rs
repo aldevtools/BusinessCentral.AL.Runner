@@ -167,14 +167,21 @@ impl Session {
         Ok(answer)
     }
 
-    /// A field search of the test client. No walk measures one, so its moves and the ones of the part it moves the host of are not
-    /// the held-row moves (`held_view_page` reads `field_search`), and a `Last` before it is no longer the move before the next.
-    pub(super) fn test_field_search(&mut self, st: &St, how: PageMethod, args: &mut [Value]) -> Result<Value, Signal> {
+    /// Runs `call`, the test call `name` on `st` with the parts that follow it. No walk measures a field search, so the moves of
+    /// one and the reads of the part it moves the host of are not the held-row moves (`held_view_page` reads `field_search`), and
+    /// a `Last` before it is no longer the move before the next.
+    pub(super) fn noting_field_search<T>(&mut self, st: &St, name: PageMethod, call: impl FnOnce(&mut Self) -> T) -> T {
+        if !matches!(
+            name,
+            PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField
+        ) {
+            return call(self);
+        }
         if self.held_view_page(st) {
             st.borrow_mut().window.by_last = false;
         }
         st.borrow_mut().field_search = true;
-        let answer = self.page_find_field(st, how, args);
+        let answer = call(self);
         st.borrow_mut().field_search = false;
         answer
     }
