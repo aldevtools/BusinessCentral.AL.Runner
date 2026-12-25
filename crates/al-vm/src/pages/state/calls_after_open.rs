@@ -18,7 +18,7 @@ pub enum AfterOpenCall {
     PartGoToKey,
     /// First, Last or GoToRecord of the page itself.
     HostMove,
-    /// Next of the page itself: a host move, told apart for the one that answers No (`Moves::host_next_no`).
+    /// Next of the page itself.
     HostNext,
     /// Previous of the page itself.
     HostPrevious,
@@ -60,8 +60,8 @@ pub struct Moves {
     pub host: u32,
     /// The page's own moves that landed (`host` without the ones that answered No).
     pub host_landed: u32,
-    /// The page's own Next calls that answered No.
-    pub host_next_no: u32,
+    /// The page's own First, Last and GoToRecord calls that answered No.
+    pub host_move_no: u32,
     /// The part's First, Last, Next and Previous that answered No (but the Previous that stepped up, see
     /// `CallsAfterOpen::ended`).
     pub part_no: u32,
@@ -181,8 +181,8 @@ impl CallsAfterOpen {
             }
             PartMove | PartStep | PartGoToKey | HostMove | HostNext | HostPrevious | HostGoToKey => {
                 Self::count(&mut self.moves, call);
-                if no && call == HostNext {
-                    self.moves.host_next_no += 1;
+                if no && call == HostMove {
+                    self.moves.host_move_no += 1;
                 }
                 if !no && matches!(call, HostMove | HostNext | HostPrevious | HostGoToKey) {
                     self.moves.host_landed += 1;

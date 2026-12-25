@@ -32,7 +32,7 @@
 //! `Update(false)` too, BC reads the part's row again with `OnFindRecord('=')`, runs the host's OnAfterGetRecord again and then
 //! reads the part a second time without reading its row first (probe PR 2071 `OpenEdit_HostOwnUpdateAfterPart`,
 //! `OpenEdit_HostOwnUpdateBeforePart`). After the second read, the host's close reads the row the part stands on and, on the
-//! cell probe PR 2118 measured the moves of, the host's read of a move refills the part, only after the calls the cells made
+//! cells whose host moves were measured (probe PRs 2118 and 2768), the host's read of a move refills the part, only after the calls the cells made
 //! (`after_open_calls_measured`); a close after any other call is refused. Every other shape keeps main's path (one read). A find part whose OnOpenPage ends with FindFirst
 //! or Get asks `=>` at its open read too (probe PR 2071 `OpenView_CardHost_PartFindFirst`,
 //! `OpenEdit_ListPlus_PartFindFirst`, `OpenView_CardHost_PartGetDay29`; with no earlier open of the host, probe PR 2694);
@@ -603,8 +603,9 @@ impl Session {
     /// (`part_refill_from_host.rs` `read_refilled_parts_on_close`): every cell's `close`. Not measured, so refused: any
     /// other write or action, a move that failed, a part's GoToKey that answered No; on the cells above but the
     /// moved-Rec part, a part move or a GoToKey of the host that answered No, a value typed into the host or a part and
-    /// its OK. A `=>` cell (`RefillFrom::OpenForward`) also measured one host Next answering No and the host's OK,
-    /// each alone, with no call of the part before it (probe PR 2747).
+    /// its OK. A `=>` cell (`RefillFrom::OpenForward`) goes on as the cell whose host's moves were measured, and also with
+    /// a value typed into the host and the host's OK, but not after a host First, Last or GoToRecord that answered No
+    /// (probe PRs 2747 and 2768).
     pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
         let Some(moves) = host.borrow().calls_after_open.moves() else {
             return false;
@@ -612,18 +613,18 @@ impl Session {
         match from {
             RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning => moves.without_no_writes_or_ok(),
             RefillFrom::Open => moves.host == 0 && moves.part_keys == 0 && moves.without_no_writes_or_ok(),
-            // Probe PR 2747 `*_HostNext_Close` `R30;` and `*_HostOK` `R30;`, each the only call. A move that lands, and any
-            // other call that answers No, stays refused: BC's read there is not what the runner does.
-            RefillFrom::OpenForward => {
-                let sole_ok = moves.host_ok && moves.host == 0;
-                let sole_next_no = !moves.host_ok && moves.host == 1 && moves.host_next_no == 1;
-                let without_ok = Moves {
+            // Probe PR 2768, each cell's host with its one row: the host's First, GoToRecord and GoToKey refill the part
+            // (`*_HostFirst_Close`), its Previous and Next that answer No read nothing (`*_HostPrevious_Close`,
+            // `*_HostNextTwice_Close`), and so do a typed value (`*_HostTypeCode_Close`), the OK after a part move
+            // (`*_PartNextThenOK`) and host moves mixed with part moves (`*_PartNextThenHostNext_Close`,
+            // `*_HostNextThenPartNext_Close`). A First, Last or GoToRecord that answers No was not measured.
+            RefillFrom::OpenForward | RefillFrom::ForwardMoveRunning => {
+                let measured = Moves {
                     host_ok: false,
+                    host_writes: 0,
                     ..moves
                 };
-                moves.part_keys == 0
-                    && without_ok.without_no_writes_or_ok()
-                    && (moves.host == 0 && !moves.host_ok || moves.part == 0 && (sole_ok || sole_next_no))
+                moves.part_keys == 0 && moves.host_move_no == 0 && measured.without_no_writes_or_ok()
             }
             RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => true,
             RefillFrom::Validate => false,

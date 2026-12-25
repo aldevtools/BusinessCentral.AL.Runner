@@ -392,15 +392,197 @@ codeunit 70430 "NB PF Tests"
         ExpectLogs(CallLog, 'U(G);R30;F(=>)=Y:30;' + WindowFromDay30(), Walker.Take(), 'R30;');
     end;
 
-    // BC's read after a host Previous that answers No was not measured (probe PR 2747 measured Next).
     [Test]
     procedure After_HostPreviousNo()
     var
+        HostRow: Record "NB PF Host Row";
         Host: TestPage "NB PF First ListPlus";
+        CallLog: Text;
     begin
         Initialize(1);
         Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Walker.Take();
         Host.Previous();
+        CallLog := Walker.Take();
+        Host.Close();
+        ExpectLogs(CallLog, '', Walker.Take(), 'R30;');
+    end;
+
+    // Probe PR 2768: the host's landed moves refill the part, its moves that answer No read nothing.
+    [Test]
+    procedure After_HostFirst()
+    var
+        HostRow: Record "NB PF Host Row";
+        Host: TestPage "NB PF First ListPlus";
+        CallLog: Text;
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Walker.Take();
+        Host.First();
+        CallLog := Walker.Take();
+        Host.Close();
+        ExpectLogs(CallLog, 'U(G);R30;F(=>)=Y:30;' + WindowFromDay30(), Walker.Take(), 'R30;');
+    end;
+
+    [Test]
+    procedure After_HostGoToRecord()
+    var
+        HostRow: Record "NB PF Host Row";
+        Host: TestPage "NB PF First ListPlus";
+        CallLog: Text;
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Walker.Take();
+        HostRow.Code := 'A1';
+        Host.GoToRecord(HostRow);
+        CallLog := Walker.Take();
+        Host.Close();
+        ExpectLogs(CallLog, 'U(G);R30;F(=>)=Y:30;' + WindowFromDay30(), Walker.Take(), 'R30;');
+    end;
+
+    [Test]
+    procedure After_HostGoToKey()
+    var
+        HostRow: Record "NB PF Host Row";
+        Host: TestPage "NB PF First ListPlus";
+        CallLog: Text;
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Walker.Take();
+        Host.GoToKey('A1');
+        CallLog := Walker.Take();
+        Host.Close();
+        ExpectLogs(CallLog, 'U(G);R30;F(=>)=Y:30;' + WindowFromDay30(), Walker.Take(), 'R30;');
+    end;
+
+    [Test]
+    procedure After_HostNextTwice()
+    var
+        HostRow: Record "NB PF Host Row";
+        Host: TestPage "NB PF First ListPlus";
+        CallLog: Text;
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Walker.Take();
+        Host.Next();
+        Host.Next();
+        CallLog := Walker.Take();
+        Host.Close();
+        ExpectLogs(CallLog, '', Walker.Take(), 'R30;');
+    end;
+
+    [Test]
+    procedure After_HostTypeCode()
+    var
+        HostRow: Record "NB PF Host Row";
+        Host: TestPage "NB PF First ListPlus";
+        CallLog: Text;
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Walker.Take();
+        Host.Code.SetValue('A1');
+        CallLog := Walker.Take();
+        Host.Close();
+        ExpectLogs(CallLog, '', Walker.Take(), 'R30;');
+    end;
+
+    [Test]
+    procedure After_PartNextThenOK()
+    var
+        HostRow: Record "NB PF Host Row";
+        Host: TestPage "NB PF First ListPlus";
+        CallLog: Text;
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Walker.Take();
+        Host.Lines.Next();
+        Walker.Take();
+        Host.OK().Invoke();
+        CallLog := Walker.Take();
+        ExpectLogs(CallLog, 'R31;', '', '');
+    end;
+
+    [Test]
+    procedure After_PartNextThenHostNext()
+    var
+        HostRow: Record "NB PF Host Row";
+        Host: TestPage "NB PF First ListPlus";
+        CallLog: Text;
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Walker.Take();
+        Host.Lines.Next();
+        Walker.Take();
+        Host.Next();
+        CallLog := Walker.Take();
+        Host.Close();
+        ExpectLogs(CallLog, '', Walker.Take(), 'R31;');
+    end;
+
+    [Test]
+    procedure After_HostNextThenPartNext()
+    var
+        HostRow: Record "NB PF Host Row";
+        Host: TestPage "NB PF First ListPlus";
+        CallLog: Text;
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        Host.Close();
+        Walker.Take();
+        Host.OpenEdit();
+        Walker.Take();
+        Host.Next();
+        Host.Lines.Next();
+        Walker.Take();
+        CallLog := Walker.Take();
+        Host.Close();
+        ExpectLogs(CallLog, '', Walker.Take(), 'R31;');
+    end;
+
+    // A host GoToRecord that answers No was not measured on these cells.
+    [Test]
+    procedure After_HostGoToRecordMissing()
+    var
+        HostRow: Record "NB PF Host Row";
+        Host: TestPage "NB PF First ListPlus";
+        Moved: Boolean;
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        HostRow.Code := 'ZZ';
+        Moved := Host.GoToRecord(HostRow);
         Host.Close();
     end;
 
