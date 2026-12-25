@@ -9,8 +9,8 @@
 //! company for a per-company table and empty for another, each row has its own SystemId, a copy
 //! keeps `Type`, `User ID`, `To User ID`, `Notify`, `Created`, `Company` and the note).
 
-use crate::platform::{column, set};
 use crate::Session;
+use crate::platform::{column, set};
 use crate::records::Rec;
 use al_builtins::describe::Describe;
 use al_builtins::native::{Signal, unsupported};
@@ -46,7 +46,11 @@ impl Session {
         let Value::Record(link) = self.default_value(&RtType::Record(link_obj as u32, false)) else {
             unreachable!("a record type makes a record")
         };
-        self.record_op(RecordOp::SetRange, &link, &mut [Value::Integer(pos(2)? as i32), old_rid])?;
+        self.record_op(
+            RecordOp::SetRange,
+            &link,
+            &mut [Value::Integer(pos(2)? as i32), old_rid],
+        )?;
         if t.per_company {
             let company = Value::Text(self.cx.company.clone().into());
             self.record_op(
@@ -177,11 +181,16 @@ impl Session {
                     set!(l.fields, &link_def, 7, Value::Text(description.into()));
                     set!(l.fields, &link_def, 10, created);
                     set!(l.fields, &link_def, 11, Value::Text(user.into()));
-                    set!(l.fields, &link_def, 12, Value::Text(if t.per_company {
-                        own_company.clone().into()
-                    } else {
-                        String::new().into()
-                    }));
+                    set!(
+                        l.fields,
+                        &link_def,
+                        12,
+                        Value::Text(if t.per_company {
+                            own_company.clone().into()
+                        } else {
+                            String::new().into()
+                        })
+                    );
                 }
                 self.record_op(RecordOp::Insert, &link, &mut [Value::Boolean(false)])?;
                 let id = link.borrow().fields[pos(1)?].clone();
@@ -236,11 +245,16 @@ impl Session {
                         set!(l.fields, &link_def, 2, rid.clone());
                         // The copy belongs to the company of the target (same file,
                         // `CopyLinks_OntoAPerCompanyTable_WritesTheCompany`, `..._LeavesCompanyEmpty`).
-                        set!(l.fields, &link_def, 12, Value::Text(if t.per_company {
-                            own_company.clone().into()
-                        } else {
-                            String::new().into()
-                        }));
+                        set!(
+                            l.fields,
+                            &link_def,
+                            12,
+                            Value::Text(if t.per_company {
+                                own_company.clone().into()
+                            } else {
+                                String::new().into()
+                            })
+                        );
                     }
                     self.record_op(RecordOp::Insert, &link, &mut [Value::Boolean(false)])?;
                 }

@@ -17,8 +17,8 @@
 //! name that does not change with the language, and the runtime's culture is en-US, so it is the
 //! "Period Name" (docs/probes-needed.md, "Date table: Period Invariant Name").
 
-use crate::platform::{set};
 use super::{blank, option, pos, ranges, refused};
+use crate::platform::set;
 use al_builtins::filter::FieldFilter;
 use al_builtins::format::{civil_from_day, day_from_civil};
 use al_builtins::value::Value;

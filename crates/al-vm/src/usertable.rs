@@ -22,8 +22,8 @@
 //! The full error texts and codes are pinned for the forms corpus:"LT AV User Insert Errors" shows;
 //! the other forms keep the fragments the older tests match (`user_checks`).
 
-use crate::platform::{set};
 use crate::Session;
+use crate::platform::set;
 use crate::platform::{blank, pos};
 use crate::user_email::{EmailProblem, normalise_email};
 use al_builtins::native::{AlError, Ctx, Signal, unsupported};
@@ -321,8 +321,8 @@ impl Session {
         };
         let sid = rec.borrow().fields[pos(t, F_SID)?].clone();
         let cx = self.cx.clone();
-let role_at = pos(&ac, 2)?;
-let ac_sid_at = pos(&ac, P_SID)?;
+        let role_at = pos(&ac, 2)?;
+        let ac_sid_at = pos(&ac, P_SID)?;
         let supers: Vec<Value> = self
             .all_rows(&cx, &ac)?
             .into_iter()
@@ -366,7 +366,7 @@ let ac_sid_at = pos(&ac, P_SID)?;
             {}
         }
         if let Some(ac) = self.table_def(ACCESS_CONTROL) {
-let ac_sid_at = pos(&ac, P_SID)?;
+            let ac_sid_at = pos(&ac, P_SID)?;
             let mine: Vec<Row> = self
                 .all_rows(&cx, &ac)?
                 .into_iter()

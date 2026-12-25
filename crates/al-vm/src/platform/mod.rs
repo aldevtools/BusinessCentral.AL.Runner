@@ -415,7 +415,12 @@ impl Providers {
         });
         if let Some((oi, ri)) = found {
             if cell(t, &row, 8).is_some_and(|v| v.unknown().is_none()) {
-                set!(row, t, 8, Value::BigInteger(self.events.calls.borrow().get(&(oi, ri)).copied().unwrap_or(0)));
+                set!(
+                    row,
+                    t,
+                    8,
+                    Value::BigInteger(self.events.calls.borrow().get(&(oi, ri)).copied().unwrap_or(0))
+                );
             }
             let bound = self.events.active.borrow().get(&oi).copied().unwrap_or(0);
             if !unbound_only || bound == 0 {
@@ -663,7 +668,7 @@ impl Providers {
         }
         let mut entries = reports::layout_list_rows(self, t);
         if let Some((rows, over)) = &overrides {
-            reports::apply_layout_overrides(t, over, rows, &cx.company, &mut entries);
+            reports::apply_layout_overrides(t, over, rows, &cx.company, &mut entries)?;
         }
         if let Some((rows, tenant)) = &stored {
             entries.extend(reports::user_layout_rows(self, t, tenant, rows));
@@ -1061,7 +1066,9 @@ impl Blank {
 
 /// An `Option` value of field `id` with ordinal `n`.
 pub(crate) fn option(t: &TableDef, id: u32, n: i32) -> Value {
-    let Some(at) = column(t, id) else { return Value::Integer(n) };
+    let Some(at) = column(t, id) else {
+        return Value::Integer(n);
+    };
     match Value::default_for(&t.fields[at].ty) {
         Value::Option(_, m) => Value::Option(n, m),
         other => panic!("field {id} of '{}' is not an option: {}", t.name, other.describe()),

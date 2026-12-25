@@ -12,11 +12,11 @@
 //! Not pinned, so the row is refused when read: an entry that names no set or more than one set, an exclude added by an
 //! extension, an extension of a set of another app.
 
-use crate::platform::{set};
 use super::mat::Entry;
 use super::objects::{Catalog, prop};
 use super::permissions::name_list;
-use super::{Providers, blank, option, pos};
+use super::{Providers, blank, option};
+use crate::platform::set;
 use al_builtins::value::Value;
 use al_data::TableDef;
 use al_ir::{ObjKind, ObjectHead};

@@ -8,11 +8,11 @@
 //!
 //! The Field and Key platform tables. Entry points: `field_row`, `shell_entries`.
 
-use crate::platform::{cell, column};
-use crate::platform::{columns, set};
 use super::mat::Entry;
 use super::objects::{Catalog, ident, prop, string_lit, truthy};
 use super::{Blank, Providers, blank, pos};
+use crate::platform::{cell, column};
+use crate::platform::{columns, set};
 use al_builtins::assumptions::Assumption;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
@@ -600,25 +600,45 @@ fn field_row(
     // SystemId is named `$systemId` (corpus:"Probe Field Len Feature Key"/FeatureKey_Columns_AndRows_OfThe27Platform).
     // FieldName is cut to its 30 characters; a tableextension field may have a longer name
     // (corpus:"TableExt Field Modify"/TableExt_FieldNameLongerThan30_NameAndValue).
-    set!(r, t, 4, Value::Text(if f.id == 2_000_000_000 {
-        "$systemId".into()
-    } else {
-        f.name.chars().take(30).collect::<String>().into()
-    }));
+    set!(
+        r,
+        t,
+        4,
+        Value::Text(if f.id == 2_000_000_000 {
+            "$systemId".into()
+        } else {
+            f.name.chars().take(30).collect::<String>().into()
+        })
+    );
     // App Package ID and App Runtime Package ID: the table's ([`package_columns`]), or the extension's that adds the field
     // ([`extension_packages`]).
     for (col, v) in packages {
         r[*col] = v.clone();
     }
-    set!(r, t, 5, blank.option(
+    set!(
+        r,
         t,
         5,
-        type_ordinal(&f.ty).ok_or_else(|| format!("{}: the type is not understood", what()))?,
-    ));
-    set!(r, t, 6, Value::Integer(field_len(&f.ty).ok_or_else(|| format!("{}: the length of the type is not pinned", what()))?));
+        blank.option(
+            t,
+            5,
+            type_ordinal(&f.ty).ok_or_else(|| format!("{}: the type is not understood", what()))?,
+        )
+    );
+    set!(
+        r,
+        t,
+        6,
+        Value::Integer(field_len(&f.ty).ok_or_else(|| format!("{}: the length of the type is not pinned", what()))?)
+    );
     // Class: Normal, FlowField, FlowFilter (corpus:"Test Field DC Inheritance", the FlowField case).
     let is_flow_field = !f.stored && !f.flow_filter;
-    set!(r, t, 7, blank.option(t, 7, if f.flow_filter { 2 } else { i32::from(is_flow_field) }));
+    set!(
+        r,
+        t,
+        7,
+        blank.option(t, 7, if f.flow_filter { 2 } else { i32::from(is_flow_field) })
+    );
     // TableName, Enabled and Field Caption come from the declaration (docs/probes-needed.md, probe batch 5):
     // the table's name, `Enabled = false`, and the Caption (else the English CaptionML, else the name).
     set!(r, t, 3, Value::Text(table.name.chars().take(30).collect()));
@@ -626,22 +646,37 @@ fn field_row(
     // A caption that is no literal, or a CaptionML without an ENU entry, leaves this column refused: corpus
     // TranslatedCaptionsDa.al:307-323 pins the name only for FieldCaption and Field(n).Caption of such a field, not the Field
     // table's Caption column.
-    set!(r, t, 20, match super::objects::declared_caption(fprop("Caption"), fprop("CaptionML"), &f.name) {
-        Ok(c) => Value::Text(c.chars().take(80).collect()),
-        Err(e) => super::unknown(t, 20, &format!("{}: {e}", what())),
-    });
+    set!(
+        r,
+        t,
+        20,
+        match super::objects::declared_caption(fprop("Caption"), fprop("CaptionML"), &f.name) {
+            Ok(c) => Value::Text(c.chars().take(80).collect()),
+            Err(e) => super::unknown(t, 20, &format!("{}: {e}", what())),
+        }
+    );
     // Type Name: the type's name, with its length for a Text or Code (`Text30`, `Code20`), `Option` for an enum
     // (corpus:"PZ Field Obsolete Rows"/FieldRows_AllColumns_OfLivePendingAndRemovedField; metadata/platform-tables/
     // corpus:"LT BA Field Type Name"/BaFieldTypeName_Scalars, corpus:"LT BA Field Type Name"/BaFieldTypeName_Others, every type below; corpus:"W6 Field Key Rows"/Field_OtherColumns_Len_Class_TypeName_FieldCaption_Enabled).
-    set!(r, t, 9, match type_name(&f.ty) {
-        Some(n) => Value::Text(n.into()),
-        None => super::unknown(t, 9, &what()),
-    });
+    set!(
+        r,
+        t,
+        9,
+        match type_name(&f.ty) {
+            Some(n) => Value::Text(n.into()),
+            None => super::unknown(t, 9, &what()),
+        }
+    );
     // ExternalName (10) is blank and SQLDataType (23) Varchar for a Text field that declares neither (record/
     // corpus:"PZ Field Obsolete Rows"/FieldRows_AllColumns_OfLivePendingAndRemovedField: `Text30` fields). A declared ExternalName and the SQLDataType of the other
     // types are pinned by no corpus test: unknown, so a read of one is refused.
     if let Some(v) = fprop("ExternalName") {
-        set!(r, t, 10, super::unknown(t, 10, &format!("{}, which declares ExternalName = {v}", what())));
+        set!(
+            r,
+            t,
+            10,
+            super::unknown(t, 10, &format!("{}, which declares ExternalName = {v}", what()))
+        );
     }
     if t.fields.iter().any(|x| x.id == 23) {
         // A Code field reads Varchar when it declares none, and the member it declares among Varchar, Integer, BigInteger and
@@ -653,21 +688,26 @@ fn field_row(
                 .find(|m| m.eq_ignore_ascii_case(v.trim())),
             _ => None,
         };
-        set!(r, t, 23, match member {
-            Some(member) => match &blank.row[pos(t, 23)?] {
-                Value::Option(_, m) => match m.iter().position(|x| x.eq_ignore_ascii_case(member)) {
-                    Some(n) => Value::Option(n as i32, m.clone()),
-                    None => super::unknown(t, 23, &format!("{}: SQLDataType has no member {member}", what())),
+        set!(
+            r,
+            t,
+            23,
+            match member {
+                Some(member) => match &blank.row[pos(t, 23)?] {
+                    Value::Option(_, m) => match m.iter().position(|x| x.eq_ignore_ascii_case(member)) {
+                        Some(n) => Value::Option(n as i32, m.clone()),
+                        None => super::unknown(t, 23, &format!("{}: SQLDataType has no member {member}", what())),
+                    },
+                    _ => super::unknown(t, 23, &format!("{}: SQLDataType is not an option", what())),
                 },
-                _ => super::unknown(t, 23, &format!("{}: SQLDataType is not an option", what())),
-            },
-            None => {
-                static WHY: std::sync::OnceLock<std::sync::Arc<str>> = std::sync::OnceLock::new();
-                let why =
-                    WHY.get_or_init(|| super::unknown_why(t, 23, "a field that is neither a Text nor a Code field"));
-                Value::Unknown(why.clone())
+                None => {
+                    static WHY: std::sync::OnceLock<std::sync::Arc<str>> = std::sync::OnceLock::new();
+                    let why = WHY
+                        .get_or_init(|| super::unknown_why(t, 23, "a field that is neither a Text nor a Code field"));
+                    Value::Unknown(why.clone())
+                }
             }
-        });
+        );
     }
     // OptimizeForTextSearch: the declared property of a Text or Code field, false where it is not declared
     // (record/LtAkFulltext.al:119, :122, :167-168). Declared on another type it is pinned by no test: unknown.
@@ -707,7 +747,12 @@ fn field_row(
             .ok_or_else(|| format!("{}: ObsoleteState `{v}` is not understood", what()))?,
     };
     set!(r, t, 25, blank.option(t, 25, state));
-    set!(r, t, 26, Value::Text(fprop("ObsoleteReason").and_then(string_lit).unwrap_or_default().into()));
+    set!(
+        r,
+        t,
+        26,
+        Value::Text(fprop("ObsoleteReason").and_then(string_lit).unwrap_or_default().into())
+    );
     // DataClassification: the field's own; else the table's; a FlowField is SystemMetadata and a
     // silent Blob is CustomerContent (corpus:"Test Field DC Inheritance"/FieldDcInherit_SilentOrdinaryField_ReportsTheTableValue, corpus:"Test Field DC Inheritance"/FieldDcInherit_FieldWithItsOwnValue_KeepsIt).
     let is_blob = matches!(&f.ty, RtType::Library(al_builtins::library_kind::LibraryKind::Blob));
@@ -756,13 +801,18 @@ fn key_row(
     set!(r, t, 1, Value::Integer(tid as i32));
     set!(r, t, 2, Value::Integer(no));
     // The fields, comma-separated in declaration order (corpus:"Test Key Virtual Table"/Record_Key_OnTheProbeTable_ReturnsOneRowPerDeclaredKey).
-    set!(r, t, 4, Value::Text(
-        key.iter()
-            .map(|&f| schema.fields[f].name.as_str())
-            .collect::<Vec<_>>()
-            .join(",")
-            .into(),
-    ));
+    set!(
+        r,
+        t,
+        4,
+        Value::Text(
+            key.iter()
+                .map(|&f| schema.fields[f].name.as_str())
+                .collect::<Vec<_>>()
+                .join(",")
+                .into(),
+        )
+    );
     // SumIndexFields: the names of the property, comma-joined without the blanks and quotes
     // (corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_OwnTable, corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_BaseApp).
     if let (Some(col), Some(sum)) = (
@@ -774,7 +824,12 @@ fn key_row(
     }
     let enabled = kprop("Enabled").is_none_or(truthy);
     set!(r, t, 7, Value::Boolean(enabled));
-    set!(r, t, 10, Value::Boolean(clustered_first || kprop("Clustered").is_some_and(truthy)));
+    set!(
+        r,
+        t,
+        10,
+        Value::Boolean(clustered_first || kprop("Clustered").is_some_and(truthy))
+    );
     // True only for a key that has SumIndexFields and does not say `MaintainSIFTIndex = false`
     // (corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration), and that is not
     // disabled (assumption key-table-disabled-key-sift).

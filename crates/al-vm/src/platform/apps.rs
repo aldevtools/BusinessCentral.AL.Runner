@@ -7,9 +7,9 @@
 //! ownership check of the retention policy module compares equal for an app and its own tables
 //! (corpus:"Test Reten Pol Allowed Tables").
 
-use crate::platform::{columns, set};
 use super::mat::{Entry, Mat, SharedMat};
-use super::{Providers, blank, ids, pos};
+use super::{Providers, blank, ids};
+use crate::platform::{columns, set};
 use al_builtins::value::Value;
 use al_data::TableDef;
 use std::sync::{Arc, Mutex};
@@ -146,25 +146,35 @@ pub(super) fn published_application_rows(p: &Providers, t: &TableDef) -> Vec<Ent
             // carries `TenantId()`, a global one a blank.
             let (route, assumed) = route(a, global);
             set!(r, t, 11, super::option(t, 11, route.published_as()));
-            set!(r, t, 12, Value::Text(match route {
-                Route::Dev => p.ident.tenant_id.clone().into(),
-                Route::Global => String::new().into(),
-            }));
+            set!(
+                r,
+                t,
+                12,
+                Value::Text(match route {
+                    Route::Dev => p.ident.tenant_id.clone().into(),
+                    Route::Global => String::new().into(),
+                })
+            );
             // Description holds the manifest's description as UTF-8 text (onprem corpus:"PZ Published App Columns"/TenantVisible_Installed_AndDescription_OfWellKnownApps:
             // a value for the corpus app, Base Application, System Application and Application; the corpus app's text). An app
             // whose manifest was not read, or whose description is empty, is not pinned: unknown rather than a blank Blob.
-            set!(r, t, 15, match a.description.as_deref() {
-                Some(d) if !d.is_empty() => {
-                    let blob = al_builtins::stream::new_blob();
-                    al_builtins::stream::write_bytes(&blob, d.as_bytes());
-                    Value::Blob(blob)
+            set!(
+                r,
+                t,
+                15,
+                match a.description.as_deref() {
+                    Some(d) if !d.is_empty() => {
+                        let blob = al_builtins::stream::new_blob();
+                        al_builtins::stream::write_bytes(&blob, d.as_bytes());
+                        Value::Blob(blob)
+                    }
+                    _ => super::unknown(
+                        t,
+                        15,
+                        &format!("app '{}': its manifest's description is not known", a.name),
+                    ),
                 }
-                _ => super::unknown(
-                    t,
-                    15,
-                    &format!("app '{}': its manifest's description is not known", a.name),
-                ),
-            });
+            );
             // Logo (20): blank (null MediaId, no Media row) for an app whose app.json declares no logo (onprem
             // corpus:"PZ Published App Columns"/Logo_GuidedExperienceSequence_OfThisAppAndMicrosoftApps); the media id of a logo [`served_logo`] serves; else unknown.
             // A logo served by an assumption marks every read of the row ([`Entry::assuming_in`], the Logo column).

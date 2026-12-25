@@ -16,8 +16,8 @@
 //!
 //! The Session and Active Session tables.
 
-use crate::platform::{set};
-use super::{Ident, blank, option, pos};
+use super::{Ident, blank, option};
+use crate::platform::set;
 use al_builtins::value::Value;
 use al_data::{Row, TableDef};
 
@@ -64,15 +64,25 @@ pub(super) fn session_row(t: &TableDef, i: &Ident) -> Row {
     set!(r, t, 2, Value::Text(i.user_id.clone().into()));
     set!(r, t, 3, Value::Boolean(true));
     set!(r, t, 5, Value::Time(i.login_millis.rem_euclid(MS_PER_DAY) + 1));
-    set!(r, t, 6, Value::Date((i.login_millis.div_euclid(MS_PER_DAY) + unix_epoch_day()) as i32, false));
+    set!(
+        r,
+        t,
+        6,
+        Value::Date((i.login_millis.div_euclid(MS_PER_DAY) + unix_epoch_day()) as i32, false)
+    );
     set!(r, t, 16, Value::Text(DATABASE_NAME.into()));
     set!(r, t, 17, Value::Text(client_type_ordinal(i.client_type).1.into()));
     // "Login Type": the web client session of the tests logs in by user name and password (session/
     // corpus:"W6 Session TimeZone"/Session_OwnRow_HostColumns). Another client type's login is not pinned: unknown.
-    set!(r, t, 18, match i.client_type {
-        al_host::ClientType::Web => option(t, 18, 2),
-        _ => super::unknown(t, 18, "a session that is not a web client session"),
-    });
+    set!(
+        r,
+        t,
+        18,
+        match i.client_type {
+            al_host::ClientType::Web => option(t, 18, 2),
+            _ => super::unknown(t, 18, "a session that is not a web client session"),
+        }
+    );
     set!(r, t, 19, Value::Text(i.host_name.clone().into()));
     r
 }

@@ -16,9 +16,8 @@ mod families;
 mod filter_branch;
 mod main_shapes;
 
-use crate::platform::{set};
 use super::objects::{Catalog, prop};
-use super::pos;
+use crate::platform::set;
 use al_builtins::assumptions::Assumption;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
@@ -128,7 +127,12 @@ pub(super) fn relation_columns(
             table_too,
         };
         if let Some(p) = field {
-            set!(r, t, 22, Value::Integer(related_schema.fields.get(p).map_or(0, |x| x.id) as i32));
+            set!(
+                r,
+                t,
+                22,
+                Value::Integer(related_schema.fields.get(p).map_or(0, |x| x.id) as i32)
+            );
             return None;
         }
         // No field written: 0, the related table's number next to it.

@@ -15,12 +15,12 @@
 //! - the System scope of the Aggregate table is the same set of assignable sets, and its Tenant scope
 //!   is the Tenant Permission Set rows that are assignable, as they are now.
 
-use crate::platform::{cell, column};
-use crate::platform::{set};
 use super::mat::{Entry, Mat};
 use super::objects::{Catalog, prop, string_lit, truthy};
 use super::whole_type_grants::{self, WholeTypeRows};
 use super::{Providers, blank, pos};
+use crate::platform::set;
+use crate::platform::{cell, column};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::value::Value;
 use al_data::memory::MemStore;

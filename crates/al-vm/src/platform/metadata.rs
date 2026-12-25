@@ -5,13 +5,13 @@
 //! A property the object does not declare reads its documented default; those defaults are not
 //! pinned by the corpus and are recorded in docs/probes-needed.md.
 
-use crate::platform::{cell};
-use crate::platform::{columns, set};
 use super::mat::Entry;
 use super::objects::{
     Catalog, api_version_column, caption, entries, ident, member, prop, string_lit, truncate, truthy,
 };
-use super::{Providers, blank, option, pos};
+use super::{Providers, blank, option};
+use crate::platform::cell;
+use crate::platform::{columns, set};
 use al_builtins::value::Value;
 use al_data::TableDef;
 use al_ir::{Object, ObjectHead, ObjectInfo};
@@ -55,7 +55,12 @@ pub(super) fn xmlport_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             set!(r, t, 2, Value::Text(truncate(&o.name, 30).into()));
             set!(r, t, 3, Value::Text(truncate(&caption(o), 80).into()));
             set!(r, t, 4, Value::Boolean(prop(o, "UseRequestPage").is_none_or(truthy)));
-            set!(r, t, 5, option(t, 5, ordinal(o, "TransactionType", TRANSACTION_TYPES, 0)?));
+            set!(
+                r,
+                t,
+                5,
+                option(t, 5, ordinal(o, "TransactionType", TRANSACTION_TYPES, 0)?)
+            );
             set!(r, t, 6, option(t, 6, ordinal(o, "Direction", DIRECTIONS, 2)?));
             // A left-out `Encoding` reads UTF16 (corpus:"Probe Metadata Defaults"/XmlPortMetadata_PropertiesLeftOut_HaveTheirDefaults). A
             // declared one reads the member of the column that it names; a name the column lacks is not
@@ -120,15 +125,20 @@ pub(super) fn query_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             set!(r, t, 3, Value::Text(truncate(&caption(o), 80).into()));
             set!(r, t, 4, Value::Text(text(o, "APIPublisher", 40).into()));
             set!(r, t, 5, Value::Text(text(o, "APIGroup", 40).into()));
-            set!(r, t, 6, match api_version_column(o) {
-                Ok((v, a)) => {
-                    if a.is_some() {
-                        assumed.borrow_mut().push(o.id);
+            set!(
+                r,
+                t,
+                6,
+                match api_version_column(o) {
+                    Ok((v, a)) => {
+                        if a.is_some() {
+                            assumed.borrow_mut().push(o.id);
+                        }
+                        Value::Text(v.into())
                     }
-                    Value::Text(v.into())
+                    Err(why) => Value::Unknown(format!("Query Metadata: query '{}': {why}", o.name).into()),
                 }
-                Err(why) => Value::Unknown(format!("Query Metadata: query '{}': {why}", o.name).into()),
-            });
+            );
             set!(r, t, 7, Value::Text(text(o, "EntitySetName", 250).into()));
             set!(r, t, 8, Value::Text(text(o, "EntityName", 250).into()));
             set!(r, t, 10, Value::Guid(c.owner(o)));
@@ -194,9 +204,7 @@ pub(super) fn event_subscription_rows(p: &Providers, t: &TableDef) -> Vec<Entry>
             let mut row = key.clone();
             match subscription_row(&c, o, &r.name, a, t, &mut row) {
                 Ok(None) => out.push(Entry::ok(row)),
-                Ok(Some((a, cols))) => {
-                    out.push(Entry::ok(row).assuming_in(a, columns(t, &cols)))
-                }
+                Ok(Some((a, cols))) => out.push(Entry::ok(row).assuming_in(a, columns(t, &cols))),
                 // The columns worked out before the refusal are real: a filter on the publisher's
                 // object type rules the row out without reading the part that is not pinned.
                 Err(Unworked { why, known, assumed }) => {
@@ -225,16 +233,26 @@ fn subscription_row(
     // "Subscriber Instance" reads Static-Automatic or Manual, "Error Information" is blank (record/
     // corpus:"Probe ES Columns Layouts"/Row). "Number of Calls" and
     // "Active Manual Instances" are the session's, added when a row is read.
-    set!(r, t, 12, Value::Text(if manual { "Manual" } else { "Static-Automatic" }.into()));
+    set!(
+        r,
+        t,
+        12,
+        Value::Text(if manual { "Manual" } else { "Static-Automatic" }.into())
+    );
     // "Originating App Name" is the name of the app that declares the subscriber (events/platform-triggers/
     // corpus:"LT ESR Event Sub Rows"/EventSubscription_TableAfterInsertRow, corpus:"LT ESR Event Sub Rows"/EventSubscription_TableBeforeDeleteRow and the rows after it, `AL Language Coverage Tests`).
-    set!(r, t, 11, Value::Text(
-        truncate(
-            &c.apps.get(o.app as usize).map(|x| x.name.clone()).unwrap_or_default(),
-            250,
+    set!(
+        r,
+        t,
+        11,
+        Value::Text(
+            truncate(
+                &c.apps.get(o.app as usize).map(|x| x.name.clone()).unwrap_or_default(),
+                250,
+            )
+            .into(),
         )
-        .into(),
-    ));
+    );
     // "Originating Package ID": a Guid that changes with every publish of the subscriber's app, so the corpus scrubs it
     // (corpus:"LT PnE Event Sub Rows"/EventSubscription_PageFieldSubscriber, corpus:"LT PnE Event Sub Rows"/EventSubscription_TableFieldAndPageOpenSubscriber; corpus:"Probe Observer"/Scrub). The runtime gives
     // the package id it gives the app's objects in AllObj (`ids::package_id`).
@@ -320,14 +338,19 @@ fn subscription_row(
             set!(r, t, 3, option(t, 3, 0));
             set!(r, t, 4, option(t, 4, object_type));
             set!(r, t, 5, Value::Integer(publisher_id as i32));
-            set!(r, t, 6, match control_id(c, publisher_id, &element, al_ir::ControlKind::Action) {
-                Some(id) => Value::Text(truncate(&format!("{event} - {id}"), 250).into()),
-                None => super::unknown(
-                    t,
-                    6,
-                    &format!("{} (the number in `{event} - <number>` of a page action event)", what()),
-                ),
-            });
+            set!(
+                r,
+                t,
+                6,
+                match control_id(c, publisher_id, &element, al_ir::ControlKind::Action) {
+                    Some(id) => Value::Text(truncate(&format!("{event} - {id}"), 250).into()),
+                    None => super::unknown(
+                        t,
+                        6,
+                        &format!("{} (the number in `{event} - <number>` of a page action event)", what()),
+                    ),
+                }
+            );
             set!(r, t, 7, Value::Boolean(true));
             return Ok(None);
         }
@@ -342,18 +365,23 @@ fn subscription_row(
             set!(r, t, 3, option(t, 3, 0));
             set!(r, t, 4, option(t, 4, object_type));
             set!(r, t, 5, Value::Integer(publisher_id as i32));
-            set!(r, t, 6, if page_trigger_event(&event) == Some(true) {
-                match control_id(c, publisher_id, &element, al_ir::ControlKind::Field) {
-                    Some(id) => Value::Text(truncate(&format!("{event} - {id}"), 250).into()),
-                    None => super::unknown(
-                        t,
-                        6,
-                        &format!("{} (the number in `{event} - <number>` of a page field event)", what()),
-                    ),
+            set!(
+                r,
+                t,
+                6,
+                if page_trigger_event(&event) == Some(true) {
+                    match control_id(c, publisher_id, &element, al_ir::ControlKind::Field) {
+                        Some(id) => Value::Text(truncate(&format!("{event} - {id}"), 250).into()),
+                        None => super::unknown(
+                            t,
+                            6,
+                            &format!("{} (the number in `{event} - <number>` of a page field event)", what()),
+                        ),
+                    }
+                } else {
+                    Value::Text(truncate(&event, 250).into())
                 }
-            } else {
-                Value::Text(truncate(&event, 250).into())
-            });
+            );
             set!(r, t, 7, Value::Boolean(true));
             return Ok(None);
         }
@@ -373,8 +401,18 @@ fn subscription_row(
                     event_type,
                     assumed,
                 }) => {
-                    set!(r, t, 8, super::unknown(t, 8, &format!("{}, whose event an extension declares", what())));
-                    set!(r, t, 13, super::unknown(t, 13, &format!("{} while an instance of its codeunit is bound", what())));
+                    set!(
+                        r,
+                        t,
+                        8,
+                        super::unknown(t, 8, &format!("{}, whose event an extension declares", what()))
+                    );
+                    set!(
+                        r,
+                        t,
+                        13,
+                        super::unknown(t, 13, &format!("{} while an instance of its codeunit is bound", what()))
+                    );
                     // A cell of corpus PR 1947 (`ext_event_row::ASSUMED_ROW_CELLS`): Event Type, Published Function, Active and
                     // Error Information rest on the assumption.
                     let a = al_builtins::assumptions::Assumption::ExtensionEventSubscriberActive;
@@ -666,7 +704,12 @@ pub(super) fn table_relations_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 // The names of these rows are not pinned (corpus:"LT PnE Platform Probes" pins own relations only).
                 for col in 12..=15 {
                     if t.fields.iter().any(|x| x.id == col) {
-                        set!(r, t, col, super::unknown(t, col, &format!("the {} row of table '{}'", f.name, o.name)));
+                        set!(
+                            r,
+                            t,
+                            col,
+                            super::unknown(t, col, &format!("the {} row of table '{}'", f.name, o.name))
+                        );
                     }
                 }
                 out.push(Entry::ok(r));

@@ -11,9 +11,9 @@
 //! localization, which the runtime does not know; Description, Logo, the hashes and the blobs hold content no test pins: those
 //! columns, and every other one, stay unknown.
 
-use crate::platform::{set};
 use super::mat::Entry;
-use super::{Providers, blank, ids, pos};
+use super::{Providers, blank, ids};
+use crate::platform::set;
 use al_builtins::value::Value;
 use al_data::TableDef;
 

@@ -14,9 +14,9 @@
 //! change back with it. What a Rename of a setting does to its profile, and what a removed setting gives back to a profile that
 //! declares `DefaultRoleCenter`, are not pinned: refused.
 
-use crate::platform::{set};
 use crate::Session;
 use crate::platform::profiles::ALL_PROFILE;
+use crate::platform::set;
 use crate::platform::{Ident, pos};
 use crate::records::Rec;
 use al_builtins::native::Signal;

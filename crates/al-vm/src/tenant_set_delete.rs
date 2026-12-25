@@ -14,9 +14,9 @@
 //! `records/delete_all.rs` (plan before the delete, apply after). Entry points:
 //! `tenant_set_delete_one`, `tenant_set_delete_all`, `tenant_set_cascade_apply`.
 
-use crate::platform::{cell};
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
+use crate::platform::cell;
 use crate::platform::{TENANT_PERMISSION, TENANT_PERMISSION_SET, TENANT_PERMISSION_SET_REL, pos};
 use crate::records::Rec;
 use al_builtins::native::{Signal, unsupported};

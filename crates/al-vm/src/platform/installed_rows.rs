@@ -25,9 +25,9 @@
 //!
 //! Entry point: `Providers::of_installed_apps`.
 
-use crate::platform::{column};
 use super::mat::Mat;
-use super::{Listed, Providers, Virtual, pos};
+use super::{Listed, Providers, Virtual};
+use crate::platform::column;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::Value;
 use al_data::TableDef;

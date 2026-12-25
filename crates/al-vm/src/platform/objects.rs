@@ -9,11 +9,11 @@
 //! providers (`docs/virtual-tables-allobj.md` there); where a column is not pinned by the corpus
 //! the rule used is stated at the column.
 
-use crate::platform::{cell, column, columns};
-use crate::platform::{set};
 use super::mat::Entry;
-use super::{Blank, Providers, ids, option, pos};
+use super::{Blank, Providers, ids, option};
 use crate::Engine;
+use crate::platform::set;
+use crate::platform::{cell, columns};
 use al_builtins::assumptions::Assumption;
 use al_builtins::value::Value;
 use al_data::{Row, TableDef};
@@ -681,7 +681,6 @@ pub(super) fn all_obj_with_caption_rows(p: &Providers, t: &TableDef) -> Vec<Entr
             .flatten()
     };
     out.extend(entries(&c, t, tables, |o, r| caption_row(&c, t, o, r)));
-    let subtype = column(t, OBJECT_SUBTYPE);
     // A scan that filters or orders on the column reads it in every row; one that does not, counts the row only.
     let marked = |e: Entry| match object_subtype_assumption(&engine, t, &e.row) {
         Some(a) => e.assuming_only_in(a, columns(t, &[OBJECT_SUBTYPE])),
@@ -920,8 +919,18 @@ fn codeunit_metadata_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row)
     set!(r, t, 4, Value::Boolean(prop(o, "SingleInstance").is_some_and(truthy)));
     set!(r, t, 5, option(t, 5, ordinal));
     set!(r, t, 6, Value::Guid(c.owner(o)));
-    set!(r, t, 7, Value::Text(truncate(&ident(prop(o, "InherentPermissions").unwrap_or("")), 5).into()));
-    set!(r, t, 8, Value::Text(truncate(&ident(prop(o, "InherentEntitlements").unwrap_or("")), 5).into()));
+    set!(
+        r,
+        t,
+        7,
+        Value::Text(truncate(&ident(prop(o, "InherentPermissions").unwrap_or("")), 5).into())
+    );
+    set!(
+        r,
+        t,
+        8,
+        Value::Text(truncate(&ident(prop(o, "InherentEntitlements").unwrap_or("")), 5).into())
+    );
     // TestType and RequiredTestIsolation read the declared member; a test codeunit without them reads
     // UnitTest and None (corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata, corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata2, corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata3), any other
     // codeunit None and None (corpus:"Test Codeunit Metadata Virt T"/Record_CodeunitMetadata_Get_TestCodeunit_ReportsTestTypeUnitTest, corpus:"Test Codeunit Metadata Virt T"/Record_CodeunitMetadata_Get_RequiredTestIsolation_ReportsNoneForEveryCodeunit). A non-test
@@ -1031,17 +1040,22 @@ fn table_metadata_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row) ->
     set!(r, t, 2, Value::Text(o.name.clone().into()));
     // Caption is a Text[80] field that holds a 120-character caption whole (corpus:"LT CY Long Caption Probe":
     // 47-56); a longer one is not pinned.
-    set!(r, t, 3, if caption(o).chars().count() > 120 {
-        Value::Unknown(
-            format!(
-                "Table Metadata.Caption of table '{}', longer than 120 characters (not pinned)",
-                o.name
+    set!(
+        r,
+        t,
+        3,
+        if caption(o).chars().count() > 120 {
+            Value::Unknown(
+                format!(
+                    "Table Metadata.Caption of table '{}', longer than 120 characters (not pinned)",
+                    o.name
+                )
+                .into(),
             )
-            .into(),
-        )
-    } else {
-        caption_value(o, 120)
-    });
+        } else {
+            caption_value(o, 120)
+        }
+    );
     // DataPerCompany defaults to true (corpus:"Test Table Metadata Virt Tbl", `DeclaredTable_ReturnsMatchingRow`).
     set!(r, t, 4, Value::Boolean(prop(o, "DataPerCompany").is_none_or(truthy)));
     set!(r, t, 5, Value::Integer(page("LookupPageId")?));
@@ -1054,25 +1068,50 @@ fn table_metadata_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row) ->
     // PasteIsValid defaults to true in AL; no corpus test reads it.
     set!(r, t, 8, Value::Boolean(prop(o, "PasteIsValid").is_none_or(truthy)));
     set!(r, t, 11, option(t, 11, opt("TableType", TABLE_TYPES, 0)?));
-    set!(r, t, 12, Value::Text(truncate(&prop(o, "ExternalName").and_then(string_lit).unwrap_or_default(), 248).into()));
+    set!(
+        r,
+        t,
+        12,
+        Value::Text(truncate(&prop(o, "ExternalName").and_then(string_lit).unwrap_or_default(), 248).into())
+    );
     set!(r, t, 13, option(t, 13, opt("ObsoleteState", OBSOLETE_STATES, 0)?));
-    set!(r, t, 14, Value::Text(truncate(&prop(o, "ObsoleteReason").and_then(string_lit).unwrap_or_default(), 248).into()));
+    set!(
+        r,
+        t,
+        14,
+        Value::Text(truncate(&prop(o, "ObsoleteReason").and_then(string_lit).unwrap_or_default(), 248).into())
+    );
     // No DataClassification reads CustomerContent (same file, `TableDeclaringNoDataClassification_ReportsTheDefault`).
-    set!(r, t, 15, option(t, 15, opt("DataClassification", DATA_CLASSIFICATIONS, 0)?));
+    set!(
+        r,
+        t,
+        15,
+        option(t, 15, opt("DataClassification", DATA_CLASSIFICATIONS, 0)?)
+    );
     set!(r, t, 16, Value::Boolean(prop(o, "ReplicateData").is_none_or(truthy)));
     set!(r, t, 17, option(t, 17, opt("CompressionType", COMPRESSION_TYPES, 0)?));
     set!(r, t, 18, Value::Guid(c.owner(o)));
     // InherentPermissions: `X` as declared, blank when not (corpus:"W6 Permission Columns"
     // Y17_TableMetadata_InherentPermissions, corpus master 97c29f86); another value is not pinned.
-    set!(r, t, 19, match ident(prop(o, "InherentPermissions").unwrap_or("")) {
-        v if v.is_empty() || v == "X" => Value::Text(v.into()),
-        v => super::unknown(
-            t,
-            19,
-            &format!("table '{}', which declares InherentPermissions = {v}", o.name),
-        ),
-    });
-    set!(r, t, 20, Value::Text(truncate(&ident(prop(o, "InherentEntitlements").unwrap_or("")), 5).into()));
+    set!(
+        r,
+        t,
+        19,
+        match ident(prop(o, "InherentPermissions").unwrap_or("")) {
+            v if v.is_empty() || v == "X" => Value::Text(v.into()),
+            v => super::unknown(
+                t,
+                19,
+                &format!("table '{}', which declares InherentPermissions = {v}", o.name),
+            ),
+        }
+    );
+    set!(
+        r,
+        t,
+        20,
+        Value::Text(truncate(&ident(prop(o, "InherentEntitlements").unwrap_or("")), 5).into())
+    );
     set!(r, t, 21, option(t, 21, opt("Scope", SCOPES, 0)?));
     set!(r, t, 22, option(t, 22, opt("Access", ACCESS, 0)?));
     set!(r, t, 23, Value::Text(namespace(o).into()));

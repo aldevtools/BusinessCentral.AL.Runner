@@ -20,9 +20,9 @@
 //! without a set. A set composed again after its rows changed is refused: the platform keeps the last composed set
 //! (corpus:"Test Metadata Expanded Perm"/ExpandedPermission_OpenVariable_SeesATenantSetInsertedAfterItsFirstRead), which is not modelled.
 
-use crate::platform::{set};
 use super::mat::Entry;
 use super::{Providers, blank, pos};
+use crate::platform::set;
 use al_builtins::filter::FieldFilter;
 use al_builtins::value::Value;
 use al_data::memory::MemStore;

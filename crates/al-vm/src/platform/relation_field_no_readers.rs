@@ -21,7 +21,6 @@
 //! (`pages/`); `queries.rs` raises the measured Query.Open error.
 
 use crate::platform::{cell, column};
-use super::pos;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;

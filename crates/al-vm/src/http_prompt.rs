@@ -5,9 +5,9 @@
 //!
 //! Unpinned: corpus PRs 1958 and 2565 (assumption `http-outbound-prompt`).
 
-use crate::platform::{set};
 use crate::Session;
 use crate::http::{failed_response, real_request};
+use crate::platform::set;
 use crate::platform::{blank, pos};
 use crate::ui::UiKind;
 use al_builtins::assumptions::{Assumption, assume, inherited_in};
@@ -50,7 +50,8 @@ impl Session {
         };
         let cx = self.cx.clone();
         let row = self.store.get(&cx, &setting, std::slice::from_ref(&app_id))?;
-        let stored = row.map(|row| matches!(row[pos(&setting, F_ALLOW)?], Value::Boolean(true)));
+        let allows = |row: al_data::Row| Ok::<_, Signal>(matches!(row[pos(&setting, F_ALLOW)?], Value::Boolean(true)));
+        let stored = row.map(allows).transpose()?;
         if stored == Some(false) {
             assume(Assumption::HttpOutboundPrompt);
             return Ok(failed_response(blocked()));

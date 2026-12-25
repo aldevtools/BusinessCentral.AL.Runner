@@ -7,12 +7,12 @@
 //! `measured_key_package_scan`), `Providers::field_key_scan`, and `unmeasured_key_read` (the VM calls
 //! it for Find(), multi-character Find and RecordRef.Get(RecordId)).
 
-use crate::platform::{cell};
-use crate::platform::{column};
+use super::Providers;
 use super::fields::declaring_extension;
 use super::objects::Catalog;
-use super::{Providers, pos};
 use crate::Engine;
+use crate::platform::cell;
+use crate::platform::column;
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::platform::Virtual;
 use al_builtins::value::Value;
@@ -189,7 +189,11 @@ pub(super) fn key_scan(t: &TableDef, filters: &[FieldFilter]) -> Option<(Value, 
 
 /// The filter group of the one single-value filter on Field column `id` among `filters`, if there is exactly one filter on it.
 fn single_value_group(t: &TableDef, filters: &[FieldFilter], id: u32) -> Option<i32> {
-    match filters.iter().filter(|f| Some(f.field) == column(t, id)).collect::<Vec<_>>()[..] {
+    match filters
+        .iter()
+        .filter(|f| Some(f.field) == column(t, id))
+        .collect::<Vec<_>>()[..]
+    {
         [f] if super::mat::single_value_of(&f.expr).is_some() => Some(f.group),
         _ => None,
     }

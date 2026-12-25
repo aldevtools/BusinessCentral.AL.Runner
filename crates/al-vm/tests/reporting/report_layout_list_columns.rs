@@ -135,12 +135,16 @@ fn the_columns_no_pin_covers_stay_refused() {
 // the rows fill the columns the table declares.
 #[test]
 fn a_build_that_declares_no_part_columns_fills_the_others() {
-    let source = TABLE.replace("field(20; HeaderFooterPart; Text[300]) { } field(21; ThemePart; Text[300]) { } }", "}");
+    let source = TABLE.replace(
+        "field(20; HeaderFooterPart; Text[300]) { } field(21; ThemePart; Text[300]) { } }",
+        "}",
+    );
     assert_ne!(source, TABLE);
-    let mut b = built_from(&source.replace("Col(50200, 'Part', 20)", "Col(50200, 'Part', 19)").replace(
-        " + '|' + Col(50200, 'Rdlc', 20) + '|' + Col(50200, 'Rdlc', 21)",
-        "",
-    ));
+    let mut b = built_from(
+        &source
+            .replace("Col(50200, 'Part', 20)", "Col(50200, 'Part', 19)")
+            .replace(" + '|' + Col(50200, 'Rdlc', 20) + '|' + Col(50200, 'Rdlc', 21)", ""),
+    );
     assert_eq!(text(call(&mut b, "Rdlc19")), "Default");
     assert_eq!(text(call(&mut b, "Part19")), "HeaderFooter");
     assert_eq!(text(call(&mut b, "Rdlc12")), "RL Probe");

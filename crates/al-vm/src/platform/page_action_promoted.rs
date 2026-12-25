@@ -7,10 +7,9 @@
 //! answers a lookup by a name it cannot hold (none) and refuses one by a name it may hold ('', a group's or action's name, a
 //! Category_ name) and every read of another shape.
 
-use crate::platform::{column};
-use crate::platform::{columns, set};
 use super::mat::Entry;
-use super::pos;
+use crate::platform::column;
+use crate::platform::{columns, set};
 use al_builtins::value::Value;
 use al_data::TableDef;
 use al_ir::Object;

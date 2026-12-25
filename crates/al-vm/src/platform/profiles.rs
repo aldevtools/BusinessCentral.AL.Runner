@@ -22,10 +22,10 @@
 //! it (true, the AL default), `Caption` of a profile that declares none (its name), "Use Comments"
 //! and the other obsolete columns (not read).
 
-use crate::platform::{cell};
-use crate::platform::{set};
 use crate::Session;
+use crate::platform::cell;
 use crate::platform::pos;
+use crate::platform::set;
 use al_builtins::native::{AlError, Ctx, Signal};
 use al_builtins::value::Value;
 use al_data::{Store, TableDef};
@@ -78,31 +78,58 @@ impl Session {
             set!(r, t, 3, Value::Code(o.name.to_uppercase().chars().take(30).collect()));
             // A ProfileDescriptionML gives the Description per session language (codeunits/procedures/XObjectProps.al:
             // 365-400), which one stored row cannot hold: refused when read.
-            set!(r, t, 4, if prop("ProfileDescription").is_none() && prop("ProfileDescriptionML").is_some() {
-                Value::Unknown("All Profile: the Description of a profile that declares ProfileDescriptionML depends on the session language (not modelled)".into())
-            } else {
-                Value::Text(
-                    prop("ProfileDescription")
-                        .and_then(text_of_literal)
-                        .unwrap_or_default()
-                        .into(),
-                )
-            });
+            set!(
+                r,
+                t,
+                4,
+                if prop("ProfileDescription").is_none() && prop("ProfileDescriptionML").is_some() {
+                    Value::Unknown("All Profile: the Description of a profile that declares ProfileDescriptionML depends on the session language (not modelled)".into())
+                } else {
+                    Value::Text(
+                        prop("ProfileDescription")
+                            .and_then(text_of_literal)
+                            .unwrap_or_default()
+                            .into(),
+                    )
+                }
+            );
             set!(r, t, 5, Value::Integer(role_center_id));
-            set!(r, t, 6, Value::Boolean(prop("DefaultRoleCenter").is_some_and(super::objects::truthy)));
-            set!(r, t, 14, Value::Text(app.map(|a| a.name.clone()).unwrap_or_default().into()));
+            set!(
+                r,
+                t,
+                6,
+                Value::Boolean(prop("DefaultRoleCenter").is_some_and(super::objects::truthy))
+            );
+            set!(
+                r,
+                t,
+                14,
+                Value::Text(app.map(|a| a.name.clone()).unwrap_or_default().into())
+            );
             set!(r, t, 15, Value::Boolean(enabled));
-            set!(r, t, 16, Value::Text(
-                prop("Caption")
-                    .and_then(text_of_literal)
-                    .unwrap_or_else(|| o.name.clone())
-                    .chars()
-                    .take(100)
-                    .collect(),
-            ));
-            set!(r, t, 17, Value::Boolean(prop("Promoted").is_some_and(super::objects::truthy)));
+            set!(
+                r,
+                t,
+                16,
+                Value::Text(
+                    prop("Caption")
+                        .and_then(text_of_literal)
+                        .unwrap_or_else(|| o.name.clone())
+                        .chars()
+                        .take(100)
+                        .collect(),
+                )
+            );
+            set!(
+                r,
+                t,
+                17,
+                Value::Boolean(prop("Promoted").is_some_and(super::objects::truthy))
+            );
             // A seed Tenant Profile Setting of the profile sets these two (profile_settings.rs).
-            if let Some((default, disable)) = self.seeded_profile_setting(cell(t, r, 2).unwrap_or(&Value::Null), &o.name) {
+            if let Some((default, disable)) =
+                self.seeded_profile_setting(cell(t, &r, 2).unwrap_or(&Value::Null), &o.name)
+            {
                 set!(r, t, 6, Value::Boolean(default));
                 set!(r, t, 13, Value::Boolean(disable));
             }

@@ -32,8 +32,8 @@
 //! Not pinned, and set to a stated default (docs/probes-needed.md, "Code coverage rows"): `Line` of an
 //! app that shows its source, the `Method Id` column, the hits of a `Trigger/Function` row.
 
-use crate::platform::{set};
 use crate::Session;
+use crate::platform::set;
 use al_builtins::filter::FieldFilter;
 use al_builtins::native::Signal;
 use al_builtins::value::Value;

@@ -7,9 +7,9 @@
 //! insert more (record/TestRecordChangeCompanyRows.al inserts and deletes a company). They are
 //! written and committed when the session starts, so a rollback never removes them.
 
-use crate::platform::{set};
 use super::{Ident, pos};
 use crate::Session;
+use crate::platform::set;
 use al_builtins::native::Ctx;
 use al_builtins::value::{RtType, Value};
 use al_data::{Row, Store, TableDef};
@@ -362,16 +362,18 @@ impl Session {
                 .into_iter()
                 .collect());
         };
-        let eq = |id: u32, v: Value| al_builtins::filter::FieldFilter {
-            equal_ends: None,
-            lang: al_builtins::filter::filter_language(),
-            field: pos(&t, id)?,
-            expr: al_builtins::filter::FilterExpr::Eq(v),
-            group: 0,
+        let eq = |id: u32, v: Value| {
+            Ok::<_, al_builtins::native::Signal>(al_builtins::filter::FieldFilter {
+                equal_ends: None,
+                lang: al_builtins::filter::filter_language(),
+                field: pos(&t, id)?,
+                expr: al_builtins::filter::FilterExpr::Eq(v),
+                group: 0,
+            })
         };
         let filters = [
-            eq(3, super::option(&t, 3, object_type)),
-            eq(6, Value::Integer(object_id)),
+            eq(3, super::option(&t, 3, object_type))?,
+            eq(6, Value::Integer(object_id))?,
         ];
         let err = |e: al_data::StoreError| al_builtins::native::Signal::unsupported(format!("{e}"));
         // Object Type, Object ID, Service Name and Published set, every other column as a blank row has it: the columns of
@@ -505,7 +507,12 @@ impl Session {
                         set!(r, t, 2, text(t, 2, layout));
                         // The Base Application's id on every row (corpus:"LT AD Plat Rows Layout"/Rows_TenantReportLayoutSelection_01,
                         // BC 27, 28 and 29).
-                        set!(r, t, 3, Value::Guid(al_builtins::ops::parse_guid(BASE_APPLICATION_APP_ID).expect("a literal guid")));
+                        set!(
+                            r,
+                            t,
+                            3,
+                            Value::Guid(al_builtins::ops::parse_guid(BASE_APPLICATION_APP_ID).expect("a literal guid"))
+                        );
                         self.insert_seed(t, r);
                     }
                     wrote = true;
