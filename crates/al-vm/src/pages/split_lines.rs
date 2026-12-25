@@ -8,6 +8,10 @@
 //!   10000, or `(upper - lower) / (blanks + 1)` when that is less; a step under 1 is "The line cannot be split.";
 //! - a number that is taken goes between the row that has it and the next stored one, or 10000 after the last stored row.
 //!
+//! A line the page saved stays where it was typed, whatever its key: the next `New()` is between it and the row that was below
+//! it, and its number counts although a rollback removed it (`split_around_saved_line`). After an action the client lists the
+//! rows again, and the line stands at the place of its key (`split_lines_after_action`).
+//!
 //! `New()` itself raises when there is no room for the line, and leaves the page on the listed row below (`split_room_at_new`).
 //!
 //! Entry points: `split_lines_at_landing`, `split_lines_at_new`, `split_lines_after_action` (they list the rows),
@@ -206,7 +210,7 @@ impl Session {
             let mut s = st.borrow_mut();
             // A saved line stands at the place of its key now, and so does the typed one once it is saved.
             s.split.saved = None;
-            s.split.action_ran = s.draft && s.dirty;
+            s.split.action_ran = s.draft && s.dirty && s.split.place > 0;
             s.open && s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty && s.split.place > 0
         };
         if !untouched || !self.has_auto_split_key(st) || self.action_left_rec_on_row(st)? {
