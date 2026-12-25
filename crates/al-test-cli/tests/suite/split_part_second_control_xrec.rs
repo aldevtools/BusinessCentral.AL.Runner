@@ -326,9 +326,10 @@ codeunit 69986 C
     begin
         Seed();
         P.OpenEdit(); P.GoToKey('H1'); P.Lines.Last(); P.Lines.New();
-        P.Lines.Descr.SetValue('a'); P.Lines.Qty.SetValue(3); P.Lines."Seq No.".SetValue(25);
-        // BC: SetValue on the third control raises "The XS Line does not exist", so this line is not reached there.
-        Error('SetValue raised no error: %1', Log.Take());
+        P.Lines.Descr.SetValue('a'); P.Lines.Qty.SetValue(3);
+        asserterror P.Lines."Seq No.".SetValue(25);
+        if GetLastErrorText() <> 'The XS Line does not exist. Identification fields and values: Head Code=''H1'',Line No.=''50000''' then
+            Error('got error %1', GetLastErrorText());
     end;
 }
 "#;
@@ -373,16 +374,20 @@ fn every_neighbor_shape_sees_the_row_the_line_was_started_below() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// What the runner logs where BC's value (the text in `SRC`) needs another rule than the page's xRec: the number of the line
-/// after its code deleted the last row (issue 11855), the xRec of the table's own OnInsert (issue 10948), and a list part's
-/// insert answered false (issue 11856). A change that gives BC's value turns this red: move the case to the test above.
+/// `SRC` asserts BC's value, and these cases fail because it needs another rule than the page's xRec: the number of the line
+/// after its code deleted the last row (issue 11855), the xRec of the table's own OnInsert (issue 10948), and the error BC
+/// raises after a list part's insert answered false (issue 11856: the runner raises none). A change that gives BC's value
+/// turns this red: move the case to the test above.
 #[test]
 fn three_shapes_differ_from_bc_in_another_rule() {
     let all = outcomes();
     for (name, logged) in [
         ("T_ValidateDeletesAnchor", "got T-V del;INS 50000 x=40000;"),
         ("T_TableReadsXRec", "got INS 35000 x=20000;T-I 35000 tx=35000;"),
-        ("T_InsertFalseThenThird", "SetValue raised no error: INS 50000 x="),
+        (
+            "T_InsertFalseThenThird",
+            "An error was expected inside an ASSERTERROR statement.",
+        ),
     ] {
         let got = format!("{:?}", outcome_of(&all, name));
         assert!(got.contains(logged), "{name}: {got}");
