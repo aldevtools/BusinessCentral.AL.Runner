@@ -28,12 +28,14 @@ use std::rc::{Rc, Weak};
 mod attr_context;
 mod attr_replace;
 mod attrs;
+mod char_refs;
 mod create_names;
 mod cycles;
 mod dom;
 mod edit;
 mod emptied;
 mod end_tag;
+mod first_stops;
 mod format_node;
 mod lists;
 mod manager;
@@ -57,6 +59,7 @@ mod xpath;
 
 use attr_context::*;
 use attrs::*;
+use char_refs::*;
 pub use cycles::sweep as sweep_cycles;
 use dom::*;
 use edit::*;
@@ -280,6 +283,9 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         ("XmlNamespaceManager", "PopScope", []) => manager_pop_scope,
         ("XmlNamespaceManager", "RemoveNamespace", ["Text", "Text"]) => manager_remove_namespace,
         (_, "WriteTo", ["Text"]) if is_node && first_by_var => write_to_text,
+        ("XmlNode", "WriteTo", ["XmlWriteOptions", "Text"]) if sig.params.get(1).is_some_and(|p| p.by_var) => {
+            node_write_to_text_options
+        }
         (_, "WriteTo", ["XmlWriteOptions", "Text"]) if is_node && sig.params.get(1).is_some_and(|p| p.by_var) => {
             write_to_text_options
         }

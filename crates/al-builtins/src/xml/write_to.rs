@@ -1,5 +1,6 @@
 //! `WriteTo` natives.
 
+use super::first_stops::{self, Target, preserves_whitespace};
 use super::write_to_position::{Placed, Receiver};
 use super::*;
 
@@ -61,8 +62,18 @@ fn is_pinned_document(doc: &Handle) -> bool {
 ///   document type or declaration raises `NotInitialized` naming `XmlNode` (corpus:"LT P104 Write Decl"/P104_WriteTo_Uninitialised `uninit2`).
 /// - A document or element with `PreserveWhitespace(true)` is written unindented, as by `WriteTo(XmlWriteOptions, OutStream)`
 ///   (xml/XmlDocReadWrite.al:392 WriteTo_Options, :418 WriteTo_Options_Whitespace; corpus:"LT P104 Write Node" `v2_m2`).
+/// - A character XML 1.0 does not allow raises in the calls of [`first_stops`] and leaves the Text as it was.
 /// - An attribute is not pinned (corpus:"LT P97 Attr WriteTo"/WriteTo_TextOptions asserts nothing).
 pub(super) fn write_to_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    write_to_text_options_as(Receiver::Own, c.ret_used(), r, a)
+}
+
+/// [`write_to_text_options`] through an XmlNode.
+pub(super) fn node_write_to_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    write_to_text_options_as(Receiver::Node, c.ret_used(), r, a)
+}
+
+fn write_to_text_options_as(recv: Receiver, used: bool, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_write_to(r)?;
     let indent = match &a[0] {
         Value::Library(_, cell) => match &*cell.borrow() {
@@ -73,7 +84,7 @@ pub(super) fn write_to_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &
         _ => return unsupported("WriteTo with something that is not an XmlWriteOptions"),
     };
     let untouched = matches!(&a[0], Value::Library(_, cell) if matches!(&*cell.borrow(), LibraryValue::Empty));
-    let failed = space::failed_write(&h, c.ret_used());
+    let failed = space::failed_write(&h, used);
     let text = match kind(&h) {
         "XmlAttribute" => return unsupported("XmlAttribute.WriteTo(XmlWriteOptions, Text) (not pinned)"),
         "XmlDocument" | "XmlElement" if untouched => {
@@ -83,7 +94,13 @@ pub(super) fn write_to_text_options(c: &mut dyn Ctx, r: Option<&mut Value>, a: &
         }
         "XmlDocument" | "XmlElement" => match failed {
             Some(failed) => return failed,
-            None => serialize_with(&h, indent)?,
+            None => match serialize_checked(&h, indent)? {
+                Ok(text) => text,
+                Err(bad) if first_stops::row(recv, &h, Some(&a[0]), Target::Text, used, &bad).is_some() => {
+                    return Err(nav_argument());
+                }
+                Err(_) => serialize_with(&h, indent)?,
+            },
         },
         _ => serialize(&h)?,
     };
@@ -99,7 +116,7 @@ pub(super) fn attribute_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value
     let h = recv(r)?;
     let mut placed = None;
     let result = attribute_write(&h, &mut a[0], &mut placed);
-    super::write_to_position::note_write_to(&a[0], placed);
+    super::write_to_position::note_write_to(&a[0], placed, None);
     result
 }
 
@@ -140,31 +157,33 @@ pub(super) fn declaration_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Val
 /// stream, the declaration saying `utf-8`; `PreserveWhitespace(true)` writes the document unindented
 /// (corpus:"Probe XmlDoc WriteTo OutStream"). A document without a `utf-8` declaration is written as
 /// [`outstream_declaration`] says; another shape is refused.
-pub(super) fn write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    write_to_outstream_as(Receiver::Own, r, a)
+pub(super) fn write_to_outstream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    write_to_outstream_as(Receiver::Own, c.ret_used(), r, a)
 }
 
 /// [`write_to_outstream`] through an XmlNode.
-pub(super) fn node_write_to_outstream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    write_to_outstream_as(Receiver::Node, r, a)
+pub(super) fn node_write_to_outstream(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    write_to_outstream_as(Receiver::Node, c.ret_used(), r, a)
 }
 
 /// [`write_to_outstream`] called on the AL type `recv`; the stream records the call
 /// ([`super::write_to_position::note_write_to`]).
-fn write_to_outstream_as(recv: Receiver, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
-    let mut placed = None;
-    let result = write_node_to_outstream(recv, r, a, &mut placed);
+fn write_to_outstream_as(recv: Receiver, used: bool, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    let (mut placed, mut whole) = (None, None);
+    let result = write_node_to_outstream(recv, used, r, a, &mut placed, &mut whole);
     if let Some(stream) = a.last() {
-        super::write_to_position::note_write_to(stream, placed);
+        super::write_to_position::note_write_to(stream, placed, whole);
     }
     result
 }
 
 fn write_node_to_outstream(
     recv: Receiver,
+    used: bool,
     r: Option<&mut Value>,
     a: &mut [Value],
     placed: &mut Option<Placed>,
+    whole: &mut Option<(String, bool)>,
 ) -> NResult {
     let h = recv_write_to(r)?;
     let (options, stream) = match a.len() {
@@ -191,12 +210,54 @@ fn write_node_to_outstream(
     let measured_stream = options.is_none() && state_measured_kind(&h) && measured_written_stream(&a[stream])?;
     // `clean`: the check found no character XML does not allow; only such a text is written at the position.
     let mut clean = false;
+    let resets_shared = resets_shared_position(&h, options.is_none());
+    let with_options = options.is_some();
+    // The row of a call that raises where main did not.
+    let mut stop = None;
     let (mut text, mut bad, mut keep) = match options {
-        Some(_) => (serialize_with(&h, indent)?, None, Keep::Whole),
+        Some(options) => match serialize_checked(&h, indent)? {
+            Ok(text) => {
+                clean = true;
+                (text, None, Keep::Whole)
+            }
+            Err(bad) => {
+                stop = first_stops::row(recv, &h, Some(options), Target::Stream, used, &bad);
+                let kept = match stop {
+                    Some(_) => super::write_to_position::kept_with_options(&a[stream], &bad)?,
+                    None => None,
+                };
+                match kept {
+                    Some(kept) => {
+                        *whole = Some((
+                            super::write_to_position::says_utf8(&serialize_with(&h, indent)?),
+                            resets_shared,
+                        ));
+                        (kept, Some(bad), Keep::BeforeValue)
+                    }
+                    None => (serialize_with(&h, indent)?, None, Keep::Whole),
+                }
+            }
+        },
         None => match serialize_checked(&h, indent)? {
             Ok(text) => {
                 clean = true;
                 (text, None, Keep::Whole)
+            }
+            // Main writes a bad namespace whole, without an error.
+            Err(bad) if matches!(bad.value_start, Some((_, Place::OwnNamespace))) => {
+                stop = first_stops::row(recv, &h, None, Target::Stream, used, &bad);
+                let kept = match stop {
+                    Some(_) => super::write_to_position::kept_before_value(recv, &h, &a[stream], &bad)?,
+                    None => None,
+                };
+                let main = serialize_with(&h, indent)?;
+                match kept {
+                    Some((kept, _)) => {
+                        *whole = Some((super::write_to_position::says_utf8(&main), resets_shared));
+                        (kept, Some(bad), Keep::BeforeValue)
+                    }
+                    None => (main, None, Keep::Whole),
+                }
             }
             Err(bad) => match super::write_to_position::kept_before_value(recv, &h, &a[stream], &bad)? {
                 Some((kept, p)) => {
@@ -208,17 +269,12 @@ fn write_node_to_outstream(
         },
     };
     let is_doc = with(&h, |d| matches!(d, XData::Document { .. }));
-    let resets_shared = resets_shared_position(&h, options.is_none());
     let (mut utf16, mut latin1, mut pi_first) = (false, false, false);
     text = if is_doc && !text.starts_with("<?xml version=\"1.0\" encoding=\"utf-8\"") {
         let decl = outstream_declaration(&h, options);
         pi_first = matches!(decl, Some(OutDecl::PiFirst));
         match decl {
-            Some(OutDecl::AddUtf8 | OutDecl::PiFirst) => text.replacen(
-                "<?xml version=\"1.0\" encoding=\"utf-16\"?>",
-                "<?xml version=\"1.0\" encoding=\"utf-8\"?>",
-                1,
-            ),
+            Some(OutDecl::AddUtf8 | OutDecl::PiFirst) => super::write_to_position::says_utf8(&text),
             Some(OutDecl::Keep) => text,
             Some(OutDecl::Latin1) => {
                 latin1 = true;
@@ -239,8 +295,24 @@ fn write_node_to_outstream(
     };
     if let (Keep::BeforeValue, Some(bad)) = (keep, &bad) {
         // A document here has no declaration of its own: its declaration now says `utf-8` (77583 `document`).
-        super::write_to_position::write_kept(&h, &mut a[stream], &text)?;
-        return Err(unwritable(&h, bad));
+        if whole.is_some() {
+            // The position the streams of the Blob share is 0 after it (assumed `xml-write-to-after-stop`, 2704 `ReadThenCopy`).
+            let (b, _) = crate::stream::out_buf(Some(&mut a[stream]))?;
+            crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Start, || {
+                super::write_to_position::write_kept(&h, &mut a[stream], &text)
+            })?;
+        } else {
+            super::write_to_position::write_kept(&h, &mut a[stream], &text)?;
+        }
+        return Err(match stop {
+            Some(row) => {
+                if let Some(assumed) = row.assumed {
+                    crate::assumptions::assume(assumed);
+                }
+                nav_argument()
+            }
+            None => unwritable(&h, bad),
+        });
     }
     if bad.is_some() && utf16 {
         // Not measured for a UTF-16 document: written whole, as on main.
@@ -262,7 +334,12 @@ fn write_node_to_outstream(
         crate::stream_borrowed::write_routed(&blob, &bytes, crate::stream_borrowed::Route::Stays);
         return Ok(Value::Boolean(true));
     }
-    if (clean, utf16) == (true, false) {
+    if (clean, utf16) == (true, false)
+        && super::write_to_position::write_after_stop(recv, &h, with_options, &mut a[stream], &text)?
+    {
+        return Ok(Value::Boolean(true));
+    }
+    if (clean, utf16, with_options) == (true, false, false) {
         *placed = super::write_to_position::write_at_position(recv, &h, &mut a[stream], &text, latin1)?;
         if placed.is_some() {
             return Ok(Value::Boolean(true));
@@ -451,17 +528,7 @@ pub(super) fn outstream_declaration(h: &Handle, options: Option<&Value>) -> Opti
     // Options: none, or a value that `PreserveWhitespace(true)` set (it writes unindented).
     let preserve = match options {
         None => false,
-        Some(Value::Library(_, cell))
-            if matches!(
-                &*cell.borrow(),
-                LibraryValue::XmlWriteOptions {
-                    preserve_whitespace: true,
-                    unindented: true
-                }
-            ) =>
-        {
-            true
-        }
+        Some(options) if preserves_whitespace(options) => true,
         Some(_) => return None,
     };
     let decl = with(h, |d| match d {

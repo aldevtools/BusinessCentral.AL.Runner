@@ -7169,20 +7169,12 @@
 96921 TextNode_Disallowed_DocWriteToText
 96922 AttrName_u0001_AllPaths
 96922 AttrName_u0009_AllPaths
-96922 AttrValue_u0001_AllPaths
-96922 CData_u0001_AllPaths
-96922 Comment_u0001_AllPaths
 96922 ElemName_u0001_AllPaths
 96922 ElemName_u0009_AllPaths
-96922 ElemText_u0001_AllPaths
-96922 NamespaceUri_u0001_AllPaths
-96922 PIData_u0001_AllPaths
 96922 PITarget_u0001_AllPaths
 96922 PITarget_u0009_AllPaths
 96922 SetAttrName_u0001_AllPaths
 96922 SetAttrName_u0009_AllPaths
-96922 SetAttrValue_u0001_AllPaths
-96922 TextNode_u0001_AllPaths
 96923 ElemText_ChildNodes_Allowed
 96923 ElemText_ChildNodes_Disallowed
 96923 ElemText_DocOptStream_Allowed
@@ -7195,7 +7187,6 @@
 96923 ElemText_ElemStream_Disallowed
 96923 ElemText_ElemText_Allowed
 96923 ElemText_ElemText_Disallowed
-96923 ElemText_InnerXml_Disallowed
 96923 ElemText_NodeStream_Allowed
 96923 ElemText_NodeStream_Disallowed
 96923 ElemText_NodeText_Allowed
@@ -7207,7 +7198,6 @@
 96925 ReadFrom_RawChar_ElementText
 96926 AttrName_u0001_AssertError_Create
 96926 ElemName_u0001_AssertError_Create
-96926 ElemText_u0001_AssertError_AllPaths
 96926 PITarget_u0001_AssertError_Create
 96926 SetAttrName_u0001_AssertError_Create
 97000 Insert_Excel_MsReport

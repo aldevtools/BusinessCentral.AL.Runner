@@ -29,6 +29,21 @@ pub(super) fn escape_dom_text(s: &str, out: &mut String) {
     }
 }
 
+/// Whether `el` is an element as corpus:"Xml Invalid Chars Paths" and corpus:"Xml Invalid Chars Elem Paths" wrote it: without a
+/// prefix, and with one thing only, a namespace, an attribute or a child.
+pub(super) fn holds_one_thing(el: &Handle) -> bool {
+    with(el, |d| match d {
+        XData::Element {
+            prefix,
+            ns,
+            attrs,
+            children,
+            ..
+        } => prefix.is_empty() && usize::from(!ns.is_empty()) + attrs.len() + children.len() == 1,
+        _ => false,
+    })
+}
+
 pub(crate) fn escape_attr(s: &str, out: &mut String) {
     for c in s.chars() {
         match c {
@@ -69,6 +84,8 @@ pub(super) struct Writer {
     scope: Scope,
     /// Line ends in text are written as CR LF (not in `InnerXml`).
     crlf: bool,
+    /// How a character XML 1.0 does not allow is written here (only `InnerXml` writes one).
+    char_refs: CharRefs,
     /// Stop at a character XML 1.0 does not allow in a measured place ([`serialize_checked`]).
     check: bool,
     /// Where the check stopped.
@@ -81,6 +98,8 @@ pub(super) struct Unwritable {
     pub(super) c: char,
     /// It is in the value of a text node (not CDATA, a comment, a processing instruction, an attribute value or a namespace).
     pub(super) in_text: bool,
+    /// How many elements it is inside: 0 for a value of the node written or of the root's start tag.
+    pub(super) level: usize,
     /// What was written before the node that holds it.
     pub(super) written: String,
     /// What was written up to the start of the value that holds it, markup before the value included, in the places 77583 and
@@ -88,7 +107,8 @@ pub(super) struct Unwritable {
     /// the value of a text, CDATA or comment inside an element or written on its own, of a processing instruction on its own,
     /// beside the root or one level down with no text before it, of the first attribute of an element, or of the second
     /// attribute of the element written on its own, where the element and the attributes have no namespace or prefix
-    /// ([`Lead`]). `None` in every other place.
+    /// ([`Lead`]); and up to the namespace of the element written or of the root, where it has no prefix, attributes or children
+    /// (corpus:"Xml Invalid Chars Paths"/NamespaceUri_u0001_AllPaths). `None` in every other place.
     pub(super) value_start: Option<(String, Place)>,
 }
 
@@ -110,6 +130,8 @@ pub(super) enum Place {
     OwnAttribute,
     /// The first attribute of an element inside another.
     NestedAttribute,
+    /// The namespace of the element written or of the root of the document written.
+    OwnNamespace,
 }
 
 /// What stands between what is written and the start of a checked value ([`Unwritable::value_start`]). The markup is built
@@ -125,6 +147,8 @@ enum Lead<'a> {
         name: &'a str,
         earlier: Option<(&'a str, &'a str)>,
     },
+    /// The namespace of the element `local`, which has no prefix, attributes or children.
+    Namespace { local: &'a str },
 }
 
 /// The characters a public identifier of a document type cannot hold beyond those XML 1.0 does not allow, as measured: tab and
@@ -161,6 +185,7 @@ impl Writer {
             text_end: 0,
             scope: Vec::new(),
             crlf: true,
+            char_refs: CharRefs::No,
             check: false,
             bad: None,
         }
@@ -180,6 +205,7 @@ impl Writer {
             self.bad = Some(Unwritable {
                 c,
                 in_text,
+                level: self.level,
                 written: self.out.clone(),
                 value_start,
             });
@@ -219,6 +245,10 @@ impl Writer {
                     },
                 ))
             }
+            Lead::Namespace { local } => Some((
+                format!("{}{}<{local} xmlns=\"", self.out, self.pending_break()),
+                Place::OwnNamespace,
+            )),
             Lead::Node(h) => with(h, |d| match d {
                 XData::Text(_) if inside || receiver => Some((self.out.clone(), place(Place::TextInElement))),
                 XData::CData(_) if inside || receiver => {
@@ -328,7 +358,7 @@ impl Writer {
             XData::Text(t) => {
                 let mut s = String::new();
                 escape_dom_text(t, &mut s);
-                Plan::Text(s)
+                Plan::Text(self.char_refs.text(s))
             }
             // An end marker inside the text splits the section (corpus:"LT XmT Nodes"/CData_Create `contains_end`: `a]]>b` is written
             // `<![CDATA[a]]]]><![CDATA[>b]]>`).
@@ -434,7 +464,8 @@ impl Writer {
                 })
             })
             .collect();
-        self.guard(ns, false, &[], None)?;
+        let own_namespace = (self.level, prefix, attrs.len(), children.len()) == (0, "", 0, 0);
+        self.guard(ns, false, &[], own_namespace.then_some(Lead::Namespace { local }))?;
         let alone = (self.level, self.out.is_empty()) == (0, true);
         for (i, (_, al, ans, av)) in items.iter().enumerate() {
             self.guard(ans, false, &[], None)?;
@@ -496,8 +527,7 @@ impl Writer {
         let mut generated: Vec<(String, String)> = Vec::new();
         let mut attr_text = String::new();
         for (ap, al, ans, av) in &items {
-            let mut s = String::new();
-            escape_attr(av, &mut s);
+            let s = self.char_refs.attribute(av, prefix, attrs, children);
             if ans == XMLNS_URI {
                 let declared = if ap == "xmlns" { al.clone() } else { String::new() };
                 if !bound.contains(&declared) {
@@ -575,9 +605,12 @@ impl Writer {
         } else {
             self.out.push('>');
             let content_start = self.out.len();
+            let outside = self.char_refs;
+            self.char_refs = outside.inside(prefix, attrs);
             for c in children {
                 self.node(c)?;
             }
+            self.char_refs = outside;
             self.level -= 1;
             if self.out.len() != content_start {
                 // The end tag goes on its own line, unless the element has text.
@@ -660,11 +693,12 @@ pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal>
     Ok(w.out)
 }
 
-/// [`serialize_with`] for `WriteTo` without `XmlWriteOptions`, which raises `NavNCLArgumentException` with code `Argument` for a
+/// [`serialize_with`] for `WriteTo`, which raises `NavNCLArgumentException` with code `Argument` for a
 /// character XML 1.0 does not allow (U+0001 to U+0008, U+000B, U+000C, U+000E to U+001F, U+FFFE, U+FFFF) in the places corpus
 /// PR 1856 measured (assumed `xml-invalid-chars`): the value of a text, CDATA, comment, processing instruction and attribute, a
 /// namespace of an element or an attribute, a namespace declaration, a comment or processing instruction beside the root, the
 /// public identifier and the subset of a document type (XmlInvalidChars.al:313-:500, XmlWriteToErrors.al:286-:325, :365-:391).
+/// With XmlWriteOptions the caller raises only in the pinned shapes (`first_stops`).
 /// A declaration's values are written as given (XmlWriteToErrors.al:349, :357). `Err` names where it stopped; a document type
 /// or declaration written on its own is not checked.
 pub(super) fn serialize_checked(h: &Handle, indent: bool) -> Result<Result<String, Unwritable>, Signal> {
@@ -768,6 +802,7 @@ pub(super) fn serialize_inner(h: &Handle) -> Result<String, Signal> {
     let mut w = Writer::new(false);
     // InnerXml keeps the line ends the content has (corpus:"PA Xml Contracts": WriteTo_EscapesAndAttributes, `innerxml` has a bare line feed).
     w.crlf = false;
+    w.char_refs = CharRefs::of_inner(h);
     for c in children_of(h) {
         w.node(&c)?;
     }

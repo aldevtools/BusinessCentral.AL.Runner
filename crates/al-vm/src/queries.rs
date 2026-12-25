@@ -740,6 +740,7 @@ impl Session {
         // A second SaveAsCsv into the stream a SaveAsCsv wrote, with nothing written between them: the file is the second one
         // (corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_UnknownId, corpus:"LT P105 CsvQry Tests"/P105_SaveAsCsv_Stream_Twice, a longer second file). Whether a shorter one
         // leaves the end of the first, and a SaveAsCsv after other writes, are not pinned.
+        al_builtins::stream_after_stop::before_other_writer(&blob);
         let (pos, len) = {
             let b = blob.borrow();
             (b.write_pos, b.bytes.len())
