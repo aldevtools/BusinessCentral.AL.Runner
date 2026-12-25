@@ -1,4 +1,4 @@
-// Neighbors of the arrays whose elements are one object (al-runner issue 10653). The cells of corpus PR 2103 and of the open probe
+// Neighbors of the arrays whose elements are one object (al-runner issue 10653). The cells of corpus PR 2103 and corpus PR 2811
 // are not repeated here: these are chains of measured steps, places the rule must not reach, and shapes that keep main's result.
 table 50100 "NSE Row"
 {

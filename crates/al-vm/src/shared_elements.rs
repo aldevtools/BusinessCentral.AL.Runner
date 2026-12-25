@@ -28,7 +28,7 @@ pub(crate) fn row(arr: &Cells, start: usize, len: usize) -> Value {
 
 /// Whether `ClearAll` keeps global `i` of `o`, which holds `v`: an array whose elements are one object gives them that object
 /// back (corpus-pr2103:"LRE TextBuilder Tests"/Global_ClearElement_ClearAll, a codeunit;
-/// corpus-prNNNN:"COL ASO TB Tests"/TextBuilder_ClearAll_InTablePageReport). In an object of another
+/// corpus-pr2811:"COL ASO TB Tests"/TextBuilder_ClearAll_InTablePageReport). In an object of another
 /// kind it becomes a new array, as before.
 pub(crate) fn clear_all_keeps(o: &al_ir::Object, i: usize, v: &Value) -> bool {
     match v {
@@ -103,8 +103,8 @@ impl Session {
     }
 
     /// `p := v` for a Notification variable: its object takes the content, so a by-value argument it came from and a Variant
-    /// that holds it show the new content (corpus-prNNNN:"COL ASO NT Tests"/Notification_ValueParameter_Variable_Assign_InCallee,
-    /// corpus-prNNNN:"COL ASO NT Tests"/Notification_Variant_KeepsOrFollows_AssignedVariable). False when `p` is no such variable; an element has
+    /// that holds it show the new content (corpus-pr2811:"COL ASO NT Tests"/Notification_ValueParameter_Variable_Assign_InCallee,
+    /// corpus-pr2811:"COL ASO NT Tests"/Notification_Variant_KeepsOrFollows_AssignedVariable). False when `p` is no such variable; an element has
     /// [`Self::store_into_shared_element`].
     pub(crate) fn assign_notification(&mut self, p: &Place, v: &Value, f: &mut Frame) -> Result<bool, Signal> {
         if !matches!(v, Value::Library(LibraryKind::Notification, _))
@@ -135,7 +135,7 @@ impl Session {
                 shared::clear(a);
                 Ok(true)
             }
-            // A row of a multi-dimensional array (corpus-prNNNN:"COL ASO TB Tests"/TextBuilder_Row_ClearRow_AfterReplacedElement).
+            // A row of a multi-dimensional array (corpus-pr2811:"COL ASO TB Tests"/TextBuilder_Row_ClearRow_AfterReplacedElement).
             Value::Array(_) => {
                 let Place::Index(base, idx) = p else { return Ok(false) };
                 if !shared::is_shared_array(&self.place_type(base, f)) {

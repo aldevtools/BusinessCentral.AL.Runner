@@ -1,7 +1,7 @@
 //! Arrays whose elements are one object: an array of TextBuilder, Notification, XmlDocument, ErrorInfo or
 //! XmlNamespaceManager (assumption `array-elements-share-one-object`, al-runner issue 10653). `Write1_Read` and the like below name tests of
 //! corpus-pr2103:"LRE TextBuilder Tests" and its siblings for the other types, `TextBuilder_...` tests of
-//! corpus-prNNNN:"COL ASO TB Tests" and its siblings, which name the same tests for their type.
+//! corpus-pr2811:"COL ASO TB Tests" and its siblings, which name the same tests for their type.
 //!
 //! Such an array has one default object. Every element starts as it, so a write through one element shows in all of them, and
 //! `Clear` of an element, of the array or `ClearAll` gives an element that object back with the content it has. `:=` puts
