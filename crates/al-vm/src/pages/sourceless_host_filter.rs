@@ -2,7 +2,8 @@
 //! part against measured shapes read the host's Rec, which such a host has none of. The one shape corpus PRs 2587, 2656 and 2726 measure
 //! and the runner gives BC's values on runs the ordinary path, under an assumption; every other one is refused. Entry
 //! points: `Session::sourceless_host_filter` (by `measured_reread`) and `refuse_sourceless_host_filter` (by `served`); `refuse_after_sourceless_host_filter` (by `refuse_after_pinned_end`); `sourceless_view_blank_line`
-//! (by a part's Next; al-runner issue 11310).
+//! (by a part's Next; al-runner issue 11310), `sourceless_view_blank_insert` and `next_after_blank_insert` (a write on
+//! that line; al-runner issue 11830).
 
 use super::part_update_left_view::HostStep;
 use super::pinned_shape::TestCall;
@@ -177,11 +178,29 @@ impl Session {
             return Ok(true);
         };
         let value = part.is_some() && Session::call_reads_row(call) && self.reads_shown_column(st, control);
-        let close = part.is_none() && call == TestCall::Page(PageMethod::Close);
+        let close = step == InsertStep::End && part.is_none() && call == TestCall::Page(PageMethod::Close);
+        // The write's value is known here: the draft still holds it until the First that saves it.
+        // A host call has no row to look at, and is refused below.
+        if part.is_some() && step == InsertStep::Written && !self.writes_a_row_the_filter_hides(st) {
+            return refuse_sourceless_host_filter().map(|()| false);
+        }
         if value || close || step.after(part.is_some(), call).is_some() {
             return Ok(true);
         }
         refuse_sourceless_host_filter().map(|()| false)
+    }
+
+    /// The draft of part `st` holds, in the shown column, a value that is not blank and not the filter's.
+    fn writes_a_row_the_filter_hides(&self, st: &St) -> bool {
+        let Some(shown) = self.shown_column(st) else {
+            return false;
+        };
+        let rec = self.page_rec(st);
+        let rec = rec.borrow();
+        let value = &rec.fields[shown];
+        !matches!(value, Value::Code(t) if t.is_empty())
+            && matches!(st.borrow().test_filters.as_slice(),
+                [t] if matches!(&t.expr, FilterExpr::Eq(v) if !Self::same_key(std::slice::from_ref(v), std::slice::from_ref(value))))
     }
 
     /// The keys of part `st` when its blank line is written as the cell writes it: one action, the test's filter on the
@@ -200,8 +219,15 @@ impl Session {
             return Ok(None);
         }
         let rec = self.page_rec(st);
-        // Cell's part is temporary; a stored part's insert is not measured.
-        if !rec.borrow().temporary {
+        // The cell's part: temporary (a stored part's insert is not measured), in its primary key ascending, unmarked,
+        // the test's filter the only one on its Rec.
+        let as_the_cell = {
+            let r = rec.borrow();
+            r.temporary
+                && in_primary_key_order(&r)
+                && matches!(r.filters.as_slice(), [f] if f.group == 0 && st.borrow().test_typed_filter(&r, f.field).is_some())
+        };
+        if !as_the_cell {
             return Ok(None);
         }
         let used = self.ret_used;
@@ -211,8 +237,12 @@ impl Session {
             return Ok(None);
         }
         let table = self.table(&rec)?;
-        let rows = self.unfiltered_rows(st)?;
-        Ok(Some(rows.iter().map(|r| table.primary_key(r)).collect()))
+        let keys: Vec<Vec<Value>> = self.unfiltered_rows(st)?.iter().map(|r| table.primary_key(r)).collect();
+        // The written row takes line number 0: no cell has a row there already.
+        let zero_free = keys
+            .iter()
+            .all(|k| matches!(k.as_slice(), [Value::Integer(n)] if *n != 0));
+        Ok(zero_free.then_some(keys))
     }
 
     fn unfiltered_rows(&mut self, st: &St) -> Result<Vec<Vec<Value>>, Signal> {
@@ -328,11 +358,7 @@ impl Session {
         let filtered = {
             let r = rec.borrow();
             r.temporary
-                && r.key == 0
-                && r.ascending
-                && r.adhoc.is_none()
-                && r.field_descending == 0
-                && !r.marked_only
+                && in_primary_key_order(&r)
                 && r.filters.len() <= 1
                 // A clear takes the test's filter off: one that cleared another column leaves it.
                 && st.borrow().test_filters.len() == r.filters.len()
@@ -407,6 +433,11 @@ impl Session {
                 c.kind != ir::ControlKind::Field || matches!(c.binding, ir::Binding::Field(_))
             })
     }
+}
+
+/// The Rec as the cells hold it: in its primary key, ascending, not MarkedOnly.
+fn in_primary_key_order(r: &RecordState) -> bool {
+    r.key == 0 && r.ascending && r.adhoc.is_none() && r.field_descending == 0 && !r.marked_only
 }
 
 /// A column as the cells filter, sort and read it: a stored Code field outside the primary key.

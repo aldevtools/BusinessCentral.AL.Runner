@@ -8,6 +8,210 @@ const ASSERT: &str = include_str!("../../../../tests/neighbors/11830-blank-line-
 const OBJECTS: &str = include_str!("../../../../tests/neighbors/11830-blank-line-insert/src/Objects.al");
 
 const TESTS: &str = r#"
+page 79870 "NB BI Ranged Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB SL Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ComponentNo; Rec."Component No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Refill()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Rec.Init();
+        Rec."Line No." := 1;
+        Rec."Component No." := 'WHEEL';
+        Rec.Insert();
+        Rec."Line No." := 2;
+        Rec."Component No." := 'SADDLE';
+        Rec.Insert();
+        Rec.SetRange("Line No.", 1, 9);
+        CurrPage.Update(false);
+    end;
+}
+
+page 79871 "NB BI Ranged Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB BI Ranged Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Build) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); end; }
+        }
+    }
+}
+
+page 79872 "NB BI Zero Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB SL Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ComponentNo; Rec."Component No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Refill()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Rec.Init();
+        Rec."Line No." := 0;
+        Rec."Component No." := 'WHEEL';
+        Rec.Insert();
+        Rec."Line No." := 2;
+        Rec."Component No." := 'SADDLE';
+        Rec.Insert();
+        CurrPage.Update(false);
+    end;
+}
+
+page 79873 "NB BI Zero Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB BI Zero Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Build) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); end; }
+        }
+    }
+}
+
+codeunit 79880 "NB BI Matching Then Read"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.ComponentNo.SetValue('SADDLE');
+        Host.Lines.ComponentNo.Value();
+        Host.Close();
+    end;
+}
+
+codeunit 79881 "NB BI Blank Value"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.ComponentNo.SetValue('');
+        Host.Lines.First();
+        Host.Close();
+    end;
+}
+
+codeunit 79882 "NB BI Close Early"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.ComponentNo.SetValue('BELL');
+        Host.Close();
+    end;
+}
+
+codeunit 79883 "NB BI Ranged"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB BI Ranged Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.ComponentNo.SetValue('BELL');
+        Host.Close();
+    end;
+}
+
+codeunit 79884 "NB BI Line Zero"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB BI Zero Host";
+    begin
+        Host.OpenView();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Lines.ComponentNo.SetValue('BELL');
+        Host.Close();
+    end;
+}
+
 codeunit 79840 "NB BI Served"
 {
     Subtype = Test;
@@ -348,4 +552,29 @@ fn a_write_reached_without_first_is_refused() {
 #[test]
 fn a_write_on_a_stored_part_is_refused() {
     assert_refused("NB BI Stored Part");
+}
+
+#[test]
+fn a_read_of_a_written_value_the_filter_passes_is_refused() {
+    assert_refused("NB BI Matching Then Read");
+}
+
+#[test]
+fn a_blank_written_value_is_refused() {
+    assert_refused("NB BI Blank Value");
+}
+
+#[test]
+fn a_close_before_the_walk_ended_is_refused() {
+    assert_refused("NB BI Close Early");
+}
+
+#[test]
+fn a_write_over_a_part_with_its_own_range_is_refused() {
+    assert_refused("NB BI Ranged");
+}
+
+#[test]
+fn a_write_over_a_part_with_a_row_at_line_zero_is_refused() {
+    assert_refused("NB BI Line Zero");
 }
