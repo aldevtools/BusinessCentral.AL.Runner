@@ -248,8 +248,7 @@ pub(super) fn sibling_content_nodes(
         )
     });
     let element_in_element = kind(h) == "XmlElement" && parent_of(h).is_some_and(|p| kind(&p) == "XmlElement");
-    let has_value =
-        kind(parent) == "XmlElement" && args.iter().any(|a| is_converted(a) && !is_narrow_integer(h, a));
+    let has_value = kind(parent) == "XmlElement" && args.iter().any(|a| is_converted(a) && !is_narrow_integer(h, a));
     // A declaration on a text, CDATA, comment or processing instruction receiver is not measured: strings keep main's
     // answer.
     let declaration_on_text = is_text_like(h) && args.iter().any(|a| declaration_markup(a).is_some());

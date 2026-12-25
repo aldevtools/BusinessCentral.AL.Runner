@@ -94,7 +94,9 @@ fn nodes_behind_text(call: &str) -> (String, bool) {
     let r = run(&format!(
         "E := XmlElement.Create('r'); E.Add(XmlText.Create('x')); E.GetChildNodes().Get(1, N); N.{call}; exit(Format(E.GetChildNodes().Count()));"
     ));
-    let flagged = al_builtins::assumptions::take_hits().iter().any(|a| a.info().id == "xml-content-of-values");
+    let flagged = al_builtins::assumptions::take_hits()
+        .iter()
+        .any(|a| a.info().id == "xml-content-of-values");
     (r, flagged)
 }
 
@@ -110,7 +112,10 @@ fn a_sibling_call_without_a_value_keeps_its_strings_as_nodes() {
 #[test]
 fn a_sibling_call_with_a_value_joins_its_strings() {
     // corpus PR 2762, `TextReceiver_IntegerAndTextSiblings_NodeCount`.
-    assert_eq!(nodes_behind_text("AddAfterSelf('s', 20260305D)"), ("1".to_string(), true));
+    assert_eq!(
+        nodes_behind_text("AddAfterSelf('s', 20260305D)"),
+        ("1".to_string(), true)
+    );
 }
 
 #[test]
