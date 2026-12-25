@@ -1,0 +1,34 @@
+# key	entry
+BW Changed::Evaluate_Danish_NorwegianNo	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Danish1030
+BW Changed::Evaluate_German_NorwegianNo	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_German1031
+BW Changed::Evaluate_French_Empty	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_French1036
+BW Changed::Evaluate_Norwegian_UpperCaseYes	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044
+BW Changed::Evaluate_Swedish_Zero	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053
+BW Changed::Evaluate_Local_Label	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044
+BW Changed::Evaluate_Local_BoundedText	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044
+BW Changed::Evaluate_VarParameterBoundToField	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053
+BW Changed::Statement_Norwegian_Maybe	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044
+BW Changed::Statement_Swedish_Maybe	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053
+BW Changed::Statement_Danish_Maybe	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Danish1030
+BW Changed::Format_Norwegian_False	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044
+BW Changed::Format_Swedish_FalseLength	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053
+BW Changed::Format_Norwegian_NumberOne	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044
+BW Changed::Format_Norwegian_Field	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044
+BW Changed::Format_Norwegian_Variant	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044
+BW Changed::SetFilter_Danish_LowerCase	PINNED corpus:"LT GL Filter Language"/BoolFilter_Words_Danish1030
+BW Changed::SetFilter_Danish_Both	PINNED corpus:"LT GL Filter Language"/BoolFilter_Words_Danish1030
+BW Changed::SetFilter_Norwegian_OwnNo	PINNED corpus:"LT GL Filter Language"/BoolFilter_Words_Norwegian1044
+BW Changed::SetFilter_Norwegian_DanishNoInOr	PINNED corpus:"LT GL Filter Language"/BoolFilter_Words_Norwegian1044
+BW Changed::SetFilter_Swedish_Both	PINNED corpus:"LT GL Filter Language"/BoolFilter_Words_Swedish1053
+BW Changed::SetFilter_Swedish_Foreign	PINNED corpus:"LT GL Filter Language"/BoolFilter_ForeignWords_Swedish1053
+BW Changed::GetFilter_Norwegian_SetRange	PINNED corpus:"LT GL Filter Language"/BoolFilter_RoundTrip_Norwegian1044
+BW Changed::GetFilter_Swedish_Placeholder	PINNED corpus:"LT GL Filter Language"/BoolFilter_RoundTrip_Swedish1053
+BW Changed::GetFilter_Swedish_PlaceholderBoth	PINNED corpus:"LT GL Filter Language"/BoolFilter_Words_Swedish1053
+BW Changed::GetFilter_Norwegian_FlowFilter	PINNED corpus:"LT GL Filter Language"/BoolFilter_RoundTrip_Norwegian1044
+BW Changed::GetFilter_Norwegian_CopyFilters	PINNED corpus:"LT GL Filter Language"/BoolFilter_RoundTrip_Norwegian1044
+BW Changed::GetFilter_Norwegian_OtherFieldFilteredToo	PINNED corpus:"LT GL Filter Language"/BoolFilter_RoundTrip_Norwegian1044
+BW W rwegian_Global_EnglishNo::Statement_Norwegian_Global_EnglishNo	REFUSED Evaluate of the Boolean text
+BW W wedish_Global_EnglishYes::Statement_Swedish_Global_EnglishYes	REFUSED Evaluate of the Boolean text
+BW W rwegian_UpperCaseEnglish::Statement_Norwegian_UpperCaseEnglish	REFUSED Evaluate of the Boolean text
+BW St_Norwegian_EnglishNo::Statement_Norwegian_EnglishNo	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044
+BW St_Swedish_EnglishYes::Statement_Swedish_EnglishYes	PINNED corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053

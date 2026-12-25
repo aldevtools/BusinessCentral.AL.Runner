@@ -25,7 +25,8 @@
 //! `write_char` (a character assignment) and `rendered_into_place` (the write-back of a `var`
 //! argument, a `foreach` variable), `dataset::escape` (a report dataset column),
 //! `xmlports/export_xml.rs` `xp_pass_variable` (an XmlPort text variable), `pages/rendered_field.rs`
-//! (a page control: `TestField.Value()` only). All marks are `native::TEXT_MARKS`.
+//! (a page control: `TestField.Value()` of a field over a Text variable with the measured properties only).
+//! All marks are `native::TEXT_MARKS`.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -69,6 +70,8 @@ pub struct Render {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RgbaReplace {
     Measured,
+    /// Measured by an open probe: the replace marks this assumption as well.
+    Awaiting(crate::assumptions::Assumption),
     /// Not measured, with the reason for the refusal (the facts that differ from the nearest measured rows).
     NotMeasured(String),
 }
@@ -308,7 +311,8 @@ enum When {
     Utf8Write,
     /// `BigText.Write(OutStream)`: the return value unused, the stream argument UTF-8.
     StreamArgUtf8,
-    /// `Format(Value)`: one argument, a Text (a Variant that holds one arrives as the Text) or a TextBuilder.
+    /// `Format(Value)`: one argument, a Text (a Variant that holds one arrives as the Text) or a TextBuilder; or a Text with
+    /// the length 0 and a format number the probe measured (0, 1, 2, 9).
     FormatOfText,
     /// `Format(BigText)`: one argument, a BigText.
     FormatOfBigText,
@@ -400,6 +404,14 @@ static ALLOWED: &[Row] = &[
     },
     Row {
         name: "System.Format#1",
+        at: At::Arg(0),
+        when: When::FormatOfText,
+        form: None,
+        cite: "P3",
+    },
+    // `Format(Variant, 0, n)` of a Variant that holds a Text, as `Assert.AreNotEqual` writes its values.
+    Row {
+        name: "System.FormatVariant#1",
         at: At::Arg(0),
         when: When::FormatOfText,
         form: None,
@@ -740,7 +752,9 @@ fn condition(when: When, recv: Option<&Value>, args: &[Value], ret_used: bool, i
         }
         When::StreamArgUtf8 => args.len() == 1 && !ret_used && utf8_out(&args[0]),
         When::FormatOfText => {
-            matches!(args, [Value::Text(_)]) || matches!(args, [v] if is_library(v, LibraryKind::TextBuilder))
+            matches!(args, [Value::Text(_)])
+                || matches!(args, [Value::Text(_), Value::Integer(0), Value::Integer(0 | 1 | 2 | 9)])
+                || matches!(args, [v] if is_library(v, LibraryKind::TextBuilder))
         }
         When::FormatOfBigText => matches!(args, [v] if is_library(v, LibraryKind::BigText)),
         When::SubTextFromOne => matches!(args, [Value::Text(_), Value::Integer(1)]) && !ret_used,
@@ -856,8 +870,11 @@ pub fn dotnet_guard(ty: &str, member: &str, args: &[Value]) -> Result<bool, Sign
         more => return Err(refusal(&s, &format!("{call}: the body joins {} renders", more.len()))),
     };
     match &r.rgba_replace {
-        RgbaReplace::Measured => {
+        measured @ (RgbaReplace::Measured | RgbaReplace::Awaiting(_)) => {
             crate::assumptions::assume(crate::assumptions::Assumption::EmailBodyRgbaReplaceKeepsContent);
+            if let RgbaReplace::Awaiting(a) = measured {
+                crate::assumptions::assume(*a);
+            }
             Ok(true)
         }
         RgbaReplace::NotMeasured(why) => Err(refusal(
@@ -1042,9 +1059,9 @@ pub fn read_in(stream: Option<&Value>, ret_used: bool, what: &str) -> Option<Res
         None => return None,
     };
     let utf8 = s.enc == crate::stream::Encoding::Utf8;
-    let read = read_whole(src, s.pos == 0, ret_used, utf8, what);
+    let read = read_whole(src, s.pos.get() == 0, ret_used, utf8, what);
     Some(read.map(|(text, taken)| {
-        s.pos = taken;
+        s.pos.set(taken);
         text
     }))
 }

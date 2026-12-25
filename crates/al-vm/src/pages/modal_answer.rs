@@ -173,7 +173,7 @@ impl Session {
         }
         let (now, opened) = self.lookup_modes(st);
         let pinned = if now {
-            self.lookup_ok_pinned(st, page_type)
+            self.lookup_ok_pinned(st, page_type)?
         } else {
             Some(true)
         };
@@ -196,16 +196,20 @@ impl Session {
     /// 1873 EmptyLookupValidate.al:1210 RunModalWs_Empty_PkFg0); a List or a Card that shows no row from the start has none
     /// (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupOk_FilteredToNoRow, corpus:"LT Y9 Lookup No Row",
     /// corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow, corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_OK_NoRow_Card).
-    fn lookup_ok_pinned(&mut self, st: &St, page_type: &str) -> Option<bool> {
+    /// The Worksheet of `worksheet_no_row_has_no_ok` has none on its own assumption.
+    fn lookup_ok_pinned(&mut self, st: &St, page_type: &str) -> Result<Option<bool>, Signal> {
         if page_type == "standarddialog" || self.page_view_has_rows(st) {
-            return Some(true);
+            return Ok(Some(true));
+        }
+        if st.borrow().empty_open_line_lookup && st.borrow().cursor == Cursor::NewLine {
+            return Ok(Some(true));
+        }
+        if self.worksheet_no_row_has_no_ok(st)? {
+            return Ok(Some(false));
         }
         let s = st.borrow();
-        if s.empty_open_line_lookup && s.cursor == Cursor::NewLine {
-            return Some(true);
-        }
         let row_left_view = s.lookup_kind == LookupKind::StaticRunModal && s.cursor == Cursor::Row;
-        (matches!(page_type, "list" | "card") && !row_left_view).then_some(false)
+        Ok((matches!(page_type, "list" | "card") && !row_left_view).then_some(false))
     }
 
     /// The page shows a record (the row under the cursor, also one deleted or changed out of the view meanwhile, or the line

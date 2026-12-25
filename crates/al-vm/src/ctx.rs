@@ -180,6 +180,10 @@ impl al_builtins::native::Ctx for Session {
     fn http_handler_response_measured(&self) -> bool {
         al_version::http_handler_response_measured(self.engine.target.as_ref())
     }
+    fn media_image_mime_validated(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::inherited_in(target, al_version::media_image_mime_validated(target))
+    }
     fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
         let target = self.engine.target.as_ref();
         al_builtins::media::measured_jpeg_logo(bytes, target).map(|r| al_builtins::assumptions::inherited_in(target, r))
@@ -785,6 +789,14 @@ impl al_builtins::native::Ctx for Session {
         let mut members = self.enum_members(id)?;
         self.enum_list_order(id, &mut members, |(v, _)| *v, None);
         Some(members)
+    }
+    fn option_names_behind(&self, shown: &std::sync::Arc<[String]>) -> Option<std::sync::Arc<[String]>> {
+        let of = |(captions, _): &&(std::sync::Arc<[String]>, _)| std::sync::Arc::ptr_eq(captions, shown);
+        self.events
+            .captions_shown
+            .iter()
+            .rfind(of)
+            .map(|(_, names)| names.clone())
     }
     fn evaluate_record_id(
         &mut self,

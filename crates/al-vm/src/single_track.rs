@@ -557,8 +557,8 @@ fn snapshot(t: &mut Track, object: usize, inst: &Rc<RefCell<Instance>>) {
 pub struct MovedSingles {
     singletons: HashMap<usize, Rc<RefCell<Instance>>>,
     temps: HashMap<u64, al_data::memory::MemStore>,
-    /// The marks of the rows of `temps` (`relation_field_no_readers::StoredMarks`).
-    relation_field_no_stored: crate::platform::relation_field_no_readers::StoredMarks,
+    /// The marks of the rows of `temps` (`assumed_value::StoredMarks`).
+    assumed_values_stored: crate::platform::assumed_value::StoredMarks,
     next_temp: u64,
     temp_release: Rc<RefCell<Vec<u64>>>,
     /// The manual bindings of single instances (and of codeunits they hold), oldest first.
@@ -571,6 +571,8 @@ pub struct MovedSingles {
     /// The marks of the moved log instances whose entries lack what BC read at an open that was not served
     /// (`PageClients::unlinked_part_unserved`): they last as long as the instances.
     unlinked_part_unserved: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// Per single instance: the marks of assumed tables of the tests that used it (`Session::marks_of_singles`).
+    marks: std::collections::BTreeMap<usize, al_builtins::assumptions::HitBits>,
 }
 
 impl MovedSingles {
@@ -617,12 +619,14 @@ impl Session {
             .filter(|i| self.events.login_bindings.iter().any(|l| std::rc::Weak::ptr_eq(i, l)))
             .cloned()
             .collect();
+        let marks = self.marks_of_singles();
         MovedSingles {
+            marks,
             bindings,
             login_bindings,
             singletons: std::mem::take(&mut self.singletons),
             temps: std::mem::take(&mut self.temps),
-            relation_field_no_stored: std::mem::take(&mut self.relation_field_no_stored),
+            assumed_values_stored: std::mem::take(&mut self.assumed_values_stored),
             next_temp: self.next_temp,
             temp_release: self.temp_release.clone(),
             unclaimed: HashSet::new(),
@@ -645,13 +649,18 @@ impl Session {
     pub fn adopt_single_instances(&mut self, moved: MovedSingles) {
         self.next_temp = self.next_temp.max(moved.next_temp);
         self.temps.extend(moved.temps);
-        self.relation_field_no_stored.adopt(moved.relation_field_no_stored);
+        self.assumed_values_stored.adopt(moved.assumed_values_stored);
         let _ = moved.unclaimed;
         // The globals of the single instances may hold records the earlier session marked as Blob sources.
         if !moved.singletons.is_empty() {
             self.blob_sources.records_marked();
             self.blob_sources.table_copy_made();
         }
+        // A moved subscription runs its instance without a use of the single instance that holds it.
+        if !moved.bindings.is_empty() {
+            self.marks.later = moved.marks.values().fold(self.marks.later, |all, &m| all | m);
+        }
+        self.marks.singles = moved.marks;
         self.singles_unclaimed.extend(moved.singletons.keys().copied());
         (self.pages.unlinked_part_unserved).extend(moved.unlinked_part_unserved);
         self.singletons.extend(moved.singletons);
@@ -669,7 +678,12 @@ impl Session {
         if self.singles_unclaimed.remove(&object)
             && let Some(inst) = self.singletons.get(&object)
         {
-            inst.borrow_mut().born = al_builtins::value::Born::default();
+            if self.marks.in_install_routine {
+                self.claim_install_single_marks(object);
+            } else {
+                inst.borrow_mut().born = al_builtins::value::Born::default();
+                self.claim_single_marks(object);
+            }
         }
     }
 }
