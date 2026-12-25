@@ -2195,7 +2195,11 @@ impl Session {
         }
         // The Card and ListPlus of `get_record_only_cell` whose row is gone stand on the first row of the table.
         let gone = self.stored_row(rec)?.is_none();
-        let top = if gone { self.get_record_only_table_top(st, rec)? } else { None };
+        let top = if gone {
+            self.get_record_only_table_top(st, rec)?
+        } else {
+            None
+        };
         let left = match top {
             Some(top) => Some(top),
             None => {
