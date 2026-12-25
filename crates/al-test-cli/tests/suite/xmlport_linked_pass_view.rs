@@ -6,6 +6,11 @@ use al_builtins::assumptions::Assumption;
 /// The outcome of one export (or two of one instance) whose code does `at` in the line element's OnPreXmlItem, `given` to the
 /// record SetTableView takes, and the assumptions the test passed.
 fn export(at: &str, given: &str, twice: bool, expected: &str) -> (String, Vec<Assumption>) {
+    export_viewed("", at, given, twice, expected)
+}
+
+/// [`export`] with `view` among the properties of the line element.
+fn export_viewed(view: &str, at: &str, given: &str, twice: bool, expected: &str) -> (String, Vec<Assumption>) {
     let again = if twice {
         "Port.SetDestination(OutS); Port.Export();"
     } else {
@@ -28,6 +33,7 @@ xmlport 69982 "LPV Port"
                 tableelement(L; "LPV Line")
                 {{
                     LinkTable = H; LinkFields = Parent = field(Id); MinOccurs = Zero;
+                    {view}
                     fieldattribute(L0; L.Id) {{ }}
                     trigger OnPreXmlItem()
                     begin
@@ -47,7 +53,7 @@ xmlport 69982 "LPV Port"
         Log += '| ';
     end;
     var
-        Pass: Integer; Log: Text;
+        Pass: Integer; Log: Text; Callee: Codeunit "LPV Out";
     procedure Got(): Text
     begin
         exit(Log);
@@ -80,6 +86,10 @@ table 69985 "LPV Blob" {{ fields {{ field(1; Id; Integer) {{ }} field(2; Data; B
 codeunit 69984 "LPV Out"
 {{
     var B: Record "LPV Blob" temporary;
+    procedure ByValue(L: Record "LPV Line"): Text
+    begin
+        exit(L.GetFilters());
+    end;
     procedure Out(var OutS: OutStream)
     begin
         B.Data.CreateOutStream(OutS);
@@ -191,4 +201,19 @@ fn rows_that_the_link_counts_alone_are_no_assumption() {
         "| 2:110 120 2:210 220 ",
         false,
     );
+}
+
+/// Main answers a by-value read of the pass after a Reset; the SourceTableView the pass gets back does not turn it into a
+/// refusal (the copy is of the record as the Reset left it).
+#[test]
+fn a_by_value_read_after_the_view_came_back_still_answers() {
+    let (outcome, marks) = export_viewed(
+        "SourceTableView = where(Id = filter(<> 220));",
+        "if Pass = 1 then L.Reset() else Log += 'v=' + Callee.ByValue(L) + ' ';",
+        "",
+        false,
+        "| 110 120 210 220 v= 210 ",
+    );
+    assert_eq!(outcome, "Pass");
+    assert_eq!(marks, &[Assumption::XmlportLinkedPassView]);
 }

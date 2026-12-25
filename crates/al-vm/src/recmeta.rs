@@ -2271,12 +2271,9 @@ impl Session {
         // OnBeforeModifyEvent or OnAfterModifyEvent subscriber, bound or not, makes it write row by row: a row that has the value
         // keeps SystemModifiedAt and SystemRowVersion (record/crud/ModifyWithoutChange.al:318-365, a manual
         // subscriber not bound in QD_ModifyAll_SameValue_NoSubscriber, bound in the After and Before cases).
-        let declared = |ev: &str| self.engine.events.is_subscribed(t.object as usize, ev);
         let bulk = !run_trigger
             && !rec.borrow().temporary
-            && !declared("onbeforemodifyevent")
-            && !declared("onaftermodifyevent")
-            && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
+            && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         if !bulk && !rec.borrow().temporary && !self.through_recordref {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);

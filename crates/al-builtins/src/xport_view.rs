@@ -212,6 +212,15 @@ pub fn without_rules(r: &RecordState) -> Option<RecordState> {
     Some(other)
 }
 
+/// [`without_rules`] of `r`, where only the restored view puts a filter in `group`: the pass before left none there.
+pub fn left_without_group(r: &RecordState, group: i32) -> Option<RecordState> {
+    let holds = |s: &RecordState| s.filters.iter().any(|f| f.group == group);
+    if !holds(r) || !shows_restored(r) {
+        return None;
+    }
+    without_rules(r).filter(|left| !holds(left))
+}
+
 /// Whether the filters of `r` on the link fields are others without a group of its own for the link. The group a filter stands in
 /// does not matter, except the OR group.
 fn link_filters_differ(r: &RecordState) -> bool {
