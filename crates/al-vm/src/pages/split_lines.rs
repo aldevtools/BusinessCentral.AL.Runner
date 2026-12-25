@@ -8,8 +8,10 @@
 //!   10000, or `(upper - lower) / (blanks + 1)` when that is less; a step under 1 is "The line cannot be split.";
 //! - a number that is taken goes between the row that has it and the next stored one, or 10000 after the last stored row.
 //!
+//! `New()` itself raises when there is no room for the line, and leaves the page on the listed row below (`split_room_at_new`).
+//!
 //! Entry points: `split_lines_at_landing`, `split_lines_at_new`, `split_lines_after_action` (they list the rows),
-//! `fix_split_number`, `auto_split_key`. A part read in another order takes its number from `split_key_view.rs`.
+//! `split_room_at_new`, `fix_split_number`, `auto_split_key`. A part read in another order takes its number from `split_key_view.rs`.
 
 use super::state::row_block::load_size;
 use super::*;
@@ -34,12 +36,19 @@ pub struct SplitLines {
     /// The line holds its first value: `number` is final (`None`: the numbering raised, and raises again at the insert).
     first_value: bool,
     number: Option<Value>,
+    /// `New()` found no room and left the page on the row below: only the error is pinned, so the next use of the page runs
+    /// under `Assumption::AutoSplitKeyListedLines` (`mark_use_after_no_room`).
+    no_room_at_new: bool,
 }
 
 impl SplitLines {
     /// No new line was started (`PageState::is_closed`).
     pub(in crate::pages) fn is_unset(&self) -> bool {
-        self.place == 0 && self.above.is_empty() && self.below.is_empty() && self.number.is_none()
+        self.place == 0
+            && self.above.is_empty()
+            && self.below.is_empty()
+            && self.number.is_none()
+            && !self.no_room_at_new
     }
 
     /// The blank line an empty list shows; `pinned` where the corpus types into it (a part, a list with key filter values).
@@ -57,6 +66,17 @@ impl SplitLines {
         self.pinned |= self.above.is_empty();
     }
 
+    /// The test uses page `st`, see `no_room_at_new`.
+    pub(in crate::pages) fn mark_use_after_no_room(st: &St) {
+        if std::mem::take(&mut st.borrow_mut().split.no_room_at_new) {
+            assume(Assumption::AutoSplitKeyListedLines);
+        }
+    }
+
+    fn is_pinned_blank_of_empty_list(&self) -> bool {
+        self.pinned && self.place == 1 && self.above.is_empty()
+    }
+
     /// The key of the listed row right above the line.
     pub(in crate::pages) fn lower(&self) -> Option<&Vec<Value>> {
         self.above.first()
@@ -72,15 +92,17 @@ impl SplitLines {
 }
 
 impl Session {
-    /// The page lands on its blank line, by a move past the last row or because it shows no row.
+    /// The page lands on its blank line, by a move past the last row or because it shows no row. A pinned blank line of an
+    /// empty list stays pinned when a move finds the list still empty (Codeunit 86889::QT_ValPartSplit_Empty_Last_ThenType).
     pub(in crate::pages) fn split_lines_at_landing(&mut self, st: &St) -> Result<(), Signal> {
         let lines = if !self.has_auto_split_key(st) {
             SplitLines::default()
         } else {
             let from_row = Self::on_listed_row(st);
             let (above, below) = self.split_listed(st, from_row)?;
+            let still_empty = above.is_empty() && st.borrow().split.is_pinned_blank_of_empty_list();
             SplitLines {
-                pinned: from_row,
+                pinned: from_row || still_empty,
                 above,
                 below,
                 ..SplitLines::blank_of_empty_list(false)
@@ -102,13 +124,13 @@ impl Session {
             let s = st.borrow();
             (s.cursor == Cursor::NewLine && !s.dirty, s.placeholder_line)
         };
-        let from_row = Self::on_listed_row(st) || (blank && placeholder && self.action_left_rec_on_row(st)?);
-        let lines = if from_row {
+        let on_row = Self::on_listed_row(st);
+        let lines = if on_row || (blank && placeholder && self.action_left_rec_on_row(st)?) {
             let (above, below) = self.split_listed(st, true)?;
             SplitLines {
                 above,
                 below,
-                ..SplitLines::blank_of_empty_list(true)
+                ..SplitLines::blank_of_empty_list(on_row)
             }
         } else {
             let current = std::mem::take(&mut st.borrow_mut().split);
@@ -121,6 +143,43 @@ impl Session {
         };
         st.borrow_mut().split = lines;
         Ok(())
+    }
+
+    /// `New()` between two rows without a free number for the line raises before the line starts (pinned for a part in another
+    /// order: corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterFirst; the text and code:
+    /// corpus:"Probe ASK More Shapes"/TestPage_New_BetweenAdjacentLines_ThrowsTheLineCannotBeSplit). The page then stands on the
+    /// row below, and the blank lines above it are gone. Measured on a page whose reads no trigger sees, with a whole key that
+    /// is not negative; on any other page the insert raises.
+    pub(in crate::pages) fn split_room_at_new(&mut self, st: &St) -> Result<(), Signal> {
+        let lines = st.borrow().split.clone();
+        let rec = self.page_rec(st);
+        if lines.below.is_empty()
+            || Self::reads_in_view_order(&rec)
+            || !self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"])
+            || !self.chain_measured(st, &lines)?
+        {
+            return Ok(());
+        }
+        let lower = self.split_nearest_stored(&rec, &lines.above)?;
+        let upper = self.split_nearest_stored(&rec, &lines.below)?;
+        let Err(no_room @ Signal::Error(_)) = split_formula(lower, upper, lines.place, lines.blanks, true) else {
+            return Ok(());
+        };
+        if let Some(below) = self.split_nearest_row(&rec, &lines.below)? {
+            rec.borrow_mut().fields = below.borrow().fields.clone();
+            {
+                let mut s = st.borrow_mut();
+                s.take_after_new();
+                s.cursor = Cursor::Row;
+                (s.draft, s.dirty, s.stale, s.placeholder_line) = (false, false, false, false);
+                s.split = SplitLines {
+                    no_room_at_new: true,
+                    ..SplitLines::default()
+                };
+            }
+            self.populate_current(st)?;
+        }
+        Err(no_room)
     }
 
     /// An action ran while the page stood on its untouched blank line: the client read the rows again, and the blank line is
@@ -226,15 +285,8 @@ impl Session {
     /// The number of the nearest row of `listed` that is still stored. When a whole load of rows is gone, the nearest one
     /// counts (a longer list is not measured).
     fn split_nearest_stored(&mut self, rec: &Rec, listed: &[Vec<Value>]) -> Result<Option<D>, Signal> {
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        let keys = self.table(rec)?.keys[0].clone();
-        for key in listed {
-            for (&f, v) in keys.iter().zip(key) {
-                probe.borrow_mut().fields[f] = v.clone();
-            }
-            if self.stored_row(&probe)?.is_some() {
-                return Ok(key.last().and_then(key_number));
-            }
+        if let Some(row) = self.split_nearest_row(rec, listed)? {
+            return Ok(self.row_key(&row)?.last().and_then(key_number));
         }
         let whole = listed.len() < load_size();
         Ok(listed
@@ -242,6 +294,21 @@ impl Session {
             .filter(|_| !whole)
             .and_then(|k| k.last())
             .and_then(key_number))
+    }
+
+    fn split_nearest_row(&mut self, rec: &Rec, listed: &[Vec<Value>]) -> Result<Option<Rec>, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        let keys = self.table(rec)?.keys[0].clone();
+        for key in listed {
+            for (&f, v) in keys.iter().zip(key) {
+                probe.borrow_mut().fields[f] = v.clone();
+            }
+            if let Some(stored) = self.stored_row(&probe)? {
+                probe.borrow_mut().fields = stored.into();
+                return Ok(Some(probe));
+            }
+        }
+        Ok(None)
     }
 
     /// The line got its first value: its number is fixed now, before other code stores or deletes rows. An error stays for
@@ -255,11 +322,11 @@ impl Session {
         }
         st.borrow_mut().split.first_value = true;
         let rec = self.page_rec(st);
-        if Self::reads_in_view_order(&rec) {
+        if Self::reads_in_view_order(&rec) || !matches!(self.takes_split_number(&rec), Ok(true)) {
             return Ok(());
         }
-        match self.split_number(st, &rec) {
-            Ok(number) => st.borrow_mut().split.number = number,
+        match self.listed_number(st, &rec) {
+            Ok(number) => st.borrow_mut().split.number = Some(number),
             Err(Signal::Error(_) | Signal::Unsupported(_)) => {}
             Err(other) => return Err(other),
         }
@@ -273,51 +340,59 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let fixed = st.borrow_mut().split.number.take();
-        let number = match fixed {
-            Some(n) if !self.split_key_typed(&rec)? => Some(n),
-            _ => self.split_number(st, &rec)?,
-        };
-        if let Some(number) = number {
-            let last = *self.table(&rec)?.keys[0].last().expect("a primary key");
-            rec.borrow_mut().fields[last] = number;
+        if !self.takes_split_number(&rec)? {
+            return Ok(());
         }
+        if Self::reads_in_view_order(&rec) {
+            return self.split_part_in_view_number(st, &rec);
+        }
+        let number = match fixed {
+            Some(number) => Ok(number),
+            None => self.listed_number(st, &rec),
+        };
+        self.mark_listed_number(st, &rec, &number)?;
+        let last = *self.table(&rec)?.keys[0].last().expect("a primary key");
+        rec.borrow_mut().fields[last] = number?;
         Ok(())
     }
 
-    /// A key the test typed stays; the number is assigned to an unset one.
-    fn split_key_typed(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        let table = self.table(rec)?;
-        Ok(table.keys[0]
-            .last()
-            .is_some_and(|&last| key_number(&rec.borrow().fields[last]).is_none_or(|n| !n.is_zero())))
-    }
-
-    /// The number of the line page `st` stands on; `None` when its key keeps what it holds.
-    fn split_number(&mut self, st: &St, rec: &Rec) -> Result<Option<Value>, Signal> {
+    /// The number is assigned to an unset last key field; a key the test typed stays.
+    fn takes_split_number(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let table = self.table(rec)?;
         let Some(&last) = table.keys[0].last() else {
-            return Ok(None);
+            return Ok(false);
         };
-        let ty = table.fields[last].ty.clone();
+        let ty = &table.fields[last].ty;
         if !matches!(ty, RtType::Integer | RtType::BigInteger | RtType::Decimal) {
             return unsupported(format!("AutoSplitKey on a key field of type {}", ty.describe()));
         }
-        if self.split_key_typed(rec)? {
-            return Ok(None);
+        Ok(key_number(&rec.borrow().fields[last]).is_some_and(|n| n.is_zero()))
+    }
+
+    /// The number of a line of a part that is read in another order (`split_key_view.rs`).
+    fn split_part_in_view_number(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
+        if !self.auto_split_part_pinned(st, rec)? {
+            return unsupported("AutoSplitKey on a part that is not read in primary key order");
         }
+        let ty = self.split_key_type(rec)?;
+        let lower = st.borrow().split.lower().cloned();
+        let upper = match &lower {
+            Some(key) => self.split_view_upper(st, rec, key)?,
+            None => None,
+        };
+        let lower = lower.and_then(|k| k.last().and_then(key_number));
+        self.split_in_view_number(st, rec, &ty, lower, upper)
+    }
+
+    fn split_key_type(&mut self, rec: &Rec) -> Result<RtType, Signal> {
+        let table = self.table(rec)?;
+        Ok(table.fields[*table.keys[0].last().expect("a primary key")].ty.clone())
+    }
+
+    /// The number of the line page `st` stands on, from the listed rows (see the module comment).
+    fn listed_number(&mut self, st: &St, rec: &Rec) -> Result<Value, Signal> {
+        let ty = self.split_key_type(rec)?;
         let lines = st.borrow().split.clone();
-        let listed = |rows: &[Vec<Value>]| rows.first().and_then(|k| k.last()).and_then(key_number);
-        if Self::reads_in_view_order(rec) {
-            if !self.auto_split_part_pinned(st, rec)? {
-                return unsupported("AutoSplitKey on a part that is not read in primary key order");
-            }
-            let upper = match lines.lower() {
-                Some(key) => self.split_view_upper(st, rec, key)?,
-                None => None,
-            };
-            self.split_in_view_number(st, rec, &ty, listed(&lines.above), upper)?;
-            return Ok(None);
-        }
         // CurrPage.Update() in the first value's OnValidate saves the line before the client looks at the store: every listed
         // row counts, a deleted one too.
         let (mut lower, upper) = if lines.first_value {
@@ -326,38 +401,44 @@ impl Session {
                 self.split_nearest_stored(rec, &lines.below)?,
             )
         } else {
-            (listed(&lines.above), listed(&lines.below))
+            (first_number(&lines.above), first_number(&lines.below))
         };
         if lower.is_none() && upper.is_some_and(|u| u <= D::ZERO) {
-            lower = listed(&lines.above);
+            lower = first_number(&lines.above);
         }
         let whole = !matches!(ty, RtType::Decimal);
-        let mut number = split_formula(lower, upper, lines.place.max(1), lines.blanks.max(1), whole);
-        // The pins do not tell the listed rows from the stored ones: a line whose number both give is a clean pass.
-        let below = match listed(&lines.above) {
+        let mut number = split_formula(lower, upper, lines.place.max(1), lines.blanks.max(1), whole)?;
+        if matches!(ty, RtType::Integer)
+            && number > D::ZERO
+            && let Some(free) = self.split_free_number(rec, number, upper.is_some())?
+        {
+            number = free;
+        }
+        ops::convert(Value::Decimal(number), &ty)
+    }
+
+    /// The pins do not tell the listed rows from the rows stored at the insert: a line started the pinned way whose number
+    /// (or error) both give is a clean pass, every other one runs under the assumption.
+    fn mark_listed_number(&mut self, st: &St, rec: &Rec, number: &Result<Value, Signal>) -> Result<(), Signal> {
+        let ty = self.split_key_type(rec)?;
+        let lines = st.borrow().split.clone();
+        let lower = first_number(&lines.above);
+        let below = match lower {
             Some(l) => self.split_stored_below(rec, l, &ty)?,
             None => None,
         };
-        let stored = split_formula(
-            listed(&lines.above),
-            below,
-            lines.place.max(1),
-            lines.blanks.max(1),
-            whole,
-        );
-        let mut clean = lines.pinned && matches!((&number, &stored), (Ok(a), Ok(b)) if a == b);
-        if let Ok(n) = &number
-            && matches!(ty, RtType::Integer)
-            && *n > D::ZERO
-            && let Some(free) = self.split_free_number(rec, *n, upper.is_some())?
-        {
-            number = Ok(free);
-            clean = false;
-        }
-        if !clean && !matches!((&number, &stored), (Err(_), Err(_))) {
+        let whole = !matches!(ty, RtType::Decimal);
+        let stored = split_formula(lower, below, lines.place.max(1), lines.blanks.max(1), whole)
+            .and_then(|n| ops::convert(Value::Decimal(n), &ty));
+        let clean = match (number, &stored) {
+            (Ok(a), Ok(b)) => lines.pinned && key_number(a) == key_number(b),
+            (Err(_), Err(_)) => true,
+            _ => false,
+        };
+        if !clean {
             assume(Assumption::AutoSplitKeyListedLines);
         }
-        Ok(Some(ops::convert(Value::Decimal(number?), &ty)?))
+        Ok(())
     }
 
     /// The first number after `lower` the view holds in the line's own leading key.
@@ -487,6 +568,11 @@ fn split_step(gap: D, blanks: u32, whole: bool) -> Result<D, Signal> {
         return Err(error_code("The line cannot be split.", "TestWrapped"));
     }
     Ok(step)
+}
+
+/// The number of the nearest of the `listed` rows, stored or not.
+fn first_number(listed: &[Vec<Value>]) -> Option<D> {
+    listed.first().and_then(|key| key.last()).and_then(key_number)
 }
 
 pub(in crate::pages) fn key_number(v: &Value) -> Option<D> {

@@ -13,7 +13,7 @@ table 50100 "ANS Row"
                 Change(Hook.Take());
             end;
         }
-        field(4; Shown; Boolean) { InitValue = true; }
+        field(4; Shown; Code[10]) { InitValue = 'X'; }
     }
 
     keys
@@ -32,7 +32,7 @@ table 50100 "ANS Row"
             if Step <> '' then begin
                 Evaluate(No, CopyStr(Step, 2));
                 if Step[1] = '+' then
-                    Other.Put(No, 'i', true)
+                    Other.Put(No, 'i', 'X')
                 else begin
                     Other.Get('', No);
                     Other.Delete();
@@ -40,7 +40,7 @@ table 50100 "ANS Row"
             end;
     end;
 
-    procedure Put(No: Integer; NewName: Text[30]; NewShown: Boolean)
+    procedure Put(No: Integer; NewName: Text[30]; NewShown: Code[10])
     begin
         Init();
         "Line No." := No;

@@ -1,4 +1,5 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
+use super::split_lines::SplitLines;
 use super::*;
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
@@ -22,12 +23,14 @@ impl Session {
         }
         match recv.as_deref() {
             Some(Value::TestPage(st)) => {
+                SplitLines::mark_use_after_no_room(st_of(st));
                 self.card_number_read_ends(st_of(st), None, method.method(), args);
                 self.request_ok_only_step(st_of(st), method, None)?;
                 self.format_procedure_step(st_of(st), method, None)?;
             }
             Some(Value::TestControl(c)) => {
                 let c = control_of(c);
+                SplitLines::mark_use_after_no_room(&c.page);
                 self.card_number_read_ends(&c.page, Some(&c.target), method.method(), args);
                 self.request_ok_only_step(&c.page, method, Some(&c.target))?;
                 self.format_procedure_step(&c.page, method, Some(&c.target))?;

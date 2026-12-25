@@ -32,6 +32,12 @@ codeunit 50110 "ANS Tests"
             Error('Stored: %1, expected: %2', Found, Expected);
     end;
 
+    local procedure NoRoom()
+    begin
+        if GetLastErrorText() <> 'The line cannot be split.' then
+            Error('Another error: %1', GetLastErrorText());
+    end;
+
     [Test]
     procedure List_EmptyListTypedWithoutNew()
     var
@@ -111,9 +117,9 @@ codeunit 50110 "ANS Tests"
         Row: Record "ANS Row";
     begin
         Seed('+10000 +30000');
-        Row.Put(20000, 'h', false);
+        Row.Put(20000, 'h', '');
         P.OpenEdit();
-        P.Filter.SetFilter(Shown, 'true');
+        P.Filter.SetFilter(Shown, 'X');
         P.First();
         P.New();
         P.Name.SetValue('n');
@@ -253,11 +259,76 @@ codeunit 50110 "ANS Tests"
         Seed('+10000 +10001');
         P.OpenEdit();
         P.First();
-        P.New();
+        asserterror begin
+            P.New();
+            P.Name.SetValue('n');
+            P.Close();
+        end;
+        NoRoom();
+    end;
+
+    [Test]
+    procedure List_NoRoom_NewRaises()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +10001');
+        P.OpenEdit();
+        P.First();
+        asserterror P.New();
+        NoRoom();
+        P."Line No.".AssertEquals(10001);
+        P.Close();
+        Stored('10000i 10001i');
+    end;
+
+    [Test]
+    procedure List_NoRoom_ValueAfterNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +10001 +10002');
+        P.OpenEdit();
+        P.First();
+        asserterror P.New();
+        NoRoom();
         P.Name.SetValue('n');
-        asserterror P.Close();
-        if StrPos(GetLastErrorText(), 'The line cannot be split.') = 0 then
-            Error('Another error: %1', GetLastErrorText());
+        P.Close();
+        Stored('10000i 10001n 10002i');
+    end;
+
+    [Test]
+    procedure List_RoomForOne_NewNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +10002');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        asserterror P.New();
+        NoRoom();
+        P."Line No.".AssertEquals(10002);
+        P.Next();
+        P."Line No.".AssertEquals(0);
+        P.Close();
+        Stored('10000i 10002i');
+    end;
+
+    [Test]
+    procedure Worksheet_OnAfterGetRecord_NoRoom()
+    var
+        P: TestPage "ANS Worksheet With Trigger";
+    begin
+        Seed('+10000 +10001');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        asserterror begin
+            P.Name.SetValue('n');
+            P.Close();
+        end;
+        NoRoom();
     end;
 
     [Test]
@@ -332,6 +403,22 @@ codeunit 50110 "ANS Tests"
         P.Lines.Name.SetValue('n');
         P.Close();
         Stored('10000i 14000i 24666n 30000i');
+    end;
+
+    [Test]
+    procedure Part_NoRoom_ValueAfterNew()
+    var
+        P: TestPage "ANS Card";
+    begin
+        Seed('+10000 +10001');
+        P.OpenEdit();
+        P.Lines.First();
+        asserterror P.Lines.New();
+        NoRoom();
+        P.Lines."Line No.".AssertEquals(10001);
+        P.Lines.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 10001n');
     end;
 
     [Test]
