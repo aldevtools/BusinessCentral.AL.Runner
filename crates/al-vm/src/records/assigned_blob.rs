@@ -95,7 +95,7 @@ fn target(b: &BlobBuf, r: &RecordState, commits: u64) -> Option<Target> {
         && r.row_origin
             .is_some_and(|o| o.own_write && !o.read_in_write_tx && o.commits == commits);
     // Its last write is its Insert, not a Rename.
-    let own_insert = own_insert && (r.temporary || written_by_insert(r));
+    let own_insert = own_insert && written_by_insert(r);
     // The variable ran no method but `Init`: it never held a row.
     let never_used = r.row_origin.is_none() && (r.methods.others_are(&[]) || r.methods.others_are(&[RecordOp::Init]));
     // A Blob CalcFields loaded, or one emptied after a write, holds nothing too, but was edited: no cell assigns over it.

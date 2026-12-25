@@ -13,7 +13,9 @@ table 50100 "NCB Row"
         {
             trigger OnValidate()
             begin
-                if Info = 'go' then
+                if Info = 'run' then
+                    if not Codeunit.Run(Codeunit::"NCB Fails", Rec) then;
+                if Info in ['go', 'run'] then
                     AssignAndCalc();
             end;
         }
@@ -80,6 +82,16 @@ page 50103 "NCB Card"
             }
         }
     }
+}
+
+codeunit 50104 "NCB Fails"
+{
+    TableNo = "NCB Row";
+
+    trigger OnRun()
+    begin
+        Error('fails');
+    end;
 }
 
 codeunit 50101 "NCB Tests"
@@ -1039,6 +1051,20 @@ codeunit 50101 "NCB Tests"
         Row.Content := Tmp.Content;
         Row.CalcFields(Content);
         Expect(Row, 'hello');
+    end;
+
+    // In OnValidate after a failed Codeunit.Run of the record.
+    [Test]
+    procedure Temp_OnValidate_FailedRun_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Commit();
+        Row.Validate(Info, 'run');
+        Report(Row);
     end;
 
     [Test]

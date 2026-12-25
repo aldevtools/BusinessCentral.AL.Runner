@@ -80,6 +80,17 @@ pub struct AssignedBlobNote {
     pub of_page: bool,
 }
 
+impl AssignedBlobNote {
+    /// What is known of the variable itself, for a state put back into that same variable (al-vm `run_restore.rs`).
+    pub fn without_note(&self) -> Self {
+        AssignedBlobNote {
+            note: None,
+            running: self.running,
+            of_page: self.of_page,
+        }
+    }
+}
+
 impl Clone for AssignedBlobNote {
     fn clone(&self) -> Self {
         AssignedBlobNote::default()
