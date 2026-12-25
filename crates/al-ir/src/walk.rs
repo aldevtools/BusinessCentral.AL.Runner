@@ -595,6 +595,10 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
             walk_expr(a, v);
             walk_expr(b, v);
         }
+        Expr::IndexOf(a, _, idx) => {
+            walk_expr(a, v);
+            idx.iter_mut().for_each(|x| walk_expr(x, v));
+        }
         Expr::DotNetOperand(x, _) => walk_expr(x, v),
         Expr::Builtin {
             id: _,
@@ -1220,6 +1224,7 @@ fn walk_report_column<V: RefVisitor>(c: &mut ReportColumn, table: TableOf, v: &m
         option_caption_ml: _,
         auto_format_type: _,
         auto_format_expression: _,
+        format_routine: _,
         source_syntax: _,
         source_calls_procedure: _,
         places_table,

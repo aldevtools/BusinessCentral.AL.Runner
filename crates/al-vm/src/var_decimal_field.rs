@@ -243,6 +243,7 @@ pub(crate) fn answered_without_store(id: BuiltinId, ret: &Value) -> bool {
         && matches!(
             id,
             ids::SYSTEM_EVALUATE_1
+                | ids::SYSTEM_EVALUATEBOOLEANVARIABLE_1
                 | ids::SYSTEM_EVALUATEBOUNDED_1
                 | ids::SYSTEM_EVALUATEDATEVARIABLE_1
                 | ids::SYSTEM_EVALUATEENUMFIELD_1
