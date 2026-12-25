@@ -1,6 +1,6 @@
 //! Filter members of a FieldRef that holds no field (al-runner issue 7964 item 2; recordref-fieldref/fieldref/
-//! corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms, corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range, corpus:"LT FrU Unassigned Filters"/Cleared_Filter_Members). The members measured only on a FieldRef never
-//! assigned keep the refusal: the runtime cannot tell it from a cleared one.
+//! corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms, corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range, corpus:"LT FrU Unassigned Filters"/Cleared_Filter_Members). The forms measured only on a FieldRef never
+//! assigned keep the refusal on a cleared one, and so do the forms no corpus test runs.
 
 use al_builtins::assumptions::take_hits;
 use al_builtins::native::Signal;
@@ -43,28 +43,46 @@ fn call(state: i32, member: i32) -> Result<Value, Signal> {
     al_testkit::run_with(SRC, "FU C", "F", vec![Value::Integer(state), Value::Integer(member)]).map(|(v, _)| v)
 }
 
+fn raises_not_initialized_clean(state: i32, member: i32) {
+    let r = call(state, member);
+    let Err(Signal::Error(e)) = &r else {
+        panic!("state {state} member {member}: {r:?}")
+    };
+    assert_eq!(
+        e.message,
+        "Microsoft.Dynamics.Nav.Runtime.NavFieldRef variable not initialized."
+    );
+    assert_eq!(e.code, "NotInitialized");
+    assert!(take_hits().is_empty(), "state {state} member {member}");
+}
+
+fn refused(state: i32, member: i32) {
+    let r = call(state, member);
+    assert!(
+        matches!(r, Err(Signal::Unsupported(_))),
+        "state {state} member {member}: {r:?}"
+    );
+}
+
 #[test]
 fn the_measured_members_raise_not_initialized_clean() {
     for state in [0, 1] {
         for member in [1, 2, 5, 7, 8] {
-            let r = call(state, member);
-            let Err(Signal::Error(e)) = &r else {
-                panic!("state {state} member {member}: {r:?}")
-            };
-            assert_eq!(
-                e.message,
-                "Microsoft.Dynamics.Nav.Runtime.NavFieldRef variable not initialized."
-            );
-            assert_eq!(e.code, "NotInitialized");
-            assert!(take_hits().is_empty(), "state {state} member {member}");
+            raises_not_initialized_clean(state, member);
         }
     }
 }
 
 #[test]
-fn the_members_measured_only_never_assigned_keep_the_refusal() {
-    for member in [3, 4, 6, 9, 10] {
-        let r = call(0, member);
-        assert!(matches!(r, Err(Signal::Unsupported(_))), "member {member}: {r:?}");
+fn the_forms_measured_only_never_assigned_raise_there_and_are_refused_after_clear() {
+    for member in [3, 4, 6, 9] {
+        raises_not_initialized_clean(0, member);
+        refused(1, member);
     }
+}
+
+#[test]
+fn a_placeholder_filter_keeps_the_refusal() {
+    refused(0, 10);
+    refused(1, 10);
 }

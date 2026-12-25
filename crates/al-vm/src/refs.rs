@@ -22,7 +22,7 @@ use al_builtins::filter::FilterExpr;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
-use al_builtins::recordref_closed::not_open;
+use al_builtins::recordref_closed::{fieldref_unassigned, not_open};
 use al_builtins::value::{LibraryValue, RecordState, RtType, Value, VersionVia};
 use al_data::{Store, TableDef};
 use std::cell::RefCell;
@@ -427,6 +427,9 @@ impl Session {
                 }
             }
             "FieldRef" => {
+                if let Some(e) = self.fieldref_never_assigned_filter(&sig.name, &lib.borrow(), args, setrange) {
+                    return Err(e);
+                }
                 self.fieldref_arg_values(&sig.name, &lib, args)?;
                 if matches!(sig.name.as_str(), "SetRange" | "SetFilter") {
                     self.fieldref_setrange_convert(&sig.name, &lib, args, setrange)?;
@@ -1927,14 +1930,14 @@ impl Session {
             {
                 let e = fieldref_not_initialized();
                 // The flag: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `FieldRefUninit_AssertError`.
-                let measured = matches!(&*lib.borrow(), LibraryValue::Empty) && matches!(method, "Name" | "Value");
+                let measured = fieldref_unassigned(&lib.borrow()) && matches!(method, "Name" | "Value");
                 return Err(if measured {
                     al_builtins::native::flag_same_text(e)
                 } else {
                     e
                 });
             }
-            LibraryValue::Empty if unassigned_member_with_args_measured(method, args) => {
+            l if fieldref_unassigned(l) && unassigned_member_with_args_measured(method, args) => {
                 return Err(fieldref_not_initialized());
             }
             _ => {
@@ -2195,13 +2198,12 @@ pub(crate) fn fieldref_not_initialized() -> Signal {
     }))
 }
 
-/// The members with arguments measured on a FieldRef that holds no field, both never assigned and after `Clear`, which the
-/// runtime cannot tell apart. The error names the FieldRef handle the call goes through, so the value of an argument is not part
-/// of the shape; the argument types are.
+/// The members with arguments measured on a FieldRef that holds no field, both never assigned and after `Clear`. The error names
+/// the FieldRef handle the call goes through, so the value of an argument is not part of the shape; the argument types are.
 /// - The filter members (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms,
 ///   corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range, corpus:"LT FrU Unassigned Filters"/Cleared_Filter_Members): SetRange with no argument or one Text, SetFilter with
-///   one Text and no placeholder value, GetFilter and GetRangeMin. SetRange with an Integer or two values, SetFilter(''),
-///   GetRangeMax were measured only never assigned (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms, corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range) and keep the refusal.
+///   one Text and no placeholder value, GetFilter and GetRangeMin. SetRange with an Integer or two values, SetFilter('')
+///   and GetRangeMax were measured only never assigned: `unopened_refs.rs` `fieldref_never_assigned_filter`.
 /// - The setter Value(x) and `Value := x`: see [`unassigned_setter_measured`].
 fn unassigned_member_with_args_measured(method: &str, args: &[Value]) -> bool {
     match (method, args) {

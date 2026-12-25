@@ -251,7 +251,7 @@ impl Session {
             permission_caller: _,
             permission_run_object: _,
             query_receiver: _,
-            keyref_receiver_local: _,
+            ref_receiver_local: _,
             test_object: _,
             http_policy: _,
             scratch_messages: _,
