@@ -92,6 +92,7 @@ mod assigned_audit;
 mod auto_format_writer;
 mod caller_writes;
 mod callstack;
+mod caption_in_force;
 mod caught_errors;
 mod clear_all_page_ext;
 mod clear_all_reset;
