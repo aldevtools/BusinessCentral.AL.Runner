@@ -10,7 +10,7 @@ impl Session {
         };
         let id = rec.borrow().fields[i].clone();
         let filters = [FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field: i,
             expr: FilterExpr::Eq(id),

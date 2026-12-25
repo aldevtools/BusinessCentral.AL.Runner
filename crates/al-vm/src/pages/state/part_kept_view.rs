@@ -14,6 +14,8 @@ pub struct PartKeptView {
     opened: Option<KeptPartView>,
     /// No host move made the part follow the link since it opened (a GoToRecord that stayed counts as a move).
     host_unmoved: bool,
+    /// A measured GoToRecord of the host walked from the first row to a later one (`goto_walk_reads_parts`).
+    arrived_by_goto: bool,
 }
 
 /// What the test did to a part since it opened, beyond moves and reads.
@@ -48,8 +50,14 @@ impl PartKeptView {
             since_open,
             opened,
             host_unmoved,
+            arrived_by_goto,
         } = self;
-        kept.is_none() && !*untouched && *since_open == SinceOpen::Untouched && opened.is_none() && !*host_unmoved
+        kept.is_none()
+            && !*untouched
+            && *since_open == SinceOpen::Untouched
+            && opened.is_none()
+            && !*host_unmoved
+            && !*arrived_by_goto
     }
 
     /// The part's Update kept `view`; a later Update keeps its own.
@@ -64,11 +72,22 @@ impl PartKeptView {
         self.untouched = true;
         self.since_open = SinceOpen::Untouched;
         self.host_unmoved = true;
+        self.arrived_by_goto = false;
     }
 
     /// A move of the host made the part follow the link.
     pub fn note_host_move(&mut self) {
         self.host_unmoved = false;
+    }
+
+    /// A measured GoToRecord walked the host from its first row to a later one.
+    pub fn note_arrived_by_goto(&mut self) {
+        self.arrived_by_goto = true;
+    }
+
+    /// Whether `note_arrived_by_goto` ran since the part opened.
+    pub fn arrived_by_goto(&self) -> bool {
+        self.arrived_by_goto
     }
 
     /// Whether the host has not moved since the part opened.

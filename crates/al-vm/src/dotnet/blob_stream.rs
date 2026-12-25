@@ -106,6 +106,7 @@ impl Session {
         al_builtins::stream_borrowed::handed_to_dotnet(&v);
         let state = match &*h.borrow() {
             LibraryValue::OutStream(blob, ..) => {
+                al_builtins::stream_after_stop::before_other_writer(blob);
                 let mut buf = blob.borrow_mut();
                 plain(&buf)?;
                 // After a served .NET rewrite the AL position is not measured (`BlobBuf::dotnet_rewritten`): main's

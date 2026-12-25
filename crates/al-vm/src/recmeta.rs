@@ -12,6 +12,7 @@
 
 use crate::Session;
 use crate::blob_transfer::BlobMove;
+use crate::option_captions::CaptionRead;
 use crate::permission_bulk_no_match::RecordCaller;
 use crate::recordid_key_values::{KeyReader, KeyText, split_key_text};
 use crate::records::same_dep_cell::{BulkRow, BulkServe};
@@ -1005,7 +1006,9 @@ impl Session {
                 ))
             }
             RecordOp::HasFilter => Ok(Value::Boolean(Self::has_filter(rec))),
-            RecordOp::GetFilters => self.get_filters(rec, t, true).map(|s| Value::Text(s.into())),
+            RecordOp::GetFilters => self
+                .get_filters(rec, t, crate::views::FiltersOf::Record)
+                .map(|s| Value::Text(s.into())),
             RecordOp::GetFilter => self
                 .field_filter_text(rec, arg_pos(args, 0)?)
                 .map(|s| Value::Text(s.into())),
@@ -1034,7 +1037,7 @@ impl Session {
                 for &p in pk {
                     let v = r.fields[p].clone();
                     r.filters.push(al_builtins::filter::FieldFilter {
-                        typed_equal_ends: false,
+                        equal_ends: None,
                         lang: al_builtins::filter::filter_language(),
                         field: p,
                         expr: al_builtins::filter::FilterExpr::Range(Some(v.clone()), Some(v)),
@@ -2177,7 +2180,7 @@ impl Session {
         expr: al_builtins::filter::FilterExpr,
     ) -> Result<Option<al_data::Row>, Signal> {
         let filters = [al_builtins::filter::FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field,
             expr,
@@ -2583,7 +2586,9 @@ impl Session {
         p: usize,
         session_language: bool,
     ) -> Option<std::sync::Arc<[String]>> {
-        let (_, list) = self.members_of_field_in(t, p, session_language).ok()??;
+        let (_, list) = self
+            .members_of_field_in(t, p, session_language.then_some(CaptionRead::All))
+            .ok()??;
         list.iter()
             .any(|(_, name, caption)| name != caption)
             .then(|| list.into_iter().map(|(_, _, caption)| caption).collect())
@@ -2630,7 +2635,7 @@ impl Session {
                 t.name
             ))
         };
-        let captions: Vec<String> = match self.members_of_field_in(t, p, measured)? {
+        let captions: Vec<String> = match self.members_of_field_in(t, p, measured.then_some(CaptionRead::All))? {
             Some((_, list)) if list.len() == members.len() => list.into_iter().map(|(_, _, caption)| caption).collect(),
             Some(_) => return refuse("captions of another number than the members"),
             None => members.to_vec(),
