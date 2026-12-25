@@ -336,7 +336,6 @@ mod format_procedure;
 mod format_type11;
 mod get_field;
 mod get_field_cells;
-mod get_record_only_card;
 mod get_record_only_list;
 mod get_record_only_walk;
 mod gone_after_action;

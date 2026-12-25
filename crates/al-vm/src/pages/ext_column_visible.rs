@@ -30,10 +30,7 @@ impl Session {
     pub(super) fn load_first_row_at_open(&mut self, st: &St, mode: PageMode, with_record: bool) -> Result<(), Signal> {
         st.borrow_mut().ext_columns_shown = Vec::new();
         st.borrow_mut().before_first_open_row = true;
-        let r = match self.get_record_only_open_from_start_row(st, with_record) {
-            Ok(false) => self.load_first_row(st, mode, with_record),
-            opened => opened.map(|_| ()),
-        };
+        let r = self.load_first_row(st, mode, with_record);
         st.borrow_mut().before_first_open_row = false;
         r
     }

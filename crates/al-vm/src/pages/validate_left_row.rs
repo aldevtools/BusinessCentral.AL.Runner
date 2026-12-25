@@ -391,7 +391,7 @@ impl Session {
     /// RZ_PlainList_*), or it is in the cell of assumption `list-validate-filter-get-record-only`: the same reads and the same
     /// row without OnAfterGetCurrRecord (the WR cells of corpus pull request 2571, WrTests.al, variants W, X, L and LX against
     /// variant C, which declares both). Every fact of that cell by equality with the probe: the page and Rec's view
-    /// (`get_record_only_validate_refresh`), the OnValidate's only CurrPage call is `Update(false)`, and every filter before it stood in
+    /// (`get_record_only_cell`), the OnValidate's only CurrPage call is `Update(false)`, and every filter before it stood in
     /// filter group 0 on a stored field. The kind of the filter gives the same result in every cell and is not read. Every
     /// other page keeps main's refresh.
     pub(super) fn reads_view_after_validate_filter(&mut self, st: &St, start: &ValidateStart) -> Result<bool, Signal> {
@@ -401,9 +401,7 @@ impl Session {
         let Some(onvalidate) = &start.ran else {
             return Ok(false);
         };
-        if !matches!(onvalidate.saves.as_slice(), [CurrPageSave::Update(false)])
-            || !self.get_record_only_validate_refresh(st)?
-        {
+        if !matches!(onvalidate.saves.as_slice(), [CurrPageSave::Update(false)]) || !self.get_record_only_cell(st)? {
             return Ok(false);
         }
         let rec = self.page_rec(st);

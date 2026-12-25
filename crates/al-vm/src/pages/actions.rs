@@ -2007,8 +2007,7 @@ impl Session {
             let s = st.borrow();
             s.open && !s.dirty && (!s.draft || s.cursor == Cursor::NewLine) && s.host.is_none()
         };
-        let shape =
-            shape && (self.validate_refresh_offers_line(st, &start) || self.get_record_only_validate_refresh(st)?);
+        let shape = shape && (self.validate_refresh_offers_line(st, &start) || self.get_record_only_cell(st)?);
         if !shape || !self.has_source(st) || !self.is_list(st) {
             return Ok(false);
         }
@@ -2514,9 +2513,6 @@ impl Session {
             return Ok(());
         }
         let rec = self.page_rec(st);
-        if by_update && st.borrow().refresh.update_false() {
-            self.start_row_before_update(st, &rec)?;
-        }
         if self.stored_row(&rec)?.is_none() || (by_update && self.refresh_temp_ws_preloaded(st)?) {
             return Ok(());
         }

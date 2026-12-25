@@ -87,11 +87,10 @@ impl Session {
     }
 
     /// Whether page `st` is the page of the H2 cells (corpus pull request 2703, "LT WR3 H2 Walk Tests" on a Worksheet, "LT WR3 H2
-    /// List Tests" on a List): the page of `get_record_only_cell` of those two types, without the new line, on a stored row of the
-    /// rows read from the start of the view, and no GoToKey, GoToRecord or Find...Field since the open. A Card or a ListPlus, a page
-    /// that offers the new line and a list a GoToKey moved keep the answer of every other list.
+    /// List Tests" on a List): the page of `get_record_only_cell`, without the new line, on a stored row of the
+    /// rows read from the start of the view, and no GoToKey, GoToRecord or Find...Field since the open. A page that offers the new
+    /// line and a list a GoToKey moved keep the answer of every other list.
     fn get_record_only_walks(&mut self, st: &St) -> Result<bool, Signal> {
-        let object = st.borrow().object as usize;
         let stands = {
             let s = st.borrow();
             s.cursor == Cursor::Row
@@ -113,10 +112,6 @@ impl Session {
                     )
                 })
         };
-        let page_type = matches!(
-            self.engine().object_facts[object].page_type,
-            Some(al_ir::PageType::Worksheet | al_ir::PageType::List)
-        );
-        Ok(stands && page_type && self.get_record_only_cell(st)?)
+        Ok(stands && self.get_record_only_cell(st)?)
     }
 }

@@ -15,13 +15,12 @@ impl Session {
     /// - the page: OnAfterGetRecord and none of OnAfterGetCurrRecord, OnNewRecord, OnFindRecord and OnNextRecord (own or from
     ///   an extension), no part, no subscriber; run modally over a temporary record;
     /// - Rec's view: the primary key ascending, no mark, filter group 0, every filter in filter group 0 on a stored field;
-    /// - the page type: Worksheet, List, Card or ListPlus. A Card and a ListPlus only with a start row, which they
-    ///   read besides the rows of their view (`get_record_only_card.rs`).
+    /// - the page type: Worksheet or List. A Card and a ListPlus read one more row, the one Rec stood on before OnOpenPage, and
+    ///   keep the answer of every other page (al-runner issue 11905).
     ///
     /// The number of rows (1 to 45), the page's extensions (none, one, two), `InsertAllowed` and LookupMode give the same reads
     /// in every cell and are not read here. From the blank row of a view left without rows a page that offers the new line stays
-    /// on that line, a Worksheet and a List stand on the last row (`validate_refresh_start`, `get_record_only_from_blank_row`); a Card
-    /// and a ListPlus on no row are refused (`get_record_only_validate_refresh`).
+    /// on that line, any other stands on the last row (`validate_refresh_start`, `get_record_only_from_blank_row`).
     pub(super) fn get_record_only_cell(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.get_record_only_triggers(st) {
             return Ok(false);
@@ -30,9 +29,7 @@ impl Session {
         let object = st.borrow().object as usize;
         let page_type = matches!(
             self.engine().object_facts[object].page_type,
-            Some(
-                al_ir::PageType::Worksheet | al_ir::PageType::List | al_ir::PageType::Card | al_ir::PageType::ListPlus
-            )
+            Some(al_ir::PageType::Worksheet | al_ir::PageType::List)
         );
         let page = page_type && {
             let s = st.borrow();
@@ -47,18 +44,7 @@ impl Session {
         drop(r);
         // A row that is gone from a view that still fills a load is in no cell.
         let on_row = st.borrow().cursor == Cursor::Row;
-        if !view || (on_row && self.stored_row(&rec)?.is_none() && fills_a_load(self.view_row_count(st)? as usize)) {
-            return Ok(false);
-        }
-        Ok(!self.get_record_only_reads_start_row(st) || self.get_record_only_card_view(st, &rec)?)
-    }
-
-    /// The cells `refresh_after_validate_filter` serves. A Card or a ListPlus only where it stands on a row when the filters
-    /// change: on none, BC reads rows at the open and before the change that the runner does not (corpus pull request 2703,
-    /// H1_norow_clear, H1_norow_insmatch, H1_norow_reset), so it keeps the refusal of every page that shows no row.
-    pub(super) fn get_record_only_validate_refresh(&mut self, st: &St) -> Result<bool, Signal> {
-        let card = self.get_record_only_reads_start_row(st);
-        Ok((!card || st.borrow().cursor == Cursor::Row) && self.get_record_only_cell(st)?)
+        Ok(view && !(on_row && self.stored_row(&rec)?.is_none() && fills_a_load(self.view_row_count(st)? as usize)))
     }
 
     /// Every filter of `filters` stands in filter group 0 on a stored field: the filters the WR cells set.

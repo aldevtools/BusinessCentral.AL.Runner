@@ -1,5 +1,6 @@
-// What a modal page over a temporary record does where the reads of its start row end (al-runner issue 6924). Every test here
-// has the result of main; Business Central's result is not measured.
+// A modal Card or ListPlus over a temporary record with OnAfterGetRecord only: assumption list-validate-filter-get-record-only
+// serves the Worksheet and the List, never these two page types (al-runner issue 11905). Every test here has the result of main;
+// Business Central's result is not measured.
 // - *_true: CurrPage.Update(true) in the OnValidate of a header control, with and without a repeater;
 // - New_*, Typed_*, Write_*: a header control over a page variable shows the variable as it is.
 table 50100 "WR4 Line"

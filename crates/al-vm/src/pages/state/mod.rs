@@ -655,8 +655,6 @@ pub struct PageState {
     /// A record was handed to the page (Page.Run(Id, Rec)) and its OnOpenPage left Rec on a primary key other than the handed one
     /// (`handed_moved.rs`).
     pub handed_rec_moved_by_onopenpage: bool,
-    /// The row Rec stood on before OnOpenPage, on a modal Card or ListPlus (`get_record_only_card.rs` `note_start_row`).
-    pub start_row: Option<Vec<Value>>,
     /// The value the page's DataCaptionExpression returned at its last evaluation, which happens when a row arrives
     /// (`data_caption_run.rs`); a TestPage's Caption() shows it without evaluating the expression again.
     pub data_caption_value: Option<String>,

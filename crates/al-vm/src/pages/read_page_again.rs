@@ -26,6 +26,29 @@ impl Session {
         Ok(gone)
     }
 
+    /// Whether the page stands on a row that is no longer stored while its view still holds rows, before an action: the client
+    /// reads that row once more before the action, and not after it (corpus pull request 2703, "LT WR3 H3 Ws Tests":
+    /// H3_noupd_delcur_middle `all=B1:A5 S(..) B1..B5 B1 A4..A1`; H3_noupd_delcur_only, no row left: `all=:S()`).
+    fn gone_row_before_action(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        // A page without a repeater keeps its answer (al-runner issue 11845).
+        if !self.is_list(st) || self.stored_row(&rec)?.is_some() || !self.get_record_only_cell(st)? {
+            return Ok(false);
+        }
+        Ok(self.view_row_count(st)? > 0)
+    }
+
+    /// The refresh after that action, as after a header OnValidate that deleted the row (H3_delcur_middle): `false` when the
+    /// action put the row back or left the view without rows, the caller goes on.
+    pub(super) fn refresh_from_gone_row(&mut self, st: &St) -> Result<bool, Signal> {
+        if !st.borrow().open || !self.gone_row_before_action(st)? {
+            return Ok(false);
+        }
+        assume(Assumption::ListValidateFilterGetRecordOnly);
+        self.reread_view_after_filter(st, false, false)?;
+        Ok(true)
+    }
+
     /// The reads of an action that did not call `CurrPage.Update`, before the refresh's own (see
     /// `action_invoke`).
     pub(super) fn read_page_again(&mut self, st: &St) -> Result<(), Signal> {
@@ -37,8 +60,7 @@ impl Session {
             return Ok(());
         }
         if !self.is_list(st) {
-            self.populate_current(st)?;
-            return self.start_row_before_update(st, &rec);
+            return self.populate_current(st);
         }
         let key = self.row_key(&rec)?;
         // A list part with one row, without OnAfterGetCurrRecord: the row is read once more before the refresh's own read (misc/

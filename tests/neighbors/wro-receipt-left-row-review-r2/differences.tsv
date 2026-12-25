@@ -2,7 +2,6 @@
 # The probe cells of review round 2 (local BC 28.5): a test passes when the runner gives the value BC gave for its cell.
 # The cells the runner refuses stand last in their codeunit, so that no pass runs after a refused test.
 # Corpus PR 2703 holds 31 of these cells.
-P2 H1 Card::H1_Card_Open	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 P2 H1 ExtTwo::H1_ExtTwo_DateTwo	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 P2 H1 ExtTwo::H1_ExtTwo_FsItem	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 P2 H1 ExtTwo::H1_ExtTwo_MidOrdP2	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
@@ -15,7 +14,6 @@ P2 H1 ListIns::H1_ListIns_MidOrdP2	ASSUMED list-validate-filter-get-record-only 
 P2 H1 ListIns::H1_ListIns_NoneBlank	REFUSED CurrPage.Update on a page that shows no row
 P2 H1 ListIns::H1_ListIns_Open	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 P2 H1 ListIns::H1_ListIns_OrdP2	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
-P2 H1 ListPlus::H1_ListPlus_Open	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 P2 H1 WsIns::H1_WsIns_DateTwo	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 P2 H1 WsIns::H1_WsIns_FsItem	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 P2 H1 WsIns::H1_WsIns_MidOrdP2	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
@@ -116,5 +114,3 @@ P2 H5 agr view::H5_agr_view_04	ASSUMED list-validate-filter-get-record-only (cor
 P2 H5 agr view::H5_agr_view_08	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 P2 H5 agr view::H5_agr_view_19	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
 P2 H5 agr view::H5_agr_view_20	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
-P2 H1 Card::H1_Card_OrdP2	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
-P2 H1 ListPlus::H1_ListPlus_OrdP2	ASSUMED list-validate-filter-get-record-only (corpus PR 2703)
