@@ -699,3 +699,87 @@ codeunit 50115 "HSC Background Task"
             Error('other text: %1', TaskCard.SeenField.Value());
     end;
 }
+
+// The worker starts in the language GlobalLanguage() answers in the test, also when a procedure that has returned set it.
+codeunit 50116 "HSC Task Worker 418"
+{
+    trigger OnRun()
+    var
+        Response: TestHttpResponseMessage;
+        Status: Integer;
+    begin
+        Status := 418;
+        Response.HttpStatusCode := Status;
+    end;
+}
+
+page 50117 "HSC Task Card 418"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(SeenField; Seen)
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    var
+        TaskId: Integer;
+    begin
+        CurrPage.EnqueueBackgroundTask(TaskId, Codeunit::"HSC Task Worker 418");
+    end;
+
+    trigger OnPageBackgroundTaskError(TaskId: Integer; ErrorCode: Text; ErrorText: Text; ErrorCallStack: Text; var IsHandled: Boolean)
+    begin
+        Seen := ErrorText;
+        IsHandled := true;
+    end;
+
+    var
+        Seen: Text;
+}
+
+codeunit 50118 "HSC Background Language"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "HSC Lib";
+
+    local procedure SetLanguage(Language: Integer)
+    begin
+        GlobalLanguage(Language);
+    end;
+
+    // Main's answer, without a mark.
+    [Test]
+    procedure PinnedCodeInAnEnglishTask()
+    var
+        TaskCard: TestPage "HSC Task Card 418";
+    begin
+        TaskCard.OpenEdit();
+        Lib.Check(TaskCard.SeenField.Value() + '|InvalidValue', Lib.NotValid(418));
+    end;
+
+    [Test]
+    procedure PinnedCodeInATaskAfterAProcedureSetGerman()
+    var
+        TaskCard: TestPage "HSC Task Card 418";
+        Before: Integer;
+        Got: Text;
+    begin
+        Before := GlobalLanguage();
+        SetLanguage(1031);
+        TaskCard.OpenEdit();
+        Got := TaskCard.SeenField.Value();
+        GlobalLanguage(Before);
+        Lib.Check(Got, 'Der Wert „418“ ist kein zulässiger HTTP-Statuscode.');
+    end;
+}

@@ -124,10 +124,14 @@ fn status_refusal(c: &dyn Ctx, n: i32) -> Option<AlError> {
     }
     let language = c.platform_text_language();
     // The pins of the newest major ran in English throughout.
-    let english_session = language == 1033 && c.session_locale().is_none_or(|(global, ..)| global == 1033);
+    let english_session = language == Some(1033) && c.session_locale().is_none_or(|(global, ..)| global == 1033);
     let on_every_major = matches!(n, 299 | 418 | 599 | 0 | 999 | 1000 | -1);
     let newest_major = c.http_handler_response_measured();
-    let texts = status_texts(language);
+    let texts = match language {
+        Some(language) => status_texts(language),
+        // A session StartSession started: the first seven keep the answer they had.
+        None => on_every_major.then_some(StatusTexts::English),
+    };
     // Under any other id with the English texts the first seven keep the answer they had, unmarked: it is the same text.
     let text_pinned = matches!(texts, Some(StatusTexts::English))
         && (on_every_major || english_session && newest_major && matches!(n, 99 | 600 | 301 | 304));
