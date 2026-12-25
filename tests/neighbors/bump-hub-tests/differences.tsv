@@ -1,0 +1,22 @@
+# BC 27 has no measurement of the failed-session rollback: it runs on the nearest measured values.
+BHT Tests::N01_GuardedRunAfterWrite	ASSUMED failed-session-rolls-back (corpus PR 2471)	28
+BHT Tests::N01_GuardedRunAfterWrite	ASSUMED failed-session-rolls-back (corpus PR 2471)	29
+BHT Tests::N01_GuardedRunAfterWrite	ASSUMED failed-session-rolls-back,version-inherits-nearest-measured (corpus PR 2471)	27
+BHT Tests::K05_CancelTask	ASSUMED failed-session-rolls-back (corpus PR 2471)	28
+BHT Tests::K05_CancelTask	ASSUMED failed-session-rolls-back (corpus PR 2471)	29
+BHT Tests::K05_CancelTask	ASSUMED failed-session-rolls-back,version-inherits-nearest-measured (corpus PR 2471)	27
+BHT Tests::K05c_CancelTaskCommit	ASSUMED failed-session-rolls-back,task-cancel-rolled-back (corpus PR 2471)	28
+BHT Tests::K05c_CancelTaskCommit	ASSUMED failed-session-rolls-back,task-cancel-rolled-back (corpus PR 2471)	29
+BHT Tests::K05c_CancelTaskCommit	ASSUMED failed-session-rolls-back,task-cancel-rolled-back,version-inherits-nearest-measured (corpus PR 2471)	27
+BHT Tests::Q01_InsertWithMedia	ASSUMED failed-session-rolls-back (corpus PR 2471)	28
+BHT Tests::Q01_InsertWithMedia	ASSUMED failed-session-rolls-back (corpus PR 2471)	29
+BHT Tests::Q01_InsertWithMedia	ASSUMED failed-session-rolls-back,version-inherits-nearest-measured (corpus PR 2471)	27
+BHT Tests::Q02_CommitImportMedia	ASSUMED failed-session-rolls-back (corpus PR 2471)	28
+BHT Tests::Q02_CommitImportMedia	ASSUMED failed-session-rolls-back (corpus PR 2471)	29
+BHT Tests::Q02_CommitImportMedia	ASSUMED failed-session-rolls-back,version-inherits-nearest-measured (corpus PR 2471)	27
+BHT Tests::OwnSession_CancelRolledBack_TaskCanBeCancelledAgain	ASSUMED task-cancel-rolled-back (corpus PR 1566)
+BHT Tests::NewTaskCancel_Error_KeepsNothing	ASSUMED failed-session-rolls-back (corpus PR 2471)	28
+BHT Tests::NewTaskCancel_Error_KeepsNothing	ASSUMED failed-session-rolls-back (corpus PR 2471)	29
+BHT Tests::NewTaskCancel_Error_KeepsNothing	ASSUMED failed-session-rolls-back,version-inherits-nearest-measured (corpus PR 2471)	27
+BHT Tests::IsolatedSubscriber_CancelThenError_TaskComesBack	ASSUMED task-cancel-rolled-back (corpus PR 1566)
+BHT Tests::IsolatedSubscriber_CancelCommitError_TaskStaysCancelled	ASSUMED isolated-subscriber-commit-kept (corpus PR 2405)

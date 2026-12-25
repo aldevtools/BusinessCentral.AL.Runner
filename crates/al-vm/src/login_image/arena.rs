@@ -110,7 +110,7 @@ pub(crate) struct QueryNode {
     pub(crate) instance: Option<NodeId>,
     pub(crate) in_before_open: bool,
     pub(crate) closed: bool,
-    pub(crate) reopen: al_builtins::query_reopen_step::ReopenStep,
+    pub(crate) plain_variable: bool,
 }
 
 // The arena is part of the image any thread may keep.
