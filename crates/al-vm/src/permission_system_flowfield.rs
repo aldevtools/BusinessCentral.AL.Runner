@@ -35,7 +35,7 @@ const PA_NAME: u32 = 4;
 const PA_PUBLISHER: u32 = 5;
 const PA_TENANT_VISIBLE: u32 = 30;
 /// Object ids from here on are the platform's own tables.
-const SYSTEM_TABLES: u32 = 2_000_000_000;
+pub(crate) const SYSTEM_TABLES: u32 = 2_000_000_000;
 
 impl Session {
     /// Runs `f`, a step of the Find method `method` on `rec` (its scan for the first row, the load of the row it found), with

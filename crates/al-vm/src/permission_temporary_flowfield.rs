@@ -16,6 +16,7 @@ use al_ir as ir;
 
 use crate::Session;
 use crate::flowfields::{Asked, CalcFrame};
+use crate::permission_system_flowfield::SYSTEM_TABLES;
 use crate::records::Rec;
 
 /// Whether the record is temporary and of the session's own company (another company is not measured).
@@ -35,8 +36,6 @@ pub(crate) fn temporary_field_ref_asked(rec: &Rec) -> Asked {
 
 /// "User", the one system table the probe reads this way.
 const USER: u32 = 2_000_000_120;
-/// Object ids from here on are the platform's own tables.
-const SYSTEM_TABLES: u32 = 2_000_000_000;
 
 impl Session {
     /// Whether the read of source table `source` (object id; `table` its index) for the FlowFields on `stack` is made for a temporary holder:
