@@ -1,6 +1,8 @@
 //! Text methods on a Label or TextConst, `Text.Remove`, and `IndexOfAny` with a start index
 //! (corpus:"LT P89 TextConst Methods", text/textbuilder-bigtext).
 
+use al_builtins::assumptions::{Assumption, take_hits};
+use al_builtins::native::Signal;
 use al_testkit::text;
 
 fn run(body: &str) -> String {
@@ -297,4 +299,60 @@ fn a_big_integer_in_a_set_of_integers_and_time_plus_a_long_duration() {
         text(al_testkit::run_with(src, "C", "F", vec![]).map(|(v, _)| v)),
         "Yes|Overflow under conversion of System.Int64 value 4294967296 to System.Int32.|ConversionCast"
     );
+}
+
+#[test]
+fn a_number_as_the_pad_fill_is_converted_into_the_char_and_flagged() {
+    // "TXT Integer As Char Tests" (assumption pad-fill-number-as-char): Pad_IssueRepro, Pad_ByteVar255, Pad_OptionVar,
+    // Pad_VariantInteger65, PadLeft_OutOfRange65536, Pad_Surrogate55296, Pad_CharVar65.
+    let src = r#"codeunit 50100 C {
+        local procedure Codes(Value: Text) R: Text
+        var i: Integer; Code: Integer;
+        begin
+            for i := 1 to StrLen(Value) do begin Code := Value[i]; R += Format(Code) + ' '; end;
+        end;
+        procedure Served(): Text
+        var I: Integer; B: Byte; O: Option A,B; V: Variant; BI: BigInteger; D: Decimal; Du: Duration;
+        begin
+            B := 255; O := O::B; I := 65; V := I; BI := 65; D := 65; Du := 65;
+            exit(Codes('ab'.PadLeft(4, 0)) + '|' + Codes('ab'.PadRight(3, B)) + '|' + Codes('a'.PadLeft(2, O)) + '|'
+                + Codes('a'.PadLeft(2, V)) + '|' + Codes('a'.PadLeft(2, BI)) + Codes('a'.PadLeft(2, D)) + Codes('a'.PadLeft(2, Du)));
+        end;
+        procedure OutOfRange(): Text
+        var I: Integer; T: Text;
+        begin
+            I := 65536;
+            asserterror T := 'ab'.PadLeft(-1, I);
+            exit(GetLastErrorText() + '|' + GetLastErrorCode());
+        end;
+        procedure Surrogate(): Text
+        var I: Integer;
+        begin
+            I := 55296;
+            exit('ab'.PadLeft(4, I));
+        end;
+        procedure CharFill(): Text
+        var C: Char;
+        begin
+            C := 'x';
+            exit('ab'.PadLeft(4, C) + 'ab'.PadRight(4, '*'));
+        end; }"#;
+    let call = |procedure: &str| {
+        take_hits();
+        let r = al_testkit::run_with(src, "C", procedure, vec![]).map(|(v, _)| v);
+        (r, take_hits().contains(&Assumption::PadFillNumberAsChar))
+    };
+    let (r, flagged) = call("Served");
+    assert_eq!(text(r), "0 0 97 98 |97 98 160 |1 97 |65 97 |65 97 65 97 65 97 ");
+    assert!(flagged);
+    let (r, flagged) = call("OutOfRange");
+    assert_eq!(
+        text(r),
+        "Overflow under conversion of System.Int32 value 65536 to System.Char.|ConversionCast"
+    );
+    assert!(flagged);
+    assert!(matches!(call("Surrogate").0, Err(Signal::Unsupported(_))));
+    let (r, flagged) = call("CharFill");
+    assert_eq!(text(r), "xxabab**");
+    assert!(!flagged);
 }

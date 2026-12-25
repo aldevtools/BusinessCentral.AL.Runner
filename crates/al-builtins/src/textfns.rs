@@ -8,6 +8,7 @@
 //!
 //! Entry points: `secret_or_text`, `native_for`.
 
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, raise, text_of, unsupported};
 use crate::signature::Signature;
@@ -589,11 +590,31 @@ fn substring(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult
     Ok(Value::Text(from_u16_length_pinned(&s[from..to])))
 }
 
+/// The fill of `PadLeft` and `PadRight` as text; empty when it is not a fill the caller serves. The parameter is a `Char`: a
+/// number passed there converts into it as in an assignment (`conv::convert_cell`), before the width is looked at
+/// (corpus-pr2846:"TXT Integer As Char Tests"/Pad_IssueRepro, Pad_ByteVar255, PadLeft_OutOfRange65536,
+/// Pad_OutOfRangeNegativeWidth; half of a surrogate pair, Pad_Surrogate55296, stays refused: no `Txt` holds it).
+fn pad_fill(v: &Value) -> Result<crate::text::Txt, Signal> {
+    let converted = match v {
+        Value::Integer(_)
+        | Value::BigInteger(_)
+        | Value::Byte(_)
+        | Value::Decimal(_)
+        | Value::Duration(_)
+        | Value::Option(..) => {
+            assume(Assumption::PadFillNumberAsChar);
+            crate::conv::convert_cell(v, &crate::value::RtType::Char).transpose()?
+        }
+        _ => None,
+    };
+    Ok(text_of(converted.as_ref().unwrap_or(v)).unwrap_or_default())
+}
+
 fn pad(r: &Option<&mut Value>, a: &[Value], left: bool) -> NResult {
     let s = recv_text(r)?;
     let width = int(a, 0)?;
     let fill = match a.get(1) {
-        Some(v) => text_of(v).unwrap_or_default(),
+        Some(v) => pad_fill(v)?,
         None => " ".to_string().into(),
     };
     let mut it = fill.chars();

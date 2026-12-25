@@ -1,0 +1,4 @@
+# key	entry
+Pad Fill Neighbors::IntegerFill	ASSUMED pad-fill-number-as-char (corpus PR 2846)
+Pad Fill Neighbors::ByteFillPadRight	ASSUMED pad-fill-number-as-char (corpus PR 2846)
+Pad Fill Neighbors::IntegerFillOutOfRangeCaught	ASSUMED pad-fill-number-as-char (corpus PR 2846)
