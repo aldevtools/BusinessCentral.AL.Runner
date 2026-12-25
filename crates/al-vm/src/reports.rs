@@ -841,14 +841,7 @@ impl Session {
     pub(crate) fn first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
         self.report_property_uses_assumed(inst);
         self.refuse_after_kept_quit(inst)?;
-        // A report variable a `Run` just reset starts again with its next call of anything but `Run`: `OnInitReport`
-        // runs again, so a procedure called after a Run sees what OnInitReport set (corpus
-        // corpus:"LT P84 RptSnd Tests"/Triggers_Run_SenderInEachTrigger: `GetMarker()` after `Run()` is
-        // `init`; corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset for the builtins).
-        if std::mem::take(&mut inst.borrow_mut().rerun) {
-            inst.borrow_mut().initialized = false;
-        }
-        if inst.borrow().initialized {
+        if !self.is_first_use(inst) {
             return Ok(());
         }
         if self.report_init_by(inst, crate::state::ReportStart::FirstUse)? {

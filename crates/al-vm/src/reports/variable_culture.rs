@@ -71,41 +71,47 @@ impl Session {
     }
 
     /// `Language` and `FormatRegion`, read or set, are a first use of report variable `inst`, also after a Run, which makes the
-    /// variable new again: a report with an OnInitReport runs it there (assumption `report-variable-culture-first-use`). The
-    /// instance stays not initialized and holds what the trigger did, so every later method runs as if it were the first use and
-    /// takes that instead of the trigger ([`Self::take_culture_init`]). After an error the next use runs the trigger again.
+    /// variable new again: a report with an OnInitReport runs it there (assumption `report-variable-culture-first-use`). What
+    /// the trigger did waits in `init_quit`: every later method runs as if it were the first use ([`Self::is_first_use`]) and
+    /// takes that instead of the trigger. After an error the next use runs the trigger again.
     fn culture_first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
-        let (object, new) = {
-            let r = inst.borrow();
-            (r.object as usize, !r.initialized || r.rerun)
-        };
+        let object = inst.borrow().object as usize;
         let report = self.engine.program.objects[object].report.as_ref();
-        let ran =
-            (self.variable_culture_of(inst)).is_some_and(|(i, ..)| self.report.variable_culture[i].init_quit.is_some());
-        if ran || !new || report.is_none_or(|r| r.on_init.is_none()) {
+        if report.is_none_or(|r| r.on_init.is_none()) || self.culture_init(inst).is_some() || !self.is_first_use(inst) {
             return Ok(());
         }
         assume(Assumption::ReportVariableCultureFirstUse);
-        {
-            let mut r = inst.borrow_mut();
-            r.rerun = false;
-            r.initialized = false;
-        }
-        let quit = self.report_init_by(inst, ReportStart::FirstUse);
-        inst.borrow_mut().initialized = false;
-        let quit = quit?;
+        let quit = self.report_init_by(inst, ReportStart::FirstUse).inspect_err(|_| {
+            inst.borrow_mut().initialized = false;
+        })?;
         let i = self.variable_culture(inst)?;
         self.report.variable_culture[i].init_quit = Some(quit);
         Ok(())
     }
 
-    /// The OnInitReport of `inst` that `Language` or `FormatRegion` ran, for the first use after it: the instance is initialized
-    /// now, and the answer says whether the trigger quit the report. `None` when neither ran it.
+    /// Whether the next use of report variable `inst` is its first: a new variable, one a Run made new again (a second Run runs
+    /// OnInitReport again: corpus:"LT RpT Trigger Order"/VariableRun_Twice_InitReportEachTime,
+    /// corpus:"LT PnH Ext Tests"/One_Extension_Variable_RunTwice_ExtensionGlobals; so does a procedure called after a Run:
+    /// corpus:"LT P84 RptSnd Tests"/Triggers_Run_SenderInEachTrigger, corpus:"PA Report Contracts"/ReportVariable_RunTwice_GlobalsReset),
+    /// or one only `Language` or `FormatRegion` used.
+    pub(super) fn is_first_use(&self, inst: &Inst) -> bool {
+        if std::mem::take(&mut inst.borrow_mut().rerun) {
+            inst.borrow_mut().initialized = false;
+        }
+        !inst.borrow().initialized || self.culture_init(inst).is_some()
+    }
+
+    /// Whether the OnInitReport that `Language` or `FormatRegion` ran on `inst` quit the report; `None` when neither ran it or a
+    /// later method took it.
+    fn culture_init(&self, inst: &Inst) -> Option<bool> {
+        let (i, ..) = self.variable_culture_of(inst)?;
+        self.report.variable_culture[i].init_quit
+    }
+
+    /// [`Self::culture_init`], taken by the first method after it (`report_init_by`).
     pub(super) fn take_culture_init(&mut self, inst: &Inst) -> Option<bool> {
         let (i, ..) = self.variable_culture_of(inst)?;
-        let quit = self.report.variable_culture[i].init_quit.take()?;
-        inst.borrow_mut().initialized = true;
-        Some(quit)
+        self.report.variable_culture[i].init_quit.take()
     }
 
     /// The language set on `inst` before a SaveAs, which the variable still has after it (assumption

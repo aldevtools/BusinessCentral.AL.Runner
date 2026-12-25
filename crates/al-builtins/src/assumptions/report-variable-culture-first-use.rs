@@ -1,6 +1,6 @@
 ReportVariableCultureFirstUse => {
     id: "report-variable-culture-first-use",
-    assumed: "Reading or setting `Language` or `FormatRegion` of a report variable outside a run is a first use of the variable (al-vm `reports/variable_culture.rs`): a report with an OnInitReport runs it there, once, and also after a Run, which makes the variable new again. The next Run, RunModal or SaveAs does not run it a second time. `Language` then reads the language the variable was given, else the one its OnInitReport set, else -1, whatever the language of the session is; a SaveAs keeps all three. An error in that OnInitReport is raised, and the next use runs the trigger again. After CurrReport.Quit in it `Language` still reads and sets, and the next Run, RunModal or SaveAs quits. Still refused: an OnInitReport that sets FormatRegion, a Run of a variable that has a Language or a FormatRegion, and a SaveAs of a variable that has both.",
+    assumed: "Reading or setting `Language` or `FormatRegion` of a report variable outside a run is a first use of the variable (al-vm `reports/variable_culture.rs`): a report with an OnInitReport runs it there, once, and also after a Run, which makes the variable new again. The next Run, RunModal or SaveAs does not run it a second time. `Language` then reads the language the variable was given, else the one its OnInitReport set, else -1, whatever the language of the session is; a SaveAs keeps all three. An error in that OnInitReport is raised, and the next use runs the trigger again. After CurrReport.Quit in it `Language` still reads and sets, and the next method takes the quit as if it had run the trigger itself: a Run or RunModal runs nothing, and a SaveAs of a report with a dataset and a UseRequestPage(false) before the Run are refused. Also refused: an OnInitReport that sets FormatRegion, a Run of a variable that has a Language or a FormatRegion, and a SaveAs of a variable that has both.",
     tests: "No Microsoft test found.",
     probe: "Corpus pull request 2829 (open), tests/al-language/datatypes/report/saveas/ReportLanguageColumnSources.al, the FirstUse tests and InitLanguage_ReadThroughTheVariable.",
     awaiting: Awaiting {
@@ -13,9 +13,6 @@ ReportVariableCultureFirstUse => {
             r#"corpus-pr2829:"LT RLF Tests"/FirstUse_ReadAfterRun_InitSets"#,
             r#"corpus-pr2829:"LT RLF Tests"/FirstUse_ReadAfterRun_NoneSet"#,
             r#"corpus-pr2829:"LT RLF Tests"/FirstUse_ReadAfterRun_InitSetsNoneThen"#,
-            r#"corpus-pr2829:"LT RLF Tests"/FirstUse_Quit_ReadThenSaveAs"#,
-            r#"corpus-pr2829:"LT RLF Tests"/FirstUse_Quit_SetThenSaveAs"#,
-            r#"corpus-pr2829:"LT RLF Tests"/FirstUse_Quit_ReadThenRunTwice"#,
             r#"corpus-pr2829:"LT RLF Tests"/FirstUse_Quit_SetThenRun"#,
             r#"corpus-pr2829:"LT RLF Tests"/FirstUse_InitFails_RunsAgain"#,
             r#"corpus-pr2829:"LT RLF Tests"/FirstUse_ReadAfterSaveAs_NoneSet"#,

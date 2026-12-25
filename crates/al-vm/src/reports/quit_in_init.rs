@@ -51,13 +51,7 @@ impl Session {
                     return Ok((rc.clone(), self.take_deferred_quit(&rc)));
                 }
                 self.refuse_after_kept_quit(&rc)?;
-                // Used again after a Run, it is a new instance: OnInitReport runs.
-                // A second Run on one variable runs OnInitReport again (corpus:"LT RpT Trigger Order"/VariableRun_Twice_InitReportEachTime
-                // VariableRun_Twice_InitReportEachTime; corpus:"LT PnH Ext Tests"/One_Extension_Variable_RunTwice_ExtensionGlobals).
-                if std::mem::take(&mut rc.borrow_mut().rerun) {
-                    rc.borrow_mut().initialized = false;
-                }
-                let quit = !rc.borrow().initialized && self.report_init(&rc)?;
+                let quit = self.is_first_use(&rc) && self.report_init(&rc)?;
                 match how {
                     InitQuit::Defers if quit => self.defer_quit(&rc).map(|()| (rc, false)),
                     InitQuit::Refuses if quit => unsupported(QUIT_BEFORE_NON_RUN),
