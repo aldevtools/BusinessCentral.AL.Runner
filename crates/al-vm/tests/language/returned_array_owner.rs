@@ -101,13 +101,14 @@ fn an_array_the_returning_procedure_owns_is_dead() {
 }
 
 /// Holders of an array that only the returning frame has. The cells of assumption `returned-array-element` measure a codeunit
-/// variable, a List and a Dictionary of them. Any other holder is not measured: the element read refuses, as main refuses it, and
+/// variable, a record, page or report variable, a List and a Dictionary. Any other holder is not measured: the element read refuses, as main refuses it, and
 /// `CopyArray` keeps main's values.
 const HOLDERS: &str = r#"
 interface "X IHold" { procedure Seed(); procedure Boxes(): array[3] of Codeunit "X Box"; }
 codeunit 50102 "X Box" { var V: Text; procedure SetVal(T: Text) begin V := T; end; procedure GetVal(): Text begin exit(V); end; }
 codeunit 50103 "X Hold" implements "X IHold" {
-    var B: array[3] of Codeunit "X Box"; M: array[2, 3] of Codeunit "X Box";
+    var B: array[3] of Codeunit "X Box"; M: array[2, 3] of Codeunit "X Box"; Nxt: Codeunit "X Hold";
+    procedure Tie(H: Codeunit "X Hold") begin Nxt := H; end;
     procedure Seed() begin B[2].SetVal('b'); M[1, 2].SetVal('b'); end;
     procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
     procedure Row(): array[3] of Codeunit "X Box" begin exit(Echo(M[1])); end;
@@ -153,7 +154,17 @@ codeunit 50101 Prov {
     procedure Forwarded(): array[3] of Codeunit "X Box" begin exit(OfRecord()); end;
     procedure OfCodeunit(): array[3] of Codeunit "X Box" var H: Codeunit "X Hold"; begin H.Seed(); exit(H.Boxes()); end;
     procedure OfVarRecord(var R: Record "X Rec"): array[3] of Codeunit "X Box" begin R.Seed(); exit(R.Boxes()); end;
+    procedure OfByValue(R: Record "X Rec"): array[3] of Codeunit "X Box" begin R.Seed(); exit(R.Boxes()); end;
     procedure OfGlobal(): array[3] of Codeunit "X Box" begin GR.Seed(); exit(GR.Boxes()); end;
+    procedure Ring1(): Text begin exit(Ringed1()[2].GetVal()); end;
+    procedure Ring2(): Text begin exit(Ringed2()[2].GetVal()); end;
+    procedure Ring3(): Text begin exit(Ringed3()[2].GetVal()); end;
+    local procedure Ringed1(): array[3] of Codeunit "X Box" var H: Codeunit "X Hold";
+    begin H.Seed(); H.Tie(H); exit(H.Boxes()); end;
+    local procedure Ringed2(): array[3] of Codeunit "X Box" var H, I: Codeunit "X Hold";
+    begin H.Seed(); H.Tie(I); I.Tie(H); exit(H.Boxes()); end;
+    local procedure Ringed3(): array[3] of Codeunit "X Box" var H, I, J: Codeunit "X Hold";
+    begin H.Seed(); H.Tie(I); I.Tie(J); J.Tie(H); exit(H.Boxes()); end;
     local procedure Make(): Codeunit "X Hold" var H: Codeunit "X Hold"; begin H.Seed(); exit(H); end;
     local procedure Echo(var A: array[3] of Codeunit "X Box"): array[3] of Codeunit "X Box" begin exit(A); end;
 
@@ -175,19 +186,12 @@ fn holder(call: &str, routine: &str) -> String {
 #[test]
 fn an_array_whose_holder_is_not_measured_and_gone_refuses_the_element_read_only() {
     let calls = [
-        "OfRecord()",
-        "OfTemporary()",
         "OfRecords()",
-        "OfExtension()",
-        "OfPage()",
-        "OfReport()",
-        "OfNested()",
         "OfInterface()",
         "OfVariant()",
         "OfCodeunits()",
         "OfCall()",
         "OfRow()",
-        "Forwarded()",
     ];
     let mut wrong = Vec::new();
     for call in calls {
@@ -199,7 +203,8 @@ fn an_array_whose_holder_is_not_measured_and_gone_refuses_the_element_read_only(
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// The controls: the caller, a global or the named result holds the array, or the one measured holder that dies.
+/// The controls: the caller, a global or the named result holds the array, or codeunits that hold each other in a circle
+/// (BC keeps their elements); and the measured holders of the frame that die.
 #[test]
 fn an_array_a_live_record_holds_reads() {
     for (call, routine) in [
@@ -211,8 +216,27 @@ fn an_array_a_live_record_holds_reads() {
     ] {
         assert_eq!(holder(call, routine), "b", "{call} {routine}");
     }
-    let dead = holder("OfCodeunit()", "Read");
-    assert!(dead.contains("real BC raises an unexpected CLR exception"), "{dead}");
+    let dead = [
+        "OfCodeunit()",
+        "OfRecord()",
+        "OfTemporary()",
+        "OfByValue(GR)",
+        "OfExtension()",
+        "OfPage()",
+        "OfReport()",
+        "OfNested()",
+        "Forwarded()",
+    ];
+    for call in dead {
+        let dead = holder(call, "Read");
+        assert!(
+            dead.contains("real BC raises an unexpected CLR exception"),
+            "{call}: {dead}"
+        );
+    }
+    for ring in ["Ring1", "Ring2", "Ring3"] {
+        assert_eq!(holder("OfGlobal()", ring), "b", "{ring}");
+    }
 }
 
 /// `Clear` of a JsonObject element changes nothing, in one dimension and in two (assumption `json-variable-object-and-node`;

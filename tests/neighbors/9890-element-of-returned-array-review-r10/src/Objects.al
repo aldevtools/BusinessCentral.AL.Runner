@@ -15,14 +15,6 @@ interface "RAX IBox"
 {
     procedure GetVal(): Text;
 }
-interface "RAX IKinds"
-{
-    procedure Dump(): Text;
-}
-interface "RAX ITmp"
-{
-    procedure Dump(): Text;
-}
 interface "RAX IRun"
 {
     procedure Go(var H: Codeunit "RAX RunHolder"; Form: Integer): Text;
@@ -207,76 +199,6 @@ codeunit 50105 "RAX RunHolder"
             3:
                 Clear(C);
         end;
-    end;
-}
-codeunit 50106 "RAX Kinds" implements "RAX IKinds"
-{
-    EventSubscriberInstance = Manual;
-
-    var
-        I: Integer;
-        T: Text;
-        Tmp: Record "RAX Rec" temporary;
-        Rec: Record "RAX Rec";
-        Box: Codeunit "RAX Box";
-        L: List of [Text];
-        D: Dictionary of [Text, Text];
-        J: JsonObject;
-        A: array[2] of Integer;
-        Vr: Variant;
-        TB: TextBuilder;
-
-    procedure Fill()
-    begin
-        I += 1;
-        T += 't';
-        Tmp."No." := Format(Tmp.Count() + 1);
-        Tmp.Name := 'tmp';
-        Tmp.Insert();
-        Rec.Name := 'rec';
-        Rec.SetRange(Name, 'f');
-        Box.SetVal('box');
-        L.Add('l');
-        if not D.ContainsKey('d') then
-            D.Add('d', 'd');
-        if not J.Contains('j') then
-            J.Add('j', 1);
-        A[2] += 1;
-        Vr := 9;
-        TB.Append('b');
-    end;
-
-    procedure Dump(): Text
-    var
-        JT: Text;
-    begin
-        J.WriteTo(JT);
-        exit(Format(I) + ',' + T + ',' + Format(Tmp.Count()) + Tmp.Name + ',' + Rec.Name + ',' + Rec.GetFilters() + ',' + Box.GetVal() + ',' + Format(L.Count()) + ',' + Format(D.Count()) + ',' + JT + ',' + Format(A[2]) + ',' + Format(Vr) + ',' + Format(TB.Length()));
-    end;
-
-    [EventSubscriber(ObjectType::Codeunit, Codeunit::"RAX Pub", 'OnAsk', '', false, false)]
-    local procedure HandleAsk(var Out: Text)
-    begin
-        Out += '[kinds]';
-    end;
-}
-codeunit 50107 "RAX Tmp" implements "RAX ITmp"
-{
-    var
-        Tmp: Record "RAX Rec" temporary;
-        N: Integer;
-
-    procedure Fill()
-    begin
-        N += 1;
-        Tmp."No." := Format(Tmp.Count() + 1);
-        Tmp.Name := 'tmp';
-        Tmp.Insert();
-    end;
-
-    procedure Dump(): Text
-    begin
-        exit(Format(N) + ',' + Format(Tmp.Count()) + ',' + Tmp.Name);
     end;
 }
 codeunit 50108 "RAX RecRun"
