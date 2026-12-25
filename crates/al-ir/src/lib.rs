@@ -56,6 +56,11 @@ pub struct Program {
     /// it runs of this program.
     #[serde(default)]
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    /// The tables (index into `objects`, ascending) whose every use rests on an unprobed assumption: a test that uses one
+    /// carries the id (al-vm `tables.rs`), a test that does not carries nothing. A table can stand here with two ids. Filled
+    /// by al-sema `lower/assemble.rs`, `assumed_objects`. Empty for nearly every program.
+    #[serde(default)]
+    pub assumed_objects: Vec<(u32, al_builtins::assumptions::Assumption)>,
     /// The apps (index into `apps`, ascending) an answer of whose compile rested on a dependency only a floor implies (al-sema
     /// `Workspace::apps_using_implied_dependencies`, assumption `application-floor-implies-dependencies`, set by al-testrun
     /// `apply_manifests`): a test that reaches an object of one, or an object one extends, carries the id (al-vm
@@ -515,6 +520,11 @@ pub struct TranslationFile {
     /// The `state` of each unit of `units`, in the same order; empty when no unit has one.
     #[serde(default)]
     pub states: Vec<UnitState>,
+    /// The body has a form that BC reads and that the generated files of an app lack: a repeated unit id, markup inside a
+    /// `<target>`, a second `<file>`, a second `<target>` or an `<alt-trans>` one. A read that consults such a file is flagged (assumption
+    /// `xliff-irregular-body`).
+    #[serde(default)]
+    pub irregular: bool,
 }
 
 impl TranslationFile {
@@ -946,6 +956,9 @@ pub struct ReportColumn {
     pub auto_format_type: Option<String>,
     #[serde(default)]
     pub auto_format_expression: Option<String>,
+    /// The routine that evaluates `auto_format_expression` for each Decimal value of the column, when BC does.
+    #[serde(default)]
+    pub format_routine: Option<usize>,
     /// The syntax of the source expression. No runtime path reads it since every dataset Decimal shape is pinned
     /// (corpus:"RPT DecRound Source Tests"); kept until it is removed from the IR.
     #[serde(default)]
@@ -2617,6 +2630,9 @@ pub enum Expr {
     /// `Text[i]` read: the character at the 1-based position `.1` of the text `.0`, as a Char. A
     /// position outside the text is refused when it runs (the error text is not pinned).
     CharAt(Box<Expr>, Box<Expr>),
+    /// The element at the indexes `.2` of the array `.0` evaluates to, an array with the dimensions `.1` (`GetValues()[i]`:
+    /// an element of a procedure's result, which is not a place).
+    IndexOf(Box<Expr>, Vec<u32>, Vec<Expr>),
     /// A DotNet result stored into a slot of this type. The kinds must match exactly (Text and
     /// Code, Integer and BigInteger and Decimal widen); anything else is Unsupported, because
     /// BC's conversion of a .NET result to a differently typed AL variable is not pinned.
@@ -2821,6 +2837,7 @@ mod tests {
             apps: vec![],
             tdd_stubs: vec!["C: procedure \"P\"()".into()],
             assumes: vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency],
+            assumed_objects: vec![(2, al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp)],
             implied_compile_apps: vec![1],
             table_extension_order: vec![(0, Some(vec![2, 1])), (3, None)],
             enum_value_order: vec![(0, vec![0, 2, 1])],

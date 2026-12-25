@@ -285,6 +285,9 @@ impl Session {
         if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
             self.refuse_marked_since_open(&root)?;
         }
+        if self.writes_sourceless_view_blank_line(st, call) {
+            super::sourceless_host_filter::refuse_sourceless_host_filter()?;
+        }
         // A closed host opens again: the open starts the progress over.
         let served = root.borrow().open && root.borrow().sourceless_filter_served;
         if served && let Some(call) = call {
@@ -468,6 +471,7 @@ impl Session {
         if m == PageMethod::Ascending && args == 0 && Self::after_served_open(&Self::tree_root(st).0) {
             return None;
         }
+        Self::see_unseen_key_write(st, m);
         let call = match (control, m) {
             (None, _) => TestCall::Page(m),
             (Some(_), PageMethod::Value) if args == 0 => TestCall::Read,
@@ -526,6 +530,8 @@ impl Session {
             (TestCall::Page(PageMethod::Cancel), None) if self.moved_rec_cancel_no_op(st) => Served::NoOp,
             _ => Served::No,
         };
+        let typed_over =
+            (part.is_none() && plain_write).then(|| self.page_rec(&root).borrow().fields.clone().into_vec());
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
         let stepped_up = Self::stepped_up(st);
@@ -574,6 +580,7 @@ impl Session {
         }
         r.probe_call = Some((part.is_some(), call));
         r.calls_after_open.started(kind, stepped_up);
+        r.fields_typed_over = typed_over;
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {
@@ -595,6 +602,11 @@ impl Session {
         }
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
+        let typed_over = root.borrow_mut().fields_typed_over.take();
+        let value_changed = typed_over.is_some_and(|before| {
+            let after = self.page_rec(&root).borrow().fields.clone().into_vec();
+            !before.iter().zip(&after).all(|(b, a)| b.identical(a))
+        });
         let no = matches!(result, Ok(Value::Boolean(false)));
         let pending = root.borrow_mut().probe_call.take();
         let progress = pending.map(|(on_part, call)| {
@@ -606,6 +618,9 @@ impl Session {
             }
         });
         let mut r = root.borrow_mut();
+        if value_changed {
+            r.calls_after_open.mark_host_value_changed();
+        }
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
@@ -936,10 +951,15 @@ impl Session {
 
     /// Whether page `st` declares property `name` once, as `true`.
     pub(super) fn page_property_true(&self, st: &St, name: &str) -> bool {
+        self.page_property_is(st, name, "true")
+    }
+
+    /// Whether page `st` declares property `name` once, as `value`.
+    pub(super) fn page_property_is(&self, st: &St, name: &str, value: &str) -> bool {
         let engine = self.engine();
         let props = &engine.program.objects[st.borrow().object as usize].properties;
         let mut found = props.iter().filter(|(k, _)| k.eq_ignore_ascii_case(name));
-        matches!((found.next(), found.next()), (Some((_, v)), None) if v.trim().eq_ignore_ascii_case("true"))
+        matches!((found.next(), found.next()), (Some((_, v)), None) if v.trim().eq_ignore_ascii_case(value))
     }
 
     /// Whether a write to field `field` of table object `table` and the insert or modify of its row run no code: the table has

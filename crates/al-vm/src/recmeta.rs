@@ -1010,7 +1010,7 @@ impl Session {
                 .get_filters(rec, t, crate::views::FiltersOf::Record)
                 .map(|s| Value::Text(s.into())),
             RecordOp::GetFilter => self
-                .field_filter_text(rec, arg_pos(args, 0)?)
+                .record_filter_text(rec, arg_pos(args, 0)?)
                 .map(|s| Value::Text(s.into())),
             RecordOp::GetView => {
                 let use_names = match args.first() {
@@ -1608,7 +1608,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (pos, v) in values {
-            crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
+            crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
         }
         Ok(())
     }
@@ -1680,9 +1680,9 @@ impl Session {
             };
             if let Some(v) = self.transfer_field(&cx, (dp, sp), &updates)? {
                 // Into another table the value leaves the Field table: it is read here. Into a Field record it keeps its mark
-                // (`relation_field_no_readers::transferred`, below).
+                // (`assumed_value::transferred`, below).
                 if src_table != t.object as usize {
-                    crate::platform::relation_field_no_readers::relation_field_no_value_read(&src_fields, sp);
+                    crate::platform::assumed_value::assumed_value_read(&src_fields, sp);
                 }
                 updates.push((dp, v));
             }
@@ -1727,7 +1727,7 @@ impl Session {
             r.take_buffer_marks(&src.borrow());
             r.row_id = row_id;
         }
-        crate::platform::relation_field_no_readers::transferred(
+        crate::platform::assumed_value::transferred(
             &engine,
             t.object as usize,
             &mut r.fields,
@@ -2269,12 +2269,9 @@ impl Session {
         // OnBeforeModifyEvent or OnAfterModifyEvent subscriber, bound or not, makes it write row by row: a row that has the value
         // keeps SystemModifiedAt and SystemRowVersion (record/crud/ModifyWithoutChange.al:318-365, a manual
         // subscriber not bound in QD_ModifyAll_SameValue_NoSubscriber, bound in the After and Before cases).
-        let declared = |ev: &str| self.engine.events.is_subscribed(t.object as usize, ev);
         let bulk = !run_trigger
             && !rec.borrow().temporary
-            && !declared("onbeforemodifyevent")
-            && !declared("onaftermodifyevent")
-            && !self.global_enabled(t, crate::globaltriggers::GlobalOp::Modify)?;
+            && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         if !bulk && !rec.borrow().temporary && !self.through_recordref {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);
