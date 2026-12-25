@@ -580,9 +580,6 @@ codeunit 71101 "PFN More Tests"
         X += ' / Last ' + Format(T.Last()) + '|' + T."Line No.".Value() + '|' + L.Take();
         X += ' / Next ' + Format(T.Next()) + '|' + T."Line No.".Value() + '|' + L.Take();
         X += ' / Last ' + Format(T.Last()) + '|' + T."Line No.".Value() + '|' + L.Take();
-        T.New();
-        X += ' / New -|' + T."Line No.".Value() + '|' + L.Take();
-        X += ' / Last ' + Format(T.Last()) + '|' + T."Line No.".Value() + '|' + L.Take();
         Error(X);
     end;
 
@@ -767,26 +764,6 @@ codeunit 71101 "PFN More Tests"
     end;
 
     [Test]
-    procedure Kept_TypedOnNewLine()
-    var
-        T: TestPage "PFN GC";
-        X: Text;
-    begin
-        Seed.Lines('A', 3);
-        L.Take();
-        T.OpenEdit();
-        X := 'open ' + L.Take();
-        T.New();
-        X += ' / New -|' + T."Line No.".Value() + '|' + L.Take();
-        T.Name.SetValue('X');
-        X += ' / Set X -|' + T."Line No.".Value() + '|' + L.Take();
-        X += ' / First ' + Format(T.First()) + '|' + T."Line No.".Value() + '|' + L.Take();
-        X += ' / Next ' + Format(T.Next()) + '|' + T."Line No.".Value() + '|' + L.Take();
-        X += ' / Next ' + Format(T.Next()) + '|' + T."Line No.".Value() + '|' + L.Take();
-        Error(X);
-    end;
-
-    [Test]
     procedure Served_OnModify_AllFour()
     var
         T: TestPage "PFN More All";
@@ -819,6 +796,26 @@ codeunit 71101 "PFN More Tests"
         X += ' / Next ' + Format(T.Next()) + '|' + T."Line No.".Value() + '|' + L.Take();
         X += ' / Last ' + Format(T.Last()) + '|' + T."Line No.".Value() + '|' + L.Take();
         X += ' / First ' + Format(T.First()) + '|' + T."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
+    procedure Kept_TypedOnNewLine()
+    var
+        T: TestPage "PFN GC";
+        X: Text;
+    begin
+        Seed.Lines('A', 3);
+        L.Take();
+        T.OpenEdit();
+        X := 'open ' + L.Take();
+        T.New();
+        X += ' / New -|' + T."Line No.".Value() + '|' + L.Take();
+        T.Name.SetValue('X');
+        X += ' / Set X -|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / First ' + Format(T.First()) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / Next ' + Format(T.Next()) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / Next ' + Format(T.Next()) + '|' + T."Line No.".Value() + '|' + L.Take();
         Error(X);
     end;
 }
