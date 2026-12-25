@@ -2,7 +2,7 @@
 //! (Record.SetFilter in AL code, no placeholder argument, a record that is not temporary, filter group 0), and each other shape
 //! keeps main's answer.
 
-use super::global_language_reported::{FILTER_OBJECTS, refused, reports, run, tests};
+use super::global_language_reported::{FILTER_OBJECTS, get, refused, reports, run, tests};
 use al_builtins::assumptions::Assumption;
 
 /// Codeunit T over the filter objects: rows B001 (2023-12-31, false), B002 (closing 2023-12-31, true), A001 (2024-03-15, true),
@@ -215,11 +215,15 @@ fn evaluate_statement_forms_refuse_or_keep_mains_answer() {
         ("SwedishNej", &boolean(1053, "Nej")),
         // English words keep main's reading in the statement form.
         ("NorwegianTrue", &boolean(1044, "true")),
-        // The text the measured form rejects.
+        // A text BC rejects raises (corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053).
         ("SwedishYes", &boolean(1053, "Yes")),
     ]);
     refused(&o, "NorwegianJa");
     refused(&o, "SwedishNej");
     reports(&o, "NorwegianTrue", "true", None);
-    refused(&o, "SwedishYes");
+    assert!(
+        get(&o, "SwedishYes")
+            .0
+            .contains("utvärdera värdet Yes till typen Boolean.")
+    );
 }

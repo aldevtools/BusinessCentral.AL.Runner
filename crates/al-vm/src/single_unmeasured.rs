@@ -25,13 +25,14 @@ use std::rc::Rc;
 /// What code in a [`Session::marked_uses_in`] scope did with the globals of marked single instances: the codeunits (object
 /// index order) whose instance had one read by name, and those whose instance had one written; whether a global of
 /// any codeunit instance, marked or not, was written; and whether one of an instance of an object that is not
-/// SingleInstance was.
+/// SingleInstance was; and whether a subscriber of a manually bound instance other than the login's ran.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct MarkedUses {
     pub read: Vec<usize>,
     pub wrote: Vec<usize>,
     pub wrote_global: bool,
     pub wrote_not_single: bool,
+    pub ran_manual: bool,
 }
 
 impl Session {
@@ -194,8 +195,17 @@ impl Session {
             o.wrote.extend_from_slice(&uses.wrote);
             o.wrote_global |= uses.wrote_global;
             o.wrote_not_single |= uses.wrote_not_single;
+            o.ran_manual |= uses.ran_manual;
         }
         (r, uses)
+    }
+
+    /// A subscriber of a manually bound instance that the login did not bind is about to run (dispatch.rs, the raise), noted by the
+    /// [`Session::marked_uses_in`] scope that runs.
+    pub(crate) fn marked_manual_ran(&mut self) {
+        if let Some(u) = &mut self.events.marked_uses {
+            u.ran_manual = true;
+        }
     }
 
     /// A read of a global of the marked single instance of codeunit `object` (`Session::global_value`), noted by the

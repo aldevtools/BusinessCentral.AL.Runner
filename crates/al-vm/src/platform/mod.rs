@@ -13,6 +13,7 @@
 
 mod application_row;
 mod apps;
+pub(crate) mod assumed_value;
 mod company_row;
 
 /// The platform table Media Resources (`al_builtins::platform::REGISTRY`).
