@@ -51,7 +51,9 @@ impl Session {
             }
             let filters: Vec<FieldFilter> = r.filters.iter().filter(|f| f.group == 0).cloned().collect();
             if filters.len() == p.test_filters.len()
-                && p.test_filters.iter().all(|t| p.test_typed_filter(&r, t.field).is_some())
+                && p.test_filters
+                    .iter()
+                    .all(|t| p.test_typed_filter(&r, t.field).is_some())
             {
                 held.push(HeldPart {
                     part: part.clone(),
