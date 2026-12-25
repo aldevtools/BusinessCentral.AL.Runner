@@ -120,13 +120,14 @@ impl Session {
     fn action_seen(&self, st: &St) -> bool {
         let returned = {
             let s = st.borrow();
-            match s.modal_run {
-                ModalRun::Static => s.lookup_kind == LookupKind::StaticRunModal,
-                ModalRun::Variable => true,
-                ModalRun::Other => false,
-            }
+            s.modal_run == ModalRun::Variable || Self::static_run_modal(&s)
         };
         returned || self.declares_or_ext_declares(st, "onqueryclosepage")
+    }
+
+    /// The page was run by the static `Page.RunModal` that hands the `Action` back to its caller.
+    fn static_run_modal(s: &PageState) -> bool {
+        s.modal_run == ModalRun::Static && s.lookup_kind == LookupKind::StaticRunModal
     }
 
     /// The built-in actions a page offers by its type and the lookup mode it was opened in (corpus:"TBA Tests",
@@ -302,8 +303,7 @@ impl Session {
                         .any(|p| k.eq_ignore_ascii_case(p))
                 });
         let s = st.borrow();
-        let used_static = s.modal_run == ModalRun::Static
-            && s.lookup_kind == LookupKind::StaticRunModal
+        let used_static = Self::static_run_modal(&s)
             && s.lookup
             && !s.field_run
             && !s.lookup_page_from_table;
@@ -339,7 +339,7 @@ impl Session {
             let s = st.borrow();
             let pinned = action == "LookupOK" || (action == "LookupCancel" && (via_action || s.field_run));
             let on_row = s.cursor == Cursor::Row && !s.draft;
-            let used = s.modal_run == ModalRun::Static && s.lookup_kind == LookupKind::StaticRunModal;
+            let used = Self::static_run_modal(&s);
             (
                 on_row,
                 s.draft && s.new_by_call,
@@ -529,16 +529,14 @@ impl Session {
             return;
         }
         let picked = st.borrow_mut().selection.take();
-        let (lookup_ok, lookup_cancel) = (
-            Self::action_is(answer, "LookupOK"),
-            Self::action_is(answer, "LookupCancel"),
-        );
-        if (lookup_ok || lookup_cancel) && Self::empty_open_line_rec_unpinned(st, handed) {
+        let lookup_ok = Self::action_is(answer, "LookupOK");
+        let lookup_close = lookup_ok || Self::action_is(answer, "LookupCancel");
+        if lookup_close && Self::empty_open_line_rec_unpinned(st, handed) {
             return;
         }
         // The test's Cancel of `Page.RunModal(0, Rec)` over a served empty view hands back the page's Rec (`empty_view_open.rs`).
         let left = || {
-            (lookup_ok || lookup_cancel)
+            lookup_close
                 .then(|| self.empty_open_hand_back(st))
                 .flatten()
         };
