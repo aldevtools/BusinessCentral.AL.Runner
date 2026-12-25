@@ -1698,8 +1698,9 @@ impl Session {
                     // Over an empty table BC raises nothing without Read, on every route (corpus PR 2487). Set-based, without
                     // RunTrigger: corpus:"LT P116 Mock Basics"/P116_ReadOnlySet. A Media field alone adds no flag here: the
                     // empty DeleteAll cells of "LT DR Route".EmptyTable_NothingDenied (corpus PR 2783) are all allowed.
-                    self.denied_used_try_write(method)?;
+                    // A set-based one raises its TryFunction error at the write call, unflagged.
                     if triggers || self.bulk_runs_row_code(rec, method, triggers)? {
+                        self.denied_used_try_write(method)?;
                         assume(Assumption::InherentPermissionsLowerCaseLetters);
                     }
                     return Ok(());
@@ -1707,7 +1708,7 @@ impl Session {
                 let filters = rec.borrow().filters.clone();
                 if self.permission_row_count(rec, &filters)? == 0 {
                     // Asked only here: it can run the database trigger setup.
-                    if self.bulk_goes_by_row(rec, method, triggers)? {
+                    if self.no_match_by_row(rec, method, triggers, access.id)? {
                         // `bulk_by_row_read_check` raised a denied Read before: allowed, no row is written and nothing raised.
                         self.denied_used_try_write(method)?;
                         assume(Assumption::InherentPermissionsLowerCaseLetters);

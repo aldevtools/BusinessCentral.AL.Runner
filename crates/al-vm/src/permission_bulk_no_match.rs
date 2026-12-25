@@ -3,7 +3,7 @@
 //! BC denies it as it denies one that matches rows: corpus:"LT Y19 Perm Writes"/Op pins one shape, and
 //! corpus:"LT NM No Match Shapes" and corpus:"LT NT No Match Triggers"
 //! pin the denial in each shape they change. The measured shapes are allowlists of their facts here; every other no-match
-//! shape is refused.
+//! shape goes to `Session::bulk_no_match_probed` (permissions/permission_probed/bulk_by_row.rs).
 
 use crate::Session;
 use crate::permissions::{Access, Op};
@@ -144,7 +144,7 @@ impl Session {
     }
 
     /// Whether BC denies `method` (ModifyAll or DeleteAll) on `rec` whose filters match no row while the table holds `rows`
-    /// rows, as it denies one that matches rows: true in the measured shapes, false (the caller refuses) in every other.
+    /// rows, as it denies one that matches rows: true in the measured shapes, false in every other ([`Session::bulk_no_match_probed`] answers).
     /// `by` is the object whose code makes the access; `indirect` whether its Permissions property grants it.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn bulk_no_match_denied(

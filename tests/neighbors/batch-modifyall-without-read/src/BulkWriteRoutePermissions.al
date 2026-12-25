@@ -290,16 +290,16 @@ codeunit 50155 "LT DR Route"
     procedure DatabaseEvents_ReadsFirst()
     begin
         Start(true);
-        Cells('Rec', Database::"LT DR Db", 'ModifyAll', false, 'match', 'none=Read[];R=Modify[];MD=Read[];RMD=ok[ddd]');
+        Cells('Rec', Database::"LT DR Db", 'ModifyAll', false, 'match', 'none=Read[];R=Modify[d];MD=Read[];RMD=ok[ddd]');
         Cells('Rec', Database::"LT DR Db", 'ModifyAll', false, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
         Cells('Rec', Database::"LT DR Db", 'ModifyAll', false, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
-        Cells('Rec', Database::"LT DR Db", 'ModifyAll', true, 'match', 'none=Read[];R=Modify[];MD=Read[];RMD=ok[ddd]');
+        Cells('Rec', Database::"LT DR Db", 'ModifyAll', true, 'match', 'none=Read[];R=Modify[d];MD=Read[];RMD=ok[ddd]');
         Cells('Rec', Database::"LT DR Db", 'ModifyAll', true, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
         Cells('Rec', Database::"LT DR Db", 'ModifyAll', true, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
-        Cells('Rec', Database::"LT DR Db", 'DeleteAll', false, 'match', 'none=Read[];R=Delete[];MD=Read[];RMD=ok[ddd]');
+        Cells('Rec', Database::"LT DR Db", 'DeleteAll', false, 'match', 'none=Read[];R=Delete[d];MD=Read[];RMD=ok[ddd]');
         Cells('Rec', Database::"LT DR Db", 'DeleteAll', false, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
         Cells('Rec', Database::"LT DR Db", 'DeleteAll', false, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
-        Cells('Rec', Database::"LT DR Db", 'DeleteAll', true, 'match', 'none=Read[];R=Delete[];MD=Read[];RMD=ok[ddd]');
+        Cells('Rec', Database::"LT DR Db", 'DeleteAll', true, 'match', 'none=Read[];R=Delete[d];MD=Read[];RMD=ok[ddd]');
         Cells('Rec', Database::"LT DR Db", 'DeleteAll', true, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
         Cells('Rec', Database::"LT DR Db", 'DeleteAll', true, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
         Done();
@@ -309,16 +309,16 @@ codeunit 50155 "LT DR Route"
     procedure DeleteMask_ReadsFirst()
     begin
         Start(true);
-        Cells('Rec', Database::"LT DR Mask", 'DeleteAll', false, 'match', 'none=Read[];R=Delete[];r=IndirectRead[];MD=Read[];md=Read[];RMD=ok[ddd]');
+        Cells('Rec', Database::"LT DR Mask", 'DeleteAll', false, 'match', 'none=Read[];R=Delete[d];r=Read[];MD=Read[];md=Read[];RMD=ok[ddd]');
         Cells('Rec', Database::"LT DR Mask", 'DeleteAll', false, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
         Cells('Rec', Database::"LT DR Mask", 'DeleteAll', false, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
-        Cells('Rec', Database::"LT DR Mask", 'DeleteAll', true, 'match', 'none=Read[];R=Delete[];r=IndirectRead[];MD=Read[];md=Read[];RMD=ok[ddd]');
+        Cells('Rec', Database::"LT DR Mask", 'DeleteAll', true, 'match', 'none=Read[];R=Delete[d];r=Read[];MD=Read[];md=Read[];RMD=ok[ddd]');
         Cells('Rec', Database::"LT DR Mask", 'DeleteAll', true, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
         Cells('Rec', Database::"LT DR Mask", 'DeleteAll', true, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
-        Cells('Ref', Database::"LT DR Mask", 'DeleteAll', false, 'match', 'none=Read[];R=Delete[];r=IndirectRead[];MD=Read[];md=Read[];RMD=ok[ddd]');
+        Cells('Ref', Database::"LT DR Mask", 'DeleteAll', false, 'match', 'none=Read[];R=Delete[d];r=Read[];MD=Read[];md=Read[];RMD=ok[ddd]');
         Cells('Ref', Database::"LT DR Mask", 'DeleteAll', false, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
         Cells('Ref', Database::"LT DR Mask", 'DeleteAll', false, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
-        Cells('Ref', Database::"LT DR Mask", 'DeleteAll', true, 'match', 'none=Read[];R=Delete[];r=IndirectRead[];MD=Read[];md=Read[];RMD=ok[ddd]');
+        Cells('Ref', Database::"LT DR Mask", 'DeleteAll', true, 'match', 'none=Read[];R=Delete[d];r=Read[];MD=Read[];md=Read[];RMD=ok[ddd]');
         Cells('Ref', Database::"LT DR Mask", 'DeleteAll', true, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
         Cells('Ref', Database::"LT DR Mask", 'DeleteAll', true, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
         Done();

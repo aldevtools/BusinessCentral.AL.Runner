@@ -48,9 +48,29 @@ table 50104 "LC Head"
     keys { key(PK; Id) { Clustered = true; } }
 }
 
+table 50105 "LC Read Ind Before"
+{
+    fields { field(1; Id; Integer) { } field(2; Amount; Decimal) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+
+    trigger OnBeforeModify()
+    begin
+    end;
+}
+
+table 50106 "LC Read Ind On"
+{
+    fields { field(1; Id; Integer) { } field(2; Amount; Decimal) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+
+    trigger OnModify()
+    begin
+    end;
+}
+
 codeunit 50110 "LC Granted"
 {
-    Permissions = tabledata "LC Ind" = rimd, tabledata "LC Read Ind" = rimd;
+    Permissions = tabledata "LC Ind" = rimd, tabledata "LC Read Ind" = rimd, tabledata "LC Read Ind On" = rimd;
 
     procedure InsertInd(NewId: Integer)
     var
@@ -66,6 +86,14 @@ codeunit 50110 "LC Granted"
     begin
         R.Id := NewId;
         R.Amount := 5;
+        R.Insert();
+    end;
+
+    procedure InsertReadIndOn(NewId: Integer)
+    var
+        R: Record "LC Read Ind On";
+    begin
+        R.Id := NewId;
         R.Insert();
     end;
 
@@ -242,6 +270,31 @@ codeunit 50120 "LC Tests"
     end;
 
     [Test]
+    procedure BulkByRowReadOnlyByLicense()
+    var
+        R: Record "LC Read Ind Before";
+    begin
+        R.Id := 1;
+        R.Insert();
+        R.SetRange(Id, 99);
+        R.ModifyAll(Amount, 2, true);
+        R.Reset();
+        R.ModifyAll(Amount, 1, true);
+        R.DeleteAll(true);
+    end;
+
+    [Test]
+    procedure BulkByRowNoMatchReadRefusedByLicense()
+    var
+        G: Codeunit "LC Granted";
+        R: Record "LC Read Ind On";
+    begin
+        G.InsertReadIndOn(1);
+        R.SetRange(Id, 99);
+        R.ModifyAll(Amount, 2, true);
+    end;
+
+    [Test]
     procedure BlankInsert()
     var
         R: Record "LC Blank";
@@ -264,7 +317,11 @@ fn license() -> Arc<al_host::license::License> {
                     (50100, 50100, 449),
                     (50101, 50101, 31),
                     (50102, 50102, 480),
-                    (50104, 99999, 31),
+                    (50104, 50104, 31),
+                    // 50105: Read indirect, Insert, Modify and Delete yes. 50106: all indirect.
+                    (50105, 50105, 62),
+                    (50106, 50106, 480),
+                    (50107, 99999, 31),
                 ],
             ),
             ("Codeunit", &[(1, 999999, 31)]),
@@ -331,6 +388,18 @@ fn a_read_the_license_grants_only_indirectly_needs_the_permissions_property() {
     passes("IndirectReadPermission");
     // CalcSums at an indirect level is not pinned (corpus:"LT Y24 Perm Reads" pins it under a set without Read).
     refused("IndirectCalcSums", "read shape other than");
+}
+
+/// No cell measures a license that limits the read of a row-by-row bulk write, so it keeps the answer it had before the
+/// read check: an allowed write runs, and a denied one over no matching row asks for its read with an OnModify trigger.
+#[test]
+fn a_bulk_write_by_row_gets_no_read_check_from_the_license() {
+    passes("BulkByRowReadOnlyByLicense");
+    // The denied write over no matching row asks its read as before, and that read is not pinned under a license.
+    refused(
+        "BulkByRowNoMatchReadRefusedByLicense",
+        "finds no row on a table that has rows",
+    );
 }
 
 #[test]
