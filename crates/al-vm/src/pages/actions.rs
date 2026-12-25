@@ -2076,9 +2076,7 @@ impl Session {
         {
             return Ok(true);
         }
-        if self.filter_line_change_unmeasured(st)? {
-            return Ok(false);
-        }
+        self.refuse_first_row_left_filter_line(st)?;
         let shape = {
             let s = st.borrow();
             s.open && !s.dirty && (!s.draft || s.cursor == Cursor::NewLine) && s.host.is_none()
@@ -2525,11 +2523,9 @@ impl Session {
             && self.has_source(st)
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord")
-            && (self.view_row_count(st)? > 0 || self.filter_line_change_unmeasured(st)?)
+            && self.view_row_count(st)? > 0
         {
-            return unsupported(
-                "CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows (which row it shows then is not pinned)",
-            );
+            return unsupported(super::filter_new_line::UPDATE_ON_NO_ROW);
         }
         // A page without a source table refreshes its parts on CurrPage.Update: an unlinked ListPart reads its rows again and
         // shows what its OnAfterGetRecord computes now (corpus:"LT Y15 Part Refresh Tests"/Y15_PartRefresh_ReporterShape the Worksheet of al-runner

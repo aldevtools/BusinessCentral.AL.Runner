@@ -20,8 +20,8 @@
 use super::pinned_shape::PLAIN_PROPERTIES;
 use super::refresh_new_line::MoreCalls;
 use super::*;
-use crate::pages::state::{ControlOnValidate, CurrPageSave, LookupKind, OpenEditable, ValidateStart};
-use crate::state::TxWrite;
+use crate::pages::state::{CurrPageSave, LookupKind, OpenEditable, ValidateStart};
+use crate::state::{TxWrite, WriteLogMark};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
 
@@ -155,7 +155,10 @@ impl Session {
             }
             _ => return Ok(None),
         }
-        if self.other_table_writes_since(&onvalidate, table.object).is_none() {
+        if self
+            .other_table_writes_since(onvalidate.record_writes, table.object)
+            .is_none()
+        {
             return Ok(None);
         }
         let r = rec.borrow();
@@ -199,16 +202,12 @@ impl Session {
         Ok(single_filter.then_some(LeftRow { ends_pinned, assumed }))
     }
 
-    /// The Record writes since `onvalidate` began, when none of them is of the page's table `page_table`: a write to another
+    /// The Record writes since `mark` was taken, when none of them is of the page's table `page_table`: a write to another
     /// table, the log of the corpus pages, does not move the view. `None` also after a Commit or rollback since then, which
     /// emptied the log: not measured.
-    pub(super) fn other_table_writes_since(
-        &self,
-        onvalidate: &ControlOnValidate,
-        page_table: u32,
-    ) -> Option<&[TxWrite]> {
+    pub(super) fn other_table_writes_since(&self, mark: WriteLogMark, page_table: u32) -> Option<&[TxWrite]> {
         self.tx
-            .writes_since(onvalidate.record_writes)
+            .writes_since(mark)
             .filter(|w| w.iter().all(|w| w.table != page_table))
     }
 

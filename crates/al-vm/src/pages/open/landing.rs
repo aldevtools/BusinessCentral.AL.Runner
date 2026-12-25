@@ -557,7 +557,7 @@ impl Session {
         st.borrow_mut().draft_from_open = false;
         st.borrow_mut().draft_from_new = false;
         st.borrow_mut().blank_after_empty_last = false;
-        st.borrow_mut().filter_line = None;
+        self.end_filter_line(st)?;
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
         self.note_lower_key(st)?;

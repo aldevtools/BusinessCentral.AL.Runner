@@ -307,6 +307,7 @@ impl Session {
         self.served_part_read(st);
         Self::end_deferred_host_reread(st, call, method.method());
         self.refuse_after_pinned_end(st, call, None)?;
+        self.filter_line_call_begins(st, call, None)?;
         self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, None, args)?;
@@ -416,6 +417,7 @@ impl Session {
         Self::end_deferred_host_reread(st, call, method.method());
         let scan = self.begin_saved_scan(st, call, method.method(), &c.target);
         self.refuse_after_pinned_end(st, call, Some(&c.target))?;
+        self.filter_line_call_begins(st, call, Some(&c.target))?;
         self.call_on_held(st, call)?;
         Self::note_kept_view_touch(st, call);
         self.validate_view_call(st, call, Some(&c.target), args)?;
@@ -450,6 +452,7 @@ impl Session {
             Self::finish_saved_scan(st, next, result.is_ok());
         }
         let r = result?;
+        self.filter_line_call_ends(st, call)?;
         self.moved_rec_after_validated_write(st, validated)?;
         Ok(r)
     }

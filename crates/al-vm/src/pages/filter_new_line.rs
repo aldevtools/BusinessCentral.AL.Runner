@@ -6,30 +6,54 @@
 //!
 //! Pinned by the QV_Edit_* tests of codeunit 78862 (pages/list-order/AiListOrderTests.al:1885-2180, pages in
 //! QvUpdateEmptyValidate.al:27-416). The new view without rows, a further SetValue of the control on that line, the action, and
-//! the read `Close` makes after First are assumption `list-header-filter-new-line` (corpus pull request 2830). Entry points:
-//! `filter_refresh_from_new_line` and `filter_line_change_unmeasured` (by `refresh_after_validate_filter`),
-//! `filter_line_before_action`, `filter_line_after_action` (by `actions.rs`), `first_off_filter_line` (by `page_move_inner`),
-//! `filter_line_row_read_at_test_close` (by `close_with`).
+//! the read `Close` makes after First are assumption `list-header-filter-new-line` (corpus pull request 2830). A step of the
+//! test that neither measures is refused from there on (`FilterLine::only_measured`). Entry points:
+//! `filter_refresh_from_new_line` and `refuse_first_row_left_filter_line` (by `refresh_after_validate_filter`),
+//! `filter_line_call_begins`, `filter_line_call_ends` (by `dirty_step.rs`), `filter_line_before_action`,
+//! `filter_line_after_action` (by `actions.rs`), `first_off_filter_line` (by `page_move_inner`), `end_filter_line` (by
+//! `land_on_new_line_staged`), `filter_line_row_read_at_test_close` (by `close_with`).
 
 use super::pinned_shape::TestCall;
 use super::refresh_new_line::MoreCalls;
 use super::*;
 use crate::pages::state::{CurrPageSave, ValidateStart};
+use crate::state::WriteLogMark;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
 
-/// The new-row line a header control's filter left the page on (`PageState::filter_line`).
+/// The page after a header control's filter that `filter_refresh_from_new_line` served (`PageState::filter_line`).
 #[derive(Clone, Debug)]
 pub struct FilterLine {
     /// Whether the page read rows of the view when it came to the line.
     rows: bool,
-    /// The key of the first row the last filter with rows left in the view (`filter_line_change_unmeasured`).
+    /// The key of the first row of the first filter with rows, on a page with OnAfterGetRecord and OnAfterGetCurrRecord.
     first_row: Option<Vec<Value>>,
-    /// First moved the page off the line, and the test only read values since (`note_filter_line_call`).
-    first_moved: bool,
+    /// The page takes only the calls BC measured from here (`filter_line_call_begins`): every page of a filter with rows, but
+    /// for one with OnAfterGetRecord and OnAfterGetCurrRecord only after a filter without its `first_row`.
+    only_measured: bool,
+    at: At,
+    /// Whether a further SetValue of the control and an action are measured on the page (corpus pull request 2830).
+    changes: bool,
+    /// A SetValue or an action began under `only_measured` and is not served yet.
+    running: bool,
+    /// The write log when the last call ended.
+    writes: WriteLogMark,
     /// The page when the trigger of an action on the line began.
     at_action: Option<ActionStart>,
+}
+
+/// Where the page stands (`FilterLine::at`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum At {
+    /// On the untouched line.
+    Line,
+    /// On the line, a primary key field typed.
+    KeyTyped,
+    /// On the first row, where First went from the line.
+    FirstRow,
+    /// On the first row, where SaveRecord or `Update(true)` in the OnValidate left the page.
+    Saved,
 }
 
 #[derive(Clone, Debug)]
@@ -41,14 +65,100 @@ struct ActionStart {
     filters: Vec<FieldFilter>,
 }
 
-/// Every call of the test but a value read and `Close` ends what First left behind (`FilterLine::first_moved`).
-pub(super) fn note_filter_line_call(s: &mut PageState, call: TestCall) {
-    if let Some(line) = &mut s.filter_line {
-        line.first_moved &= matches!(call, TestCall::Read | TestCall::Page(PageMethod::Close));
-    }
+/// `CurrPage.Update` on a page that shows no stored row, and every step `filter_new_line.rs` does not serve from there.
+pub(super) const UPDATE_ON_NO_ROW: &str = "CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows (which row it shows then is not pinned)";
+
+/// A step from the page of `FilterLine` that no cell measures.
+fn unmeasured<T>() -> Result<T, Signal> {
+    unsupported(UPDATE_ON_NO_ROW)
 }
 
 impl Session {
+    /// A call of the test on the page of `FilterLine`. Under `only_measured` it is refused unless it is one of the calls the
+    /// cells make from there, and the page's table was not written since the last call:
+    /// - value reads and Close, wherever the page stands;
+    /// - on the line: Next, First, and a SetValue or an action, which `filter_line_call_ends` refuses when it was not served;
+    /// - on the first row after SaveRecord or `Update(true)`: Next and First (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four).
+    pub(super) fn filter_line_call_begins(
+        &mut self,
+        st: &St,
+        call: Option<TestCall>,
+        control: Option<&ControlTarget>,
+    ) -> Result<(), Signal> {
+        use PageMethod::{Close, First, Invoke, Next};
+        if !st.borrow().open {
+            st.borrow_mut().filter_line = None;
+        }
+        let line = st.borrow().filter_line.clone();
+        let (Some(call), Some(line)) = (call, line) else {
+            return Ok(());
+        };
+        let read = Self::call_reads_row(call);
+        let change = matches!(call, TestCall::Write(_) | TestCall::Other(Invoke));
+        if !line.only_measured {
+            return match line.at {
+                At::KeyTyped if !read && !matches!(call, TestCall::Write(_)) => unmeasured(),
+                At::FirstRow if !read && call != TestCall::Page(Close) => {
+                    st.borrow_mut().filter_line = None;
+                    Ok(())
+                }
+                _ => Ok(()),
+            };
+        }
+        let measured = match (line.at, call) {
+            _ if line.running => false,
+            _ if read => true,
+            (_, TestCall::Page(Close)) | (At::Line | At::Saved, TestCall::Page(Next | First)) => true,
+            (At::Line, _) => change && line.changes && matches!(control, Some(ControlTarget::Control(_))),
+            _ => false,
+        };
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?.object;
+        if !measured || self.other_table_writes_since(line.writes, table).is_none() {
+            return unmeasured();
+        }
+        if let Some(line) = &mut st.borrow_mut().filter_line {
+            line.running = change;
+        }
+        Ok(())
+    }
+
+    /// That call ended without an error.
+    pub(super) fn filter_line_call_ends(&mut self, st: &St, call: Option<TestCall>) -> Result<(), Signal> {
+        let Some(line) = st.borrow().filter_line.clone() else {
+            return Ok(());
+        };
+        if line.running {
+            return unmeasured();
+        }
+        let typed_key = match (call, &line.first_row) {
+            (Some(TestCall::Write(i)), Some(first)) if line.at == At::Line => {
+                let rec = self.page_rec(st);
+                let table = self.table(&rec)?;
+                let engine = self.engine();
+                matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Field(f) if table.keys[0].contains(&f))
+                    && !Self::same_key(&table.primary_key(&rec.borrow().fields), first)
+            }
+            _ => false,
+        };
+        let writes = self.tx.write_log_mark();
+        if let Some(line) = &mut st.borrow_mut().filter_line {
+            line.writes = writes;
+            if typed_key {
+                line.at = At::KeyTyped;
+            }
+        }
+        Ok(())
+    }
+
+    /// The page lands on a new-row line on another way than the served ones.
+    pub(super) fn end_filter_line(&self, st: &St) -> Result<(), Signal> {
+        match st.borrow_mut().filter_line.take() {
+            Some(line) if line.only_measured => unmeasured(),
+            _ => Ok(()),
+        }
+    }
+
     /// The refresh of the measured pages; `false` for every other page, state or call, which keeps its refresh.
     /// - the page: a List with DelayedInsert, without AutoSplitKey (corpus:"LT Y50 NL Tests", with AutoSplitKey, leaves the
     ///   line), over a database table, opened by the test with OpenEdit, no part, no OnFindRecord or OnNextRecord;
@@ -56,8 +166,9 @@ impl Session {
     /// - the test's calls since the open: value reads and the running SetValue of a page variable's control, and at most one
     ///   DeleteAll of another table between two of them (`Log.Clear()` in the cells); on the line of an earlier such refresh
     ///   also the calls of `MoreCalls::FromFilterLine`;
-    /// - that OnValidate changed the filters, each a single value on a field outside the primary key, moved Rec by no record
-    ///   call, assigned no field of Rec and wrote nothing to the store but Inserts into other tables;
+    /// - that OnValidate changed the values of the filters and not their fields or groups, each a single value on a field
+    ///   outside the primary key, moved Rec by no record call, assigned no field of Rec and wrote nothing to the store but
+    ///   Inserts into other tables;
     /// - its calls: `Update(false)` alone; or, on the pinned page (OnAfterGetRecord and OnNewRecord), SaveRecord then
     ///   `Update(false)`, or `Update(true)` alone, to a view with rows.
     pub(super) fn filter_refresh_from_new_line(
@@ -117,15 +228,21 @@ impl Session {
         let key = &table.keys[0];
         // The log Inserts of the cells' OnValidate (`Log.Add`, pages/list-order/AiFixtures.al:41).
         let only_logged = self
-            .other_table_writes_since(ran, table.object)
+            .other_table_writes_since(ran.record_writes, table.object)
             .is_some_and(|w| self.only_single_inserts(w, ran.changes));
         let single = |f: &FieldFilter| match &f.expr {
             FilterExpr::Eq(_) => true,
             FilterExpr::Range(Some(a), Some(b)) => Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
             _ => false,
         };
+        let same_places = !now.is_empty()
+            && now.len() == start.filters.len()
+            && now
+                .iter()
+                .all(|a| start.filters.iter().any(|b| (a.field, a.group) == (b.field, b.group)));
         if rec.borrow().temporary
             || ran.positioned.is_some()
+            || !same_places
             || !only_logged
             || !Self::same_values(&start.fields, &rec.borrow().fields)
             || !now.iter().all(|f| single(f) && !key.contains(&f.field))
@@ -141,31 +258,44 @@ impl Session {
         if rows == 0 || again {
             assume(Assumption::ListHeaderFilterNewLine);
         }
-        let earlier = st.borrow_mut().filter_line.take().and_then(|l| l.first_row);
+        let left = self.first_row_left_filter_line(st)?;
+        let earlier = st.borrow_mut().filter_line.take();
         self.read_view_then_new_line(st, stays)?;
-        if in_2830 {
-            let first_row = self.filter_line_keys(st, 1)?.pop().or(earlier);
-            st.borrow_mut().filter_line = Some(FilterLine {
-                rows: rows > 0,
-                first_row,
-                first_moved: false,
-                at_action: None,
-            });
-        }
+        let both = curr && get;
+        let only_measured = left || earlier.as_ref().is_some_and(|l| l.only_measured) || (!both && rows > 0);
+        let first_row = match earlier.and_then(|l| l.first_row) {
+            None if both => self.filter_line_keys(st, 1)?.pop(),
+            first_row => first_row,
+        };
+        st.borrow_mut().filter_line = Some(FilterLine {
+            rows: rows > 0,
+            first_row,
+            only_measured,
+            at: if stays { At::Line } else { At::Saved },
+            changes: in_2830,
+            running: false,
+            writes: self.tx.write_log_mark(),
+            at_action: None,
+        });
         Ok(true)
     }
 
-    /// A filter changed on the line in a shape `filter_refresh_from_new_line` does not accept, after a filter with rows:
-    /// refused, as without that refresh. There a page without one of the two read triggers stops at the filter with rows, and
-    /// a page with both, which stood on the first row then, when its filter leaves that row.
-    pub(super) fn filter_line_change_unmeasured(&mut self, st: &St) -> Result<bool, Signal> {
+    /// Whether the page stands on the line and `FilterLine::first_row` is not in the view any more.
+    fn first_row_left_filter_line(&mut self, st: &St) -> Result<bool, Signal> {
         let first = st.borrow().filter_line.as_ref().and_then(|l| l.first_row.clone());
         let Some(first) = first.filter(|_| self.on_filter_line(st)) else {
             return Ok(false);
         };
-        let both = self.declares(st, "onaftergetrecord") && self.declares(st, "onaftergetcurrrecord");
         let keys = self.filter_line_keys(st, usize::MAX)?;
-        Ok(!both || !keys.iter().any(|k| Self::same_key(k, &first)))
+        Ok(!keys.iter().any(|k| Self::same_key(k, &first)))
+    }
+
+    /// A refresh on the line that `filter_refresh_from_new_line` does not serve, after a filter that left `first_row`.
+    pub(super) fn refuse_first_row_left_filter_line(&mut self, st: &St) -> Result<(), Signal> {
+        if self.first_row_left_filter_line(st)? {
+            return unmeasured();
+        }
+        Ok(())
     }
 
     /// Reads the view as when the page opens, then shows the new-row line once when the page `stays` on it. A view without
@@ -204,7 +334,10 @@ impl Session {
     /// Whether the page still stands untouched on the line of `filter_line`.
     pub(super) fn on_filter_line(&self, st: &St) -> bool {
         let s = st.borrow();
-        s.filter_line.is_some() && s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty
+        s.filter_line.as_ref().is_some_and(|l| l.at == At::Line)
+            && s.cursor == Cursor::NewLine
+            && s.placeholder_line
+            && !s.dirty
     }
 
     /// First from the line landed on the first row: whether the page declares OnAfterGetRecord and OnAfterGetCurrRecord and so
@@ -215,12 +348,10 @@ impl Session {
         if !self.on_filter_line(st) {
             return Ok(false);
         }
-        let [curr, get, new] =
-            ["onaftergetcurrrecord", "onaftergetrecord", "onnewrecord"].map(|t| self.declares(st, t));
         if let Some(line) = &mut st.borrow_mut().filter_line {
-            line.first_moved = line.rows && (curr, get, new) == (false, true, true);
+            line.at = At::FirstRow;
         }
-        let both = get && curr;
+        let both = self.declares(st, "onaftergetrecord") && self.declares(st, "onaftergetcurrrecord");
         if both {
             self.read_row_off_new_line(st)?;
         }
@@ -235,10 +366,15 @@ impl Session {
         st: &St,
         test_close: bool,
     ) -> Result<(), Signal> {
-        let due = {
-            let s = st.borrow();
-            test_close && s.cursor == Cursor::Row && s.filter_line.as_ref().is_some_and(|l| l.first_moved)
-        };
+        let due = test_close
+            && st.borrow().cursor == Cursor::Row
+            && st
+                .borrow()
+                .filter_line
+                .as_ref()
+                .is_some_and(|l| l.rows && l.at == At::FirstRow)
+            && ["onaftergetcurrrecord", "onaftergetrecord", "onnewrecord"].map(|t| self.declares(st, t))
+                == [false, true, true];
         if due {
             assume(Assumption::ListHeaderFilterNewLine);
             self.read_first_row_of_view(st)?;
@@ -281,15 +417,16 @@ impl Session {
     }
 
     /// After that trigger: the first row when the view held rows before the action, then the rows as when the page opens and
-    /// the line once. `false` for every action outside the measured ones, which goes on as an action on any new-row line.
+    /// the line once. Every action outside the measured ones is refused under `only_measured`, and when it left a page with
+    /// `first_row` without rows; else `false`: it goes on as an action on any new-row line.
     /// Measured: an action that left Rec and its filters alone and stored nothing or rows after the last one of the view, with
     /// or without `CurrPage.Update(false)`; a view that was empty and holds at most one row is `empty_page_after_action`'s.
     pub(super) fn filter_line_after_action(&mut self, st: &St) -> Result<bool, Signal> {
-        let line = st.borrow_mut().filter_line.take();
-        let Some((first_row, ActionStart { keys, fields, filters })) =
-            line.and_then(|l| Some((l.first_row, l.at_action?)))
-        else {
+        let Some(mut line) = st.borrow_mut().filter_line.take() else {
             return Ok(false);
+        };
+        let Some(ActionStart { keys, fields, filters }) = line.at_action.take() else {
+            return if line.only_measured { unmeasured() } else { Ok(false) };
         };
         let rec = self.page_rec(st);
         let untouched = {
@@ -308,6 +445,12 @@ impl Session {
             || now.len() < keys.len()
             || !Self::same_keys(&now[..keys.len()], &keys)
         {
+            if line.only_measured {
+                return unmeasured();
+            }
+            if line.first_row.is_some() && now.is_empty() {
+                self.empty_view_after_action(st, &rec)?;
+            }
             return Ok(false);
         }
         assume(Assumption::ListHeaderFilterNewLine);
@@ -315,12 +458,9 @@ impl Session {
             self.read_first_row_of_view(st)?;
         }
         self.read_view_then_new_line(st, true)?;
-        st.borrow_mut().filter_line = Some(FilterLine {
-            rows: true,
-            first_row,
-            first_moved: false,
-            at_action: None,
-        });
+        line.rows = true;
+        line.running = false;
+        st.borrow_mut().filter_line = Some(line);
         Ok(true)
     }
 
