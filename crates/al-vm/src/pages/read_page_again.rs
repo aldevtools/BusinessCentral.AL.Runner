@@ -37,7 +37,8 @@ impl Session {
             return Ok(());
         }
         if !self.is_list(st) {
-            return self.populate_current(st);
+            self.populate_current(st)?;
+            return self.start_row_before_update(st, &rec);
         }
         let key = self.row_key(&rec)?;
         // A list part with one row, without OnAfterGetCurrRecord: the row is read once more before the refresh's own read (misc/

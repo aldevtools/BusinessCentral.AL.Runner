@@ -9,6 +9,7 @@
 //! Entry points: `note_row_read_vars` (after OnAfterGetRecord), `with_row_read_vars` (around a control read).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 use al_builtins::value::Instance;
 
@@ -73,6 +74,30 @@ impl Session {
             instance.borrow_mut().globals[slot] = now;
         }
         result
+    }
+
+    /// Whether kept control `idx` of `st`, an expression over page variables only, shows the value those variables give now
+    /// (`with_row_read_vars`): on the row of a page with a start row BC shows it with the value of the control over the
+    /// variable itself, after every step the cells hold (corpus pull request 2703, "LT WR3 S CardRep Tests"/Hand_B3_stay_prev_expression
+    /// `prev=B2/eB2`). An expression that calls a codeunit procedure is in no cell.
+    pub(super) fn shown_follows_variables(&mut self, st: &St, idx: usize) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let ir::Binding::Expr(r) = page.controls[idx].binding else {
+            return Ok(false);
+        };
+        let object = st.borrow().object as usize;
+        let variables_only = shown::pure_routine(&engine.program, object, r, shown::PURE_CALLS);
+        let on_row = st.borrow().cursor == Cursor::Row && !st.borrow().draft;
+        if !variables_only || !on_row || st.borrow().start_row.is_none() || !self.get_record_only_cell(st)? {
+            return Ok(false);
+        }
+        let key = self.row_key(&self.page_rec(st))?;
+        if st.borrow().row_read_vars.get(&key).is_none() {
+            return Ok(false);
+        }
+        assume(Assumption::ListValidateFilterGetRecordOnly);
+        Ok(true)
     }
 
     /// The calls that read what a control shows for the row (`with_row_read_vars`). Not Caption: a CaptionClass over a page

@@ -519,6 +519,9 @@ impl Session {
         if ops::compare(&now, &kept).is_ok_and(|o| o.is_eq()) {
             return Ok(now);
         }
+        if self.shown_follows_variables(st, idx)? {
+            return Ok(now);
+        }
         unsupported(format!(
             "control {} shows an expression whose value changed since its page last refreshed, after a call whose refresh is not pinned",
             page_of(&self.engine(), st).controls[idx].name
@@ -753,9 +756,12 @@ pub(super) fn shown_tree(root: &St) -> Vec<St> {
     out
 }
 
+/// The codeunit procedures `pure_routine` follows one inside the other. From this depth on it accepts no call at all.
+pub(super) const PURE_CALLS: usize = 4;
+
 /// Routine `r` of `object` only returns a value computed by `pure_expr`.
-fn pure_routine(program: &ir::Program, object: usize, r: usize, depth: usize) -> bool {
-    if depth > 4 {
+pub(super) fn pure_routine(program: &ir::Program, object: usize, r: usize, depth: usize) -> bool {
+    if depth > PURE_CALLS {
         return false;
     }
     let Some(routine) = program.objects[object].routines.get(r) else {
