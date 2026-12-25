@@ -543,7 +543,7 @@ impl Session {
     /// A Value, AsInteger() or AssertEquals() read of part `st` after the host step, with only such reads since it, in a cell of
     /// `reads_at_each_step`: the part shows the row it held, read again, so its Rec goes to it, also where the step's refresh
     /// read the rows from the top. The held rows are the one row the test's filter left, and the test wrote nothing.
-    fn read_since_host_step(&mut self, st: &St, m: PageMethod, target: Option<&ControlTarget>) -> Result<bool, Signal> {
+    fn read_since_host_step(&mut self, st: &St, target: Option<&ControlTarget>) -> Result<bool, Signal> {
         let Some(&ControlTarget::Control(idx)) = target else {
             return Ok(false);
         };
