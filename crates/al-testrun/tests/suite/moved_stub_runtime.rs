@@ -1406,7 +1406,8 @@ codeunit 50666 "NB State Reader"
 }
 "#;
 
-const FIND_NAME: &str = r#"O.SetRange("Object Type", O."Object Type"::Table); O.SetRange("Object ID", 50600); O.FindFirst();"#;
+const FIND_NAME: &str =
+    r#"O.SetRange("Object Type", O."Object Type"::Table); O.SetRange("Object ID", 50600); O.FindFirst();"#;
 
 fn assert_kept_state_marks(writer: &str, read: &str, tests: usize) {
     let platform = al_sema::workspace::PLATFORM_APP_ID;
@@ -1421,7 +1422,11 @@ fn assert_kept_state_marks(writer: &str, read: &str, tests: usize) {
         required_isolation: true,
         ..Default::default()
     };
-    assert_marks(&run_marks_with(apps, None, &opts), "moved-table-stub-of-dependency", tests);
+    assert_marks(
+        &run_marks_with(apps, None, &opts),
+        "moved-table-stub-of-dependency",
+        tests,
+    );
 }
 
 const READ_STORAGE: &str =
@@ -1513,7 +1518,11 @@ codeunit 50669 "NB Single Table Reader"
     let apps = vec![
         app("live", &[], MARK_LIVE),
         app("stub", &["live"], MARK_STUB),
-        app("main", &["live", "stub", platform], &format!("{installer}{second}{tables}{readers}")),
+        app(
+            "main",
+            &["live", "stub", platform],
+            &format!("{installer}{second}{tables}{readers}"),
+        ),
     ];
     assert_marks(&run_marks(apps), "moved-table-stub-of-dependency", 2);
 }

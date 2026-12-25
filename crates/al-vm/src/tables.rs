@@ -215,7 +215,13 @@ impl Session {
 
     /// The first use in this install routine of single instance `object` that an earlier routine left.
     pub(crate) fn claim_install_single_marks(&mut self, object: usize) {
-        add_hit_bits(self.marks.install_singles.get(&object).copied().unwrap_or(HitBits::EMPTY));
+        add_hit_bits(
+            self.marks
+                .install_singles
+                .get(&object)
+                .copied()
+                .unwrap_or(HitBits::EMPTY),
+        );
     }
 
     /// Code calls isolated storage or a number sequence (`state`): it reads the state, and with `writes` it may change it.
