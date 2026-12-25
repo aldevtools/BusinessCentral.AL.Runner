@@ -471,6 +471,7 @@ impl Session {
         if m == PageMethod::Ascending && args == 0 && Self::after_served_open(&Self::tree_root(st).0) {
             return None;
         }
+        Self::see_unseen_key_write(st, m);
         let call = match (control, m) {
             (None, _) => TestCall::Page(m),
             (Some(_), PageMethod::Value) if args == 0 => TestCall::Read,
