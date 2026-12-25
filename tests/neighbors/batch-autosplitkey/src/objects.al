@@ -40,6 +40,19 @@ table 50100 "ANS Row"
             end;
     end;
 
+    /// <summary>Stores the lines 10 and `Last` of head H1: a List shows them, and a line typed there has no head.</summary>
+    procedure PutOfHead(Last: Integer)
+    var
+        Other: Record "ANS Row";
+    begin
+        Other."Head Code" := 'H1';
+        Other."Line No." := 10;
+        Other.Name := 'i';
+        Other.Insert();
+        Other."Line No." := Last;
+        Other.Insert();
+    end;
+
     procedure Put(No: Integer; NewName: Text[30]; NewShown: Code[10])
     begin
         Init();
@@ -147,6 +160,67 @@ page 50100 "ANS List"
                 begin
                     Rec.Change('+10000 +20000');
                     Rec.FindLast();
+                end;
+            }
+            action(Refresh)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Update(false);
+                end;
+            }
+            action(Nothing)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                end;
+            }
+        }
+    }
+}
+
+page 50106 "ANS Delayed List"
+{
+    PageType = List;
+    SourceTable = "ANS Row";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Refresh)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    CurrPage.Update(false);
+                end;
+            }
+            action(Nothing)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
                 end;
             }
         }

@@ -26,10 +26,22 @@ codeunit 50110 "ANS Tests"
     begin
         if Row.FindSet() then
             repeat
+                if Row."Head Code" <> '' then
+                    Found += Row."Head Code" + '/';
                 Found += Format(Row."Line No.", 0, 9) + Row.Name + ' ';
             until Row.Next() = 0;
         if Found.TrimEnd() <> Expected then
             Error('Stored: %1, expected: %2', Found, Expected);
+    end;
+
+    /// <summary>The page shows the lines 10 and `Last` of head H1. A typed line has no head: its key comes before both.</summary>
+    local procedure SeedOfHead(Last: Integer)
+    var
+        Row: Record "ANS Row";
+    begin
+        Seed('');
+        Row.PutOfHead(Last);
+        Commit();
     end;
 
     local procedure NoRoom()
@@ -372,6 +384,239 @@ codeunit 50110 "ANS Tests"
         P.Name.SetValue('n');
         P.Close();
         Stored('10000i 15000n 20000i');
+    end;
+
+    [Test]
+    procedure TwoKeys_ThreeLinesAtTheEnd()
+    var
+        P: TestPage "ANS List";
+    begin
+        SeedOfHead(20);
+        P.OpenEdit();
+        P.Last();
+        P.New();
+        P.Name.SetValue('a');
+        P.New();
+        P.Name.SetValue('b');
+        P.New();
+        P.Name.SetValue('c');
+        P.Close();
+        Stored('10020a 20020b 30020c H1/10i H1/20i');
+    end;
+
+    [Test]
+    procedure TwoKeys_ThreeLinesBetweenRows()
+    var
+        P: TestPage "ANS List";
+    begin
+        SeedOfHead(20);
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        P.New();
+        P.Name.SetValue('b');
+        P.New();
+        P.Name.SetValue('c');
+        P.Close();
+        Stored('15a 17b 18c H1/10i H1/20i');
+    end;
+
+    [Test]
+    procedure DelayedTwoKeys_ThreeLinesBetweenRows()
+    var
+        P: TestPage "ANS Delayed List";
+    begin
+        SeedOfHead(20);
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        P.New();
+        P.Name.SetValue('b');
+        P.New();
+        P.Name.SetValue('c');
+        P.Close();
+        Stored('15a 17b 18c H1/10i H1/20i');
+    end;
+
+    [Test]
+    procedure TwoKeys_LineAfterATypedKey()
+    var
+        P: TestPage "ANS List";
+    begin
+        SeedOfHead(20);
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P."Line No.".SetValue(5);
+        P.Name.SetValue('a');
+        P.New();
+        P.Name.SetValue('b');
+        P.Close();
+        Stored('5a 12b H1/10i H1/20i');
+    end;
+
+    [Test]
+    procedure List_NoRoomAfterASavedLine()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +10002');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        P.Shown.SetValue('X');
+        Commit();
+        asserterror P.New();
+        NoRoom();
+        P."Line No.".AssertEquals(10002);
+        P.Close();
+        Stored('10000i 10001a 10002i');
+    end;
+
+    [Test]
+    procedure TwoKeys_NoRoomAfterASavedLine()
+    var
+        P: TestPage "ANS List";
+    begin
+        SeedOfHead(12);
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        P.Shown.SetValue('X');
+        Commit();
+        asserterror P.New();
+        NoRoom();
+        P."Line No.".AssertEquals(12);
+        P.Close();
+        Stored('11a H1/10i H1/12i');
+    end;
+
+    [Test]
+    procedure List_UpdateThenNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +20000');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        P.Shown.SetValue('X');
+        P.Refresh.Invoke();
+        P.New();
+        P.Name.SetValue('b');
+        P.Close();
+        Stored('10000i 15000a 17500b 20000i');
+    end;
+
+    [Test]
+    procedure DelayedList_UpdateThenNew()
+    var
+        P: TestPage "ANS Delayed List";
+    begin
+        Seed('+10000 +20000');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        P.Refresh.Invoke();
+        P.New();
+        P.Name.SetValue('b');
+        P.Close();
+        Stored('10000i 15000a 17500b 20000i');
+    end;
+
+    /// <summary>An action lists the rows again: the saved line stands before line 10 of head H1.</summary>
+    [Test]
+    procedure TwoKeys_UpdateThenNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        SeedOfHead(20);
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        P.Shown.SetValue('X');
+        P.Refresh.Invoke();
+        asserterror P.New();
+        NoRoom();
+    end;
+
+    [Test]
+    procedure DelayedTwoKeys_UpdateThenNew()
+    var
+        P: TestPage "ANS Delayed List";
+    begin
+        SeedOfHead(20);
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        P.Refresh.Invoke();
+        asserterror P.New();
+        NoRoom();
+    end;
+
+    /// <summary>The rollback removes the saved line, and its number still counts for the line below it.</summary>
+    [Test]
+    procedure List_RollbackThenValue_AfterLast()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000');
+        P.OpenEdit();
+        P.Last();
+        P.New();
+        P.Name.SetValue('a');
+        asserterror begin
+            P.New();
+            Error('back');
+        end;
+        P.Name.SetValue('b');
+        P.Close();
+        Stored('10000i 30000b');
+    end;
+
+    [Test]
+    procedure TwoKeys_RollbackThenValue_BetweenRows()
+    var
+        P: TestPage "ANS List";
+    begin
+        SeedOfHead(20);
+        P.OpenEdit();
+        P.First();
+        P.New();
+        P.Name.SetValue('a');
+        asserterror begin
+            P.New();
+            Error('back');
+        end;
+        P.Name.SetValue('b');
+        P.Close();
+        Stored('17b H1/10i H1/20i');
+    end;
+
+    [Test]
+    procedure List_RollbackThenValue_EmptyList()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('');
+        P.OpenEdit();
+        P.New();
+        P.Name.SetValue('a');
+        asserterror begin
+            P.New();
+            Error('back');
+        end;
+        P.Name.SetValue('b');
+        P.Close();
+        Stored('30000b');
     end;
 
     /// <summary>What New() reads is not measured on a page whose triggers see it: refused on main and on the head.</summary>

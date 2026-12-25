@@ -41,6 +41,8 @@ pub struct SplitLines {
     no_room_at_new: bool,
     /// The key the line was saved with, until the page lists its rows again.
     saved: Option<Vec<Value>>,
+    /// An action ran while the line was typed and not stored: it stands at the place of its key once it is saved.
+    action_ran: bool,
     /// The first row of `above` is the line this page saved right before: its number counts after a rollback too.
     own_above: bool,
 }
@@ -202,8 +204,9 @@ impl Session {
     pub(in crate::pages) fn split_lines_after_action(&mut self, st: &St) -> Result<(), Signal> {
         let untouched = {
             let mut s = st.borrow_mut();
-            // A saved line stands at the place of its key now.
+            // A saved line stands at the place of its key now, and so does the typed one once it is saved.
             s.split.saved = None;
+            s.split.action_ran = s.draft && s.dirty;
             s.open && s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty && s.split.place > 0
         };
         if !untouched || !self.has_auto_split_key(st) || self.action_left_rec_on_row(st)? {
@@ -393,7 +396,11 @@ impl Session {
 
     /// The line is about to be stored under its final key.
     fn split_line_saved(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
-        if st.borrow().split.place > 0 {
+        let kept_where_typed = {
+            let s = st.borrow();
+            s.split.place > 0 && !s.split.action_ran
+        };
+        if kept_where_typed {
             let key = self.row_key(rec)?;
             st.borrow_mut().split.saved = Some(key);
         }
