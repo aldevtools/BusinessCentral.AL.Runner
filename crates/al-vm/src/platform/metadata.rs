@@ -65,20 +65,22 @@ pub(super) fn xmlport_metadata_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             // A left-out `Encoding` reads UTF16 (corpus:"Probe Metadata Defaults"/XmlPortMetadata_PropertiesLeftOut_HaveTheirDefaults). A
             // declared one reads the member of the column that it names; a name the column lacks is not
             // pinned.
-            let Value::Option(_, members) = option(t, 7, 0) else {
-                unreachable!("an option")
-            };
-            let encoding = match prop(o, "Encoding") {
-                None => "UTF16".to_string(),
-                Some(v) => ident(v),
-            };
-            let at = members.iter().position(|m| m.eq_ignore_ascii_case(&encoding)).ok_or_else(|| {
-                format!(
-                    "xmlport '{}': the Encoding column has no member `{encoding}`, and what it reads for it is not pinned",
-                    o.name
-                )
-            })?;
-            set!(r, t, 7, option(t, 7, at as i32));
+            set!(r, t, 7, {
+                let Value::Option(_, members) = option(t, 7, 0) else {
+                    unreachable!("an option")
+                };
+                let encoding = match prop(o, "Encoding") {
+                    None => "UTF16".to_string(),
+                    Some(v) => ident(v),
+                };
+                let at = members.iter().position(|m| m.eq_ignore_ascii_case(&encoding)).ok_or_else(|| {
+                    format!(
+                        "xmlport '{}': the Encoding column has no member `{encoding}`, and what it reads for it is not pinned",
+                        o.name
+                    )
+                })?;
+                option(t, 7, at as i32)
+            });
             set!(r, t, 8, option(t, 8, ordinal(o, "TextEncoding", TEXT_ENCODINGS, 1)?));
             set!(r, t, 9, option(t, 9, ordinal(o, "Format", FORMATS, 0)?));
             set!(r, t, 10, Value::Guid(c.owner(o)));

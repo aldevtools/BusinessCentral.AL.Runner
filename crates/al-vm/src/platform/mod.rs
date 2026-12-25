@@ -9,6 +9,11 @@
 //! A provider reads the compiled program, never the OS (ADR-006). Every observable rule carries
 //! the corpus line that pins it; a column or a shape nothing pins is refused, not guessed.
 //!
+//! A build's declaration of a platform table may lack a column a provider knows (al-runner issue 11924). The rule for every
+//! provider: the column is left out only where AL cannot see the difference (`set!`, `column`, `cell`). Everything else
+//! refuses with the table and the field number (`pos`, or an unknown value or a poisoned row that says the same). A
+//! function whose `None` means "no row" does not use `None` for "column missing": it returns a `Result`.
+//!
 //! Entry points: `Ident`, `Providers`, `pos`, `blank`.
 
 mod application_row;
@@ -388,6 +393,14 @@ impl Providers {
             }
             return Some(row);
         }
+        // Without the columns that name the subscriber, what ran cannot be found: the stored 0 is not its number.
+        if let Err(missing) = pos(t, 1).and(pos(t, 2)) {
+            let why: Arc<str> = String::from(missing).into();
+            for id in [8, 13] {
+                set!(row, t, id, Value::Unknown(why.clone()));
+            }
+            return Some(row);
+        }
         let (Some(Value::Integer(cu)), Some(Value::Text(f))) = (cell(t, &row, 1), cell(t, &row, 2)) else {
             return Some(row);
         };
@@ -751,7 +764,7 @@ impl Providers {
     /// installed (`installed_rows.rs`).
     fn listed(&self, t: &TableDef, kind: Virtual) -> Result<Listed, StoreError> {
         let all = self.listed_all(t, kind)?;
-        Ok(self.of_installed_apps(t, kind, all))
+        self.of_installed_apps(t, kind, all)
     }
 
     /// The rows of a table that is listed in full, as the test session sees them.

@@ -71,7 +71,8 @@ pub(super) fn promoted_rows(
             set!(r, t, 8, Value::Text(super::objects::truncate(&name, 120).into()));
             match column(t, 8) {
                 Some(name) => Entry::ok(r).in_name_set(name, columns(t, &[2, 3]), why.clone()),
-                None => Entry::ok(r),
+                // Without Name no filter can leave a stand-in out, so a read that could see one refuses.
+                None => Entry::poisoned(r, why.clone()),
             }
         })
         .collect())

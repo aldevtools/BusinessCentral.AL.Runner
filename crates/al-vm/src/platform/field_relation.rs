@@ -17,7 +17,7 @@ mod filter_branch;
 mod main_shapes;
 
 use super::objects::{Catalog, prop};
-use crate::platform::set;
+use crate::platform::{pos, set};
 use al_builtins::assumptions::Assumption;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
@@ -135,7 +135,11 @@ pub(super) fn relation_columns(
             );
             return None;
         }
-        // No field written: 0, the related table's number next to it.
+        // No field written: 0, the related table's number next to it. Without that column the 0 reads as "no relation".
+        if let Err(missing) = pos(t, 21) {
+            set!(r, t, 22, Value::Unknown(String::from(missing).into()));
+            return None;
+        }
         let relation = WithoutField {
             table,
             f,

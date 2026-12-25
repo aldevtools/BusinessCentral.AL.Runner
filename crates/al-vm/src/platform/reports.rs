@@ -382,7 +382,9 @@ fn layout_row(
             );
             for (id, name) in [(20, "HeaderFooterPart"), (21, "ThemePart")] {
                 // A part the layout does not declare is blank (corpus:"LT Y Report Parts Tests"/ReportParts_LayoutListRows).
-                set!(r, t, id, Value::default_for(&t.fields[pos(t, id)?].ty));
+                // An undeclared part column is not checked either: AL cannot read it.
+                let Some(at) = column(t, id) else { continue };
+                r[at] = Value::default_for(&t.fields[at].ty);
                 let Some(v) = lprop(l, name) else { continue };
                 let part = ident(v);
                 // The value is the id of the declaring app, `::` and the layout's name; only a layout of the same object is pinned.
@@ -397,12 +399,7 @@ fn layout_row(
                     .get(o.app as usize)
                     .filter(|a| !a.id.eq_ignore_ascii_case(al_sema_platform_app_id()))
                     .ok_or_else(|| format!("{}: the app that declares it is not known", what()))?;
-                set!(
-                    r,
-                    t,
-                    id,
-                    Value::Text(format!("{}::{part}", app.id.to_ascii_lowercase()).into())
-                );
+                r[at] = Value::Text(format!("{}::{part}", app.id.to_ascii_lowercase()).into());
             }
         }
     }

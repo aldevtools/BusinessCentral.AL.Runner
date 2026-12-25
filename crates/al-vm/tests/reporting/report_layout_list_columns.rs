@@ -149,3 +149,21 @@ fn a_build_that_declares_no_part_columns_fills_the_others() {
     assert_eq!(text(call(&mut b, "Part19")), "HeaderFooter");
     assert_eq!(text(call(&mut b, "Rdlc12")), "RL Probe");
 }
+
+// Review of PR 11992: a part column the build does not declare is not checked either, since AL cannot read it.
+#[test]
+fn an_undeclared_part_column_does_not_refuse_the_row() {
+    let source = TABLE
+        .replace(
+            "field(20; HeaderFooterPart; Text[300]) { } field(21; ThemePart; Text[300]) { } }",
+            "}",
+        )
+        .replace("Col(50200, 'Part', 20)", "Col(50200, 'Part', 19)")
+        .replace(" + '|' + Col(50200, 'Rdlc', 20) + '|' + Col(50200, 'Rdlc', 21)", "")
+        .replace(
+            "Subtype = HeaderFooter; }",
+            "Subtype = Body; HeaderFooterPart = NoSuchPart; }",
+        );
+    let mut b = built_from(&source);
+    assert_eq!(text(call(&mut b, "Part19")), "Body");
+}

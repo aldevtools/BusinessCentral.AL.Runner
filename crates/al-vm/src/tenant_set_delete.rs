@@ -16,7 +16,6 @@
 
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
-use crate::platform::cell;
 use crate::platform::{TENANT_PERMISSION, TENANT_PERMISSION_SET, TENANT_PERMISSION_SET_REL, pos};
 use crate::records::Rec;
 use al_builtins::native::{Signal, unsupported};
@@ -124,8 +123,15 @@ impl Session {
             }
             None => Vec::new(),
         };
+        let permission_names_it = match &tp {
+            Some(tp) if !perm_rows.is_empty() => {
+                let app = pos(tp, F_APP_ID)?;
+                perm_rows.iter().any(|r| is_zero(&r[app]))
+            }
+            _ => false,
+        };
         let names_it = match (&tp, &rel) {
-            (Some(tp), _) if perm_rows.iter().any(|r| cell(tp, r, F_APP_ID).is_some_and(is_zero)) => true,
+            _ if permission_names_it => true,
             (_, Some(rel)) => {
                 let [app, rid, rapp, rrid] = columns(rel, ["App ID", "Role ID", "Related App ID", "Related Role ID"])?;
                 rel_rows.iter().any(|r| {

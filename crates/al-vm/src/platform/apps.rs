@@ -275,10 +275,16 @@ pub(super) fn logo_media_row(p: &Providers, t: &TableDef, media_id: [u8; 16]) ->
     al_builtins::stream::write_bytes(&blob, bytes);
     #[cfg(test)]
     LOGO_BLOBS_WRITTEN.with(|c| c.set(c.get() + 1));
-    r[field("Content")?] = Value::Blob(blob);
-    r[field("Mime Type")?] = Value::Text(mime.into());
-    r[field("Height")?] = Value::Integer(height);
-    r[field("Width")?] = Value::Integer(width);
+    for (name, value) in [
+        ("Content", Value::Blob(blob)),
+        ("Mime Type", Value::Text(mime.into())),
+        ("Height", Value::Integer(height)),
+        ("Width", Value::Integer(width)),
+    ] {
+        if let Some(at) = field(name) {
+            r[at] = value;
+        }
+    }
     let Some(x) = assumed else {
         return Some(Entry::ok(r));
     };
