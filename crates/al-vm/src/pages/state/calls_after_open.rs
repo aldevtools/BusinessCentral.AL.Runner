@@ -361,6 +361,7 @@ mod tests {
                 part_keys: 0,
                 host: 1,
                 host_landed: 0,
+                host_move_no: 1,
                 ..Moves::default()
             })
         );
