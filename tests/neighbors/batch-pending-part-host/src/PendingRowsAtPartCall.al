@@ -645,6 +645,148 @@ codeunit 62501 "PPH Tests"
         Log: Codeunit "PPH Log";
         Seen: Text;
 
+    // These run first: main then reaches them before any test it refuses, so only the change under test can differ.
+    [Test]
+    procedure A_Card_ExtrasSetValue()
+    var
+        Host: Record "PPH Host";
+        P: TestPage "PPH Card";
+    begin
+        Setup();
+        Host.FindFirst();
+        P.OpenEdit();
+        Snap('open');
+        P.NameCtl.SetValue('N1');
+        Snap('typed');
+        P.Extras.NoteCtl.SetValue('x');
+        Snap('call');
+        Seen += Format(P.NameCtl.Value()) + '|';
+        Snap('host');
+        P.Close();
+        Snap('close');
+        Expect('open=[] typed=[] call=[H.M:H1/N1/0;]N1| host=[] close=[E.M:E1/x;] rows=H1/N1/0,H2/S2/0,H1/10/a,H1/20/b,O1/o1,O2/o2,E1/x,');
+    end;
+
+    [Test]
+    procedure A_Document_LinesValue()
+    var
+        Host: Record "PPH Host";
+        P: TestPage "PPH Document";
+    begin
+        Setup();
+        Host.FindFirst();
+        P.OpenEdit();
+        Snap('open');
+        P.NameCtl.SetValue('N1');
+        Snap('typed');
+        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
+        Snap('call');
+        Seen += Format(P.NameCtl.Value()) + '|';
+        Snap('host');
+        P.Close();
+        Snap('close');
+        Expect('open=[] typed=[]a| call=[H.M:H1/N1/0;]N1| host=[] close=[] rows=H1/N1/0,H2/S2/0,H1/10/a,H1/20/b,O1/o1,O2/o2,E1/e1,');
+    end;
+
+    [Test]
+    procedure A_ListPlus_OthersAction()
+    var
+        Host: Record "PPH Host";
+        P: TestPage "PPH ListPlus";
+    begin
+        Setup();
+        Host.FindFirst();
+        P.OpenEdit();
+        Snap('open');
+        P.NameCtl.SetValue('N1');
+        Snap('typed');
+        P.Others.DoIt.Invoke();
+        Snap('call');
+        Seen += Format(P.NameCtl.Value()) + '|';
+        Snap('host');
+        P.Close();
+        Snap('close');
+        Expect('open=[] typed=[] call=[H.M:H1/N1/0;DoIt;]N1| host=[] close=[] rows=H1/N1/0,H2/S2/0,H1/10/a,H1/20/b,O1/o1,O2/o2,E1/e1,');
+    end;
+
+    [Test]
+    procedure B_Card_LinesReached_Lines()
+    var
+        Host: Record "PPH Host";
+        P: TestPage "PPH Card";
+    begin
+        Setup();
+        Host.FindFirst();
+        P.OpenEdit();
+        Snap('open');
+        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
+        Snap('before');
+        P.NameCtl.SetValue('N1');
+        Snap('typed');
+        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('open=[]a| before=[] typed=[]a| call=[] close=[H.M:H1/N1/0;] rows=H1/N1/0,H2/S2/0,H1/10/a,H1/20/b,O1/o1,O2/o2,E1/e1,');
+    end;
+
+    [Test]
+    procedure D_Card_FbxValue()
+    var
+        Host: Record "PPH Host";
+        P: TestPage "PPH Card";
+    begin
+        Setup();
+        Host.FindFirst();
+        P.OpenNew();
+        Snap('open');
+        P.NoCtl.SetValue('N');
+        Snap('typed');
+        Seen += Format(P.Fbx.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('open=[] typed=[]| call=[] close=[H.I:N//0;] rows=H1/S1/0,H2/S2/0,N//0,H1/10/a,H1/20/b,O1/o1,O2/o2,E1/e1,');
+    end;
+
+    [Test]
+    procedure E_Card_HostValue()
+    var
+        Host: Record "PPH Host";
+        P: TestPage "PPH Card";
+    begin
+        Setup();
+        Host.FindFirst();
+        P.OpenEdit();
+        Snap('open');
+        P.Others.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.NameCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('open=[] typed=[]S1| call=[] close=[O.M:O1/x;] rows=H1/S1/0,H2/S2/0,H1/10/a,H1/20/b,O1/x,O2/o2,E1/e1,');
+    end;
+
+    [Test]
+    procedure E_Card_LinesSetValue()
+    var
+        Host: Record "PPH Host";
+        P: TestPage "PPH Card";
+    begin
+        Setup();
+        Host.FindFirst();
+        P.OpenEdit();
+        Snap('open');
+        P.Others.NoteCtl.SetValue('x');
+        Snap('typed');
+        P.Lines.NoteCtl.SetValue('y');
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('open=[] typed=[] call=[O.M:O1/x;] close=[L.M:H1/10/y;] rows=H1/S1/0,H2/S2/0,H1/10/y,H1/20/b,O1/x,O2/o2,E1/e1,');
+    end;
+
     [Test]
     procedure A_Card_LinesNext()
     var
@@ -940,27 +1082,6 @@ codeunit 62501 "PPH Tests"
     end;
 
     [Test]
-    procedure A_Card_ExtrasSetValue()
-    var
-        Host: Record "PPH Host";
-        P: TestPage "PPH Card";
-    begin
-        Setup();
-        Host.FindFirst();
-        P.OpenEdit();
-        Snap('open');
-        P.NameCtl.SetValue('N1');
-        Snap('typed');
-        P.Extras.NoteCtl.SetValue('x');
-        Snap('call');
-        Seen += Format(P.NameCtl.Value()) + '|';
-        Snap('host');
-        P.Close();
-        Snap('close');
-        Expect('open=[] typed=[] call=[H.M:H1/N1/0;]N1| host=[] close=[E.M:E1/x;] rows=H1/N1/0,H2/S2/0,H1/10/a,H1/20/b,O1/o1,O2/o2,E1/x,');
-    end;
-
-    [Test]
     procedure A_Card_FbxValue()
     var
         Host: Record "PPH Host";
@@ -1026,27 +1147,6 @@ codeunit 62501 "PPH Tests"
     end;
 
     [Test]
-    procedure A_Document_LinesValue()
-    var
-        Host: Record "PPH Host";
-        P: TestPage "PPH Document";
-    begin
-        Setup();
-        Host.FindFirst();
-        P.OpenEdit();
-        Snap('open');
-        P.NameCtl.SetValue('N1');
-        Snap('typed');
-        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
-        Snap('call');
-        Seen += Format(P.NameCtl.Value()) + '|';
-        Snap('host');
-        P.Close();
-        Snap('close');
-        Expect('open=[] typed=[]a| call=[H.M:H1/N1/0;]N1| host=[] close=[] rows=H1/N1/0,H2/S2/0,H1/10/a,H1/20/b,O1/o1,O2/o2,E1/e1,');
-    end;
-
-    [Test]
     procedure A_ListPlus_LinesValue()
     var
         Host: Record "PPH Host";
@@ -1065,27 +1165,6 @@ codeunit 62501 "PPH Tests"
         P.Close();
         Snap('close');
         Expect('open=[] typed=[]a| call=[H.M:H1/N1/0;]N1| host=[] close=[] rows=H1/N1/0,H2/S2/0,H1/10/a,H1/20/b,O1/o1,O2/o2,E1/e1,');
-    end;
-
-    [Test]
-    procedure A_ListPlus_OthersAction()
-    var
-        Host: Record "PPH Host";
-        P: TestPage "PPH ListPlus";
-    begin
-        Setup();
-        Host.FindFirst();
-        P.OpenEdit();
-        Snap('open');
-        P.NameCtl.SetValue('N1');
-        Snap('typed');
-        P.Others.DoIt.Invoke();
-        Snap('call');
-        Seen += Format(P.NameCtl.Value()) + '|';
-        Snap('host');
-        P.Close();
-        Snap('close');
-        Expect('open=[] typed=[] call=[H.M:H1/N1/0;DoIt;]N1| host=[] close=[] rows=H1/N1/0,H2/S2/0,H1/10/a,H1/20/b,O1/o1,O2/o2,E1/e1,');
     end;
 
     [Test]
@@ -1226,27 +1305,6 @@ codeunit 62501 "PPH Tests"
         P.Close();
         Snap('close');
         Expect('open=[] typed=[]a| call=[H.M:H1/N1/0;]N1| host=[] close=[] rows=H1/N1/0,H2/S2/0,H1/10/a,H1/20/b,O1/o1,O2/o2,E1/e1,');
-    end;
-
-    [Test]
-    procedure B_Card_LinesReached_Lines()
-    var
-        Host: Record "PPH Host";
-        P: TestPage "PPH Card";
-    begin
-        Setup();
-        Host.FindFirst();
-        P.OpenEdit();
-        Snap('open');
-        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
-        Snap('before');
-        P.NameCtl.SetValue('N1');
-        Snap('typed');
-        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('open=[]a| before=[] typed=[]a| call=[] close=[H.M:H1/N1/0;] rows=H1/N1/0,H2/S2/0,H1/10/a,H1/20/b,O1/o1,O2/o2,E1/e1,');
     end;
 
     [Test]
@@ -1491,25 +1549,6 @@ codeunit 62501 "PPH Tests"
     end;
 
     [Test]
-    procedure D_Card_FbxValue()
-    var
-        Host: Record "PPH Host";
-        P: TestPage "PPH Card";
-    begin
-        Setup();
-        Host.FindFirst();
-        P.OpenNew();
-        Snap('open');
-        P.NoCtl.SetValue('N');
-        Snap('typed');
-        Seen += Format(P.Fbx.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('open=[] typed=[]| call=[] close=[H.I:N//0;] rows=H1/S1/0,H2/S2/0,N//0,H1/10/a,H1/20/b,O1/o1,O2/o2,E1/e1,');
-    end;
-
-    [Test]
     procedure D_Document_LinesValue()
     var
         Host: Record "PPH Host";
@@ -1682,25 +1721,6 @@ codeunit 62501 "PPH Tests"
     end;
 
     [Test]
-    procedure E_Card_HostValue()
-    var
-        Host: Record "PPH Host";
-        P: TestPage "PPH Card";
-    begin
-        Setup();
-        Host.FindFirst();
-        P.OpenEdit();
-        Snap('open');
-        P.Others.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.NameCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('open=[] typed=[]S1| call=[] close=[O.M:O1/x;] rows=H1/S1/0,H2/S2/0,H1/10/a,H1/20/b,O1/x,O2/o2,E1/e1,');
-    end;
-
-    [Test]
     procedure E_Card_HostSetValue()
     var
         Host: Record "PPH Host";
@@ -1717,25 +1737,6 @@ codeunit 62501 "PPH Tests"
         P.Close();
         Snap('close');
         Expect('open=[] typed=[] call=[O.M:O1/x;] close=[H.M:H1/N1/0;] rows=H1/N1/0,H2/S2/0,H1/10/a,H1/20/b,O1/x,O2/o2,E1/e1,');
-    end;
-
-    [Test]
-    procedure E_Card_LinesSetValue()
-    var
-        Host: Record "PPH Host";
-        P: TestPage "PPH Card";
-    begin
-        Setup();
-        Host.FindFirst();
-        P.OpenEdit();
-        Snap('open');
-        P.Others.NoteCtl.SetValue('x');
-        Snap('typed');
-        P.Lines.NoteCtl.SetValue('y');
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('open=[] typed=[] call=[O.M:O1/x;] close=[L.M:H1/10/y;] rows=H1/S1/0,H2/S2/0,H1/10/y,H1/20/b,O1/x,O2/o2,E1/e1,');
     end;
 
     [Test]
