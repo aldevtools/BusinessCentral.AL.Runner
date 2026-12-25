@@ -39,9 +39,10 @@ pub(super) fn whole_quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal
 /// `/`, `div` and `mod` where a side is a Duration and the other a number or a Duration; `None` for any other operation or operand.
 /// - `/`: `whole_quotient`, a Decimal (`90000 ms / 7` is 12857.1428571428571; only assigning it to a Duration raises,
 ///   corpus:"LT P85 Duration Arith"/Duration_Arithmetic, corpus:"LT Binary DateTime Ops").
-/// - `div` and `mod` of whole numbers are exact. `mod` is a BigInteger, which formats without separators (corpus:"LT DtT
-///   Arithmetic"/Duration_Arithmetic `A mod 1000000`). `div` of two Durations is a BigInteger (corpus:"LT Dur Div Dur
-///   Overflow"/Div_Duration_QuotientDoesNotFit); any other `div` is a Decimal of the exact quotient kept to 18 digits.
+/// - `div` and `mod` of whole numbers are exact. `mod` is a BigInteger, which formats without separators
+///   (corpus:"LT DtT Arithmetic"/Duration_Arithmetic `A mod 1000000`). `div` of two Durations is a BigInteger
+///   (corpus:"LT Dur Div Dur Overflow"/Div_Duration_QuotientDoesNotFit); any other `div` is a Decimal of the exact
+///   quotient kept to 18 digits.
 /// - `div` and `mod` with a Decimal: both sides are kept to 18 digits first and the result is a Decimal. `div` keeps the
 ///   quotient to 18 digits and then truncates it (types/duration/DurationDivModLargeQuotient.al `DurE18 div 2.0`).
 ///
