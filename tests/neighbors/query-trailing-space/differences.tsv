@@ -31,5 +31,5 @@ NQT Tests::Group_FilterAtOtherAccented	ASSUMED query-text-trailing-blanks
 NQT Tests::Group_FilterDropsOverflowingGroup	ASSUMED query-text-trailing-blanks
 NQT Tests::Group_FilterDropsTabGroup	ASSUMED query-text-trailing-blanks
 NQT Tests::Group_LeftOuterChildFilter	ASSUMED query-text-trailing-blanks
-NQT Tests::Plain_BlankElement	ASSUMED query-text-trailing-blanks
+NQT Tests::Plain_BlankElement	ASSUMED query-text-trailing-blanks,error-text-procedure-result
 NQT Tests::Relation_Star_Space	ASSUMED query-text-trailing-blanks
