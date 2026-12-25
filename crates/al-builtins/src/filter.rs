@@ -331,6 +331,11 @@ pub fn words_of_letters(word: &str) -> bool {
     word.split(' ')
         .all(|w| !w.is_empty() && w.bytes().all(|b| b.is_ascii_alphabetic()))
 }
+
+/// The prefix of the error for a value that is no member of an Enum field; the value as the token holds it follows. The caller
+/// decides whether the text is a shape it answers (al-vm `enum_non_member_error`); every other caller refuses it.
+pub const ENUM_NOT_MEMBER: &str = "Enum filter value that is no member: ";
+
 /// The prefix of the error for a date text no Date filter reads; the failing value follows (types/date-time/
 /// corpus:"LT P143 DePlain": `Das Format Date „17.01.27“ ...`).
 pub const INVALID_DATE: &str = "invalid Date filter value: ";
@@ -1444,7 +1449,7 @@ impl Parser<'_> {
                     .map(|(v, _)| v);
                 match named.or_else(|| text.trim().parse().ok()) {
                     Some(v) => Value::Enum(*id, v),
-                    None => return Err(format!("`{text}` is not a member of the enum")),
+                    None => return Err(format!("{ENUM_NOT_MEMBER}{text}")),
                 }
             }
             // A Guid filter value is braced or plain, with dashes, or the 32 digits alone, in any case; it shows as the braced upper
@@ -1853,9 +1858,19 @@ pub struct FieldFilter {
     pub expr: FilterExpr,
     /// The filter group it was set in (`FilterGroup(n)`); every group applies at once.
     pub group: i32,
-    /// `SetFilter` set it from a text without placeholders that is a range with two equal ends (`'X..X'`), which `expr` holds as
-    /// `SetRange(F, X, X)` holds it. Only the stamp of a page over an empty view reads it (al-vm `pages/open/or_group.rs`).
-    pub typed_equal_ends: bool,
+    /// `SetFilter` set it as a range with two equal ends, which `expr` holds as `SetRange(F, X, X)` holds it. The stamp of a
+    /// page over an empty view reads it (al-vm `pages/open/or_group.rs`), and the filter text of an Option field (al-vm
+    /// `views.rs`).
+    pub equal_ends: Option<EqualEnds>,
+}
+
+/// How the text of a `SetFilter` wrote a range with two equal ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EqualEnds {
+    /// In the text itself, without placeholders (`'X..X'`).
+    Text,
+    /// With placeholders (`'%1..%2'`).
+    Placeholders,
 }
 
 impl FilterExpr {
@@ -1914,7 +1929,7 @@ impl FieldFilter {
             field,
             expr,
             group,
-            typed_equal_ends: false,
+            equal_ends: None,
         }
     }
 }
@@ -2556,7 +2571,7 @@ mod tests {
     #[test]
     fn the_or_group_is_alternatives_and_the_other_groups_all_apply() {
         let ff = |field, v: i32, group| FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: crate::filter::filter_language(),
             field,
             expr: FilterExpr::Eq(Value::Integer(v)),

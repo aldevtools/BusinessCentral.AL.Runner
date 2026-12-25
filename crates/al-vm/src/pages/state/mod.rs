@@ -114,9 +114,15 @@ pub(crate) fn closed_page(object: u32) -> PageHandle {
 /// a declared variable holds, which a new session's variable holds too. `None`: a call opened it, trapped it or changed it in
 /// any other way, or another holder shares it.
 pub(crate) fn never_opened(handle: &PageHandle) -> Option<u32> {
+    never_opened_with(handle, 1, 0)
+}
+
+/// [`never_opened`], for a caller that holds `holders` handles of the state itself (`state_stamp.rs` reads a clone of a
+/// global) and knows of `notes` weak ones (`Session::start_notes`); any other weak handle refuses.
+pub(crate) fn never_opened_with(handle: &PageHandle, holders: usize, notes: usize) -> Option<u32> {
     let st = handle
         .get::<Rc<RefCell<PageState>>>()
-        .filter(|st| Rc::strong_count(st) == 1 && Rc::weak_count(st) == 0)?;
+        .filter(|st| Rc::strong_count(st) == holders && Rc::weak_count(st) == notes)?;
     let st = st.try_borrow().ok()?;
     st.is_closed().then_some(st.object)
 }
@@ -576,6 +582,8 @@ pub struct PageState {
     pub window_held_above: Option<HeldAbove>,
     /// The page is landing on its first row as it opens (the reads of a view that ends inside the window differ there).
     pub landing_first: bool,
+    /// What the landing running now must know of the first-row `=>` answer it follows (`open/first_row_which.rs`).
+    pub first_row_landing: crate::pages::open::FirstRowLanding,
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts
     /// at the first row of the view, so the open read's tail does not step back with OnNextRecord(-1).
     pub landed_from_view_start: bool,
@@ -877,6 +885,8 @@ pub struct PageState {
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,
+    /// What a part without a source table shows after its host moved (`part_shown_vars.rs`).
+    pub shown_vars: crate::pages::part_shown_vars::ShownVars,
     /// The fields of a part's Rec as its own OnOpenPage left them, from its open at its host's open (`open_parts`) until its
     /// first read (`sync_part`) or its close (`host_moved_part_rec.rs`).
     pub part_open_row: Option<Vec<Value>>,
@@ -974,6 +984,8 @@ pub struct PageState {
     /// The host step that ran when the part's own `CurrPage.Update` left its view (`RefreshRequest::update_left_view`;
     /// `part_update_left_view.rs` `note_part_update_left_view`).
     pub left_view_asked_by: crate::pages::part_update_left_view::HostStep,
+    /// Since the step of `left_view_asked_by` the test only read values of this part: it stands on the row it held then.
+    pub left_view_row_held: bool,
     /// A `CurrPage.Update` of the page's code asked for a save at least once (`Update()`, `Update(true)`).
     pub saving_update_asked: bool,
     /// On a host without a source table: the gate served a filter on its part (`pages/sourceless_host_filter.rs`), so the
@@ -1191,6 +1203,16 @@ pub struct PageState {
     pub provider_loaded_no_row: bool,
     /// A part: a TestPart call or a call on one of its fields reached it since its host opened.
     pub part_accessed: bool,
+    /// What the test did on this page before `New()` (`new_row_focus.rs`).
+    pub before_new: super::new_row_focus::BeforeNew,
+    /// Set while New() left the focus in the new row and no other call followed: the focus of before (`new_row_focus.rs`).
+    pub new_row_focus_was: Option<Option<usize>>,
+    /// The row the SetValue after such a New() inserted (`new_row_focus.rs`).
+    pub typed_new_row: super::new_row_focus::TypedRow,
+    /// The control the SetValue that inserted that row typed into.
+    pub typed_new_control: Option<usize>,
+    /// The focus has since moved to another control outside the key, where main inserts that row too.
+    pub typed_row_inserted_on_main: bool,
     /// A part without a source table: its first call was served while its host held a typed edit and saved nothing. A save of
     /// the host keeps the mark.
     pub served_unsaved: bool,
@@ -1219,8 +1241,8 @@ pub struct PageState {
     /// The save of this host's edit that the first call on a part without a link made failed and was swallowed
     /// (`part_save_swallowed.rs` `swallow_part_call_save`): which failure it was, and what the test did since.
     pub part_save_swallowed: Option<PartSaveSwallowed>,
-    /// The save of this host's edit that the first call on a part without a link makes is running
-    /// (`unlinked_part_saves_host_edit.rs`): a DB:RecordNotFound of its triggers, with the row still stored, is their own error
+    /// The save of this host's edit that the first call on a part makes is running
+    /// (`part_call_saves_host_edit.rs`): a DB:RecordNotFound of its triggers, with the row still stored, is their own error
     /// (`draft.rs`).
     pub part_call_saving: bool,
     /// A row New() started that the first call on a part without a link inserted (`new_host_part_access.rs`): only Close is
@@ -1774,7 +1796,9 @@ impl PageState {
         self.factbox_blank_landing = false;
         self.left_view_test_filter = Default::default();
         self.left_view_asked_by = Default::default();
+        self.left_view_row_held = false;
         self.part_kept_view = Default::default();
+        self.shown_vars = Default::default();
         self.test_writes = Vec::new();
         self.typed_key_dropped = false;
         self.pinned_end = None;
@@ -1915,12 +1939,15 @@ pub struct ControlRef {
 
 /// What `TestPage.GetField` found by a control id (`get_field.rs`): a field control of the page; a field whose Value only the
 /// cells measure (a page extension's field on BC 27, a field control on a Worksheet, a ListPlus or a CardPart a TestPart shows);
-/// or a part, a cuegroup, a fixed or a grid, whose field reads empty.
+/// a part, a cuegroup, a fixed or a grid, whose field reads empty; an actionref, whose Value reads empty; or a RoleCenter's
+/// field in a cuegroup, whose Value raises that it is not found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ById {
     Field,
     ValueOnly,
     Empty,
+    ActionRef,
+    RoleCenterCue,
 }
 
 #[cfg(test)]

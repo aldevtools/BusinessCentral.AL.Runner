@@ -35,12 +35,14 @@ pub(crate) mod delete_all_order;
 mod delete_all_shape;
 pub(crate) mod demo_written;
 mod empty_find_origin;
+mod enum_filter_error;
 mod filter_error;
 mod filter_writer;
 mod flowfield_key;
 mod followed_target;
 mod insert_buffer;
 mod measured_setfilter;
+mod non_member_filter;
 mod option_caption_filter;
 mod option_filter_error;
 mod placeholder_wildcard_edge;
@@ -61,6 +63,7 @@ mod running_call_xrec;
 pub(crate) mod running_ops;
 pub(crate) mod same_dep_cell;
 mod system_id_unique;
+mod transfer_errors;
 pub(crate) mod transfer_removed;
 pub(crate) mod validate_event_xrec;
 pub(crate) mod write_call_xrec;
@@ -99,10 +102,31 @@ pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
+mod uncreated_import;
 mod write_notes;
+pub(crate) use uncreated_import::{reads_imported_media, uncreated_import_end_for_operands};
 mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
+
+/// Whether nothing but filters is set on a database record of the session's company: no mark, key, order, load fields,
+/// auto-calculated fields, isolation or security filtering.
+pub(crate) fn plain_view(s: &RecordState) -> bool {
+    !s.temporary
+        && !s.crm
+        && s.company.is_none()
+        && !s.marked_only
+        && s.read_isolation.assigned() == 0
+        && s.security_filtering == 0
+        && s.key == 0
+        && s.adhoc.is_none()
+        && s.ascending
+        && s.field_descending == 0
+        && s.load.list.request().is_none()
+        && s.auto_calc.is_empty()
+        && s.run_page_link.is_none()
+        && s.unpinned_buffer.is_none()
+}
 
 /// The text of `UnpinnedLock::LockingRead`: a read other than FindFirst under a locking ReadIsolation.
 pub(crate) const UNPINNED_LOCKING_READ: &str = "a FindFirst, FindSet, FindLast or Find('-'/'+'/'>'/'<') under a ReadIsolation RepeatableRead or UpdLock set in an earlier transaction";
@@ -950,7 +974,7 @@ impl Session {
         id: [u8; 16],
     ) -> Result<bool, Signal> {
         let filters = [FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field: pos,
             expr: FilterExpr::Eq(Value::Guid(id)),
@@ -1296,7 +1320,7 @@ impl Session {
             let filters: Vec<FieldFilter> = t.keys[k]
                 .iter()
                 .map(|&f| FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: f,
                     expr: FilterExpr::Eq(row[f].clone()),
@@ -1928,6 +1952,7 @@ impl Session {
             // with `Get` and written in memory is read back from the row too (record/flowfields/
             // corpus:"LT BlobCalc"/BlobCalcFields_UnsavedContent_Result, 17 bytes in memory, 6 after CalcFields): see `BlobBuf::fetched`.
             let temporary = rec.borrow().temporary;
+            al_builtins::stream_copy_cut::loaded(&mut buf.borrow_mut());
             let seat = al_builtins::stream_self_copy::seat(&buf);
             // A record assignment's copy (`refetch`) of a buffer that holds an unsaved stream write keeps the write when the
             // row is stored, as the buffer it was copied from does (al-runner issue 7360). A copy of a row that is not stored
@@ -2179,6 +2204,11 @@ impl Session {
     /// ([`RUN_PAGE_LINK_OPEN`]) is narrower, see [`Self::run_page_link_open_op`].
     fn unpinned_buffer_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         let why = rec.borrow().unpinned_buffer.unwrap_or_default();
+        if why == al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER
+            && let Some(answer) = self.uncreated_import_write(method, rec, args)?
+        {
+            return Ok(answer);
+        }
         if why == RUN_PAGE_LINK_OPEN || why == RUN_PAGE_LINK_OPEN_FILLED {
             return self.run_page_link_open_op(method, rec, args);
         }
@@ -2406,6 +2436,9 @@ impl Session {
         self.probed_source_before(method, rec, args);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);
+        if method == RecordOp::DeleteAll {
+            self.uncreated_import_before_delete_all(rec, args)?;
+        }
         // On the store as it is: a view without the queued rows would show a change of the table (`bg_watched_read`).
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
@@ -2434,6 +2467,9 @@ impl Session {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }
         self.own_read_after(method, rec, inserted, matches!(r, Ok(Value::Boolean(true))));
+        if method == RecordOp::DeleteAll {
+            self.uncreated_import_after_delete_all(rec, r.is_ok())?;
+        }
         self.end_record_op_for_query_cache();
         r
     }
@@ -2638,20 +2674,7 @@ impl Session {
         }
         {
             let s = rec.borrow();
-            let plain = !s.temporary
-                && !s.crm
-                && s.company.is_none()
-                && !s.marked_only
-                && s.read_isolation.assigned() == 0
-                && s.security_filtering == 0
-                && s.key == 0
-                && s.adhoc.is_none()
-                && s.ascending
-                && s.field_descending == 0
-                && s.load.list.request().is_none()
-                && s.auto_calc.is_empty()
-                && s.run_page_link.is_none()
-                && s.unpinned_buffer.is_none();
+            let plain = plain_view(&s);
             let filters_ok = match &s.filters[..] {
                 [] => true,
                 [f] => f.field == 0 && f.group == 0,
@@ -2682,20 +2705,7 @@ impl Session {
         use crate::sqlcount::CopyShape;
         let filtered = {
             let s = rec.borrow();
-            let plain = !s.temporary
-                && !s.crm
-                && s.company.is_none()
-                && !s.marked_only
-                && s.read_isolation.assigned() == 0
-                && s.security_filtering == 0
-                && s.key == 0
-                && s.adhoc.is_none()
-                && s.ascending
-                && s.field_descending == 0
-                && s.load.list.request().is_none()
-                && s.auto_calc.is_empty()
-                && s.run_page_link.is_none()
-                && s.unpinned_buffer.is_none();
+            let plain = plain_view(&s);
             match &s.filters[..] {
                 _ if !plain => return CopyShape::No,
                 [] => false,
@@ -2732,22 +2742,7 @@ impl Session {
     fn sql_sized_rows(&mut self, rec: &Rec) -> Option<usize> {
         {
             let s = rec.borrow();
-            let plain = !s.temporary
-                && !s.crm
-                && s.company.is_none()
-                && s.filters.is_empty()
-                && !s.marked_only
-                && s.read_isolation.assigned() == 0
-                && s.security_filtering == 0
-                && s.key == 0
-                && s.adhoc.is_none()
-                && s.ascending
-                && s.field_descending == 0
-                && s.load.list.request().is_none()
-                && s.auto_calc.is_empty()
-                && s.run_page_link.is_none()
-                && s.unpinned_buffer.is_none();
-            if !plain {
+            if !plain_view(&s) || !s.filters.is_empty() {
                 return None;
             }
         }

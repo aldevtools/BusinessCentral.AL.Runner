@@ -173,6 +173,8 @@ pub(crate) struct OpenTx {
     /// description of corpus pull request 1520), so such a set is refused. A Commit and the rollback of an asserterror in the
     /// code of the test end it (`transaction_type.rs`); every other rollback keeps it.
     pub(crate) runner_tx: bool,
+    /// Which database calls ran in it, for a CurrentTransactionType set after them (`transaction_type.rs`).
+    pub(crate) calls: crate::transaction_type::TxCalls,
 }
 
 /// The locks of the open transaction (`OpenTx::locks`).
@@ -778,6 +780,8 @@ pub(crate) struct PageClients {
     /// The calls of AL code BC's client answers while a refilled part with a page extension's OnAfterGetRecord reads
     /// (`pages/watched_calls.rs`); `None` outside such a read.
     pub(crate) watched_calls: Option<crate::pages::watched_calls::WatchedCalls>,
+    /// What the page handler that runs now did (`pages/handler_statements.rs`).
+    pub(crate) handler_run: Option<crate::pages::handler_statements::HandlerRun>,
     /// How many TestPage calls run now, nested (`pages/code_close_veto.rs`).
     pub(crate) client_depth: u32,
     /// Vetoed `CurrPage.Close()` calls waiting for the end of their TestPage call (`pages/code_close_veto.rs`).
@@ -854,10 +858,10 @@ pub(crate) struct EventState {
     pub(crate) next_var_lens: Vec<Option<i32>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::var_codeunits`).
     pub(crate) next_var_codeunits: Vec<Option<crate::clear_shared_codeunit::VarCodeunit>>,
-    /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::decimal_fields`).
-    pub(crate) next_decimal_fields: Option<Box<crate::var_decimal_field::Bound>>,
+    /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::bound_fields`).
+    pub(crate) next_bound_fields: Option<Box<crate::var_decimal_field::Bound>>,
     /// Set by `publish` for the raise, taken by `raise_to_subscribers` (`var_decimal_field`).
-    pub(crate) publisher_decimal_fields: Option<Box<crate::var_decimal_field::Bound>>,
+    pub(crate) publisher_bound_fields: Option<Box<crate::var_decimal_field::Bound>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::option_hops`).
     pub(crate) next_option_hops: Vec<bool>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::hand_on_origins`).
@@ -965,16 +969,13 @@ pub(crate) struct ReportState {
     /// The call depth of the `OnInitReport` trigger being run, and whether it called
     /// `CurrReport.Quit` (al-vm reports.rs).
     pub(crate) report_init_depth: Option<usize>,
-    /// The declaring report (object index) a static start admitted before its OnInitReport (`report_init_admitted`).
-    pub(crate) admitted_twin: Option<usize>,
-    /// The variables of a declaring report a served `UseRequestPage(false)` made ready for their `Run()`, or that a served `Run()`
-    /// started (`reports/permission_gates.rs`).
-    pub(crate) variable_phases: Vec<(std::rc::Weak<RefCell<Instance>>, VariablePhase)>,
     pub(crate) report_quit: bool,
     /// The call depth of the report trigger being run and what it may ask of the report
     /// (`CurrReport.Skip`, `Break`, `Quit`), and the request it made (al-vm reports.rs).
     pub(crate) report_trigger: Option<(usize, crate::reports::TrigKind)>,
     pub(crate) report_flow: Option<crate::reports::Flow>,
+    /// The report instance whose `OnPreRendering` last ran `CurrReport.Quit`.
+    pub(crate) quit_at_pre_rendering: Option<std::rc::Weak<std::cell::RefCell<al_builtins::value::Instance>>>,
     /// The report trigger the error now unwinding first left, (object index, kind): what a SaveAs that failed reads to tell
     /// where its error came from (`reports/save_trigger_error.rs`). Set by the first trigger call the error leaves and kept
     /// while it unwinds through the triggers of outer reports; cleared when a trigger returns, when AL code or a SaveAs
@@ -1192,15 +1193,6 @@ pub(crate) enum ColumnError {
     Unwrapped,
 }
 
-/// How far a variable of a declaring report went in the one start sequence served for it (`ReportState::variable_phases`).
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum VariablePhase {
-    /// `UseRequestPage(false)` followed a procedure of the report, and nothing since.
-    Ready,
-    /// A served `Run()` started the variable: a second start is not measured.
-    Started,
-}
-
 /// How a running report body was started (`report_preview_pinned`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ReportStart {
@@ -1411,6 +1403,7 @@ impl OpenTx {
             // `Session::start_test_method` sets them before any test code runs.
             moment: _,
             runner_tx: _,
+            calls: _,
             read_started,
         } = self;
         !read_started

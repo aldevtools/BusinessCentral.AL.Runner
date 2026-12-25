@@ -98,7 +98,7 @@ impl Session {
     ) -> Result<(Value, Vec<Value>), Signal> {
         let origins = std::mem::take(&mut self.events.var_origins);
         let lens = std::mem::take(&mut self.events.publisher_var_lens);
-        let decimal_fields = std::mem::take(&mut self.events.next_decimal_fields);
+        let bound_fields = std::mem::take(&mut self.events.next_bound_fields);
         let engine = self.engine.clone();
         let p = &engine.events.publishers[&(object, routine)];
         // The origin marks reach the subscribers only under the event contract of OptionVarMembersBatch.al (corpus PR 1569):
@@ -247,7 +247,7 @@ impl Session {
         self.events.var_origins = origins;
         self.events.publisher_var_lens = lens;
         self.events.publisher_option_carried = carried;
-        self.events.publisher_decimal_fields = self.publisher_decimal_fields(decimal_fields, p);
+        self.events.publisher_bound_fields = self.publisher_bound_fields(bound_fields, p);
         let raised = self.raise(&call, &mut values);
         self.events.publisher_option_carried.clear();
         self.events.sender_refused = None;
@@ -325,7 +325,7 @@ impl Session {
         // 30). An event the platform raises has none: MaxStrLen refuses there when it runs.
         let lens = std::mem::take(&mut self.events.publisher_var_lens);
         let carried = std::mem::take(&mut self.events.publisher_option_carried);
-        let decimal_fields = std::mem::take(&mut self.events.publisher_decimal_fields);
+        let bound_fields = std::mem::take(&mut self.events.publisher_bound_fields);
         // The publisher's global a `var` argument names is the variable itself while the event runs: whoever changes it (a subscriber
         // through its parameter, or through the sender) changes what the next subscriber receives and what the publisher's caller sees.
         let refresh = |args: &mut [Value]| {
@@ -403,7 +403,7 @@ impl Session {
                 .entry((s.object, s.routine))
                 .or_insert(0) += 1;
             let isolate = isolated && !self.store.has_uncommitted();
-            let before = isolate.then(|| (self.store.clone(), self.demo_written.clone()));
+            let before = isolate.then(|| self.isolated_subscriber_save());
             let phase = self.tx.phase;
             // A `var` argument that is a global of the publisher is the same variable as the subscriber's parameter.
             self.events.next_aliases = map
@@ -438,8 +438,8 @@ impl Session {
                     .collect();
             }
             // Called for every subscriber: it marks the publisher parameters this one reaches written.
-            self.events.next_decimal_fields =
-                self.subscriber_decimal_fields(decimal_fields.as_deref(), (s.object, s.routine), &map);
+            self.events.next_bound_fields =
+                self.subscriber_bound_fields(bound_fields.as_deref(), (s.object, s.routine), &map);
             self.events.next_is_subscriber = true;
             self.events.next_event_args = self.event_args(by_value_publisher.as_ref(), object, &s, &map, subscribers);
             self.events.next_blob_event = crate::blob_transfer::measured_subscriber(blob_publisher, s.manual);
@@ -455,7 +455,17 @@ impl Session {
             self.raise_watch_subscriber(Some((s.object, s.routine)));
             self.runner_log_subscriber(isolate, true);
             self.isolated_subscriber_enter(before);
+            let json_bound = self.receiver.bound.len();
+            if engine.routine_facts(s.object, s.routine).var_json {
+                // `args` holds the variable while the subscriber runs.
+                for ((v, m), by_var) in call_args.iter().zip(&map).zip(&r.by_var) {
+                    if m.is_some() && *by_var {
+                        self.receiver.bind(v, None);
+                    }
+                }
+            }
             let called = self.call(s.object, s.routine, inst, call_args);
+            self.receiver.bound.truncate(json_bound);
             let isolated_frame = self.isolated_subscriber_leave(isolate);
             self.runner_log_subscriber(isolate, false);
             self.raise_watch_subscriber(None);
@@ -500,6 +510,7 @@ impl Session {
                         self.single_wrote(inst, *g);
                         inst.borrow_mut().globals[*g] = finals[i].clone();
                         self.single_written(inst, *g);
+                        self.receiver.synced(inst, *g, &finals[i]);
                     }
                 }
             }

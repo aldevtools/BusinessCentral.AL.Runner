@@ -30,6 +30,7 @@ mod clientless;
 mod consistent_marks;
 mod decimal_column;
 mod get_key_value;
+mod json_vars;
 mod lock_table_wait;
 mod module_dependencies;
 mod package_data;
@@ -137,6 +138,7 @@ mod http_prompt;
 pub mod impact;
 mod install_left;
 mod login_image;
+mod option_captions;
 mod page_held_bindings;
 mod raise_watch;
 pub mod setup_ask_left;
@@ -168,6 +170,7 @@ mod profile_ops;
 mod queries;
 mod query_cache;
 mod query_date_filter;
+mod query_getter_pins;
 mod query_reopen;
 mod query_save_as;
 mod raise_to;
@@ -232,6 +235,7 @@ mod testdata;
 mod transaction_type;
 mod transactions;
 mod translations;
+mod typed_boolean;
 mod ui;
 mod unopened_refs;
 mod used_try_name;
@@ -479,11 +483,13 @@ pub(crate) struct RoutineFacts {
     pub option_carries: bool,
     /// A `var` Codeunit parameter, of a routine that is no publisher (`Frame::var_codeunits`).
     pub var_codeunits: bool,
-    /// A `var` Decimal parameter of a routine that is no trigger (`var_decimal_field::may_bind_decimal_fields`,
-    /// `Frame::decimal_fields`).
-    pub var_decimals: bool,
+    /// A `var` parameter of a type a field can have, of a routine that is no trigger (`var_decimal_field::may_bind_fields`,
+    /// `Frame::bound_fields`).
+    pub binds_fields: bool,
     /// A DotNet parameter passed by reference: a call hands the frame how each one is bound (`dotnet/mock_param.rs`).
     pub dotnet_refs: bool,
+    /// A `var` parameter of a Json type (`json_vars.rs`).
+    pub var_json: bool,
 }
 
 fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
@@ -510,7 +516,8 @@ fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
     f.var_lens = r.reads_var_max_len && !publisher;
     f.var_codeunits = !publisher
         && (r.locals.iter().zip(&r.by_var).take(r.params)).any(|(l, v)| *v && matches!(l.ty, RtType::Codeunit(_)));
-    f.var_decimals = var_decimal_field::may_bind_decimal_fields(r);
+    f.binds_fields = var_decimal_field::may_bind_fields(r);
+    f.var_json = json_vars::has_var_json_param(r);
     f.dotnet_refs = dotnet::mock_param::has_dotnet_ref_param(r);
     f.option_hops = !publisher && crate::var_option::has_var_option_param(r, false);
     f.option_carries = crate::var_option::has_var_option_param(r, true);
@@ -1168,6 +1175,8 @@ pub struct Session {
     pub(crate) seed_refusal: Option<String>,
     /// Whether the builtin being called has its result used (ADR-011 `ret_used`).
     pub(crate) ret_used: bool,
+    /// The handles of a Json object that are no name of it.
+    pub(crate) receiver: json_vars::ReceiverHandles,
     /// The routine `call` returned from last ended by running `exit(value)` (al-vm pages/record_trigger_answer.rs).
     pub(crate) exited_with_value: bool,
     /// The form of the text of the `FieldError` being called, for the text `GetLastErrorText(true)` answers
@@ -1269,8 +1278,6 @@ pub struct Session {
     pub(crate) permission_caller: Option<usize>,
     /// The xmlport whose export runs: the reads the runtime makes for it (not AL code) are decided as that object's.
     pub(crate) permission_run_object: Option<usize>,
-    /// The global variable (object index of the routine, slot) a query method is called on, from `run_native` to `query_op`.
-    pub(crate) query_receiver: Option<(usize, usize)>,
     /// The KeyRef method that runs was called on a declared local variable of a codeunit procedure, from `run_native` to
     /// `unopened_refs.rs` `keyref_unassigned_measured`.
     pub(crate) keyref_receiver_local: bool,
@@ -1461,34 +1468,6 @@ fn backed_companies(engine: &Engine) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The number sequences of the restored database, as a new session starts with them: the company's own under its
-/// name, the others under none. A sequence that is not known to have handed out a value (its current value is its
-/// start) hands out the start first.
-fn restored_sequences(
-    engine: &Engine,
-    company: &str,
-) -> std::collections::HashMap<(String, String), sessionops::Sequence> {
-    let mut out = std::collections::HashMap::new();
-    if let Some(td) = &engine.test_data {
-        for s in td.provider.sequences() {
-            let scope = if s.company_specific {
-                company.to_string()
-            } else {
-                String::new()
-            };
-            out.insert(
-                (scope, s.name),
-                sessionops::Sequence {
-                    increment: s.increment,
-                    seed: s.start,
-                    last: (s.current != s.start).then_some(s.current),
-                },
-            );
-        }
-    }
-    out
-}
-
 /// The platform identity of a session on `host`, its companies resolved: those `host` declares, or with a restored database
 /// that declares all of them, the companies the database knows.
 fn session_ident(engine: &Engine, host: &al_host::Host, company: &str) -> platform::Ident {
@@ -1558,14 +1537,8 @@ impl Session {
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
         let store = testdata::session_store(&engine, &ident, &event_stats, &media);
-        let sequences = restored_sequences(&engine, &company);
-        // A restored database hands out row versions after its own: every row a session writes sorts after the restored
-        // rows, as on BC, where the counter is database wide (`TableProvider::last_row_version`).
-        let restored_row_version = engine
-            .test_data
-            .as_ref()
-            .and_then(|td| td.provider.last_row_version())
-            .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX));
+        let sequences = testdata::restored_sequences(&engine, &company);
+        let restored_row_version = testdata::restored_row_version(&engine);
         let mut session = Session {
             global_language: session_language::SessionLanguage::unset(),
             caption_translations: Vec::new(),
@@ -1669,6 +1642,7 @@ impl Session {
             baseline_origin: None,
             seed_refusal: None,
             ret_used: true,
+            receiver: Default::default(),
             exited_with_value: false,
             field_error_form: None,
             error_finals: None,
@@ -1745,7 +1719,6 @@ impl Session {
             report_refusal_after_denial: None,
             permission_caller: None,
             permission_run_object: None,
-            query_receiver: None,
             keyref_receiver_local: false,
             permissions: None,
             test_object: Default::default(),
@@ -2518,7 +2491,7 @@ impl Session {
         if self.coverage.cells.is_some() {
             self.tap_cells(object, routine, &instance);
         }
-        self.first_use(&instance, routine)?;
+        self.first_use(&instance)?;
         self.note_caller_writes(&instance, object, routine)?;
         let engine = self.engine.clone();
         let r = &engine.program.objects[object].routines[routine];
@@ -2645,8 +2618,8 @@ impl Session {
                 (a @ Value::Library(..), true) if matches!(&a, Value::Library(n, _) if n == "HttpContent") => a,
                 // An HttpRequestMessage passed by reference is not handed on (`ops::convert`, `http::request_handed_on`).
                 (a @ Value::Library(..), true) if matches!(&a, Value::Library(n, _) if n == "HttpRequestMessage") => a,
-                // A BigText passed by reference too; a by-value one is a copy (`ops::convert`, al-runner issue 5940).
-                (a @ Value::Library(al_builtins::library_kind::LibraryKind::BigText, _), true) => a,
+                // A BigText passed by reference too; a by-value one is a copy (`ops::convert`, al-runner issue 5940). A query stays one variable.
+                (a @ (Value::Library(al_builtins::library_kind::LibraryKind::BigText, _) | Value::Query(_)), true) => a,
                 // A Variant holding an Integer handed to a `var` Text parameter is passed as it is: no conversion, the callee's
                 // assignment replaces it and the Variant then holds that text (types/variant/
                 // corpus:"LT VarNum Var Param"/VarTextParam_VariantArgument, `integer ok = Yes`, `variant after = filled`). Another
@@ -2674,15 +2647,10 @@ impl Session {
                 // An event argument the platform leaves unknown (RequestPageXml of SubstituteReport for an Html SaveAs, reports.rs)
                 // is passed on by value as it is: a routine that never reads it runs, a read is refused where it happens.
                 (a @ Value::Unknown(_), false) => a,
-                // An OutStream handed by value is a copy (`dotnet::unstamp_out_stream`).
-                (a @ Value::Library(al_builtins::library_kind::LibraryKind::OutStream, _), false) => {
-                    crate::dotnet::unstamp_out_stream(&a);
-                    ops::convert_plain(a, &r.locals[i].ty)?
-                }
                 // A `var` Option parameter with another member list than the value (`var_option`).
                 (a, true) if carried_kept.get(i) == Some(&true) => a,
                 (a, true) if let Some(v) = crate::var_option::var_binding(&a, &r.locals[i].ty, subscriber) => v?,
-                (a, _) => ops::convert_plain(a, &r.locals[i].ty)?,
+                (a, by_var) => Self::argument(a, &r.locals[i].ty, by_var)?,
             };
             self.by_value_session_company(&bound, &r.locals[i].ty, by_var || subscriber)?;
             locals[i] = self.bind_blobs(argument, bound)?;
@@ -2702,7 +2670,7 @@ impl Session {
             hand_on_origins,
             option_carried,
             var_codeunits: self.take_var_codeunits(facts.var_codeunits),
-            decimal_fields: self.take_decimal_fields(facts.var_decimals),
+            bound_fields: self.take_bound_fields(facts.binds_fields),
         };
         let is_try = facts.is_try;
         // [CommitBehavior] governs the whole dynamic extent of the procedure and ends when it
@@ -2834,20 +2802,13 @@ impl Session {
     /// P147_DateVariant_German, `Der Ausdruck ... kann nicht in einen ...NavText-Wert typkonvertiert werden.`); another language and the
     /// German text for Code are not pinned and are refused.
     pub(crate) fn variant_to_text_error(&self, code: bool) -> Signal {
-        let kind = if code { "NavCode" } else { "NavText" };
-        match (self.global_language(), code) {
-            (1033, _) => crate::transactions::al_error_code(
-                &format!(
-                    "The expression Microsoft.Dynamics.Nav.Runtime.NavIndirectValue cannot be type-converted to a Microsoft.Dynamics.Nav.Runtime.{kind} value."
-                ),
-                "TypeConversion",
-            ),
-            (1031, false) => crate::transactions::al_error_code(
-                "Der Ausdruck Microsoft.Dynamics.Nav.Runtime.NavIndirectValue kann nicht in einen Microsoft.Dynamics.Nav.Runtime.NavText-Wert typkonvertiert werden.",
-                "TypeConversion",
-            ),
-            (lang, _) => Signal::unsupported(format!(
-                "the TypeConversion text of a Variant into {kind} in language {lang} (not pinned)"
+        let lang = self.global_language();
+        // Danish is measured for a held Option field only; any other content keeps the refusal there.
+        match al_builtins::conv::text_conversion_text(lang, code).filter(|_| lang != 1030) {
+            Some(text) => crate::transactions::al_error_code(&text, "TypeConversion"),
+            None => Signal::unsupported(format!(
+                "the TypeConversion text of a Variant into {} in language {lang} (not pinned)",
+                if code { "NavCode" } else { "NavText" }
             )),
         }
     }
@@ -2984,8 +2945,8 @@ struct Frame {
     option_carried: Vec<crate::var_option::Carried>,
     /// Per parameter: what a `var` Codeunit parameter got from its caller (set by `finish_call`, `clear_shared_codeunit`).
     var_codeunits: Vec<Option<clear_shared_codeunit::VarCodeunit>>,
-    /// The `var` Decimal parameters bound to a record field, with the field's value (`var_decimal_field::Bound`).
-    decimal_fields: Option<Box<var_decimal_field::Bound>>,
+    /// The `var` parameters bound to a record field (`var_decimal_field::Bound`).
+    bound_fields: Option<Box<var_decimal_field::Bound>>,
     /// The report variables the routine declares (not its parameters), by slot, with the instance the declaration made
     /// (`reports/save_trigger_error.rs` `report_variable_fresh`). Empty for a routine that declares none.
     declared_reports: Vec<(usize, std::rc::Weak<RefCell<Instance>>)>,

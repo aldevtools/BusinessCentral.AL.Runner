@@ -1275,7 +1275,7 @@ impl Session {
             .into_iter()
             .filter(|(field, _, is_override)| *is_override || !overridden.contains(field))
             .map(|(field, expr, _)| FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: al_builtins::filter::filter_language(),
                 field,
                 expr,
@@ -1508,9 +1508,11 @@ impl Session {
         match method {
             RecordOp::CalcFields => {
                 self.calc_fields_asked(rec, &positions, asked)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::CalcSums => {
                 self.calc_sums(rec, &positions)?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
             }
             RecordOp::SetAutoCalcFields => {
                 let table = rec.borrow().table as usize;
@@ -1616,7 +1618,7 @@ mod tests {
 
     fn eq(field: usize, v: i32) -> FieldFilter {
         FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field,
             expr: FilterExpr::Eq(Value::Integer(v)),
@@ -1626,7 +1628,7 @@ mod tests {
 
     fn range(field: usize) -> FieldFilter {
         FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field,
             expr: FilterExpr::Range(Some(Value::Integer(1)), None),

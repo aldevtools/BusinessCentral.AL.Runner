@@ -3,7 +3,7 @@
 //!
 //! Crate root of the AL standard library: values, builtins, catalog.
 
-mod array_builtins;
+pub mod array_builtins;
 mod blob_form;
 mod closing_date_days;
 mod conv_undefined;
@@ -15,16 +15,19 @@ mod format_boolean;
 pub mod instance_cycles;
 pub mod library_kind;
 pub mod load_list;
+pub mod load_write_mark;
 pub mod metadata_not_found;
 pub mod read_isolation;
 pub mod recordref_closed;
 pub mod signature;
 pub mod stream;
+pub mod stream_after_stop;
 pub(crate) mod stream_bigtext;
 pub mod stream_borrowed;
 mod stream_call_stack;
 pub mod stream_cleared;
 mod stream_copy;
+pub mod stream_copy_cut;
 pub mod stream_line_breaks;
 pub mod stream_live_view;
 mod stream_read_len;
@@ -105,7 +108,8 @@ pub mod pinned_columns;
 pub mod placeholder_output;
 pub mod platform;
 pub mod platform_native;
-pub mod query_reopen_step;
+pub mod query_column_filter;
+pub mod query_run;
 pub mod querybuiltins;
 pub mod record_fields;
 pub mod record_into_recordref;

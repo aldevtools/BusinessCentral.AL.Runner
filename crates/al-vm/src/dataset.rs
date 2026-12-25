@@ -471,6 +471,8 @@ pub(crate) struct Dataset {
     /// For every open `DataItem`: whether its data item declares nested items (an empty `DataItems` is written).
     declares: Vec<bool>,
     root: bool,
+    /// The save is `ReportFormat::Pdf`.
+    pub pdf: bool,
     /// The report's `FormatRegion` property: the `formatRegion` of the top data items and the culture of the columns
     /// (reports/runtime/YReportPropsTests.al:34-148). `None`: the session's en-US.
     pub region: Option<(String, al_builtins::format::Region)>,
@@ -479,6 +481,8 @@ pub(crate) struct Dataset {
     pub language: Option<String>,
     /// An element written, whatever its kind.
     pub rows: usize,
+    /// The data items of the save's own run are done, and only its OnPostReport follows (`Session::save_items_done`).
+    pub items_done: bool,
     /// The `Labels` block: (column name + `Caption`, text), in the order the columns come.
     pub labels: Vec<(String, String)>,
     /// Why the Labels block cannot be written (its order is not pinned). Refused when the dataset is written, not when the run
@@ -513,6 +517,7 @@ impl Dataset {
                 && format == "Xml"
                 && matches!(target, crate::reports::SaveTarget::Stream(_))
                 && plain_call,
+            pdf: format == "Pdf",
             region,
             language: (language == 1031).then(|| "de-DE".to_string()),
             ..Self::default()

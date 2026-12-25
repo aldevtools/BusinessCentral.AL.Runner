@@ -152,9 +152,6 @@ option-enum-number-format
 page-control-rec-method-source
 page-handler-caught-error-close
 part-left-view-test-filter
-part-link-again-after-host-refill
-part-opened-view-at-host-open
-part-opened-view-without-update
 part-update-first-row-find-forward
 part-view-kept-at-host-move
 partner-login-azure-ad-subscribers
@@ -203,7 +200,6 @@ text-key-ae-sorts-as-ae
 text-surrogate-half-readers
 transaction-type-carries-to-next-test
 transaction-type-read-only-writes
-transaction-type-set-after-start
 transferfields-removed-field
 transferfields-removed-source
 tree-validate-view-refresh

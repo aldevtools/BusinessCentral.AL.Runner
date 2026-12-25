@@ -4,19 +4,15 @@
 //! conversions, corpus:"Probe JsonToken Unassigned"/UnassignedJsonToken_ActsAsANull).
 //!
 //! - **Set**: `handle_of` on the first use of a never-assigned JsonToken (`on_first_use`).
-//! - **Kept**: a shared handle (`T2 := T`, `AsValue`, `Get`) shares the cell and so the mark; a copy (`deep_clone`:
-//!   `Clone`, `Add`, `Insert`, `Set`, `Replace`) copies it (`copied`); so does the null a `ReadFrom` that fails leaves in
-//!   a variable it moved off its container before the read (`read_text_into`); a read does not change it.
-//! - **Kept by an in-place write**: `SetValue`, `SetValueToNull`, `SetValueToUndefined` and a `ReadFrom` that reads
-//!   (also into a JsonToken whose first use is that read), on a cell outside a container, change the cell in place. A
-//!   variable that shares it (`T2 := T`, `V := T.AsValue()`) sees the write in this runtime; no cell measures whether it
-//!   does in BC (the pinned container cases give the writer a node of its own:
-//!   corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken).
-//!   So the mark stays and a search on the cell stays refused, as on main.
+//! - **Kept**: a variable on the same node (`T2 := T`, `AsValue`, `Get`, a scalar an `Add` puts in a container) shows it; a
+//!   copy (`deep_clone`: `Clone`, or an `Add` of a node that already has a container) copies it (`copied`).
+//! - **Kept by a write outside a container**: `SetValue`, `SetValueToNull`, `SetValueToUndefined` and a `ReadFrom` give the
+//!   object a new node (`var::repoint`), and that node takes the mark of the old one, also when a `ReadFrom` is the first
+//!   use (`first_use_read`). So a search on it stays refused, as before the object and the node were told apart: no cell
+//!   searches such a value.
 //! - **Copied by `SetValue(JsonValue)`**: the receiver takes the source's mark (`assigned_from`).
-//! - **Cleared**: only where the writer gets a cell of its own that no other variable holds: a `ReadFrom` that reads into
-//!   a variable it moved off a container (`read_into_own_cell`; corpus:"LT P101 Array Add"/P101_Add_JsonToken), and
-//!   `SetValue` into a value inside a container, which builds a new cell without a mark.
+//! - **Cleared**: a write into an object on a member of a container: its new node has no mark
+//!   (corpus:"LT P101 Array Add"/P101_Add_JsonToken, corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken).
 //!
 //! Entry: `on_first_use`.
 
@@ -25,8 +21,15 @@ use crate::value::LibraryValue;
 
 /// The mark of the null `handle_of` writes into the never-used variable of type `type_name`: a JsonToken only. A
 /// JsonObject, JsonArray or JsonValue never filled is in the cells (`search_eq::assigned`).
-pub(super) fn on_first_use(type_name: &str) -> bool {
-    type_name.eq_ignore_ascii_case("jsontoken")
+pub(super) fn on_first_use(kind: &crate::library_kind::LibraryKind) -> bool {
+    matches!(kind, crate::library_kind::LibraryKind::JsonToken)
+}
+
+/// `read`, the node a `ReadFrom` gives the never-used variable `var` as its first content, takes the mark of a first use.
+pub(super) fn first_use_read(var: &crate::value::Value, read: &Handle) {
+    if let crate::value::Value::Library(kind, _) = var {
+        set_mark(read, on_first_use(kind));
+    }
 }
 
 fn mark(h: &Handle) -> bool {
@@ -39,8 +42,7 @@ fn set_mark(h: &Handle, on: bool) {
     }
 }
 
-/// `to`, a copy of `from`, takes its mark; so does the null a `ReadFrom` gives a variable it moves off `from`'s container
-/// before the read, until the read succeeds (a failed read leaves that null, which is no assignment).
+/// `to`, a copy of `from` or the node a write gives an object in its place, takes its mark.
 pub(super) fn copied(from: &Handle, to: &Handle) {
     set_mark(to, mark(from));
 }
@@ -51,9 +53,4 @@ pub(super) fn assigned_from(src: &Handle, dst: &Handle) {
     if mark(src) {
         set_mark(dst, true);
     }
-}
-
-/// After a `ReadFrom` read into `h`, a cell of its own the read moved the variable to: it now holds an assigned value.
-pub(super) fn read_into_own_cell(h: &Handle) {
-    set_mark(h, false);
 }

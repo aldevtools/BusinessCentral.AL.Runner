@@ -27,7 +27,9 @@ pub struct AlError {
     /// The assumptions whose answer is the text, code or frames of this error where the rest of the call kept main's answer:
     /// each reader of the last error marks them (`AlError::mark_read`), so a test that reads only the call's result stays
     /// clean. Set only for a key value Evaluate into a RecordId rejects where main rejected the text too (al-vm
-    /// `recordid_key_values.rs` `measured_key_values`, `refs.rs` `evaluate_record_id_text` on the number path).
+    /// `recordid_key_values.rs` `measured_key_values`, `refs.rs` `evaluate_record_id_text` on the number path), for the error
+    /// an empty-stream `ImportStream` with its result used leaves (`media.rs` `empty_import`), and for the last error a used
+    /// result of false leaves after a pinned filter text into a number (`evaluate/filter_text.rs`).
     pub read_hits: crate::assumptions::HitBits,
     /// The assumption whose answer is the code of this error where its text is pinned: `GetLastErrorCode` marks it, the
     /// readers of the text do not. Set only for the Commit that AutoRollback refuses (al-vm `transactions.rs`
@@ -41,6 +43,9 @@ pub struct AlError {
     /// Raised by `Error(<global Text or Code variable>)`: at a boundary no probe measured the error takes main's origin
     /// (`AlError::at_unmeasured_boundary`).
     pub global_text: bool,
+    /// Raised by `Error` with a string literal as its only argument (not a Label, a variable, a call or arguments to
+    /// substitute), and its text was not empty where it was raised. Read by al-vm `bgsession.rs` `failed_session_served`.
+    pub bare_literal: bool,
     /// Where each line of `call_stack` stood, in the same order: al-vm `callstack.rs` pushes a frame where it pushes a
     /// line ([`AlError::push_frame`]). AL code cannot read it; tools get each frame's file, line and column from it
     /// (issue 9985).

@@ -89,8 +89,17 @@ macro_rules! or_open {
 impl Session {
     /// `Op::ReadPlace`: the value of place `p` into register `d`.
     #[inline(always)]
-    fn read_place_into(&mut self, chunk: &Chunk, (d, p, value): (u16, u32, bool), f: &mut Frame) -> Result<(), Signal> {
-        let v = self.read_place(&chunk.places[p as usize], value, f)?;
+    fn read_place_into(
+        &mut self,
+        chunk: &Chunk,
+        (d, p, how): (u16, u32, PlaceRead),
+        f: &mut Frame,
+    ) -> Result<(), Signal> {
+        let place = &chunk.places[p as usize];
+        let v = match how {
+            PlaceRead::MediaReceiver(id) => self.read_media_receiver(place, id, f)?,
+            how => self.read_place(place, how == PlaceRead::Value, f)?,
+        };
         set(&mut f.locals[d as usize], v);
         Ok(())
     }
@@ -105,7 +114,7 @@ impl Session {
         (from_fieldref, own): (bool, Option<ir::BinOp>),
     ) -> Result<(), Signal> {
         let place = &chunk.places[p as usize];
-        let v = if from_fieldref && matches!(v, Value::Option(..)) {
+        let v = if from_fieldref && matches!(v, Value::Option(..) | Value::CaptionedOption(_)) {
             self.option_fieldref_assignment(place, v, f)?
         } else {
             v
@@ -123,8 +132,12 @@ impl Session {
     fn option_fieldref_assignment(&self, place: &ir::Place, v: Value, f: &Frame) -> Result<Value, Signal> {
         let ty = self.place_type(place, f);
         if !matches!(ty, RtType::Text(_) | RtType::Code(_)) || !self.supported_major() {
-            return Ok(v);
+            return Ok(al_builtins::conv::option_field_variant::read(
+                v,
+                matches!(ty, RtType::Variant),
+            ));
         }
+        let v = al_builtins::conv::option_field_variant::read_text(self, v);
         match al_builtins::fieldref_value_text::fieldref_value_into_text(&v, &ty, self) {
             Some(Ok(text)) => {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OptionFieldRefToTextField);
@@ -271,7 +284,7 @@ impl Session {
                     set(&mut f.locals[d as usize], v);
                 }
                 Op::SingleWrite { i, kind } => self.single_write_op(i as usize, kind, f),
-                Op::ReadPlace { d, p, value } => self.read_place_into(chunk, (d, p, value), f)?,
+                Op::ReadPlace { d, p, how } => self.read_place_into(chunk, (d, p, how), f)?,
                 Op::StoreLocal { i, a, p } => {
                     let v = take(f, a, nl);
                     // A Blob goes through `write` too: a Variant takes a copy (`blob_transfer::moved`).
@@ -513,8 +526,8 @@ impl Session {
                 Op::DotNet { s, d } => self.op_dotnet(&chunk.dotnets[s as usize], f, d, nl)?,
                 Op::ThisInstance { d } => Self::op_this(f, d),
                 Op::BaseInstance { d } => self.op_base(f, d)?,
-                // A `var` Decimal store reads the value in its register (`var_decimal_aux`).
-                Op::Aux { s, d, a } if let Some(r) = self.var_decimal_aux(&chunk.aux[s as usize], f, d, a) => r?,
+                // The store of a `var` parameter reads the value in its register (`var_param_aux`).
+                Op::Aux { s, d, a } if let Some(r) = self.var_param_aux(&chunk.aux[s as usize], f, d, a) => r?,
                 Op::Aux { s, d, a } => self.op_aux(&chunk.aux[s as usize], f, d, a, nl)?,
                 Op::Assert { end: stop, from, lone } => pc = self.op_assert(chunk, f, pc, stop as usize, from, lone)?,
                 Op::TryArgs { end: stop, d } => pc = self.op_try_args(chunk, f, pc, stop as usize, d)?,
@@ -657,6 +670,7 @@ impl Session {
     #[inline(never)]
     fn run_special(&mut self, site: &SpecialSite, f: &mut Frame, nl: u16) -> Result<Value, Signal> {
         use al_builtins::builtin_id::ids;
+        self.note_handler_call(Some(site.id));
         match site.id {
             ids::SESSION_BINDSUBSCRIPTION_1 | ids::SESSION_UNBINDSUBSCRIPTION_1 => {
                 let cu = site.arg.map_or(Value::Null, |a| take(f, a, nl));
@@ -753,7 +767,9 @@ impl Session {
             }
         }
         let item = match &f.locals[site.items as usize] {
-            Value::Array(items) => items.borrow().get(i as usize).cloned(),
+            // The snapshot gives its item away, so that a Json loop variable is not counted as a second name of the object
+            // (al-builtins `json/var.rs`).
+            Value::Array(items) => (items.borrow_mut().get_mut(i as usize)).map(|v| std::mem::replace(v, Value::Null)),
             _ => None,
         };
         let Some(item) = item else { return Ok(false) };
@@ -840,6 +856,7 @@ impl Session {
 
     #[inline(never)]
     fn op_dotnet(&mut self, site: &DotNetSite, f: &mut Frame, d: u16, nl: u16) -> Result<(), Signal> {
+        self.note_handler_call(None);
         let v = self.run_dotnet(site, f, nl)?;
         set(&mut f.locals[d as usize], v);
         Ok(())
@@ -871,7 +888,7 @@ impl Session {
             // A field read off what a procedure returns is the field of the returned copy (corpus record/
             // corpus:"LT P98 RecResultField").
             AuxSite::FieldOf { pos } => self.read_record_field(v, *pos)?,
-            AuxSite::QueryColumn { column, global } => self.query_column(v, *column, global.map(|g| (f.object, g)))?,
+            AuxSite::QueryColumn { column } => self.query_column(v, *column)?,
             AuxSite::Fit { max, why } => match &v {
                 Value::Text(s) | Value::Code(s) if Value::text_len(s) > *max as usize => {
                     return Err(Signal::unsupported(why.clone()));
@@ -885,8 +902,16 @@ impl Session {
                 right_pos,
             } => self.held_back_compare(*op, (v, *left_pos), (take(f, *right, nl), *right_pos))?,
             AuxSite::HeldBackOr { other } => crate::records::discarded_xrec_read::joined(&v, &take(f, *other, nl))?,
-            AuxSite::VarDecimal { i, store } => {
-                self.var_decimal_store(f, *i, *store, &v)?;
+            AuxSite::VarParam { i, store } => {
+                self.var_param_store(f, *i, *store, &v)?;
+                v
+            }
+            AuxSite::IntoVarVariant { place } => {
+                if let Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h) = &v
+                    && matches!(self.place_type(place, f), al_builtins::value::RtType::Library(_))
+                {
+                    self.variant_refs.note_bound_to_var(h);
+                }
                 v
             }
             AuxSite::TddStub { stub, ty } => {
@@ -1229,16 +1254,19 @@ impl Session {
         recv: Option<&Value>,
         values: &mut [Value],
     ) -> Result<(), Signal> {
+        self.receiver.place = site.receiver_place;
         // A held TestPage field may be passed by value. Check the callback before
         // dispatch so the plain, stream and VM paths use the same allowlist.
         if let Some(hook) = &mut self.tx.open.locks.failed_insert_hook_get {
             hook.note_call(site.id);
         }
+        self.note_handler_call(Some(site.id));
         self.note_stream_write(recv, values);
         crate::assigned_audit::own_read_end_for_operands(site.id, values);
         crate::records::rolled_read_end_for_operands(values);
+        crate::records::uncreated_import_end_for_operands(values);
         crate::blob_transfer::records_into_builtin(self.blob_sources, site.id, recv, values);
-        text_constant_arguments(site, values)
+        text_constant_arguments(self, site, values)
     }
 
     /// The guards every builtin call takes after the temp Blob step: SQL count, placeholder sizes, rendered text and the
@@ -1304,8 +1332,20 @@ impl Session {
         slot: Option<al_builtins::fieldref_value_temporal::TemporalSlot>,
         site: super::FieldValueSite,
     ) -> Result<Value, Signal> {
+        // A Text or Code target of any place takes the caption in force of a held Option (corpus PR 2594,
+        // localization/app-xliff/TranslatedOptionConversionsDa.al); every other target gets what was read.
+        let text = matches!(ty, RtType::Text(_) | RtType::Code(_));
+        let held = text && matches!(v, Value::CaptionedOption(_));
+        let v = match text {
+            true => al_builtins::conv::option_field_variant::read_text(self, v),
+            false => al_builtins::conv::option_field_variant::read(v, false),
+        };
         if site == super::FieldValueSite::TextExit {
-            return self.convert_field_value_at_exit(v, ty);
+            // An exit outside an en-US session is measured for a held Option only.
+            if !held || al_builtins::format::en_us_session(self) {
+                return self.convert_field_value_at_exit(v, ty);
+            }
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText);
         }
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
         if matches!(ty, RtType::Date | RtType::Time | RtType::DateTime) {
@@ -1398,42 +1438,6 @@ impl Session {
             }
         }
         Ok(())
-    }
-
-    /// `Media.ImportStream` and `MediaSet.ImportStream` from an InStream never created, on a field of a record: hands the record that
-    /// holds the field to the owner of the measured cell (`al_builtins::stream_cleared::import_from_uncreated`). `None` to go on.
-    fn media_import_from_uncreated(
-        &mut self,
-        site: &BuiltinSite,
-        recv: Option<&Value>,
-        values: &[Value],
-        f: &mut Frame,
-    ) -> Result<Option<Value>, Signal> {
-        use al_builtins::builtin_id::ids;
-        let set = match site.id {
-            ids::MEDIA_IMPORTSTREAM_1 | ids::MEDIA_IMPORTSTREAM_2 => false,
-            ids::MEDIASET_IMPORTSTREAM_1 => true,
-            _ => return Ok(None),
-        };
-        let uncreated = matches!(values.first(), Some(Value::Library(_, h))
-            if matches!(&*h.borrow(), al_builtins::value::LibraryValue::Empty));
-        let Some(ir::Arg::Ref(ir::Place::Field(rec, _))) = &site.receiver_arg else {
-            return Ok(None);
-        };
-        if !uncreated {
-            return Ok(None);
-        }
-        let Value::Record(r) = self.read(rec, f)? else {
-            return Ok(None);
-        };
-        let blank = matches!(recv, Some(Value::Guid(g)) if *g == [0; 16]);
-        Ok(al_builtins::stream_cleared::import_from_uncreated(
-            site.ret_used,
-            set,
-            blank,
-            &mut r.borrow_mut(),
-            values,
-        ))
     }
 
     /// A media imported into a field of a Media Resources row: BC keeps no Tenant Media row for it once the row is
@@ -1544,7 +1548,7 @@ impl Session {
                 f,
             );
         }
-        let Some(native) = site.native else {
+        let Some(mut native) = site.native else {
             return Err(Signal::unsupported(format!("builtin {}", site.id)));
         };
         let dotnet_stream = self.dotnet_stream_into_instream(site.id, &mut values)?;
@@ -1569,7 +1573,15 @@ impl Session {
                 }
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {
-                    if let al_builtins::value::RtType::Array(d, el) = self.place_type(base, f) {
+                    let base_type = self.place_type(base, f);
+                    // `Clear` of an element of an array of a Json type changes nothing (`json_vars.rs`).
+                    if idx.len() == 1 && crate::json_vars::is_json_array(&base_type) {
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::JsonVariableObjectAndNode,
+                        );
+                        return Ok(Value::Null);
+                    }
+                    if let al_builtins::value::RtType::Array(d, el) = base_type {
                         if idx.len() < d.len() {
                             // The cells of that row become the default of their type and the other rows stay (misc/lt-probes-needed-6/
                             // corpus:"LT PnF Array Row Clear"/Array_ClearRow, an Integer array[3, 4]; corpus:"LT Clear Array Row":
@@ -1633,6 +1645,11 @@ impl Session {
                 Some(ir::Arg::Ref(p)) => multi(self, p, f),
                 _ => false,
             };
+            // The source decides; a source that is the array a procedure returns has no place, there the destination does.
+            let json = |s: &Self, i: usize| matches!(site.args.get(i), Some(ir::Arg::Ref(p)) if crate::json_vars::is_json_array(&s.place_type(p, f)));
+            if json(self, 1) || json(self, 0) {
+                native = al_builtins::array_builtins::copy_json_array;
+            }
             if src_multi {
                 return al_builtins::native::raise(
                     "CopyArray: The source array must be one dimensional.",
@@ -1651,6 +1668,9 @@ impl Session {
             }
         }
         let opened_stream = crate::stream_holder::opened_stream(site.id, &values);
+        if site.page_run_variant {
+            self.variant_refs.page_run_record = true;
+        }
         let result = self.run_native(
             native,
             site.id,
@@ -1662,6 +1682,9 @@ impl Session {
             site.ret_used,
             f,
         );
+        if site.page_run_variant {
+            self.variant_refs.page_run_record = false;
+        }
         if let (Some(open), Ok(_)) = (open, &result) {
             self.temp_blob_attach_open(*open);
         }
@@ -1711,30 +1734,30 @@ fn holds_stream(v: &Value) -> bool {
 /// The arguments of a builtin as it gets them when one is a TextConstant or a captioned Option field a Variant held
 /// (`al_builtins::conv::text_constant`).
 #[inline]
-fn text_constant_arguments(site: &BuiltinSite, values: &mut [Value]) -> Result<(), Signal> {
+fn text_constant_arguments(s: &Session, site: &BuiltinSite, values: &mut [Value]) -> Result<(), Signal> {
     if !values
         .iter()
         .any(|v| matches!(v, Value::TextConst(..) | Value::CaptionedOption(_)))
     {
         return Ok(());
     }
-    al_builtins::conv::text_constant::read_arguments(site.id.name(), values, |i| {
+    al_builtins::conv::text_constant::read_arguments(s, site.id.name(), values, |i| {
         matches!(site.args.get(i), Some(ir::Arg::Ref(_)))
     })
 }
 
 impl Session {
-    /// `Some` when `site` is the store of a `var` Decimal parameter, emitted with `d == a` (the value stays in its register):
-    /// `Session::var_decimal_store` reads the value in register `a` where it is, and a frame with no bound field skips the
+    /// `Some` when `site` is the store of a `var` parameter, emitted with `d == a` (the value stays in its register):
+    /// `Session::var_param_store` reads the value in register `a` where it is, and a frame with no bound field skips the
     /// call (nothing to check or mark). `None` for any other site.
     #[inline]
-    fn var_decimal_aux(&self, site: &AuxSite, f: &Frame, d: u16, a: u16) -> Option<Result<(), Signal>> {
-        let (AuxSite::VarDecimal { i, store }, true) = (site, d == a) else {
+    fn var_param_aux(&self, site: &AuxSite, f: &Frame, d: u16, a: u16) -> Option<Result<(), Signal>> {
+        let (AuxSite::VarParam { i, store }, true) = (site, d == a) else {
             return None;
         };
-        if f.decimal_fields.is_none() {
+        if f.bound_fields.is_none() {
             return Some(Ok(()));
         }
-        Some(self.var_decimal_store(f, *i, *store, &f.locals[a as usize]))
+        Some(self.var_param_store(f, *i, *store, &f.locals[a as usize]))
     }
 }

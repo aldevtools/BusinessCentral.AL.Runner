@@ -154,6 +154,7 @@ impl Bridge {
     /// Blob since the bridge took it: else a later rewrite would see the AL change as the bridge's own (al-runner issue 9291).
     fn append(&mut self, bytes: &[u8]) {
         let unchanged = self.blob.borrow().content_edits == self.edits;
+        al_builtins::stream_copy_cut::used(&self.blob, self.opened_at);
         write_routed(&self.blob, bytes, Route::Unmeasured);
         if unchanged {
             self.edits = self.blob.borrow().content_edits;
@@ -162,7 +163,8 @@ impl Bridge {
 
     /// The whole content .NET rewrote, as the Blob's bytes; the caller checked that the Blob still held the bridge's bytes.
     fn replace(&mut self, bytes: &[u8]) {
-        al_builtins::stream::replace_bytes(&self.blob, bytes);
+        al_builtins::stream_copy_cut::used(&self.blob, self.opened_at);
+        al_builtins::stream_line_breaks::replace_bytes(&self.blob, bytes);
         self.edits = self.blob.borrow().content_edits;
     }
 }
@@ -1422,6 +1424,7 @@ impl Session {
                 if let Err(why) = engine.dotnet.policy.check(None, &clr_type, Access::Member("Read")) {
                     return unsupported(format!("DotNet {clr_type}: {why}"));
                 }
+                al_builtins::stream_copy_cut::used_by_platform(&h.borrow());
                 let blob = match &*h.borrow() {
                     LibraryValue::OutStream(blob, ..) => blob.clone(),
                     other => {
@@ -1436,11 +1439,9 @@ impl Session {
                 if count.is_some() {
                     write_routed(&blob, &bytes, Route::Unmeasured);
                 } else {
-                    let cuts = blob.borrow().dotnet_ahead;
+                    let end = al_builtins::stream_copy_cut::end_from_dotnet(&blob, &clr_type);
                     al_builtins::stream::write_bytes(&blob, &bytes);
-                    if cuts {
-                        al_builtins::stream_borrowed::cut_after_copy(&blob);
-                    }
+                    al_builtins::stream_copy_cut::cut(&blob, out, end);
                 }
                 self.close_temporary_entry_stream(src)
             }
@@ -1792,6 +1793,7 @@ impl Session {
                     // and BC hands .NET that Blob's own stream: refused. So is one whose bytes a served .NET rewrite made:
                     // the AL position after it is not measured (`BlobBuf::dotnet_rewritten`). So is one a `GZipStream.CopyTo` left
                     // in front of its bytes (`BlobBuf::dotnet_ahead`).
+                    al_builtins::stream_after_stop::before_other_writer(blob);
                     let buf = blob.borrow();
                     if buf.render_pending.as_deref() == Some(al_builtins::stream::DOTNET_BRIDGE_OVERWRITTEN)
                         || buf.dotnet_rewritten

@@ -26,8 +26,9 @@ pub struct FieldInfo {
     pub modified: bool,
     /// A `modify` block of a table extension sets `Caption` or `CaptionML` of the field.
     pub caption_modified: bool,
-    /// A `modify` block of a table extension sets `OptionCaption` or `OptionCaptionML` of the field.
-    pub option_caption_modified: bool,
+    /// The table extensions whose `modify` block sets `OptionCaption` or `OptionCaptionML` of the field, in merge order (the
+    /// last one gives the text).
+    pub option_caption_modified_by: Vec<usize>,
     /// The `InitValue` property as written.
     pub init_value: Option<String>,
     pub auto_increment: bool,
@@ -251,7 +252,7 @@ fn merged_members(ws: &Workspace, i: usize) -> Members {
                         field.caption_modified = true;
                     }
                     if k.eq_ignore_ascii_case("OptionCaption") || k.eq_ignore_ascii_case("OptionCaptionML") {
-                        field.option_caption_modified = true;
+                        field.option_caption_modified_by.push(e);
                     }
                     // A modify block that sets TableRelation gives the field a relation (record/ table extension: misc/
                     // corpus:"LT P194 Rel Src Test": Validate of the field finds the related table, and
@@ -407,6 +408,15 @@ pub(crate) fn own_fields(ws: &Workspace, i: usize) -> Vec<(u32, FieldInfo)> {
         .collect()
 }
 
+/// Field `name` as object `i` (a table or a table extension) declares it, before any `modify`; a table's system fields too.
+pub(crate) fn own_field(ws: &Workspace, i: usize, name: &str) -> Option<FieldInfo> {
+    if !ws.usable(i) {
+        return None;
+    }
+    let own = own_members(ws, i).fields;
+    own.into_iter().find(|f| f.name.eq_ignore_ascii_case(name))
+}
+
 /// The values object `i` (an enum or an enum extension) declares itself (`--tdd`, `check::tdd_decl`).
 pub(crate) fn own_enum_values(ws: &Workspace, i: usize) -> Vec<(u32, String)> {
     own_members(ws, i).enum_values
@@ -473,7 +483,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     properties: f.properties().map(|p| (p.name(), p.value_text())).collect(),
                     relations: prop("TableRelation").map(|v| vec![(v, None)]).unwrap_or_default(),
                     caption_modified: false,
-                    option_caption_modified: false,
+                    option_caption_modified_by: Vec::new(),
                     modified: false,
                 });
             }
@@ -540,7 +550,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                 },
                 relations: Vec::new(),
                 caption_modified: false,
-                option_caption_modified: false,
+                option_caption_modified_by: Vec::new(),
                 modified: false,
             });
         }
@@ -566,7 +576,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     ],
                     relations: Vec::new(),
                     caption_modified: false,
-                    option_caption_modified: false,
+                    option_caption_modified_by: Vec::new(),
                     modified: false,
                 });
             }

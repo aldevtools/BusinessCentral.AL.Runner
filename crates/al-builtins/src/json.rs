@@ -7,15 +7,20 @@
 //! `Get` shares the child. Behaviour the corpus does not pin (error texts,
 //! duplicate keys, out-of-range indexes) raises `Signal::Unsupported`.
 //!
+//! A variable's cell points at its node (`json/var.rs`): reach the node through `node_handle`, never through the cell.
+//!
 //! Entry points: `Handle`, `JsonCell`, `JsonNode`, `Scalar`.
 
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
 use crate::signature::Signature;
 use crate::value::{LibraryValue, Value};
+use rust_decimal::Decimal;
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
+mod double;
 mod filter;
 mod parse;
 pub use parse::object_from_text;
@@ -33,6 +38,9 @@ mod tolerant;
 use scalars::*;
 mod text_number;
 mod used_return;
+mod var;
+pub use var::{array_element_copy, node_handle};
+use var::{handle_of, object_on};
 mod walk;
 mod yaml;
 use yaml::{read_from_yaml, write_to_yaml};
@@ -49,6 +57,11 @@ pub struct JsonCell {
     /// A null this runtime wrote, not an AL assignment; `search_eq` refuses it. Set, kept and cleared only by
     /// `unassigned_null`, which documents its lifecycle.
     pub unassigned_null: bool,
+    /// A scalar a variable holds and a container took as it is (`var::note_added`, the owner).
+    pub added_scalar: bool,
+    /// A write moved one object off this node and left other objects on it, so what one of those reads here is only the
+    /// model's result ([`var`]).
+    pub left_behind: bool,
 }
 
 #[derive(Debug)]
@@ -65,8 +78,12 @@ pub enum Scalar {
     /// A typed AL value: Boolean, Integer, BigInteger, Byte, Decimal, Text, Code,
     /// Char, Date, Time, DateTime, Duration or Option.
     Val(Value),
+    /// A number with a fraction or an exponent read from JSON text: BC holds it as a double. The Decimal is the number as it
+    /// is written back; it parses back to the same double. Every reader reads that Decimal, except `AsDecimal`,
+    /// which converts the double (`double.rs`). A Decimal set from AL is a `Val`.
+    Double(Decimal),
     /// A number the way .NET writes it, when no AL value holds it: an exponent form, `-0.0`, an integer beyond a
-    /// Decimal (corpus:"PA Json Contracts"/ExponentNumbers_ReadAndWrite). Written as it is; no AL read of it is pinned.
+    /// Decimal (corpus:"PA Json Contracts"/ExponentNumbers_ReadAndWrite). Written as it is; `AsDecimal` reads the double (`double.rs`).
     Raw(String),
     /// A double beyond the range of numbers (`Infinity`, `1e400`), written as the text `"Infinity"` or `"-Infinity"`
     /// (corpus:"LT JsT ReadFrom"/NumberTextsRoundtrip, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_1, corpus:"LT AY Json ReadFrom Tolerant"/ReadFrom_EmptyElementsAndSpecialNumbers_2). Only writing it and asking its kind are
@@ -76,6 +93,17 @@ pub enum Scalar {
     },
 }
 
+impl Scalar {
+    /// The AL value readers see: the one it was set from, or the Decimal a number read as a double is written as.
+    fn al_value(&self) -> Option<Cow<'_, Value>> {
+        match self {
+            Scalar::Val(v) => Some(Cow::Borrowed(v)),
+            Scalar::Double(d) => Some(Cow::Owned(Value::Decimal(*d))),
+            Scalar::Null | Scalar::Undefined | Scalar::Raw(_) | Scalar::Infinite { .. } => None,
+        }
+    }
+}
+
 fn error(message: impl Into<String>, code: &str) -> Signal {
     Signal::Error(Box::new(crate::native::AlError {
         message: message.into(),
@@ -83,6 +111,22 @@ fn error(message: impl Into<String>, code: &str) -> Signal {
         call_stack: String::new(),
         ..Default::default()
     }))
+}
+
+const RENDERING_PAYLOAD_CODE: &str = "ReportRendering:Json";
+
+/// A report's rendering payload that Business Central cannot read
+/// (corpus:"LT AB Tests"/RenderSaveAsPdf).
+pub fn rendering_payload_unreadable() -> Signal {
+    error(
+        "Unable to deserialize report rendering payload.",
+        RENDERING_PAYLOAD_CODE,
+    )
+}
+
+/// Whether `e` is [`rendering_payload_unreadable`].
+pub fn is_rendering_payload_unreadable(e: &crate::native::AlError) -> bool {
+    e.code == RENDERING_PAYLOAD_CODE
 }
 
 /// A failed conversion, as .NET words it (corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode).
@@ -99,8 +143,10 @@ pub fn unpinned_object(why: &'static str) -> Value {
         parent: None,
         unpinned: Some(why),
         unassigned_null: false,
+        added_scalar: false,
+        left_behind: false,
     })));
-    Value::Library("JsonObject".into(), h)
+    object_on("JsonObject", h)
 }
 
 fn new_handle(node: JsonNode) -> Handle {
@@ -109,40 +155,9 @@ fn new_handle(node: JsonNode) -> Handle {
         parent: None,
         unpinned: None,
         unassigned_null: false,
+        added_scalar: false,
+        left_behind: false,
     })))
-}
-
-/// The handle of a JSON-family value, giving a never-used JsonObject / JsonArray /
-/// JsonValue variable its empty content on first use.
-fn handle_of(v: &Value) -> Result<Handle, Signal> {
-    let Value::Library(name, h) = v else {
-        return unsupported(format!("{} used as a JSON handle", v.describe()));
-    };
-    if matches!(&*h.borrow(), LibraryValue::Empty) {
-        let node = match name.to_ascii_lowercase().as_str() {
-            "jsonobject" => JsonNode::Object(Vec::new()),
-            "jsonarray" => JsonNode::Array(Vec::new()),
-            // A cleared JsonValue is null, not undefined (corpus:"Probe Type Forms":
-            // Clear_JsonTypes_GiveFreshUnassigned, BC 27.5); a never-used one is the same state (assumed).
-            "jsonvalue" => JsonNode::Scalar(Scalar::Null),
-            // An unassigned JsonToken acts as a JSON null (corpus:"Probe JsonToken Unassigned").
-            "jsontoken" => JsonNode::Scalar(Scalar::Null),
-            other => return unsupported(format!("use of an unassigned {other}")),
-        };
-        *h.borrow_mut() = LibraryValue::Json(JsonCell {
-            node,
-            parent: None,
-            unpinned: None,
-            unassigned_null: unassigned_null::on_first_use(name),
-        });
-    }
-    match &*h.borrow() {
-        LibraryValue::Json(JsonCell {
-            unpinned: Some(why), ..
-        }) => unsupported(*why),
-        LibraryValue::Json(_) => Ok(h.clone()),
-        other => unsupported(format!("{name} handle holding {}", other.describe())),
-    }
 }
 
 fn recv(r: Option<&mut Value>) -> Result<Handle, Signal> {
@@ -150,10 +165,6 @@ fn recv(r: Option<&mut Value>) -> Result<Handle, Signal> {
         Some(v) => handle_of(v),
         None => unsupported("JSON method without a receiver"),
     }
-}
-
-fn tagged(name: &str, h: Handle) -> Value {
-    Value::Library(name.into(), h)
 }
 
 fn with_node<T>(h: &Handle, f: impl FnOnce(&mut JsonNode) -> T) -> T {
@@ -221,15 +232,12 @@ fn is_ancestor_or_self(maybe_ancestor: &Handle, h: &Handle) -> bool {
     false
 }
 
-/// The handle to store when `child` is added to `container`: the child itself when it
-/// is free, a deep copy when it already belongs to a tree (or would form a cycle).
-/// Docs/probes-needed.md records that the corpus does not pin sharing versus copying.
+/// The handle to store when `child` is added to `container`: the child itself when it is free, a deep copy when it already
+/// belongs to a tree (or would form a cycle). A variable on the child is then on the member; a JsonValue set to another
+/// value afterwards takes a node of its own and leaves the container as it was (`var::repoint`;
+/// corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime).
 fn attachable(container: &Handle, child: Handle) -> Handle {
-    let attached = parent_of(&child).is_some();
-    // A value token is copied whether or not it has a parent: a JsonValue set to another value afterwards leaves the
-    // container as it was (corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime).
-    let scalar = with_node(&child, |n| matches!(n, JsonNode::Scalar(_)));
-    if attached || scalar || is_ancestor_or_self(&child, container) {
+    if parent_of(&child).is_some() || is_ancestor_or_self(&child, container) {
         deep_clone(&child)
     } else {
         child
@@ -276,6 +284,7 @@ fn node_for(v: &Value) -> Result<Handle, Signal> {
 
 fn attach(container: &Handle, child: Handle) -> Handle {
     let child = attachable(container, child);
+    var::note_added(&child);
     set_parent(&child, Some(container));
     child
 }
@@ -333,6 +342,31 @@ fn write_string(out: &mut String, s: &str) {
         }
     }
     out.push('"');
+}
+
+/// Writes a decimal into JSON text.
+fn write_decimal(d: Decimal, out: &mut String) {
+    // A decimal keeps its scale: 1.50 is written as 1.50
+    // (corpus:"Probe Json Contracts"/JsonObject_WriteTo_IsCompactAndKeepsInsertionOrder).
+    // A decimal beyond 18 significant digits is cut there (corpus:"PA Json Contracts"/WriteTo_NumberForms:
+    // 12345678901234567890.0 is written 12345678901234567900.0).
+    let digits = d.abs().mantissa().to_string().len();
+    let text = if digits > 18 {
+        // The zeros the cut leaves behind are not written (corpus:"LT JsT WriteTo Streams"/NumberFormattingInWriteTo, 12345678901234567900.0).
+        let t = d.round_sf(18).unwrap_or(d).to_string();
+        if t.contains('.') {
+            t.trim_end_matches('0').trim_end_matches('.').to_string()
+        } else {
+            t
+        }
+    } else {
+        d.to_string()
+    };
+    // A whole decimal is written with `.0` (corpus:"LT P101 Array Add"/P101_Add_Decimal: 0 is `0.0`).
+    out.push_str(&text);
+    if !text.contains('.') {
+        out.push_str(".0");
+    }
 }
 
 /// Compact JSON (no whitespace); the corpus only pins `{}`, `[]` and that keys appear quoted
@@ -401,6 +435,7 @@ fn write_by(h: &Handle, out: &mut String, writer: Writer) -> Result<(), Signal> 
         Step::Scalar(Scalar::Infinite { .. }) => {
             return unsupported("writing an infinite JSON number here (not pinned)");
         }
+        Step::Scalar(Scalar::Double(d)) => write_decimal(d, out),
         Step::Scalar(Scalar::Raw(t)) => out.push_str(&t),
         Step::Scalar(Scalar::Val(v)) => match v {
             Value::Boolean(b) => out.push_str(if b { "true" } else { "false" }),
@@ -410,29 +445,7 @@ fn write_by(h: &Handle, out: &mut String, writer: Writer) -> Result<(), Signal> 
             // A Duration is its milliseconds (corpus:"PA Json Contracts"/ValueTypes_DurationTimeDateTime, `"dur":1500`).
             Value::Duration(n) => out.push_str(&n.to_string()),
             Value::Option(n, _) => out.push_str(&n.to_string()),
-            // A decimal keeps its scale: 1.50 is written as 1.50
-            // (corpus:"Probe Json Contracts"/JsonObject_WriteTo_IsCompactAndKeepsInsertionOrder).
-            // A decimal beyond 18 significant digits is cut there (corpus:"PA Json Contracts"/WriteTo_NumberForms:
-            // 12345678901234567890.0 is written 12345678901234567900.0).
-            Value::Decimal(d) => {
-                let digits = d.abs().mantissa().to_string().len();
-                let text = if digits > 18 {
-                    // The zeros the cut leaves behind are not written (corpus:"LT JsT WriteTo Streams"/NumberFormattingInWriteTo, 12345678901234567900.0).
-                    let t = d.round_sf(18).unwrap_or(d).to_string();
-                    if t.contains('.') {
-                        t.trim_end_matches('0').trim_end_matches('.').to_string()
-                    } else {
-                        t
-                    }
-                } else {
-                    d.to_string()
-                };
-                // A whole decimal is written with `.0` (corpus:"LT P101 Array Add"/P101_Add_Decimal: 0 is `0.0`).
-                out.push_str(&text);
-                if !text.contains('.') {
-                    out.push_str(".0");
-                }
-            }
+            Value::Decimal(d) => write_decimal(d, out),
             // An undefined Date, Time and DateTime are written as the first day, midnight and the first day at midnight, the
             // date-time without the `Z` (corpus:"LT P101 Array Add"/P101_Add_Date `0001-01-01`, P101_Add_Time
             // `00:00:00`, P101_Add_DateTime `0001-01-01T00:00:00.0000000`).
@@ -584,7 +597,7 @@ fn object_values(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Res
     let values = with_node(&h, |n| match n {
         JsonNode::Object(kids) => Ok(kids
             .iter()
-            .map(|(_, c)| tagged("JsonToken", c.clone()))
+            .map(|(_, c)| object_on("JsonToken", c.clone()))
             .collect::<Vec<_>>()),
         _ => unsupported("JsonObject.Values on a JSON value that is not an object"),
     })?;
@@ -631,7 +644,7 @@ fn object_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result
     let h = recv(r)?;
     match object_get_child(&h, &a[0])? {
         Some(child) => {
-            a[1] = tagged("JsonToken", child);
+            a[1] = object_on("JsonToken", child);
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
@@ -719,7 +732,7 @@ fn token_type_name(h: &Handle) -> Result<&'static str, Signal> {
         },
         JsonNode::Scalar(Scalar::Undefined) => unsupported("the JSON type name of an undefined value"),
         JsonNode::Scalar(Scalar::Infinite { .. }) => unsupported("the JSON type name of an infinite number"),
-        JsonNode::Scalar(Scalar::Raw(_)) => Ok("Float"),
+        JsonNode::Scalar(Scalar::Double(_) | Scalar::Raw(_)) => Ok("Float"),
     })
 }
 
@@ -852,7 +865,7 @@ fn child_as(child: Handle, want: &str, tag: &str) -> Result<Value, Signal> {
         )
     });
     if ok {
-        Ok(tagged(tag, child))
+        Ok(object_on(tag, child))
     } else {
         unsupported(format!(
             "{tag} requested from {} (error text not pinned yet)",
@@ -874,7 +887,7 @@ fn obj_get_kind(r: Option<&mut Value>, a: &mut [Value], want: &str, tag: &str, t
                 )
             });
             if ok {
-                Ok(tagged(tag, c))
+                Ok(object_on(tag, c))
             } else {
                 Err(conversion(token_type_name(&c)?, to))
             }
@@ -984,7 +997,8 @@ fn array_set(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<
 /// `IndexOf(Value)`: the index of the first element that is the value, -1 when there is none. A typed value compares by value
 /// (corpus:"LT P101 Array IndexOf"/P101_IndexOf_Boolean `dup_first`, `empty`); a JsonObject or JsonArray is found only when the array holds that
 /// very object, never an equal copy (:P101_IndexOf_JsonObject, :P101_IndexOf_JsonArray). A typed value against an element of
-/// another type is refused, and so is a JsonToken or JsonValue that holds a scalar outside `scalar_token_found_alone`.
+/// another type is refused. A JsonToken or JsonValue that holds a scalar is found by its own place, and refused when it is
+/// no element of the array.
 fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
     let kids: Vec<Handle> = with_node(&h, |n| match n {
@@ -993,8 +1007,8 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
     })?;
     let needle = &a[0];
     // A JsonToken never assigned is in no array that holds no null (corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_foreign' `indexof_foreign` -1).
-    let unassigned_token = matches!(needle, Value::Library(name, h)
-        if name.eq_ignore_ascii_case("jsontoken") && matches!(&*h.borrow(), LibraryValue::Empty));
+    let unassigned_token =
+        matches!(needle, Value::Library(name, _) if name.eq_ignore_ascii_case("jsontoken")) && var::never_used(needle);
     if unassigned_token
         && !kids
             .iter()
@@ -1004,22 +1018,32 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
     }
     let found = if matches!(needle, Value::Library(..)) {
         let target = handle_of(needle)?;
-        if with_node(&target, |n| matches!(n, JsonNode::Scalar(_))) && !scalar_token_found_alone(&kids, &target) {
-            return unsupported(
-                "JsonArray.IndexOf of a JsonToken or JsonValue holding a scalar (which element it names is not modelled)",
-            );
+        let at = kids.iter().position(|k| Rc::ptr_eq(k, &target));
+        if with_node(&target, |n| matches!(n, JsonNode::Scalar(_))) {
+            // An element of this array is found at its own place (corpus PR 2578, the IndexOf cells). A scalar that is
+            // no element of it is not measured.
+            let Some(at) = at else {
+                return unsupported(
+                    "JsonArray.IndexOf of a JsonToken or JsonValue holding a scalar (which element it names is not modelled)",
+                );
+            };
+            if !pinned_token_place(&kids, at, &target) {
+                crate::assumptions::assume(crate::assumptions::Assumption::JsonVariableObjectAndNode);
+            }
         }
-        kids.iter().position(|k| Rc::ptr_eq(k, &target))
+        var::place_read(&target);
+        at
     } else {
         let mut at = None;
         for (i, k) in kids.iter().enumerate() {
             let same = with_node(k, |n| match n {
-                JsonNode::Scalar(Scalar::Val(v)) => {
+                JsonNode::Scalar(s @ (Scalar::Val(_) | Scalar::Double(_))) => {
+                    let v = &*s.al_value()?;
                     // A Text against a Code element and the other way round: texts that differ also when the case is
                     // ignored do not match (corpus:"LT P101 Code Label"/P101_ArrayCodeLabelValues, `indexof_label` 1 and
                     // `indexof_text10` 2 pass the Code "ABC" at 0). Texts that differ only in case, or are equal, are not pinned.
                     let strings = matches!(
-                        (&*v, needle),
+                        (v, needle),
                         (Value::Text(_), Value::Code(_)) | (Value::Code(_), Value::Text(_))
                     );
                     if strings {
@@ -1044,7 +1068,7 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
                             Value::Char(n) => Some(i64::from(*n)),
                             _ => None,
                         };
-                        match (&*v, needle) {
+                        match (v, needle) {
                             // A stored Char and an Integer compare as numbers (corpus:"LT JsonTyped Char Read":
                             // 132 `idx_int_70` 0, corpus:"LT JsonTyped Char Read"/P192_Array_Char_Insert_Set_IndexOf#'idx_missing' `idx_missing` passes the Integer 2 for Char 72).
                             (Value::Char(_), Value::Integer(_)) | (Value::Integer(_), Value::Char(_)) => {
@@ -1082,21 +1106,17 @@ fn array_index_of(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Re
     Ok(Value::Integer(found.map_or(-1, |i| i as i32)))
 }
 
-/// Whether `IndexOf` of a token holding a scalar is the token's own place in the array: the token is an element of this
-/// array (taken with `Get`, or a copy of such a token), and every element before it is a number while the token holds a
-/// text, or it is the first element (corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_two' `indexof_two` 1 after the number 1, corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_alias' `indexof_alias`
-/// 0). Whether BC compares such a token by value or by place is not pinned, so every other array refuses.
-fn scalar_token_found_alone(kids: &[Handle], target: &Handle) -> bool {
-    let Some(at) = kids.iter().position(|k| Rc::ptr_eq(k, target)) else {
-        return false;
-    };
+/// Whether the pinned corpus has `IndexOf` answering `at` for the element `target`: it is the first element, or it holds a
+/// text and every element before it is a number (corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_two' `indexof_two` 1
+/// after the number 1, corpus:"LT JsT Array Basics"/IndexOfAndClone#'indexof_alias' `indexof_alias` 0).
+fn pinned_token_place(kids: &[Handle], at: usize, target: &Handle) -> bool {
     let number = |h: &Handle| {
         with_node(h, |n| {
             matches!(
                 n,
-                JsonNode::Scalar(Scalar::Val(
-                    Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)
-                ))
+                JsonNode::Scalar(
+                    Scalar::Val(Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) | Scalar::Double(_)
+                )
             )
         })
     };
@@ -1111,14 +1131,15 @@ fn scalar_token_found_alone(kids: &[Handle], target: &Handle) -> bool {
 pub fn array_items(v: &Value) -> Option<Vec<Value>> {
     let Value::Library(name, h) = v else { return None };
     // A never-used or cleared JsonArray has no items (corpus:"LT JsT Array Basics"/ForeachAndPath, ForeachAndPath).
-    if matches!(&*h.borrow(), LibraryValue::Empty) && name.eq_ignore_ascii_case("jsonarray") {
+    if var::never_used(v) && name.eq_ignore_ascii_case("jsonarray") {
         return Some(Vec::new());
     }
+    let h = &node_handle(h);
     if !matches!(&*h.borrow(), LibraryValue::Json(_)) {
         return None;
     }
     with_node(h, |n| match n {
-        JsonNode::Array(kids) => Some(kids.iter().map(|k| tagged("JsonToken", k.clone())).collect()),
+        JsonNode::Array(kids) => Some(kids.iter().map(|k| object_on("JsonToken", k.clone())).collect()),
         _ => None,
     })
 }
@@ -1135,7 +1156,7 @@ fn array_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<
     let h = recv(r)?;
     match array_get_child(&h, &a[0])? {
         Some(child) => {
-            a[1] = tagged("JsonToken", child);
+            a[1] = object_on("JsonToken", child);
             Ok(Value::Boolean(true))
         }
         None if c.ret_used() => Ok(Value::Boolean(false)),
@@ -1169,7 +1190,8 @@ fn read_from(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value], want: Opti
     } else {
         Reader::ReadFromText
     };
-    let answer = read_text_into(used, r, &text, want, reader)?;
+    let own = own_handles(c, &r);
+    let answer = read_text_into(used, r, &text, want, reader, own)?;
     // A text that is no JSON at all, with the result used: false, and the statement's error "The data does not represent a
     // valid JSON token." (InvalidJsonData) is left as the last error without raising it (corpus:"JSON Object Used Return"/ObjectReadFrom_InvalidText_UsedForms;
     // corpus:"JSON Array Used Return"/ArrayReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/TokenReadFrom_InvalidText_UsedForms, corpus:"JSON Array Used Return"/ValueReadFrom_InvalidText_UsedForms for a JsonArray, JsonToken
@@ -1233,7 +1255,8 @@ fn marks_only_in_string_values(text: &str, want: Option<&str>) -> bool {
 /// corpus:"LT UF Evaluate Json Rfc"/JsonArray_UsedAfterEvaluate the array is usable afterwards; al-runner issue 6175).
 pub fn evaluate_array(c: &mut dyn Ctx, slot: &mut Value, text: &str) -> Result<Value, Signal> {
     // Pinned by corpus:"LT UF Evaluate Json Rfc" JsonArray_Texts, JsonArray_UsedAfterEvaluate (was assumption `evaluate-json-array`).
-    match read_text_into(false, Some(slot), text, Some("array"), Reader::Other) {
+    let own = c.receiver_holders(slot);
+    match read_text_into(false, Some(slot), text, Some("array"), Reader::Other, own) {
         Err(Signal::Error(e)) if c.ret_used() => {
             c.set_last_error(*e);
             Ok(Value::Boolean(false))
@@ -1250,25 +1273,21 @@ fn read_text_into(
     text: &str,
     want: Option<&str>,
     reader: Reader,
+    own: usize,
 ) -> Result<Value, Signal> {
-    let mut r = r;
-    let mut h = recv(r.as_deref_mut())?;
-    let mut moved = false;
-    // A variable whose node sits inside a container (it was added) reads into a new node of its own: the container keeps what it
-    // holds (corpus:"LT P101 Array Add"/P101_Add_JsonToken, `Tk.ReadFrom(..)` after `A.Add(Tk)` leaves `A` as it was).
-    if parent_link(&h).and_then(|w| w.upgrade()).is_some() {
-        if let Some(slot @ Value::Library(..)) = r {
-            let Value::Library(name, _) = &*slot else {
-                unreachable!()
-            };
-            let fresh = new_handle(JsonNode::Scalar(Scalar::Null));
-            unassigned_null::copied(&h, &fresh);
-            *slot = Value::Library(name.clone(), fresh.clone());
-            h = fresh;
-            moved = true;
+    let Some(var) = r else {
+        return unsupported("JSON method without a receiver");
+    };
+    // A variable never used takes the node that was read as its first content; a text that does not read leaves it with
+    // the empty content of a first use, as any other method does.
+    let before = var::before_read(var, own)?;
+    let syntax = match parse_by(text, reader, Some(ReadInto::of(want))) {
+        Ok(syntax) => syntax,
+        Err(e) => {
+            read_failed(var, before.as_ref())?;
+            return Err(e);
         }
-    }
-    let syntax = parse_by(text, reader, Some(ReadInto::of(want)))?;
+    };
     let parsed = syntax.clone().filter(|p| {
         with_node(p, |n| {
             matches!(
@@ -1281,6 +1300,7 @@ fn read_text_into(
         })
     });
     let Some(parsed) = parsed else {
+        read_failed(var, before.as_ref())?;
         return if ret_used {
             Ok(Value::Boolean(false))
         } else if syntax.is_none() {
@@ -1311,26 +1331,27 @@ fn read_text_into(
             ))
         };
     };
-    let LibraryValue::Json(JsonCell { node, .. }) = std::mem::take(&mut *parsed.borrow_mut()) else {
-        unreachable!("parse builds JSON nodes")
-    };
-    if let LibraryValue::Json(cell) = &mut *h.borrow_mut() {
-        // The mark stays as it is: `unassigned_null` decides (`read_into_own_cell`).
-        cell.node = node;
-        cell.unpinned = None;
+    // The object takes the node that was read (`var.rs`). The mark: `unassigned_null` decides.
+    match &before {
+        None => unassigned_null::first_use_read(var, &parsed),
+        Some(b) if b.in_container => {}
+        Some(b) => unassigned_null::copied(&b.old, &parsed),
     }
-    if moved {
-        unassigned_null::read_into_own_cell(&h);
-    }
-    // The children were adopted by the temporary root; re-point them at the receiver.
-    adopt_children(&h);
+    var::repoint(var, before.as_ref(), parsed);
     Ok(Value::Boolean(true))
 }
 
-fn parent_link(h: &Handle) -> Option<Weak<RefCell<LibraryValue>>> {
-    match &*h.borrow() {
-        LibraryValue::Json(c) => c.parent.clone(),
-        _ => None,
+/// A `ReadFrom` whose text does not read leaves the object on its node, also a node that sits in a container: the names
+/// of the object and the container show what they did (assumption `json-variable-object-and-node`, the cells with a
+/// text that is not Json after a member was added). A variable never used gets the content of a first use.
+fn read_failed(var: &Value, before: Option<&var::Repoint>) -> Result<(), Signal> {
+    match before {
+        None => handle_of(var).map(|_| ()),
+        Some(b) if b.in_container => {
+            crate::assumptions::assume(crate::assumptions::Assumption::JsonVariableObjectAndNode);
+            Ok(())
+        }
+        Some(_) => Ok(()),
     }
 }
 
@@ -1369,7 +1390,7 @@ fn write_to_stream(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> R
 }
 
 fn as_token(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    Ok(tagged("JsonToken", recv(r)?))
+    Ok(object_on("JsonToken", recv(r)?))
 }
 
 /// AsObject / AsArray of a token that holds a value raise a conversion error between the .NET token
@@ -1400,7 +1421,7 @@ fn token_as_array(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Re
 fn token_as_value(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
     let h = recv(r)?;
     if with_node(&h, |n| matches!(n, JsonNode::Scalar(_))) {
-        Ok(tagged("JsonValue", h))
+        Ok(object_on("JsonValue", h))
     } else {
         // corpus:"Probe Json Contracts"/JsonObject_Errors_TextAndCode. GetLastErrorText(true) leaves the text for an object
         // (corpus:"ERR LastErr Codes Test" InvalidOperationSites_ExcludeFlag `asvalue_true`; corpus pull request
@@ -1430,11 +1451,13 @@ fn token_is_value(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Re
 }
 
 fn clone_token(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    Ok(tagged("JsonToken", deep_clone(&recv(r)?)))
+    Ok(object_on("JsonToken", deep_clone(&recv(r)?)))
 }
 
 fn path(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    Ok(Value::Text(path_of(&recv(r)?).into()))
+    let h = recv(r)?;
+    var::place_read(&h);
+    Ok(Value::Text(path_of(&h).into()))
 }
 
 fn value_is_null(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
@@ -1457,42 +1480,54 @@ fn set_scalar(h: &Handle, s: Scalar) -> Result<Value, Signal> {
     })
 }
 
-/// `SetValue` on a value that sits in an object or array leaves that tree as it is: the variable takes a value of its own
-/// (corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken, `after_value_setvalue`). Answers the handle written.
-fn set_own_scalar(r: Option<&mut Value>, s: Scalar) -> Result<Handle, Signal> {
+/// `SetValue`: the object takes a new node with the scalar `s`, so a tree that holds the old node stays as it is
+/// (corpus:"LT JsT WriteTo Streams"/ModifyNestedThroughToken, `after_value_setvalue`) and so does another object on it
+/// (`var.rs`). Answers the node written. A node that nothing else holds is written in place: no one can tell.
+fn set_own_scalar(r: Option<&mut Value>, s: Scalar, own: usize) -> Result<Handle, Signal> {
     let Some(v) = r else {
         return unsupported("JSON method without a receiver");
     };
-    let h = handle_of(v)?;
-    let attached = matches!(&*h.borrow(), LibraryValue::Json(c) if c.parent.is_some());
-    if attached {
-        if let Value::Library(name, _) = v {
-            let fresh = new_handle(JsonNode::Scalar(s));
-            *v = Value::Library(name.clone(), fresh.clone());
-            return Ok(fresh);
-        }
+    let before = var::before_repoint(v, own)?;
+    if !with_node(&before.old, |n| matches!(n, JsonNode::Scalar(_))) {
+        return unsupported("SetValue on a JSON node that is not a value");
     }
-    set_scalar(&h, s)?;
-    Ok(h)
+    if before.sole {
+        set_scalar(&before.old, s)?;
+        return Ok(before.old);
+    }
+    let fresh = new_handle(JsonNode::Scalar(s));
+    if !before.in_container {
+        unassigned_null::copied(&before.old, &fresh);
+    }
+    var::repoint(v, Some(&before), fresh.clone());
+    Ok(fresh)
 }
 
-fn value_set(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
-    set_value_from(r, &a[0])
+/// [`Ctx::receiver_holders`] of the receiver of a builtin; a call without one is refused where the receiver is read.
+fn own_handles(c: &dyn Ctx, r: &Option<&mut Value>) -> usize {
+    r.as_deref().map_or(0, |v| c.receiver_holders(v))
+}
+
+fn value_set(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
+    let own = own_handles(c, &r);
+    set_value_from(r, &a[0], own)
 }
 
 /// `SetValue(JsonValue)`: the receiver takes the source's scalar.
-fn set_value_from(r: Option<&mut Value>, src: &Value) -> Result<Value, Signal> {
+fn set_value_from(r: Option<&mut Value>, src: &Value, own: usize) -> Result<Value, Signal> {
     let src = node_for(src)?;
     let s = scalar_of(&src)?;
-    let dst = set_own_scalar(r, s)?;
+    let dst = set_own_scalar(r, s, own)?;
     unassigned_null::assigned_from(&src, &dst);
     Ok(Value::Null)
 }
-fn value_set_null(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    set_own_scalar(r, Scalar::Null).map(|_| Value::Null)
+fn value_set_null(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
+    let own = own_handles(c, &r);
+    set_own_scalar(r, Scalar::Null, own).map(|_| Value::Null)
 }
-fn value_set_undefined(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
-    set_own_scalar(r, Scalar::Undefined).map(|_| Value::Null)
+fn value_set_undefined(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> Result<Value, Signal> {
+    let own = own_handles(c, &r);
+    set_own_scalar(r, Scalar::Undefined, own).map(|_| Value::Null)
 }
 
 // ------------------------------------------------------------ SelectToken
@@ -1983,7 +2018,7 @@ fn select_tokens(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Res
         return unsupported("SelectTokens into a read-only list");
     }
     l.clear();
-    l.extend(cur.into_iter().map(|t| tagged("JsonToken", t)));
+    l.extend(cur.into_iter().map(|t| object_on("JsonToken", t)));
     Ok(Value::Boolean(true))
 }
 
@@ -2050,7 +2085,9 @@ fn put_secret(root: &Handle, path: &str, secret: &str) -> Result<bool, Signal> {
     let kind = with_node(&cur, |n| match n {
         JsonNode::Scalar(Scalar::Val(Value::Text(_))) => Some(true),
         JsonNode::Scalar(
-            Scalar::Val(Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)) | Scalar::Raw(_),
+            Scalar::Val(Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_))
+            | Scalar::Double(_)
+            | Scalar::Raw(_),
         )
         | JsonNode::Object(_) => Some(false),
         _ => None,
@@ -2233,6 +2270,27 @@ pub fn write_text(h: &Handle, out: &mut String) -> Result<(), Signal> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn cell_of(v: &Value) -> &Handle {
+        match v {
+            Value::Library(_, h) => h,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    /// A text that does not parse leaves both variables of a copy over the node they shared.
+    #[test]
+    fn a_failed_read_from_keeps_the_shared_node() {
+        let source = object_on("JsonObject", new_handle(JsonNode::Object(Vec::new())));
+        let mut copy = array_element_copy(&source);
+        let shared = node_handle(cell_of(&source));
+        let read = read_text_into(true, Some(&mut copy), "{", Some("object"), Reader::ReadFromText, 2);
+        assert!(matches!(read, Ok(Value::Boolean(false))), "{read:?}");
+        assert!(Rc::ptr_eq(&node_handle(cell_of(&copy)), &shared));
+        read_text_into(true, Some(&mut copy), "{}", Some("object"), Reader::ReadFromText, 2).unwrap();
+        assert!(!Rc::ptr_eq(&node_handle(cell_of(&copy)), &shared));
+        assert!(Rc::ptr_eq(&node_handle(cell_of(&source)), &shared));
+    }
 
     /// `"\uD800"` alone is half of a surrogate pair: real BC keeps it in the text, which this runtime cannot hold until
     /// ADR-068 is built, so the parse refuses instead of giving U+FFFD (hard rule 4). A whole pair still reads.

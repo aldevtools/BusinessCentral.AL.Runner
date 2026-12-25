@@ -5,8 +5,13 @@ The full description of a module is the `//!` header of its file. Read it before
 Call chains of the main flows: `docs/flows.md`. Test layout and the ratchets:
 `docs/agents/workflow.md`.
 
+Other crates: `docs/codemap/<crate>.md` for
+`al-bcdb`, `al-bcdb-cli`, `al-bcdb-std`, `al-cache`, `al-data`, `al-deps`, `al-host`, `al-ir`,
+`al-link`, `al-sema`, `al-syntax`, `al-test-cli`, `alrunner-cli`, `al-version`.
+
 A test (`crates/al-test-cli/tests/suite/codemap.rs`) fails when a listed file or folder no longer
-exists, and when this file passes 40,000 bytes. A new module gets a short line here; detail goes in its
+exists, when a crate has a section in two files, when this file passes 32,000 bytes and when a file in
+`docs/codemap/` passes 5,000 bytes. A new module gets a short line in its crate's section; detail goes in its
 `//!` header, never here. Line numbers drift, so none are listed: find an entry with `grep -n "fn name"`.
 
 Line format: `- \`path\`: what it owns. Entry: \`symbol\`.` A directory line ends in `/`, counts its files and
@@ -20,60 +25,17 @@ Dependencies point down. Core crates do no OS access (ADR-006); the host seam is
 al-test-cli    corpus job: oracle, corpus, not-passing lists, pass-rate report           alrunner-cli  user command line `al-runner test`
 al-testrun     test runner (runtime), install baseline, dependency loading, sidecar host, explain, refusal ranking
 al-vm          interpreter over the IR: Engine (immutable), Session (all mutable state), test client
-al-sema        workspace -> members -> check (+ demand) -> lower; produces al-ir; takes dependency objects from a compile cache (provided.rs)
+al-sema        workspace -> members -> check (+ demand) -> lower; produces al-ir; compile cache: provided.rs
 al-cache       the compile cache file (ADR-022): key, per-object zstd blocks, index; bytes in, bytes out
 al-builtins    values, builtin functions by catalog overload id, filters, JSON/XML, platform table registry
 al-data        Store trait and the in-memory store         al-host   clock, identity, files, DotNet seam
 al-ir          the typed IR (plain data)                   al-version  BC versions, run target, gates
 al-syntax      lexer, preprocessor, parser, rowan tree, AST views, cheap declaration scan
 al-deps        dependency apps: .alpackages, Microsoft artifact feed, cache, package/zip reading
-al-testkit     dev only: compile AL from a string and run a routine     al-testfiles  dev only: Microsoft's files of the pinned build, for tests
+al-testkit     dev only: compile AL from a string and run a routine     al-testfiles  dev only: Microsoft's files for tests
 ```
 
 ## Crates and modules
-### al-bcdb
-
-- `bacpac.rs`: `.bacpac` container (port of `Bacpac.cs`). Entry: `BacpacSource`.
-- `bak.rs`: SQL Server backup path. Entry: `BakSource`.
-- `bcp.rs`: Reads rows out of a bacpac's native-BCP data stream. Entry: `BacpacColumn`.
-- `catalog.rs`: `to_index_bytes`/`from_index_bytes`. Entry: `PagePtr`.
-- `error.rs`: Errors.
-- `io.rs`: Byte source the readers work on. Entry: `ByteSource`.
-- `lib.rs`: Reads Business Central data straight out of a SQL…
-- `lob.rs`: Resolves off-row values. Entry: `LobReader`.
-- `model.rs`: Reading `model.xml`. Entry: `ModelScan`.
-- `mtf.rs`: Structural parser for the Microsoft Tape Format… Entry: `DataRegion`.
-- `pagefile.rs`: `IndexStore`, `open_indexed`. Entry: `Page`.
-- `query.rs`: `plan_read_table_in`. Entry: `BcTable`.
-- `records.rs`: Record parsers (port of `Records.cs`). Entry: `record_type`.
-- `scsu.rs`: Decoder for SCSU, Unicode Technical Standard #6. Entry: `decode`.
-- `serve.rs`: Serve mode (port of `Program.Serve`).
-- `source.rs`: Query surface both containers implement. Entry: `SourceTable`.
-- `symbols.rs`: AL meaning layer (port of `Symbols.cs`). Entry: `AlField`.
-- `types.rs`: Storage-form cells to typed values. Entry: `SysColumn`.
-- `value.rs`: Decoded values.
-- `zip.rs`: Zip central-directory reader over a [`ByteSource`]. Entry: `ZipEntry`.
-
-### al-bcdb-cli
-
-- `cmd.rs`: al-bcdb commands.
-- `main.rs`: al-bcdb binary: reads BC database backups.
-- `opts.rs`: Option parsing, strict the way bcdb's is.
-
-### al-bcdb-std
-
-- `file.rs`: File as a byte source, the OS side of `al-bcdb`. Entry: `FileSource`.
-- `lib.rs`: OS side of `al-bcdb`.
-- `provider.rs`: `BackupProvider` (`open_with_index_dir` keeps… Entry: `BackupProvider`.
-
-### al-cache
-
-- `format.rs`: Cache entry file: header, dictionary. Entry: `build`.
-- `index.rs`: Index entry: the scan of the dependency sources. Entry: `build_index`.
-- `key.rs`: Compile cache key.
-- `workspace.rs`: Workspace layer file. Entry: `build_workspace`, `open_workspace`.
-- `lib.rs`: Crate root of the compile cache format (ADR-022).
-
 ### al-builtins
 
 - `array_builtins.rs`: CompressArray and CopyArray. Entry: `compress_array`.
@@ -91,10 +53,11 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `errorinfo.rs`: ErrorInfo: the property bag, Error, collected errors. Entry: `raise`.
 - `features.rs`: `catalog/alc-features.txt` (what the AL compiler… Entry: `feature`.
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`.
-- `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
+- `evaluate/short_us_date.rs`: `Evaluate` of a short US date. Entry: `measured`.
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field. Entry: `blank_text`.
-- `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid from hex-group text. Entry: `read`.
-- `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: the field a condition names. Entry: `field`.
+- `evaluate/filter_text.rs`: `Evaluate` of a filter text into a number.
+- `evaluate/guid_hex_groups.rs`: `Evaluate` into a Guid from hex-group text.
+- `evaluate/table_filter_names.rs`: `Evaluate` into a TableFilter: a condition's field.
 - `evaluate/table_filter_value.rs`: `Evaluate` into a TableFilter: a filter value.
 - `evaluate/translated_caption.rs`: `Evaluate` into an Option field with translated captions.
 - `metadata_not_found.rs`: MetadataNotFound error text. Entry: `metadata_not_found_text`.
@@ -110,7 +73,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `formatstr/comma_point.rs`: `<Comma,x>` at the end of a string.
 - `http/mod.rs`: HttpClient, HttpRequestMessage, HttpResponseMessage. Entry: `native_for`.
 - `iso.rs`: ISO 8601 text to AL date/time values. Entry: `days_in_month`.
-- `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue. Entry: `Handle`.
+- `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue: their methods on the node of a variable. Entry: `Handle`, `JsonCell`.
+- `json/var.rs`: The value of a Json variable: a variable object that points at a node, what keeps the object and what gives a new one. Entry: `handle_of`, `object_on`, `repoint`, `array_element_copy`.
 - `json/`: JSON. Entry: `parse_read_from`. Files: `parse.rs`, `tolerant.rs`, `scalars.rs`, `yaml.rs`, `search_eq.rs`, `unassigned_null.rs`
 - `lib.rs`: Crate root of the AL standard library: values.
 - `decimal_scale.rs`: Decimals a Decimal shows where its scale is seen. Entry: `shown`.
@@ -134,7 +98,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pagebuiltins.rs`: `TestPage`, `TestPart`, `TestField`.
 - `pagefmt.rs`: Text a page control shows for a value, en-US. Entry: `Blank`.
 - `platform.rs`: Native platform tables. Entry: `Provider`.
-- `query_reopen_step.rs`: Query's reopen state. Entry: `ReopenStep`.
+- `query_column_filter.rs`: Filter state of a query column. Entry: `ColumnFilterState`.
+- `query_run.rs`: Open query state. Entry: `QueryRun::opened`.
 - `querybuiltins.rs`: `Query` variable methods.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` methods, and the FieldNotFound text. Entry: `field_not_found_text`.
 - `recordref_closed.rs`: RecordRef that is not open, never opened or closed. Entry: `not_open`.
@@ -142,11 +107,12 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sessiontypes.rs`: `SessionSettings` and `Notification`. Entry: `native_for`.
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
-- `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
+- `stream.rs`: Streams over Blob fields. Entry: `BlobBuf`.
 - `stream_bigtext.rs`: BigText.Read and Write. Entry: `read_all_text`, `write_bigtext`.
-- `stream_borrowed.rs`: The .NET position in a Blob a `GZipStream` reads. Entry: `open`, `write_routed`.
+- `stream_borrowed.rs`: .NET position in a Blob. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
-- `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
+- `stream_copy_cut.rs`: Where CopyStream ends the Blob. Entry: `cut`.
+- `stream_self_copy.rs`: Position of one Blob's streams. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
 - `unknown_number.rs`: Arithmetic on its unknown size. Entry: `arith`.
@@ -157,148 +123,16 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
 - `marks.rs`: Marks of a state, their transfer and event tables (ADR-088).
 - `load_list.rs`: SetLoadFields list. Entry: `LoadList::request`.
+- `load_write_mark.rs`: whether AL wrote to a record variable. Entry: `WriteMark`.
 - `value.rs`: Runtime values (ADR-010).
 - `version.rs`: Version type. Entry: `native_for`.
 - `wsac.rs`: `WebServiceActionContext`. Entry: `native_for`.
-- `xml/mod.rs`: XmlDocument, XmlElement, XmlAttribute, XmlText. Entry: `native_for`.
-- `xml/attr_context.rs`: Select* from an attribute node. Entry: `select_from_attribute`.
+- `xml/mod.rs`: The XML types. Entry: `native_for`. Also `search_eq.rs`
+- `xml/attr_context.rs`: Select* from an attribute. Entry: `select_from_attribute`.
 - `xml/read_stream_states.rs`: ReadFrom of streams. Entry: `never_opened`.
-- `xml/write_to_position.rs`: Where WriteTo(OutStream) writes and leaves the stream. Entry: `write_at_position`.
+- `xml/first_stops.rs`: WriteTo calls that raise. Entry: `row`.
+- `xml/write_to_position.rs`: Where WriteTo(OutStream) writes. Entry: `write_at_position`.
 - `xmlport.rs`: Document side of XmlPort import and export. Entry: `Elem`.
-
-### al-data
-
-- `contract.rs`: Conformance suite every `Store` must pass. Entry: `table`.
-- `lib.rs`: Store trait and table definitions. Entry: `Store`.
-- `memory.rs`: In-memory store on persistent maps. Entry: `MemStore`.
-- `memory/` (11 files): Parts of `MemStore`; each file's `//!` header says what it owns.
-
-### al-deps
-
-- `artifact.rs`: Dependency apps from Microsoft's artifact feed. Entry: `Cdn`.
-- `build.rs`: Which Business Central build supplies the Microsoft apps. Entry: `BuildId`.
-- `test_apps.rs`: Microsoft test apps of a build. Entry: `list`.
-- `demo.rs`: Demo database backup of a build. Entry: `ensure_demo_backup`.
-- `cache.rs`: Artifact cache (ADR-013 decision 3). Entry: `cache_root`.
-- `lib.rs`: Dependency apps for the runtime (ADR-013).
-- `license.rs`: Artifact license. Entry: `artifact_license`.
-- `service_tier.rs`: BC service-tier assemblies a DotNet type needs. Entry: `ServiceTier::ensure`.
-- `service_runtime.rs`: `Microsoft.NETCore.App` major a build's service… Entry: `netcore_major`.
-- `render_set.rs`: What the report render process needs.
-- `assembly_refs.rs`: `AssemblyRef` names of a .NET assembly.
-- `emit_version.rs`: Emit version of a BC build.
-- `lazy.rs`: Package whose files are not read yet. Entry: `read_lazy`.
-- `load.rs`: Finding, choosing and reading the dependency apps… Entry: `parse_app_json`.
-- `package.rs`: Reading an .app package: manifest, sources, resources. Entry: `Manifest`.
-- `remote.rs`: ZIP archive read by byte ranges. Entry: `RemoteError`.
-- `select.rs`: Which package satisfies each dependency. Entry: `DepDecl`.
-- `version.rs`: App version numbers.
-- `zip.rs`: Small ZIP reader over a byte slice. Entry: `ZipError`.
-
-### al-host
-
-- `inproc.rs`: In-process stand-ins for a closed set of .NET… Entry: `wrap`.
-- `inproc/math.rs`: Exact decimal `System.Math` members and `TimeSpan.FromTicks`.
-- `inproc/regex.rs`: Rebuilt Regex objects. Entry: `key`.
-- `dotnet.rs`: `DotNet` provider seam (ADR-014 section 2). Entry: `DotNetType`.
-- `render.rs`: Report renderer seam: `ReportRenderer`.
-- `lib.rs`: Host seam: clock, identity, client type, file system. Entry: `Clock`.
-- `testdata.rs`: Test data capability: `TableProvider`, `Cell`. Entry: `TableProvider`.
-- `license.rs`: BC license file: `parse`. Entry: `parse`.
-- `random.rs`: .NET's seeded `System.Random` for `Random` and `Randomize`. Entry: `NetRandom`.
-- `seed.rs`: Run seed's derivations per test method: `derive`.
-
-### al-ir
-
-- `body.rs`: `Body`, the statements of a routine.
-- `head.rs`: `ObjectHead`, what a pass over all objects reads… Entry: `ObjectHead::of`.
-- `lib.rs`: Typed IR: Program, Object, Routine, Stmt, Expr; app facts (`AppInfo`, `is_microsoft_publisher`). Entry: `Program`.
-- `sym.rs`: Symbolic form of an object: the keys. Entry: `ObjKey`.
-- `walk.rs`: Every reference to another object, routine. Entry: `walk_object`.
-
-### al-link
-
-- `lib.rs`: Link step: symbolic objects in, the dense `Program` out. Entry: `link`.
-
-### al-sema
-
-- `alcodes.rs`: Compile errors with AL compiler codes. Entry: `not_checked_reason`.
-- `alcodes/` (21 files): AL code-shape handling (keywords, enums, pages); see each file's `//!` header.
-- `features.rs`: AL0666 for a property, data type. Entry: `check`.
-- `property_values.rs`: AL0169, a property set to a name that is none of its values. Entry: `check`.
-- `base_access.rs`: Page and report extension code that names the base… Entry: `PINNED`.
-- `calcformula.rs`: `CalcFormula` property of a FlowField, as syntax. Entry: `Formula`.
-- `check/` (25 files): Resolves names, member access and calls; the file list is in `check/mod.rs`. Entry: `check_with`.
-- `lib.rs`: Crate root of the semantic model.
-- `lower/` (25 files): Lowers resolved syntax to the typed IR (ADR-011); the file list is in `lower/mod.rs`. Entry: `Lowered`.
-- `members.rs`: Members of objects: table fields, enum values. Entry: `MemberTable`.
-- `provided.rs`: Dependency objects whose lowered form comes… Entry: `DepSet`.
-- `own_named_page_methods.rs`: Page method named like one of the page's own… Entry: `save_record_names_platform`.
-- `pages.rs`: Pages for the test client (ADR-012). Entry: `expand`.
-- `queries.rs`: Query objects (corpus query/). Entry: `QueryLayout`.
-- `relation.rs`: `TableRelation` property text → arms. Entry: `ParsedArm`.
-- `reports.rs`: Report objects: dataset walk, columns. Entry: `layout`.
-- `reports/column_source.rs`: Report column sources: one parser, measured shapes.
-- `types.rs`: Semantic types (Ty) and their display names. Entry: `Ty`.
-- `workspace.rs`: Set of apps: parse every file.
-- `workspace/moved_tables.rs`: Workspace table kept as the… Entry: `moved_table_of_dependency`.
-- `workspace/package_path.rs`: Encoded package path. Entry: `package_entry_path`.
-- `workspace/subscriber_publisher.rs`: Object an `[EventSubscriber]` names…
-- `workspace/stored.rs`: Stored compile's workspace. Entry: `Workspace::stored`.
-- `workspace/dump.rs`: Workspace layer's equality dump. Entry: `canonical_dump`.
-- `workspace/implied_use.rs`: Apps that used an implied dependency. Entry: `Workspace::apps_using_implied_dependencies`.
-- `xmlports.rs`: XmlPort objects (Format = Xml). Entry: `RawNode`.
-- `xmlports/namespaces.rs`: XmlPort Namespaces rules. Entry: `resolve`.
-
-### al-syntax
-
-- `ast.rs`: Typed views over the untyped tree. Entry: `routines_in`.
-- `builder.rs`: Green tree construction for the parser. Entry: `TreeCache`.
-- `grammar/` (5 files): AL grammar. Files: `declarations.rs`, `expressions.rs`, `mod.rs`, `objects.rs`, `statements.rs`
-- `lexer.rs`: Lossless lexer. Entry: `lex`.
-- `lib.rs`: Crate root of the AL syntax: lexer, parser, tree, AST views.
-- `parser.rs`: Parser infrastructure and the parse entry points. Entry: `parse`.
-- `preprocessor.rs`: Token-level preprocessor (#if and friends). Entry: `preprocess`.
-- `splice.rs`: Adds the routines the compiler generates… Entry: `splice_routines`.
-- `scan.rs`: Cheap declaration scan: objects, ids, subscribers.
-- `syntax_kind.rs`: Every token and node kind.
-
-### al-test-cli
-
-- `args.rs`: Command-line parsing and the --help text. Entry: `parse`.
-- `awaiting.rs`: `--awaiting-assumptions [--summary]`. Entry: `entries_or_injected`.
-- `awaiting_pending.rs`: `metrics/awaiting-pending.txt` ids (ADR-081). Entry: `check`.
-- `awaiting_pending_removal.rs`: its removal rows (ADR-081). Entry: `update`.
-- `awaiting_remove.rs`: Removing a landed assumption (ADR-081). Entry: `plan`.
-- `pass_loss.rs`: Passes a corpus bump loses (ADR-081). Entry: `table`.
-- `config.rs`: Oracle/oracle.toml: versions, suites, corpus pin. Entry: `OracleFile`.
-- `corpus.rs`: Corpus discovery: test codeunits, their area folder and file. Entry: `discover`.
-- `coverage.rs`: Corpus coverage map. Entry: `collect_calls`.
-- `behavior_coverage.rs`: Behavior coverage map: triggers, properties. Entry: `collect`.
-- `cell_report.rs`: Cell report of observer tests. Entry: `build`.
-- `language_catalog.rs`: AL language catalog `docs/language-catalog.json`.
-- `drift.rs`: Comparing case sets across BC versions (ADR-015 3.6). Entry: `differences`.
-- `mnc.rs`: Must-not-compile corpus: parse a case header. Entry: `parse_case`.
-- `insight.rs`: --top-refusals (folded reason ranking). Entry: `top_refusals`.
-- `refusal_keys.rs`: Refusal key lists of every crate that refuses. Entry: `LISTS`.
-- `not_passing.rs`: Not-passing lists (ADR-065). Entry: `check`.
-- `base_oracle.rs`: Base branch's oracle and lists. Entry: `Base`.
-- `rename_map.rs`: Case keys through the corpus rename map (ADR-065 am. 1). Entry: `carry`.
-- `citation.rs`: Corpus citations by name (ADR-065 am. 2). Entry: `resolve`.
-- `citation_scan.rs`: Its files. Entry: `check`.
-- `citation_old.rs`: Old `File.al:line` form. Entry: `find`.
-- `lib.rs`: Runs the corpus's `[Test]` codeunits.
-- `main.rs`: Binary: run each oracle version, report.
-- `oracle.rs`: Oracle: JUnit and xUnit cases of real BC, identified by. Entry: `CaseId`.
-- `output.rs`: Renders a report as Markdown and the runtime's… Entry: `markdown`.
-- `pass.rs`: Passes of a version's corpus run. Entry: `passes`.
-- `pin.rs`: Per-version corpus pin check. Entry: `check`.
-- `report.rs`: Pass-rate report. Entry: `Outcome`.
-- `runner.rs`: Seam between the harness and the runtime.
-- `select.rs`: Test selection: --codeunit, --test, --area, --file. Entry: `Selection`.
-- `strict_not_run.rs`: Whole-corpus lists in BC's order (ADR-070 decision 5). Entry: `check`.
-- `strict_order.rs`: Corpus order probes…
-- `workspace_leg.rs`: Workspace layer's outcomes leg. Entry: `say`.
 
 ### al-testrun
 
@@ -352,53 +186,12 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `runtime/written/own_entries.rs`: entry points outside Microsoft's apps. Entry: `ReachIndex::own_entries_take`.
 - `target.rs`: Reads the version fields of an app.json. Entry: `build_query`.
 
-### alrunner-cli
-
-- `affected.rs`: `al-runner test --affected` and serve `affectedOnly`. Entry: `Affected::prepare`.
-- `apps.rs`: Reads the APPs given on the command line and builds… Entry: `load`.
-- `args.rs`: Command-line parsing and the `--help` text of `al-runner`. Entry: `parse`.
-- `demotool.rs`: `--company-data demotool`. Entry: `resolve`.
-- `bcapps.rs`: Where the Microsoft recipe files come from. Entry: `resolve`.
-- `path_note.rs`: Note about another `al-runner` on PATH. Entry: `maybe_note`.
-- `service_tier.rs`: .NET sidecar's probe folders and fetch of a run. Entry: `dotnet_dirs`.
-- `bcapps_apps.rs`: Test apps from BCApps. Entry: `project_folders`.
-- `recipe.rs`: BCApps' settings as lanes. Entry: `Recipe::load`.
-- `recipe_run.rs`: `al-runner test --recipe microsoft`. Entry: `test`.
-- `sources.rs`: Test sources (ADR-052). Entry: `test_microsoft`.
-- `matrix.rs`: Matrix runs: `cells`, `stability_cells`.
-- `sources_report.rs`: Exit code shared by runs of several parts (`worst`.
-- `stability.rs`: `al-runner test --stability`. Entry: `plan`.
-- `stability_si.rs`: Order dependence part of a stability report.
-- `memory_budget.rs`: `--max-memory` and serve `maxMemory`: `parse_size`. Entry: `budget`.
-- `test_suites.rs`: `--test-suites FILE` and serve `testSuites`. Entry: `load`.
-- `testdata.rs`: Which demo backup a run restores: disk, cache. Entry: `locate`.
-- `debug/mod.rs`: `debug/wire.rs`, `debug/breakpoints.rs`. Entry: `debug::run`.
-- `impact.rs`: `al-runner test --impact-of APP`.
-- `impact_index.rs`: Impact index: format, cache key and path. Entry: `Index`.
-- `run_inputs.rs`: Inputs of a run, classified once.
-- `workspace_layer.rs`: Workspace layer's options and report. Entry: `options`.
-- `main.rs`: `al-runner` binary: runs on a thread…
-- `profile.rs`: `--profile PATH`, `--profile-mode`. Entry: `Flags`.
-- `output.rs`: Counts, exit codes, the summary line. Entry: `exit_code`.
-- `run.rs`: `al-runner test`: load APPs, select test codeunits. Entry: `open_backup`.
-- `request_timings.rs`: Where a server request spent its time, by phase. Entry: `RequestTimings::of`.
-- `setup_timings.rs`: Parts of a run's setup before the compile: `Part`. Entry: `Laps::start`.
-- `kept_apps.rs`: What a warm server keeps. Entry: `load`.
-
-### al-version
-
-- `awaited.rs`: Behavior that differs between BC versions… Entry: `journal_temp_part_reads_after_refresh`.
-- `choose.rs`: How the target of a run is chosen (ADR-015 3.2, 3.8). Entry: `AppVersions`.
-- `gates.rs`: Behaviour that differs between BC versions. Entry: `Evidence`.
-- `inherit.rs`: Resolves the per-version value tables. Entry: `resolve`.
-- `lib.rs`: BC versions and the run target (ADR-015). Entry: `VersionError`.
-- `symbols.rs`: Preprocessor symbols. Entry: `ReleasedMinors`.
-
 ### al-vm
 
 - `app_graph.rs`: Which app of the program depends on which. Entry: `AppGraph::answer`.
 - `field_error_flag.rs`: `GetLastErrorText(true)` of a `FieldError`. Entry: `Shape`.
 - `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app. Entry: `module_dependencies`.
+- `option_captions.rs`: captions.
 - `autoinc.rs`: AutoIncrement fields: taking the next value, explicit keys. Entry: `auto_increment_field`.
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `rename_value.rs`: a `Rename` argument converted to its key field.
@@ -450,6 +243,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
+- `json_vars.rs`: Arrays of a Json type; which handles of a Json object are no name of it (`var` arguments). Entry: `ReceiverHandles`.
 - `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/open_branch.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
 - `capture.rs`: Value capture (ADR-030). Entry: `Session::enable_capture`.
@@ -458,7 +252,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `ctx.rs`: `Session` as the context natives call back into.
 - `single_track.rs`: Notes of a session that watches SingleInstance…
 - `single_unmeasured.rs`: SingleInstance codeunits whose state the run found…
-- `var_decimal_field.rs`: A Decimal field as a `var` argument. Entry: `var_decimal_store`.
+- `var_decimal_field.rs`: A record field as a `var` argument: write mark, Decimal range. Entry: `var_param_store`.
 - `var_option.rs`: An Option handed to a `var` parameter whose… Entry: `var_binding`.
 - `var_option/carried.rs`: A `var` Option parameter handed on between parameters. Entry: `carried_args`, `hand_on_args`.
 - `session_language.rs`: Session language and its one writer…
@@ -474,13 +268,15 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
 - `platform/` (35 files): Platform system table rows. Entry: `Providers`.
-- `queries.rs`: Query objects: Open, Read, column values, SaveAs. Entry: `query_op`.
+- `queries.rs`: Query objects. Entry: `query_op`.
+- `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
-- `query_reopen.rs`: Pinned second Query.Open while rows are left. Entry: `query_reopen_step`.
+- `query_reopen.rs`: Query.Open on an open query. Entry: `query_open_started`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
+- `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (62 files): `changed_system_id.rs`: SystemId error of a Modify or Rename whose SystemId is not the held row's. `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: whose filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`: running operations. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.
+- `records/` (66 files): `changed_system_id.rs`: Modify or Rename with a changed SystemId. `non_member_filter.rs`: SetFilter with a non-member. `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
@@ -497,7 +293,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stale_own_modify.rs`: Modify of a stale buffer or after a failed Insert. Entry: `check_failed_insert_stale`.
 - `version_entry.rs`: A buffer's row version source. Entry: `version_after_table_write`.
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
-- `reports/` (7 files): Report objects. Files: `dataset_limit.rs` (the `MaximumDatasetSize` row count), `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`
+- `reports/` (7 files): Report objects. Files: `dataset_limit.rs`, `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
 - `report_save/`: Answer of a rendering save as one table of cells.
@@ -533,6 +329,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `ui.rs` (+ ui/shadowed): Dialogs, test handlers. Entry: `UiKind`.
 - `dev_endpoint_ui.rs`: Dev-endpoint UI answers. Entry: `answer`.
 - `clientless.rs`: Dialogs in a clientless session.
+- `typed_boolean.rs`: Boolean into a FieldRef of another type. Entry: `typed_boolean_write`.
 - `variant_copy.rs`: Temporary record going from a Variant into a Variant. Entry: `source_of`.
 - `views.rs`: Filter and view text: SetView, GetFilters. Entry: `parse_filter_text`.
 - `xmlports/mod.rs`: XmlPort import and export (Format = Xml).

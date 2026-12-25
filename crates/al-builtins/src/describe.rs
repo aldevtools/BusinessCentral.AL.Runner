@@ -191,11 +191,11 @@ impl Describe for LibraryValue {
             LibraryValue::TestHttpResponse(_) => "TestHttpResponseMessage".into(),
             LibraryValue::Version(_) => "Version".into(),
             LibraryValue::ErrorInfo(_) => "ErrorInfo".into(),
-            LibraryValue::Json(_) => "a JSON node".into(),
+            LibraryValue::Json(_) | LibraryValue::JsonVar(_) => "a JSON node".into(),
             LibraryValue::Xml(_) => "an XML node".into(),
             LibraryValue::XmlList(..) => "XmlNodeList".into(),
             LibraryValue::XmlAttrs(_) => "XmlAttributeCollection".into(),
-            LibraryValue::XmlNameTable => "XmlNameTable".into(),
+            LibraryValue::XmlNameTable(_) => "XmlNameTable".into(),
             LibraryValue::XmlReadOptions { .. } => "XmlReadOptions".into(),
             LibraryValue::XmlWriteOptions { .. } => "XmlWriteOptions".into(),
             LibraryValue::File(_) => "File".into(),
@@ -214,6 +214,7 @@ impl Describe for Scalar {
             Scalar::Raw(t) => format!("the JSON number {t}"),
             Scalar::Infinite { .. } => "an infinite JSON number".into(),
             Scalar::Val(v) => v.describe(),
+            Scalar::Double(d) => Value::Decimal(*d).describe(),
         }
     }
 }
@@ -348,6 +349,7 @@ pub(crate) mod tests {
             by_value_ref_source: Default::default(),
             globals: Default::default(),
             unpinned_buffer: None,
+            uncreated_import: Default::default(),
             view_assumptions: Default::default(),
             buffer_assumption: None,
             failed_insert_id: false,

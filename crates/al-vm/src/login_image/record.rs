@@ -127,6 +127,7 @@ struct LoadNode {
     list: LoadList,
     buffer: Option<BufferNode>,
     partial: bool,
+    write_mark: al_builtins::load_write_mark::WriteMark,
 }
 
 #[derive(Debug)]
@@ -274,6 +275,8 @@ impl Walker<'_> {
             // The image thaws it unset: the group A hand-on then keeps main's refusal.
             codeunit_read: _,
             row_source,
+            // The image thaws it unset: the mark in `unpinned_buffer` then refuses every use.
+            uncreated_import: _,
             // No kind of mark exists yet (ADR-088): the set is empty, and the thaw makes an empty one.
             value_marks: _,
         } = r;
@@ -418,7 +421,12 @@ impl Walker<'_> {
     }
 
     fn load(&mut self, l: &LoadState, path: &str) -> Result<LoadNode, NotImaged> {
-        let LoadState { list, buffer, partial } = l;
+        let LoadState {
+            list,
+            buffer,
+            partial,
+            write_mark,
+        } = l;
         if buffer.as_ref().is_some_and(|b| b.row_cache.0.is_some()) {
             return Err(NotImaged::Value {
                 path: path.to_string(),
@@ -453,6 +461,7 @@ impl Walker<'_> {
             list: list.clone(),
             buffer,
             partial: *partial,
+            write_mark: *write_mark,
         })
     }
 
@@ -510,6 +519,8 @@ impl Walker<'_> {
             version,
             commits,
             store_changes,
+            // Read only on the way to an import into the same local variable, which no image holds.
+            statement: _,
         } = m;
         let store = match temp {
             Some(id) => self.session.temps.get(&id).map_or(0, |s| s.change_counter()),
@@ -658,6 +669,7 @@ impl Maker<'_> {
             unpinned_buffer: *unpinned_buffer,
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: *buffer_assumption,
+            uncreated_import: Default::default(),
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),
@@ -686,6 +698,7 @@ impl Maker<'_> {
                 row_cache: Default::default(),
             }),
             partial: l.partial,
+            write_mark: l.write_mark,
         }
     }
 
@@ -725,6 +738,7 @@ impl Maker<'_> {
             version: m.version,
             commits: m.commits,
             store_changes: if m.current { store } else { m.store_changes },
+            statement: None,
         }
     }
 }

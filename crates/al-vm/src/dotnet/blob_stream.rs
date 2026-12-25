@@ -106,6 +106,7 @@ impl Session {
         al_builtins::stream_borrowed::handed_to_dotnet(&v);
         let state = match &*h.borrow() {
             LibraryValue::OutStream(blob, ..) => {
+                al_builtins::stream_after_stop::before_other_writer(blob);
                 let mut buf = blob.borrow_mut();
                 plain(&buf)?;
                 // After a served .NET rewrite the AL position is not measured (`BlobBuf::dotnet_rewritten`): main's
@@ -337,6 +338,7 @@ fn put(state: &RefCell<Vec<Value>>, bytes: &[u8]) -> Result<(), Signal> {
     let blob = blob_of(state)?;
     let pos = int(&state.borrow()[S_POS]);
     state.borrow_mut()[S_TOUCHED] = Value::Boolean(true);
+    al_builtins::stream_copy_cut::used(&blob, None);
     {
         let mut buf = blob.borrow_mut();
         stream::note_write(&mut buf);
