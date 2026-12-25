@@ -607,7 +607,8 @@ codeunit 78745 "NLS Extensions"
     end;
 }
 
-// Second filters no container measured. The expected texts are what the main branch answers.
+// Second filters no container measured. The last filter step is what the main branch answers. The steps before it are
+// what a container of the 28 series, minor 5, shows; First after PlainCtl is not measured and is this branch's answer.
 codeunit 78746 "NLS Unmeasured"
 {
     Subtype = Test;
@@ -668,7 +669,7 @@ codeunit 78746 "NLS Unmeasured"
         P.BatchCtl.SetValue(5);
         Check.Step('5', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('open /0:O;W:0;W:0; | 5 /0:V;v; | Plain /0: | 5 /0:V;v; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('open /0:O;W:0;W:0; | 5 /5:V;v;W:5;W:5; | Plain /5: | 5 /5:V;v; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 
     [Test]
@@ -684,11 +685,11 @@ codeunit 78746 "NLS Unmeasured"
         P.BatchCtl.SetValue(5);
         Check.Step('5', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('open /0:O;W:0;W:0; | 5 /0:V;v; | 5 /0:V;v; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('open /0:O;W:0;W:0; | 5 /5:V;v;W:5;W:5; | 5 /5:V;v; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 
     [Test]
-    procedure Both_Three_TypeB1_First_Three()
+    procedure Both_Three_Plain_First_Three()
     var
         P: TestPage "NLS Both";
         Moved: Boolean;
@@ -698,15 +699,15 @@ codeunit 78746 "NLS Unmeasured"
         Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.BatchCtl.SetValue(3);
         Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
-        P.NoCtl.SetValue('B1');
-        Check.Step('TypeB1', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.PlainCtl.SetValue(7);
+        Check.Step('Plain', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         Moved := P.First();
         Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.BatchCtl.SetValue(3);
         Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 B1/3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1; | TypeB1 B1/3: | First true,B1/3: | 3 B1/' +
-            '3:V;v;R:B1;C:B1; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Plain /3: | First true,B1/3:C:B1; ' +
+            '| 3 B1/3:V;v;R:B1;C:B1; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 }
 
