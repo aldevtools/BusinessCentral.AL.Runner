@@ -2131,25 +2131,7 @@ impl Session {
         if self.view_row_count(st)? == 0 {
             return self.empty_view_after_action(st, rec);
         }
-        // The Card and ListPlus of `get_record_only_cell` whose row is gone read their start row.
-        let gone = self.stored_row(rec)?.is_none();
-        let start = if gone {
-            self.get_record_only_start_row(st, rec)?
-        } else {
-            None
-        };
-        let left = match start {
-            Some(row) => Some(row),
-            None => {
-                let left = self.row_after_view_left(rec)?;
-                if left.is_some() && !read_first && self.get_record_only_has_start_row(st, rec)? {
-                    return unsupported(
-                        "CurrPage.Update in a control's OnValidate of a Card or ListPlus whose filters left a row that is not the first of the table (which rows the client reads is not pinned)",
-                    );
-                }
-                left
-            }
-        };
+        let left = self.row_after_view_left(rec)?;
         let view_left = left.is_some();
         if let Some(fields) = left {
             rec.borrow_mut().fields = fields.into();
@@ -2160,9 +2142,6 @@ impl Session {
         let read_xrec = save_after.then(|| self.page_xrec_fields(st));
         if read_first {
             self.populate_current(st)?;
-        }
-        if !view_left {
-            self.get_record_only_start_row(st, rec)?;
         }
         if let Some(x) = read_xrec {
             self.set_xrec_fields(st, x);

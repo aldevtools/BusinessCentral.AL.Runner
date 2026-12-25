@@ -66,8 +66,7 @@ impl Session {
             return self.read_list_again_from_row(st, &rec, &key);
         }
         if !self.stands_on_first_of_view(st, &rec, &key)?
-            || (self.view_row_count(st)? > 1 || self.get_record_only_has_start_row(st, &rec)?)
-                && self.get_record_only_rereads(st)?
+            || self.view_row_count(st)? > 1 && self.get_record_only_rereads(st)?
         {
             return self.read_list_again_from_row(st, &rec, &key);
         }

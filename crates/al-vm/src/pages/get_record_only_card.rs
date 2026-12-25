@@ -11,38 +11,31 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 impl Session {
-    /// S before OnOpenPage runs: the stored row Rec stands on, on a modal Card or ListPlus over a temporary record. A page without a
-    /// repeater only with SourceTableTemporary: without it the probe has no value of Business Central. A page with a repeater only
-    /// where `shows_only_fields_and_constants` holds: every other control can show a variable that OnAfterGetRecord sets, and with
-    /// S the page ends its reads on another row than the one Business Central shows it for (al-runner issue 11905).
+    /// S before OnOpenPage runs: the stored row Rec stands on, on a modal Card or ListPlus over a temporary record, on the page
+    /// of the "LT WR3 O Card Plain" and "LT WR3 O LPlus Plain" cells:
+    /// - SourceTableTemporary: without it the probe has no value of Business Central;
+    /// - no repeater and no expression (`shows_an_expression`). With S a page ends its reads on another row, and Business Central
+    ///   shows the value of the row it stands on (al-runner issue 11905). Every probed page with a repeater has a control over a
+    ///   variable, so none of them is served.
     pub(super) fn start_row_before_open(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
         if !st.borrow().modal || !self.has_source(st) || !self.get_record_only_reads_start_row(st) {
             return Ok(None);
         }
         let rec = self.page_rec(st);
-        let served = if self.is_list(st) {
-            self.shows_only_fields_and_constants(st)
-        } else {
-            self.page_property_true(st, "SourceTableTemporary")
-        };
+        let served =
+            self.page_property_true(st, "SourceTableTemporary") && !self.is_list(st) && !self.shows_an_expression(st);
         if !rec.borrow().temporary || !served {
             return Ok(None);
         }
         self.stored_row(&rec)
     }
 
-    /// Whether every control and action of page `st`, its own or one of an extension, shows a field of the source table or its
-    /// caption, or nothing, and has only literal properties; and the page has no DataCaptionExpression. What OnAfterGetRecord
-    /// writes is not read: the page alone decides.
-    fn shows_only_fields_and_constants(&self, st: &St) -> bool {
+    /// Whether the value of a control of page `st`, its own or one of an extension, is an expression or a function call, or the
+    /// page has a DataCaptionExpression. The page alone decides: what OnAfterGetRecord writes is not read.
+    fn shows_an_expression(&self, st: &St) -> bool {
         let engine = self.engine();
-        self.data_caption_routine(st).is_none()
-            && page_of(&engine, st).controls.iter().all(|c| {
-                matches!(
-                    c.binding,
-                    ir::Binding::Field(_) | ir::Binding::Caption | ir::Binding::None
-                ) && c.props.iter().all(|(_, v)| matches!(v, ir::PropVal::Lit(_)))
-            })
+        let mut controls = page_of(&engine, st).controls.iter();
+        controls.any(|c| matches!(c.binding, ir::Binding::Expr(_))) || self.data_caption_routine(st).is_some()
     }
 
     /// Notes S after OnOpenPage: only where OnOpenPage left S stored and Rec on a stored row. No cell has a blank S or an S that is
@@ -57,12 +50,6 @@ impl Session {
         }
         st.borrow_mut().start_row = start;
         Ok(())
-    }
-
-    /// Whether the client of page `st` reads S besides its rows when `rec` stands on X: S is stored and is not X
-    /// (H1_none_nochg and H3_delcur_first, X = S: nothing more is read).
-    pub(super) fn get_record_only_has_start_row(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
-        Ok(self.get_record_only_cell(st)? && self.other_start_row(st, rec)?.is_some())
     }
 
     /// The page types of `get_record_only_cell` that read S: Card and ListPlus. From the blank row of a view without rows they
@@ -142,7 +129,7 @@ impl Session {
             let s = st.borrow();
             s.start_row.is_some() && s.open && s.cursor == Cursor::Row && !s.draft && !s.dirty
         };
-        if !shape || self.is_list(st) || !self.get_record_only_cell(st)? || self.view_row_count(st)? == 0 {
+        if !shape || !self.get_record_only_cell(st)? || self.view_row_count(st)? == 0 {
             return Ok(());
         }
         let gone = self.stored_row(rec)?.is_none();
@@ -175,7 +162,7 @@ impl Session {
         } else {
             let object = st.borrow().object as usize;
             let list_plus = self.engine().object_facts[object].page_type == Some(al_ir::PageType::ListPlus);
-            (self.is_list(st) || (list_plus && !with_record)) && self.get_record_only_on_start_row(st, &rec)?
+            list_plus && !with_record && self.get_record_only_on_start_row(st, &rec)?
         };
         if !serves {
             return Ok(false);
