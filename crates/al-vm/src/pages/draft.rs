@@ -744,10 +744,9 @@ impl Session {
         // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
         // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
         // corpus:"SVM Tests" SetValue_WithTheSameValue_DoesNotRunOnModify). Other steps keep the Close rule.
-        // So does the part read after the typed insert after New(): a Name set back to '' still runs OnModify (corpus PR
-        // 2610 "NSI Tests"/*_NameBlank_PartValue).
+        // So does the first call on a part (`part_call_stores_pending.rs`).
         let set_value_held = std::mem::take(&mut st.borrow_mut().set_value_held)
-            && (st.borrow().running_action.is_some() || st.borrow().typed_new_row == TypedRow::Saving);
+            && (st.borrow().running_action.is_some() || st.borrow().part_call_saving);
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !set_value_held {
             st.borrow_mut().dirty = false;
             return Ok(None);

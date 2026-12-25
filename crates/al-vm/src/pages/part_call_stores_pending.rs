@@ -1,46 +1,26 @@
-//! The save of a TestPage host's unsaved edit at the first call on a part (`save_host_edit_at_part_call`, for a part with or
-//! without a link; al-runner issues 10511, 10725 and 10828). The linked gate is `linked_part_saves_host_edit.rs`; this file
-//! holds the entry point and the gate of a part without a link. The test opened a ListPlus, a Card or a Document host with OpenNew or OpenEdit and typed a host field: a SetValue
-//! that inserted a new host with the field still blank (`[H.OnInsert:///0;]`), or one on a stored row. BC saves that edit
-//! at the first call on a part with no link, whatever that call is: the host page's OnModifyRecord and the host table's
-//! OnModify run, the stored row holds the edit right after the call, and Close saves nothing more (corpus PR 2213,
-//! pages/parts/NewHostTypedPartCallShapes.al, codeunit 59350 "LT NTC Tests", Save_{ListPlus,Card,Document}_*: `read_log` =
-//! `[H.OnModify:/N1//0;]`, `close_log` = `[]`; corpus PR 2053 TypedHostPartReadSaves.al TypedHost_*_PartVisible_SavesTheEdit;
-//! corpus PR 2142 NewHostTypedAfterPartRead.al TypedSave_Card_PartVisible). It runs through assumption
-//! `unlinked-part-call-saves-host-edit` until a corpus bump pins the probes.
+//! What the first test call on a part stores (al-runner issues 10828, 11600 and 11696): `store_pending_at_first_part_call`,
+//! asked by `first_part_access` (`parts.rs`) for every call but a SetValue or `.Value :=`, whose write paths save on their own.
 //!
-//! The deciding facts (`unlinked_part_call_saves`): the part has no link and stands in the content area, and the host page,
-//! the part page, their tables and every procedure their triggers call read line for line as a cell's
-//! (`part_call_save_pins.rs` `part_call_save_cell`, review of runner PR 10823 round 1, H3). A part in the FactBoxes saves
-//! nothing at the call, and Close saves the edit, which is main's path (Save_*_FactBox: `read_log` = `[]`, `close_log` =
-//! `[H.OnModify:/N1//0;]`). A part linked to the host's key has its own gate (`linked_part_saves_host_edit.rs`), else it
-//! keeps `first_part_access`'s rule. The other facts the probes vary
-//! give the same answer, so they are not gated: the host type of each cell, the first call (Visible(), Editable(), First(),
-//! Last(), New() of the part, Visible(), Editable(), Value() of a part field), the typed field (Text, Code, Integer, two
-//! fields, the key then a field), a host read or a database write before the call, a part that shows rows, and the routes
-//! OpenNew, OpenNew + New(), OpenEdit + New() with and without a stored host, and OpenEdit on a stored host. What no cell
-//! measures (another page, table or procedure body, a filtered or marked host or part, a modal or lookup page, another host
-//! type, any other call) is not served here: it takes the rule of corpus PR 2053 (`typed_new_host_part_visible.rs`), which
-//! saves at the first Visible() of a bare part on its own shape and otherwise saves nothing at the call (review of runner
-//! PR 10823, round 2, H1).
+//! The first call on a part since its host opened, whatever the call is (a read, a move, New(), a filter, an action, Visible()),
+//! first stores what is pending on the page:
+//! - an edited or a new row of another part, whether the called part stands in the content area or in the FactBoxes (E_*);
+//! - the host row, when the called part stands in the content area: an edited stored row is modified (A_*, B_*, C_Card_SetBack,
+//!   also when the value is the old one), a new row whose key was typed is inserted (D_*). A part in the FactBoxes leaves the
+//!   host's edit for Close (A_Card_Fbx*, D_Card_FbxValue).
 //!
-//! On a host whose table's triggers fail (`CallSave::Fails`) only the steps of the Fail_* cells are measured
-//! (`failing_save_measured`, round 1, H1): the test opened the host with OpenNew, typed the Name field once and then made
-//! the call, Visible() or Editable() of the part, with nothing between (no host read, no write to the database), the key
-//! still blank, the part's table empty and the host's table holding that one row (round 2, H2). There the failure is
-//! swallowed (`part_save_swallowed.rs` `swallow_part_call_save`); any other step on that host takes the PR 2053 rule
-//! above. A save that leaves a duplicate
-//! Insert's error waiting is refused. Entry point: `save_host_edit_at_part_call`, called by `first_part_access`
-//! (`parts.rs`); it also serves the same save for a part linked to the host's key on the shape
-//! `linked_part_saves_host_edit.rs` names (corpus PRs 2245, 2508 and 2723). The insert of a host nothing was typed into, at a
-//! part's first call, is another rule (`new_host_on_part_access`). A part without a source table has its own rule, `sourceless_part_first_call`: its
-//! measured cells save nothing at the call, under assumption `sourceless-part-first-call-no-save` (corpus PRs 2519 and
-//! 2646, which measures 2 and 7 stored rows, host fields and parts).
+//! A later call on the same part stores nothing (B_Card_LinesReached_Lines); the first call on another part does
+//! (B_*_LinesReached_Others). The link of the part, its page type, the host's triggers and the route that opened the host do
+//! not change the answer. The cells are codeunit "PPH Tests" of the probe the assumption entries name.
+//!
+//! A host row whose triggers fail (`part_call_save_pins.rs`) is measured only for the steps of [`Session::failing_save_measured`]:
+//! the failure is swallowed (`part_save_swallowed.rs` `swallow_part_call_save`); any other failing save is refused. The insert
+//! of a new host nothing was typed into is another rule (`new_host_on_part_access`). A part without a source table has its own
+//! rule, `sourceless_part_first_call`, under assumption `sourceless-part-first-call-no-save` (corpus PRs 2519 and 2646).
 
-use super::part_call_save_pins::CallSave;
 use super::pinned_body::{Callees, Names, callees_deep_are, page_lines, page_table};
 use super::pinned_shape::{PartStep, TestCall};
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 /// Page 62582 "LT NSC Part" (NoSourcePartTypedCallPages.al:9).
@@ -62,13 +42,9 @@ const TRACE_ADD: &[&str] = &[
 pub(super) const NAME: usize = 1;
 
 impl Session {
-    /// The first call `m` on part `child` of `host` (on its control `target`, or on the part itself; `field_read`: a
-    /// `Value()` read of that control), while `host` holds an unsaved edit of its stored row: on a measured cell it saves
-    /// the edit and answers `Ok(true)`, otherwise `Ok(false)` and nothing happens. A part without a link runs through
-    /// assumption `unlinked-part-call-saves-host-edit` (a failed save is swallowed, `swallow_part_call_save`), a part
-    /// linked to the host's key through `linked-part-call-saves-host-edit` (`linked_part_saves_host_edit.rs`
-    /// `linked_part_call_saves`; its cells hold no failing save, so one refuses).
-    pub(super) fn save_host_edit_at_part_call(
+    /// The first test call on part `child` of `host` stores what is pending on the page (module header). `Ok(true)`: the
+    /// host's pending row had its measured answer; `Ok(false)`: nothing was pending on the host, or its shape is not measured.
+    pub(super) fn store_pending_at_first_part_call(
         &mut self,
         host: &St,
         child: &St,
@@ -76,27 +52,125 @@ impl Session {
         target: Option<&ControlTarget>,
         field_read: bool,
     ) -> Result<bool, Signal> {
-        // Such a part has no Rec, which the facts below read.
-        if !self.has_source(child) {
-            return self.sourceless_part_first_call(host, child, m, target);
+        if !self.measured_first_part_call(host, child) {
+            return Ok(false);
         }
-        let measured = match self.unlinked_part_call_saves(host, child, m, target)? {
-            Some(CallSave::Saves) => Some(None),
-            Some(CallSave::Fails(kind)) => self
-                .failing_save_measured(host, child, m, target)?
-                .map(|typed| Some((kind, typed))),
-            None => None,
+        let list = self.is_list(host);
+        if !list && !Self::pending_siblings(host, child).is_empty() {
+            assume(Assumption::FirstPartCallStoresPendingRow);
+            self.save_sibling_parts(child)?;
+        }
+        let (edited, new) = {
+            let h = host.borrow();
+            let keyed = !h.typed_before_key && !h.new_host_part_rows;
+            (
+                h.dirty && !h.draft && h.cursor == Cursor::Row,
+                h.dirty && h.draft && !h.draft_stored && keyed && h.cursor != Cursor::None,
+            )
         };
-        let (linked, fails) = if let Some(fails) = measured {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::UnlinkedPartCallSavesHostEdit);
-            (false, fails)
-        } else if (target.is_none() || field_read) && self.linked_part_call_saves(host, child, m, target)? {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LinkedPartCallSavesHostEdit);
-            (true, None)
+        let hrec = self.page_rec(host);
+        let known = (edited && self.stored_row(&hrec)?.is_some()) || (new && !list);
+        if !known || hrec.borrow().temporary {
+            return Ok(false);
+        }
+        let linked = self.part_is_linked(host, child);
+        let typed = host.borrow().typed_new_row;
+        let factbox = self.part_in_factboxes(host, child);
+        if new {
+            if !factbox {
+                assume(Assumption::FirstPartCallStoresPendingRow);
+            }
+        } else if !self.host_edit_save_pinned(host, child, m, target, field_read)
+            // The read after the SetValue that follows New() runs under `new-row-focus-stays-in-row`.
+            && !(typed != TypedRow::None && m == PageMethod::Value)
+            && !(factbox && !field_read)
+        {
+            assume(if linked {
+                Assumption::LinkedPartCallSavesHostEdit
+            } else {
+                Assumption::UnlinkedPartCallSavesHostEdit
+            });
+        }
+        if factbox {
+            return Ok(true);
+        }
+        let swallowed = if linked {
+            None
         } else {
-            // What no cell of PR 2213 measures keeps the narrower rule of corpus PR 2053, or saves nothing at the call.
-            return self.save_typed_new_host_at_part_visible(host, child, m, target.is_none());
+            self.failing_save_measured(host, child, m, target)?
         };
+        self.save_host_at_part_call(host, swallowed)?;
+        if typed != TypedRow::None {
+            // A later part write keeps its answer for the row the SetValue after New() inserted.
+            host.borrow_mut().typed_new_row = TypedRow::AsMain;
+        }
+        Ok(true)
+    }
+
+    /// Whether `host` and its part `child` are of the cells' kinds: an open top-level Card, Document, ListPlus, List or
+    /// Worksheet; a ListPart or CardPart, both over a table; no link, or one to the host's fields; and no validate of the host
+    /// that the part's reload served (`part_reads_again.rs` has that rule).
+    fn measured_first_part_call(&self, host: &St, child: &St) -> bool {
+        use al_ir::PageType::*;
+        let engine = self.engine();
+        let page_type = |st: &St| engine.object_facts[st.borrow().object as usize].page_type.clone();
+        let link_measured = child.borrow().host.as_ref().is_some_and(|&(_, i)| {
+            page_of(&engine, host).controls[i]
+                .part_link
+                .as_ref()
+                .is_none_or(|l| l.provider.is_none() && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..))))
+        });
+        let h = host.borrow();
+        h.open
+            && h.host.is_none()
+            && matches!(page_type(host), Some(Card | Document | ListPlus | List | Worksheet))
+            && matches!(page_type(child), Some(ListPart | CardPart))
+            && link_measured
+            && !child.borrow().host_write_served
+            && self.has_source(host)
+            && self.has_source(child)
+    }
+
+    /// Whether the pinned corpus itself holds this save of the host's edit, so that it needs no assumption: the first Value()
+    /// on a content part of a Document no other part of which was reached (corpus:"LT QI SP Tests"/QI_HostModify_ChangedValue),
+    /// and Visible() of a part without a link on a ListPlus or Document (corpus:"LT HPS Tests" TypedHost_*_PartVisible_SavesTheEdit).
+    fn host_edit_save_pinned(
+        &self,
+        host: &St,
+        child: &St,
+        m: PageMethod,
+        target: Option<&ControlTarget>,
+        field_read: bool,
+    ) -> bool {
+        use al_ir::PageType::*;
+        let page_type = self.engine.object_facts[host.borrow().object as usize]
+            .page_type
+            .clone();
+        let in_content = !self.part_in_factboxes(host, child);
+        let read = field_read && page_type == Some(Document) && !Self::other_part_reached(host, child);
+        let visible = m == PageMethod::Visible
+            && target.is_none()
+            && matches!(page_type, Some(ListPlus | Document))
+            && !self.part_is_linked(host, child);
+        in_content && (read || visible)
+    }
+
+    fn part_in_factboxes(&self, host: &St, child: &St) -> bool {
+        let control = child.borrow().host.as_ref().map(|&(_, i)| i);
+        control.is_some_and(|i| page_of(&self.engine(), host).controls[i].factbox)
+    }
+
+    /// Whether the test reached a part of `host` other than `child` since the host opened.
+    pub(super) fn other_part_reached(host: &St, child: &St) -> bool {
+        let h = host.borrow();
+        h.parts
+            .iter()
+            .chain(h.hidden_parts.iter())
+            .any(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().part_accessed)
+    }
+
+    /// Saves `host`'s pending row at a part call. `swallowed`: the failure its cells swallow and the control the test typed.
+    fn save_host_at_part_call(&mut self, host: &St, swallowed: Option<(SwallowedSave, usize)>) -> Result<(), Signal> {
         let before = self.page_rec(host).borrow().fields.clone();
         let used = self.ret_used;
         let pending = self.tx.open.deferred_insert.is_some();
@@ -107,39 +181,30 @@ impl Session {
         if !pending && self.tx.open.deferred_insert.is_some() {
             // A duplicate Insert of the triggers, whose error waits for the next read (`records.rs`): corpus PR 2213 holds
             // that cell (Held_Fail_*_Exists, the error reached the test where no TryFunction caught it).
-            return unsupported(if linked {
-                "a duplicate Insert whose error waits, in the save at the first call on a part linked by SubPageLink (not pinned)"
-            } else {
-                "a duplicate Insert whose error waits, in the save at the first call on a part without a link (not pinned)"
-            });
+            return unsupported(
+                "a duplicate Insert whose error waits, in the save at the first call on a part (not pinned)",
+            );
         }
-        match (r, fails) {
-            (Ok(()), None) => Ok(true),
-            (Err(Signal::Error(e)), Some((kind, typed))) => self
-                .swallow_part_call_save(host, *e, &before, kind, typed)
-                .map(|()| true),
+        match (r, swallowed) {
+            (Err(Signal::Error(e)), Some((kind, typed))) => self.swallow_part_call_save(host, *e, &before, kind, typed),
+            (Err(Signal::Error(_)), None) => {
+                unsupported("a failing save at the first call on a part, of a host or a call no cell has (not pinned)")
+            }
             (Ok(()), Some(_)) => unsupported(
                 "a save at the first call on a part without a link that stored the edit, of a host whose triggers fail in every cell (not pinned)",
             ),
-            // The linked gate admits only the probe's tables, whose triggers only log (`tables_are`): neither this error nor
-            // the waiting duplicate Insert above happens there, and these arms keep an unforeseen one from being served.
-            (Err(Signal::Error(_)), None) => unsupported(if linked {
-                "a failing save at the first call on a part linked by SubPageLink (not pinned)"
-            } else {
-                "a failing save at the first call on a part without a link, of a host whose triggers save in every cell (not pinned)"
-            }),
-            (Err(e), _) => Err(e),
+            (r, _) => r,
         }
     }
 
-    /// [`Session::save_host_edit_at_part_call`] on a part without a source table (al-runner issue 11180):
+    /// The first call on a part without a source table (al-runner issue 11180):
     /// `Ok(true)` (nothing saved, nothing else to do) on the cells of corpus PRs 2519 and 2646,
     /// pages/parts/NoSourcePartTypedCall.al (codeunit 62580 "LT NSC Tests"), under assumption
     /// `sourceless-part-first-call-no-save`: Value() of the part's field or Visible() of the part, the next call after one
     /// SetValue, on a host opened with OpenEdit, after a GoToRecord or none and reads of the host; the pages, the trace procedure and the edited row as the cells' (see
     /// [`Session::sourceless_cell_pages`] and [`Session::sourceless_cell_edit`]). Any other call that
-    /// [`Session::unlinked_part_call_saves`] would read is refused; the rest goes on as for a host that saves nothing here.
-    fn sourceless_part_first_call(
+    /// [`Session::part_call_reaches_save_facts`] admits is refused; the rest goes on as for a host that saves nothing here.
+    pub(super) fn sourceless_part_first_call(
         &mut self,
         host: &St,
         child: &St,
@@ -350,23 +415,7 @@ impl Session {
         Ok(Some(changed))
     }
 
-    /// Whether the edit `host` holds differs from its stored row in one Text field outside the primary key that is not blank,
-    /// as `P.Name.SetValue('N1')` leaves it in the cells of corpus PRs 2245, 2508 and 2723. No cell types a blank value.
-    pub(super) fn one_text_field_edited(&mut self, host: &St) -> Result<bool, Signal> {
-        let Some(changed) = self.edited_fields(host)? else {
-            return Ok(false);
-        };
-        let hrec = self.page_rec(host);
-        let t = self.table(&hrec)?;
-        let fields = &hrec.borrow().fields;
-        Ok(matches!(changed.as_slice(), &[i]
-            if matches!(t.fields.get(i).map(|f| &f.ty), Some(RtType::Text(_)))
-                && !t.keys[0].contains(&i)
-                && matches!(fields.get(i), Some(Value::Text(v)) if !v.trim().is_empty())))
-    }
-
-    /// Whether call `m` on `target` of part `child` is one whose save [`Session::unlinked_part_call_saves`] decides by the
-    /// host's and the part's records: the call, the open and the host's place are a cell's kind (see there).
+    /// Whether call `m` on `target` of part `child` is one whose answer the text of the pages decides: the call, the open and the host's place are a cell's kind (see there).
     fn part_call_reaches_save_facts(
         &mut self,
         host: &St,
@@ -401,7 +450,7 @@ impl Session {
         !r.marked_only && !r.temporary && r.filters.iter().all(|f| Some(f.group) == group)
     }
 
-    /// The host control the test typed, when the save of `host`'s edit at call `m` on `target` of part `child` follows the
+    /// The failure and the host control the test typed, when the save of `host`'s edit at call `m` on `target` of part `child` follows the
     /// steps of the Fail_* cells of corpus PR 2213 (every one reads `/N1//0`): the test opened the host with OpenNew, its
     /// SetValue of the Name field inserted the row with the key blank, and its next call is this one, Visible() or Editable()
     /// of the part, with no host read and no write to the database between (`part_steps`) and no call that raised; the
@@ -412,7 +461,7 @@ impl Session {
         child: &St,
         m: PageMethod,
         target: Option<&ControlTarget>,
-    ) -> Result<Option<usize>, Signal> {
+    ) -> Result<Option<(SwallowedSave, usize)>, Signal> {
         // The Name field of every pinned host table (`part_call_save_pins.rs`): `field 2 "Name": Text[30]`.
         if target.is_some() || !matches!(m, PageMethod::Visible | PageMethod::Editable) {
             return Ok(None);
@@ -438,6 +487,11 @@ impl Session {
         if call != m || !typed_name || !state || !self.source_table_empty(child) || !self.source_table_holds(host, 1) {
             return Ok(None);
         }
+        if !self.part_call_reaches_save_facts(host, child, m, target)
+            || !self.plain_rec(&self.page_rec(child), Some(super::parts::LINK_GROUP))
+        {
+            return Ok(None);
+        }
         let hrec = self.page_rec(host);
         let Some(stored) = self.stored_row(&hrec)? else {
             return Ok(None);
@@ -447,28 +501,9 @@ impl Session {
         let changed: Vec<usize> = (0..fields.len().max(stored.len()))
             .filter(|&i| !(fields.get(i..=i).zip(stored.get(i..=i))).is_some_and(|(a, b)| Self::same_values(a, b)))
             .collect();
-        Ok((key_blank && changed == [NAME]).then_some(typed))
-    }
-
-    /// What the save of `host`'s edit at the first call `m` on `target` of part `child` does, when corpus PR 2213 measures
-    /// it, every fact a probe varies by the answer it gave (module header):
-    /// - the call: Visible(), Editable(), First(), Last() or New() of the part, or Visible(), Editable() or Value() of a
-    ///   field of it (Save_*_Part*, Save_*_Column*);
-    /// - the host: a top-level page the test opened with OpenNew or OpenEdit, not modally and not as a lookup, with no
-    ///   hidden part, its Rec with no filter and no marks; the part's Rec with no marks and no filter but its view's;
-    /// - the pages, their tables and the procedures they call read as a cell's (`part_call_save_cell`).
-    fn unlinked_part_call_saves(
-        &mut self,
-        host: &St,
-        child: &St,
-        m: PageMethod,
-        target: Option<&ControlTarget>,
-    ) -> Result<Option<CallSave>, Signal> {
-        if !self.part_call_reaches_save_facts(host, child, m, target)
-            || !self.plain_rec(&self.page_rec(child), Some(super::parts::LINK_GROUP))
-        {
-            return Ok(None);
-        }
-        Ok(self.part_call_save_cell(host, child))
+        let kind = (key_blank && changed == [NAME])
+            .then(|| self.failing_part_call_cell(host, child))
+            .flatten();
+        Ok(kind.map(|kind| (kind, typed)))
     }
 }

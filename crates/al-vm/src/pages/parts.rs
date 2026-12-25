@@ -945,17 +945,19 @@ impl Session {
         let Some(host) = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return Ok(());
         };
-        let siblings: Vec<St> = host
-            .borrow()
-            .parts
-            .iter()
-            .map(|(_, c)| c.clone())
-            .filter(|c| !Rc::ptr_eq(c, child) && c.borrow().open && c.borrow().dirty)
-            .collect();
-        for sibling in siblings {
+        for sibling in Self::pending_siblings(&host, child) {
             self.save_row(&sibling)?;
         }
         Ok(())
+    }
+
+    /// The other open parts of `host` that hold an unsaved row.
+    pub(super) fn pending_siblings(host: &St, child: &St) -> Vec<St> {
+        let h = host.borrow();
+        let parts = h.parts.iter().map(|(_, c)| c.clone());
+        parts
+            .filter(|c| !Rc::ptr_eq(c, child) && c.borrow().open && c.borrow().dirty)
+            .collect()
     }
 
     /// A write into part `child` (SetValue, New) while its host stands on a typed row that is not stored yet: the host row is
@@ -2275,7 +2277,7 @@ impl Session {
     ///
     /// A part without a link saves the host's edit at any first call corpus PR 2213 measures, on the ListPlus, Card and
     /// Document hosts of its cells, and a part linked to the host's key by SubPageLink at any first call corpus PRs 2245,
-    /// 2508 and 2723 measure (`save_host_edit_at_part_call`).
+    /// 2508 and 2723 measure (`store_pending_at_first_part_call`).
     ///
     /// Every test call on a part passes here (`test_page_op` with no control target, `test_control_op` with its target and
     /// `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
@@ -2302,20 +2304,20 @@ impl Session {
             return Ok(());
         };
         let reached_before = std::mem::replace(&mut child.borrow_mut().part_accessed, true);
-        // The cells read a part field with Value() and write no part field: any other reader is in none.
-        let reads_field = target.is_some() && args.is_empty() && Self::field_read(m);
-        // A part write keeps main's answer (`.Value :=` arrives as Value with an argument).
+        // A part write (`.Value :=` arrives as Value with an argument) saves on its own way.
         if m == PageMethod::SetValue || (m == PageMethod::Value && !args.is_empty()) {
             Self::note_new_row_part_write(&host);
+        } else if !reached_before && self.store_pending_at_first_part_call(&host, child, m, target, field_read)? {
+            return Ok(());
         }
         if self.new_host_on_part_access(&host, child, m, target, field_read, reached_before)? {
             return Ok(());
         }
-        const TYPED_UNMEASURED: &str = "a first field read on a part after the SetValue that inserted the new row, with a call or a read no corpus cell has (whether the host saves first is not pinned)";
+        let typed = host.borrow().typed_new_row;
+        const TYPED_UNMEASURED: &str = "a field read on a part after the SetValue that inserted the new row, with a call or a part no corpus cell has (whether the host saves first is not pinned)";
         if reached_before {
             // A part reached by a call no cell makes after the typed insert: its read has no measured answer either.
-            let h = host.borrow();
-            if field_read && h.dirty && h.typed_new_row == TypedRow::Unmeasured {
+            if field_read && host.borrow().dirty && typed == TypedRow::Unmeasured {
                 return unsupported(TYPED_UNMEASURED);
             }
             return Ok(());
@@ -2339,64 +2341,24 @@ impl Session {
         if hrec.borrow().temporary || self.stored_row(&hrec)?.is_none() {
             return Ok(());
         }
-        // A part write, a restore or a served read leaves nothing of its own once main has inserted the row.
-        let typed = match host.borrow().typed_new_row {
-            TypedRow::AsMain if host.borrow().typed_row_inserted_on_main => TypedRow::None,
-            typed => typed,
-        };
-        let o = host.borrow().object as usize;
-        let other_reached = host
-            .borrow()
-            .parts
-            .iter()
-            .chain(host.borrow().hidden_parts.iter())
-            .any(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().part_accessed);
-        // After the typed insert after New(), a read that follows a call no cell takes (`new_row_focus.rs`), or that is not
-        // the Value() of one part the cells read, has no measured answer: whether the client saves the edit first.
-        // The cells read with Value(): a typed getter keeps main's answer, as a read after a part write does.
-        if typed == TypedRow::AsMain || (typed != TypedRow::None && reads_field && !field_read) {
+        let other_reached = Self::other_part_reached(&host, child);
+        if typed == TypedRow::None
+            && !self.has_source(child)
+            && !other_reached
+            && self.sourceless_part_first_call(&host, child, m, target)?
+        {
             return Ok(());
         }
-        if typed == TypedRow::Unmeasured {
-            return if field_read {
-                unsupported(TYPED_UNMEASURED)
-            } else {
-                Ok(())
-            };
-        }
-        // The first call on a part without a link saves the host's edit (`part_call_saves_host_edit.rs`, corpus PRs 2053,
-        // 2142 and 2213), and so does the first call on a part linked to the host's key (`linked_part_saves_host_edit.rs`,
-        // corpus PRs 2245, 2508 and 2723).
-        if !other_reached && self.save_host_edit_at_part_call(&host, child, m, target, field_read)? {
-            return Ok(());
-        }
-        if !field_read {
-            // The cells read a field: after another first call on the part, a later read is in none.
+        if !field_read || typed == TypedRow::AsMain {
+            // Kept, not pinned, for the shapes `store_pending_at_first_part_call` does not serve: nothing is saved.
             Self::note_new_row_call_unmeasured(&host);
-            // Kept, not pinned, only for shapes outside both part-call gates above (`save_host_edit_at_part_call`): a first
-            // New, First, Last or GoToKey on a part while the stored host holds an edit saves
-            // nothing, as before the field read was pinned (baseline cases 60868 OpenNew_NumberAssignedOnInsert_
-            // FirstThenWriteCarriesTheNumber, _LinesInsertedInCode_LastThenWriteLandsOnTheLastLine; 71494, 71495 P182b_*;
-            // 78622 DocumentHost_HeaderEditAndPartEdit; 60412 HostEdit_SurvivesAPartSavingItsOwnRow).
             return Ok(());
         }
-        // After the typed insert after New() (`new_row_focus.rs`), corpus PRs 2241, 2584 and 2610 "NSI Tests"/*_PartValue: Value() of a
-        // field of a part in the content saves the inserted row's edit, linked to the host key or not, of a FactBox part
-        // without a link saves nothing. No other read is in a
-        // cell.
         if typed != TypedRow::None {
-            if m != PageMethod::Value || target.is_none() || other_reached {
-                return unsupported(TYPED_UNMEASURED);
-            }
-            let factbox = child
-                .borrow()
-                .host
-                .as_ref()
-                .is_some_and(|&(_, i)| page_of(&self.engine(), &host).controls[i].factbox);
-            if factbox && !self.part_is_linked(&host, child) {
-                return Ok(());
-            }
-        } else if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
+            return unsupported(TYPED_UNMEASURED);
+        }
+        let o = host.borrow().object as usize;
+        if self.engine.object_facts[o].page_type != Some(al_ir::PageType::Document) || other_reached {
             // The host's validate wrote the part's rows and the part reloaded: nothing is saved by this read, as the
             // reload re-read the rows already (matrix cells A, LP2, WS2).
             if self.first_read_follows_reload(&host, child)? {
@@ -2406,16 +2368,9 @@ impl Session {
                 "a first field read on a part while its host holds an unsaved edit, other than on the only part reached of a Document page (whether the host saves first is not pinned)",
             );
         }
-        if typed != TypedRow::None {
-            host.borrow_mut().typed_new_row = TypedRow::Saving;
-        }
         let used = self.ret_used;
         let r = self.save_row(&host);
         self.ret_used = used;
-        if typed != TypedRow::None {
-            // Main has saved nothing here, so a later part write still keeps its answer for the unsaved row.
-            host.borrow_mut().typed_new_row = TypedRow::AsMain;
-        }
         r
     }
 

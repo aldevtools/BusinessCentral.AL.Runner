@@ -1,6 +1,6 @@
 //! The first `Visible()` of a part without a link saves the typed edit of a host the test opened with OpenNew (al-runner
 //! issue 10511; corpus:"LT HPS Tests", pages/parts/TypedHostPartReadSaves.al:195,
-//! al-vm pages/typed_new_host_part_visible.rs). Here: the served shape, a Card
+//! al-vm pages/part_call_stores_pending.rs). Here: the served shape, a Card
 //! host, which keeps main's behavior (the edit is saved at Close), and a save at the part call that fails, which is refused.
 
 use al_builtins::native::Signal;

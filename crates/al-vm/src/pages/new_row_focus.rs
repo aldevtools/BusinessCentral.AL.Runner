@@ -75,8 +75,6 @@ pub(crate) enum TypedRow {
     /// followed: in no cell, and a later part read keeps main's answer: nothing is saved or refused while main has not
     /// inserted the row, main's own path afterwards. Stays until the row is left.
     AsMain,
-    /// The part read is saving the row.
-    Saving,
     /// A write dropped the pending edit (corpus PR 2610): the cells then read a part and close, and nothing else.
     Dropped,
     /// Another call that inserts nothing on main followed: in no cell, so the read is refused.
