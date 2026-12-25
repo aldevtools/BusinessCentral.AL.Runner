@@ -77,7 +77,8 @@ impl Session {
 
     /// The walk of a card for a lowercase text on a Code key or a value of another type. A card reads its rows for such a key as for any
     /// other key no row has (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss` pins a key of the right type;
-    /// assumption card-statement-key-miss has these two). Only the row triggers show the reads: a card without them has no mark.
+    /// assumption card-statement-key-miss has these two). A card without them has no mark: [`Session::miss_page`]
+    /// leaves out the controls of a page that show a read another way.
     /// `None`: not a settled card of [`Session::miss_page`] on a row it can go back to; the page reads nothing.
     fn walk_for_no_key(
         &mut self,
@@ -154,7 +155,8 @@ impl Session {
     /// (corpus-pr2779:"LT FFD GoTo Truncate"/CardGoTo_Edit, corpus-pr2779:"LT FFD Find List View"/FindNextField_Miss_Stmt): not a part of
     /// another page, a list with a repeater or a card without one, no trigger but OnAfterGetRecord with OnAfterGetCurrRecord,
     /// both in the page or both in page extensions, no event subscriber, ModifyAllowed and DeleteAllowed not false, no
-    /// control whose read runs an AutoFormatExpression procedure. Each caller reads the facts its own cells vary.
+    /// control whose read runs a procedure: an AutoFormatExpression of its table field, or its own CaptionClass or
+    /// AutoFormatExpression (not measured, al-runner issue 11846). Each caller reads the facts its own cells vary.
     pub(super) fn miss_page(&self, st: &St) -> Option<MissPage> {
         let object = st.borrow().object as usize;
         let list = match self.engine.object_facts[object].page_type {
@@ -174,6 +176,7 @@ impl Session {
             || !allowed("ModifyAllowed")?
             || !allowed("DeleteAllowed")?
             || !self.format_procedure_controls(st).is_empty()
+            || self.control_property_calls_procedure(st)
         {
             return None;
         }
@@ -182,6 +185,30 @@ impl Session {
             own_row_triggers,
             ext_row_triggers,
             locked: !(allowed("Editable")? && allowed("InsertAllowed")?),
+        })
+    }
+
+    /// A control's own CaptionClass or AutoFormatExpression calls a procedure. Every row read runs it
+    /// ([`Session::populate_expressions`]), so AL code can see which rows a page read.
+    fn control_property_calls_procedure(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        page_of(&engine, st).controls.iter().any(|c| {
+            ["captionclass", "autoformatexpression"].iter().any(|name| {
+                let (owner, routine) = match c.prop(name) {
+                    Some(&ir::PropVal::Routine(r)) => (c.owner.unwrap_or(object), r),
+                    Some(&ir::PropVal::Ext(e, r)) => (e, r),
+                    _ => return false,
+                };
+                let mut calls = false;
+                al_ir::types::for_each_expr_post(
+                    engine.program.objects[owner].routines[routine].body.stmts(),
+                    &mut |e| {
+                        calls |= matches!(e, ir::Expr::Call { .. } | ir::Expr::InterfaceCall { .. });
+                    },
+                );
+                calls
+            })
         })
     }
 
