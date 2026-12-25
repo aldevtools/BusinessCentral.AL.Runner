@@ -25,6 +25,20 @@ impl Session {
         }
     }
 
+    /// `CurrPage.Editable()` as the page's own code reads it. A page a relation lookup opened for view answers Yes (part lock
+    /// cells `OpenedByLookup_Card_*`, first letter); one a drill-down opened answers No (`OpenedByDrillDown_Card_*`).
+    pub(super) fn editable_to_own_code(&self, st: &St) -> bool {
+        let as_a_whole = self.editable_as_a_whole(st);
+        if st.borrow().opens_for_view && st.borrow().lookup {
+            return as_a_whole;
+        }
+        let editable = self.page_editable(st);
+        if !editable && as_a_whole {
+            self.note_view_decides(st);
+        }
+        editable
+    }
+
     /// `note_view_decides` for the FlowField at `pos` of `rec` that a page opened for view leaves out: only where the
     /// calculated value is another one than the one `rec` keeps.
     pub(super) fn note_flowfield_left_out(&mut self, st: &St, rec: &crate::records::Rec, pos: usize) {

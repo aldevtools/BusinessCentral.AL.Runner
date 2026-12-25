@@ -233,7 +233,7 @@ impl Session {
 
     /// `note_part_not_editable` for each part of `host` that locked itself in OnOpenPage: the client evaluates the properties
     /// again after every step of the host: an action, a validate, a move (cells `PartOpen_FlagFlagRead`,
-    /// `_ValidateValidateRead`, `_MoveBackRead`: no read between the two turns, and the lock is gone).
+    /// `_ValidateValidateRead`, `_MoveBackRead`, `_MoveToMoveBackToRead`: no read between the two turns, and the lock is gone).
     pub(super) fn note_locked_parts(&mut self, host: &St) {
         let locked = |p: &St| p.borrow().editable_off && !p.borrow().control_was_not_editable;
         let parts: Vec<St> = host
@@ -246,6 +246,12 @@ impl Session {
         for part in parts {
             self.note_part_not_editable(&part);
         }
+    }
+
+    /// The answer of a move of `host` (Next, Previous, First, Last, GoToKey, GoToRecord), after `note_locked_parts`.
+    pub(super) fn host_moved(&mut self, host: &St, moved: Result<Value, Signal>) -> Result<Value, Signal> {
+        self.note_locked_parts(host);
+        moved
     }
 
     /// Notes on part `st`, which locked itself in OnOpenPage, that its part control or a group around it is not editable now:

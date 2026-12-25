@@ -831,12 +831,12 @@ impl Session {
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
                 let moved = self.page_move(st, m);
-                self.note_locked_parts(st);
-                moved
+                self.host_moved(st, moved)
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
-                self.page_go_to_key_captions(st, args)
+                let moved = self.page_go_to_key_captions(st, args);
+                self.host_moved(st, moved)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
                 self.require_open(st)?;
@@ -1039,26 +1039,17 @@ impl Session {
                     // action reads the page's own value (corpus:"LT P82 CurrPage"/Editable_ReadInTrigger). What
                     // `Editable(true)` there reads back is not pinned: on an editable page it reads Yes as before, on a read-only page it is refused.
                     None if st.borrow().editable_set_later == Some(false) => Ok(Value::Boolean(false)),
-                    // A page a relation lookup opened for view answers Yes to its own code (part lock cells
-                    // `OpenedByLookup_Card_*`, first letter); one a drill-down opened answers No (`OpenedByDrillDown_Card_*`).
-                    None if st.borrow().opens_for_view && st.borrow().lookup => {
-                        Ok(Value::Boolean(self.editable_as_a_whole(st)))
+                    None if st.borrow().editable_set_later == Some(true) && !self.editable_to_own_code(st) => {
+                        unsupported(
+                            "CurrPage.Editable() read after CurrPage.Editable(true) on a read-only page (not pinned)",
+                        )
                     }
-                    None if st.borrow().editable_set_later == Some(true) && !self.page_editable(st) => unsupported(
-                        "CurrPage.Editable() read after CurrPage.Editable(true) on a read-only page (not pinned)",
-                    ),
                     // Read from page code on an OpenNew page after CurrPage.Editable(false): only TestPage.Editable() is
                     // pinned there (corpus:"LT CD TestPage Leads"/Item49_LockCard_OpenNew).
                     None if self.open_lock(st) == Some(PageMode::New) => unsupported(
                         "CurrPage.Editable() read on a page opened with OpenNew whose OnOpenPage called CurrPage.Editable(false) (not pinned)",
                     ),
-                    None => {
-                        let editable = self.page_editable(st);
-                        if !editable && self.editable_as_a_whole(st) {
-                            self.note_view_decides(st);
-                        }
-                        Ok(Value::Boolean(editable))
-                    }
+                    None => Ok(Value::Boolean(self.editable_to_own_code(st))),
                 }
             }
             PageMethod::Editable => {
@@ -1445,8 +1436,7 @@ impl Session {
                 let table = self.table(r)?;
                 let mut key: Vec<Value> = table.primary_key(&r.borrow().fields);
                 let moved = self.page_go_to_record(st, &mut key);
-                self.note_locked_parts(st);
-                moved
+                self.host_moved(st, moved)
             }
             other => unsupported(format!("TestPage.{other}")),
         }
