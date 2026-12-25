@@ -500,7 +500,7 @@ impl Mat {
     /// assumption the test already carries is not looked at again: a scan asks this on every step.
     fn reach_left_out(&self, reached: impl Fn(&Row) -> bool) {
         for (r, a) in &self.left_out {
-            if !al_builtins::assumptions::hit(*a) && reached(r) {
+            if !al_builtins::assumptions::marked(*a) && reached(r) {
                 al_builtins::assumptions::assume(*a);
             }
         }
