@@ -60,6 +60,25 @@ fn unseen_change(a: &Value, b: &Value) -> bool {
     }
 }
 
+/// Whether the stored data item records `a` and `b` give a run the same filters and sort order. An item only one list holds counts
+/// where it has no filter.
+fn same_item_filters(a: &[&(Option<usize>, usize, Value)], b: &[&(Option<usize>, usize, Value)]) -> bool {
+    let covers = |x: &[&(Option<usize>, usize, Value)], y: &[&(Option<usize>, usize, Value)]| {
+        x.iter().all(|(owner, slot, v)| {
+            let Value::Record(v) = v else { return false };
+            match y.iter().find(|(o, s, _)| (o, s) == (owner, slot)) {
+                Some((.., Value::Record(w))) => {
+                    let (v, w) = (v.borrow(), w.borrow());
+                    crate::records::same_filters(&v.filters, &w.filters) && v.key == w.key && v.ascending == w.ascending
+                }
+                Some(_) => false,
+                None => v.borrow().filters.is_empty(),
+            }
+        })
+    };
+    covers(a, b) && covers(b, a)
+}
+
 /// A stored request page value that shares nothing with the page it came from or goes to: a data item's record is copied, so
 /// filters the report body sets after the page closed do not change what is stored, and an edit on a later page does not change
 /// it before an OK (al-runner issue 6065). The copy is a value of an earlier run, so it holds no CRM table connection: a record that takes
@@ -595,17 +614,21 @@ impl Session {
 
     /// What a start of report `inst` restores where `now` is stored. A variable that took the stored values at its first use
     /// takes the data item filters of that moment, whatever is stored since, also after a DeleteAll (corpus pull request 2736,
-    /// "RPT SVS Kept Filter Tests"). That rests on assumption `report-ext-save-values`.
+    /// "RPT SVS Kept Filter Tests"). That rests on assumption `report-ext-save-values` where it shows: the filters of that moment
+    /// are not the stored ones.
     fn with_taken_filters(&self, inst: &Rc<RefCell<Instance>>, now: Option<Saved>) -> Option<Saved> {
         let Some(taken) = self.taken_of(inst) else {
             return now;
         };
         let is_filter = |(.., v): &(Option<usize>, usize, Value)| matches!(v, Value::Record(_));
         let then: Vec<_> = taken.stored.values.iter().filter(|e| is_filter(e)).cloned().collect();
-        if then.is_empty() && !now.as_ref().is_some_and(|n| n.values.iter().any(is_filter)) {
+        let stored: Vec<_> = now.iter().flat_map(|n| n.values.iter().filter(|e| is_filter(e))).collect();
+        if then.is_empty() && stored.is_empty() {
             return now;
         }
-        assume(Assumption::ReportExtSaveValues);
+        if !same_item_filters(&then.iter().collect::<Vec<_>>(), &stored) {
+            assume(Assumption::ReportExtSaveValues);
+        }
         let mut restored = now.unwrap_or_default();
         restored.values.retain(|e| !is_filter(e));
         restored.values.extend(then);
