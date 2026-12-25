@@ -441,8 +441,8 @@ report 50104 "NB LFY Page None"
     }
 }
 
-// Code in a report and on its request page. Every test has the answer of main: the years 2039 to 2049 refuse, and the expected
-// texts are the texts of the report's region.
+// Code in a report and on its request page. Every test has the answer of main: the years 2039 to 2049 refuse. The expected
+// texts are assumed, not measured, for code on a request page and in a report procedure without a run.
 codeunit 50103 "NB LFY Report Tests"
 {
     Subtype = Test;
