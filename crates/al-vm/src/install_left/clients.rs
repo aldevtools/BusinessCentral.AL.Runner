@@ -417,9 +417,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         zero_date_view_failed: _,
         // Set and taken inside one request page handler call.
         page_save_raised: _,
-        report_executed,
+        report_started,
         execute_parameters,
-        report_run_modal_done,
         report_quit_deferred,
         excel_sheets,
         report_running,
@@ -428,7 +427,9 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         csv_written,
         report_save_tried,
         prepared,
-        caller_writes,
+        stored_taken,
+        rests_on_stored,
+        ext_closes,
         rp_init_done,
         rp_init_by_handler,
         report_preview_pinned,
@@ -458,9 +459,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && quit_at_pre_rendering.as_ref().is_none_or(|i| !reads::lives(i))
         && flow_unwind.is_none()
         && request_handler.is_none()
-        && weaks.none(report_executed, reads::lives)
+        && weaks.none(report_started, |(w, _)| reads::lives(w))
         && execute_parameters.is_none()
-        && weaks.none(report_run_modal_done, reads::lives)
         && weaks.none(report_quit_deferred, reads::lives)
         && excel_sheets.is_idle()
         && report_running.is_empty()
@@ -474,7 +474,9 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         }
         && weaks.none(report_save_tried, reads::lives)
         && weaks.none(prepared, reads::lives)
-        && weaks.none(caller_writes, |(w, _)| reads::lives(w))
+        && weaks.none(stored_taken, |t| reads::lives(&t.inst))
+        && weaks.none(rests_on_stored, reads::lives)
+        && weaks.none(ext_closes, |c| reads::lives(&c.inst))
         && weaks.none(rp_init_done, reads::lives)
         && weaks.none(rp_init_by_handler, reads::lives)
         && report_preview_pinned.is_empty()

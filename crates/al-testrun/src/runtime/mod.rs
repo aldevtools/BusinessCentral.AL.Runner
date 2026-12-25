@@ -1246,7 +1246,7 @@ fn scratch_unit(
 /// The codeunit a scratch run executes in the app `app` (the program's numbering; `None`: any app that is not a
 /// dependency): of the codeunits with an `OnRun` trigger the one with the lowest id, a codeunit that declares no test
 /// before one that does.
-fn on_run_target(lowered: &Lowered, app: Option<usize>) -> Option<usize> {
+fn on_run_target(lowered: &Lowered, apps: Option<&[usize]>) -> Option<usize> {
     lowered
         .program
         .objects
@@ -1256,7 +1256,7 @@ fn on_run_target(lowered: &Lowered, app: Option<usize>) -> Option<usize> {
             o.is_kind(al_ir::ObjKind::Codeunit)
                 && o.id.is_some()
                 && !lowered.dependency[*oi]
-                && app.is_none_or(|a| o.app as usize == a)
+                && apps.is_none_or(|apps| apps.contains(&(o.app as usize)))
                 && o.routines
                     .iter()
                     .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"))
@@ -1276,7 +1276,7 @@ fn is_selected_test(lowered: &Lowered, oi: usize, suite: &SuiteRun, only: &Optio
     let o = &lowered.program.objects.heads()[oi];
     o.is_kind(al_ir::ObjKind::Codeunit)
         && !lowered.dependency[oi]
-        && suite.app.is_none_or(|a| o.app as usize == a)
+        && suite.apps.as_ref().is_none_or(|apps| apps.contains(&(o.app as usize)))
         && only
             .as_ref()
             .is_none_or(|only| o.id.is_some_and(|id| only.contains(&(o.app as usize, id))))
