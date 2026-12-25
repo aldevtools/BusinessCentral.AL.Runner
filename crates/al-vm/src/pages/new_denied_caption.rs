@@ -21,7 +21,9 @@
 //!   OpenEdit_DocHost_ListPart_New): the page name, main's answer, is right for both, whatever the part's caption reads;
 //! - another route: a Page variable's run, a PageHandler, lookup mode, a mode switched by an action, OpenNew (al-runner issue
 //!   10776), which also leaves out every new row; a page on its new line (the failed step of `failed_step_blank.rs`);
-//! - a row the test changed before New() (a save inside the cells' TryFunctions would fail with TryFunctionWrite);
+//! - a row the test changed before New() (a save inside the cells' TryFunctions would fail with TryFunctionWrite). An entry
+//!   longer than its field that the page holds is no such change (standalone-r9-new-on-closed-lists-11383: NiLC C3_New_long,
+//!   D3_New_long);
 //! - a request page and a page without a source table, pinned elsewhere with the page name (`new_record`);
 //! - a page extension that sets another property, and a DataCaptionExpression on a List or one whose value the caption would
 //!   compute now (that runs code main does not run).
@@ -66,7 +68,7 @@ impl Session {
         let object = st.borrow().object as usize;
         let page_type = engine.object_facts[object].page_type.clone();
         let s = st.borrow();
-        if s.dirty {
+        if s.dirty && !Self::holds_unsaved(st) {
             return Ok(false);
         }
         use al_ir::PageType as T;

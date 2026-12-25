@@ -88,6 +88,12 @@ impl Walk {
     }
 }
 
+/// The keys of the rows a list has read from the first row it serves on, and whether those are `all` rows it serves.
+struct RowsHeld {
+    keys: Vec<Vec<Value>>,
+    all: bool,
+}
+
 /// The entries longer than their field that the controls of a page show and its row does not hold, by control index, and
 /// whether a save has failed on them. A failed save clears nothing: the page keeps every entry, stores nothing any more and its
 /// next Close succeeds (corpus-pr2633:"LT OVH Row Tests"). Only the methods below change it.
@@ -589,6 +595,9 @@ impl Session {
             _ if name == PageMethod::FindFirstField => self.own_row_shows(st, args)?,
             _ => Self::same_key(args, &own),
         };
+        if !self.is_list(st) {
+            return Ok((true, if found { Value::Boolean(true) } else { answer }));
+        }
         let back = matches!(step, PageMethod::First | PageMethod::Previous);
         let other_row = one_step && self.serves_row_beyond(st, &own, back)?;
         let walk = self.walk(st, step, &own, found.then_some(&own), other_row)?;
@@ -597,17 +606,17 @@ impl Session {
         } else {
             answer
         };
-        if !walk.list || !walk.steps(step).is_empty() || (name == PageMethod::Last && walk.new_line) {
+        if !walk.steps(step).is_empty() || (name == PageMethod::Last && walk.new_line) {
             return Ok((true, answer));
         }
         assume(Assumption::OverlongEntryHeldForSave);
         Ok((false, answer))
     }
 
-    /// Whether list or card `st` serves a row before (`back`) or after the row with key `own` it stands on. The rows its
-    /// OnFindRecord and OnNextRecord serve decide, not the table (standalone-r8-row-triggers-and-part-hosts-11383: TrgEndNNI, TrgBuf1NI,
-    /// TrgBufMNI). A list keeps the rows it has read, so a row before it is one before in the walk from the first row, also where
-    /// OnNextRecord answers 0 backwards (TrgMid EndP_Prev).
+    /// Whether list `st` serves a row before (`back`) or after the row with key `own` it stands on. The rows its OnFindRecord and
+    /// OnNextRecord serve decide, not the table (standalone-r8-row-triggers-and-part-hosts-11383: TrgEndNNI, TrgBuf1NI, TrgBufMNI).
+    /// A row before it is one before it in the rows from the first one on, also where OnNextRecord answers 0 backwards
+    /// (TrgMid EndP_Prev).
     fn serves_row_beyond(&mut self, st: &St, own: &[Value], back: bool) -> Result<bool, Signal> {
         if !self.serves_rows_from_triggers(st) {
             let rec = self.page_rec(st);
@@ -617,11 +626,27 @@ impl Session {
             let first = self.served_row_keys(st, 1)?;
             return Ok(first.first().is_some_and(|key| !Self::same_values(key, own)));
         }
+        if let Some(held) = Self::rows_held_from_the_first(st)
+            && let Some(at) = held.keys.iter().position(|key| Self::same_values(key, own))
+            && (held.all || at + 1 < held.keys.len())
+        {
+            return Ok(at + 1 < held.keys.len());
+        }
         self.keeping_row(st, |s| s.nav_next(st, 1))
     }
 
     fn serves_rows_from_triggers(&self, st: &St) -> bool {
         ["onfindrecord", "onnextrecord"].iter().any(|t| self.declares(st, t))
+    }
+
+    /// The rows list `st` has read from the first row it serves on. BC does not run OnFindRecord or OnNextRecord again for them
+    /// (corpus-pr2633:"LT OVN Own Row Tests").
+    fn rows_held_from_the_first(st: &St) -> Option<RowsHeld> {
+        let s = st.borrow();
+        (s.window.from_start && !s.window.is_empty()).then(|| RowsHeld {
+            keys: s.window.iter().map(|row| row.key.clone()).collect(),
+            all: s.window.short_or_whole(),
+        })
     }
 
     /// The keys of the first rows page `st` serves, `most` at the most.
@@ -635,6 +660,10 @@ impl Session {
                 keys.push(self.row_key(&row)?);
             }
             return Ok(keys);
+        }
+        if let Some(mut held) = Self::rows_held_from_the_first(st).filter(|h| h.all || h.keys.len() >= most) {
+            held.keys.truncate(most);
+            return Ok(held.keys);
         }
         self.keeping_row(st, |s| {
             let mut more = s.nav_find(st, "-")?;
