@@ -40,7 +40,7 @@ pub(crate) struct Saved {
     /// the values passes through the assumption, in a later test too.
     assumed: bool,
     /// The own data items (global slots) that `SaveAsXml` of the request page stored with what the report body set on them. BC
-    /// stores what the page held (None_F_S); that is not served yet, so a start without the page takes no view of them.
+    /// stores what the page held (None_F_S); that is not served (issue 11911), so a start without the page takes no view of them.
     pub(super) body_set: Vec<usize>,
 }
 
