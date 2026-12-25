@@ -61,7 +61,7 @@ impl Session {
     }
 
     /// Whether the measured rule covers page `st`: a modal page with a source table, of one of the nine page types, run by the
-    /// static `Page.RunModal`, a Page variable or a TableRelation lookup, answered by a TestPage handler. A TableRelation lookup
+    /// static `Page.RunModal` without a field argument, a Page variable or a TableRelation lookup, answered by a TestPage handler. A TableRelation lookup
     /// onto a dialog is not measured (BC raises there).
     /// The page counts as modal from its run on, also after it closed (`relation_row_written` and `GetRecord` ask then).
     fn modal_rule(&self, st: &St) -> bool {
@@ -77,6 +77,7 @@ impl Session {
             && runs
             && types
             && !s.typed_run_handler
+            && !s.field_run
             && !self.is_request_page(st)
             && self.has_source(st)
     }
