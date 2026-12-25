@@ -396,4 +396,40 @@ codeunit 79095 "LT PFU Reread Tests"
         Assert.AreEqual('SADDLE', Card.Lines."Component No.".Value(), 'Value');
         Card.Lines."Component No.".AssertEquals('SADDLE');
     end;
+
+    [Test]
+    procedure OpenEdit_AssertErrorBetweenAsserts()
+    var
+        Host: Record "LT PFU Host";
+        Card: TestPage "LT PFU Round Card";
+    begin
+        Initialize();
+        Host.Get('KIT');
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Card.Lines.First(), 'First before the host step');
+        Card.GoToRecord(Host);
+        Card.Lines.Round.AssertEquals(3);
+        asserterror Error('between');
+        Card.Lines.Round.AssertEquals(3);
+    end;
+
+    [Test]
+    procedure OpenEdit_CommitBetweenAsserts()
+    var
+        Host: Record "LT PFU Host";
+        Card: TestPage "LT PFU Round Card";
+    begin
+        Initialize();
+        Host.Get('KIT');
+        Card.OpenEdit();
+        Card.GoToRecord(Host);
+        Card.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Assert.IsTrue(Card.Lines.First(), 'First before the host step');
+        Card.GoToRecord(Host);
+        Card.Lines.Round.AssertEquals(3);
+        Commit();
+        Card.Lines.Round.AssertEquals(3);
+    end;
 }
