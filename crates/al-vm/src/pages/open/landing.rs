@@ -549,11 +549,7 @@ impl Session {
 
     /// `land_on_new_line_as`, telling an error of OnNewRecord (or its event) from one of the stamped key values; an error
     /// of OnAfterGetCurrRecord comes out as `Err`.
-    pub(in crate::pages) fn land_on_new_line_staged(
-        &mut self,
-        st: &St,
-        seen: StampXRec,
-    ) -> Result<Landing, Signal> {
+    pub(in crate::pages) fn land_on_new_line_staged(&mut self, st: &St, seen: StampXRec) -> Result<Landing, Signal> {
         // A repeater whose Editable is false or true by its value is pinned (`repeater_line`; New() on a repeater that says
         // false lands on a blank row and raises nothing, corpus:"LT Y65 RO Tests"/Y65_RO_List `new=ok:`).
         // Another expression is not pinned: Tests-ERM 139846 ShouldOpenJobQueueEntriesForCreatedJobQueuesIfOptionSelected walks
