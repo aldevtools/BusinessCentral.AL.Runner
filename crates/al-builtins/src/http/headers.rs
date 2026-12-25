@@ -345,7 +345,9 @@ pub(super) fn with_bag<R>(r: Option<&Value>, f: impl FnOnce(&mut HeaderBag) -> R
     // A variable no GetHeaders or Headers call filled is an empty collection (corpus:"LT HtT Request":
     // FreshRequestContent reads `Keys().Count()` 0 after a GetHeaders that raised).
     if matches!(&*cell.borrow(), LibraryValue::Empty) {
-        *cell.borrow_mut() = LibraryValue::HttpHeaders(new_header_list(HeaderKind::Request));
+        let list = new_header_list(HeaderKind::Request);
+        list.borrow_mut().unfilled = true;
+        *cell.borrow_mut() = LibraryValue::HttpHeaders(list);
     }
     match &*cell.borrow() {
         LibraryValue::HttpHeaders(h) => Ok(f(&mut h.borrow_mut())),
@@ -500,25 +502,52 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     let name = text(a, 0)?;
     // A content header name asked of request, response or client headers is no header there: GetValues answers false
     // (corpus:"LT P87 Header Matrix" `get=No/n=0`), where Contains raises.
-    let values = with_bag(r.as_deref(), |b| {
+    let (values, kind, restricted, kept) = with_bag(r.as_deref(), |b| {
         cookie_header_guard(b, Some(&name))?;
         if restricted_lookup(b, &name).is_err() {
-            return Ok::<_, Signal>(None);
+            return Ok::<_, Signal>((None, b.kind, true, b.unfilled));
         }
         assume_read(&b.items, &name, Read::Values);
-        let values = find(&b.items, &name).filter(|h| !h.secret).map(|h| h.values.clone());
-        Ok(values)
+        let found = find(&b.items, &name);
+        // A header that exists keeps the earlier answer, and so does a variable no call filled.
+        let kept = b.unfilled || found.is_some_and(|h| h.secret);
+        let values = found.filter(|h| !h.secret).map(|h| h.values.clone());
+        Ok((values, b.kind, false, kept))
     })??;
     let Some(values) = values else {
-        let error = crate::native::AlError {
+        let used = c.ret_used();
+        // The earlier answer: content headers answer as for a missing name. The others leave the last error as it was on a
+        // used result; a statement raises the missing-name error on request and client headers, and elsewhere an error
+        // whose text and code are not pinned.
+        if kept && kind != HeaderKind::Content {
+            if used {
+                return Ok(Value::Boolean(false));
+            }
+            if restricted || kind == HeaderKind::Response {
+                return Err(Signal::Error(Box::new(crate::native::unpinned_error_for(
+                    "http-get-values-missing-error",
+                ))));
+            }
+        }
+        let mut error = crate::native::AlError {
             message: GET_VALUES_MISSING.into(),
             code: "InvalidHeader".into(),
             ..Default::default()
         };
+        // The empty name is pinned on content headers only; elsewhere a statement, and a reader of the last error, run
+        // through the assumption (corpus PR 2770 HttpGetValuesNamesLastError.al EMPTY_NAME_*).
+        if name.is_empty() && kind != HeaderKind::Content && !kept {
+            if used {
+                error.read_hits =
+                    crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::HttpGetValuesTarget);
+            } else {
+                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+            }
+        }
         // A name that is not there raises this error as a statement, and leaves it as the last error when the result is used,
         // for every kind of headers, also a name that is no token or a content header (corpus:"LT AY Header Add Result"/PY_GetValues_Statement_ClientHeaders,
         // corpus:"LT AY Header Add Result"/PY_GetValues_Statement_RequestHeaders, corpus:"LT AY Header Add Result"/PY_GetValues_Statement_ResponseHeaders).
-        if c.ret_used() {
+        if used {
             c.set_last_error(error);
             return Ok(Value::Boolean(false));
         }

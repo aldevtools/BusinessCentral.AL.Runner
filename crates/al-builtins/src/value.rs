@@ -1853,6 +1853,8 @@ pub struct HeaderBag {
     /// A step ran on this collection that no test measures `HttpHeaders.Contains('')` after (`http::headers::Step`).
     /// Nothing clears it: a collection keeps it while it lives, and a copy of its content takes it along.
     pub contains_empty_unmeasured: bool,
+    /// No GetHeaders or Headers call filled the variable that holds it (`http::headers::with_bag`).
+    pub unfilled: bool,
 }
 
 impl Header {

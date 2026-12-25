@@ -63,9 +63,9 @@ LT List Read Only Index::ORD_SETOLD0_USED	ASSUMED list-read-only-change (corpus 
 LT List Read Only Index::ORD_SETOLD1_USED	ASSUMED list-read-only-change (corpus PR 2770)
 LT List Read Only Index::ORD_SETOLD4	ASSUMED list-read-only-change (corpus PR 2770)
 LT List Read Only Index::ORD_SETOLD4_USED	ASSUMED list-read-only-change (corpus PR 2770)
-LT GetValues Names Error::EMPTY_NAME_CLIENT	PINNED corpus:"LT AY Header Add Result"/PY_GetValues_Statement_ContentHeaders_EmptyName
-LT GetValues Names Error::EMPTY_NAME_REQUEST	PINNED corpus:"LT AY Header Add Result"/PY_GetValues_Statement_ContentHeaders_EmptyName
-LT GetValues Names Error::EMPTY_NAME_RESPONSE	PINNED corpus:"LT AY Header Add Result"/PY_GetValues_Statement_ContentHeaders_EmptyName
+LT GetValues Names Error::EMPTY_NAME_CLIENT	ASSUMED http-get-values-target (corpus PR 2770)
+LT GetValues Names Error::EMPTY_NAME_REQUEST	ASSUMED http-get-values-target (corpus PR 2770)
+LT GetValues Names Error::EMPTY_NAME_RESPONSE	ASSUMED http-get-values-target (corpus PR 2770)
 LT List Read Only Index::NAMES_FOREACH_REVERSE	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
 LT List Read Only Index::ORD_FOREACH_ADD	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
 LT List Read Only Index::ORD_FOREACH_REVERSE	ASSUMED list-call-that-changed-nothing (corpus PR 2770)

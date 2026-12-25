@@ -26,3 +26,125 @@ fn a_test_that_ends_with_an_unpinned_error_is_not_run() {
         other => panic!("expected one test not run, got {other:?}"),
     }
 }
+
+/// What `GetValues` leaves for a header that exists and gives no text value, for an `HttpHeaders` variable no call filled,
+/// and for the empty name, which runs through `http-get-values-target` outside content headers.
+const KEPT_SRC: &str = r#"
+codeunit 50193 C
+{
+    Subtype = Test;
+
+    [Test]
+    procedure KeptUsed()
+    var
+        Request: HttpRequestMessage;
+        Response: HttpResponseMessage;
+        Headers: HttpHeaders;
+        Fresh: HttpHeaders;
+        Vals: List of [Text];
+        S: SecretText;
+    begin
+        S := SecretText.SecretStrSubstNo('v');
+        Request.GetHeaders(Headers);
+        Headers.Add('X-Kept', S);
+        asserterror Error('prior');
+        if Headers.GetValues('X-Kept', Vals) or (GetLastErrorText() <> 'prior') then Error('request %1', GetLastErrorCode());
+        Headers := Response.Headers();
+        Headers.Add('X-Kept', S);
+        if Headers.GetValues('X-Kept', Vals) or (GetLastErrorText() <> 'prior') then Error('response %1', GetLastErrorCode());
+        if Fresh.Keys().Count() <> 0 then Error('keys');
+        if Fresh.GetValues('X-None', Vals) or Fresh.GetValues('', Vals) or (GetLastErrorText() <> 'prior') then
+            Error('fresh %1', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure KeptResponseStatement()
+    var
+        Response: HttpResponseMessage;
+        Headers: HttpHeaders;
+        Vals: List of [Text];
+        S: SecretText;
+    begin
+        S := SecretText.SecretStrSubstNo('v');
+        Headers := Response.Headers();
+        Headers.Add('X-Kept', S);
+        asserterror Headers.GetValues('X-Kept', Vals);
+        if GetLastErrorCode() <> '' then;
+    end;
+
+    [Test]
+    procedure EmptyNameUnread()
+    var
+        Request: HttpRequestMessage;
+        Headers: HttpHeaders;
+        Vals: List of [Text];
+    begin
+        Request.GetHeaders(Headers);
+        if Headers.GetValues('', Vals) then Error('found');
+    end;
+
+    [Test]
+    procedure EmptyNameRead()
+    var
+        Request: HttpRequestMessage;
+        Headers: HttpHeaders;
+        Vals: List of [Text];
+    begin
+        Request.GetHeaders(Headers);
+        if Headers.GetValues('', Vals) then Error('found');
+        if GetLastErrorCode() <> 'InvalidHeader' then Error(GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure EmptyNameStatement()
+    var
+        Client: HttpClient;
+        Headers: HttpHeaders;
+        Vals: List of [Text];
+    begin
+        Headers := Client.DefaultRequestHeaders();
+        asserterror Headers.GetValues('', Vals);
+    end;
+
+    [Test]
+    procedure EmptyNameOnContent()
+    var
+        Content: HttpContent;
+        Headers: HttpHeaders;
+        Vals: List of [Text];
+    begin
+        Content.GetHeaders(Headers);
+        if Headers.GetValues('', Vals) then Error('found');
+        if GetLastErrorCode() <> 'InvalidHeader' then Error(GetLastErrorCode());
+    end;
+}
+"#;
+
+#[test]
+fn get_values_keeps_the_earlier_answer_or_marks_the_empty_name() {
+    use al_builtins::assumptions::Assumption::HttpGetValuesTarget as Target;
+    let runs = al_testkit::outcomes_and_marks_alone_in(KEPT_SRC, "C");
+    let got: Vec<_> = runs
+        .iter()
+        .map(|(name, outcome, marks)| {
+            let ran = match outcome {
+                al_testrun::Outcome::Pass => "pass".to_string(),
+                al_testrun::Outcome::NotRun(why) => {
+                    assert!(why.contains("http-get-values-missing-error"), "{why}");
+                    "not run".to_string()
+                }
+                other => format!("{other:?}"),
+            };
+            (name.as_str(), ran, marks.contains(&Target))
+        })
+        .collect();
+    let want = [
+        ("KeptUsed", "pass", false),
+        ("KeptResponseStatement", "not run", false),
+        ("EmptyNameUnread", "pass", false),
+        ("EmptyNameRead", "pass", true),
+        ("EmptyNameStatement", "pass", true),
+        ("EmptyNameOnContent", "pass", false),
+    ];
+    assert_eq!(got, want.map(|(n, o, m)| (n, o.to_string(), m)).to_vec());
+}
