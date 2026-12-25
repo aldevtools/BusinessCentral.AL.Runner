@@ -11,3 +11,7 @@ NEB Served::TableTypeTemporary_ThreeRows	ASSUMED temp-blob-many-empty-rows (corp
 NEB Served::TwoIntegerKey_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
 NEB Served::CodeKey_OneRow	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
 NEB Served::CodeKey_ThreeRows	ASSUMED temp-blob-many-empty-rows (corpus PR 2847)
+# Refused on main and on the head. On the head the open of the stream runs through the entry, then the write refuses.
+NEB Unchanged::CopyStreamIntoTheStream_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
+NEB Unchanged::KeyMovedBetweenOpenAndWrite_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
+NEB Unchanged::WriteOfAnEmptyText_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
