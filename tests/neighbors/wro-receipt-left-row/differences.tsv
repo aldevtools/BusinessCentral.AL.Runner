@@ -18,7 +18,7 @@ WR Receipt Lines Tests::WR_L_Lookup_OrdP2	ASSUMED list-validate-filter-get-recor
 WR Receipt Lines Tests::WR_L_Lookup_OrdP2DateTwo	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_L_NoLookup_OrdP2	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_W_Lookup_Clear	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
-WR No Row Lookup Tests::WR_W_Lookup_DateNone	REFUSED OK of a worksheet page in lookup mode that shows no row
+WR No Row Lookup Tests::WR_W_Lookup_DateNone	ASSUMED list-validate-filter-get-record-only,page-variable-closed-on-no-row (corpus PR 2703, 2677)
 WR Receipt Lines Tests::WR_W_Lookup_DateOne	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_W_Lookup_DateTwo	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_W_Lookup_FsDocClear	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
@@ -30,7 +30,7 @@ WR Receipt Lines Tests::WR_W_Lookup_LastDateTwo	ASSUMED list-validate-filter-get
 WR Receipt Lines Tests::WR_W_Lookup_LastOrdP1	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_W_Lookup_MidDateTwo	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_W_Lookup_MidOrdP2	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
-WR No Row Lookup Tests::WR_W_Lookup_OrdNone	REFUSED OK of a worksheet page in lookup mode that shows no row
+WR No Row Lookup Tests::WR_W_Lookup_OrdNone	ASSUMED list-validate-filter-get-record-only,page-variable-closed-on-no-row (corpus PR 2703, 2677)
 WR Receipt Lines Tests::WR_W_Lookup_OrdNoneBlank	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_W_Lookup_OrdP1	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_W_Lookup_OrdP2	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
@@ -42,7 +42,7 @@ WR Receipt Lines Tests::WR_W_NoLookup_OrdP2	ASSUMED list-validate-filter-get-rec
 WR Receipt Lines Tests::WR_X_Lookup_Clear	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_X_Lookup_ContC1	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_X_Lookup_ContC1OrdP2	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
-WR No Row Lookup Tests::WR_X_Lookup_DateNone	REFUSED OK of a worksheet page in lookup mode that shows no row
+WR No Row Lookup Tests::WR_X_Lookup_DateNone	ASSUMED list-validate-filter-get-record-only,page-variable-closed-on-no-row (corpus PR 2703, 2677)
 WR Receipt Lines Tests::WR_X_Lookup_DateOne	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_X_Lookup_DateTwo	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_X_Lookup_FsDocClear	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
@@ -54,7 +54,7 @@ WR Receipt Lines Tests::WR_X_Lookup_LastDateTwo	ASSUMED list-validate-filter-get
 WR Receipt Lines Tests::WR_X_Lookup_LastOrdP1	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_X_Lookup_MidDateTwo	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_X_Lookup_MidOrdP2	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
-WR No Row Lookup Tests::WR_X_Lookup_OrdNone	REFUSED OK of a worksheet page in lookup mode that shows no row
+WR No Row Lookup Tests::WR_X_Lookup_OrdNone	ASSUMED list-validate-filter-get-record-only,page-variable-closed-on-no-row (corpus PR 2703, 2677)
 WR Receipt Lines Tests::WR_X_Lookup_OrdNoneBlank	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_X_Lookup_OrdP1	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
 WR Receipt Lines Tests::WR_X_Lookup_OrdP2	ASSUMED list-validate-filter-get-record-only (corpus PR 2571)
