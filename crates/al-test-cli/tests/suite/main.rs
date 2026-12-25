@@ -170,6 +170,7 @@ mod modal_handler_close;
 mod modal_handler_error_close;
 mod modal_parts_veto;
 mod ms_top_refusals_3;
+mod part_field_routes_gates;
 mod native_not_reached;
 mod neighbor_diff;
 mod neighbor_rule;
