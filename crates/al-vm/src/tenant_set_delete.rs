@@ -130,15 +130,15 @@ impl Session {
             }
             _ => false,
         };
-        let names_it = match (&tp, &rel) {
+        let names_it = match &rel {
             _ if permission_names_it => true,
-            (_, Some(rel)) => {
+            Some(rel) => {
                 let [app, rid, rapp, rrid] = columns(rel, ["App ID", "Role ID", "Related App ID", "Related Role ID"])?;
                 rel_rows.iter().any(|r| {
                     (is_zero(&r[app]) && same_text(&r[rid], &role)) || (is_zero(&r[rapp]) && same_text(&r[rrid], &role))
                 })
             }
-            _ => false,
+            None => false,
         };
         if !names_it {
             return Ok(None);
