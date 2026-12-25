@@ -56,3 +56,6 @@ RR Tests::RecordRefCount_Database_RunTriggerFalse	ASSUMED delete-all-row-code-sc
 RR Tests::RecordRefCount_OnDelete	ASSUMED delete-all-row-code-scan-order,delete-all-webhook-is-empty (corpus PR 2642)
 SA B Ask Tests::CarriedSingleNotUsedYet	ASSUMED ran-after-refused-step,recordref-gettable-crm-connection (the older session state no longer refuses the ask)
 SA B Ask Tests::BoundIdleInstance	ASSUMED ran-after-refused-step,recordref-gettable-crm-connection (the older session state no longer refuses the ask)
+RR Tests::FilteredIsemptyFound_OnDelete	ASSUMED delete-all-row-code-scan-order,delete-all-webhook-is-empty,ran-after-refused-step (corpus PR 2642; after the refused Next cells)
+RR Tests::EmptyIsempty_OnDelete	ASSUMED delete-all-row-code-scan-order,delete-all-webhook-is-empty,ran-after-refused-step (corpus PR 2642; after the refused Next cells)
+RR Tests::EmptyCount_OnDelete	ASSUMED delete-all-row-code-scan-order,delete-all-webhook-is-empty,ran-after-refused-step (corpus PR 2642; after the refused Next cells)
