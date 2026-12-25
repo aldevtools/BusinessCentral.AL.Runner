@@ -1,11 +1,11 @@
 ---
 name: pr-context
-description: Use when you start work on, review or fix a pull request. One command gives its state, checks, review verdicts, changed files with their code owner from docs/codemap.md, and the digest of failed CI jobs.
+description: Use when you start work on, review or fix a pull request. One command gives its state, checks, review verdicts, changed files with their code owner from docs/codemap.md and docs/codemap/, and the digest of failed CI jobs.
 ---
 # Pull request context
 
 ```
-tools/pr-context.sh 10642                 # run it inside a checkout, so docs/codemap.md is found
+tools/pr-context.sh 10642                 # run it inside a checkout, so the code map is found
 tools/pr-context.sh 1528 --corpus         # the corpus repository
 tools/pr-context.sh 10642 --files 80      # more than the first 40 changed files
 ```

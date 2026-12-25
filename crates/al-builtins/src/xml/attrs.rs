@@ -1,14 +1,7 @@
 //! Attribute and `XmlAttributeCollection` natives.
 
 use super::*;
-
-pub(super) fn name_table(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
-    recv(r)?;
-    Ok(Value::Library(
-        "XmlNameTable".into(),
-        Rc::new(RefCell::new(LibraryValue::XmlNameTable)),
-    ))
-}
+use crate::assumptions::{Assumption, assume};
 
 // ----- attributes
 
@@ -261,15 +254,29 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
         first = false;
         at = parent_of(&h);
     }
+    let prefix = reserved_prefix(&ns);
+    if prefix.is_some() {
+        assume(Assumption::XmlCreatedAttributePrefix);
+        if ns == XMLNS_URI && !is_declarable(&name, &value) {
+            if by_set_attribute {
+                return Err(nav_argument());
+            }
+            // BC stops the test (corpus PR 2676, the comment on these calls in XmlAttributes.al).
+            return unsupported("XmlAttributeCollection.Set of a declaration XML does not allow");
+        }
+    }
+    let origin = match (prefix, by_set_attribute) {
+        (Some(_), _) => Origin::Reserved,
+        (None, true) => Origin::SetAttribute,
+        (None, false) => Origin::Other,
+    };
     let attr = new_node(XData::Attribute {
-        prefix: String::new(),
+        prefix: prefix.unwrap_or_default().into(),
         local: name,
         ns,
         value,
     });
-    if let LibraryValue::Xml(cell) = &mut *attr.borrow_mut() {
-        cell.set_with_namespace = by_set_attribute;
-    }
+    set_origin(&attr, origin);
     insert(&owner, None, vec![attr])?;
     Ok(Value::Null)
 }
@@ -373,7 +380,7 @@ fn namespaced_local(owner: &Handle, name: &str) -> bool {
 fn set_by_set_attribute(h: &Handle) -> bool {
     match &*h.borrow() {
         LibraryValue::Xml(c) => {
-            c.set_with_namespace
+            c.origin == Origin::SetAttribute
                 && matches!(&c.data, XData::Attribute { prefix, ns, .. } if prefix.is_empty() && !ns.is_empty() && ns != XMLNS_URI)
         }
         _ => false,

@@ -119,27 +119,39 @@ pub(crate) struct Track {
     fresh: BTreeMap<GlobalKey, Fp>,
 }
 
-/// What a watched global held when the session made its instance. A codeunit instance is held weakly: the notes must not
-/// count as a holder that shares it (`clear_shared_codeunit.rs` counts the holders of an instance).
+/// What a watched global held when the session made its instance. A handle whose holders `state_stamp.rs` or
+/// `clear_shared_codeunit.rs` count is held weakly: the notes are no holder that shares it.
 enum Start {
     Value(Value),
-    Codeunit(std::rc::Weak<RefCell<Instance>>),
+    Handle(std::rc::Weak<dyn std::any::Any>),
+}
+
+/// The handle of `v`, held weakly, for every kind `at_declared` counts.
+fn weak_handle(v: &Value) -> Option<std::rc::Weak<dyn std::any::Any>> {
+    fn weak<T: 'static>(rc: &Rc<T>) -> std::rc::Weak<dyn std::any::Any> {
+        let weak: std::rc::Weak<T> = Rc::downgrade(rc);
+        weak
+    }
+    Some(match v {
+        Value::Codeunit(rc) => weak(rc),
+        Value::Record(rc) => weak(rc),
+        Value::Array(rc) => weak(rc),
+        Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, rc) => weak(rc),
+        Value::TestPage(page) => weak(crate::pages::st_of(page)),
+        _ => return None,
+    })
 }
 
 impl Start {
     fn of(v: &Value) -> Start {
-        match v {
-            Value::Codeunit(rc) => Start::Codeunit(Rc::downgrade(rc)),
-            other => Start::Value(other.clone()),
-        }
+        weak_handle(v).map_or_else(|| Start::Value(v.clone()), Start::Handle)
     }
 
-    /// Whether `v` is what the global held at the start ([`same`]; a codeunit: the same instance).
+    /// Whether `v` is what the global held at the start ([`same`]; a handle held weakly: the same allocation).
     fn is(&self, v: &Value) -> bool {
-        match (self, v) {
-            (Start::Codeunit(w), Value::Codeunit(rc)) => std::ptr::eq(w.as_ptr(), Rc::as_ptr(rc)),
-            (Start::Codeunit(_), _) => false,
-            (Start::Value(s), v) => same(s, v),
+        match self {
+            Start::Handle(held) => weak_handle(v).is_some_and(|w| std::ptr::addr_eq(held.as_ptr(), w.as_ptr())),
+            Start::Value(s) => same(s, v),
         }
     }
 }
@@ -306,6 +318,17 @@ impl Session {
     /// Whether the session notes the use of SingleInstance globals ([`Session::track_single_instances`]).
     pub fn tracks_single_instances(&self) -> bool {
         self.si_track.is_some()
+    }
+
+    /// How many of the notes of watched globals' start values point at the handle `v` holds.
+    pub(crate) fn start_notes(&self, v: &Value) -> usize {
+        let notes = |t: &Track| {
+            t.start
+                .values()
+                .filter(|s| matches!(s, Start::Handle(_)) && s.is(v))
+                .count()
+        };
+        self.si_track.as_deref().map_or(0, notes)
     }
 
     /// A test method of the codeunit begins: the first reads from now on count for it (`SingleOut::read_in`). Returns

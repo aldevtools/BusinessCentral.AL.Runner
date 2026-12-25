@@ -179,11 +179,12 @@ pub fn effective_test_permissions(obj: &al_ir::Object, routine: &al_ir::Routine)
                 .map(|(_, v)| v.trim_end_matches([')', ']', ' ']).trim().to_string())
         })
         .find(|v| !v.eq_ignore_ascii_case("InheritFromTestCodeunit"))
-        .or_else(|| {
-            obj.properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case("TestPermissions"))
-                .map(|(_, v)| v.trim().to_string())
-        })
-        .unwrap_or_else(|| "Restrictive".into())
+        .unwrap_or_else(|| codeunit_test_permissions(&obj.properties).into())
+}
+
+/// The TestPermissions of a test codeunit with these properties (`effective_test_permissions`).
+pub(crate) fn codeunit_test_permissions(properties: &[(String, String)]) -> &str {
+    (properties.iter())
+        .find(|(k, _)| k.eq_ignore_ascii_case("TestPermissions"))
+        .map_or("Restrictive", |(_, v)| v.trim())
 }

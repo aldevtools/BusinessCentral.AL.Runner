@@ -111,9 +111,13 @@ pub(crate) const TRANSACTION_STOPPED: &str =
     "An error occurred and the transaction is stopped. Contact your administrator or partner for further assistance.";
 const TRANSACTION_STOPPED_CODE: &str = "DB:Ok";
 
-/// The refusal of a run that needs a transaction of its own while the caller holds a write.
-pub(crate) fn transaction_stopped() -> Signal {
-    al_error_code(TRANSACTION_STOPPED, TRANSACTION_STOPPED_CODE)
+impl Session {
+    /// The refusal of a run that needs a transaction of its own while the caller holds a write. Every raise of it is here,
+    /// so a failed session knows whether its last one was a guarded `Codeunit.Run`'s ([`Self::guarded_run_stopped`]).
+    pub(crate) fn transaction_stopped(&self) -> Signal {
+        self.bg_note_other_stop();
+        al_error_code(TRANSACTION_STOPPED, TRANSACTION_STOPPED_CODE)
+    }
 }
 
 /// record/TestTransactionModelAutoRollback.al:ExplicitCommitNotAllowedErr.
@@ -770,7 +774,7 @@ impl Session {
                 // and returns false (corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedWithPendingWrite_FullTextAndCode, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedOfCodeunitWithoutOnRun_WithPendingWrite_IsRefusedLikeAnyOther, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedOfCodeunitWithoutOnRun_NoPendingWrite_ReturnsTrue, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedInsideTryFunction_NoPendingWrite_ReturnsTrue, corpus:"Probe Codeunit Run Texts"/CodeunitRun_GuardedInsideTryFunction_WithPendingWrite_TryFunctionFailsWithTheRefusal, corpus:"Probe Codeunit Run Texts"/TryGuardedRun, corpus:"Probe Codeunit Run Texts"/CodeunitRun_MissingId_TextShapeAndCode and
                 // corpus:"Probe Codeunit Run Texts"/AutoRollback_Test03_SuccessfulGuardedRun_WritesWithoutCommitting, corpus:"Probe Codeunit Run Texts"/AutoRollback_Test04_SuccessfulGuardedRun_RowSurvivesTheTestBoundary). With a Consistent(false) mark it is refused (consistent_marks.rs).
                 self.refuse_write_and_mark_at_run_start()?;
-                return Err(transaction_stopped());
+                return Err(self.guarded_run_stopped());
             }
         }
 
@@ -979,15 +983,16 @@ impl Session {
 
     /// The transaction of an isolated event's subscriber that raised is gone with its writes (corpus
     /// al-language/codeunits/TestIsolatedEventSubscriberError.al:47, asserted :56), and so are its writes of demo tables
-    /// (al-runner issue 9277). The store and the demo rows are put back as `restored` holds them: the save at the last Commit
+    /// (al-runner issue 9277). The store, the demo rows and the tasks are put back as `restored` holds them: the save at the last Commit
     /// that ran while the subscriber ran, or at its start (`Session::isolated_subscriber_restore`).
     ///
     /// This end does not pass [`Session::note_tx_end`]: it tells only the record events (al-runner issue 10894 part 3) and
     /// the Restarts ([`Session::note_restarts_rolled_back`]), so `tx_log` and `settle_tx_changes` see what they saw before. It is the one transaction end outside that owner, the gap
     /// ADR-087 names as risk 2 ("an effect that does not reach the log"); moving it there belongs to ADR-087.
     pub(crate) fn undo_isolated_subscriber(&mut self, restored: crate::isolated_commit::Saved, phase: TxPhase) {
-        let (store, demo_written) = restored;
+        let (store, demo_written, tasks) = restored;
         self.store = store;
+        self.tasks.put_back(tasks);
         self.demo_written.put_back(demo_written);
         self.tx.phase = phase;
         // What the subscriber called says nothing about the calls that set the caller's phase.
@@ -1024,6 +1029,7 @@ impl Session {
         al_data::Store::commit(&mut self.store);
         self.crm_committed();
         self.commits += 1;
+        self.bg_note_commit();
         self.sequence_tx_commit();
         self.note_tx_end(true);
         self.sql.committed();
