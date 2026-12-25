@@ -9,3 +9,9 @@ NB PFE Tests::Served_OpenEdit_Locked_EdFalse	ASSUMED part-field-under-part-contr
 NB PFE Tests::Kept_Modal_EdTrue	ASSUMED part-field-under-true-part-expression main answer; only the ran-after-refused-step mark of main is gone
 NB PFE Tests::Kept_Modal_Locked_EdTrue	ASSUMED part-field-under-true-part-expression main answer; only the ran-after-refused-step mark of main is gone
 NB PFE Tests::Kept_Modal_Locked_EnTrue	ASSUMED part-field-under-true-part-expression main answer; only the ran-after-refused-step mark of main is gone
+NB PFE Tests::Kept_Modal_BothProps	ASSUMED part-field-under-part-control-property (corpus PR 2823)
+NB PFE Tests::Kept_Modal_CardPart	ASSUMED part-field-under-part-control-property (corpus PR 2823)
+NB PFE Tests::Kept_Modal_TrueGroup	ASSUMED part-field-under-part-control-property (corpus PR 2823)
+NB PFE Tests::Kept_Modal_Unlinked	ASSUMED part-field-under-part-control-property (corpus PR 2823)
+NB PFE Tests::Kept_RunViewMode_EdFalse	ASSUMED part-field-under-part-control-property,ran-after-refused-step (corpus PR 2823)
+NB PFE Tests::Served_Modal_PartAction	ASSUMED part-field-under-part-control-property,ran-after-refused-step (corpus PR 2823)
