@@ -574,6 +574,7 @@ pub(super) fn replace_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
 }
 
 pub(super) fn get_root(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    emptied::mark_output(&a[0]);
     // The statement form on an unassigned or cleared document raises XmlNodeNotFound (corpus branch al-runtime-rs-staging-ul
     // b753d3fb7a, corpus:"LT UL Clear Xml Ref"/ClearXmlDocument_SecondVariable ClearXmlDocument_SecondVariable `cleared doc|root`).
     if !c.ret_used() && unassigned(&r, "XmlDocument") {
@@ -663,6 +664,7 @@ pub(super) fn get_document_type(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut 
 }
 
 pub(super) fn get_document(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    emptied::mark_output(&a[0]);
     let h = recv_or_uninit(r, "XmlNode")?;
     let root = root_of(&h);
     // BC keeps the document of a node alive after the last document variable is gone and answers Yes (corpus:"LT XmT Element"/Navigation_Parent_Document
@@ -681,6 +683,7 @@ pub(super) fn get_document(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
 }
 
 pub(super) fn get_parent(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    emptied::mark_output(&a[0]);
     // GetParent of an unassigned XmlNode raises NotInitialized naming XmlNode (corpus:"LT XmT Nodes"/Node_Uninitialized Node_Uninitialized
     // `parent`, corpus:"LT XmT Nodes"/Node_Uninitialized, the result used); the statement form, a cleared node and one a SelectSingleNode found nothing for
     // are not pinned and answer as before (`emptied`).
