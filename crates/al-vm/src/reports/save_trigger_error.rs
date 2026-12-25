@@ -5,7 +5,7 @@
 //! `saveas-onprereport-error-writes` (the cells of corpus pull request 2083: a run that wrote nothing or one Insert, the
 //! caller's transaction state at the call, a Commit in the trigger, more layout sets, one extension that adds layouts); [`Session::trigger_error_cover`] is the one place that names them. Every other shape keeps main's answer or main's refusal.
 
-use super::column_source_error::ColumnSave;
+use super::column_source_error::{ColumnSave, SaveLayout};
 use super::dataset_limit::is_cancel;
 use super::run_request_page::{PageCall, PageForm};
 use super::*;
@@ -27,6 +27,8 @@ pub(super) struct FailedSave<'a> {
     pub result_used: bool,
     /// What the save table planned before the run (`static_or_variable_save`): for Pdf and Word its fact vector.
     pub output: &'a SaveOutput,
+    /// Which layout renders the save, as found before the run.
+    pub layout: SaveLayout,
     /// The database's write mark when the run started ([`Session::save_run`]).
     pub changes: WriteMark,
     /// The measured RunRequestPage the run made, if any (`request_page_closed`).
@@ -49,6 +51,7 @@ impl<'a> FailedSave<'a> {
             plain_stream: matches!(target, SaveTarget::Stream(_)) && parameters.is_empty() && record_ref.is_none(),
             result_used,
             output: &SaveOutput::Dataset,
+            layout: SaveLayout::default(),
             changes: WriteMark::default(),
             page: None,
             fresh: false,
@@ -56,9 +59,10 @@ impl<'a> FailedSave<'a> {
     }
 
     /// With what the save table planned and what the run left ([`Session::save_run`]).
-    pub(super) fn after(self, output: &'a SaveOutput, end: SaveRunEnd) -> Self {
+    pub(super) fn after(self, (output, layout): (&'a SaveOutput, SaveLayout), end: SaveRunEnd) -> Self {
         FailedSave {
             output,
+            layout,
             changes: end.changes,
             page: end.page,
             fresh: end.fresh,

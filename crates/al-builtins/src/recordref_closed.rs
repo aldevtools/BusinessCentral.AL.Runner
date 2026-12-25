@@ -7,6 +7,7 @@
 //! a RecordRef that is not open, never opened (`LibraryValue::Empty`) or closed
 //! (`LibraryValue::ClosedRecordRef`, set by `RecordRef.Close`).
 
+use crate::library_kind::LibraryKind;
 use crate::value::{EmptiedRef, LibraryValue};
 
 /// What left a RecordRef not open ([`LibraryValue::ClosedRecordRef`]). The corpus measured each named state on its own
@@ -58,10 +59,20 @@ pub fn cleared(record_ref: bool, old: &LibraryValue) -> LibraryValue {
     })
 }
 
-/// The handle a variable assigned from the KeyRef handle `h` gets: a KeyRef cleared after it held a key is the state corpus PR 1411
-/// measured only on the cleared variable itself (corpus:"LT UH RecordRef After Calls"/TryKeyRef `TryKeyRef`), so a copy gets a handle of its
-/// own that holds a KeyRef emptied by another sequence. `None`: any other handle is assigned as it is.
-pub fn keyref_assigned_copy(h: &LibraryValue) -> Option<LibraryValue> {
-    matches!(h, LibraryValue::EmptiedRef(EmptiedRef::ClearedAssignedKeyRef))
-        .then_some(LibraryValue::EmptiedRef(EmptiedRef::OtherKeyRef))
+/// The handle a variable assigned from the KeyRef or FieldRef handle `h` of type `kind` gets, where the corpus measured members only
+/// on the variable that was cleared or never assigned itself: the copy gets a handle of its own in another state. A KeyRef cleared
+/// after it held a key: corpus:"LT UH RecordRef After Calls"/TryKeyRef `TryKeyRef`. A FieldRef never assigned:
+/// corpus:"LT FrU Unassigned Filters"/TryMember. `None`: any other handle is assigned as it is.
+pub fn ref_assigned_copy(kind: &LibraryKind, h: &LibraryValue) -> Option<LibraryValue> {
+    let state = match (kind, h) {
+        (LibraryKind::KeyRef, LibraryValue::EmptiedRef(EmptiedRef::ClearedAssignedKeyRef)) => EmptiedRef::OtherKeyRef,
+        (LibraryKind::FieldRef, LibraryValue::Empty) => EmptiedRef::FieldRef,
+        _ => return None,
+    };
+    Some(LibraryValue::EmptiedRef(state))
+}
+
+/// Whether a FieldRef handle holds no field: never assigned, or emptied.
+pub fn fieldref_unassigned(l: &LibraryValue) -> bool {
+    matches!(l, LibraryValue::Empty | LibraryValue::EmptiedRef(EmptiedRef::FieldRef))
 }
