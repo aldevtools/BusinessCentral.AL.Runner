@@ -29,6 +29,7 @@ use parse::parse;
 pub(crate) use parse::{ObjectRead, invalid_json, read_object};
 use parse::{PResult, ParseError, Parser, ReadInto, Reader, parse_at, parse_by, parse_read_from};
 mod read_stream;
+pub(crate) mod resource;
 mod search_eq;
 mod unassigned_null;
 pub(crate) use search_eq::list_search_equal;

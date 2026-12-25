@@ -216,6 +216,16 @@ pub fn add_hit_bits(bits: HitBits) {
     HITS.with(|h| h.set(h.get() | bits));
 }
 
+/// The answer of `read` and the marks it made, taken off this thread: the caller adds them back ([`add_hit_bits`]) for an
+/// answer that rests on them.
+pub fn with_marks_apart<T>(read: impl FnOnce() -> T) -> (T, HitBits) {
+    let before = take_hit_bits();
+    let answer = read();
+    let marks = take_hit_bits();
+    add_hit_bits(before);
+    (answer, marks)
+}
+
 /// The marks of this thread since the last [`clear_hits`] or `take_hits`, in registry order; clears them.
 pub fn take_hits() -> Vec<Assumption> {
     listed(take_hit_bits())

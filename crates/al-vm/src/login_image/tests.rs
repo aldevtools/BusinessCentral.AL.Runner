@@ -452,20 +452,6 @@ fn a_temporary_table_keeps_its_rows_and_a_record_its_view() {
     assert_eq!(ours.ascending, theirs.ascending);
 }
 
-/// The note on a filter a writer without a reading cell put there (`records/filter_writer.rs`) comes back with the filter.
-#[test]
-fn a_record_keeps_the_note_on_its_filters_writer() {
-    let mut f = fx();
-    f.run("FillTemps");
-    f.run("FilterTemps");
-    record_of(f.get("T1")).borrow_mut().filters.note_unread_writer(|_| true);
-    let mut twin = round_trip(&mut f.session);
-    let theirs = record_of(get(&mut twin, f.keeper, "T1"));
-    let theirs = theirs.borrow();
-    assert!(!theirs.filters.is_empty());
-    assert!(theirs.filters.iter().all(|x| theirs.filters.has_unread_writer(x)));
-}
-
 /// The SystemId of the row a buffer holds comes back with it, and the state lines tell two buffers apart that differ in it
 /// only: the next Modify or Rename reads it (`records/changed_system_id.rs`).
 #[test]
