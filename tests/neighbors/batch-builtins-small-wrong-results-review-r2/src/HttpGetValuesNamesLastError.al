@@ -146,7 +146,6 @@ codeunit 59974 "LT GetValues Names Error"
         Check(Found + '|' + GetLastErrorText() + '|' + GetLastErrorCode() + '|' + Format(Names.Count()), 'raised|Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNclInvalidHeaderException'' was thrown.|InvalidHeader|3');
     end;
 
-    [TryFunction]
     [Test]
     procedure EMPTY_NAME_REQUEST()
     var
@@ -198,6 +197,7 @@ codeunit 59974 "LT GetValues Names Error"
         Check(Used + '|' + Stmt2, 'No|Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNclInvalidHeaderException'' was thrown.|InvalidHeader|0|Exception of type ''Microsoft.Dynamics.Nav.Types.Exceptions.NavNclInvalidHeaderException'' was thrown.|InvalidHeader');
     end;
 
+    [TryFunction]
     local procedure Stmt(Headers: HttpHeaders; Name: Text; var Names: List of [Text])
     begin
         Headers.GetValues(Name, Names);
