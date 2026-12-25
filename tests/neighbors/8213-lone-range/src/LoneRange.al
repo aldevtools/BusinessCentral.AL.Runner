@@ -120,6 +120,7 @@ page 50101 "NB Dots Card"
             field("Code"; Rec."Code") { ApplicationArea = All; }
             field(KeyRef; Rec.KeyRef) { ApplicationArea = All; }
             field(NumberCell; Rec.MlNumber) { ApplicationArea = All; }
+            field(OwnMlCell; Rec.OnlyMl) { ApplicationArea = All; CaptionML = ENU = 'Control text'; }
             field(ExtDeuCell; Rec.ExtDeu) { ApplicationArea = All; }
             field(ExtMlCell; Rec.ExtMl) { ApplicationArea = All; }
             field(AddedCell; Rec.Added33) { ApplicationArea = All; }
@@ -340,6 +341,16 @@ codeunit 50100 "NB Dots Tests"
         Card.GoToRecord(Row);
         Card.KeyRef.SetValue('AB');
         if Card.KeyRef.Value() <> 'ABC' then Error('got [%1]', Card.KeyRef.Value());
+    end;
+
+    // Not measured: the runner does not read a CaptionML of the control and keeps the name of the field.
+    [Test]
+    procedure PageCaption_ControlWithCaptionML()
+    var
+        Card: TestPage "NB Dots Card";
+    begin
+        Card.OpenView();
+        if Card.OwnMlCell.Caption() <> 'OnlyMl' then Error('got [%1]', Card.OwnMlCell.Caption());
     end;
 
     [Test]

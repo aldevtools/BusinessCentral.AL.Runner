@@ -614,7 +614,7 @@ impl Session {
                 return Ok(());
             }
             assume(Assumption::TestPageSetValueTableRelation);
-            let caption = self.control_caption(st, idx)?;
+            let caption = self.control_caption_unmarked(st, idx)?;
             let frame = self.validation_frame(st, idx, &caption);
             let suffix = self.validation_suffix(st, idx, true);
             let msg = too_long(&found, Some(field_length));
