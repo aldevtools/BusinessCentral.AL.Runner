@@ -1813,11 +1813,11 @@ impl Session {
         let copy_measured = call.dispatch != Dispatch::Subscriber && self.record_copy_measured(call.callee, &st);
         if copy_measured {
             drop_auto_calc(&mut st);
-        }
-        if copy_measured && !fresh_view(&st) && !(shape && call.dispatch == Dispatch::Direct) {
-            fresh_copy(&mut st);
-            st.view_assumptions = [Assumption::ByValueRecordCopy].into();
-            return Value::Record(Rc::new(RefCell::new(st)));
+            if !fresh_view(&st) && !(shape && call.dispatch == Dispatch::Direct) {
+                fresh_copy(&mut st);
+                st.view_assumptions = [Assumption::ByValueRecordCopy].into();
+                return Value::Record(Rc::new(RefCell::new(st)));
+            }
         }
         match (shape, call.dispatch) {
             (true, Dispatch::Direct) => {
