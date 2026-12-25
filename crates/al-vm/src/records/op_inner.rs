@@ -5,6 +5,7 @@
 
 use super::sql_range::ModifyCaller;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use crate::state::{UnpinnedLock, WriteOfAl};
 
 impl Session {
@@ -76,7 +77,8 @@ impl Session {
             && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
             && !r.marked_only
-            && r.view_assumptions.is_empty()
+            // `copy-filters-filter-group` says which group the record stands in, not that a filter may be missing.
+            && r.view_assumptions.iter().all(|a| *a == Assumption::CopyFiltersFilterGroup)
     }
 
     /// The read-side checks of a record operation before it runs: the unseeded-read, coverage and company-table refusals.
@@ -2030,6 +2032,12 @@ impl Session {
                 let row = audit.row(&rec.borrow().fields);
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
                     Self::rename_taken_back(rec, old.clone(), mark_at_call);
+                    // A Rename raises whether or not its result is used, like onto an existing primary key below
+                    // (corpus-pr2778:"LT DKS Temporary Writes", "LT DKS Key Shapes"/DependencyAppEnabledKey).
+                    if self.ret_used {
+                        assume(Assumption::RenameDuplicateRaisesWhenUsed);
+                        self.ret_used = false;
+                    }
                     return self.fail_unique(&t, unique_key, &row);
                 }
                 // A temporary row whose Insert stored a FlowFilter value (`flow_filter_positions`): what a Rename keeps is not pinned.

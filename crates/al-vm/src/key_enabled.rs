@@ -25,7 +25,7 @@ pub(crate) enum KeyUse {
 }
 
 /// Whether a key's properties say `Enabled = false`, next to no property but the ones the probes measure with it
-/// (SumIndexFields, Unique, MaintainSQLIndex, MaintainSIFTIndex, Clustered, ObsoleteState = Pending and its ObsoleteReason and
+/// (SumIndexFields, Unique, MaintainSQLIndex, MaintainSIFTIndex, Clustered, IncludedFields, ObsoleteState = Pending and its ObsoleteReason and
 /// ObsoleteTag).
 fn declared_disabled(props: &[(String, String)]) -> bool {
     let value = |p: &(String, String), name: &str, v: &str| {
@@ -37,6 +37,7 @@ fn declared_disabled(props: &[(String, String)]) -> bool {
             "MaintainSQLIndex",
             "MaintainSIFTIndex",
             "Clustered",
+            "IncludedFields",
             "ObsoleteReason",
             "ObsoleteTag",
         ]

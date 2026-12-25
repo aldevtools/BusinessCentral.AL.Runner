@@ -16,7 +16,7 @@
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
-use al_builtins::filter::{FieldFilter, FilterExpr, needs_quotes};
+use al_builtins::filter::{FieldFilter, FilterExpr, GLOBAL_GROUP, OR_GROUP, needs_quotes};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
@@ -415,30 +415,47 @@ impl Session {
         }
     }
 
-    /// `Target.CopyFilters(Source)`: the target loses every filter, stands in the source's current filter group and gets the
-    /// source's filters of every group, so a record copied to itself has none left. It forgets the row it holds, so the next
-    /// Find tests it against them like after SetRange (corpus:"LT R6807 View Find", Rec_copyStored, Rec_copyFlowZero; the groups
-    /// and the self copy: corpus-pr2778:"LT CFG Copy Filters Groups").
+    /// `Target.CopyFilters(Source)`: the target stands in the source's current filter group and holds the source's filters of
+    /// every group. Its own filters go, except those of group 1 (the global group, which the session holds for the table) when the
+    /// source brings none. It forgets the row it holds, so the next Find tests it against the filters like after SetRange
+    /// (corpus:"LT R6807 View Find", Rec_copyStored, Rec_copyFlowZero). A record copied to itself keeps the row and the fields
+    /// (groups: corpus-pr2778:"LT CFG Group Cells", "LT CFG Self Copy After Read", "LT CFG Global Record").
     pub(crate) fn copy_filters(rec: &Rec, args: &[Value]) -> Result<Value, Signal> {
         let Some(Value::Record(src)) = args.first() else {
             return unsupported(format!("CopyFilters from {}", args.first().describe()));
         };
         let itself = Rc::ptr_eq(src, rec);
-        let (group, filters) = {
+        let (group, mut filters, mut cut_filters) = {
             let s = src.borrow();
-            (
-                s.filter_group,
-                if itself { Default::default() } else { s.filters.clone() },
-            )
+            if itself {
+                (s.filter_group, Default::default(), Vec::new())
+            } else {
+                (s.filter_group, s.filters.clone(), s.decimal_cut_filters.clone())
+            }
         };
         let mut r = rec.borrow_mut();
-        // The rest answers as before: the same group on both, and a self copy without filters.
-        if group != r.filter_group || (itself && !r.filters.is_empty()) {
-            assume(Assumption::CopyFiltersFilterGroup);
+        // The filter groups other than 0 and -1 no pinned case copies or removes.
+        let past_pins = |f: &FieldFilter| f.group != 0 && f.group != OR_GROUP;
+        let assumed = group != r.filter_group
+            || (itself && !r.filters.is_empty())
+            || r.filters.iter().chain(filters.iter()).any(past_pins);
+        if !filters.iter().any(|f| f.group == GLOBAL_GROUP) {
+            for f in r.filters.iter().filter(|f| f.group == GLOBAL_GROUP) {
+                filters.push(f.clone());
+            }
+            cut_filters.extend(r.decimal_cut_filters.iter().filter(|f| f.group == GLOBAL_GROUP).cloned());
         }
         r.filter_group = group;
         r.filters = filters;
-        r.position = None;
+        r.decimal_cut_filters = cut_filters;
+        if !itself {
+            r.position = None;
+        }
+        if assumed {
+            assume(Assumption::CopyFiltersFilterGroup);
+            // A later test that reads the view of a record kept in a global is marked too (`Session::by_value_view_read`).
+            r.view_assumptions.insert(Assumption::CopyFiltersFilterGroup);
+        }
         Ok(Value::Null)
     }
 

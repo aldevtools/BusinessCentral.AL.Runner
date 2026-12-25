@@ -2793,6 +2793,11 @@ impl Session {
                 | RecordOp::CopyFilters
         );
         let group = rec.borrow().filter_group;
+        // CopyFilters on a target standing in group -5 writes none into it: it takes the source's group
+        // (corpus-pr2778:"LT CFG Group Cells").
+        if method == RecordOp::CopyFilters && group == -5 {
+            return Ok(());
+        }
         if sets_filter && group < 0 && group != al_builtins::filter::OR_GROUP {
             return unsupported(format!(
                 "{} in filter group {group}, a negative group other than -1 (not pinned)",
