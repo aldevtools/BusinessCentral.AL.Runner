@@ -204,6 +204,7 @@ pub(crate) mod missing_object;
 mod report_save;
 mod reports;
 mod resource_reads;
+mod returned_array;
 mod row_writes;
 mod run_page_link_open;
 mod session_fields;
@@ -1166,6 +1167,7 @@ pub struct Session {
     pub(crate) run_callers: Vec<clear_shared_codeunit::RunCaller>,
     /// The Codeunit locals of the test codeunit's frame at the call it runs now (`clear_shared_codeunit/walk.rs`).
     pub(crate) walk_test_locals: clear_shared_codeunit::TestLocals,
+    pub(crate) array_origins: returned_array::ArrayOrigins,
     pub(crate) cx: al_data::AccessContext,
     /// The tables that held a row when the install baseline was captured (none without one).
     pub(crate) baseline_rows: std::collections::BTreeSet<u32>,
@@ -1637,10 +1639,8 @@ impl Session {
             iface_frames: Vec::new(),
             run_callers: Vec::new(),
             walk_test_locals: Default::default(),
-            cx: al_data::AccessContext {
-                company: company.into(),
-                user: user.into(),
-            },
+            array_origins: Default::default(),
+            cx: al_data::AccessContext::new(company, user),
             baseline_rows: Default::default(),
             baseline_origin: None,
             seed_refusal: None,
@@ -2611,7 +2611,7 @@ impl Session {
                     self.record_ref_into_record_param(&h, *table)?
                 }
                 // An array passed by value is a copy (`array_by_value`).
-                (Value::Array(a), false) => self.array_by_value(&a, &r.locals[i].ty),
+                (Value::Array(a), false) => self.array_by_value(&a, &r.locals[i].ty)?,
                 // A Notification passed by value is the caller's own notification: the callee's SetData and Message reach the caller
                 // (corpus:"LT NBV Tests"/ByValue_CalleeSetsDataAndMessage, ByValue_CalleeSetsData_CallerHadData,
                 // ByValue_CalleeReads; an event argument: Event_ByValueArgument_SubscriberChanges). An assignment copies
@@ -2794,9 +2794,7 @@ impl Session {
             (Some(t), None, None) => Value::default_for(t),
             (None, _, _) => Value::Null,
         };
-        let value = Self::returned_record(&r.ret, value);
-        // An OutStream a procedure returns is a copy (`dotnet::unstamp_out_stream`).
-        crate::dotnet::unstamp_out_stream(&value);
+        let value = self.returned_value(value, &frame.locals, object, r);
         frame.locals.truncate(r.params);
         Ok((value, frame.locals))
     }

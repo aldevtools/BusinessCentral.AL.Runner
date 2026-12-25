@@ -1,7 +1,8 @@
 //! By-value copies of records and arrays (ADR-010): what a record or array passed by value, or handed to an event,
-//! StartSession or a Variant, becomes. Entry: `Session::record_by_value`.
+//! StartSession or a Variant, becomes, and the record copies of `:=` and CopyArray. Entry: `Session::record_by_value`.
 
 use crate::{Session, ops, records};
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::value::{RecordState, RtType, Value};
 use std::{cell::RefCell, rc::Rc};
@@ -75,10 +76,23 @@ impl Session {
         v
     }
 
+    pub(crate) fn returned_value(
+        &mut self,
+        value: Value,
+        locals: &[Value],
+        object: usize,
+        r: &al_ir::Routine,
+    ) -> Value {
+        let value = Self::returned_record(&r.ret, value);
+        // An OutStream a procedure returns is a copy (`dotnet::unstamp_out_stream`).
+        crate::dotnet::unstamp_out_stream(&value);
+        self.returned_array(value, locals, object, r)
+    }
+
     /// A record a procedure returns does not answer UpdLock after a `FindSet(true)`
     /// (corpus-pr2621:"LT FSU Read Isolation Tests"). Only a record with that note is copied; every other one is handed
     /// back as before.
-    pub(crate) fn returned_record(ret: &Option<RtType>, value: Value) -> Value {
+    fn returned_record(ret: &Option<RtType>, value: Value) -> Value {
         match value {
             Value::Record(rc)
                 if matches!(ret, Some(RtType::Record(..))) && rc.borrow().read_isolation.found_for_update() =>
@@ -130,12 +144,12 @@ impl Session {
     /// An array passed by value is a copy: the callee's writes and Clear do not reach the caller
     /// (corpus:"W5 Clear Tests"/Clear_ArrayPassedByValue). The SecurityFiltering of an array declared with the attribute is
     /// not measured there (corpus:"LT SF Flow"/SF_ArrayAndTemporaryVariable reads its elements only directly).
-    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>, ty: &RtType) -> Value {
+    pub(crate) fn array_by_value(&mut self, a: &Rc<RefCell<Vec<Value>>>, ty: &RtType) -> Result<Value, Signal> {
         // An element of an array of a Json type is a new object on the same node; an array of Variant keeps the object
         // (al-builtins `json/var.rs`).
         let json = crate::json_vars::is_json_array(ty);
         let variants = matches!(ty, RtType::Array(_, item) if matches!(**item, RtType::Variant));
-        let items: Vec<Value> = a
+        let items = a
             .borrow()
             .iter()
             .map(|v| match v {
@@ -148,14 +162,134 @@ impl Session {
                     if let (Value::Record(c), true) = (&copy, rc.borrow().security_filtering_array) {
                         c.borrow_mut().security_filtering_not_measured();
                     }
-                    copy
+                    Ok(copy)
                 }
-                other if json => al_builtins::json::array_element_copy(other),
+                // The array a call returned may hold dead elements (`returned_array.rs`).
+                other if json => {
+                    crate::returned_array::alive(other.clone()).map(|v| al_builtins::json::array_element_copy(&v))
+                }
+                other => crate::returned_array::alive(other.clone()),
+            })
+            .collect::<Result<Vec<Value>, Signal>>()?;
+        let copy = Value::Array(Rc::new(RefCell::new(items)));
+        al_builtins::xml::note_handed(&copy);
+        Ok(copy)
+    }
+
+    /// What `:=` between two record variables copies: the field values and the state of the row in the buffer. `dst` keeps its own
+    /// filters, key, marks and temporary rows. Callers: `:=` and [`Session::copyarray_elements`].
+    pub(crate) fn assign_record_fields(&mut self, dst: &records::Rec, src: &records::Rec) -> Result<(), Signal> {
+        self.note_write_after_consistent(dst, crate::consistent_marks::BufferWrite::RecordAssign);
+        // A source whose buffer is not pinned and must not be copied (records.rs `copy_refused_mark`).
+        if let Some(why) = records::copy_refused_mark(src) {
+            return Err(Signal::unsupported(format!("an assignment from a record: {why}")));
+        }
+        // A copied record holds copies of its Blobs (value semantics). The corpus
+        // does not tell a copy from a shared Blob (corpus:"Probe Format Record"
+        // only formats the copy): docs/probes-needed.md.
+        let fields: Vec<Value> = src
+            .borrow()
+            .fields
+            .iter()
+            .map(|f| match f {
+                Value::Blob(b) => {
+                    let b = b.borrow();
+                    Value::Blob(std::sync::Arc::new(al_builtins::stream::BlobCell::new(
+                        al_builtins::stream::BlobBuf {
+                            bytes: b.bytes.clone(),
+                            write_pos: 0,
+                            // A copy shows the bytes (and a stream over it reads them, streams/
+                            // corpus:"PA Stream Contracts"/RecordAssign_CopiesBlobBytes), but CalcFields
+                            // fetches the Blob from the stored row again (corpus:"Probe Type Forms":
+                            // FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
+                            // A source whose content was not fetched (a Get without CalcFields) gives a copy that reads
+                            // empty (corpus:"LT PnA Blob AssignRename"/Assign_Stored `copy-content-notloaded`).
+                            loaded: b.loaded,
+                            fetched: b.fetched,
+                            refetch: true,
+                            temp_row: b.temp_row,
+                            saved_output: b.saved_output.clone(),
+                            temp_read: b.temp_read,
+                            uncompressed: b.uncompressed,
+                            // An unsaved stream write comes over as unsaved: CalcFields keeps it on a stored row
+                            // (`Session::load_blobs`, al-runner issue 7360).
+                            written: b.written,
+                            written_base: b.written_base.clone(),
+                            render_pending: b.render_pending.clone(),
+                            call_stack_text: b.call_stack_text,
+                            inserted: b.inserted,
+                            // A shorter write into a copy of an unloaded Blob is not pinned (`UNLOADED_WRITE`).
+                            db_row: false,
+                            utf16_binary: b.utf16_binary,
+                            // Every other field starts as a new buffer's (not persisted, no stream).
+                            ..Default::default()
+                        },
+                    )))
+                }
                 other => other.clone(),
             })
             .collect();
-        let copy = Value::Array(Rc::new(RefCell::new(items)));
-        al_builtins::xml::note_handed(&copy);
-        copy
+        let load = src.borrow().load.clone();
+        // `:=` copies what Record.IsDirty compares with (corpus:"LT AC Record Is Dirty"/AC_IsDirty_Lifecycle `copy_dirty`).
+        let dirty_base = src.borrow().is_dirty_base.copy();
+        // The row version comes over with the fields, and where it came from (record/crud/
+        // corpus:"LT Y76 Stale Buffers" Y76_Part1_FindSet_Assign, `assign/*`).
+        let row_origin = src.borrow().row_origin;
+        let row_source = self.row_source_carried(src);
+        let failed_insert_id = src.borrow().failed_insert_id;
+        let entry = src
+            .borrow()
+            .version_entry
+            .carried(al_builtins::value::VersionVia::Assigned);
+        let mut d = dst.borrow_mut();
+        let fields = crate::platform::relation_field_no_readers::copied(fields, &src.borrow(), &d);
+        self.replace_record_fields(dst, &mut d, fields, records::WholeWriter::Assignment);
+        d.row_origin = row_origin;
+        // The row's source comes over with the row (`records/row_source.rs`).
+        d.row_source = row_source;
+        d.version_entry = entry;
+        d.failed_insert_id = failed_insert_id;
+        d.take_buffer_marks(&src.borrow());
+        d.own_read = Default::default();
+        d.rolled_read = Default::default();
+        d.probed_source = crate::blob_transfer::assigned(&d, &src.borrow(), self.commits);
+        d.buffer_assumption = None;
+        d.is_dirty_base = dirty_base;
+        // The copy holds what the source's buffer held, if that is known.
+        d.load.buffer = load.buffer;
+        d.load.partial = load.partial;
+        d.load.write_mark = load.write_mark;
+        Ok(())
+    }
+
+    /// The elements of a CopyArray destination `into`, whose cells the native has just filled with those of the source; `own` are
+    /// the cells it held before. An element declared as a Record takes the row as `:=` does and stays the record it was; a
+    /// Variant takes a copy of the record it now holds. Every other element is what the native put there: a codeunit is shared.
+    pub(crate) fn copyarray_elements(
+        &mut self,
+        into: &Rc<RefCell<Vec<Value>>>,
+        own: Vec<Value>,
+        element: &RtType,
+    ) -> Result<(), Signal> {
+        for (i, own) in own.into_iter().enumerate() {
+            let copied = into.borrow()[i].clone();
+            let Value::Record(src) = &copied else { continue };
+            // A row copied onto itself changes nothing: the element is its own source.
+            if matches!(&own, Value::Record(dst) if Rc::ptr_eq(dst, src)) {
+                continue;
+            }
+            if matches!(element, RtType::Record(..) | RtType::Variant) {
+                assume(Assumption::CopyArrayRecordElement);
+            }
+            let cell = match (&own, element) {
+                (Value::Record(dst), RtType::Record(..)) => {
+                    self.assign_record_fields(dst, src)?;
+                    own
+                }
+                _ => self.record_by_value_into(src, element),
+            };
+            into.borrow_mut()[i] = cell;
+        }
+        Ok(())
     }
 }
