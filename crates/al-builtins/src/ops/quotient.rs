@@ -29,11 +29,15 @@ fn quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal)) -> Result<Deci
 /// is first kept to 18, so `9223372036854775807L / 2` is 4611686018427387910 and `/ 3` is 3074457345618258600
 /// (corpus:"FLN Quotient Digits"/BigInteger_Quotients_1, corpus:"FLN Quotient Digits"/Duration_Quotients_1).
 pub(super) fn whole_quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal)) -> Result<Decimal, Signal> {
-    let kept = |v: &Value, d: Decimal| match v {
+    quotient((l, kept_whole_number(l, a)), (r, kept_whole_number(r, b)))
+}
+
+/// The value of `v` in a `/`: a BigInteger and a Duration's milliseconds keep 18 significant digits.
+pub(super) fn kept_whole_number(v: &Value, d: Decimal) -> Decimal {
+    match v {
         Value::BigInteger(_) | Value::Duration(_) => keep_18_digits(d),
         _ => d,
-    };
-    quotient((l, kept(l, a)), (r, kept(r, b)))
+    }
 }
 
 /// `/`, `div` and `mod` where a side is a Duration and the other a number or a Duration; `None` for any other operation or operand.
@@ -46,11 +50,14 @@ pub(super) fn whole_quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal
 /// - `div` and `mod` with a Decimal: both sides are kept to 18 digits first and the result is a Decimal. `div` keeps the
 ///   quotient to 18 digits and then truncates it (types/duration/DurationDivModLargeQuotient.al `DurE18 div 2.0`).
 ///
-/// A zero divisor raises with a Duration left of an Integer, a BigInteger or a Duration, and for `/` by a Decimal
-/// (corpus:"LT Dur Div Duration", its _ZeroDivisor tests); no other shape with a zero divisor is measured.
+/// A zero divisor raises `Attempted to divide by zero.` in every shape: with a Duration left of an Integer, a BigInteger or a
+/// Duration, and for `/` by a Decimal (corpus:"LT Dur Div Duration", corpus:"LT Dur Mod Integer",
+/// types/operators-expressions/ExpressionBinaryDivisionByZero.al, datetime/duration/AxDurationDateTime.al); every other shape
+/// under `duration-quotients`.
 ///
-/// `pinned_by_operands` are the shapes that need no assumption. A `/` outside them runs only for the operands
-/// `duration-quotients` measures; the rest answer `None`, which refuses. An Option arrives here as an Integer.
+/// `pinned_by_operands` are the shapes that need no assumption, and for `div` and `mod` of whole numbers only with operands of
+/// up to 18 digits (a non-zero divisor). `number` is the list of operand kinds the cells of the assumption cover: Integer,
+/// BigInteger, Decimal, Char, Byte and Duration (an Option arrives here as an Integer). Anything else answers `None`, which refuses.
 pub(super) fn duration_divide(op: Arith, l: &Value, r: &Value) -> Option<Result<Value, Signal>> {
     let durations = [l, r].iter().filter(|v| matches!(v, Value::Duration(_))).count();
     if durations == 0 || !matches!(op, Arith::Div | Arith::IntDiv | Arith::Mod) {
@@ -60,20 +67,17 @@ pub(super) fn duration_divide(op: Arith, l: &Value, r: &Value) -> Option<Result<
     let pinned_by_operands = matches!(l, Value::Duration(_))
         && (matches!(r, Value::Integer(_) | Value::BigInteger(_) | Value::Duration(_))
             || (op == Arith::Div && matches!(r, Value::Decimal(_))));
-    // No cell divides by zero in any other shape: they keep the refusal.
     if b.is_zero() {
-        return pinned_by_operands.then(|| raise("Attempted to divide by zero.", "AL:DivideByZero"));
+        // types/operators-expressions/div-mod-result-type/DivDurationZero.al and its siblings for `div` and `mod`;
+        // types/duration/DurationQuotientOtherOperands.al `Duration_Slash_ZeroDivisor` for `/`.
+        if !pinned_by_operands {
+            assume(Assumption::DurationQuotients);
+        }
+        return Some(raise("Attempted to divide by zero.", "AL:DivideByZero"));
     }
     if op == Arith::Div && !pinned_by_operands {
-        // types/duration/DurationDivModLargeQuotient.al: `90000 / DurH19`, `Dec2 / DurH19`, `DurH19 / Chr`, `DurH19 / Byt`.
-        let measured = matches!(
-            (l, r),
-            (Value::Integer(_) | Value::Decimal(_), Value::Duration(_))
-                | (Value::Duration(_), Value::Char(_) | Value::Byte(_))
-        );
-        if !measured {
-            return None;
-        }
+        // types/duration/DurationDivModLargeQuotient.al and DurationQuotientOtherOperands.al: an Integer, BigInteger,
+        // Decimal, Char, Byte or Option left of a Duration, a Duration left of a Char, Byte or Option.
         assume(Assumption::DurationQuotients);
     }
     if op == Arith::Div {
@@ -93,11 +97,11 @@ pub(super) fn duration_divide(op: Arith, l: &Value, r: &Value) -> Option<Result<
                 .ok_or_else(|| Signal::Unsupported("decimal overflow".into())),
         );
     }
-    let (a, b) = (a.to_i64()?, b.to_i64()?);
+    let (x, y) = (a.to_i64()?, b.to_i64()?);
     let whole = if op == Arith::IntDiv {
-        a.checked_div(b)
+        x.checked_div(y)
     } else {
-        a.checked_rem(b)
+        x.checked_rem(y)
     };
     let Some(whole) = whole else {
         return Some(Err(Signal::Unsupported(
@@ -105,10 +109,15 @@ pub(super) fn duration_divide(op: Arith, l: &Value, r: &Value) -> Option<Result<
         )));
     };
     let quotient = (op == Arith::IntDiv && durations == 1).then(|| keep_18_digits(Decimal::from(whole)));
-    if !(pinned_by_operands && quotient.is_none_or(|q| q == Decimal::from(whole))) {
+    // The pinned `div` and `mod` cells use Durations of normal size.
+    if !(pinned_by_operands && [x, y].into_iter().all(up_to_18_digits)) {
         assume(Assumption::DurationQuotients);
     }
     Some(Ok(quotient.map_or(Value::BigInteger(whole), Value::Decimal)))
+}
+
+fn up_to_18_digits(n: i64) -> bool {
+    n.unsigned_abs() < 1_000_000_000_000_000_000
 }
 
 /// The number a Duration, a whole number or a Decimal counts as next to a Duration.
@@ -122,6 +131,7 @@ fn number(v: &Value) -> Option<Decimal> {
 #[cfg(test)]
 mod tests {
     use super::super::{Arith, arith};
+    use crate::assumptions::take_hits;
     use crate::value::Value;
     use rust_decimal::Decimal;
 
@@ -136,25 +146,42 @@ mod tests {
         }
     }
 
-    /// A `/` shape no cell measures keeps the refusal; a tiny Decimal divisor refuses and does not panic.
+    /// A quotient past the range of a Decimal refuses and does not panic.
     #[test]
-    fn a_duration_quotient_that_no_cell_measures_refuses() {
-        use Value::{BigInteger as Big, Duration as Dur, Integer as Int};
-        for (op, l, r) in [
-            (Arith::Div, Big(2), Dur(7)),
-            (Arith::Div, Value::Byte(2), Dur(7)),
-            (Arith::Div, Value::Char(2), Dur(7)),
-            (Arith::Div, Int(2), Dur(0)),
-            // No cell divides by zero in these, and main refused them.
-            (Arith::IntDiv, Int(2), Dur(0)),
-            (Arith::Mod, Dur(7), Value::Char(0)),
-            (Arith::IntDiv, Dur(7), Value::Decimal(Decimal::ZERO)),
-            (Arith::IntDiv, Dur(MAX), Value::Decimal(Decimal::new(1, 28))),
+    fn a_duration_div_by_a_tiny_decimal_refuses() {
+        let tiny = Value::Decimal(Decimal::new(1, 28));
+        assert!(matches!(
+            arith(Arith::IntDiv, &Value::Duration(MAX), &tiny),
+            Err(crate::native::Signal::Unsupported(_))
+        ));
+    }
+
+    /// `/` with a BigInteger, Char or Byte left of a Duration, and every zero divisor next to a Duration
+    /// (types/duration/DurationQuotientOtherOperands.al and div-mod-result-type/*Zero.al).
+    #[test]
+    fn a_duration_quotient_serves_every_operand_kind_and_raises_on_every_zero_divisor() {
+        use Arith::{Div, IntDiv, Mod};
+        use Value::{BigInteger as Big, Byte, Char, Duration as Dur, Integer as Int};
+        for (l, r, expected) in [
+            (Big(MAX), Dur(B62P1), "Decimal 2"),
+            (Big(B62P1), Dur(2), "Decimal 2305843009213693960"),
+            (Char(2), Dur(2), "Decimal 1"),
+            (Byte(2), Dur(2), "Decimal 1"),
         ] {
-            assert!(
-                matches!(arith(op, &l, &r), Err(crate::native::Signal::Unsupported(_))),
-                "{op:?} {l:?} {r:?}"
-            );
+            let shape = format!("{l:?} {r:?}");
+            assert_eq!(text(Div, l, r), expected, "{shape}");
+        }
+        let dec = Value::Decimal(Decimal::ZERO);
+        for other in [Int(0), Big(0), dec, Char(0), Byte(0), Dur(0)] {
+            for op in [Div, IntDiv, Mod] {
+                for (l, r) in [(Dur(2), other.clone()), (other.clone(), Dur(0))] {
+                    let raised = arith(op, &l, &r);
+                    assert!(
+                        matches!(&raised, Err(crate::native::Signal::Error(e)) if e.message == "Attempted to divide by zero."),
+                        "{op:?} {l:?} {r:?}: {raised:?}"
+                    );
+                }
+            }
         }
     }
 
@@ -191,6 +218,43 @@ mod tests {
         ] {
             let shape = format!("{op:?} {l:?} {r:?}");
             assert_eq!(text(op, l, r), expected, "{shape}");
+        }
+    }
+
+    /// The id is on a `div` or `mod` with an operand of more than 18 digits, and on a zero divisor no pinned test has;
+    /// small values and pinned zero divisors stay clean.
+    #[test]
+    fn a_duration_div_or_mod_past_18_digits_or_a_zero_divisor_no_pin_has_is_flagged() {
+        use Arith::{IntDiv, Mod};
+        use Value::{BigInteger as Big, Duration as Dur, Integer as Int};
+        let flagged = |op, l: &Value, r: &Value| {
+            let _ = take_hits();
+            let _ = arith(op, l, r);
+            !take_hits().is_empty()
+        };
+        let zero = Value::Decimal(Decimal::ZERO);
+        for (op, l, r, expected) in [
+            (IntDiv, Dur(B62P1), Int(7), true),
+            (Mod, Dur(MAX), Int(2), true),
+            (IntDiv, Dur(MAX), Dur(2), true),
+            (Mod, Dur(7), Big(MAX), true),
+            (Mod, Dur(999_999_999_999_999_999), Int(7), false),
+            (IntDiv, Dur(90000), Dur(7), false),
+            (Mod, Int(2), Dur(0), true),
+            (IntDiv, Big(2), Dur(0), true),
+            (Mod, Dur(7), Value::Char(0), true),
+            (IntDiv, Dur(7), zero.clone(), true),
+            (IntDiv, Value::Byte(2), Dur(0), true),
+            (IntDiv, Dur(7), Int(0), false),
+            (Mod, Dur(7), zero.clone(), true),
+        ] {
+            assert_eq!(flagged(op, &l, &r), expected, "{op:?} {l:?} {r:?}");
+        }
+        for (op, l, r) in [(IntDiv, Int(2), Dur(0)), (Mod, Dur(7), zero)] {
+            assert!(
+                matches!(arith(op, &l, &r), Err(crate::native::Signal::Error(_))),
+                "{op:?} {l:?} {r:?}"
+            );
         }
     }
 }

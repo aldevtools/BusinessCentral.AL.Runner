@@ -591,6 +591,234 @@ codeunit 78710 "Neighbors Dur Quot Tests"
         Check(V, 'Decimal 30000');
     end;
 
+    [Test]
+    procedure SlashBigIntDur()
+    var
+        D, E: Duration;
+        B: BigInteger;
+        C: Char;
+        Y: Byte;
+        V: Variant;
+    begin
+        D := 90000; B := 180000L;
+        V := B / D;
+        Check(V, 'Decimal 2');
+    end;
+
+    [Test]
+    procedure SlashCharDur()
+    var
+        D, E: Duration;
+        B: BigInteger;
+        C: Char;
+        Y: Byte;
+        V: Variant;
+    begin
+        E := 2; C := 3;
+        V := C / E;
+        Check(V, 'Decimal 1.5');
+    end;
+
+    [Test]
+    procedure SlashByteDur()
+    var
+        D, E: Duration;
+        B: BigInteger;
+        C: Char;
+        Y: Byte;
+        V: Variant;
+    begin
+        E := 2; Y := 3;
+        V := Y / E;
+        Check(V, 'Decimal 1.5');
+    end;
+
+    [Test]
+    procedure SlashCharByLargeDuration()
+    var
+        D, E: Duration;
+        B: BigInteger;
+        C: Char;
+        Y: Byte;
+        V: Variant;
+    begin
+        D := 4611686018427387905L; C := 2;
+        V := C / D;
+        Check(V, 'Decimal 0');
+    end;
+
+    [Test]
+    procedure SlashIntDurZero()
+    var
+        D, E: Duration;
+        B: BigInteger;
+        Dec: Decimal;
+        C: Char;
+        Y: Byte;
+        V: Variant;
+    begin
+        
+        asserterror V := 1 / D;
+        if GetLastErrorText() <> 'Attempted to divide by zero.' then
+            Error('got <%1>', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure SlashDurCharZero()
+    var
+        D, E: Duration;
+        B: BigInteger;
+        Dec: Decimal;
+        C: Char;
+        Y: Byte;
+        V: Variant;
+    begin
+        D := 7;
+        asserterror V := D / C;
+        if GetLastErrorText() <> 'Attempted to divide by zero.' then
+            Error('got <%1>', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure IntDivDurZero()
+    var
+        D, E: Duration;
+        B: BigInteger;
+        Dec: Decimal;
+        C: Char;
+        Y: Byte;
+        V: Variant;
+    begin
+        
+        asserterror V := 1 div D;
+        if GetLastErrorText() <> 'Attempted to divide by zero.' then
+            Error('got <%1>', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure IntModDurZero()
+    var
+        D, E: Duration;
+        B: BigInteger;
+        Dec: Decimal;
+        C: Char;
+        Y: Byte;
+        V: Variant;
+    begin
+        
+        asserterror V := 1 mod D;
+        if GetLastErrorText() <> 'Attempted to divide by zero.' then
+            Error('got <%1>', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure DurDivByteZero()
+    var
+        D, E: Duration;
+        B: BigInteger;
+        Dec: Decimal;
+        C: Char;
+        Y: Byte;
+        V: Variant;
+    begin
+        D := 7;
+        asserterror V := D div Y;
+        if GetLastErrorText() <> 'Attempted to divide by zero.' then
+            Error('got <%1>', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure DurModDecimalZero()
+    var
+        D, E: Duration;
+        B: BigInteger;
+        Dec: Decimal;
+        C: Char;
+        Y: Byte;
+        V: Variant;
+    begin
+        D := 7;
+        asserterror V := D mod Dec;
+        if GetLastErrorText() <> 'Attempted to divide by zero.' then
+            Error('got <%1>', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure DurDivIntZero()
+    var
+        D, E: Duration;
+        B: BigInteger;
+        Dec: Decimal;
+        C: Char;
+        Y: Byte;
+        V: Variant;
+    begin
+        D := 7;
+        asserterror V := D div 0;
+        if GetLastErrorText() <> 'Attempted to divide by zero.' then
+            Error('got <%1>', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure LargeDurModInt()
+    var
+        D, E: Duration;
+        B, R: BigInteger;
+    begin
+        D := 4611686018427387905L;
+        R := D mod 7;
+        if R <> 5 then
+            Error('got <%1>', R);
+    end;
+
+    [Test]
+    procedure LargeDurDivIntExact()
+    var
+        D, E: Duration;
+        B, R: BigInteger;
+    begin
+        D := 4611686018427387905L;
+        R := D div 7;
+        if R <> 658812288346769700L then
+            Error('got <%1>', R);
+    end;
+
+    [Test]
+    procedure LargeDurDivDur()
+    var
+        D, E: Duration;
+        B, R: BigInteger;
+    begin
+        D := 9223372036854775807L; E := 2;
+        R := D div E;
+        if R <> 4611686018427387903L then
+            Error('got <%1>', R);
+    end;
+
+    [Test]
+    procedure LargeDurModBigOperand()
+    var
+        D, E: Duration;
+        B, R: BigInteger;
+    begin
+        D := 7; B := 9223372036854775807L;
+        R := D mod B;
+        if R <> 7 then
+            Error('got <%1>', R);
+    end;
+
+    [Test]
+    procedure Digits18DurModInt()
+    var
+        D, E: Duration;
+        B, R: BigInteger;
+    begin
+        D := 999999999999999999L;
+        R := D mod 7;
+        if R <> 0 then
+            Error('got <%1>', R);
+    end;
+
     local procedure Check(V: Variant; Expected: Text)
     var
         Got: Text;
