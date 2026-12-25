@@ -21,12 +21,13 @@
 //!   `RunRecordTrapRoSrc`), its `RunModal` with a handler (`VarRunModalRo*`), and OpenEdit then the View action
 //!   (`ViewActionRo*`);
 //! - the host's record (`host_record_measured`): a host over a table stands on a row (OpenNew: its new record), or was
-//!   opened with OpenEdit and shows none (`NoRowRoSrc`); the test's calls on it are reads of the page and its controls,
-//!   the View action, and after OpenEdit `Next`, `GoToKey` and a filter (`HostReadsRo*`, `NextRoSrc`, `GoToKeyRoSrc`,
-//!   `FilteredRoSrc`);
+//!   opened with OpenEdit or OpenView and shows none (`NoRowRoSrc`, `BareSrc_OpenView_NoRow`); the test's calls on it are
+//!   reads of the page and its controls, the View action, and after OpenEdit or OpenView `Next`, `GoToKey` and a filter
+//!   (`HostReadsRo*`, `NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`, `BareSrc_Open*`; `Last` only as `BareSrc_Open*_Last`);
 //! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
 //!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but PageType, SourceTable,
-//!   `InsertAllowed = false`, `DeleteAllowed = false`, Editable, ApplicationArea and UsageCategory;
+//!   InsertAllowed, DeleteAllowed, Editable, ApplicationArea and UsageCategory. InsertAllowed and DeleteAllowed change
+//!   nothing: each absent, true or false (corpus PR 2759, al-runner issue 11681, same file, `Bare*`);
 //! - the part control (`PART_CONTROL_PROPS`): no property, `Editable = true` (`CellsEdOn`), ApplicationArea All, a
 //!   Caption, `UpdatePropagation = Both`, a SubPageLink, Visible, Enabled and Editable from a variable that is true,
 //!   `Enabled = false` (`*_RoPropHost`: `AaCells`, `CapCells`, `UpdCells`, `Linked`, `VisCells`, `EnVarCells`,
@@ -103,20 +104,16 @@ const HOST_PAGE_PROPS: &[(&str, Option<&str>)] = &[
     ("usagecategory", None),
 ];
 
-/// The part page's properties the cells had (None: any value). Every measured part says `InsertAllowed = false` and
-/// `DeleteAllowed = false` (`PART_PAGE_REQUIRED`); a part without them is not measured.
+/// The part page's properties the cells had (None: any value).
 const PART_PAGE_PROPS: &[(&str, Option<&str>)] = &[
     ("pagetype", None),
     ("sourcetable", None),
-    ("insertallowed", Some("false")),
-    ("deleteallowed", Some("false")),
+    ("insertallowed", None),
+    ("deleteallowed", None),
     ("editable", None),
     ("applicationarea", None),
     ("usagecategory", None),
 ];
-
-/// The part page properties every measured part has.
-const PART_PAGE_REQUIRED: &[&str] = &["insertallowed", "deleteallowed"];
 
 impl Session {
     /// Whether control `idx` of part `st` reads Editable() No because the part's host Card says `Editable = false`, in a
@@ -177,23 +174,24 @@ impl Session {
             && editable_code_measured(&s)
             && page_props_measured(&engine, h.object as usize, HOST_PAGE_PROPS)
             && page_props_measured(&engine, s.object as usize, PART_PAGE_PROPS)
-            && page_props_present(&engine, s.object as usize, PART_PAGE_REQUIRED)
             && !self.page_extended(h.object as usize)
             && !self.page_extended(s.object as usize)
     }
 
     /// The host stands as the cells had it: a host over a table on a row (the test's OpenNew: its new record; its
-    /// OpenEdit: also on no row, `NoRowRoSrc`). The test's calls on it are reads of the page and its controls and, after
-    /// its OpenEdit, `Next`, `GoToKey` and a filter it sets (`NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`).
+    /// OpenEdit or OpenView: also on no row, `NoRowRoSrc`, `BareSrc_OpenView_NoRow`). The test's calls on it are reads of
+    /// the page and its controls and, after its OpenEdit or OpenView, `Next`, `Last`, `GoToKey` and a filter it sets
+    /// (`NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`, `BareSrc_Open*`).
     fn host_record_measured(&self, host: &St) -> bool {
         let over_table = self.has_source(host);
         let h = host.borrow();
         // `tree_call_set` never fills up: a count of calls is no shape.
         let calls = &h.tree_call_set;
         let moved = calls.page_any(moves_host);
-        let stands = !over_table || h.test_open_new() || h.cursor == Cursor::Row || (h.test_open_edit() && !moved);
+        let opened = h.test_open_edit() || h.test_open_view();
+        let stands = !over_table || h.test_open_new() || h.cursor == Cursor::Row || (opened && !moved);
         stands
-            && (!moved || h.test_open_edit())
+            && (!moved || opened)
             && calls.all(|part, c| {
                 part.is_some()
                     || moves_host(&c)
@@ -277,7 +275,8 @@ fn takes_view_action(c: &TestCall) -> bool {
 fn moves_host(c: &TestCall) -> bool {
     matches!(
         c,
-        TestCall::Page(PageMethod::Next | PageMethod::GoToKey) | TestCall::Other(PageMethod::SetFilter)
+        TestCall::Page(PageMethod::Next | PageMethod::Last | PageMethod::GoToKey)
+            | TestCall::Other(PageMethod::SetFilter)
     )
 }
 
@@ -329,12 +328,4 @@ fn page_props_measured(engine: &Engine, object: usize, measured: &[(&str, Option
             .iter()
             .any(|(name, want)| k.eq_ignore_ascii_case(name) && want.is_none_or(|w| v.trim().eq_ignore_ascii_case(w)))
     })
-}
-
-/// Page `object` has each of the page properties `required` (case ignored).
-fn page_props_present(engine: &Engine, object: usize, required: &[&str]) -> bool {
-    let properties = &engine.program.objects[object].properties;
-    required
-        .iter()
-        .all(|name| properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(name)))
 }
