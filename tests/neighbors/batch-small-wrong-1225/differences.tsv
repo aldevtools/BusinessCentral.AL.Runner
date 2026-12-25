@@ -1,6 +1,6 @@
 # key	entry
 NBS GoToKey Tests::MidPartDiscardedEdit	PINNED corpus:"Test TestPart"/TestPart_GoToKey_ErrorsForAMissingKeyWhenTheReturnIsDiscarded
 NBS GoToKey Tests::PartDiscardedEdit	PINNED corpus:"Test TestPart"/TestPart_GoToKey_ErrorsForAMissingKeyWhenTheReturnIsDiscarded
-NBS Truncate Tests::NestedCode	ASSUMED truncate-try-function-code (corpus PR 2487)
-NBS Truncate Tests::RecordCode	ASSUMED truncate-try-function-code (corpus PR 2487)
-NBS Truncate Tests::RecordRefCode	ASSUMED truncate-try-function-code (corpus PR 2487)
+NBS Truncate Tests::NestedCode	ASSUMED truncate-try-function-code (corpus PR 2779)
+NBS Truncate Tests::RecordCode	ASSUMED truncate-try-function-code (corpus PR 2779)
+NBS Truncate Tests::RecordRefCode	ASSUMED truncate-try-function-code (corpus PR 2779)
