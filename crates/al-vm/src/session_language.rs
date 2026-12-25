@@ -13,27 +13,85 @@
 use crate::Session;
 
 /// The session's `GlobalLanguage`; read with [`Session::global_language`], changed only by [`Session::set_language`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct SessionLanguage(i32);
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SessionLanguage {
+    language: i32,
+    /// The calls (`CallFrame::serial`) that ran `GlobalLanguage(n)`, with their last `n`, innermost last
+    /// ([`Session::platform_text_language`]).
+    set_by: Vec<(u64, i32)>,
+    /// `GlobalLanguage(n)` replaced this language while it was also the language of the running report.
+    replaced_in_report: Option<i32>,
+}
 
 impl SessionLanguage {
     /// A placeholder until the new session's [`Session::set_language`] runs.
     pub(crate) fn unset() -> SessionLanguage {
-        SessionLanguage(0)
+        SessionLanguage {
+            language: 0,
+            set_by: Vec::new(),
+            replaced_in_report: None,
+        }
     }
 }
 
 impl Session {
     /// The session's `GlobalLanguage`.
     pub(crate) fn global_language(&self) -> i32 {
-        self.global_language.0
+        self.global_language.language
     }
 
     /// Sets the session language to `language` and every copy of it.
     pub fn set_language(&mut self, language: i32) {
-        self.global_language = SessionLanguage(language);
+        self.global_language.language = language;
         self.events.event_stats.language.set(language);
         al_builtins::ops::set_turkic_code(al_builtins::native::is_turkic_language(language));
         al_builtins::filter::set_filter_language(language);
+    }
+
+    /// `GlobalLanguage(language)` in the running call.
+    pub(crate) fn set_language_in_call(&mut self, language: i32) {
+        let before = self.global_language();
+        let in_report = self.report.curr_report_language.or(self.report.run_language) == Some(before);
+        self.global_language.replaced_in_report = in_report.then_some(before);
+        self.set_language(language);
+        let running = |serial: u64| self.call_stack.iter().any(|f| f.serial == serial);
+        self.global_language.set_by.retain(|(serial, _)| running(*serial));
+        let Some(call) = self.call_stack.last().map(|f| f.serial) else {
+            return;
+        };
+        self.global_language.set_by.retain(|(serial, _)| *serial != call);
+        self.global_language.set_by.push((call, language));
+    }
+
+    /// The language of the platform's own texts, such as the captions of system fields: what `GlobalLanguage(n)` set in the
+    /// running call or in one it runs under. A call that has returned does not count, although `GlobalLanguage` keeps its
+    /// value, and neither does the language of a report (assumption `query-flowfield-column-name`,
+    /// corpus-pr2809:"LT QOJ Outer Flow Below Join"/GetFilters_SystemFieldCaptions_LanguageSetInACalledProcedure).
+    pub(crate) fn platform_text_language(&self) -> i32 {
+        let running = |serial: u64| self.call_stack.iter().any(|f| f.serial == serial);
+        let set = self.global_language.set_by.iter().rev().find(|(s, _)| running(*s));
+        set.map_or_else(|| self.host.identity.global_language(), |(_, language)| *language)
+    }
+
+    /// The languages in which a caption of the app is searched, first one first: the running report's, then the session's.
+    /// `Err` where the report variable sets the language (`SaveAs`), and where `GlobalLanguage(n)` replaced the language that the
+    /// report had too.
+    pub(crate) fn caption_languages(&self) -> Result<[i32; 2], String> {
+        let session = self.global_language();
+        let report = match (self.report.curr_report_language, self.report.run_language) {
+            (Some(set), _) => set,
+            (None, Some(variable)) if variable != session => {
+                return Err(format!(
+                    "a report variable in language {variable} under GlobalLanguage {session} (not pinned)"
+                ));
+            }
+            (None, _) => session,
+        };
+        if report != session && self.global_language.replaced_in_report == Some(report) {
+            return Err(format!(
+                "GlobalLanguage {session} set in a report in the same language {report} (not pinned)"
+            ));
+        }
+        Ok([report, session])
     }
 }

@@ -9,7 +9,7 @@ use crate::hostvalues::{SYSTEM_ID, SYSTEM_ROW_VERSION};
 use crate::platform::language_codes;
 use crate::recmeta::{WrittenCaption, string_literal};
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::format::{FormatCtx, ml_entries};
+use al_builtins::format::ml_entries;
 use al_builtins::native::{Signal, unsupported};
 use al_data::TableDef;
 use al_ir as ir;
@@ -108,21 +108,27 @@ impl Session {
     /// The caption of field `field` of `t` in the language in force, as a query column takes it: no CaptionClass counts,
     /// unlike in `FieldCaption` (`field_caption_written`). `Err` says what nobody measured.
     fn caption_without_class(&self, t: &TableDef, field: usize) -> Result<String, String> {
-        let language = FormatCtx::language(self);
         let f = &t.fields[field];
         if f.id >= SYSTEM_ID {
+            let language = self.platform_text_language();
             return system_field_caption(f.id, language)
                 .map(str::to_string)
                 .ok_or_else(|| format!("system field {} in language {language} (not pinned)", f.name));
         }
-        if let Some(text) = self.column_caption_translation(t, field)? {
-            return Ok(text);
-        }
         let shape = self.engine.program.objects[t.object as usize].table.as_ref();
         let declared = shape.and_then(|s| s.fields.get(field));
-        let (captions, modified) = declared.map_or((Vec::new(), false), |d| {
-            (declared_captions(&d.properties), d.caption_modified)
+        let (captions, modified_by) = declared.map_or((Vec::new(), &[][..]), |d| {
+            (declared_captions(&d.properties), &d.caption_modified_by[..])
         });
+        let unmeasured =
+            |what: &str| -> Result<String, String> { Err(format!("field {} {what} (not pinned)", f.name)) };
+        if modified_by.len() > 1 {
+            return unmeasured("whose caption more than one table extension sets");
+        }
+        let languages = self.caption_languages()?;
+        if let Some(text) = self.column_caption_translation(t, field, languages)? {
+            return Ok(text);
+        }
         let entry = |code: &str| {
             captions
                 .iter()
@@ -130,24 +136,25 @@ impl Session {
                 .map(|(_, text)| text.clone())
         };
         let ml = self.field_property(t, field, "CaptionML").is_some();
-        let unmeasured =
-            |what: &str| -> Result<String, String> { Err(format!("field {} {what} (not pinned)", f.name)) };
-        if ml && modified && self.table_extensions(t.object as usize) > 1 {
-            return unmeasured("whose captions table extensions set, of a table with more than one");
-        }
-        let codes = language_codes(language);
         // The merged table keeps the last CaptionML only: an entry it lacks can stand in the one it replaced.
-        let replaced = modified && ml && self.field_property(t, field, "Caption").is_none();
-        match codes.into_iter().flatten().find_map(&entry) {
-            Some(text) => Ok(text),
-            None if replaced => unmeasured(&format!(
-                "whose CaptionML a table extension sets without an entry for language {language}"
-            )),
-            None if ml && codes[1].is_none() => unmeasured(&format!(
-                "with a CaptionML in language {language}, whose language code is unknown"
-            )),
-            None => Ok(entry("ENU").unwrap_or_else(|| f.name.clone())),
+        let replaced = !modified_by.is_empty() && ml && self.field_property(t, field, "Caption").is_none();
+        for language in languages {
+            let codes = language_codes(language);
+            if let Some(text) = codes.into_iter().flatten().find_map(entry) {
+                return Ok(text);
+            }
+            if replaced {
+                return unmeasured(&format!(
+                    "whose CaptionML a table extension sets without an entry for language {language}"
+                ));
+            }
+            if ml && codes[1].is_none() {
+                return unmeasured(&format!(
+                    "with a CaptionML in language {language}, whose language code is unknown"
+                ));
+            }
         }
+        Ok(entry("ENU").unwrap_or_else(|| f.name.clone()))
     }
 }
 

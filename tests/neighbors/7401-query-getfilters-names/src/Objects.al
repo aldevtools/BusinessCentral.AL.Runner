@@ -83,7 +83,7 @@ tableextension 50123 "QFNB Twice Ext 2" extends "QFNB Twice"
 {
     fields
     {
-        field(50123; "T Other"; Integer) { }
+        modify("T Text") { Caption = 'Twice Second'; }
     }
 }
 
@@ -214,4 +214,50 @@ query 50118 "QFNB Joined"
             }
         }
     }
+}
+
+query 50125 "QFNB Twice Normal"
+{
+    elements
+    {
+        dataitem(T; "QFNB Twice")
+        {
+            column(Twice; "T Text") { }
+        }
+    }
+}
+
+report 50126 "QFNB Language"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnPreReport()
+    var
+        F: Query "QFNB Flow";
+        Q: Query "QFNB Normal";
+    begin
+        CurrReport.Language := ReportLanguage;
+        if Flow then
+            Names.Add(F.ColumnCaption(Created) + '/' + F.ColumnCaption(TwoLanguages))
+        else
+            if CaptionML then
+                Names.Add(Q.ColumnCaption(TwoLanguages))
+            else
+                Names.Add(Q.ColumnCaption(CreatedBy));
+    end;
+
+    procedure SetUp(NewLanguage: Integer; NewFlow: Boolean; NewCaptionML: Boolean; NewNames: List of [Text])
+    begin
+        ReportLanguage := NewLanguage;
+        Flow := NewFlow;
+        CaptionML := NewCaptionML;
+        Names := NewNames;
+    end;
+
+    var
+        Names: List of [Text];
+        ReportLanguage: Integer;
+        Flow: Boolean;
+        CaptionML: Boolean;
 }

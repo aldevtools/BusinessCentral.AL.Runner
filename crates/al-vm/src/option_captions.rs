@@ -144,7 +144,7 @@ impl Session {
             .get(t.object as usize)
             .filter(|o| o.kind == al_ir::ObjKind::Table)?;
         let declares = |k| self.field_property(t, pos, k).is_some();
-        if o.table.as_ref()?.fields.get(pos)?.caption_modified
+        if !o.table.as_ref()?.fields.get(pos)?.caption_modified_by.is_empty()
             || !declares("Caption")
             || declares("CaptionML")
             || declares("CaptionClass")

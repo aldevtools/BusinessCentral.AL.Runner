@@ -156,7 +156,11 @@ impl Session {
     /// OptionCaption) is refused: the language in force is not 1033 and the object's app, or the app of an extension of
     /// it, ships a translation file. `what` names the text read.
     pub(crate) fn translated_read_refusal(&self, object: usize, what: impl FnOnce() -> String) -> Option<String> {
-        let language = al_builtins::format::FormatCtx::language(self);
+        self.translated_refusal_in(object, al_builtins::format::FormatCtx::language(self), what)
+    }
+
+    /// [`Self::translated_read_refusal`] for language `language`.
+    fn translated_refusal_in(&self, object: usize, language: i32, what: impl FnOnce() -> String) -> Option<String> {
         if language == 1033 {
             return None;
         }
@@ -448,15 +452,6 @@ impl Session {
         base.id.is_some() && extensions_of(p, base).next().is_some()
     }
 
-    /// How many extensions the object with index `object` has.
-    pub(crate) fn table_extensions(&self, object: usize) -> usize {
-        let p = &self.engine.program;
-        p.objects
-            .get(object)
-            .filter(|o| o.id.is_some())
-            .map_or(0, |base| extensions_of(p, base).count())
-    }
-
     /// The caption of value `ordinal` of enum `id` in the language in force, when a translation file can give it: `Ok(None)`
     /// for the source caption. Where the language in force reads as the source, the en-US file of the enum's app gives the
     /// unit of a value of an enum no extension extends (assumption `translated-option-fieldref-value-text`). A value without a declared caption, an extended enum outside [`Self::extended_enum_unit`], or
@@ -623,7 +618,7 @@ impl Session {
             .table
             .as_ref()
             .and_then(|tb| tb.fields.get(pos))
-            .is_some_and(|f| f.caption_modified);
+            .is_some_and(|f| !f.caption_modified_by.is_empty());
         if o.kind != al_ir::ObjKind::Table || modified || self.field_property(t, pos, "CaptionClass").is_some() {
             return Err(why);
         }
@@ -641,18 +636,28 @@ impl Session {
     /// The caption a translation file gives field `pos` of `t` as the caption of a query column (assumption
     /// `query-flowfield-column-name`): `Ok(None)` for the declared one. The unit counts with or without a Caption and beside a
     /// CaptionClass, but not beside a CaptionML. A Caption that a table extension of the same app sets has a unit of its own
-    /// (`Change <field>`), which goes first. A field an extension declares is read as by `FieldCaption`.
+    /// (`Change <field>`), which goes first. A field an extension declares is read as by `FieldCaption`. Refused where a report's
+    /// language differs from the session's and a file translates into one of them.
     pub(crate) fn column_caption_translation(
         &self,
         t: &al_data::TableDef,
         pos: usize,
+        [language, session]: [i32; 2],
     ) -> Result<Option<String>, String> {
         let p = &self.engine.program;
         let object = t.object as usize;
         let what = || format!("the caption of field {} of table {}", t.fields[pos].name, t.name);
-        let Some(why) = self.translated_read_refusal(object, what) else {
+        if language != session
+            && let Some(why) = self.translated_refusal_in(object, session, what)
+        {
+            return Err(why);
+        }
+        let Some(why) = self.translated_refusal_in(object, language, what) else {
             return Ok(None);
         };
+        if language != session {
+            return Err(why);
+        }
         if self.declaring_extension(t, pos).is_some() {
             return self.field_caption_translation(t, pos, true);
         }
@@ -663,7 +668,7 @@ impl Session {
             return Ok(None);
         }
         let field = o.table.as_ref().and_then(|table| table.fields.get(pos));
-        if field.is_some_and(|f| f.caption_modified) {
+        if field.is_some_and(|f| !f.caption_modified_by.is_empty()) {
             if extensions_of(p, o).any(|e| e.app != o.app) {
                 return Err(why);
             }
@@ -978,7 +983,7 @@ impl Session {
             .get(t.object as usize)
             .and_then(|b| b.table.as_ref())
             .and_then(|tb| tb.fields.get(pos))
-            .is_some_and(|f| f.caption_modified);
+            .is_some_and(|f| !f.caption_modified_by.is_empty());
         if other_translating_extension && (same_app_other || modified) && unit.is_some() {
             return Err(why);
         }

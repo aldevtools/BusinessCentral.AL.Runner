@@ -469,6 +469,28 @@ codeunit 50120 "QFNB Changed Tests"
         AreEqual('S Amount: 1', Q.GetFilters());
     end;
 
+    [Test]
+    procedure LookupsInGermanReport()
+    var
+        R: Report "QFNB Language";
+        Names: List of [Text];
+    begin
+        R.SetUp(1031, true, false, Names);
+        R.Run();
+        AreEqual('Created At/German Caption', Names.Get(1));
+    end;
+
+    [Test]
+    procedure NormalCaptionMLInGermanReport()
+    var
+        R: Report "QFNB Language";
+        Names: List of [Text];
+    begin
+        R.SetUp(1031, false, true, Names);
+        R.Run();
+        AreEqual('German Caption', Names.Get(1));
+    end;
+
     local procedure AreEqual(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then

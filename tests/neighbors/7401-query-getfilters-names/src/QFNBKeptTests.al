@@ -159,6 +159,43 @@ codeunit 50121 "QFNB Kept Tests"
         GlobalLanguage(Language);
     end;
 
+    [Test]
+    procedure NormalSystemFieldInGermanReport()
+    var
+        R: Report "QFNB Language";
+        Names: List of [Text];
+    begin
+        R.SetUp(1031, false, false, Names);
+        R.Run();
+        AreEqual('Created By', Names.Get(1));
+    end;
+
+    [Test]
+    procedure NormalSystemFieldLanguageOfCalledProcedure()
+    var
+        Q: Query "QFNB Normal";
+        Caption: Text;
+    begin
+        SetLanguage(1031);
+        Caption := Q.ColumnCaption(CreatedBy);
+        SetLanguage(1033);
+        AreEqual('Created By', Caption);
+    end;
+
+    // Which extension wins is not measured: main's answer stays.
+    [Test]
+    procedure NormalTwoExtensions()
+    var
+        Q: Query "QFNB Twice Normal";
+    begin
+        AreEqual('Twice Second', Q.ColumnCaption(Twice));
+    end;
+
+    local procedure SetLanguage(LanguageId: Integer)
+    begin
+        GlobalLanguage(LanguageId);
+    end;
+
     local procedure AreEqual(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then

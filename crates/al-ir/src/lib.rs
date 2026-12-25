@@ -2010,9 +2010,10 @@ pub struct Field {
     /// system field. Its app is the app that owns the field's column (test data, ADR-020).
     #[serde(default)]
     pub declared_in: Option<u32>,
-    /// A `modify` block of a table extension sets the field's `Caption` or `CaptionML`.
+    /// The table extensions (objects) whose `modify` block sets the field's `Caption` or `CaptionML`, in merge order: the last
+    /// one gives the text in `properties`.
     #[serde(default)]
-    pub caption_modified: bool,
+    pub caption_modified_by: Vec<u32>,
     /// The table extensions (objects) whose `modify` block sets the field's `OptionCaption` or `OptionCaptionML`, in merge
     /// order: the last one gives the text in `properties`.
     #[serde(default)]
