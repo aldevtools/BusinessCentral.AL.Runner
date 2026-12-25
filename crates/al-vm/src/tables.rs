@@ -17,8 +17,8 @@
 //! `Session::use_kept_state`.
 
 use crate::Session;
-use al_builtins::value::Instance;
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, hit_bits, take_hit_bits};
+use al_builtins::value::Instance;
 use al_data::TableDef;
 use al_data::memory::KeptState;
 use std::cell::RefCell;

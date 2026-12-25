@@ -1784,7 +1784,13 @@ codeunit 50666 "NB Numbers Reader"
     // `WritesBoth` itself carries it.
     let rt = run_marks_with(apps, None, &opts);
     let flagged: Vec<_> = (rt.results().into_iter())
-        .map(|r| (r.test.clone(), matches!(r.outcome, Outcome::Pass), !r.assumptions.is_empty()))
+        .map(|r| {
+            (
+                r.test.clone(),
+                matches!(r.outcome, Outcome::Pass),
+                !r.assumptions.is_empty(),
+            )
+        })
         .collect();
     let want = [
         ("WritesBoth", true, true),
