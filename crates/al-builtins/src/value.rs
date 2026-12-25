@@ -79,6 +79,27 @@ pub struct ListVec {
     /// The list `Enum.Ordinals()` and `Enum.Names()` answer: every change raises NotSupportedOperation
     /// (corpus:"LT CS Collections"/EnumOrdinals_Mutations, EnumNames_Mutations).
     pub read_only: bool,
+    /// The mutator calls that changed nothing (`collections::with_list`), for [`ListVec::changed_since`].
+    pub unchanged_calls: u32,
+}
+
+impl ListVec {
+    /// What a `foreach` keeps of the list it walks.
+    pub fn stamp(&self) -> i64 {
+        (i64::from(self.unchanged_calls) << 32) | i64::from(self.version as u32)
+    }
+
+    /// Whether the items changed since `stamp`, which ends a `foreach`. A call that changed nothing (it raised, answered
+    /// false or had nothing to add or remove) does not count.
+    pub fn changed_since(&self, stamp: i64) -> bool {
+        if self.version as u32 != stamp as u32 {
+            return true;
+        }
+        if self.stamp() != stamp {
+            crate::assumptions::assume(crate::assumptions::Assumption::ListCallThatChangedNothing);
+        }
+        false
+    }
 }
 
 impl From<Vec<Value>> for ListVec {
@@ -87,6 +108,7 @@ impl From<Vec<Value>> for ListVec {
             items,
             version: 0,
             read_only: false,
+            unchanged_calls: 0,
         }
     }
 }

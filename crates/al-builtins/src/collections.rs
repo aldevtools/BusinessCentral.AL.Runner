@@ -8,7 +8,7 @@
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal};
 use crate::ops::compare;
-use crate::value::Value;
+use crate::value::{ListVec, Value};
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::rc::Rc;
@@ -31,7 +31,9 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         refuse_read_only(&r, "List.AddRange")?;
         let items = list_items(&a[0])?;
         with_list(r, |l| {
-            l.extend(items);
+            if !items.is_empty() {
+                l.extend(items);
+            }
             Ok(Value::Null)
         })
     }),
@@ -168,7 +170,9 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
                 if i + n > l.len() {
                     return range_past_end();
                 }
-                l.drain(i..i + n);
+                if n > 0 {
+                    l.drain(i..i + n);
+                }
                 Ok(Value::Boolean(true))
             })
         })();
@@ -182,14 +186,14 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     }),
     ("List.Set#1", |_, r, a| {
         let i = index(&a[0])?;
-        with_list(r, |l| match l.get_mut(i) {
-            Some(slot) => {
-                *slot = a[1].clone();
-                Ok(Value::Boolean(true))
+        with_list(r, |l| {
+            if i >= l.len() {
+                // GetLastErrorText(true): the text for an error without a privacy classification
+                // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listset_true`; corpus pull request 1327).
+                return crate::native::with_origin(out_of_range(), not_classified());
             }
-            // GetLastErrorText(true): the text for an error without a privacy classification
-            // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listset_true`; corpus pull request 1327).
-            None => crate::native::with_origin(out_of_range(), not_classified()),
+            l[i] = a[1].clone();
+            Ok(Value::Boolean(true))
         })
     }),
     ("List.GetRange#1", |_, r, a| {
@@ -209,9 +213,11 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
         let i = index(&a[0])?;
         let new = a[1].clone();
-        let old = with_list(r, |l| match l.get_mut(i) {
-            Some(slot) => Ok(std::mem::replace(slot, new)),
-            None => out_of_range(),
+        let old = with_list(r, |l| {
+            if i >= l.len() {
+                return out_of_range();
+            }
+            Ok(std::mem::replace(&mut l[i], new))
         })?;
         a[2] = old;
         Ok(Value::Null)
@@ -638,13 +644,25 @@ fn read_list<T>(r: Option<&mut Value>, f: impl FnOnce(&[Value]) -> Result<T, Sig
     }
 }
 
-fn with_list<T>(r: Option<&mut Value>, f: impl FnOnce(&mut Vec<Value>) -> Result<T, Signal>) -> Result<T, Signal> {
+/// The list a mutator changes. `ListVec` counts a change at each mutable borrow of its items, and a `foreach` over the list
+/// raises once the count moved: `f` borrows them mutably only for a call that changes them, so one that raises, answers
+/// false or has nothing to add or remove leaves the loop running (corpus PR 2491, merged, not pinned yet:
+/// ListSetForeachAssert.al; the other such calls: `Assumption::ListCallThatChangedNothing`).
+fn with_list<T>(r: Option<&mut Value>, f: impl FnOnce(&mut ListVec) -> Result<T, Signal>) -> Result<T, Signal> {
     match r {
         // corpus:"LT CS Collections"/EnumOrdinals_Mutations (Reverse, Add, RemoveAt, Insert, Set, Remove, RemoveRange), EnumNames_Mutations.
         Some(Value::List(l)) if l.borrow().read_only => {
             error_code("The requested operation is not supported.", "NotSupportedOperation")
         }
-        Some(Value::List(l)) => f(&mut l.borrow_mut()),
+        Some(Value::List(l)) => {
+            let list = &mut *l.borrow_mut();
+            let before = list.version;
+            let done = f(list);
+            if list.version == before {
+                list.unchanged_calls = list.unchanged_calls.wrapping_add(1);
+            }
+            done
+        }
         other => Err(Signal::unsupported(format!("list method on {}", other.describe()))),
     }
 }
