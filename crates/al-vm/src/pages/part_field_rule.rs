@@ -10,11 +10,13 @@
 //!   at its open: a field of Rec reads No, a page variable Yes, and a lock of the part page itself changes nothing. For edit
 //!   also on a host without a source table that opened for view.
 //! - The own lock, `CurrPage.Editable(false)` in the part's OnOpenPage, holds while the part control and its groups were editable
-//!   at every look of the client (`Session::look_at_parts`, `OwnLock`): as the parts opened, when `Rec` is still empty also on a
-//!   host that got a record; on the first row of a host opened for edit by the test's OpenEdit, `Page.RunModal`, `Page.Run`, a
-//!   page variable or an action with RunObject; after every step since (`measured_host_step`); on every row a find or a GoToKey
-//!   passed. On a page variable run with `LookupMode(true)` it never counts, also with `Editable(false)` on the variable.
+//!   at every look of the client (`Session::look_at_parts`, `OwnLock`): as the parts opened, when `Rec` is still empty; when the
+//!   host shows its first row, or none; after every step since (`measured_host_step`); on every row a find or a GoToKey passed.
+//!   Every route, every host and every part has the same looks. The lock never counts on a new record and in a lookup that AL
+//!   code runs (`own_lock_never_counts`), also with `Editable(false)` on the page variable.
 //! - A field of Rec of a CardPart that shows no row reads No.
+//! - Next from the last row of a ListPart answers No while the part control or a group around it is not editable or the own lock
+//!   holds (`denies_new_line`).
 //! - `CurrPage.Editable(false)` in an action or a row trigger, on the host or the part, changes no read.
 //! - After a step of the host that raised an error the rule says nothing: the list below answers alone.
 //! - On a host without a source table whose page says `Editable = false` every field reads No.
@@ -90,42 +92,41 @@ pub enum OwnLock {
     /// The control and its groups were editable at every look.
     #[default]
     Holds,
-    /// Editable on the record the host was handed, but not on the empty `Rec` the parts opened with: the first row ends it.
-    EndsOnFirstRow,
     /// One of them was not editable at a look.
     Ended,
-    /// The host is a page variable run with `LookupMode(true)`: the fields read as in a part opened for edit.
+    /// The open of the host leaves the lock without effect (`own_lock_never_counts`): the fields read as in a part opened for edit.
     NeverCounts,
 }
 
 /// When the client looks at the part controls of a host (`Session::look_at_parts`).
 #[derive(Clone, Copy)]
 pub(super) enum PartsLook {
-    /// The parts opened and the host has not read a row; `true`: AL code handed it a record.
-    Opened(bool),
-    /// The host shows its first row (cells `PartFirst_*`, `PartRoute_*`, tests/al-language/pages/parts/PartLockOpenRoutes.al).
+    /// The parts opened and the host has not read a row: `Rec` is empty, also when AL code handed it a record or its OnOpenPage
+    /// read one (cells `PartLook_FindFirst_RowTrue`, `PartOpens_MovedRunModal_RowTrue`, `PartLook_CardPartRunModalRec_RowTrue`).
+    Opened,
+    /// The host shows its first row, or none (cells `PartFirst_*`, `PartRoute_*`, PartLockOpenRoutes.al; `PartLook_*`, PartLockFirstLook.al).
     FirstRow,
     /// A step of the test ended, or a find or a GoToKey passes a row.
     Step,
 }
 
-/// Whether the cells `PartRoute_*` have the open of `host`: for edit, on a stored row, no lookup the platform opened, no
-/// LookupMode its own code set, no SetTableView, OnOpenPage not moving the record it was handed.
-fn measured_edit_open(host: &St) -> bool {
+/// Whether the lock of a part has no effect on `host`, as it opened: a new record, a static `Page.RunModal` whose return value is
+/// used, a page variable run with `LookupMode(true)`. Not where the page's own code sets the mode, and not in a TableRelation
+/// lookup (cells `PartLook_New*`, `PartLook_*Lookup*`, `PartLook_CodeLookup*`, PartLockFirstLook.al; `PartOpens_LookupRelation_*`, PartLockMoreOpens.al).
+fn own_lock_never_counts(host: &St) -> bool {
     let h = host.borrow();
-    let variable_or_no_lookup = match h.lookup_kind {
-        LookupKind::None => !h.lookup,
+    let lookup = match h.lookup_kind {
+        LookupKind::StaticRunModal => true,
         LookupKind::Variable => !h.lookup_set_in_open,
-        LookupKind::StaticRunModal | LookupKind::Relation => false,
+        LookupKind::None | LookupKind::Relation => false,
     };
-    let as_opened = h.host.is_none() && h.mode == PageMode::Edit && h.cursor == Cursor::Row && !h.draft;
-    as_opened && variable_or_no_lookup && !h.set_table_view_called && !h.handed_rec_moved_by_onopenpage
+    h.mode == PageMode::New || (h.lookup && lookup)
 }
 
 /// Whether part `st` locked itself in OnOpenPage and that lock still holds (module header).
 fn own_lock_holds(st: &St) -> bool {
     let s = st.borrow();
-    s.editable_off && matches!(s.own_lock, OwnLock::Holds | OwnLock::EndsOnFirstRow)
+    s.editable_off && s.own_lock == OwnLock::Holds
 }
 
 /// Runs `read`; its assumption marks are returned, not added to the test's.
@@ -188,14 +189,19 @@ impl Session {
             (field, matches!(control.binding, ir::Binding::Field(_)))
         };
         if !field {
-            // The cells read an action of a linked ListPart outside every group.
+            // The cells read an action of a linked ListPart outside every group, on a host that shows a record.
             let engine = self.engine();
             let grouped = page_of(&engine, &part.host).controls[part.idx].parent.is_some_and(|p| {
                 let parent = &page_of(&engine, &part.host).controls[p];
                 parent.prop("editable").is_some() || parent.prop("enabled").is_some() || parent.parent.is_some()
             });
             return Ok(
-                match part.list_part && part.linked && part.host_has_source && !grouped {
+                match part.list_part
+                    && part.linked
+                    && part.host_has_source
+                    && !grouped
+                    && part.host.borrow().mode != PageMode::New
+                {
                     true => PartRule::Own,
                     false => PartRule::OutOfScope,
                 },
@@ -226,11 +232,10 @@ impl Session {
     }
 
     /// Part `st` when the cells of the rule have its shape: a ListPart or a CardPart in the content area of a Card or a
-    /// Document that is no part itself, opened for edit or for view on any route and still in that mode, no step of the test on
-    /// it since then raised an error (`host_step_ended`), no property of the part control changed by a page extension. On a
-    /// host with a source table: linked by `field(..)` entries, or not linked on a host that shows a row; the page does not say
-    /// `Editable = false`. On a host without one: a ListPart, the test's own OpenEdit or OpenView, no lock in the host's
-    /// OnOpenPage.
+    /// Document that is no part itself, opened on any route and still in the mode of that open, no step of the test on it since
+    /// then raised an error (`host_step_ended`), no property of the part control changed by a page extension, linked by
+    /// `field(..)` entries or not linked. The page of a host with a source table does not say `Editable = false`. On a host
+    /// without one: a ListPart, no new record, no lock in the host's OnOpenPage.
     fn rule_part(&self, st: &St) -> Option<RulePart> {
         let (host, idx) = st.borrow().host.clone()?;
         let host = host.upgrade()?;
@@ -259,12 +264,13 @@ impl Session {
         let host_has_source = self.has_source(&host);
         let measured = {
             let h = host.borrow();
-            let opened = h.host.is_none() && h.mode != PageMode::New && !h.mode_switched_since_open;
+            let opened = h.host.is_none() && !h.mode_switched_since_open;
             opened
                 && !h.host_step_failed
                 && match host_has_source {
-                    true => (linked || h.cursor != Cursor::None) && !self.says_editable_false(&host),
-                    false => list_part && !h.editable_off && (h.test_open_edit() || h.test_open_view()),
+                    true => !self.says_editable_false(&host),
+                    // OpenNew on such a page raises an error (cell `PartLook_NoSourceNew_True`).
+                    false => list_part && !h.editable_off && h.mode != PageMode::New,
                 }
         };
         measured.then_some(RulePart {
@@ -282,15 +288,15 @@ impl Session {
         Ok(self.prop_bool_now(host, idx, asked, true)? && !self.host_group_says_false(host, idx, editable)?)
     }
 
-    /// Whether Next from the last row of part `st` answers No and stays there (cells `*PastRows*`, first letters): the part
-    /// control or a group around it is not editable now, or the part locked itself in OnOpenPage and that lock still holds. A
-    /// linked ListPart on a host with a source table, the only shape those cells have. An expression the runner cannot follow
+    /// Whether Next from the last row of part `st` answers No and stays there (cells `*PastRows*`, first letters; `PartLook_Unlinked_*`,
+    /// `PartLook_NoSource_*`, `PartLook_New_*`, last letter): the part control or a group around it is not editable now, or the part locked itself
+    /// in OnOpenPage and that lock still holds. Only a ListPart has rows to step over. An expression the runner cannot follow
     /// denies nothing, as before.
     pub(super) fn denies_new_line(&mut self, st: &St) -> bool {
         let Some(part) = self.rule_part(st) else {
             return false;
         };
-        if !(part.list_part && part.linked && part.host_has_source) {
+        if !part.list_part {
             return false;
         }
         let own_lock = own_lock_holds(st);
@@ -322,39 +328,26 @@ impl Session {
     /// owner of the rule, for every route that opens a page and every step after the open (module header). An expression the
     /// runner cannot follow changes nothing; a read refuses it.
     pub(super) fn look_at_parts(&mut self, host: &St, look: PartsLook) {
-        let first_row = matches!(look, PartsLook::FirstRow);
-        if first_row && !measured_edit_open(host) {
-            return;
-        }
-        // `LookupMode(true)` counts also where the lock ended as the parts opened (`PartRoute_*_LookupModeLocked_RowOn`).
-        let lookup = first_row && host.borrow().lookup;
-        let asked = |p: &St| own_lock_holds(p) || (lookup && p.borrow().editable_off);
-        let locked: Vec<(usize, St)> = host.borrow().parts.iter().filter(|(_, p)| asked(p)).cloned().collect();
+        let locked: Vec<(usize, St)> = host
+            .borrow()
+            .parts
+            .iter()
+            .filter(|(_, p)| own_lock_holds(p))
+            .cloned()
+            .collect();
+        let opened = matches!(look, PartsLook::Opened);
+        let never = opened && own_lock_never_counts(host);
         for (idx, part) in locked {
-            if first_row && !self.list_part_on_row(&part) {
-                continue;
-            }
-            let denied = self.host_denies_now(host, idx);
-            let ended = match look {
-                PartsLook::Opened(true) => match (self.host_denies_on_empty_rec(host, idx), denied) {
-                    (true, true) => OwnLock::Ended,
-                    (true, false) => OwnLock::EndsOnFirstRow,
-                    (false, _) => continue,
-                },
-                _ if lookup => OwnLock::NeverCounts,
-                PartsLook::FirstRow if part.borrow().own_lock == OwnLock::EndsOnFirstRow => OwnLock::Ended,
-                _ if denied => OwnLock::Ended,
-                _ => continue,
+            let denied = match opened {
+                true => self.host_denies_on_empty_rec(host, idx),
+                false => self.host_denies_now(host, idx),
             };
-            part.borrow_mut().own_lock = ended;
+            match (never, denied) {
+                (true, _) => part.borrow_mut().own_lock = OwnLock::NeverCounts,
+                (false, true) => part.borrow_mut().own_lock = OwnLock::Ended,
+                (false, false) => {}
+            }
         }
-    }
-
-    /// Whether part `st` is a ListPart that stands on a stored row, as in every cell of a page that opens (`PartFirst_*`, `PartRoute_*`).
-    fn list_part_on_row(&self, st: &St) -> bool {
-        let s = st.borrow();
-        let page_type = self.engine.object_facts[s.object as usize].page_type_lower();
-        page_type == "listpart" && s.cursor == Cursor::Row && !s.draft
     }
 
     /// Whether the part control `idx` of `host` or a group around it is not editable now.
@@ -363,7 +356,7 @@ impl Session {
         matches!(lets, Ok(false))
     }
 
-    /// `host_denies_now` with an empty `Rec`: the parts open before the host takes the record that AL code handed it.
+    /// `host_denies_now` with an empty `Rec`: the parts open before the host takes the record AL code handed it or its OnOpenPage read.
     fn host_denies_on_empty_rec(&mut self, host: &St, idx: usize) -> bool {
         if !self.has_source(host) {
             return self.host_denies_now(host, idx);
