@@ -957,9 +957,9 @@ codeunit 50102 "KP Neighbors"
         KeyRow: Record "Key";
     begin
         KeyRow.Get(Database::"KP Crm", 1);
-        Assert.AreEqual(true, KeyRow.Clustered, 'CRM primary key keeps the earlier answer');
+        Assert.AreEqual(false, KeyRow.Clustered, 'the secondary key is the clustered one');
         KeyRow.SetRange(TableNo, Database::"KP Crm");
-        Assert.AreEqual(3, KeyRow.Count(), 'CRM table keeps the SystemId row');
+        Assert.AreEqual(2, KeyRow.Count(), 'a CRM table has no SystemId row');
     end;
 
     [Test]
@@ -992,13 +992,158 @@ codeunit 50102 "KP Neighbors"
     end;
 
     [Test]
-    procedure OtherTableType_SqlIndexIsRefused()
+    procedure OtherTableType_SqlIndexOfACrmTable()
     var
         KeyRow: Record "Key";
     begin
         KeyRow.Get(Database::"KP Crm", 2);
+        Assert.AreEqual('', KeyRow.SQLIndex, 'CRM key without SQLIndex');
+    end;
+
+    [Test]
+    procedure OtherTableType_SqlIndexIsRefused()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.Get(Database::"KP Sql", 1);
         Assert.AreEqual('', KeyRow.SQLIndex, 'not measured');
     end;
+
+    [Test]
+    procedure TemporaryType_SetViewOnSystemId()
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"KP T");
+        Ref.SetView('SORTING(SystemId)');
+        Assert.AreEqual(1, Ref.CurrentKeyIndex(), 'CurrentKeyIndex');
+    end;
+
+    [Test]
+    procedure TemporaryType_CurrentKeyIndexOnSystemId()
+    var
+        Rec: Record "KP T";
+        Ref: RecordRef;
+    begin
+        Rec.SetCurrentKey(SystemId);
+        Ref.GetTable(Rec);
+        Assert.AreEqual(-1, Ref.CurrentKeyIndex(), 'CurrentKeyIndex');
+    end;
+
+    [Test]
+    procedure TemporaryType_CurrentKeyIndexAboveCount()
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"KP T");
+        asserterror Ref.CurrentKeyIndex(18);
+        Assert.ExpectedError('does not have an active key at index 18');
+    end;
+
+    [Test]
+    procedure TemporaryType_SystemIdRowIsMissing()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.SetRange(TableNo, Database::"KP T");
+        KeyRow.SetRange("Key", '$systemId');
+        Assert.AreEqual(true, KeyRow.IsEmpty(), 'IsEmpty');
+        Assert.AreEqual(false, KeyRow.Get(Database::"KP T", 18), 'Get');
+    end;
+
+    [Test]
+    procedure RecordRef_ValueOfSqlIndex()
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"Key");
+        Ref.Field(1).SetRange(Database::"KP Spell");
+        Ref.Field(2).SetRange(2);
+        Ref.FindFirst();
+        Assert.AreEqual('City,Name', Format(Ref.Field(6).Value), 'SQLIndex');
+    end;
+
+    [Test]
+    procedure RecordRef_FilterOnMaintainSqlIndex()
+    var
+        Ref: RecordRef;
+    begin
+        Ref.Open(Database::"Key");
+        Ref.Field(1).SetRange(Database::"KP Spell");
+        Ref.Field(8).SetRange(false);
+        Assert.AreEqual(0, Ref.Count(), 'MaintainSQLIndex');
+    end;
+
+    [Test]
+    procedure TransferFields_SqlIndex()
+    var
+        KeyRow: Record "Key";
+        Copy: Record "KP Copy";
+    begin
+        KeyRow.Get(Database::"KP Spell", 2);
+        Copy.TransferFields(KeyRow);
+        Assert.AreEqual('City,Name', Copy.SqlIdx, 'SQLIndex');
+    end;
+
+    [Test]
+    procedure Spellings_DeclaredNames()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.Get(Database::"KP Spell", 2);
+        Assert.AreEqual('Name,City', KeyRow."Key", 'Key');
+        Assert.AreEqual('City,Name', KeyRow.SQLIndex, 'SQLIndex');
+        KeyRow.Get(Database::"KP Spell", 3);
+        Assert.AreEqual('"Amount, LCY"', KeyRow."Key", 'quoted Key');
+    end;
+}
+
+table 50131 "KP Sql"
+{
+    TableType = ExternalSQL;
+    ExternalName = 'kp_sql';
+
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { }
+    }
+}
+
+table 50132 "KP Spell"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Name; Code[10]) { }
+        field(3; City; Code[10]) { }
+        field(4; "Amount, LCY"; Decimal) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { }
+        key(K2; NAME, city) { SQLIndex = city, NAME; }
+        key(K3; "Amount, LCY") { }
+    }
+}
+
+table 50133 "KP Copy"
+{
+    fields
+    {
+        field(1; TableNo; Integer) { }
+        field(6; SqlIdx; Text[250]) { }
+    }
+
+    keys
+    {
+        key(PK; TableNo) { }
+    }
 }
 
 // Counts and KeyRef reads that refuse on neither side: apart, so that main runs them without a refused test before them.

@@ -829,10 +829,16 @@ impl Mat {
     pub(crate) fn next(&self, t: &TableDef, scan: &Scan) -> Result<Option<Row>, StoreError> {
         let found = self.next_listed(t, scan)?;
         // A scan reaches a left-out row that it would have answered before the row it found, or with no row found.
-        let before = if scan.ascending { Ordering::Less } else { Ordering::Greater };
+        let before = if scan.ascending {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        };
         self.reach_left_out(|r| {
             passes(r, scan.filters)
-                && scan.after.is_none_or(|a| position_cmp(t, scan.key, r, a) == before.reverse())
+                && scan
+                    .after
+                    .is_none_or(|a| position_cmp(t, scan.key, r, a) == before.reverse())
                 && found
                     .as_ref()
                     .is_none_or(|got| position_cmp(t, scan.key, r, &position(t, scan.key, got)) == before)

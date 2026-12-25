@@ -1,0 +1,66 @@
+//! The `Key` virtual table and the keys of a table without a SystemId key: corpus pull request 2781, assumption
+//! `key-table-declared-key-properties`. Delete this file when the pin is in the corpus.
+
+use al_builtins::assumptions::Assumption;
+use al_test_cli::report::Outcome;
+
+const PROBE: &str = include_str!("../fixtures/key-virtual-table/Probe.al");
+
+/// Every test of `codeunit` passes, and each carries the entry when `marked`, none of them when not.
+fn check(codeunit: &str, tests: usize, marked: bool) {
+    let src = format!("{PROBE}\n{}", include_str!("../fixtures/outside-sc/Assert.al"));
+    let l = al_testkit::compile_apps(vec![al_testkit::app(&src)]);
+    let engine = al_vm::Engine::new(l.program.clone(), al_testkit::blocked(&l));
+    let oi = l
+        .program
+        .objects
+        .iter()
+        .position(|o| o.name == codeunit)
+        .expect("the codeunit");
+    let mut hits = Vec::new();
+    let outcomes = al_testrun::runtime::run_codeunit_full(
+        &engine,
+        &l,
+        oi,
+        None,
+        al_testrun::isolation::TestIsolation::Codeunit,
+        None,
+        &mut Vec::new(),
+        &mut Vec::new(),
+        &mut hits,
+        None,
+        al_testrun::host::RunClock::begin(),
+    );
+    assert_eq!(outcomes.len(), tests);
+    for (name, r) in &outcomes {
+        assert_eq!(*r, Outcome::Pass, "{name}");
+        let has = hits
+            .iter()
+            .any(|(h, m)| h == name && m.contains(&Assumption::KeyTableDeclaredKeyProperties));
+        assert_eq!(has, marked, "{name}");
+    }
+}
+
+/// `CurrentKeyIndex` and `KeyIndex` of a `TableType = Temporary` table do not count a SystemId key.
+#[test]
+fn key_index_reads_of_a_table_without_a_system_id_key() {
+    check("KVT SystemId", 3, true);
+}
+
+/// SQLIndex and MaintainSQLIndex read by their number (FieldRef, a filter, TransferFields) are flagged.
+#[test]
+fn reads_by_field_number_are_flagged() {
+    check("KVT Reads", 3, true);
+}
+
+/// The missing SystemId row, the declared spelling of names and a CRM table are flagged.
+#[test]
+fn key_rows_of_the_cells() {
+    check("KVT Rows", 4, true);
+}
+
+/// A read whose answer does not depend on the missing key stays a clean pass.
+#[test]
+fn a_declared_key_of_a_temporary_type_is_not_flagged() {
+    check("KVT Unmarked", 1, false);
+}

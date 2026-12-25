@@ -1018,7 +1018,8 @@ impl Lowerer<'_> {
                 for k in sec.sections().filter(|k| k.name().eq_ignore_ascii_case("key")) {
                     // A Removed key is gone: it takes no index position
                     // (corpus the file header of corpus:"Test Key RowVersion Removed", corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_TableWithModifyExtension_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableExtensionKey_OnSystemRowVersion_OverBaseAppTable_IsEnumerated).
-                    let args = k.args();
+                    // Raw: `args` takes the quotes off a lone quoted name, and a comma in it would then split it.
+                    let args = k.args_raw();
                     let names = args.get(1).map(|a| ir::listed_names(a)).unwrap_or_default();
                     let pos: Vec<usize> = names
                         .iter()

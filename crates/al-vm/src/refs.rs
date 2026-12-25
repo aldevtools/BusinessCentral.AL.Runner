@@ -267,7 +267,9 @@ impl Session {
     /// Whether a sorting on `wanted` alone is a sorting on the SystemId of a table that has no key on it (marked).
     pub(crate) fn sorts_on_missing_system_key(&self, rec: &Rec, wanted: &[usize]) -> bool {
         let table = rec.borrow().table as usize;
-        let t = self.engine.tables[table].clone().expect("a record's table has a schema");
+        let t = self.engine.tables[table]
+            .clone()
+            .expect("a record's table has a schema");
         let missing = key_fields(&t, t.keys.len()).is_some_and(|f| f == wanted) && !self.has_system_id_key(&t);
         if missing {
             self.answer_without_system_key(&t);
@@ -1630,45 +1632,7 @@ impl Session {
             // corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
             // declaration order and the hidden SystemId key is last; an index outside them raises
             // DB:KeyNotFound; a current key of fields no declared key starts with reports -1.
-            "CurrentKeyIndex" => {
-                let bt = self.base_table(&t);
-                let base = bt.keys.len();
-                if let Some(v) = args.first() {
-                    let i = int_arg(std::slice::from_ref(v), 0)?;
-                    let count = self.key_count(&bt) as i64;
-                    if i > base as i64 {
-                        self.answer_without_system_key(&bt);
-                    }
-                    if i < 1 || i > count || self.current_key_disabled(&bt, &rec, (i - 1) as usize) {
-                        return Err(self.current_key_index_error(&bt, &t.name, i, count));
-                    }
-                    let mut r = rec.borrow_mut();
-                    if (i as usize) <= base {
-                        r.key = i as usize - 1;
-                        r.adhoc = None;
-                    } else {
-                        let fields = key_fields(&bt, base).expect("a counted key");
-                        r.key = base;
-                        r.adhoc = Some((base, fields));
-                    }
-                    return Ok(Value::Integer(i as i32));
-                }
-                let r = rec.borrow();
-                Ok(Value::Integer(match &r.adhoc {
-                    _ if r.key < base => self.current_key_number(&bt, &rec, r.key),
-                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => {
-                        match self.has_system_id_key(&bt) {
-                            true => self.current_system_key_number(&bt),
-                            // The sorting on the SystemId of a table without that key is no key of it.
-                            false => {
-                                self.answer_without_system_key(&bt);
-                                -1
-                            }
-                        }
-                    }
-                    _ => -1,
-                }))
-            }
+            "CurrentKeyIndex" => self.recordref_current_key_index(rec, &t, args),
             "KeyIndex" => self.recordref_key_index(rec, &t, args),
             // Doc (RecordRef.SetTable): the record variable takes the ref's buffer and
             // filters. The corpus pins that the Record's old buffer does not flow into the
