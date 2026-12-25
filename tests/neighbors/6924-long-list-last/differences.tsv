@@ -192,7 +192,10 @@ NB LL Listeners::Sub_5R_View	ASSUMED last-long-list-code (corpus PR 2632, LastOn
 # Blocks.al, OverLoads.al and the cells of Listeners.al and the held views that the moves over whole loads changed.
 NB LL Blocks::Curr_30V_G20_L_P	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListBlocks.al Curr_30V_G20_L_P)
 NB LL Blocks::Curr_40V_G20_L_P	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListBlocks.al Curr_40V_G20_L_P)
-NB LL Blocks::Curr_45E_G20_L_P	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListBlocks.al Curr_45E_G20_L_P)
+# BC 28: main and head both answer this cell by list-moves-grow-one-block; only main ran it after a refused test.
+NB LL Blocks::Curr_45E_G20_L_P	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListBlocks.al Curr_45E_G20_L_P)	27
+NB LL Blocks::Curr_45E_G20_L_P	ASSUMED list-moves-grow-one-block (main's answer, corpus PR 2470)	28
+NB LL Blocks::Curr_45E_G20_L_P	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListBlocks.al Curr_45E_G20_L_P)	29
 NB LL Blocks::Curr_45R_G20	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListBlocks.al Curr_45R_G20)
 NB LL Blocks::Curr_45V_G20_P_L	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListBlocks.al Curr_45V_G20_P_L)
 NB LL Blocks::Curr_45V_G30_L_P	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListBlocks.al Curr_45V_G30_L_P)
