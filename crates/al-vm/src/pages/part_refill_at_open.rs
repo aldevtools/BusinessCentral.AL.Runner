@@ -32,11 +32,13 @@
 //! `Update(false)` too, BC reads the part's row again with `OnFindRecord('=')`, runs the host's OnAfterGetRecord again and then
 //! reads the part a second time without reading its row first (probe PR 2071 `OpenEdit_HostOwnUpdateAfterPart`,
 //! `OpenEdit_HostOwnUpdateBeforePart`). After the second read, the host's close reads the row the part stands on and, on the
-//! cells whose host moves were measured (probe PRs 2118 and 2768), the host's read of a move refills the part, only after the calls the cells made
+//! cells whose host moves were measured (probe PRs 2118 and 2768), the host's read of a move refills the part, only after
+//! the calls the cells made
 //! (`after_open_calls_measured`); a close after any other call is refused. Every other shape keeps main's path (one read). A find part whose OnOpenPage ends with FindFirst
 //! or Get asks `=>` at its open read too (probe PR 2071 `OpenView_CardHost_PartFindFirst`,
 //! `OpenEdit_ListPlus_PartFindFirst`, `OpenView_CardHost_PartGetDay29`; with no earlier open of the host, probe PR 2694);
-//! after it the calls are those of the cells above, and one host Next answering No or the host's OK alone (probe PR 2747).
+//! after it the calls are those of the cells above, the host's moves, OK and a value typed again among them (probe PRs 2747
+//! and 2768, `after_open_calls_measured`).
 //!
 //! A part that opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`, al-runner
 //! issue 10534) reads again from that row after one ask of its host's read, measured by probe PRs 2071 and 2119 on any
@@ -604,8 +606,8 @@ impl Session {
     /// other write or action, a move that failed, a part's GoToKey that answered No; on the cells above but the
     /// moved-Rec part, a part move or a GoToKey of the host that answered No, a value typed into the host or a part and
     /// its OK. A `=>` cell (`RefillFrom::OpenForward`) goes on as the cell whose host's moves were measured, and also with
-    /// a value typed into the host and the host's OK, but not after a host First, Last or GoToRecord that answered No
-    /// (probe PRs 2747 and 2768).
+    /// the value a host field holds typed into it again and the host's OK, but not after another value typed, a part's
+    /// GoToKey, or a host First, Last, GoToRecord or GoToKey that answered No (probe PRs 2747 and 2768).
     pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
         let Some(moves) = host.borrow().calls_after_open.moves() else {
             return false;
@@ -617,14 +619,18 @@ impl Session {
             // (`*_HostFirst_Close`), its Previous and Next that answer No read nothing (`*_HostPrevious_Close`,
             // `*_HostNextTwice_Close`), and so do a typed value (`*_HostTypeCode_Close`), the OK after a part move
             // (`*_PartNextThenOK`) and host moves mixed with part moves (`*_PartNextThenHostNext_Close`,
-            // `*_HostNextThenPartNext_Close`). A First, Last or GoToRecord that answers No was not measured.
+            // `*_HostNextThenPartNext_Close`). The value typed is the one the field holds: another one was not measured, and nor
+            // was a First, Last or GoToRecord that answers No.
             RefillFrom::OpenForward | RefillFrom::ForwardMoveRunning => {
                 let measured = Moves {
                     host_ok: false,
                     host_writes: 0,
                     ..moves
                 };
-                moves.part_keys == 0 && moves.host_move_no == 0 && measured.without_no_writes_or_ok()
+                moves.part_keys == 0
+                    && moves.host_move_no == 0
+                    && moves.host_value_changes == 0
+                    && measured.without_no_writes_or_ok()
             }
             RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => true,
             RefillFrom::Validate => false,

@@ -33,8 +33,8 @@ pub(super) enum OpenRead {
     /// Again as it opened, from its first row (`sync_part`).
     Plain,
     /// As `Second`, after an open read that asked OnFindRecord `=>` where a page is asked `=><` (`open/first_row_which.rs`).
-    /// After it, the part's calls, and one host Next answering No or the host's OK alone, were measured (probe PR 2747,
-    /// `part_refill_at_open.rs` `RefillFrom::OpenForward`); a close after any other call is refused.
+    /// The calls measured after it, the host's among them, are those of probe PRs 2747 and 2768 (`part_refill_at_open.rs`
+    /// `after_open_calls_measured`); a close after any other call is refused.
     ForwardSecond,
     /// The host asked its own `Update(false)` too: the part reads its row again with `OnFindRecord('=')`, the host reads its
     /// row, then the part reads a second time (`part_refill_at_open.rs` `refill_part_after_host_own_update`).

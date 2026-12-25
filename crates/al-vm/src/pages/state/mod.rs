@@ -890,6 +890,8 @@ pub struct PageState {
     /// The test's calls on the page and its parts since it opened, counted for the close after a part's second read at the
     /// open (`state/calls_after_open.rs`, `part_refill_at_open.rs`).
     pub calls_after_open: CallsAfterOpen,
+    /// The fields of Rec before the value the test types into the page now, while that call runs (`pinned_shape.rs`).
+    pub fields_typed_over: Option<Vec<Value>>,
     /// A list opened for edit over an empty view went back to its new-row line after an action stored one row through another
     /// variable: First then reads that row as the list reads it on open (corpus:"LT PnG Show Row"/QG_EmptyList_InsertViaOtherVariable_StepLog).
     pub empty_list_row_behind: bool,
@@ -1766,6 +1768,7 @@ impl PageState {
         self.tree_call_set = TreeCallSet::default();
         self.tree_calls_eventful = false;
         self.calls_after_open = CallsAfterOpen::default();
+        self.fields_typed_over = None;
         self.open_end = None;
         self.empty_list_landing = None;
         self.factbox_line = Default::default();

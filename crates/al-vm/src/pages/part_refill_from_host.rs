@@ -25,8 +25,8 @@
 //! again. After a refill the test's calls run as they do after the open read (the cells read nothing at value reads and
 //! writes of the host and at Next, Previous, First and Last of the part); the host's Next whose OnAfterGetRecord asks
 //! the part's Update refills it again (`refill_part_after_host_next`), and the host's close reads the row the part
-//! stands on (`read_refilled_parts_on_close`). After the second read at the open (`part_refill_at_open.rs`), on the cell
-//! whose host's moves were measured (probe PR 2118), the host's moves refill the part from the host's OnAfterGetRecord,
+//! stands on (`read_refilled_parts_on_close`). After the second read at the open (`part_refill_at_open.rs`), on the cells
+//! whose host's moves were measured (probe PRs 2118 and 2768), the host's moves refill the part from the host's OnAfterGetRecord,
 //! before the move reads its parts, as the read's asks and its write to the part's rows decide (probe PRs 2126 and 2146;
 //! `refill_part_after_host_read`).
 //!
@@ -667,6 +667,9 @@ impl Session {
             let rows = self.part_rows_since(part, before.iter().find(|(i, _)| i == idx).map(|(_, mark)| *mark));
             let refills = match (&asks[..], rows) {
                 (_, PartRows::Written) => None,
+                // The `=>` cells measured their own procedure's read alone: one `Update(false)`, the rows emptied.
+                ([false], PartRows::Emptied) if *running == RefillFrom::ForwardMoveRunning => Some(true),
+                _ if *running == RefillFrom::ForwardMoveRunning => None,
                 ([], PartRows::Kept) => Some(false),
                 ([], PartRows::Emptied) => Some(self.emptied_part_refills()),
                 ([save, ..], _) if asks.iter().all(|s| s == save) && part.borrow().refresh.asked() => Some(true),

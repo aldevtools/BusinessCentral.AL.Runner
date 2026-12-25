@@ -67,6 +67,8 @@ pub struct Moves {
     pub part_no: u32,
     /// The values typed into the page's own controls that did not raise.
     pub host_writes: u32,
+    /// The values typed into the page's own controls that left its Rec other than it was (`mark_host_value_changed`).
+    pub host_value_changes: u32,
     /// The values typed into a part's controls that did not raise.
     pub part_writes: u32,
     /// The page's own GoToKey calls that answered No.
@@ -238,6 +240,11 @@ impl CallsAfterOpen {
     /// page shows), or a move's read asked a part's `Update` other than the cells did.
     pub fn mark_unmeasured(&mut self) {
         self.unmeasured = true;
+    }
+
+    /// The value typed into the page just now left its Rec other than it was.
+    pub fn mark_host_value_changed(&mut self) {
+        self.moves.host_value_changes += 1;
     }
 
     /// The last call the test started is a move of the page itself.

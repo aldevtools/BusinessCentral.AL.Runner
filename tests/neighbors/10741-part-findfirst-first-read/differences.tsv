@@ -23,3 +23,4 @@ NB PF Tests::After_PartNextThenOK	ASSUMED openedit-part-second-read (corpus PR 2
 NB PF Tests::After_PartNextThenHostNext	ASSUMED openedit-part-second-read (corpus PR 2768)
 NB PF Tests::After_HostNextThenPartNext	ASSUMED openedit-part-second-read (corpus PR 2768)
 NB PF Tests::After_HostGoToRecordMissing	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made (not pinned)
+NB PF Tests::After_HostTypeOtherCode	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made (not pinned)

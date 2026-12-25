@@ -565,7 +565,6 @@ codeunit 70430 "NB PF Tests"
         Walker.Take();
         Host.Next();
         Host.Lines.Next();
-        Walker.Take();
         CallLog := Walker.Take();
         Host.Close();
         ExpectLogs(CallLog, '', Walker.Take(), 'R31;');
@@ -583,6 +582,18 @@ codeunit 70430 "NB PF Tests"
         Host.OpenEdit();
         HostRow.Code := 'ZZ';
         Moved := Host.GoToRecord(HostRow);
+        Host.Close();
+    end;
+
+    // Another value than the field holds was not measured.
+    [Test]
+    procedure After_HostTypeOtherCode()
+    var
+        Host: TestPage "NB PF First ListPlus";
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        Host.Code.SetValue('B');
         Host.Close();
     end;
 
