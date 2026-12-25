@@ -407,7 +407,7 @@ impl Session {
     }
 
     /// The open parts of page `st`.
-    fn parts_that_are_open(st: &St) -> Vec<St> {
+    pub(super) fn parts_that_are_open(st: &St) -> Vec<St> {
         let s = st.borrow();
         s.parts
             .iter()
@@ -1261,6 +1261,7 @@ impl Session {
         drop(s);
         let flow_filter_only = self.flow_filter_on_list_new_line(st, idx);
         st.borrow_mut().dirty |= !flow_filter_only;
+        self.pages.held_at_test_end.pages.push(Rc::downgrade(&host));
         Some(Ok(Value::Null))
     }
 
