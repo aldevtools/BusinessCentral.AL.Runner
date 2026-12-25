@@ -45,11 +45,6 @@ pub(crate) struct TestCtx {
     pub(crate) target: Option<al_version::Target>,
     /// What `format_composite` answers for a Record or a RecordRef: `None` as without a table schema.
     pub(crate) composite: Option<String>,
-    /// What `codeunit_shape` answers for every id: `None` as the default of a session without a program.
-    pub(crate) codeunit_shape: Option<super::CodeunitShape>,
-    /// What `codeunit_procedure` answers: the procedures every codeunit declares and whether it is of the app under test;
-    /// `None` as for a codeunit that was not compiled.
-    pub(crate) procedures: Option<(&'static [&'static str], bool)>,
     /// What `language` answers: `None` as before any `GlobalLanguage` (1033).
     pub(crate) language: Option<i32>,
 }
@@ -78,16 +73,6 @@ impl Ctx for TestCtx {
     fn temporary_table_blob_line_breaks_measured(&self) -> bool {
         let target = self.target.as_ref();
         crate::assumptions::measured_in(target, al_version::temporary_table_blob_line_breaks_measured(target))
-    }
-    fn codeunit_shape(&self, _id: u32) -> super::CodeunitShape {
-        self.codeunit_shape.unwrap_or(super::CodeunitShape::UNKNOWN)
-    }
-    fn codeunit_procedure(&self, _id: u32, name: &str) -> super::ProcedureLookup {
-        match self.procedures {
-            None => super::ProcedureLookup::Unknown,
-            Some((p, _)) if p.iter().any(|n| n.eq_ignore_ascii_case(name)) => super::ProcedureLookup::Declared,
-            Some((_, own_app)) => super::ProcedureLookup::NotDeclared { own_app },
-        }
     }
     fn last_error(&self) -> AlError {
         self.err.clone()
