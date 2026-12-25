@@ -257,6 +257,72 @@ codeunit 78650 "Neighbors FmtLen Number Tests"
         Expect('1,234,567', Format(1234567, 0, '<Integer Thousand><1000Character,,>'));
     end;
 
+    [Test]
+    procedure IntegerThousand_CommaDot()
+    begin
+        ExpectRegion('     1.234.567', 1234567, 14, '<Integer Thousand><Comma,.>');
+    end;
+
+    [Test]
+    procedure IntegerThousand_CommaComma_Negative()
+    begin
+        ExpectRegion('1.234.567', 1234567.5, -14, '<Integer Thousand><Comma,,>');
+    end;
+
+    [Test]
+    procedure CommaBefore_Decimals()
+    begin
+        ExpectRegion('1.234.567,5', 1234567.5, 0, '<Comma,;><Integer Thousand><Decimals>');
+    end;
+
+    [Test]
+    procedure Character1000_Decimals()
+    begin
+        ExpectRegion('   1.234.567,5', 1234567.5, 14, '<Integer><1000Character,.><Decimals>');
+    end;
+
+    [Test]
+    procedure Character1000_Decimals3()
+    begin
+        ExpectRegion('-1 234,50', -1234.5, 0, '<Sign><Integer><1000Character, ><Decimals,3>');
+    end;
+
+    [Test]
+    procedure Character1000_Decimals_enGB()
+    begin
+        ExpectIn('en-GB', '1.234.567.5', 1234567.5, 0, '<Integer><1000Character,.><Decimals>');
+    end;
+
+    [Test]
+    procedure Character1000_Decimals_WithoutRegion()
+    begin
+        Expect('1.234.567.5', Format(1234567.5, 0, '<Integer><1000Character,.><Decimals>'));
+    end;
+
+    [Test]
+    procedure Integer_Character1000_Decimals_Invalid()
+    var
+        I: Integer;
+    begin
+        I := 1234567;
+        asserterror Format(I, 0, '<Integer><1000Character,.><Decimals>');
+    end;
+
+    [Test]
+    procedure PaddedPrecision_CommaRegion()
+    begin
+        ExpectRegion('5,00', 5.0, 0, '<Precision,2:2><Standard Format,0><Comma,,>');
+    end;
+
+    local procedure ExpectIn(Region: Text; Want: Text; Value: Variant; Length: Integer; FormatText: Text)
+    var
+        Rep: Report "Neighbors FmtLen Region";
+    begin
+        Rep.SetCall(Region, Value, Length, FormatText);
+        Rep.RunModal();
+        Expect(Want, Rep.Got());
+    end;
+
     local procedure ExpectRegion(Want: Text; Value: Variant; Length: Integer; FormatText: Text)
     var
         Rep: Report "Neighbors FmtLen Region";

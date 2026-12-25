@@ -494,7 +494,7 @@ pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
 }
 
 /// The thousands and decimal separator of the format region, en-US's without one (or with one that is unknown or unread).
-fn region_separators(ctx: &dyn FormatCtx) -> (char, char) {
+pub(crate) fn region_separators(ctx: &dyn FormatCtx) -> (char, char) {
     region_in_force(ctx)
         .filter(|_| ctx.region_unpinned().is_none())
         .and_then(|name| Region::parse_setter(&name))

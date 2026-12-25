@@ -51,6 +51,7 @@ fn region_separators_of_format_strings() {
     for &(template, kind, pattern) in REGION_CELLS {
         let v = match kind {
             'I' => Value::Integer(1234567),
+            'W' => Value::Decimal(Decimal::from(1234567)),
             'D' => Value::Decimal("1234567.5".parse::<Decimal>().unwrap()),
             _ => Value::Decimal("-1234.5".parse::<Decimal>().unwrap()),
         };
@@ -116,7 +117,7 @@ fn format_strings_with_a_length_of_the_probe() {
     assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
 }
 
-/// The format string, the value (`I` 1234567, `D` 1234567.5, `N` -1234.5) and the text: `T` is the region's thousands
+/// The format string, the value (`I` 1234567, `W` the same as a Decimal, `D` 1234567.5, `N` -1234.5) and the text: `T` is the region's thousands
 /// separator, `P` its decimal separator, any other character stands for itself; `!` is the invalid-format error.
 const REGION_CELLS: &[(&str, char, &str)] = &[
     ("<Integer Thousand>", 'I', "1T234T567"),
@@ -164,6 +165,36 @@ const REGION_CELLS: &[(&str, char, &str)] = &[
     ("<Standard Format,0>", 'I', "1234567"),
     ("<Standard Format,0>", 'D', "1T234T567P5"),
     ("<Standard Format,0>", 'N', "-1T234P5"),
+    // al-runner 8652, BC 28.5 standalone probe: the number elements under every region (`W` is the Decimal 1234567).
+    ("<Integer Thousand><Comma,.>", 'I', "1T234T567"),
+    ("<Integer Thousand><Comma,.>", 'W', "1T234T567"),
+    ("<Integer Thousand><Comma,.>", 'D', "1T234T567"),
+    ("<Integer Thousand><Comma,.>", 'N', "1T234"),
+    ("<Integer Thousand><Comma,,>", 'I', "1T234T567"),
+    ("<Integer Thousand><Comma,,>", 'W', "1T234T567"),
+    ("<Integer Thousand><Comma,,>", 'D', "1T234T567"),
+    ("<Integer Thousand><Comma,,>", 'N', "1T234"),
+    ("<Sign><Integer Thousand><Comma,.>", 'I', "1T234T567"),
+    ("<Sign><Integer Thousand><Comma,.>", 'W', "1T234T567"),
+    ("<Sign><Integer Thousand><Comma,.>", 'D', "1T234T567"),
+    ("<Sign><Integer Thousand><Comma,.>", 'N', "-1T234"),
+    ("<Comma,;><Integer Thousand><Decimals>", 'I', "!"),
+    ("<Comma,;><Integer Thousand><Decimals>", 'W', "1T234T567"),
+    ("<Comma,;><Integer Thousand><Decimals>", 'D', "1T234T567P5"),
+    ("<Comma,;><Integer Thousand><Decimals>", 'N', "1T234P5"),
+    ("<Integer><1000Character,.><Decimals>", 'I', "!"),
+    ("<Integer><1000Character,.><Decimals>", 'W', "1.234.567"),
+    ("<Integer><1000Character,.><Decimals>", 'D', "1.234.567P5"),
+    ("<Integer><1000Character,.><Decimals>", 'N', "1.234P5"),
+    ("<Sign><Integer><1000Character, ><Decimals,3>", 'I', "!"),
+    ("<Sign><Integer><1000Character, ><Decimals,3>", 'W', "1 234 567P00"),
+    ("<Sign><Integer><1000Character, ><Decimals,3>", 'D', "1 234 567P50"),
+    ("<Sign><Integer><1000Character, ><Decimals,3>", 'N', "-1 234P50"),
+    ("<Integer Thousand><Comma,.><Decimals>", 'I', "!"),
+    ("<Integer Thousand><Comma,.><Decimals>", 'W', "1T234T567"),
+    ("<Integer Thousand><Comma,.><Decimals>", 'D', "1T234T567P5"),
+    ("<Integer Thousand><Comma,.><Decimals>", 'N', "1T234P5"),
+    ("<Integer Thousand><Decimals>", 'W', "1T234T567"),
 ];
 
 /// Without a region: the value, the length, the format string and the text (assumption format-length-number-string).
