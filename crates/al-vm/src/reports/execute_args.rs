@@ -2,13 +2,13 @@
 
 use super::*;
 
-/// A `Report.SaveAs` run as `report_body` sees it.
-#[derive(Clone, Copy)]
-pub(super) struct SaveAsRun<'a> {
-    /// The parameters string of the call; empty: none.
-    pub(super) parameters: &'a str,
-    /// The call is `Rep.SaveAs('', ReportFormat::Xml, OutStr)` on a report variable: the run reads the stored request page values.
-    pub(super) of_variable: bool,
+/// What the request page variables of a run without its page start from, when an earlier run stored other values.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum UnshownStart {
+    /// The stored values, or what the caller wrote: a Run or RunModal, and an Execute or SaveAs on a report variable.
+    Stored,
+    /// The first values: a static Execute or SaveAs.
+    First,
 }
 
 /// Which call hands a RecordRef next to a parameters string (`record_ref_with_parameters`).
@@ -22,6 +22,15 @@ pub(super) enum RefCall {
     StaticSaveAs,
     /// `ReportVariable.SaveAs(Parameters, Format, OutStream, RecordRef)`.
     VariableSaveAs,
+}
+
+impl RefCall {
+    pub(super) fn start(self) -> UnshownStart {
+        match self {
+            RefCall::StaticExecute | RefCall::StaticSaveAs => UnshownStart::First,
+            RefCall::VariableExecute | RefCall::VariableSaveAs => UnshownStart::Stored,
+        }
+    }
 }
 
 impl Session {
@@ -82,7 +91,7 @@ impl Session {
         let ran = self.report_run(
             inst,
             schema,
-            Entry::Execute,
+            Entry::Execute(call.start()),
             false,
             deferred,
             super::permission_gates::Call::Other,

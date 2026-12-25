@@ -661,11 +661,10 @@ pub(crate) struct PageClients {
     pub(crate) action_tally: Option<crate::pages::action_tally::ActionTally>,
     /// The TestPage variables whose `Trap()` waits for the next plain `Page.Run` of their page (ADR-012). Several wait at
     /// once, one per page: a test traps the preview page and, inside it, the entries page its action opens.
-    /// The variable-bound control values each SaveValues page stored when it closed: (owner, global slot, value), the owner
-    /// being the page extension whose variable it is, `None` for the page's own.
-    pub(crate) saved_values: std::collections::HashMap<u32, Vec<(Option<usize>, usize, Value)>>,
+    /// The variable-bound control values each SaveValues page stored when it closed.
+    pub(crate) saved_values: std::collections::HashMap<u32, crate::pages::Saved>,
     /// `saved_values` at the last commit: a rollback goes back to it (`Session::rollback_transaction`).
-    pub(crate) saved_values_committed: std::collections::HashMap<u32, Vec<(Option<usize>, usize, Value)>>,
+    pub(crate) saved_values_committed: std::collections::HashMap<u32, crate::pages::Saved>,
     /// What the end of a test under TestIsolation = Function puts back of `saved_values` (`pages/open/values_test_end.rs`).
     pub(crate) test_end_values: crate::pages::TestEndValues,
     /// For each report whose request page stored values while the program has the Object Options table: whether those

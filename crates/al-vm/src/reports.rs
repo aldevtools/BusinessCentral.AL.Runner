@@ -92,7 +92,7 @@ enum Entry {
     /// `Run` and `RunModal`: the request page opens unless the caller or the report switches it off.
     Run,
     /// `Execute` never shows the request page (corpus:"Test TxModel Report Exec"/TxReportExec_Test09_ExecuteRequestPageReportWithPendingWriteRunsAndIsNotACommit, Test09).
-    Execute,
+    Execute(UnshownStart),
     /// `Report.Print(Id, '')` of a processing-only report with UseSystemPrinter, run as an Execute (reports/
     /// corpus:"LT Y13 SP Tests"/RunMode). Its triggers' `UseRequestPage()` is not pinned and keeps the instance's answer
     /// (`use_request_page_getter`).
@@ -1346,7 +1346,7 @@ impl Session {
         let shows_page = self.note_report_start(entry == Entry::Run, window);
         self.report.report_preview_pinned.push(match entry {
             Entry::Run => crate::state::ReportStart::Run,
-            Entry::Execute | Entry::Print => crate::state::ReportStart::Execute,
+            Entry::Execute(_) | Entry::Print => crate::state::ReportStart::Execute,
         });
         // The language and region a trigger sets belong to this run (corpus:"LT PnC Report Language"/Language_Invalid starts three
         // runs with no language set after Language_SetAndRead set one).
@@ -1376,7 +1376,15 @@ impl Session {
             typed_world: transaction_world::typed_world(schema, enters, self.tx.tx_world + 1),
             request_page: Default::default(),
         });
-        let ran = self.report_in_world(enters, |s| s.report_body(inst, schema, shows_page, None, record_ref));
+        // A Print runs as the static Execute it stands for.
+        let start = match entry {
+            Entry::Run => UnshownStart::Stored,
+            Entry::Execute(start) => start,
+            Entry::Print => UnshownStart::First,
+        };
+        let ran = self.report_in_world(enters, |s| {
+            s.report_body(inst, schema, shows_page, None, record_ref, start)
+        });
         self.report.report_running.pop();
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
@@ -1553,27 +1561,30 @@ impl Session {
     /// post, extension post); the rest is the order the BC documentation gives
     /// (docs/probes-needed.md).
     ///
-    /// `save_as` is a `Report.SaveAs(.., Xml, ..)` run: the run writes the
+    /// `save_as` is the parameters string of a `Report.SaveAs(.., Xml, ..)` run: the run writes the
     /// dataset into `self.report.dataset` and renders nothing. Returns false when the report was quit.
     fn report_body(
         &mut self,
         inst: &Inst,
         schema: &Schema,
         shows_page: bool,
-        save_as: Option<SaveAsRun<'_>>,
+        save_as: Option<&str>,
         record_ref: Option<Value>,
+        start: UnshownStart,
     ) -> Result<bool, Signal> {
         if self.report_body_starts(inst, schema, shows_page, save_as.is_some())? {
             return Ok(true);
         }
         let execute_parameters = self.report.execute_parameters.take();
-        let given = execute_parameters.is_some() || save_as.is_some_and(|s| !s.parameters.is_empty());
+        let given = execute_parameters.is_some() || save_as.is_some_and(|xml| !xml.is_empty());
         self.refuse_ext_saved_values_start(inst, shows_page)?;
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;
-            self.restore_values_unshown(inst, given, save_as.map(|s| s.of_variable))?;
+            if !given {
+                self.restore_values_unshown(inst, start)?;
+            }
             // A plain run without the page ignores the filters a procedure set on a data item too (reports/request-page/
             // corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_NoRequestPage: UseRequestPage(false), RunModal, all rows). Execute and SaveAs
             // apply parameters of their own and are left as they were.
@@ -1581,7 +1592,7 @@ impl Session {
                 self.hide_procedure_filters(&run)?;
             }
         }
-        if let Some(xml) = save_as.map(|s| s.parameters).filter(|x| !x.is_empty()) {
+        if let Some(xml) = save_as.filter(|x| !x.is_empty()) {
             // A SaveAs with parameters and a RecordRef runs the request page's OnOpenPage (`request_page_open_close_unshown`);
             // without a RecordRef it is not pinned and runs neither, as before.
             let opens = record_ref.is_some();
@@ -2523,12 +2534,8 @@ impl Session {
         let outer_language = self.report.curr_report_language.take();
         let outer_run_language = std::mem::replace(&mut self.report.run_language, variable_language);
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
-        let run = SaveAsRun {
-            parameters: &parameters,
-            of_variable: at == 0 && plain_call && format == "Xml",
-        };
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {
-            s.report_body(&inst, &schema, false, Some(run), deferred)
+            s.report_body(&inst, &schema, false, Some(&parameters), deferred, call.start())
         });
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
@@ -3634,7 +3641,8 @@ mod dataset_header;
 pub(crate) mod dependency_items;
 use dependency_items::{Start, item_anchor};
 mod execute_args;
-use execute_args::{RefCall, SaveAsRun};
+use execute_args::RefCall;
+pub(crate) use execute_args::UnshownStart;
 mod excel_sheets;
 pub(crate) mod format_region;
 #[cfg(test)]

@@ -41,9 +41,6 @@ const UNREAD_STAMPS: [u32; 4] = [2_000_000_001, 2_000_000_002, 2_000_000_003, 2_
 /// The declared globals of the probe report, one Text (:37-38), under any name (`pinned_body.rs`).
 const PROBE_GLOBALS: &[&str] = &["var «V»: Text"];
 
-/// What a SaveValues page stored (`PageClients::saved_values`): (owner, global slot, value).
-type Stored = Vec<(Option<usize>, usize, Value)>;
-
 /// Whether the values a report's request page stored stand in an Object Options row.
 #[derive(Clone, Debug)]
 pub(crate) struct SavedRow {
@@ -271,8 +268,8 @@ impl Session {
     pub(in crate::pages) fn saved_through_row(
         &mut self,
         object: u32,
-        saved: Option<Stored>,
-    ) -> Result<Option<Stored>, Signal> {
+        saved: Option<Saved>,
+    ) -> Result<Option<Saved>, Signal> {
         let (Some(entry), Some(t)) = (
             self.pages.saved_rows.get(&object).cloned(),
             self.table_def(OBJECT_OPTIONS),
