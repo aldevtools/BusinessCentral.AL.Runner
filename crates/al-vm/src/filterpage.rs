@@ -6,11 +6,12 @@
 //! Entry points: `filter_page_builder_op`.
 
 use crate::Session;
+use crate::records::Rec;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::filter::FieldFilter;
-use al_builtins::filter_page::LastRun;
+use al_builtins::filter_page::HeldRecord;
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
@@ -65,14 +66,29 @@ fn state_of(cell: &Lib) -> Result<std::cell::RefMut<'_, FilterPageState>, Signal
     .map_err(|_| Signal::Unsupported("FilterPageBuilder method on another kind of value".into()))
 }
 
-/// A copy of a builder for `:=`: the control collection is copied, the record behind each control
-/// is shared (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
-pub(crate) fn copy_for_assignment(cell: &Lib) -> Lib {
+/// The builder a write stores in a variable. The control collection is copied, the record behind each control is shared
+/// (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*). That a run answered true belongs to
+/// the variable: `:=` gives the value `replaced` of the variable, not the source's (R_AssignFresh_*, R_AssignIntoAnswered_*,
+/// R_CopyAfter_TwoRuns_* of the assumption `filter-page-handler-record-ref`). Any other write (`None`) hands a variable its
+/// own builder back.
+pub(crate) fn stored_copy(cell: &Lib, replaced: Option<bool>) -> Lib {
     let copy = match &*cell.borrow() {
-        LibraryValue::FilterPageBuilder(s) => LibraryValue::FilterPageBuilder(s.clone()),
+        LibraryValue::FilterPageBuilder(s) => LibraryValue::FilterPageBuilder(FilterPageState {
+            answered: replaced.unwrap_or(s.answered),
+            ..s.clone()
+        }),
+        _ if replaced == Some(true) => LibraryValue::FilterPageBuilder(FilterPageState {
+            answered: true,
+            ..Default::default()
+        }),
         _ => LibraryValue::Empty,
     };
     Rc::new(RefCell::new(copy))
+}
+
+/// Whether a run of the builder `v` holds answered true.
+pub(crate) fn run_answered(v: &Value) -> bool {
+    matches!(v, Value::Library(_, l) if matches!(&*l.borrow(), LibraryValue::FilterPageBuilder(s) if s.answered))
 }
 
 impl Session {
@@ -186,23 +202,21 @@ impl Session {
                         }
                     },
                 };
-                let mut s = state_of(&cell)?;
-                match s.controls.iter().find(|c| c.name == name) {
-                    // :AddTable_SameNameSameTable_IsIdempotent
-                    Some(c) if c.table == table => Ok(Value::Text(name.into())),
+                let same_name = self.filter_control(&cell, &name)?;
+                match same_name.as_ref().map(held_record) {
+                    // :AddTable_SameNameSameTable_IsIdempotent. After a move the table is the one the handler left
+                    // (A_Fewer_AddTableA, A_Fewer_AddTableB), and a control that is not open has none (R_Closed_AddTable).
+                    Some(Some(r)) if r.borrow().table == table => Ok(Value::Text(name.into())),
                     // :AddTable_SameNameDifferentTable_Throws pins only that the text names the
                     // control; the rest of the sentence is docs/probes-needed.md.
-                    Some(_) => {
-                        drop(s);
-                        fail(
-                            format!("A table that has the name {name} already exists with a different ID."),
-                            Value::Text(String::new().into()),
-                        )
-                    }
+                    Some(_) => fail(
+                        format!("A table that has the name {name} already exists with a different ID."),
+                        Value::Text(String::new().into()),
+                    ),
                     None => {
-                        let by_record = id != ids::FILTERPAGEBUILDER_ADDTABLE_1;
-                        s.controls
-                            .push(FilterControl::new(name.clone(), table, record, caller, by_record));
+                        state_of(&cell)?
+                            .controls
+                            .push(FilterControl::new(name.clone(), table, record, caller));
                         Ok(Value::Text(name.into()))
                     }
                 }
@@ -218,18 +232,7 @@ impl Session {
                 let Some(Value::Integer(no)) = args.get(1) else {
                     return unsupported(format!("FilterPageBuilder.AddFieldNo with {}", args.get(1).describe()));
                 };
-                let record = control_record(&control)?;
-                let t = self.table(&record)?;
-                let Some(pos) = t.fields.iter().position(|f| i64::from(f.id) == i64::from(*no)) else {
-                    return unsupported(format!(
-                        "FilterPageBuilder.AddFieldNo of field {no}, which the table lacks (not pinned)"
-                    ));
-                };
-                if let Some(filter) = args.get(2) {
-                    let filter = text(std::slice::from_ref(filter), 0)?;
-                    self.add_filter_page_field_filter(&control, pos, &filter)?;
-                }
-                Ok(Value::Boolean(true))
+                self.add_filter_page_field(&control, i64::from(*no), args.get(2))
             }
             ids::FILTERPAGEBUILDER_ADDFIELD_1 | ids::FILTERPAGEBUILDER_ADDFIELD_2 => {
                 let name = text(args, 0)?;
@@ -242,30 +245,26 @@ impl Session {
                     );
                 };
                 // `Rec."Field"` comes as the record and the field's position (the lowering of AddField); a FieldRef as itself.
-                let (pos, filter_at) = match args.get(1) {
+                let (of, pos, filter_at) = match args.get(1) {
                     Some(Value::Record(r)) => {
                         let Some(Value::Integer(pos)) = args.get(2) else {
                             return unsupported(format!("FilterPageBuilder.AddField with {}", args.get(2).describe()));
                         };
-                        if r.borrow().table != control.table {
-                            return unsupported("FilterPageBuilder.AddField with a field of another table");
-                        }
-                        (*pos as usize, 3)
+                        (r.clone(), *pos as usize, 3)
                     }
                     Some(Value::Library(_, l)) => match &*l.borrow() {
-                        LibraryValue::FieldRef(r, pos) if r.borrow().table == control.table => (*pos, 2),
-                        LibraryValue::FieldRef(..) => {
-                            return unsupported("FilterPageBuilder.AddField with a field of another table");
-                        }
+                        LibraryValue::FieldRef(r, pos) => (r.clone(), *pos, 2),
                         other => return unsupported(format!("FilterPageBuilder.AddField with {}", other.describe())),
                     },
                     other => return unsupported(format!("FilterPageBuilder.AddField with {}", other.describe())),
                 };
-                if let Some(filter) = args.get(filter_at) {
-                    let filter = text(std::slice::from_ref(filter), 0)?;
-                    self.add_filter_page_field_filter(&control, pos, &filter)?;
+                // After a move the fields of both tables are taken, by their number (A_More_AddFieldOfA4, A_More_AddFieldOfB).
+                let held = held_record(&control).map(|r| r.borrow().table);
+                if ![Some(control.table), held].contains(&Some(of.borrow().table)) {
+                    return unsupported("FilterPageBuilder.AddField with a field of another table");
                 }
-                Ok(Value::Boolean(true))
+                let no = i64::from(self.table(&of)?.fields[pos].id);
+                self.add_filter_page_field(&control, no, args.get(filter_at))
             }
             ids::FILTERPAGEBUILDER_GETVIEW_1 => {
                 let name = text(args, 0)?;
@@ -278,10 +277,8 @@ impl Session {
                     None => Ok(Value::Text(String::new().into())),
                     Some(c) => {
                         // A handler that closed or cleared its RecordRef (corpus PR 2773, codeunit "PAG FPH RecordRef
-                        // Tests"/Table_CloseOnly_Yes_GetViewRaises, assumption `filter-page-handler-record-ref`).
-                        let Some(record) = c.held.borrow().record.clone() else {
-                            return Err(crate::unopened_refs::record_not_open());
-                        };
+                        // Tests"/Table_CloseOnly_Yes_GetViewRaises).
+                        let record = open_record(&c)?;
                         let t = self.table(&record)?;
                         // :GetView_CaptionsFlag_RendersAnOptionFilterDifferently
                         // The view starts with `VERSION(1) ` like a Record's (corpus:"W3 FilterPage Probe":
@@ -309,13 +306,9 @@ impl Session {
                     // :SetView_EmptyView_ReturnsFalse pins the used result only.
                     return fail("The filter page view cannot be empty.".into(), Value::Boolean(false));
                 }
-                let record = control_record(&control)?;
+                let record = open_record(&control)?;
                 let t = self.table(&record)?;
                 self.set_view(&record, &t, &view)?;
-                let mut held = control.held.borrow_mut();
-                if held.by_record {
-                    held.added = None;
-                }
                 // No cell measures `@` alone or `<>@` alone on a Code field in a filter page's view (al-builtins `filter_at_sign`).
                 let named = al_builtins::filter::code_at_sign_alone_named(&record.borrow().filters);
                 if let Some(named) = named {
@@ -334,26 +327,42 @@ impl Session {
                         controls.len()
                     ));
                 };
-                self.run_filter_control(control).map(Value::Boolean)
+                self.run_filter_control(&cell, control, ret_used).map(Value::Boolean)
             }
             _ => unsupported(format!("FilterPageBuilder.{}", id.method())),
         }
     }
 
-    /// The filter AddField or AddFieldNo sets on the control's field at `pos`.
-    fn add_filter_page_field_filter(
+    /// AddField and AddFieldNo: the filter goes on the field with the number `no` of the table the control is on. A number
+    /// that table lacks raises after a move (A_Fewer_AddFieldNo4, A_Fewer_AddFieldOfA4); before one it is not pinned.
+    fn add_filter_page_field(
         &mut self,
         control: &FilterControl,
-        pos: usize,
-        filter: &str,
-    ) -> Result<(), Signal> {
-        let record = control_record(control)?;
+        no: i64,
+        filter: Option<&Value>,
+    ) -> Result<Value, Signal> {
+        // A control that is not open raises only when there is a filter to set (R_Closed_AddFieldNo, R_Closed_AddField,
+        // R_Closed_AddFieldNoNoFilter).
+        let record = match held_record(control) {
+            None if filter.is_none() => return Ok(Value::Boolean(true)),
+            _ => open_record(control)?,
+        };
         let t = self.table(&record)?;
-        let ty = t.fields[pos].ty.clone();
+        let Some(pos) = t.fields.iter().position(|f| i64::from(f.id) == no) else {
+            if record.borrow().table != control.table {
+                return Err(self.field_not_found(&t, &no.to_string()));
+            }
+            return unsupported(format!(
+                "FilterPageBuilder.AddFieldNo of field {no}, which the table lacks (not pinned)"
+            ));
+        };
+        let Some(filter) = filter else {
+            return Ok(Value::Boolean(true));
+        };
+        let filter = text(std::slice::from_ref(filter), 0)?;
         let expr = self
-            .parse_filter_text(filter, &ty)
+            .parse_filter_text(&filter, &t.fields[pos].ty)
             .map_err(|e| Signal::unsupported(format!("FilterPageBuilder.AddField: {e}")))?;
-        control.held.borrow_mut().added = None;
         let mut r = record.borrow_mut();
         let group = r.filter_group;
         r.filters.retain(|f| !(f.field == pos && f.group == group));
@@ -364,7 +373,7 @@ impl Session {
             expr,
             group,
         });
-        Ok(())
+        Ok(Value::Boolean(true))
     }
 
     fn filter_control(&self, cell: &Lib, name: &str) -> Result<Option<FilterControl>, Signal> {
@@ -373,154 +382,160 @@ impl Session {
 
     /// `RunModal` of a builder's one control: the handler gets the control's RecordRef by var, and the control keeps what
     /// the handler leaves in it, another record or table included, or nothing after `Close` or `Clear`, whatever the
-    /// handler answers. With `AddRecordRef` that is the caller's RecordRef (corpus PR 2773, codeunit "PAG FPH RecordRef
-    /// Tests", assumption `filter-page-handler-record-ref`).
-    fn run_filter_control(&mut self, control: &FilterControl) -> Result<bool, Signal> {
+    /// handler answers and also when it raises. With `AddRecordRef` that is the caller's RecordRef (assumption
+    /// `filter-page-handler-record-ref`, which lists the probes).
+    ///
+    /// Once a run of the variable answered true, a control that is not open answers false without a handler, and an open one
+    /// starts again as it was added ([`Self::restart_filter_control`]).
+    fn run_filter_control(&mut self, cell: &Lib, control: &FilterControl, ret_used: bool) -> Result<bool, Signal> {
         if !self.has_ui_handler(crate::ui::UiKind::FilterPage) {
             self.ui_filter_page(Value::Null)?;
             return Ok(false);
         }
-        let Some(record) = self.restart_filter_control(control)? else {
-            return Ok(false);
+        let answered = state_of(cell)?.answered;
+        let record = held_record(control);
+        let handed = match &record {
+            Some(r) => {
+                if answered {
+                    self.restart_filter_control(control, r)?;
+                }
+                // The caller's RecordRef is the handler's while it still is on the control's record.
+                match control.caller.as_ref().filter(|c| is_on(c, r)) {
+                    Some(c) => Value::Library(LibraryKind::RecordRef, c.clone()),
+                    None => crate::refs::record_ref_shared(r),
+                }
+            }
+            None if answered => return Ok(false),
+            None => Value::Library(LibraryKind::RecordRef, Rc::new(RefCell::new(LibraryValue::Empty))),
         };
-        // The caller's RecordRef is the handler's while it still is on the control's record.
-        let caller = control
-            .held
-            .borrow()
-            .caller
-            .clone()
-            .filter(|c| matches!(&*c.borrow(), LibraryValue::RecordRef(r) if Rc::ptr_eq(r, &record)));
-        let handed = match &caller {
-            Some(c) => Value::Library(LibraryKind::RecordRef, c.clone()),
-            None => crate::refs::record_ref_shared(&record),
+        let Value::Library(_, given) = &handed else {
+            return unsupported("a RecordRef for a [FilterPageHandler]");
         };
-        let filters = record.borrow().filters.to_vec();
-        let sorting = sorting_of(&record);
-        self.variant_refs.note_filter_page_record(Some(&record));
+        let given = given.clone();
+        self.error_finals = None;
+        self.variant_refs.note_filter_page_record(record.as_ref());
         let dispatched = self.ui_filter_page(handed);
         self.variant_refs.note_filter_page_record(None);
-        let Some((answered, left)) = dispatched? else {
-            return Ok(false);
+        let (outcome, left) = match dispatched {
+            Ok(None) => return Ok(false),
+            Ok(Some((answer, left))) => (Ok(answer), left),
+            // The handler's variables as they were when it raised (H_Table_MoveChild, H_Table_Close).
+            Err(Signal::Error(e)) => match self.error_finals.take().and_then(|f| f.into_iter().next()) {
+                Some(left) => (Err(e), Some(left)),
+                None => return Err(Signal::Error(e)),
+            },
+            Err(other) => return Err(other),
         };
         let Some(Value::Library(_, left)) = left else {
             return unsupported("a [FilterPageHandler] without its RecordRef");
         };
-        if let Some(c) = caller.filter(|c| !Rc::ptr_eq(c, &left)) {
-            let value = match &*left.borrow() {
-                LibraryValue::RecordRef(r) => LibraryValue::RecordRef(r.clone()),
-                LibraryValue::ClosedRecordRef(by) => LibraryValue::ClosedRecordRef(*by),
-                _ => LibraryValue::Empty,
-            };
-            *c.borrow_mut() = value;
+        self.keep_what_the_handler_left(cell, control, &given, &left)?;
+        match outcome {
+            Ok(answer) => {
+                state_of(cell)?.answered |= answer;
+                Ok(answer)
+            }
+            // The error is the last error and what the handler wrote stays (H_Direct_Result, H_Direct_Statement,
+            // R_RaiseInsertResult).
+            Err(e) if ret_used => {
+                assume(Assumption::FilterPageHandlerRecordRef);
+                self.set_last_error_of_builtin(*e);
+                Ok(false)
+            }
+            Err(e) => Err(Signal::Error(e)),
         }
+    }
+
+    /// The control of the builder in `cell` keeps the RecordRef `left` of a handler that was given `given`. A move to another
+    /// record reaches the copies of the builder; a closed control, and one a later handler opened again, is this builder's
+    /// alone (R_CopyRunsMove_*, R_CopyRunsClose_*, R_CopyBefore_CloseThenOpen_*).
+    fn keep_what_the_handler_left(
+        &mut self,
+        cell: &Lib,
+        control: &FilterControl,
+        given: &Lib,
+        left: &Lib,
+    ) -> Result<(), Signal> {
         let after = match &*left.borrow() {
             LibraryValue::RecordRef(r) => Some(r.clone()),
             _ => None,
         };
-        let moved = !after.as_ref().is_some_and(|r| Rc::ptr_eq(r, &record));
-        if moved {
-            assume(Assumption::FilterPageHandlerRecordRef);
-        }
-        let changed = after
-            .as_ref()
-            .filter(|r| sorting_of(r) == sorting && (moved || !same_filters(&r.borrow().filters, &filters)));
-        let mut held = control.held.borrow_mut();
-        held.moved |= moved;
-        held.last_run = Some(LastRun {
-            answered,
-            left: changed.map(|r| r.borrow().filters.to_vec()),
-        });
-        held.record = after;
-        Ok(answered)
-    }
-
-    /// The record a `RunModal` hands out, `None` when it answers false without calling the handler.
-    ///
-    /// Measured for a second run after a handler that answered true (corpus PR 2773, the "RunAgain_" cells, assumption
-    /// `filter-page-handler-record-ref`): after `Close` it is false, and after a handler that changed the filters it starts
-    /// with those the control was added with, on the table the handler left.
-    fn restart_filter_control(&mut self, control: &FilterControl) -> Result<Option<crate::records::Rec>, Signal> {
-        let held = control.held.borrow();
-        let answered = held.last_run.as_ref().is_some_and(|l| l.answered);
-        let Some(record) = held.record.clone() else {
-            if answered {
-                assume(Assumption::FilterPageHandlerRecordRef);
-                return Ok(None);
+        if let Some(c) = control.caller.as_ref() {
+            if control.held.is_none() && after.is_some() {
+                return unsupported(
+                    "a [FilterPageHandler] that opens the closed RecordRef of AddRecordRef (not measured)",
+                );
             }
-            return unsupported(
-                "FilterPageBuilder.RunModal after a [FilterPageHandler] closed its RecordRef and answered false (not pinned)",
-            );
-        };
-        let left = held
-            .last_run
-            .as_ref()
-            .and_then(|l| l.left.as_ref())
-            .filter(|_| answered);
-        let added = held
-            .added
-            .as_ref()
-            .filter(|_| left.is_some_and(|l| same_filters(&record.borrow().filters, l)));
-        if let Some(added) = added {
-            let filters = self.filters_on_table_of(&record, control.table, added)?;
-            assume(Assumption::FilterPageHandlerRecordRef);
-            record.borrow_mut().filters = filters.into();
-        } else if held.moved {
-            return unsupported(
-                "another FilterPageBuilder.RunModal after a [FilterPageHandler] moved its RecordRef, in a state no run \
-                 measured (not pinned)",
-            );
+            if Rc::ptr_eq(c, given) && !Rc::ptr_eq(c, left) {
+                let value = match &*left.borrow() {
+                    LibraryValue::RecordRef(r) => LibraryValue::RecordRef(r.clone()),
+                    LibraryValue::ClosedRecordRef(by) => LibraryValue::ClosedRecordRef(*by),
+                    _ => LibraryValue::Empty,
+                };
+                *c.borrow_mut() = value;
+            }
         }
-        Ok(Some(record))
-    }
-
-    /// `filters` of table `from` on the fields of the same number of `record`'s table.
-    fn filters_on_table_of(
-        &mut self,
-        record: &crate::records::Rec,
-        from: u32,
-        filters: &[FieldFilter],
-    ) -> Result<Vec<FieldFilter>, Signal> {
-        if record.borrow().table == from {
-            return Ok(filters.to_vec());
-        }
-        let Value::Record(source) = self.default_value(&RtType::Record(from, false)) else {
-            return unsupported("a record buffer for a FilterPageBuilder control");
-        };
-        let (from, to) = (self.table(&source)?, self.table(record)?);
-        filters
-            .iter()
-            .map(|f| {
-                let field = &from.fields[f.field];
-                match to.fields.iter().position(|t| t.id == field.id && t.ty == field.ty) {
-                    Some(pos) => Ok(FieldFilter {
-                        field: pos,
-                        ..f.clone()
-                    }),
-                    None => unsupported(
-                        "another FilterPageBuilder.RunModal on a table that lacks a filtered field (not pinned)",
-                    ),
+        let held = match (after, &control.held) {
+            (Some(after), Some(held)) => {
+                if !Rc::ptr_eq(&held.borrow().record, &after) {
+                    *held.borrow_mut() = HeldRecord {
+                        record: after,
+                        assumed: true,
+                    };
                 }
-            })
-            .collect()
+                Some(held.clone())
+            }
+            (Some(after), None) => HeldRecord::shared(after, true),
+            (None, _) => None,
+        };
+        // A moved or closed control marks the run that made it so as every later reader.
+        let kept = FilterControl {
+            held,
+            ..control.clone()
+        };
+        held_record(&kept);
+        if let Some(c) = state_of(cell)?.controls.iter_mut().find(|c| c.name == control.name) {
+            *c = kept;
+        }
+        Ok(())
+    }
+
+    /// A run after an answer of true starts with `SetView` of the view the control was added with, field names included, on the
+    /// record the control is on now: the current filter group of that record, fields matched by name after a move to another
+    /// table, and no change of direction from a view without an ORDER. BC writes it into the record the control shares, so the
+    /// caller's RecordRef shows it (B_Set7_Untouched, C_SameFieldBetween, D_Table_OtherView, A_Fewer_NoCall,
+    /// A_CodeId_Restart, Z_Record_IdSecond, R_RecRef_Group2AtRun, R_MoveRowDesc_*, R_Record_SortedAtAdd*).
+    fn restart_filter_control(&mut self, control: &FilterControl, record: &Rec) -> Result<(), Signal> {
+        let of = self.table(&control.added)?;
+        let added = self.get_view(&control.added, &of, true)?;
+        let on = self.table(record)?;
+        if self.get_view(record, &on, true)? == added {
+            return Ok(());
+        }
+        if let Some(held) = &control.held {
+            held.borrow_mut().assumed = true;
+        }
+        assume(Assumption::FilterPageHandlerRecordRef);
+        self.set_view(record, &on, &added)
     }
 }
 
-/// The record of a control whose handler left its RecordRef open.
-fn control_record(control: &FilterControl) -> Result<crate::records::Rec, Signal> {
-    match &control.held.borrow().record {
-        Some(r) => Ok(r.clone()),
-        None => unsupported(
-            "a FilterPageBuilder control whose [FilterPageHandler] closed its RecordRef, used other than by GetView and \
-             RunModal (not pinned)",
-        ),
+/// The record of a control, `None` after a handler left its RecordRef not open. Every reader comes through here, so a state
+/// only the assumption gives marks each test that reads it, also a later one of the same builder (G_MoveChild_2).
+fn held_record(control: &FilterControl) -> Option<Rec> {
+    let held = control.held.as_ref().map(|h| h.borrow());
+    if held.as_ref().is_none_or(|h| h.assumed) {
+        assume(Assumption::FilterPageHandlerRecordRef);
     }
+    held.map(|h| h.record.clone())
 }
 
-fn same_filters(a: &[FieldFilter], b: &[FieldFilter]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y))
+/// [`held_record`] for a call that needs it open: the error of a control that is not (corpus PR 2773, codeunit
+/// "PAG FPH RecordRef Tests"/Table_CloseOnly_Yes_GetViewRaises; R_Closed_AddFieldNo, R_Closed_AddField, R_Closed_SetView).
+fn open_record(control: &FilterControl) -> Result<Rec, Signal> {
+    held_record(control).ok_or_else(crate::unopened_refs::record_not_open)
 }
 
-fn sorting_of(record: &crate::records::Rec) -> (usize, Option<(usize, Vec<usize>)>, bool, u32) {
-    let r = record.borrow();
-    (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
+fn is_on(var: &Lib, record: &Rec) -> bool {
+    matches!(&*var.borrow(), LibraryValue::RecordRef(r) if Rc::ptr_eq(r, record))
 }

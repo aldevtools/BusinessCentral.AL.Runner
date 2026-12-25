@@ -1,7 +1,6 @@
 //! What a `FilterPageBuilder` holds: its caption and its filter controls, each with the record its
 //! `[FilterPageHandler]` sees as a RecordRef (`al-vm/src/filterpage.rs` owns the behavior).
 
-use crate::filter::FieldFilter;
 use crate::value::{LibraryValue, RecordState};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -12,34 +11,28 @@ pub struct FilterControl {
     pub name: String,
     /// Object index of the table the control was added with.
     pub table: u32,
-    /// Shared between copies of the builder (corpus:"Test Filter Page Builder":
-    /// FilterPageBuilder_Assignment_ViewOnCopyDoesReachOriginal).
-    pub held: Rc<RefCell<HeldRecord>>,
-}
-
-/// The record of a [`FilterControl`] and what a later `RunModal` needs to know about it.
-#[derive(Debug)]
-pub struct HeldRecord {
-    /// `None`: the handler left its RecordRef not open (`Close`, `Clear`).
-    pub record: Option<Rc<RefCell<RecordState>>>,
+    /// The record as it was added: a run after an answer of true sets its view again.
+    pub added: Rc<RefCell<RecordState>>,
     /// The RecordRef variable given to `AddRecordRef`.
     pub caller: Option<Rc<RefCell<LibraryValue>>>,
-    /// Added by `AddRecord` or `AddRecordRef`, not by `AddTable`.
-    pub by_record: bool,
-    /// The filters the control was added with. `None`: an AddField filter, or a SetView on a record control, came after,
-    /// and what a later run starts with is not measured.
-    pub added: Option<Vec<FieldFilter>>,
-    /// A handler left its RecordRef on another record buffer, or not open.
-    pub moved: bool,
-    pub last_run: Option<LastRun>,
+    /// Shared with the `:=` copies of the builder (corpus:"Test Filter Page Builder":
+    /// FilterPageBuilder_Assignment_ViewOnCopyDoesReachOriginal), so a move to another record reaches them. `None` after a
+    /// handler left its RecordRef not open (`Close`, `Clear`): a copy made before stays open.
+    pub held: Option<Rc<RefCell<HeldRecord>>>,
 }
 
-/// How the last `RunModal` of a control ended.
+/// The record of a [`FilterControl`].
 #[derive(Debug)]
-pub struct LastRun {
-    pub answered: bool,
-    /// The filters the handler left, when it changed them and left the sorting alone.
-    pub left: Option<Vec<FieldFilter>>,
+pub struct HeldRecord {
+    pub record: Rc<RefCell<RecordState>>,
+    /// The record or its view comes from the assumption `filter-page-handler-record-ref`: each read carries its mark.
+    pub assumed: bool,
+}
+
+impl HeldRecord {
+    pub fn shared(record: Rc<RefCell<RecordState>>, assumed: bool) -> Option<Rc<RefCell<Self>>> {
+        Some(Rc::new(RefCell::new(HeldRecord { record, assumed })))
+    }
 }
 
 impl FilterControl {
@@ -48,21 +41,14 @@ impl FilterControl {
         table: u32,
         record: Rc<RefCell<RecordState>>,
         caller: Option<Rc<RefCell<LibraryValue>>>,
-        by_record: bool,
     ) -> Self {
-        let added = Some(record.borrow().filters.to_vec());
-        let held = HeldRecord {
-            record: Some(record),
-            caller,
-            by_record,
-            added,
-            moved: false,
-            last_run: None,
-        };
+        let added = Rc::new(RefCell::new(record.borrow().copy_as_new_variable()));
         FilterControl {
             name,
             table,
-            held: Rc::new(RefCell::new(held)),
+            added,
+            caller,
+            held: HeldRecord::shared(record, false),
         }
     }
 }
@@ -73,4 +59,7 @@ pub struct FilterPageState {
     pub controls: Vec<FilterControl>,
     /// `None` until assigned: the getter then answers a default.
     pub caption: Option<String>,
+    /// A `RunModal` of this variable answered true. A later answer of false, `Clear` and `:=` into the variable keep it, and a
+    /// copy does not take it (`native/values.rs`, `al-vm/src/filterpage.rs` `stored_copy`).
+    pub answered: bool,
 }

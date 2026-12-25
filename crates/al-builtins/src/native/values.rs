@@ -142,15 +142,17 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             cleared
         }
         // Clear empties the controls and leaves an assigned page caption alone
-        // (corpus:"Test Filter Page Builder"/FilterPageBuilder_Clear_KeepsTheAssignedCaption).
+        // (corpus:"Test Filter Page Builder"/FilterPageBuilder_Clear_KeepsTheAssignedCaption), and that a run of the variable
+        // answered true (R_Clear_* of the assumption `filter-page-handler-record-ref`).
         Value::Library(crate::library_kind::LibraryKind::FilterPageBuilder, cell) => {
-            let caption = match &*cell.borrow() {
-                crate::value::LibraryValue::FilterPageBuilder(s) => s.caption.clone(),
-                _ => None,
+            let (caption, answered) = match &*cell.borrow() {
+                crate::value::LibraryValue::FilterPageBuilder(s) => (s.caption.clone(), s.answered),
+                _ => (None, false),
             };
             let state = crate::value::LibraryValue::FilterPageBuilder(crate::value::FilterPageState {
                 controls: Vec::new(),
                 caption,
+                answered,
             });
             Value::Library(
                 crate::library_kind::LibraryKind::FilterPageBuilder,

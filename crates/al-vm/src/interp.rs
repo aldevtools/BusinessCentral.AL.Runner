@@ -2012,13 +2012,22 @@ impl Session {
             return Err(al_builtins::sqlcount::refusal("storing in a record field"));
         }
         self.refuse_marked_field_store(p, &v)?;
-        // `:=` between FilterPageBuilders copies the control collection and shares the records
-        // (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
         let v = match v {
-            Value::Library(al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => Value::Library(
-                al_builtins::library_kind::LibraryKind::FilterPageBuilder,
-                filterpage::copy_for_assignment(&cell),
-            ),
+            // `:=` between FilterPageBuilders copies the control collection and shares the records, and the variable keeps its
+            // own history of runs (`filterpage::stored_copy`).
+            Value::Library(kind @ al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => {
+                let replaced = assign.then(|| match p {
+                    ir::Place::Local(i) => filterpage::run_answered(&f.locals[*i]),
+                    ir::Place::Global(i) => f
+                        .instance
+                        .borrow()
+                        .globals
+                        .get(*i)
+                        .is_some_and(filterpage::run_answered),
+                    _ => false,
+                });
+                Value::Library(kind, filterpage::stored_copy(&cell, replaced))
+            }
             // `:=` from a KeyRef cleared after it held a key (`recordref_closed::keyref_assigned_copy`); a builtin's write-back
             // (`Clear` itself) keeps the handle.
             Value::Library(al_builtins::library_kind::LibraryKind::KeyRef, cell) if assign => {

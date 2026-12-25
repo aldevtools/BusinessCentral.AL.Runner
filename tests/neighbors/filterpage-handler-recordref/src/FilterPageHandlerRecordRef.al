@@ -7,6 +7,16 @@ table 78630 "FPN Row"
     keys { key(PK; Id) { Clustered = true; } }
 }
 
+table 78632 "FPN Named"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Name; Text[10]) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
 codeunit 78631 "FPN Tests"
 {
     Subtype = Test;
@@ -39,6 +49,12 @@ codeunit 78631 "FPN Tests"
                 RecRef.Field(1).SetFilter('7');
             'Close':
                 RecRef.Close();
+            'GetTableThenError':
+                begin
+                    Row.SetFilter(Id, '7');
+                    RecRef.GetTable(Row);
+                    Error('boom');
+                end;
         end;
         exit(Answer);
     end;
@@ -187,7 +203,7 @@ codeunit 78631 "FPN Tests"
 
     [Test]
     [HandlerFunctions('StepHandler')]
-    procedure UntouchedThenRunAgainKeepsSetView()
+    procedure UntouchedThenRunAgainDropsSetView()
     var
         FPB: FilterPageBuilder;
         Row: Record "FPN Row";
@@ -197,12 +213,12 @@ codeunit 78631 "FPN Tests"
         FPB.SetView('Rows', Row.GetView(false));
         Run(FPB, '', true);
         Run(FPB, '', true);
-        Expect('VERSION(1) SORTING(Field1) WHERE(Field1=1(1..3))', Seen);
+        Expect('VERSION(1) SORTING(Field1)', Seen);
     end;
 
     [Test]
     [HandlerFunctions('StepHandler')]
-    procedure SetViewBetweenRunsStays()
+    procedure SetViewBetweenRunsIsDropped()
     var
         FPB: FilterPageBuilder;
         Row: Record "FPN Row";
@@ -212,7 +228,7 @@ codeunit 78631 "FPN Tests"
         Row.SetFilter(Id, '9');
         FPB.SetView('Rows', Row.GetView(false));
         Run(FPB, '', true);
-        Expect('VERSION(1) SORTING(Field1) WHERE(Field1=1(9))', Seen);
+        Expect('VERSION(1) SORTING(Field1)', Seen);
     end;
 
     [Test]
@@ -224,5 +240,127 @@ codeunit 78631 "FPN Tests"
         Build(FPB);
         Run(FPB, 'GetTable', false);
         Run(FPB, '', true);
+        Expect('VERSION(1) SORTING(Field1) WHERE(Field1=1(7))', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure CloseThenAddFieldNoWithAFilterRaises()
+    var
+        FPB: FilterPageBuilder;
+    begin
+        Build(FPB);
+        Run(FPB, 'Close', true);
+        asserterror FPB.AddFieldNo('Rows', 1, '4');
+        Expect('The record is not open.', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure CloseThenSetViewRaises()
+    var
+        FPB: FilterPageBuilder;
+        Row: Record "FPN Row";
+    begin
+        Build(FPB);
+        Run(FPB, 'Close', true);
+        asserterror FPB.SetView('Rows', Row.GetView(false));
+        Expect('The record is not open.', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure CloseThenAddTableRaises()
+    var
+        FPB: FilterPageBuilder;
+    begin
+        Build(FPB);
+        Run(FPB, 'Close', true);
+        asserterror FPB.AddTable('Rows', Database::"FPN Row");
+        Expect('A table that has the name Rows already exists with a different ID.', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure ClearKeepsThatARunAnsweredTrue()
+    var
+        FPB: FilterPageBuilder;
+    begin
+        FPB.AddTable('Rows', Database::"FPN Row");
+        Run(FPB, '', true);
+        Clear(FPB);
+        FPB.AddTable('Rows', Database::"FPN Row");
+        FPB.AddFieldNo('Rows', 1, '2');
+        Run(FPB, '', true);
+        Expect('VERSION(1) SORTING(Field1)', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure CopyDoesNotTakeThatARunAnsweredTrue()
+    var
+        FPB: FilterPageBuilder;
+        Copy: FilterPageBuilder;
+    begin
+        Build(FPB);
+        Run(FPB, 'SetFilter', true);
+        Copy := FPB;
+        Run(Copy, '', true);
+        Expect('VERSION(1) SORTING(Field1) WHERE(Field1=1(7))', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure ByValueBuilderRunTwice()
+    var
+        FPB: FilterPageBuilder;
+    begin
+        Build(FPB);
+        RunByValue(FPB);
+        RunByValue(FPB);
+        Expect('VERSION(1) SORTING(Field1) WHERE(Field1=1(7))', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure RaiseAfterMoveKeepsTheMove()
+    var
+        FPB: FilterPageBuilder;
+    begin
+        Build(FPB);
+        asserterror Run(FPB, 'GetTableThenError', true);
+        Expect('VERSION(1) SORTING(Field1) WHERE(Field1=1(7))', FPB.GetView('Rows', false));
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure RaiseWithTheResultUsedAnswersFalse()
+    var
+        FPB: FilterPageBuilder;
+    begin
+        Build(FPB);
+        Mode := 'GetTableThenError';
+        if FPB.RunModal() then
+            Error('answered true');
+        Expect('boom', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure MoveToATableWithoutOneOfTwoFilteredFields()
+    var
+        FPB: FilterPageBuilder;
+        Named: Record "FPN Named";
+    begin
+        Named.SetFilter(Id, '1..3');
+        Named.SetFilter(Name, 'n');
+        FPB.AddRecord('Rows', Named);
+        Run(FPB, 'GetTable', true);
+        Run(FPB, '', true);
+    end;
+
+    local procedure RunByValue(FPB: FilterPageBuilder)
+    begin
+        Run(FPB, 'SetFilter', true);
     end;
 }
