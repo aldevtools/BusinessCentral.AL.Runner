@@ -612,12 +612,10 @@ impl Session {
                 return Ok(Value::Boolean(true));
             }
         }
-        if matches!(name, PageMethod::Next | PageMethod::Previous)
-            && {
-                let s = st.borrow();
-                s.draft || s.cursor == Cursor::NewLine
-            }
-        {
+        if matches!(name, PageMethod::Next | PageMethod::Previous) && {
+            let s = st.borrow();
+            s.draft || s.cursor == Cursor::NewLine
+        } {
             return unsupported(format!(
                 "TestPage.{}() of a host on its new line while a part holds an entry longer than its field (not pinned)",
                 name.name()
@@ -714,7 +712,7 @@ impl Session {
     }
 
     /// The host of `part` takes `step` and leaves its row: the save of the part fails. Once it has failed a List goes on with nothing
-    /// raised, and so does a step to the first row on every host, First() or the first of a GoToKey (corpus-pr2633:"LT OVN Walk Tests"/C_TwoKey1, "LT OVN After Close Tests"). A Card or Document
+    /// raised, and so does a step to the first row on every host, First() or the first of a GoToKey (corpus-pr2633:"LT OVN Walk Tests"/C_TwoKey1, "LT OVN Last Row Tests"/C_D3First). A Card or Document
     /// that goes on to another row ends the test with an exception of the client that asserterror does not catch, so no corpus case can hold it
     /// (assumption overlong-entry-held-for-save, corpus PR 2633).
     fn part_at_host_step(&mut self, host: &St, part: &St, step: HostStep) -> Result<(), Signal> {

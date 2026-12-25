@@ -198,7 +198,7 @@ codeunit 78640 "NB OVM Walk Tests"
     end;
 
     [Test]
-    procedure Card_FirstAfterFailure_Refused()
+    procedure Card_FirstAfterFailure_Silent()
     var
         P: TestPage "NB OVM Card";
     begin
