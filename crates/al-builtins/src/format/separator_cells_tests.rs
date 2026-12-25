@@ -296,6 +296,9 @@ fn a_padded_precision_without_another_separator_is_not_assumed() {
         }
     }
     take_hits();
-    assert_eq!(text(&v, 0, "<Precision,2:2><Standard Format,0>", Some("de-DE")), "1.234,00");
+    assert_eq!(
+        text(&v, 0, "<Precision,2:2><Standard Format,0>", Some("de-DE")),
+        "1.234,00"
+    );
     assert_eq!(take_hits(), [Assumption::FormatLengthNumberString]);
 }
