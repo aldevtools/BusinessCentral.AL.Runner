@@ -34,7 +34,32 @@ impl SessionLanguage {
     }
 }
 
+/// What a report's run puts back at its end ([`Session::end_report_language`]).
+pub(crate) struct OuterReportLanguage {
+    /// The language `CurrReport.Language` set in the report that runs around it.
+    report: Option<i32>,
+    session: i32,
+    replaced_in_report: Option<i32>,
+}
+
 impl Session {
+    /// A report starts: `CurrReport.Language` is not set in it yet.
+    pub(crate) fn begin_report_language(&mut self) -> OuterReportLanguage {
+        OuterReportLanguage {
+            report: self.report.curr_report_language.take(),
+            session: self.global_language(),
+            replaced_in_report: self.global_language.replaced_in_report.take(),
+        }
+    }
+
+    /// The report has ended. `run_language` is already that of the report around it.
+    pub(crate) fn end_report_language(&mut self, outer: OuterReportLanguage) {
+        self.report.curr_report_language = outer.report;
+        let around = outer.report.or(self.report.run_language);
+        let replaced = around == Some(outer.session) && self.global_language() != outer.session;
+        self.global_language.replaced_in_report = replaced.then_some(outer.session).or(outer.replaced_in_report);
+    }
+
     /// The session's `GlobalLanguage`.
     pub(crate) fn global_language(&self) -> i32 {
         self.global_language.language
@@ -54,13 +79,27 @@ impl Session {
         let in_report = self.report.curr_report_language.or(self.report.run_language) == Some(before);
         self.global_language.replaced_in_report = in_report.then_some(before);
         self.set_language(language);
-        let running = |serial: u64| self.call_stack.iter().any(|f| f.serial == serial);
-        self.global_language.set_by.retain(|(serial, _)| running(*serial));
+        self.restore_language_set_by_call(Some(language));
+    }
+
+    /// The language that `GlobalLanguage(n)` set in the running call itself.
+    pub(crate) fn language_set_by_call(&self) -> Option<i32> {
+        let call = self.call_stack.last()?.serial;
+        let set = self.global_language.set_by.iter().find(|(serial, _)| *serial == call);
+        set.map(|(_, language)| *language)
+    }
+
+    /// Notes `language` as what the running call set itself. An `asserterror` that catches an error takes back what its
+    /// body set there, although `GlobalLanguage` keeps the value
+    /// (corpus-pr2809:"LT QOJ Outer Flow Below Join"/GetFilters_SystemFieldCaptions_LanguageSetBeforeAnError).
+    pub(crate) fn restore_language_set_by_call(&mut self, language: Option<i32>) {
         let Some(call) = self.call_stack.last().map(|f| f.serial) else {
             return;
         };
-        self.global_language.set_by.retain(|(serial, _)| *serial != call);
-        self.global_language.set_by.push((call, language));
+        let running = |serial: u64| self.call_stack.iter().any(|f| f.serial == serial);
+        let set_by = &mut self.global_language.set_by;
+        set_by.retain(|(serial, _)| *serial != call && running(*serial));
+        set_by.extend(language.map(|n| (call, n)));
     }
 
     /// The language of the platform's own texts, such as the captions of system fields: what `GlobalLanguage(n)` set in the

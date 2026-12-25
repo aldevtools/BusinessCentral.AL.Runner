@@ -1,7 +1,7 @@
 //! The translation files of an app (`Translations/*.xlf`, XLIFF 1.2), ADR-053 step 2.
 //!
-//! Only what a lookup needs is kept: the file's `target-language` and, for each `<trans-unit>` that gives a text, its `id` and
-//! its `<target>`. A unit with `translate="no"`, without a `<target>` or with an empty one gives no text: the source text
+//! Only what a lookup needs is kept: the file's `target-language` and, for each `<trans-unit>` that gives a text, its `id`,
+//! its `<target>` and the hash of its `<source>`. A unit with `translate="no"`, without a `<target>` or with an empty one gives no text: the source text
 //! stays (ADR-053 decision 1). The `state` attribute of a `<target>` is kept per unit (`al_ir::UnitState`); which states
 //! give the text is decided where a unit is looked up (al-vm `translations.rs`).
 
@@ -14,6 +14,10 @@ pub struct Xliff {
     pub units: Vec<(String, String)>,
     /// The state of each unit of `units`, in the same order; empty when no unit has one.
     pub states: Vec<al_ir::UnitState>,
+    /// The hash of the source text of each unit of `units` (`al_ir::TranslationFile::sources`), in the same order.
+    pub sources: Vec<Option<i64>>,
+    /// The `original` attribute of `<file>`, empty without one.
+    pub original: String,
 }
 
 /// The `target-language` of the first `<file>` of an XLIFF file whose first bytes are `start` (enough to hold the `<file>`
@@ -42,7 +46,7 @@ pub fn target_language(start: &[u8]) -> Result<String, String> {
 }
 
 /// Parses an XLIFF 1.2 file. A file with no `<file target-language>`, two `<file>` elements with different languages,
-/// two units with one id, or markup inside a `<target>` is an error: which text BC shows then is not pinned.
+/// two units with one id, or markup inside a `<target>` or a `<source>` is an error: which text BC shows then is not pinned.
 pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
     use quick_xml::events::Event;
     let text = std::str::from_utf8(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes))
@@ -58,10 +62,13 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
         Ok(None)
     };
     let mut language: Option<String> = None;
+    let mut original = String::new();
     let mut units = Vec::new();
     // The unit being read: its id and whether it is translated.
     let mut unit: Option<(String, bool)> = None;
     let mut target: Option<String> = None;
+    // The source text of that unit, and whether the reader is inside it.
+    let (mut source, mut in_source): (Option<String>, bool) = (None, false);
     let mut state = al_ir::UnitState::Absent;
     loop {
         match reader.read_event().map_err(|e| e.to_string())? {
@@ -69,6 +76,12 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
             Event::Start(e) | Event::Empty(e) if target.is_some() => {
                 return Err(format!(
                     "markup <{}> inside a <target>",
+                    String::from_utf8_lossy(e.name().as_ref())
+                ));
+            }
+            Event::Start(e) | Event::Empty(e) if in_source => {
+                return Err(format!(
+                    "markup <{}> inside a <source>",
                     String::from_utf8_lossy(e.name().as_ref())
                 ));
             }
@@ -80,6 +93,7 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
                 match e.name().as_ref() {
                     b"file" => {
                         let l = attr(&e, b"target-language")?.ok_or("a <file> without target-language")?;
+                        original = attr(&e, b"original")?.unwrap_or_default();
                         match &language {
                             Some(prev) if !prev.eq_ignore_ascii_case(&l) => {
                                 return Err(format!("two <file> elements for {prev} and {l}"));
@@ -91,7 +105,9 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
                         let id = attr(&e, b"id")?.ok_or("a <trans-unit> without id")?;
                         let translate = attr(&e, b"translate")?.is_none_or(|v| !v.eq_ignore_ascii_case("no"));
                         unit = Some((id, translate));
+                        source = None;
                     }
+                    b"source" if unit.is_some() => (source, in_source) = (Some(String::new()), !empty),
                     b"target" if !empty && unit.is_some() => {
                         target = Some(String::new());
                         state = match attr(&e, b"state")? {
@@ -104,12 +120,12 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
                 }
             }
             Event::Text(t) => {
-                if let Some(s) = target.as_mut() {
+                if let Some(s) = target.as_mut().or(source.as_mut().filter(|_| in_source)) {
                     s.push_str(&t.unescape().map_err(|e| e.to_string())?);
                 }
             }
             Event::CData(t) => {
-                if let Some(s) = target.as_mut() {
+                if let Some(s) = target.as_mut().or(source.as_mut().filter(|_| in_source)) {
                     s.push_str(&String::from_utf8_lossy(&t));
                 }
             }
@@ -117,11 +133,18 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
                 b"target" => {
                     if let (Some(s), Some((id, true))) = (target.take(), &unit) {
                         if !s.is_empty() {
-                            units.push((id.clone(), s, std::mem::take(&mut state)));
+                            units.push((id.clone(), s, std::mem::take(&mut state), None));
                         }
                     }
                 }
-                b"trans-unit" => unit = None,
+                b"source" => in_source = false,
+                b"trans-unit" => {
+                    if let (Some((id, _)), Some(last)) = (unit.take(), units.last_mut())
+                        && last.0 == id
+                    {
+                        last.3 = source.take().map(|s| al_ir::xliff_hash(&s));
+                    }
+                }
                 _ => {}
             },
             _ => {}
@@ -134,9 +157,11 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
     }
     let stated = units.iter().any(|u| u.2 != al_ir::UnitState::Absent);
     let mut states = Vec::with_capacity(if stated { units.len() } else { 0 });
+    let mut sources = Vec::with_capacity(units.len());
     let units = units
         .into_iter()
-        .map(|(id, text, state)| {
+        .map(|(id, text, state, source)| {
+            sources.push(source);
             if stated {
                 states.push(state);
             }
@@ -147,6 +172,8 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
         target_language,
         units,
         states,
+        sources,
+        original,
     })
 }
 
@@ -160,6 +187,8 @@ pub fn translation_file(name: String, parsed: Result<Xliff, String>) -> al_ir::T
             units: x.units,
             error: None,
             states: x.states,
+            sources: x.sources,
+            original: x.original,
         },
         Err(e) => al_ir::TranslationFile {
             name,
@@ -208,6 +237,7 @@ mod tests {
     fn a_file_gives_its_language_and_the_units_that_give_a_text() {
         let x = parse(FILE.as_bytes()).unwrap();
         assert_eq!(x.target_language, "nl-BE");
+        assert_eq!(x.original, "AL Runner Repros");
         assert_eq!(
             x.units,
             vec![(
@@ -240,6 +270,20 @@ mod tests {
     }
 
     #[test]
+    fn a_unit_knows_the_text_it_was_written_for() {
+        let file = r#"<xliff><file target-language="nl-NL"><body>
+<trans-unit id="c"><target>Ct</target><source>It's &amp; C</source></trans-unit>
+<trans-unit id="b"><target>Bt</target></trans-unit>
+<trans-unit id="n"><source>None</source></trans-unit>
+<trans-unit id="e"><source/><target>Et</target></trans-unit>
+</body></file></xliff>"#;
+        let f = translation_file("f.xlf".into(), parse(file.as_bytes()));
+        assert!(f.has_source("c", "It's & C") && f.has_source("e", ""));
+        assert!(!f.has_source("c", "C") && !f.has_source("c", "Ct") && !f.has_source("n", "None"));
+        assert!(!["", "Bt"].iter().any(|s| f.has_source("b", s)));
+    }
+
+    #[test]
     fn the_language_is_read_from_the_start_of_a_file() {
         let start = &FILE.as_bytes()[..FILE.find("<body>").unwrap()];
         assert_eq!(target_language(start).unwrap(), "nl-BE");
@@ -252,6 +296,8 @@ mod tests {
         assert!(parse(b"<xliff><file></file></xliff>").is_err());
         let markup = r#"<xliff><file target-language="nl-BE"><trans-unit id="a"><target>x<g id="1">y</g></target></trans-unit></file></xliff>"#;
         assert!(parse(markup.as_bytes()).unwrap_err().contains("markup"));
+        let source = markup.replace("target>", "source>");
+        assert!(parse(source.as_bytes()).unwrap_err().contains("inside a <source>"));
         let twice = r#"<xliff><file target-language="nl-BE"><trans-unit id="a"><target>x</target></trans-unit><trans-unit id="a"><target>y</target></trans-unit></file></xliff>"#;
         assert!(parse(twice.as_bytes()).unwrap_err().contains("two units"));
     }

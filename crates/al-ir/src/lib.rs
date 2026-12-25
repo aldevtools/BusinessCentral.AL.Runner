@@ -515,6 +515,13 @@ pub struct TranslationFile {
     /// The `state` of each unit of `units`, in the same order; empty when no unit has one.
     #[serde(default)]
     pub states: Vec<UnitState>,
+    /// The [`xliff_hash`] of the `<source>` of each unit of `units`, in the same order; `None` for a unit without one.
+    #[serde(default)]
+    pub sources: Vec<Option<i64>>,
+    /// The `original` of its `<file>`: the name of the app it was written for. Empty without one, and in a file read only up
+    /// to its language.
+    #[serde(default)]
+    pub original: String,
 }
 
 impl TranslationFile {
@@ -528,6 +535,12 @@ impl TranslationFile {
         static ABSENT: UnitState = UnitState::Absent;
         let i = self.unit_index(id)?;
         Some((self.units[i].1.as_str(), self.states.get(i).unwrap_or(&ABSENT)))
+    }
+
+    /// Whether unit `id` was written for the declared text `declared`: its `<source>` is that text.
+    pub fn has_source(&self, id: &str, declared: &str) -> bool {
+        let source = self.unit_index(id).and_then(|i| *self.sources.get(i)?);
+        source == Some(xliff_hash(declared))
     }
 
     /// The position of unit `id` in `units`.

@@ -27,6 +27,20 @@ codeunit 50122 "QFNB Refused Tests"
         GlobalLanguage(Language);
     end;
 
+    // The language of the running report was the session's until a report inside it changed the session's.
+    [Test]
+    procedure LookupLanguageReplacedInInnerReport()
+    var
+        Outer: Report "QFNB Session Language";
+        Names: List of [Text];
+    begin
+        GlobalLanguage(1036);
+        Outer.Prepare(1036, 1031, true, Names);
+        Outer.Run();
+        GlobalLanguage(1033);
+        AreEqual('x', Names.Get(1));
+    end;
+
     local procedure AreEqual(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then

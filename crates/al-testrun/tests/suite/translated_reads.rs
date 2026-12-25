@@ -355,7 +355,7 @@ fn dutch() -> al_ir::TranslationFile {
         target_language: "nl-BE".into(),
         units,
         error: None,
-        states: Vec::new(),
+        ..Default::default()
     }
 }
 
@@ -678,6 +678,7 @@ fn an_en_us_unit_that_repeats_the_source_is_not_flagged_for_its_state() {
         states: units.iter().map(|_| al_ir::UnitState::Translated).collect(),
         units,
         error: None,
+        ..Default::default()
     };
     let mut m = manifest(true);
     m.translation_files = vec![file];
@@ -811,7 +812,7 @@ fn option_captions_run_only_in_the_pinned_shapes() {
             u
         },
         error: None,
-        states: Vec::new(),
+        ..Default::default()
     }];
     let got = run_src(OPT_APP, OPT_TESTS, m);
     // corpus:"LT TA Xliff Tests"/TA_Captions_And_Options: a member name that is also its source caption evaluates.
@@ -958,7 +959,7 @@ fn run_extension_captions() -> Vec<(String, Outcome, Vec<al_testrun::assumptions
             "Betalings-ID".to_string(),
         )],
         error: None,
-        states: Vec::new(),
+        ..Default::default()
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -1083,7 +1084,7 @@ fn an_option_without_a_unit_of_an_extended_table_keeps_its_caption() {
             "Notiz".to_string(),
         )],
         error: None,
-        states: Vec::new(),
+        ..Default::default()
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -1644,7 +1645,7 @@ fn run_own_extension_caption(own_unit: bool) -> Vec<(String, Outcome, Vec<al_tes
             u
         },
         error: None,
-        states: Vec::new(),
+        ..Default::default()
     }];
     let foreign = manifest(false);
     let mut foreign2 = manifest(true);
@@ -1653,7 +1654,7 @@ fn run_own_extension_caption(own_unit: bool) -> Vec<(String, Outcome, Vec<al_tes
         target_language: "de-DE".into(),
         units: Vec::new(),
         error: None,
-        states: Vec::new(),
+        ..Default::default()
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -1920,7 +1921,7 @@ fn a_foreign_extension_of_a_base_table_without_a_file_keeps_the_refusal() {
         target_language: "de-DE".into(),
         units: Vec::new(),
         error: None,
-        states: Vec::new(),
+        ..Default::default()
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![
@@ -2022,7 +2023,7 @@ fn a_foreign_extension_without_a_caption_leaves_the_owning_apps_unit() {
             "Einheit Beschriftung".to_string(),
         )],
         error: None,
-        states: Vec::new(),
+        ..Default::default()
     }];
     let mut ext = manifest(true);
     ext.translation_files = vec![al_ir::TranslationFile {
@@ -2030,7 +2031,7 @@ fn a_foreign_extension_without_a_caption_leaves_the_owning_apps_unit() {
         target_language: "de-DE".into(),
         units: Vec::new(),
         error: None,
-        states: Vec::new(),
+        ..Default::default()
     }];
     let rt = CorpusRuntime::try_run_suites_with(
         vec![

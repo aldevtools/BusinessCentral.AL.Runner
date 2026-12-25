@@ -8,6 +8,7 @@ table 50128 "QFNB Setter"
         field(3; "N One"; Text[30]) { CaptionML = ENU = 'One Base', DEU = 'One Base German'; }
         field(4; "N Two"; Text[30]) { CaptionML = ENU = 'Two Base', DEU = 'Two Base German', FRA = 'Two Base French'; }
         field(5; "N Unit"; Text[30]) { Caption = 'Unit Base'; }
+        field(6; "N Stale"; Text[30]) { Caption = 'New Caption'; }
     }
     keys { key(PK; "N Key") { } }
 }
@@ -64,6 +65,7 @@ table 50133 "QFNB Setter Host"
         field(8; "O B Added"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Base Row"."B Added"); }
         field(9; "O B Plain"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Base Row"."B Plain"); }
         field(10; "O Base Text"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Base Row"."Base Text"); }
+        field(11; "O N Stale"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Setter"."N Stale"); }
     }
     keys { key(PK; "O Key") { } }
 }
@@ -78,6 +80,7 @@ query 50134 "QFNB Setter Flow"
             column(NOne; "O N One") { }
             column(NTwo; "O N Two") { }
             column(NUnit; "O N Unit") { }
+            column(NStale; "O N Stale") { }
             column(NOwn; "O N Own") { }
             column(NPlain; "O N Plain") { }
             column(BAdded; "O B Added") { }
@@ -97,6 +100,7 @@ query 50135 "QFNB Setter Normal"
             column(NOne; "N One") { }
             column(NTwo; "N Two") { }
             column(NUnit; "N Unit") { }
+            column(NStale; "N Stale") { }
             column(NOwn; "N Own") { }
             column(NPlain; "N Plain") { }
         }

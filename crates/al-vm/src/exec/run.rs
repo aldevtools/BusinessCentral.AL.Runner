@@ -594,6 +594,7 @@ impl Session {
         let lone_write = (lone == LoneBody::FieldRefWrite).then_some(self.tx.assert_frames.len());
         let outer = std::mem::replace(&mut self.lone_assert, lone_write);
         let pending_before = self.tx.open.deferred_insert.is_some();
+        let language = self.language_set_by_call();
         let body = self.run_range::<true>(chunk, f, pc, stop);
         self.lone_assert = outer;
         self.tx.assert_frames.pop();
@@ -618,6 +619,7 @@ impl Session {
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 self.add_top_frame(&mut e);
                 self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
+                self.restore_language_set_by_call(language);
                 // Temporaries of the body that the error left behind hold nothing alive.
                 for r in from.max(nl) as usize..f.locals.len() {
                     f.locals[r] = Value::Null;

@@ -21,24 +21,6 @@ codeunit 50137 "QFNB Setter Tests"
     end;
 
     [Test]
-    procedure FlowNColourBritish()
-    var
-        Q: Query "QFNB Setter Flow";
-    begin
-        InLanguage(2057);
-        AreEqual('Colour', Q.ColumnCaption(NColour));
-    end;
-
-    [Test]
-    procedure NormalNColourBritish()
-    var
-        Q: Query "QFNB Setter Normal";
-    begin
-        InLanguage(2057);
-        AreEqual('Colour', Q.ColumnCaption(NColour));
-    end;
-
-    [Test]
     procedure FlowNOneEnglish()
     var
         Q: Query "QFNB Setter Flow";
@@ -198,6 +180,65 @@ codeunit 50137 "QFNB Setter Tests"
     begin
         InLanguage(1033);
         AreEqual('Added Caption', Q.ColumnCaption(BAdded));
+    end;
+
+    // The first report replaces the session's language while it has the same one. The second report is not touched by that.
+    [Test]
+    procedure FlowNTwoFrenchInTheNextReport()
+    var
+        First: Report "QFNB Session Language";
+        Next: Report "QFNB Session Language";
+        Names: List of [Text];
+    begin
+        InLanguage(1036);
+        First.Prepare(1036, 1031, false, Names);
+        First.Run();
+        Next.Prepare(1036, 0, false, Names);
+        Next.Run();
+        AreEqual('Two Last French', Names.Get(1));
+    end;
+
+    // The en-US file has a unit for an earlier Caption.
+    [Test]
+    procedure FlowNStaleEnglish()
+    var
+        Q: Query "QFNB Setter Flow";
+    begin
+        InLanguage(1033);
+        AreEqual('New Caption', Q.ColumnCaption(NStale));
+    end;
+
+    // The error takes back the language that the failed statements set.
+    [Test]
+    procedure FlowSystemFieldAfterACaughtError()
+    var
+        Q: Query "QFNB Flow";
+    begin
+        GlobalLanguage(1036);
+        asserterror begin
+            GlobalLanguage(1031);
+            Error('x');
+        end;
+        AreEqual('Créé à', Q.ColumnCaption(Created));
+    end;
+
+    // Main refuses these beside an en-US file, so they come last.
+    [Test]
+    procedure FlowNColourBritish()
+    var
+        Q: Query "QFNB Setter Flow";
+    begin
+        InLanguage(2057);
+        AreEqual('Colour', Q.ColumnCaption(NColour));
+    end;
+
+    [Test]
+    procedure NormalNColourBritish()
+    var
+        Q: Query "QFNB Setter Normal";
+    begin
+        InLanguage(2057);
+        AreEqual('Colour', Q.ColumnCaption(NColour));
     end;
 
     // The session of each test codeunit starts in 1033, and every test here sets its own language.

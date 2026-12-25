@@ -75,3 +75,11 @@ QFNB Setter Danish Tests::FlowBaseTextDanish	ASSUMED query-flowfield-column-name
 QFNB Setter Danish Tests::NormalBaseTextDanish	ASSUMED query-flowfield-column-name (corpus PR 2809)
 QFNB Refused Tests::MaxSystemFieldCzech	REFUSED the caption of query column
 QFNB Refused Tests::LookupCaptionMLChinese	REFUSED the caption of query column
+QFNB Setter Tests::FlowNTwoFrenchInTheNextReport	ASSUMED query-flowfield-column-name (corpus PR 2809)
+QFNB Refused Tests::LookupLanguageReplacedInInnerReport	REFUSED the caption of query column
+QFNB Setter Danish Tests::FlowNStaleDanish	ASSUMED query-flowfield-column-name (corpus PR 2809)
+QFNB Setter Danish Tests::NormalNStaleDanish	ASSUMED query-flowfield-column-name (corpus PR 2809)
+QFNB Setter Danish Tests::FlowNOneDanish	ASSUMED query-flowfield-column-name (corpus PR 2809)
+QFNB Setter Danish Tests::NormalNOneDanish	ASSUMED query-flowfield-column-name (corpus PR 2809)
+QFNB Setter Tests::FlowNStaleEnglish	ASSUMED query-flowfield-column-name (corpus PR 2809)
+QFNB Setter Tests::FlowSystemFieldAfterACaughtError	ASSUMED query-flowfield-column-name (corpus PR 2809)

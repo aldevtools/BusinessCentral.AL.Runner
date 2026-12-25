@@ -272,7 +272,7 @@ fn danish(name: &str, units: Vec<(String, String)>) -> al_ir::TranslationFile {
         target_language: "da-DK".into(),
         units,
         error: None,
-        states: Vec::new(),
+        ..Default::default()
     }
 }
 

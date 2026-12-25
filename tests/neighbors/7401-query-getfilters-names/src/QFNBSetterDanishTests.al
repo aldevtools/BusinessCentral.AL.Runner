@@ -111,6 +111,44 @@ codeunit 50138 "QFNB Setter Danish Tests"
         AreEqual('Changed da', Q.ColumnCaption(BaseText));
     end;
 
+    // The unit was written for an earlier Caption, so it does not count.
+    [Test]
+    procedure FlowNStaleDanish()
+    var
+        Q: Query "QFNB Setter Flow";
+    begin
+        InLanguage(1030);
+        AreEqual('New Caption', Q.ColumnCaption(NStale));
+    end;
+
+    [Test]
+    procedure NormalNStaleDanish()
+    var
+        Q: Query "QFNB Setter Normal";
+    begin
+        InLanguage(1030);
+        AreEqual('New Caption', Q.ColumnCaption(NStale));
+    end;
+
+    // The unit was written for an earlier Caption of the extension, so it does not count.
+    [Test]
+    procedure FlowNOneDanish()
+    var
+        Q: Query "QFNB Setter Flow";
+    begin
+        InLanguage(1030);
+        AreEqual('One First', Q.ColumnCaption(NOne));
+    end;
+
+    [Test]
+    procedure NormalNOneDanish()
+    var
+        Q: Query "QFNB Setter Normal";
+    begin
+        InLanguage(1030);
+        AreEqual('One First', Q.ColumnCaption(NOne));
+    end;
+
     // The session of each test codeunit starts in 1033, and every test here sets its own language.
     local procedure InLanguage(LanguageId: Integer)
     begin

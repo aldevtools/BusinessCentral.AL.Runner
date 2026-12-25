@@ -167,13 +167,65 @@ codeunit 50121 "QFNB Kept Tests"
         AreEqual('Created By', Caption);
     end;
 
-    // Which extension wins is not measured: main's answer stays.
+    // Two extensions set the Caption: the last one counts, as on main.
     [Test]
     procedure NormalTwoExtensions()
     var
         Q: Query "QFNB Twice Normal";
     begin
         AreEqual('Twice Second', Q.ColumnCaption(Twice));
+    end;
+
+    // The en-US file has a unit for an earlier Caption.
+    [Test]
+    procedure NormalStaleUnitEnglish()
+    var
+        Q: Query "QFNB Setter Normal";
+    begin
+        AreEqual('New Caption', Q.ColumnCaption(NStale));
+    end;
+
+    [Test]
+    procedure NormalStaleUnitOfAnExtensionEnglish()
+    var
+        Q: Query "QFNB Setter Normal";
+    begin
+        AreEqual('One First', Q.ColumnCaption(NOne));
+    end;
+
+    [Test]
+    procedure NormalSystemFieldAfterACaughtError()
+    var
+        Q: Query "QFNB Normal";
+        Caption: Text;
+    begin
+        asserterror SetLanguageAndFail(1031);
+        Caption := Q.ColumnCaption(CreatedBy);
+        SetLanguage(1033);
+        AreEqual('Created By', Caption);
+    end;
+
+    [Test]
+    procedure LeavesTheSessionInGerman()
+    begin
+        GlobalLanguage(1031);
+    end;
+
+    [Test]
+    procedure NormalSystemFieldInTheNextTest()
+    var
+        Q: Query "QFNB Normal";
+        Caption: Text;
+    begin
+        Caption := Q.ColumnCaption(CreatedBy);
+        SetLanguage(1033);
+        AreEqual('Created By', Caption);
+    end;
+
+    local procedure SetLanguageAndFail(LanguageId: Integer)
+    begin
+        GlobalLanguage(LanguageId);
+        Error('x');
     end;
 
     local procedure SetLanguage(LanguageId: Integer)

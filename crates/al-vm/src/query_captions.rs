@@ -118,7 +118,7 @@ impl Session {
                 .map(str::to_string)
                 .ok_or_else(|| format!("system field {} in language {language} (not pinned)", f.name));
         }
-        let sources = self.caption_sources(t, field);
+        let sources = self.caption_sources(t, field)?;
         for language in self.caption_languages()? {
             let [own, primary] = language_names(language);
             for (code, culture) in [own, primary].into_iter().flatten() {
@@ -142,27 +142,24 @@ impl Session {
     /// extensions that set it, last applied first ([`Session::table_extensions_in_order`]), then the declaration
     /// (corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_SeveralExtensions,
     /// corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_ExtensionsOfSeveralApps).
-    fn caption_sources(&self, t: &TableDef, field: usize) -> Vec<CaptionSource> {
+    fn caption_sources(&self, t: &TableDef, field: usize) -> Result<Vec<CaptionSource>, String> {
         let objects = &self.engine.program.objects;
         let table = &objects[t.object as usize];
         let Some(declared) = table.table.as_ref().and_then(|s| s.fields.get(field)) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         let source = |object: u32, properties: &[(String, String)], kind: &str| {
             let (app, unit) = self.caption_unit(t, field, object, kind);
-            CaptionSource {
+            Ok(CaptionSource {
                 app,
                 unit,
                 ml: properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("CaptionML")),
-                entries: declared_captions(properties),
-            }
+                entries: declared_captions(properties)?,
+            })
         };
         let Some((declaration, modified)) = declared.caption_set_by.split_first() else {
-            return vec![source(
-                declared.declared_in.unwrap_or(t.object),
-                &declared.properties,
-                "Field",
-            )];
+            let object = declared.declared_in.unwrap_or(t.object);
+            return Ok(vec![source(object, &declared.properties, "Field")?]);
         };
         let by: Vec<usize> = modified.iter().map(|m| m.object as usize).collect();
         let order = self.table_extensions_in_order(t.object as usize, &by);
@@ -181,13 +178,12 @@ impl Session {
     fn caption_entry(&self, sources: &[CaptionSource], code: &str, culture: &str) -> Result<Option<String>, String> {
         for source in sources {
             if !source.ml
-                && let Some(text) = self.culture_unit(source.app, &source.unit, culture)?
+                && let Some(text) = self.culture_unit(source.app, &source.unit, culture, source.entry("ENU"))?
             {
                 return Ok(Some(text));
             }
-            let entry = source.entries.iter().find(|(k, _)| k.eq_ignore_ascii_case(code));
-            if let Some((_, text)) = entry {
-                return Ok(Some(text.clone()));
+            if let Some(text) = source.entry(code) {
+                return Ok(Some(text.to_string()));
             }
         }
         Ok(None)
@@ -205,20 +201,28 @@ struct CaptionSource {
     entries: Vec<(String, String)>,
 }
 
-/// The captions that `properties` of one object state, by language code. A Caption is the ENU entry.
-fn declared_captions(properties: &[(String, String)]) -> Vec<(String, String)> {
+impl CaptionSource {
+    fn entry(&self, code: &str) -> Option<&str> {
+        let entry = self.entries.iter().find(|(k, _)| k.eq_ignore_ascii_case(code));
+        entry.map(|(_, text)| text.as_str())
+    }
+}
+
+/// The captions that `properties` of one object state, by language code. A Caption is the ENU entry. `Err`: a property that
+/// cannot be read.
+fn declared_captions(properties: &[(String, String)]) -> Result<Vec<(String, String)>, String> {
     let mut out: Vec<(String, String)> = Vec::new();
     for (name, value) in properties {
         let entries = match name.to_ascii_lowercase().as_str() {
             "caption" => string_literal(value)
                 .map(|text| vec![("ENU".into(), text)])
-                .unwrap_or_default(),
-            "captionml" => ml_entries(value).unwrap_or_default(),
+                .ok_or_else(|| format!("the Caption {value} (not a text)"))?,
+            "captionml" => ml_entries(value)?,
             _ => continue,
         };
         out.extend(entries);
     }
-    out
+    Ok(out)
 }
 
 /// The caption of system field `id`: `timestamp` for SystemRowVersion in every language, else the measured texts.

@@ -28,6 +28,16 @@
           <target>Changed da</target>
           <note from="Xliff Generator" annotates="general" priority="3">TableExtension QFNB Base Ext - Change Base Text - Property Caption</note>
         </trans-unit>
+        <trans-unit id="Table 3426381878 - Field 2441373779 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Old Caption</source>
+          <target>Old da</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table QFNB Setter - Field N Stale - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3426381878 - Change 3314446502 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Old First</source>
+          <target>Old First da</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table QFNB Setter - Change N One - Property Caption</note>
+        </trans-unit>
       </group>
     </body>
   </file>

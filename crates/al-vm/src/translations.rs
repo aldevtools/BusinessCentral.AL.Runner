@@ -351,31 +351,19 @@ impl Session {
         let Some(culture) = crate::platform::culture_name(language) else {
             return refuse("the language's culture is not known");
         };
-        let pick = |own: bool| -> Vec<usize> {
-            (0..heads.len())
-                .filter(|&i| {
-                    let f = &heads[i];
-                    if own {
-                        f.error.is_some() || f.target_language.eq_ignore_ascii_case(culture)
-                    } else {
-                        f.error.is_none()
-                            && !f.target_language.eq_ignore_ascii_case(culture)
-                            && family(&f.target_language) == family(culture)
-                    }
-                })
-                .collect()
-        };
-        let (own, others) = (pick(true), pick(false));
+        let own = files_of_culture(heads, culture);
+        let others =
+            (0..heads.len()).filter(|i| !own.contains(i) && family(&heads[*i].target_language) == family(culture));
         // A file of the same language for another culture matters only when it has the unit: without one the source text
         // stays whichever file BC picks (corpus:"LT EL Evaluate Language" EL_Enum_NLB_2067: the enum has no unit in the
         // app's nl-NL file; read under nl-BE).
         let mut others_with_unit = Vec::new();
         let mut fallback = true;
-        for &i in &others {
-            let f = a.translation_file(i);
-            if let Some(e) = &f.error {
-                return refuse(&format!("the translation file {} could not be read: {e}", f.name));
-            }
+        for i in others {
+            let f = match readable_file(a, i) {
+                Ok(f) => f,
+                Err(why) => return refuse(&why),
+            };
             if let Some(unit) = f.unit(xliff) {
                 others_with_unit.push(unit);
                 fallback &= PINNED_FALLBACKS
@@ -388,10 +376,10 @@ impl Session {
                 "two translation files for {culture}, or one that could not be read"
             )),
             ([i], others) => {
-                let file = a.translation_file(*i);
-                if let Some(e) = &file.error {
-                    return refuse(&format!("the translation file {} could not be read: {e}", file.name));
-                }
+                let file = match readable_file(a, *i) {
+                    Ok(file) => file,
+                    Err(why) => return refuse(&why),
+                };
                 let unit = file.unit(xliff);
                 if !others.is_empty() {
                     // The culture's own file decides whether or not it has the unit; without one the source text stays
@@ -645,33 +633,46 @@ impl Session {
         self.field_unit(t, pos, table, named, kind, "Caption")
     }
 
-    /// The text of unit `xliff` in the translation file of app `app` for exactly `culture`, `None` without one. Refused: files that
-    /// cannot be read, and two files for the culture that have the unit (not pinned).
-    pub(crate) fn culture_unit(&self, app: usize, xliff: &str, culture: &str) -> Result<Option<String>, String> {
+    /// The text of unit `xliff` in the translation file of app `app` for exactly `culture`, `None` without one. A unit whose
+    /// source is not the caption the object declares, `declared`, does not count; without a declared caption, or beside an empty
+    /// one, every unit counts (corpus-pr2809:"LT QFE Caption Setters"/ColumnCaption_FlowField_SourceOfTheUnit). Refused: files that
+    /// cannot be read, two files for the culture that have the unit, and a file whose `original` is not the app's name, where BC
+    /// takes units by another rule (not pinned).
+    pub(crate) fn culture_unit(
+        &self,
+        app: usize,
+        xliff: &str,
+        culture: &str,
+        declared: Option<&str>,
+    ) -> Result<Option<String>, String> {
         let Some(a) = self.engine.program.apps.get(app).filter(|a| a.translations) else {
             return Ok(None);
         };
         let heads = a.translation_heads();
-        if heads.is_empty() || heads.iter().any(|f| f.error.is_some()) {
+        if heads.is_empty() {
             return Err(format!("a translation file of app {} that cannot be read", a.name));
         }
         let mut found = None;
-        let of_culture = |i: &usize| heads[*i].target_language.eq_ignore_ascii_case(culture);
-        for file in (0..heads.len()).filter(of_culture).map(|i| a.translation_file(i)) {
-            if let Some(why) = &file.error {
-                return Err(format!("the translation file {} could not be read: {why}", file.name));
-            }
+        for i in files_of_culture(heads, culture) {
+            let file = readable_file(a, i)?;
             if let Some(unit) = file.unit(xliff) {
                 if found.is_some() {
                     return Err(format!(
-                        "the unit {xliff} of translation file {} (not pinned)",
-                        file.name
+                        "the unit {xliff} in two translation files for {culture} (not pinned)"
                     ));
                 }
-                found = Some(unit);
+                if !file.original.eq_ignore_ascii_case(&a.name) {
+                    return Err(format!(
+                        "the unit {xliff} of translation file {}, written for app {} (not pinned)",
+                        file.name, file.original
+                    ));
+                }
+                found = Some((file, unit));
             }
         }
-        unit_text(found)
+        let current =
+            |file: &al_ir::TranslationFile| declared.is_none_or(|d| d.is_empty() || file.has_source(xliff, d));
+        unit_text(found.filter(|(file, _)| current(file)).map(|(_, unit)| unit))
     }
 
     /// Whether app `app` may translate into `language` ([`translates_into`]).
@@ -1129,6 +1130,21 @@ fn extension_declares_caption(e: &al_ir::Object) -> bool {
     e.properties
         .iter()
         .any(|(k, _)| k.eq_ignore_ascii_case("Caption") || k.eq_ignore_ascii_case("CaptionML"))
+}
+
+/// The positions in `heads` of the files for exactly `culture`, and of those whose language could not be read.
+fn files_of_culture(heads: &[al_ir::TranslationFile], culture: &str) -> Vec<usize> {
+    let of_culture = |f: &al_ir::TranslationFile| f.error.is_some() || f.target_language.eq_ignore_ascii_case(culture);
+    (0..heads.len()).filter(|&i| of_culture(&heads[i])).collect()
+}
+
+/// Translation file `index` of app `a`; `Err` says why it could not be read.
+fn readable_file(a: &al_ir::AppInfo, index: usize) -> Result<&al_ir::TranslationFile, String> {
+    let file = a.translation_file(index);
+    match &file.error {
+        Some(why) => Err(format!("the translation file {} could not be read: {why}", file.name)),
+        None => Ok(file),
+    }
 }
 
 /// The text unit `unit` gives (`None`: no unit, the source text stays). A unit without a state gives its target
