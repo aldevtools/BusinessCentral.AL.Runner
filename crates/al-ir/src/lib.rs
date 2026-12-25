@@ -56,6 +56,11 @@ pub struct Program {
     /// it runs of this program.
     #[serde(default)]
     pub assumes: Vec<al_builtins::assumptions::Assumption>,
+    /// The tables (index into `objects`, ascending) whose every use rests on an unprobed assumption: a test that uses one
+    /// carries the id (al-vm `tables.rs`), a test that does not carries nothing. A table can stand here with two ids. Filled
+    /// by al-sema `lower/assemble.rs`, `assumed_objects`. Empty for nearly every program.
+    #[serde(default)]
+    pub assumed_objects: Vec<(u32, al_builtins::assumptions::Assumption)>,
     /// The apps (index into `apps`, ascending) an answer of whose compile rested on a dependency only a floor implies (al-sema
     /// `Workspace::apps_using_implied_dependencies`, assumption `application-floor-implies-dependencies`, set by al-testrun
     /// `apply_manifests`): a test that reaches an object of one, or an object one extends, carries the id (al-vm
@@ -946,6 +951,9 @@ pub struct ReportColumn {
     pub auto_format_type: Option<String>,
     #[serde(default)]
     pub auto_format_expression: Option<String>,
+    /// The routine that evaluates `auto_format_expression` for each Decimal value of the column, when BC does.
+    #[serde(default)]
+    pub format_routine: Option<usize>,
     /// The syntax of the source expression. No runtime path reads it since every dataset Decimal shape is pinned
     /// (corpus:"RPT DecRound Source Tests"); kept until it is removed from the IR.
     #[serde(default)]
@@ -2250,6 +2258,10 @@ pub struct Routine {
     /// The routine is declared `internal`.
     #[serde(default)]
     pub internal: bool,
+    /// The parameters its source declares, as far as a caller by name needs them (`ErrorInfo.AddAction`). Also set on a routine that
+    /// has no body because nothing reached it or it was refused, whose `params` and `locals` are empty.
+    #[serde(default)]
+    pub signature: al_builtins::native::Signature,
 }
 
 fn no_pos() -> u32 {
@@ -2753,6 +2765,7 @@ mod tests {
             has_with: false,
             local: false,
             internal: false,
+            signature: Default::default(),
         }
     }
 
@@ -2816,6 +2829,7 @@ mod tests {
             apps: vec![],
             tdd_stubs: vec!["C: procedure \"P\"()".into()],
             assumes: vec![al_builtins::assumptions::Assumption::MovedTableStubOfDependency],
+            assumed_objects: vec![(2, al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp)],
             implied_compile_apps: vec![1],
             table_extension_order: vec![(0, Some(vec![2, 1])), (3, None)],
             enum_value_order: vec![(0, vec![0, 2, 1])],
@@ -2875,6 +2889,7 @@ mod tests {
                     has_with: false,
                     local: false,
                     internal: false,
+                    signature: Default::default(),
                     body: vec![
                         Stmt::Pos(0),
                         Stmt::Assign(

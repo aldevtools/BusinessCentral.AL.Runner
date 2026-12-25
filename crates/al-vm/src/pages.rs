@@ -224,6 +224,7 @@ mod end_move_no_read;
 mod flowfield_hidden;
 pub(crate) use background::BgWorker;
 mod choice_entry;
+mod closed_on_no_row;
 mod document_handler_error;
 mod filter;
 mod filter_enum;
@@ -237,6 +238,7 @@ mod hand_on_cells;
 mod hand_on_page_shape;
 mod hand_on_route;
 mod host_moves_quiet_parts;
+mod line_breaks;
 mod modal_close_outside_lookup;
 mod modal_handler_error;
 mod page_run_close;
@@ -259,6 +261,8 @@ mod read_backwards;
 mod read_only_host_part;
 mod relation_lookup;
 pub(crate) mod relation_lookup_close;
+mod relation_lookup_close_only;
+pub(crate) use relation_lookup_close_only::LookupCall;
 mod relation_text_entry;
 mod row_var_outside_call;
 mod split_key_view;
@@ -319,6 +323,7 @@ mod report_preview_open;
 use empty_view_update::EmptyViewMove;
 mod blank_record;
 mod blank_record_held;
+mod close_in_action;
 mod control_as;
 mod ext_column_visible;
 mod ext_validate_part_reads;
@@ -454,9 +459,9 @@ pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
     ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
-    LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, PartSaveSwallowed, ReadBackwards,
-    ReadUpFromLast, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control,
-    test_control_by_id,
+    LiteralClassesAtOpen, LookupKind, MainClose, ModalRun, OpenEditable, PageMode, PageState, PartSaveSwallowed,
+    ReadBackwards, ReadUpFromLast, ShownRow, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value,
+    st_of, test_control, test_control_by_id,
 };
 
 impl Session {

@@ -285,59 +285,7 @@ impl Session {
                 ));
             }
         }
-        // OnInstallAppPerDatabase runs with CompanyName() empty. IsEmpty and FindFirst of a per-company table fail there
-        // with `You must choose a company before you can access the "<table>" table.` for a table without a Caption
-        // (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder, reads at corpus:"LT BF Install Writer"/TryIsEmpty, corpus:"LT BF Install Writer"/TryFindFirst; ADR-046
-        // amendment 1, A5). The code BC gave, DB:Ok, waits for the Windows check (a Linux suspect), so it is not pinned.
-        // Every other operation, and a table with a Caption, is not pinned: refused below.
-        if self.cx.company.is_empty()
-            && t.per_company
-            && !rec.borrow().temporary
-            && matches!(method, RecordOp::IsEmpty | RecordOp::FindFirst)
-            && !self.engine.program.objects[t.object as usize]
-                .properties
-                .iter()
-                .any(|(k, _)| k.eq_ignore_ascii_case("Caption"))
-        {
-            return Err(Signal::Error(Box::new(AlError {
-                message: format!(
-                    "You must choose a company before you can access the \"{}\" table.",
-                    t.name
-                ),
-                code: al_builtins::native::UNPINNED_ERROR.into(),
-                call_stack: String::new(),
-                ..Default::default()
-            })));
-        }
-        if self.cx.company.is_empty()
-            && t.per_company
-            && !rec.borrow().temporary
-            && matches!(
-                method,
-                RecordOp::Insert
-                    | RecordOp::Modify
-                    | RecordOp::Delete
-                    | RecordOp::DeleteAll
-                    | RecordOp::ModifyAll
-                    | RecordOp::Rename
-                    | RecordOp::Truncate
-                    | RecordOp::Get
-                    | RecordOp::Find
-                    | RecordOp::FindFirst
-                    | RecordOp::FindLast
-                    | RecordOp::FindSet
-                    | RecordOp::Next
-                    | RecordOp::Count
-                    | RecordOp::IsEmpty
-                    | RecordOp::CalcFields
-                    | RecordOp::CalcSums
-            )
-        {
-            return unsupported(format!(
-                "{method} on the per-company table {} with no company chosen (BC: \"You must choose a company before you can access the ...\")",
-                t.name
-            ));
-        }
+        self.no_company_gate(&t, method, rec, &cx.company, args)?;
         if matches!(
             method,
             RecordOp::Insert
@@ -1437,7 +1385,7 @@ impl Session {
                     r.filters.remove_key(pos, group);
                     return Ok(Value::Null);
                 }
-                self.check_set_filter_text(&t, pos, &text, &ty)?;
+                self.check_set_filter_text(&t, pos, rec, &text, from_al || fieldref, args)?;
                 let enums = self.enum_members_fn();
                 let date_ctx = self.date_filter_context_for(&text);
                 let parse = |text: &str| {

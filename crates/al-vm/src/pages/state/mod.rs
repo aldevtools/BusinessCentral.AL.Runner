@@ -34,9 +34,9 @@ mod stages;
 mod tree_call_set;
 mod window;
 pub use after_go_to_key::AfterGoToKey;
-pub use calls_after_open::{AfterOpenCall, CallsAfterOpen};
+pub use calls_after_open::{AfterOpenCall, CallsAfterOpen, Moves};
 pub use caption_set::CaptionSet;
-pub use close::{CloseOutcome, veto_error};
+pub use close::{CloseOutcome, ShownRow, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
@@ -428,6 +428,18 @@ impl ValidateStart {
             ran: None,
         }
     }
+}
+
+/// What the runner did at a `CurrPage.Close()` in an action before the restore was served.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MainClose {
+    /// Left Rec and read nothing more.
+    #[default]
+    Nothing,
+    /// Read the shown row back, with one more read after the action.
+    Read,
+    /// Refused a moved Rec on a page without both row triggers.
+    Refused,
 }
 
 /// The test client's state for one page (ADR-012). Fields grow with the
@@ -898,6 +910,8 @@ pub struct PageState {
     /// The test's calls on the page and its parts since it opened, counted for the close after a part's second read at the
     /// open (`state/calls_after_open.rs`, `part_refill_at_open.rs`).
     pub calls_after_open: CallsAfterOpen,
+    /// The fields of Rec before the value the test types into the page now, while that call runs (`pinned_shape.rs`).
+    pub fields_typed_over: Option<Vec<Value>>,
     /// A list opened for edit over an empty view went back to its new-row line after an action stored one row through another
     /// variable: First then reads that row as the list reads it on open (corpus:"LT PnG Show Row"/QG_EmptyList_InsertViaOtherVariable_StepLog).
     pub empty_list_row_behind: bool,
@@ -1005,14 +1019,21 @@ pub struct PageState {
     pub lookup_page_from_table: bool,
     /// Page triggers (the page's or an extension's) run on this page so far.
     pub triggers_run: u64,
-    /// The fields of the row a list showed when the running action started (None outside an action): an action that put another
-    /// row into Rec and called CurrPage.Close() gets this row back (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction).
-    pub action_shown_row: Option<Vec<Value>>,
+    /// The row and view a list showed when the running action started (None outside an action): CurrPage.Close() in the action
+    /// puts them back (`pages/close_in_action.rs`).
+    pub action_shown_row: Option<Box<ShownRow>>,
     /// The action left another row (another primary key) in Rec: the list reads that row again from the table, unsaved values
     /// dropped (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_ThenClose `P.AGR(B,changed B);P.AGR(B,orig B)`).
     pub rec_moved_other: bool,
     /// CurrPage.Close() in the running action put the shown row back into Rec (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction): one more read follows the action.
     pub close_restored_row: bool,
+    /// The read after the action gets the shown row from the table first (`pages/close_in_action.rs`).
+    pub close_rereads_row: bool,
+    /// What main did at the close the restore now serves: an unmeasured shape keeps that (`pages/close_in_action.rs`).
+    pub close_main_did: MainClose,
+    /// The running action's CurrPage.Close() is a measured one, on either path: the primary key of the shown row
+    /// (`pages/close_in_action.rs`).
+    pub close_measured: Option<Vec<Value>>,
     /// A card closed by its deleted row moved to another row and read it before OnQueryClosePage: the read of the row that
     /// follows a close in the action is not made for it (corpus:"LT Y89 Gone Single Move"/Y89_CA_Get_OpenEdit_3Row_delcur_last).
     pub gone_closed_on_row: bool,
@@ -1063,6 +1084,12 @@ pub struct PageState {
     /// `SetSelectionFilter` on the empty modal Worksheet answered once since the page opened
     /// (`empty_modal_worksheet_selection`); its pin makes one call.
     pub empty_selection_given: bool,
+    /// `LookupMode(..)` ran in OnOpenPage, or changed it in OnInit, which runs once per variable (`closed_on_no_row.rs`).
+    pub lookup_set_in_open: bool,
+    /// `SetRecord` ran on the page variable after its page closed (`closed_on_no_row.rs`).
+    pub set_record_after_close: bool,
+    /// A `Run` of the page variable since its page last opened (`closed_on_no_row.rs`).
+    pub ran_non_modal: bool,
     /// The fields of a part's Rec when the test's last SetValue on it began (`control_set_value`).
     pub row_before_write: Option<Vec<Value>>,
     /// The next first read of this part asks OnFindRecord `=>` instead of `=><` (`part_refresh_find_forward.rs`, al-runner
@@ -1466,6 +1493,13 @@ impl PageState {
         self.part_opened_on_moved_rec = None;
     }
 
+    /// What page code did to `CurrPage.Editable` in an earlier open, cleared as the page opens.
+    pub fn forget_editable_set_by_code(&mut self) {
+        self.editable_off = false;
+        self.editable_off_in_open = false;
+        self.editable_set_later = None;
+    }
+
     /// What the page shows over its view: `Off` whenever the cursor stands on a row or the new-row line, so no reader sees a
     /// blank record behind a row (`blank_record.rs` table of states).
     pub fn no_row(&self) -> NoRow {
@@ -1790,6 +1824,7 @@ impl PageState {
         self.tree_call_set = TreeCallSet::default();
         self.tree_calls_eventful = false;
         self.calls_after_open = CallsAfterOpen::default();
+        self.fields_typed_over = None;
         self.open_end = None;
         self.empty_list_landing = None;
         self.factbox_line = Default::default();

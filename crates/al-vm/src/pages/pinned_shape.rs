@@ -176,6 +176,16 @@ pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {
     (!s.test_calls_overflow).then(|| s.test_calls.iter().copied().filter(|c| *c != TestCall::Read).collect())
 }
 
+/// Whether object `object` declares no property but PageType, SourceTable, ApplicationArea, UsageCategory and Caption (which
+/// run nothing and change no read) and those of `extra` (lower case).
+pub(super) fn properties_within(engine: &Engine, object: usize, extra: &[&str]) -> bool {
+    const PLAIN: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
+    engine.program.objects[object].properties.iter().all(|(k, _)| {
+        let k = k.to_ascii_lowercase();
+        PLAIN.contains(&k.as_str()) || extra.contains(&k.as_str())
+    })
+}
+
 /// Whether every property of `props` is one of `allowed` (by name): the allow-list a pinned shape checks the controls, tables
 /// or fields it covers with.
 pub(in crate::pages) fn props_in<V>(props: &[(String, V)], allowed: &[&str]) -> bool {
@@ -469,6 +479,9 @@ impl Session {
             _ => None,
         };
         self.note_tree_call(st, call, on);
+        if let Some(log) = self.pages.lookup_calls.borrow_mut().as_mut() {
+            log.push((Rc::downgrade(st), call));
+        }
         self.note_shown_vars(st, method, call, control);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
@@ -513,6 +526,8 @@ impl Session {
             (TestCall::Page(PageMethod::Cancel), None) if self.moved_rec_cancel_no_op(st) => Served::NoOp,
             _ => Served::No,
         };
+        let typed_over =
+            (part.is_none() && plain_write).then(|| self.page_rec(&root).borrow().fields.clone().into_vec());
         let mark = self.write_mark();
         let page = self.gap_page_view(&root);
         let stepped_up = Self::stepped_up(st);
@@ -561,6 +576,7 @@ impl Session {
         }
         r.probe_call = Some((part.is_some(), call));
         r.calls_after_open.started(kind, stepped_up);
+        r.fields_typed_over = typed_over;
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
             r.tree_calls.push(TreeCall {
@@ -582,6 +598,11 @@ impl Session {
         }
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
+        let typed_over = root.borrow_mut().fields_typed_over.take();
+        let value_changed = typed_over.is_some_and(|before| {
+            let after = self.page_rec(&root).borrow().fields.clone().into_vec();
+            !before.iter().zip(&after).all(|(b, a)| b.identical(a))
+        });
         let no = matches!(result, Ok(Value::Boolean(false)));
         let pending = root.borrow_mut().probe_call.take();
         let progress = pending.map(|(on_part, call)| {
@@ -593,6 +614,9 @@ impl Session {
             }
         });
         let mut r = root.borrow_mut();
+        if value_changed {
+            r.calls_after_open.mark_host_value_changed();
+        }
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
@@ -874,7 +898,6 @@ impl Session {
 
     /// The page half of `page_code_is`: its first two points, the source table not read (`pin.table_triggers` unused).
     pub(super) fn page_own_code_is(&self, st: &St, pin: &PinnedCode) -> bool {
-        const PLAIN: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -889,10 +912,7 @@ impl Session {
             && page.extensions.is_empty()
             && page.ext_triggers.is_empty()
             && !engine.events.any_subscriber_of(object);
-        let properties = engine.program.objects[object].properties.iter().all(|(k, _)| {
-            let k = k.to_ascii_lowercase();
-            PLAIN.contains(&k.as_str()) || pin.properties.contains(&k.as_str())
-        });
+        let properties = properties_within(&engine, object, pin.properties);
         let controls = page.controls.iter().all(|c| {
             let kind = match c.kind {
                 ir::ControlKind::Repeater | ir::ControlKind::Group => c.binding == ir::Binding::None,

@@ -54,6 +54,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         saved_rows,
         saved_row_pending,
         traps,
+        lookup_calls,
         scope_unpinned,
         unlinked_part_unserved,
         bg_worker,
@@ -102,6 +103,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         onvalidate_pages,
     } = p;
     action_tally.is_none()
+        && lookup_calls.borrow().is_none()
         && saved_values.is_empty()
         && saved_values_committed.is_empty()
         && test_end_values.is_as_new()
@@ -210,6 +212,9 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         next_bound_fields,
         publisher_bound_fields,
         next_option_hops,
+        next_option_shown,
+        publisher_captions,
+        captions_shown,
         next_hand_on_origins,
         next_option_carried,
         publisher_option_carried,
@@ -279,6 +284,9 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         reads::as_new(next_bound_fields.is_none(), "events.next_bound_fields"),
         reads::as_new(publisher_bound_fields.is_none(), "events.publisher_bound_fields"),
         reads::as_new(next_option_hops.is_empty(), "events.next_option_hops"),
+        reads::as_new(next_option_shown.is_empty(), "events.next_option_shown"),
+        reads::as_new(publisher_captions.is_none(), "events.publisher_captions"),
+        reads::as_new(captions_shown.is_empty(), "events.captions_shown"),
         reads::as_new(next_hand_on_origins.is_empty(), "events.next_hand_on_origins"),
         reads::as_new(next_option_carried.is_empty(), "events.next_option_carried"),
         reads::as_new(publisher_option_carried.is_empty(), "events.publisher_option_carried"),
@@ -404,7 +412,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         // With `print_only_if_detail`: held to false by [`report_as_new`], compared by value by [`report_stop`].
         zero_date_view_failed: _,
         // Set and taken inside one request page handler call.
-        page_save_cancel: _,
+        page_save_raised: _,
         report_executed,
         execute_parameters,
         report_run_modal_done,
@@ -425,6 +433,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         run_by_variable,
         system_printer,
         set_view_filters,
+        // Back to its old value when the call ends, and read only for a date filter text.
+        report_calls: _,
         // Read only while its run is the innermost running report, and a new run of the instance replaces it.
         item_views: _,
         dataset,

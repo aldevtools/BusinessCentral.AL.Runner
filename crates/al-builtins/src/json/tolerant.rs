@@ -5,6 +5,7 @@
 //! the depth (1: inside the root object or array, 2: a value of the root container, 0: after the root). Everywhere else the
 //! shapes of `Parser::measured` read alike for every type, from a Text and from an InStream, through the assumption
 //! `json-read-from-alike`. `//` comments read only at the pinned places. The readers other than `ReadFrom` take none of this.
+//! A stream that holds a zero byte takes only the shapes of `takes_from_zero_stream`, whatever the other two rules hold.
 //! Entry points: `Tolerated`, `Parser::tolerated`, `Parser::ws_at`, `Parser::unquoted_key`, `Parser::number_of_other_base`.
 
 use super::parse::{LEADING_ZERO, PResult, ParseError};
@@ -67,8 +68,13 @@ pub(super) enum Tolerated {
 
 impl Parser<'_> {
     /// Whether `ReadFrom` takes `shape` at the place the parser stands, standing `at` (for a value). Ask only when the shape is
-    /// there: a shape that no pinned test measures at this place marks the run.
+    /// there: a shape that no pinned test measures at this place marks the run, and so does one a zero byte stream takes.
     pub(super) fn tolerated(&mut self, shape: Tolerated, at: Option<StringAt>) -> bool {
+        if self.zero_stream {
+            let taken = takes_from_zero_stream(shape, at);
+            self.zero_form |= taken;
+            return taken;
+        }
         self.pinned(shape, at) || self.measured(shape, at)
     }
 
@@ -76,7 +82,7 @@ impl Parser<'_> {
     /// measures `shape`: all types read it alike, from a Text and from an InStream, at every place but the comments.
     fn measured(&mut self, shape: Tolerated, at: Option<StringAt>) -> bool {
         use Tolerated::*;
-        if self.reader == Reader::Other
+        if !self.reads_alike()
             || matches!(
                 shape,
                 CommentBeforeFirstKey | CommentAfterMember | CommentAfterComma | CommentAfterRoot
@@ -88,6 +94,11 @@ impl Parser<'_> {
         // A value that is the whole text was measured without more text behind it.
         self.root_shape |= at == Some(StringAt::Root);
         true
+    }
+
+    /// Whether the texts of `measured` cover this read: `ReadFrom`, but not from a stream that holds a zero byte.
+    fn reads_alike(&self) -> bool {
+        self.reader != Reader::Other && !self.zero_stream
     }
 
     /// Whether the pinned corpus measures `shape` at the place the parser stands, at the current depth.
@@ -151,7 +162,7 @@ impl Parser<'_> {
     }
 
     /// Takes one white space character that is no blank, tab or line end, or a zero byte of a Text. A zero byte of an
-    /// InStream is `parse_at`'s to refuse.
+    /// InStream is `Parser::blank`'s.
     pub(super) fn skip_other_white_space(&mut self) -> bool {
         let Some(c) = self.next_char() else {
             return false;
@@ -187,7 +198,7 @@ impl Parser<'_> {
             }
             // `{a²:1}` and the other digits of Latin-1 are no digits to BC (`q-superscript`).
             let letter_or_digit = c.is_alphabetic() || (c.is_numeric() && c > '\u{ff}');
-            if !c.is_ascii() && letter_or_digit && self.reader != Reader::Other {
+            if !c.is_ascii() && letter_or_digit && self.reads_alike() {
                 return Err(ParseError::Unsupported(
                     "a JSON key without quotes that holds other letters or digits than ASCII (not pinned)",
                 ));
@@ -233,7 +244,7 @@ impl Parser<'_> {
         // `007` reads as 7 (corpus:"LT P88 Value ReadFrom"/ReadFrom_Invalid `leading_zero`), which it is in octal too.
         let digits = String::from_utf8_lossy(&self.s[int_start..self.i]).into_owned();
         let octal = i64::from_str_radix(&digits, 8);
-        if self.reader == Reader::Other || octal.as_ref().is_ok_and(|n| digits.parse() == Ok(*n)) {
+        if !self.reads_alike() || octal.as_ref().is_ok_and(|n| digits.parse() == Ok(*n)) {
             return Ok(None);
         }
         self.tolerated(Tolerated::OctalNumber, Some(at));
@@ -259,6 +270,12 @@ impl Parser<'_> {
             Tolerated::HexNumberOther
         };
         if !self.tolerated(shape, Some(at)) {
+            // The cells of a stream with a zero byte hold `0x10` only.
+            if self.zero_stream && self.s[self.i] == b'x' {
+                return Err(ParseError::Unsupported(
+                    "a hexadecimal JSON number beyond a BigInteger (not pinned)",
+                ));
+            }
             return Ok(None);
         }
         self.i = from + n;
@@ -272,5 +289,19 @@ impl Parser<'_> {
         };
         let digits = rest.iter().take_while(|b| b.is_ascii_digit()).count();
         digits > 0 && !matches!(rest.get(digits), Some(b'e' | b'E'))
+    }
+}
+
+/// The shapes a stream with a zero byte takes, at any depth (`Assumption::JsonStreamZeroByte`): BC reads the texts that
+/// `OutStream.Write(Text)` wrote more widely than a Text (corpus PR 2680, `JsonReadFromUtf16NoBom.al`).
+fn takes_from_zero_stream(shape: Tolerated, at: Option<StringAt>) -> bool {
+    use Tolerated::*;
+    match shape {
+        // `.5`, `-.5`, `5.`, `0x10`, `-Infinity` and `undefined` as a member, an element and the root.
+        LeadingDot | NegativeLeadingDot | TrailingDot | HexNumber | InfinityWord | UndefinedWord => at.is_some(),
+        // `[,1]`, `{"a":[,1]}` and a root that starts with a comma (`,1` is `undefined`, which a JsonObject and a
+        // JsonArray do not take).
+        EmptyElement => true,
+        _ => false,
     }
 }
