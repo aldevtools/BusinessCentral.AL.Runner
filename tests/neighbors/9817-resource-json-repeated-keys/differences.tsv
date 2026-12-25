@@ -27,3 +27,5 @@ NB RJ Error Tests::ByteOrderMark_NoJson	ASSUMED resource-json-one-error
 NB RJ Error Tests::Utf16File	ASSUMED resource-json-one-error
 NB RJ Error Tests::OtherCharactersNoJson	ASSUMED resource-json-one-error
 NB RJ Refused Tests::ZeroBytesBetweenTokens	REFUSED GetResourceAsJson of a text with a zero byte outside a string
+NB RJ Refused Tests::ZeroByteBeforeObject	REFUSED GetResourceAsJson of a text with a zero byte outside a string
+NB RJ Refused Tests::RepeatedKey_TwoDifferentKeys	REFUSED duplicate keys in a JSON object

@@ -95,4 +95,34 @@ codeunit 78644 "NB RJ Refused Tests"
     begin
         Reads.Equal(Reads.Read('zero.json'), '?');
     end;
+
+    [Test]
+    procedure RepeatedKey_TwoDifferentKeys()
+    begin
+        Reads.Equal(Reads.Read('tworepeats.json'), '?');
+    end;
+
+    [Test]
+    procedure FormFeedBeforeObject()
+    begin
+        Reads.Equal(Reads.Read('formfeed.json'), '?');
+    end;
+
+    [Test]
+    procedure NoBreakSpaceBeforeObject()
+    begin
+        Reads.Equal(Reads.Read('nbsp.json'), '?');
+    end;
+
+    [Test]
+    procedure ObjectWithOtherCharacterOutsideString()
+    begin
+        Reads.Equal(Reads.Read('umlautkey.json'), '?');
+    end;
+
+    [Test]
+    procedure ZeroByteBeforeObject()
+    begin
+        Reads.Equal(Reads.Read('zerolead.json'), '?');
+    end;
 }

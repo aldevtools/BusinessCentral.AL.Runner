@@ -180,6 +180,7 @@ impl Parser<'_> {
     pub(super) fn object(&mut self) -> PResult<Handle> {
         self.i += 1;
         let mut kids: Vec<(String, Handle)> = Vec::new();
+        let mut first_repeated = false;
         self.ws_at(Tolerated::CommentBeforeFirstKey);
         if !self.eat(b'}') {
             loop {
@@ -212,6 +213,10 @@ impl Parser<'_> {
                 let v = self.value(StringAt::Member)?;
                 match kids.iter().position(|(e, _)| *e == k) {
                     None => kids.push((k, v)),
+                    // One such repeat is measured; a second repeat of any key after it is not.
+                    Some(_) if first_repeated => {
+                        return Err(ParseError::Unsupported("duplicate keys in a JSON object"));
+                    }
                     Some(at) if at + 1 == kids.len() && self.tolerated(Tolerated::RepeatedLastKey, None) => {
                         kids[at].1 = v;
                     }
@@ -222,6 +227,7 @@ impl Parser<'_> {
                     {
                         assume(Assumption::JsonObjectRepeatedFirstKey);
                         kids[0].1 = v;
+                        first_repeated = true;
                     }
                     Some(_) => return Err(ParseError::Unsupported("duplicate keys in a JSON object")),
                 }

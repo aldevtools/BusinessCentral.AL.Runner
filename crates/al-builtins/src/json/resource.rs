@@ -11,17 +11,33 @@ use crate::value::Value;
 /// The object `text` holds; `None` when the call raises InvalidJsonData. A text whose first character after blanks is no
 /// `{` holds none: an array, a scalar, text that is no JSON, and an object behind a byte order mark or a comment
 /// (`j02` to `j04`, `j06`, `k13`).
+///
+/// Refused, because BC may read an object where this reader does not: a zero byte outside a string (`j19`, a UTF-16 file
+/// read as UTF-8, is an object whose names hold the zero bytes), another white space than the four blanks before the first
+/// token, and a text that starts with `{`, does not read and is not ASCII.
 pub(crate) fn read(text: &str) -> Result<Option<Value>, Signal> {
-    if !text.trim_start_matches([' ', '\t', '\r', '\n']).starts_with('{') {
-        return Ok(None);
+    match text.trim_start_matches([' ', '\t', '\r', '\n']).chars().next() {
+        Some('{') => {}
+        Some('\0') => return unsupported(ZERO_BYTE),
+        Some(c) if c.is_whitespace() && !error_is_pinned(text) => {
+            return unsupported(
+                "GetResourceAsJson of a text that starts with white space JSON does not have (not pinned)",
+            );
+        }
+        _ => return Ok(None),
     }
     match parse_read_from(text, Some("object"))? {
         Some(object) => Ok(Some(Value::Library("JsonObject".into(), object))),
-        // `j19`, a UTF-16 file read as UTF-8, is an object whose names hold the zero bytes; the reader does not read them.
-        None if text.contains('\0') => unsupported("GetResourceAsJson of a text with a zero byte outside a string"),
+        None if text.contains('\0') => unsupported(ZERO_BYTE),
+        None if !text.is_ascii() => unsupported(
+            "GetResourceAsJson of a text that starts an object, does not read and holds other characters than ASCII (not \
+             pinned)",
+        ),
         None => Ok(None),
     }
 }
+
+const ZERO_BYTE: &str = "GetResourceAsJson of a text with a zero byte outside a string";
 
 /// Whether the pinned corpus measures the error for `text`: ASCII text that is no JSON at all
 /// (corpus:"W5 NavApp Resource Tests"/GetResourceAsJson_NotJson).

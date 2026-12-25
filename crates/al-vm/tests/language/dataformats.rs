@@ -1102,8 +1102,12 @@ fn json_parser_edge_cases() {
         "J.ReadFrom('{\"a\":1,\"b\":2,\"a\":3}'); J.WriteTo(S); exit(S);",
     );
     assert_eq!(t, "{\"a\":3,\"b\":2}");
-    // Another key than the first, or another kind of value, is not measured: still refused.
-    for text in ["{\"z\":0,\"a\":1,\"b\":2,\"a\":3}", "{\"a\":1,\"b\":2,\"a\":\"x\"}"] {
+    // Another key than the first, a second repeat, or another kind of value is not measured: still refused.
+    for text in [
+        "{\"z\":0,\"a\":1,\"b\":2,\"a\":3}",
+        "{\"a\":1,\"b\":2,\"a\":3,\"b\":4}",
+        "{\"a\":1,\"b\":2,\"a\":\"x\"}",
+    ] {
         let body = format!("J.ReadFrom('{text}'); exit('');");
         assert!(unsupported("J: JsonObject;", &body), "{text}");
     }
