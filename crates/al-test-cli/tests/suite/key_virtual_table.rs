@@ -8,9 +8,32 @@ const PROBE: &str = include_str!("../fixtures/key-virtual-table/Probe.al");
 
 /// Every test of `codeunit` passes, and each carries the entry when `marked`, none of them when not.
 fn check(codeunit: &str, tests: usize, marked: bool) {
+    use al_sema::workspace::{AppKind, AppSource};
     let src = format!("{PROBE}\n{}", include_str!("../fixtures/outside-sc/Assert.al"));
-    let l = al_testkit::compile_apps(vec![al_testkit::app(&src)]);
-    let engine = al_vm::Engine::new(l.program.clone(), al_testkit::blocked(&l));
+    let bytes = std::fs::read(al_testfiles::system_app()).unwrap();
+    let system = al_deps::package::read_package(&bytes).expect("System.app reads").1;
+    let app = |id: &str, name: &str, files: Vec<(String, String)>| AppSource {
+        id: id.into(),
+        name: name.into(),
+        dependencies: vec![],
+        files,
+    };
+    let (_, l) = al_sema::lower::compile_apps_with(
+        vec![
+            app("main", "main", vec![("main.al".into(), src)]),
+            app(al_sema::workspace::PLATFORM_APP_ID, "System", system),
+        ],
+        vec![AppKind::Workspace, AppKind::Dependency],
+        &Default::default(),
+        None,
+        Default::default(),
+    );
+    let blocked = l
+        .unsupported
+        .iter()
+        .map(|o| o.iter().map(|r| r.first().map(|r| r.to_string())).collect())
+        .collect();
+    let engine = al_vm::Engine::new(l.program.clone(), blocked);
     let oi = l
         .program
         .objects
