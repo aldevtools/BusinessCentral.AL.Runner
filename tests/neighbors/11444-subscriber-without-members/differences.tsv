@@ -1,26 +1,26 @@
 # key	entry
-SWM Tests::StaticLocalRead	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651) one static member write is pinned: corpus:"OVN Direct Callers Tests"/Direct_Local_BothPublishers
-SWM Tests::StaticLocalWrite	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651) one static member write is pinned: corpus:"OVN Direct Callers Tests"/Direct_Local_BothPublishers
-SWM Tests::StaticGlobalWrite	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651) one static member write is pinned: corpus:"OVN Direct Callers Tests"/Direct_Global_BothPublishers
-SWM Tests::StaticFieldWrite	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651) one static member write is pinned: corpus:"OVN Direct Callers Tests"/Direct_LocalField_BothPublishers
-SWM Tests::StaticSameCaptionField	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651) one static member write is pinned: corpus:"OVN Direct Callers Tests"/Direct_SameCaptionField_BothPublishers
-SWM Tests::LockedSameCaptionField	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651) one static member write is pinned: corpus:"OVN Direct Callers Tests"/Direct_SameCaptionField_BothPublishers (Locked changes no caption)
+SWM Tests::StaticLocalRead	PINNED corpus:"OVN Direct Callers Tests"/Direct_Local_BothPublishers (the publisher with members, one static subscriber)
+SWM Tests::StaticLocalWrite	PINNED corpus:"OVN Direct Callers Tests"/Direct_Local_BothPublishers (the publisher with members, one static subscriber)
+SWM Tests::StaticGlobalWrite	PINNED corpus:"OVN Direct Callers Tests"/Direct_Global_BothPublishers
+SWM Tests::StaticFieldWrite	PINNED corpus:"OVN Direct Callers Tests"/Direct_LocalField_BothPublishers
+SWM Tests::StaticSameCaptionField	PINNED corpus:"OVN Direct Callers Tests"/Direct_SameCaptionField_BothPublishers
+SWM Tests::LockedSameCaptionField	PINNED corpus:"OVN Direct Callers Tests"/Direct_SameCaptionField_BothPublishers (the captions are the members; Locked changes none)
 SWM Tests::SubscriberWithoutTheParameterBeside	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651) one static member write is pinned: corpus:"OVN Direct Callers Tests"/Direct_Local_BothPublishers for the subscriber that takes it; one that does not take the parameter receives nothing of it (the existing heard_contract rule)
 SWM Tests::HopLocalWrite	PINNED corpus:"OVN Direct Callers Tests"/Hop_MemberlessLocal_MembersPublisher (main passed it flagged, behind a refused test)
-SWM Tests::HopGlobalField	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651) one static member write is pinned: corpus:"OVN Direct Callers Tests"/Hop_GlobalRecordField_MembersPublisher
-SWM Tests::HopSameCaptionField	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651) one static member write is pinned: corpus:"OVN Direct Callers Tests"/Hop_SameCaptionField_MembersPublisher
+SWM Tests::HopGlobalField	PINNED corpus:"OVN Direct Callers Tests"/Hop_GlobalRecordField_MembersPublisher
+SWM Tests::HopSameCaptionField	PINNED corpus:"OVN Direct Callers Tests"/Hop_SameCaptionField_MembersPublisher
 SWM Tests::ManualNeverBound	PINNED corpus:"Test Event Manual Binding"/ManualSubscriber_NotBound_DoesNotFire then as a publisher nobody hears: corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
 SWM Tests::ManualBoundThenUnbound	PINNED corpus:"Test Event Manual Binding"/ManualSubscriber_Unbind_StopsFiring then as a publisher nobody hears: corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
-SWM Tests::ByValueCaptionField	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
+SWM Tests::ByValueCaptionField	ASSUMED ran-after-refused-step a chain of pinned steps: a by-value parameter takes no captions (corpus:"OVM Member Lists Tests"/MemberlessVar_CalleeFormat_RecordField), a by-value parameter handed to the publisher (corpus:"OVN Direct Callers Tests"/Direct_ByValueParam_BothPublishers); BC 28.5 gave this exact cell (corpus pull request 2651, CaptionFields_Local_WithMembersPublisher)
 SWM Tests::CaptionField	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651)
 SWM Tests::HopCaptionField	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
-SWM Tests::HopErrorAfterWrite	ASSUMED ran-after-refused-step,subscriber-error-keeps-var-writes,var-option-heard-memberless-subscriber (corpus pull request 2748; corpus pull request 2651)
+SWM Tests::HopErrorAfterWrite	ASSUMED ran-after-refused-step,subscriber-error-keeps-var-writes (corpus pull request 2748) the hop is pinned: corpus:"OVN Direct Callers Tests"/Hop_MemberlessLocal_MembersPublisher
 SWM Tests::HopMemberlessSeven	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
 SWM Tests::HopTwiceModifiedCaptionField	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
 SWM Tests::ManualBound	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
 SWM Tests::OtherListManualBound	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
-SWM Tests::StaticErrorAfterWrite	ASSUMED subscriber-error-keeps-var-writes,var-option-heard-memberless-subscriber (corpus pull request 2748; corpus pull request 2651)
+SWM Tests::StaticErrorAfterWrite	ASSUMED subscriber-error-keeps-var-writes (corpus pull request 2748) the call is pinned: corpus:"OVN Direct Callers Tests"/Direct_Local_BothPublishers
 SWM Tests::StaticWritePast	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651)
-SWM Tests::TableProcedureCaller	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
+SWM Tests::TableProcedureCaller	ASSUMED ran-after-refused-step the call itself is pinned: corpus:"OVN Direct Callers Tests"/Direct_RecField_BothPublishers
 SWM Tests::TemporaryFieldWritePast	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
 SWM Tests::TwoSubscribersWithoutMembers	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)

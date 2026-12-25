@@ -1102,6 +1102,7 @@ impl Session {
         if let Err(Signal::Error(_)) = &result {
             crate::var_option::heard_publisher_error(&heard)?;
             if let Some(finals) = self.error_finals.take() {
+                crate::var_option::flag_past_pins(&heard, &finals);
                 if facts.dotnet_refs {
                     self.mock_assigned_then_failed(mock_assigns);
                 }

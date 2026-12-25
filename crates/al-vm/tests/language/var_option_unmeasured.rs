@@ -55,6 +55,16 @@ codeunit 69852 VPub
     begin
     end;
 
+    procedure RaisePast(var Value: Option First,Second,Third; Fail: Boolean)
+    begin
+        OnWithMembersPast(Value, Fail);
+    end;
+
+    [IntegrationEvent(false, false)]
+    procedure OnWithMembersPast(var Value: Option First,Second,Third; Fail: Boolean)
+    begin
+    end;
+
     [IntegrationEvent(false, false)]
     procedure OnMemberless(var Value: Option; var Seen: Text)
     begin
@@ -82,6 +92,14 @@ codeunit 69853 VSub
     local procedure HandleWithMembers(var Value: Option; var Seen: Text)
     begin
         Seen := Format(Value) + '|' + Format(Value, 0, 2);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::VPub, 'OnWithMembersPast', '', false, false)]
+    local procedure HandlePast(var Value: Option; Fail: Boolean)
+    begin
+        Value := 7;
+        if Fail then
+            Error('past');
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::VPub, 'OnMemberless', '', false, false)]
@@ -173,6 +191,30 @@ codeunit 69855 C
         GRow.Opt := GRow.Opt::Second;
         Pub.RaiseWithMembers(GRow.Opt, Seen);
         exit(Seen);
+    end;
+
+    procedure MemberlessLocalSevenHop(): Text
+    var Pub: Codeunit VPub; M: Option; Seen: Text;
+    begin
+        M := 7;
+        Pub.RaiseWithMembers(M, Seen);
+        exit(Seen);
+    end;
+
+    procedure HopWritesPast(): Text
+    var Pub: Codeunit VPub; M: Option;
+    begin
+        M := 1;
+        Pub.RaisePast(M, false);
+        exit(Format(M));
+    end;
+
+    procedure HopWritesPastThenFails(): Text
+    var Pub: Codeunit VPub; M: Option;
+    begin
+        M := 1;
+        asserterror Pub.RaisePast(M, true);
+        exit(Format(M));
     end;
 
     procedure MemberlessLocalHop(): Text
@@ -814,6 +856,15 @@ fn further_callers_of_a_memberless_subscriber_read_the_caller_s_members() {
     assert_eq!(heard_subscriber("DirectMemberlessLocalToMembersPublisher"), "Second|1");
 }
 
+// The pins hand and take back numbers inside the publisher's list (OptionVarMemberlessDirectCallers.al:611); a number
+// outside it through the same hop is corpus PR 2651's.
+#[test]
+fn a_number_outside_the_members_through_the_pinned_hop_is_flagged() {
+    assert_eq!(heard_subscriber("MemberlessLocalSevenHop"), "7|7");
+    assert_eq!(heard_subscriber("HopWritesPast"), "7");
+    assert_eq!(heard_subscriber("HopWritesPastThenFails"), "7");
+}
+
 // A publisher called directly with a variable of another member list refuses when a subscriber hears it, unless the event
 // and the caller are those of OptionVarMemberlessHeard.al (corpus PR 1453, merged, not pinned yet; a subscriber with the publisher's members);
 // corpus:"OVN Direct Callers Tests" `Direct_*_BothPublishers` pins memberless subscribers, not run yet. One no subscriber
@@ -906,7 +957,7 @@ fn an_element_assigned_from_an_unmeasured_place_refuses() {
     refused("VarArrayAssignVarParameter", ELEMENT);
     refused("VarArrayAssignGlobal", ELEMENT);
     assert_eq!(clean("VarArrayAssignLocal"), "Third|2");
-    // BC 28.5 gives R|2 here (standalone app): main and this branch give 2|2, not yet served.
+    // BC 28.5 gives R|2 here (standalone app): main and this branch give 2|2, not yet served (issue 11657).
     assert_eq!(clean("LocalArrayAssignVarParameter"), "2|2");
 }
 

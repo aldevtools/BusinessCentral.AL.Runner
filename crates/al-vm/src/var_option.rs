@@ -237,16 +237,44 @@ pub(crate) struct HeardArg {
     pinned: bool,
 }
 
-/// The refusal of a heard publisher call whose subscribers left, in argument `HeardArg::i`, a number outside the publisher's
-/// member list that the caller did not hand in, from a place no cell measures with such a number (OptionVarMemberlessHeard.al:493
-/// measures it for a variable of the routine's `var` section only).
-pub(crate) fn heard_finals(heard: &[HeardArg], finals: &[Value]) -> Result<(), Signal> {
+impl HeardArg {
+    /// Argument `i`, holding `value`, of a pinned hop to a publisher with members `declared`; `None` for a number outside
+    /// them, which no pin hands in.
+    fn pinned_hop(i: usize, value: Option<&Value>, declared: &[String]) -> Option<Self> {
+        let Some(Value::Option(handed, _)) = value else {
+            return None;
+        };
+        let inside = usize::try_from(*handed).is_ok_and(|o| o < declared.len());
+        inside.then(|| HeardArg {
+            i,
+            handed: *handed,
+            members: declared.len(),
+            any_number: true,
+            page: false,
+            captions: None,
+            pinned: true,
+        })
+    }
+}
+
+/// Flags the pinned call whose subscribers left a number outside the publisher's members, which no pinned case does;
+/// called with what they left, also when the call ends in an error they keep.
+pub(crate) fn flag_past_pins(heard: &[HeardArg], finals: &[Value]) {
     for a in heard {
         if a.pinned
             && matches!(finals.get(a.i), Some(Value::Option(o, _)) if usize::try_from(*o).map_or(true, |o| o >= a.members))
         {
             assume(Assumption::VarOptionHeardMemberlessSubscriber);
         }
+    }
+}
+
+/// The refusal of a heard publisher call whose subscribers left, in argument `HeardArg::i`, a number outside the publisher's
+/// member list that the caller did not hand in, from a place no cell measures with such a number (OptionVarMemberlessHeard.al:493
+/// measures it for a variable of the routine's `var` section only).
+pub(crate) fn heard_finals(heard: &[HeardArg], finals: &[Value]) -> Result<(), Signal> {
+    flag_past_pins(heard, finals);
+    for a in heard {
         if let Some(Value::Option(o, _)) = finals.get(a.i)
             && !a.any_number
             && *o != a.handed
@@ -617,9 +645,13 @@ impl crate::Session {
                 };
                 let hop = pin == Some(Pin::Any)
                     || pin == Some(Pin::OneStatic) && self.sole_static_subscriber(object, routine);
-                if other
-                    || (!hop && !memberless(&declared) && self.memberless_subscriber_param(object, routine, &slot.name))
-                {
+                let to_memberless =
+                    !other && !memberless(&declared) && self.memberless_subscriber_param(object, routine, &slot.name);
+                // The pins of the hop hand a number inside the members (OVMD:611); `heard_finals` checks what comes back.
+                let pinned_hop = hop.then(|| HeardArg::pinned_hop(i, values.get(i), &declared)).flatten();
+                if to_memberless && pinned_hop.is_some() {
+                    heard.extend(pinned_hop);
+                } else if other || to_memberless {
                     heard.push(self.heard_publisher_caller(object, routine, i, p, values.get(i), f)?);
                 }
             }
