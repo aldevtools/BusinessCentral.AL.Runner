@@ -355,37 +355,34 @@ impl Session {
                 }
             }
         }
-        let (fields, assumed) = if !used {
-            if !dropped {
-                return Ok(());
-            }
-            (blank, true)
+        // A page that shows one record and no line to type in reads the one it was handed by its key.
+        let by_key = matches!(page_type, "" | "card" | "document" | "listplus")
+            && typable == Some(false)
+            && (used || self.handed_by_set_record(st));
+        let nothing_shown = !on_row && !on_new;
+        // An unanswered ConfirmationDialog, and one over an empty view, leave Rec alone.
+        if page_type == "confirmationdialog" && (action == "Cancel" || (nothing_shown && !has_rows)) {
+            return Ok(());
+        }
+        let stored = if by_key && (dropped || nothing_shown) {
+            self.stored_row(&rec)?
         } else {
-            let nothing_shown = !on_row && !on_new;
-            // An unanswered ConfirmationDialog, and one over an empty view, leave Rec alone.
-            if page_type == "confirmationdialog" && (action == "Cancel" || (nothing_shown && !has_rows)) {
-                return Ok(());
+            None
+        };
+        let (fields, assumed) = match (on_row, dropped, stored) {
+            (true, true, Some(stored)) => {
+                let differs = !Self::same_values(&row, &stored);
+                (stored.into(), differs)
             }
-            // A page that shows one record and no line to type in reads it by its key.
-            let by_key = matches!(page_type, "" | "card" | "document" | "listplus") && typable == Some(false);
-            let stored = if by_key && (dropped || nothing_shown) {
-                self.stored_row(&rec)?
-            } else {
-                None
-            };
-            match (on_row, dropped, stored) {
-                (true, true, Some(stored)) => {
-                    let differs = !Self::same_values(&row, &stored);
-                    (stored.into(), differs)
-                }
-                (true, true, None) => (blank, true),
-                (true, false, _) => (row, !pinned),
-                _ if on_new => (row, !pinned),
-                // The new line under the rows the handler walked past, or a row that came in later: not measured.
-                _ if has_rows && (on_line || !self.declares(st, "onfindrecord")) => return Ok(()),
-                _ if self.empty_open_hand_back(st).is_some() => return Ok(()),
-                (_, _, stored) => (stored.map_or(blank, Into::into), true),
-            }
+            (true, true, None) => (blank, true),
+            // `GetRecord` reads the page's own row in the other cases.
+            _ if !used => return Ok(()),
+            (true, false, _) => (row, !pinned),
+            _ if on_new => (row, !pinned),
+            // The new line under the rows the handler walked past, or a row that came in later: not measured.
+            _ if has_rows && (on_line || !self.declares(st, "onfindrecord")) => return Ok(()),
+            _ if self.empty_open_hand_back(st).is_some() => return Ok(()),
+            (_, _, stored) => (stored.map_or(blank, Into::into), true),
         };
         let mut s = st.borrow_mut();
         s.selection = Some(fields.into_vec());

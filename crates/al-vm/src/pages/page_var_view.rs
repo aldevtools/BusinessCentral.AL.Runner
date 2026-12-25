@@ -14,6 +14,7 @@ impl Session {
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
         self.build_cleared_for_setting(st)?;
+        st.borrow_mut().selection_assumed = false;
         self.note_kept_view(st, r);
         let copy = Rc::new(RefCell::new(r.borrow().clone()));
         copy.borrow_mut().crm_opened.into_new_record();
@@ -53,16 +54,17 @@ impl Session {
         let mut s = st.borrow_mut();
         s.modal_run = ModalRun::Variable;
         s.run_asserted = asserted;
+        s.selection_assumed = false;
         drop(s);
         self.note_kept_run_modal(st);
-        let (was_open, handed) = {
+        let handed_row = self.handed_by_set_record(st);
+        let was_open = {
             let mut s = st.borrow_mut();
             // Only an open of this run counts: one that raises leaves it false.
             s.opened_on_no_row &= s.open;
             s.cleared_rec_pinned = false;
-            (s.open, s.set_record.clone())
+            s.open
         };
-        let handed_row = handed.is_some_and(|r| !self.is_blank_row(&r));
         let result = self.run_page_var(st, true);
         if !was_open && matches!(result, Err(Signal::Error(_))) {
             let no_row = !handed_row && st.borrow().opened_on_no_row && st.borrow().cursor != Cursor::Row;
@@ -70,6 +72,12 @@ impl Session {
             st.borrow_mut().opened_on_no_row = no_row;
         }
         result
+    }
+
+    /// Whether `SetRecord` handed the Page variable a record; `SetTableView` alone keeps a blank one beside its view.
+    pub(super) fn handed_by_set_record(&mut self, st: &St) -> bool {
+        let handed = st.borrow().set_record.clone();
+        handed.is_some_and(|r| !self.is_blank_row(&r))
     }
 
     /// The `RunModal` whose handler closed the page with `TestPage.Close()` leaves `Rec` blank and without filters. For a

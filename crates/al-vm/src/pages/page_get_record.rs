@@ -38,9 +38,7 @@ impl Session {
         // A lookup the test cancelled after its row had left the view (`note_left_record`).
         let left = {
             let s = st.borrow();
-            s.selection
-                .clone()
-                .filter(|_| s.selection_assumed && s.set_record.is_none())
+            s.selection.clone().filter(|_| s.selection_assumed)
         };
         if let Some(fields) = left {
             assume(Assumption::ModalBuiltinOkCancelShapes);
