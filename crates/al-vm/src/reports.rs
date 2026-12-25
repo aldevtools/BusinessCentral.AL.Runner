@@ -2515,6 +2515,7 @@ impl Session {
         } else {
             RefCall::StaticSaveAs
         };
+        self.dropped_view_saved(&inst, &schema)?;
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
         let plain_call = parameters.is_empty() && record_ref.is_none();

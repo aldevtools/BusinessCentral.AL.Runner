@@ -26,8 +26,12 @@ type Rec = Rc<RefCell<RecordState>>;
 pub(crate) struct DroppedView {
     /// The report instance.
     pub(crate) inst: Weak<RefCell<Instance>>,
-    /// The record of the data item that would have got the view.
+    /// The record of the data item that would have got the view; none where the report has no data item for it.
     record: Weak<RefCell<RecordState>>,
+    /// A record with MarkedOnly as it was at the call: a SaveAs of the instance still reads its view (`dropped_view_saved`).
+    marked_only: Option<RecordState>,
+    /// The run showed its request page.
+    with_page: bool,
 }
 
 /// What `report_set_view` copies to a data item record, each at its value in a new variable.
@@ -90,18 +94,43 @@ impl Session {
             return self.report_set_view(inst, schema, Some(record));
         }
         let view = report_view_record(Some(record))?;
-        match self.report_view_target(inst, schema, &view) {
-            Err(_) => assume(Assumption::ReportHandlerRecordArgument),
-            Ok(target) if has_no_view(&view.borrow()) && has_no_view(&target.borrow()) => {}
-            Ok(target) => {
-                self.report.dropped_views.retain(|d| d.inst.strong_count() > 0);
-                self.report.dropped_views.push(DroppedView {
-                    inst: Rc::downgrade(inst),
-                    record: Rc::downgrade(&target),
-                });
+        let target = match self.report_view_target(inst, schema, &view) {
+            Err(_) => {
+                assume(Assumption::ReportHandlerRecordArgument);
+                Weak::new()
             }
-        }
+            Ok(target) if has_no_view(&view.borrow()) && has_no_view(&target.borrow()) => return Ok(()),
+            Ok(target) => Rc::downgrade(&target),
+        };
+        let view = view.borrow();
+        self.report.dropped_views.retain(|d| d.inst.strong_count() > 0);
+        self.report.dropped_views.push(DroppedView {
+            inst: Rc::downgrade(inst),
+            record: target,
+            marked_only: view.marked_only.then(|| view.clone()),
+            with_page: shows_page,
+        });
         Ok(())
+    }
+
+    /// A SaveAs of the instance starts. A record argument with MarkedOnly was not dropped for it: its whole view, the marks and
+    /// the filters, is in force from here on. After a run with the request page that rests on `report-handler-record-argument`;
+    /// after a run without one the view always reached the SaveAs here.
+    pub(crate) fn dropped_view_saved(&mut self, inst: &Inst, schema: &Schema) -> Result<(), Signal> {
+        let saved = self
+            .report
+            .dropped_views
+            .iter()
+            .position(|d| d.marked_only.is_some() && d.inst.ptr_eq(&Rc::downgrade(inst)));
+        let Some(at) = saved else {
+            return Ok(());
+        };
+        let dropped = self.report.dropped_views.swap_remove(at);
+        if dropped.with_page {
+            assume(Assumption::ReportHandlerRecordArgument);
+        }
+        let view = dropped.marked_only.map(|r| Value::Record(Rc::new(RefCell::new(r))));
+        self.report_set_view(inst, schema, view.as_ref())
     }
 
     /// The report runs its data items: a view a hand-over dropped is missing there.
@@ -133,11 +162,16 @@ impl Session {
         });
     }
 
-    /// Marks the assumption for the dropped views `sees` accepts, and forgets them: the test is marked from there on.
+    /// Marks the assumption for the dropped views `sees` accepts, and forgets them: the test is marked from there on. Only a
+    /// view a SaveAs still reads stays.
     fn dropped_view_seen(&mut self, sees: impl Fn(&DroppedView) -> bool) {
-        let held = self.report.dropped_views.len();
-        self.report.dropped_views.retain(|d| !sees(d));
-        if self.report.dropped_views.len() < held {
+        let mut seen = false;
+        self.report.dropped_views.retain(|d| {
+            let sees = sees(d);
+            seen |= sees;
+            !sees || d.marked_only.is_some()
+        });
+        if seen {
             assume(Assumption::ReportHandlerRecordArgument);
         }
     }

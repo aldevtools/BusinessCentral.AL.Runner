@@ -1,6 +1,7 @@
 //! `[ReportHandler]`: a run that would show the request page calls the handler with the report instead
 //! (corpus:"LT AE Report Handler", corpus:"LT AE Report Handler Calls").
 
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
 const OBJECTS: &str = r#"
@@ -32,6 +33,10 @@ report 61505 "RH Rendered"
     dataset { dataitem(Row; "RH Row") { column(Id; Id) { } } }
     requestpage { }
 }
+report 61506 "RH Saved"
+{
+    dataset { dataitem(Row; "RH Row") { column(Id; Id) { } trigger OnAfterGetRecord() var L: Codeunit "RH Log"; begin L.Add('row ' + Format(Row.Id)); end; } }
+}
 report 61503 "RH Layout"
 {
     dataset { dataitem(Row; "RH Row") { column(Id; Id) { } } }
@@ -39,15 +44,18 @@ report 61503 "RH Layout"
 }
 "#;
 
-fn outcomes(tests: &str) -> Vec<(String, Outcome)> {
-    let src = format!(
+fn source(tests: &str) -> String {
+    format!(
         "{OBJECTS}\ncodeunit 61600 T {{ Subtype = Test; var L: Codeunit \"RH Log\"; Mode: Integer;
         local procedure Seed() var R: Record \"RH Row\"; begin R.DeleteAll(); R.Id := 1; R.Insert(); R.Id := 2; R.Insert(); Commit(); L.Take(); Mode := 0; end;
         procedure Check(Expected: Text; Actual: Text) begin if Expected <> Actual then Error('expected <%1> got <%2>', Expected, Actual); end;
         [ReportHandler] procedure Handler(var R: Report \"RH Proc\") begin L.Add('handler'); if Mode = 1 then begin R.UseRequestPage(false); R.Run(); end; end;
         {tests} }}"
-    );
-    al_testkit::outcomes_in(&src, "T")
+    )
+}
+
+fn outcomes(tests: &str) -> Vec<(String, Outcome)> {
+    al_testkit::outcomes_in(&source(tests), "T")
 }
 
 #[test]
@@ -101,4 +109,46 @@ fn a_run_without_the_page_of_a_processing_only_report_with_a_handler_stays_as_it
         "[Test] [HandlerFunctions('Handler')] procedure NoPage() begin Seed(); Report.RunModal(Report::\"RH Proc\", false, false); end;",
     );
     assert!(!matches!(got[0].1, Outcome::Pass), "{got:?}");
+}
+
+/// Runs `tests`, which all pass, and gives the assumptions of each.
+fn marks(tests: &str) -> Vec<Vec<Assumption>> {
+    let got = al_testkit::outcomes_and_marks_in(&source(tests), "T");
+    assert!(got.iter().all(|(_, o, _)| *o == Outcome::Pass), "{got:?}");
+    got.into_iter().map(|(_, _, marks)| marks).collect()
+}
+
+/// A record argument that the hand-over drops counts only where something sees the difference: a test whose handler does not
+/// run the report stays a clean pass (corpus pull request 2707, `report-handler-record-argument`).
+#[test]
+fn a_dropped_record_argument_marks_the_test_only_when_the_report_runs() {
+    let got = marks(
+        "[ReportHandler] procedure LayoutHandler(var R: Report \"RH Layout\") begin L.Add('layout-handler'); end;
+        [Test] [HandlerFunctions('LayoutHandler')] procedure EmptyHandler() var R: Record \"RH Row\"; begin Seed(); R.SetRange(Id, 2);
+            Report.Run(Report::\"RH Layout\", false, false, R); Check('layout-handler;', L.Take()); end;
+        [Test] [HandlerFunctions('Handler')] procedure EmptyHandlerWithThePage() var R: Record \"RH Row\"; begin Seed(); R.SetRange(Id, 2);
+            Report.Run(Report::\"RH Proc\", true, false, R); Check('OnInitReport;RP OnInit;handler;', L.Take()); end;
+        [Test] [HandlerFunctions('Handler')] procedure RunsIt() var R: Record \"RH Row\"; begin Seed(); Mode := 1; R.SetRange(Id, 2);
+            Report.Run(Report::\"RH Proc\", true, false, R); Check('OnInitReport;RP OnInit;handler;OnPreReport;row 1;row 2;', L.Take()); end;",
+    );
+    assert_eq!(got, [vec![], vec![], vec![Assumption::ReportHandlerRecordArgument]]);
+}
+
+/// A SaveAs in the handler reads the whole view of a record argument with MarkedOnly. Without the request page main did that
+/// already, so the pass stays clean; with it main refused the run (corpus pull request 2707).
+#[test]
+fn a_save_as_in_the_handler_reads_the_view_of_a_marked_only_record() {
+    let test = |name: &str, window: &str| {
+        format!(
+            "[Test] [HandlerFunctions('SaveHandler')] procedure {name}() var R: Record \"RH Row\"; begin Seed(); R.Get(2); R.Mark(true);
+            R.MarkedOnly(true); Report.Run(Report::\"RH Saved\", {window}, false, R); Check('row 2;', L.Take()); end;"
+        )
+    };
+    let tests = format!(
+        "[ReportHandler] procedure SaveHandler(var R: Report \"RH Saved\") var B: Record \"RH Blob\" temporary; O: OutStream;
+            begin B.Data.CreateOutStream(O); R.SaveAs('', ReportFormat::Xml, O); end; {} {}",
+        test("WithoutThePage", "false"),
+        test("WithThePage", "true")
+    );
+    assert_eq!(marks(&tests), [vec![], vec![Assumption::ReportHandlerRecordArgument]]);
 }
