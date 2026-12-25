@@ -95,7 +95,8 @@ pub(crate) struct ArrayOrigins {
     /// The rows of arrays of two or more dimensions that were handed on as arguments (`Echo(G[1])`), each with the array it is
     /// a row of and its first position there. In BC the row is that array's memory; here it is an array of its own.
     rows: Vec<ArrayRow>,
-    /// The arrays, of an element type that dies, that something else held when a procedure returned them.
+    /// The returned arrays whose element read is looked at: of an element type that dies, those that something else held
+    /// when a procedure returned them; of any element type, those of a kind that is no kind of [`holder_counts`].
     lent: Vec<Lent>,
 }
 
@@ -133,9 +134,11 @@ impl ArrayOrigins {
         Some((row.of.upgrade()?, row.start))
     }
 
-    /// Notes whether something else than the returning frame holds `a`, which a procedure of an object of `kind` returns.
-    fn note_lent(&mut self, a: &Cells, lent: bool, kind: ObjKind) {
+    /// Notes `a`, which a procedure of an object of `kind` returns. `holder` says who holds it, for an element type that
+    /// dies; of any other type only the kind that returned it is noted.
+    fn note_lent(&mut self, a: &Cells, holder: Option<Holder>, kind: ObjKind) {
         let of = (self.lent_note(a).and_then(|l| l.of)).or((!holder_counts(kind)).then_some(kind));
+        let lent = holder.map_or(of.is_some(), |h| h == Holder::Other);
         self.lent
             .retain(|l| l.array.strong_count() > 0 && !std::ptr::eq(l.array.as_ptr(), Rc::as_ptr(a)));
         if lent {
@@ -279,23 +282,21 @@ impl Session {
         let (Value::Array(a), Some(RtType::Array(_, element))) = (&value, &r.ret) else {
             return value;
         };
-        if !dies(element) {
-            return value;
-        }
-        let holder = self.dying_holder(a, locals, r);
-        if holder == Holder::Frame {
+        let holder = dies(element).then(|| self.dying_holder(a, locals, r));
+        if holder == Some(Holder::Frame) {
             let dead = vec![Value::Unknown(DEAD.into()); a.borrow().len()];
             return Value::Array(Rc::new(RefCell::new(dead)));
         }
         let kind = self.engine.program.objects[object].kind;
-        self.array_origins.note_lent(a, holder == Holder::Other, kind);
+        self.array_origins.note_lent(a, holder, kind);
         value
     }
 
-    /// Refuses an element read off the returned array `a` when an instance of a kind that is not served holds it (a page, a
-    /// report, their extensions, an xmlport), or when what held it is gone by now and no cell measures that holder: an
-    /// interface, a Variant, an array of codeunits or of records, the result of a call. (A holder the cells measure left dead
-    /// elements at the return, [`Session::returned_array`].)
+    /// Refuses an element read off the returned array `a` when a procedure of a kind that is not served returned it (a page,
+    /// a report, their extensions, an xmlport), whatever its elements are. For an element type that dies, also when such an
+    /// instance holds it, or when what held it is gone by now and no cell measures that holder: an interface, a Variant, an
+    /// array of codeunits or of records, the result of a call. (A holder the cells measure left dead elements at the
+    /// return, [`Session::returned_array`].)
     pub(crate) fn returned_array_held(&self, a: &Cells) -> Result<(), Signal> {
         let Some(lent) = self.array_origins.lent_note(a) else {
             return Ok(());

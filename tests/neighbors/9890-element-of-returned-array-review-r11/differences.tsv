@@ -11,11 +11,13 @@ X Holder Tests::OfGlobal_Read	ASSUMED ran-after-refused-step,returned-array-elem
 X Holder Tests::OfInterface_Read	REFUSED an element of a returned array whose holder is gone
 X Holder Tests::OfPageExtension_Read	REFUSED an element of a returned array whose holder is not served
 X Holder Tests::OfPageHold_Read	REFUSED an element of a returned array whose holder is not served
+X Holder Tests::OfPageInts_Read	REFUSED an element of a returned array whose holder is not served
 X Holder Tests::OfPageTwo_Read	REFUSED an element of a returned array whose holder is not served
 X Holder Tests::OfPage_Read	REFUSED an element of a returned array whose holder is not served
 X Holder Tests::OfRecord_Copy	REFUSED an element of an array whose owning procedure returned
 X Holder Tests::OfRecord_Read	REFUSED an element of an array whose owning procedure returned
 X Holder Tests::OfRecords_Read	REFUSED an element of a returned array whose holder is gone
+X Holder Tests::OfReportInts_Read	REFUSED an element of a returned array whose holder is not served
 X Holder Tests::OfReport_Read	REFUSED an element of a returned array whose holder is not served
 X Holder Tests::OfRequested_Read	REFUSED an element of a returned array whose holder is not served
 X Holder Tests::OfRow_Read	REFUSED an element of a returned array whose holder is gone

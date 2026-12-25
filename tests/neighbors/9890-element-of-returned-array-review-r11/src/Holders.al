@@ -21,15 +21,17 @@ tableextension 50300 "X Ext" extends "X Rec" {
     procedure BoxesE(): array[3] of Codeunit "X Box" begin exit(E); end;
 }
 page 50300 "X Page" {
-    var B: array[3] of Codeunit "X Box";
-    procedure Seed() begin B[2].SetVal('b'); end;
+    var B: array[3] of Codeunit "X Box"; N: array[3] of Integer;
+    procedure Seed() begin B[2].SetVal('b'); N[2] := 7; end;
     procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
+    procedure Ints(): array[3] of Integer begin exit(N); end;
 }
 report 50300 "X Report" {
     ProcessingOnly = true;
-    var B: array[3] of Codeunit "X Box";
-    procedure Seed() begin B[2].SetVal('b'); end;
+    var B: array[3] of Codeunit "X Box"; N: array[3] of Integer;
+    procedure Seed() begin B[2].SetVal('b'); N[2] := 7; end;
     procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
+    procedure Ints(): array[3] of Integer begin exit(N); end;
 }
 page 50301 "X Page Two" {
     var B: array[3] of Codeunit "X Box"; H: Codeunit "X Hold"; S: Codeunit "X Single";
@@ -72,6 +74,8 @@ codeunit 50301 Prov {
     procedure OfExtension(): array[3] of Codeunit "X Box" var R: Record "X Rec"; begin R.SeedE(); exit(R.BoxesE()); end;
     procedure OfPage(): array[3] of Codeunit "X Box" var P: Page "X Page"; begin P.Seed(); exit(P.Boxes()); end;
     procedure OfReport(): array[3] of Codeunit "X Box" var P: Report "X Report"; begin P.Seed(); exit(P.Boxes()); end;
+    procedure IntsOfPage(): array[3] of Integer var P: Page "X Page"; begin P.Seed(); exit(P.Ints()); end;
+    procedure IntsOfReport(): array[3] of Integer var P: Report "X Report"; begin P.Seed(); exit(P.Ints()); end;
     procedure OfNested(): array[3] of Codeunit "X Box" var H: Codeunit "X Rec Hold"; begin exit(H.Boxes()); end;
     procedure OfInterface(): array[3] of Codeunit "X Box" var I: Interface "X IHold"; begin I := Make(); exit(I.Boxes()); end;
     procedure OfVariant(): array[3] of Codeunit "X Box" var H: Codeunit "X Hold"; V: Variant; begin H.Seed(); V := H; exit(H.Boxes()); end;
@@ -120,6 +124,8 @@ codeunit 50301 Prov {
     procedure Copy_OfGlobal(): Text var L: array[3] of Codeunit "X Box"; begin CopyArray(L, OfGlobal(), 1); exit(L[2].GetVal()); end;
     procedure Read_OfCodeunit(): Text begin exit(OfCodeunit()[2].GetVal()); end;
     procedure Copy_OfCodeunit(): Text var L: array[3] of Codeunit "X Box"; begin CopyArray(L, OfCodeunit(), 1); exit(L[2].GetVal()); end;
+    procedure Read_IntsOfPage(): Text begin exit(Format(IntsOfPage()[2])); end;
+    procedure Read_IntsOfReport(): Text begin exit(Format(IntsOfReport()[2])); end;
     procedure Read_OfPageTwo(): Text begin exit(OfPageTwo()[2].GetVal()); end;
     procedure Read_OfPageExtension(): Text begin exit(OfPageExtension()[2].GetVal()); end;
     procedure Read_OfPageHold(): Text begin exit(OfPageHold()[2].GetVal()); end;

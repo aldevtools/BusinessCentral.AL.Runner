@@ -127,9 +127,10 @@ tableextension 50100 "X Ext" extends "X Rec" {
     procedure BoxesE(): array[3] of Codeunit "X Box" begin exit(E); end;
 }
 page 50100 "X Page" {
-    var B: array[3] of Codeunit "X Box";
-    procedure Seed() begin B[2].SetVal('b'); end;
+    var B: array[3] of Codeunit "X Box"; N: array[3] of Text;
+    procedure Seed() begin B[2].SetVal('b'); N[2] := 'b'; end;
     procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
+    procedure Texts(): array[3] of Text begin exit(N); end;
 }
 page 50101 "X Page Two" {
     var B: array[3] of Codeunit "X Box"; H: Codeunit "X Hold"; S: Codeunit "X Single";
@@ -151,9 +152,10 @@ codeunit 50105 "X Single" {
 }
 report 50100 "X Report" {
     ProcessingOnly = true;
-    var B: array[3] of Codeunit "X Box";
-    procedure Seed() begin B[2].SetVal('b'); end;
+    var B: array[3] of Codeunit "X Box"; N: array[3] of Text;
+    procedure Seed() begin B[2].SetVal('b'); N[2] := 'b'; end;
     procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
+    procedure Texts(): array[3] of Text begin exit(N); end;
 }
 codeunit 50101 Prov {
     var GR: Record "X Rec"; GP: Page "X Page Two"; GRep: Report "X Report";
@@ -171,6 +173,8 @@ codeunit 50101 Prov {
     procedure OfExtension(): array[3] of Codeunit "X Box" var R: Record "X Rec"; begin R.SeedE(); exit(R.BoxesE()); end;
     procedure OfPage(): array[3] of Codeunit "X Box" var P: Page "X Page"; begin P.Seed(); exit(P.Boxes()); end;
     procedure OfReport(): array[3] of Codeunit "X Box" var P: Report "X Report"; begin P.Seed(); exit(P.Boxes()); end;
+    procedure TextsOfPage(): array[3] of Text var P: Page "X Page"; begin P.Seed(); exit(P.Texts()); end;
+    procedure TextsOfReport(): array[3] of Text var P: Report "X Report"; begin P.Seed(); exit(P.Texts()); end;
     procedure OfNested(): array[3] of Codeunit "X Box" var H: Codeunit "X Rec Hold"; begin exit(H.Boxes()); end;
     procedure OfInterface(): array[3] of Codeunit "X Box" var I: Interface "X IHold"; begin I := Make(); exit(I.Boxes()); end;
     procedure OfVariant(): array[3] of Codeunit "X Box" var H: Codeunit "X Hold"; V: Variant; begin H.Seed(); V := H; exit(H.Boxes()); end;
@@ -252,6 +256,32 @@ fn an_array_of_a_page_or_report_refuses_the_element_read_only() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The refusal goes by the object that returned the array, for every element type.
+#[test]
+fn a_page_or_report_array_of_any_element_type_refuses_the_element_read_only() {
+    let src = HOLDERS.replace("@CALL@", "OfGlobal()")
+        + r#"
+codeunit 50109 "X Texts" {
+    var P: Codeunit Prov;
+    procedure OfPage(): Text begin exit(P.TextsOfPage()[2]); end;
+    procedure OfReport(): Text begin exit(P.TextsOfReport()[2]); end;
+    procedure CopyOfPage(): Text var L: array[3] of Text; begin CopyArray(L, P.TextsOfPage(), 1); exit(L[2]); end;
+}
+"#;
+    let read = |object: &str, routine: &str| match run_in(&src, object, routine) {
+        Err(al_builtins::native::Signal::Unsupported(why)) => format!("refused: {}", why.into_reason()),
+        other => text(other),
+    };
+    for (object, routine, kind) in [("X Texts", "OfPage", "page"), ("X Texts", "OfReport", "report")] {
+        let got = read(object, routine);
+        assert!(
+            got.ends_with(&format!("whose holder is not served: {kind}")),
+            "{routine}: {got}"
+        );
+    }
+    assert_eq!(read("X Texts", "CopyOfPage"), "b");
 }
 
 /// The controls: the caller, a global or the named result holds the array, or codeunits that hold each other in a circle

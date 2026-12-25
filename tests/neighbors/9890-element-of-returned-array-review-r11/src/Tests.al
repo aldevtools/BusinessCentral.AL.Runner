@@ -210,10 +210,28 @@ codeunit 50310 "X Holder Tests"
         Check(P.Copy_OfGlobalExtension());
     end;
 
+    [Test]
+    procedure OfPageInts_Read()
+    begin
+        Seven(P.Read_IntsOfPage());
+    end;
+
+    [Test]
+    procedure OfReportInts_Read()
+    begin
+        Seven(P.Read_IntsOfReport());
+    end;
+
     [RequestPageHandler]
     procedure Request(var R: TestRequestPage "X Req Report")
     begin
         R.OK().Invoke();
+    end;
+
+    local procedure Seven(T: Text)
+    begin
+        if T <> '7' then
+            Error('value=<%1>', T);
     end;
 
     local procedure Check(T: Text)
