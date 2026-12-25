@@ -70,18 +70,6 @@ impl SplitLines {
         self.pinned |= self.neighbors().0.is_none();
     }
 
-    /// The test calls `method` on page `st`.
-    pub(in crate::pages) fn page_used(st: &St, method: PageMethod) {
-        let split = &mut st.borrow_mut().split;
-        if std::mem::take(&mut split.no_room_at_new) {
-            assume(Assumption::AutoSplitKeyListedLines);
-        }
-        split.read_again |= matches!(
-            method,
-            PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous
-        );
-    }
-
     /// The page read its rows again (`SetFilter`, a host that moved).
     pub(in crate::pages) fn rows_read_again(st: &St) {
         st.borrow_mut().split.read_again = true;
@@ -89,8 +77,12 @@ impl SplitLines {
 
     /// The numbers of the listed rows right above and right below the current line.
     fn neighbors(&self) -> (Option<D>, Option<D>) {
+        self.neighbors_of(self.cur)
+    }
+
+    fn neighbors_of(&self, line: usize) -> (Option<D>, Option<D>) {
         let number = |key: &RowKey| key.last().and_then(key_number);
-        let (above, below) = self.rows.split_at(self.cur.min(self.rows.len()));
+        let (above, below) = self.rows.split_at(line.min(self.rows.len()));
         (
             above.iter().rev().flatten().next().and_then(number),
             below.iter().skip(1).flatten().next().and_then(number),
@@ -144,6 +136,84 @@ impl SplitLines {
 }
 
 impl Session {
+    /// The test calls `method` on page `st`.
+    pub(in crate::pages) fn split_page_used(&mut self, st: &St, method: PageMethod) -> Result<(), Signal> {
+        let reads_again = match method {
+            PageMethod::First | PageMethod::Last => true,
+            PageMethod::Next | PageMethod::Previous => self.split_line_beside(st, method)?.is_none(),
+            _ => false,
+        };
+        let split = &mut st.borrow_mut().split;
+        if std::mem::take(&mut split.no_room_at_new) {
+            assume(Assumption::AutoSplitKeyListedLines);
+        }
+        split.read_again |= reads_again;
+        Ok(())
+    }
+
+    /// The place of the line `Previous()` goes to from an untouched blank line, or of the blank line `Next()` goes to from the
+    /// row right above it (corpus branch probe-autosplitkey-numbering, "ASN Numbering
+    /// List"/NewTwiceThenPreviousValue_FirstBlankLineNumber, NewPreviousNextThenValue_NewLineNumber). Measured between two
+    /// listed rows, on a page whose reads no trigger sees; any other move reads the rows again.
+    fn split_line_beside(&mut self, st: &St, method: PageMethod) -> Result<Option<usize>, Signal> {
+        let from = {
+            let s = st.borrow();
+            let lines = &s.split;
+            if lines.read_again || !lines.rows.iter().any(Option::is_none) {
+                return Ok(None);
+            }
+            match (method, s.cursor) {
+                (PageMethod::Previous, Cursor::NewLine) if !s.dirty => Some(lines.cur),
+                (PageMethod::Next, Cursor::Row) if !s.draft => None,
+                _ => return Ok(None),
+            }
+        };
+        let (blank, to) = match from {
+            Some(blank) => (blank, blank.checked_sub(1)),
+            None => {
+                let key = self.row_key(&self.page_rec(st))?;
+                let Some(row) = st.borrow().split.position(&key) else {
+                    return Ok(None);
+                };
+                (row + 1, Some(row + 1))
+            }
+        };
+        let between = {
+            let s = st.borrow();
+            matches!(s.split.rows.get(blank), Some(None))
+                && matches!(s.split.neighbors_of(blank), (Some(_), Some(_)))
+        };
+        let quiet = between && self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"]);
+        Ok(to.filter(|_| quiet))
+    }
+
+    /// `Previous()` and `Next()` along the blank lines the list keeps (`split_line_beside`); `None`: another move.
+    pub(in crate::pages) fn split_move_beside(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
+        let Some(to) = self.split_line_beside(st, how)? else {
+            return Ok(None);
+        };
+        let mut lines = st.borrow().split.clone();
+        lines.cur = to;
+        match &lines.rows[to] {
+            Some(key) => {
+                let rec = self.page_rec(st);
+                let Some(row) = self.split_stored_row(&rec, key)? else {
+                    SplitLines::rows_read_again(st);
+                    return Ok(None);
+                };
+                rec.borrow_mut().fields = row.into();
+                st.borrow_mut().cursor = Cursor::Row;
+                self.arrive(st)?;
+            }
+            None => {
+                self.land_on_new_line(st)?;
+                lines.pinned = false;
+            }
+        }
+        st.borrow_mut().split = lines;
+        Ok(Some(true))
+    }
+
     /// The page lands on its blank line, by a move past the last row or because it shows no row. A pinned blank line of an
     /// empty list stays pinned when a move finds the list still empty (Codeunit 86889::QT_ValPartSplit_Empty_Last_ThenType).
     pub(in crate::pages) fn split_lines_at_landing(&mut self, st: &St) -> Result<(), Signal> {

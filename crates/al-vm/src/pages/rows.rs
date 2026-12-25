@@ -1909,6 +1909,9 @@ impl Session {
 
     pub(super) fn page_move_inner(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         self.refuse_descending_filtered_find_move(st)?;
+        if let Some(moved) = self.split_move_beside(st, how)? {
+            return Ok(moved);
+        }
         if how == PageMethod::Last && self.moved_rec_card_part_last_stays(st)? {
             return Ok(false);
         }
