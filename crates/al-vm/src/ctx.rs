@@ -22,6 +22,12 @@ impl al_builtins::format::FormatCtx for Session {
     fn region(&self) -> Option<String> {
         self.report.format_region.clone()
     }
+    fn report_running(&self) -> bool {
+        !self.report.report_preview_pinned.is_empty()
+            || !self.report.report_running.is_empty()
+            || self.report.curr_report_language.is_some()
+            || self.report.run_language.is_some()
+    }
     /// `CurrReport.Language := 2067` in a report started by SaveAs or Execute (corpus:"LT RLN Tests":
     /// 228-355) or by Run and RunModal (corpus:"LT RLN Tests"/RLN_RunVariable_RunModalStatic_Language2067).
     fn dutch_report_language(&self) -> bool {
