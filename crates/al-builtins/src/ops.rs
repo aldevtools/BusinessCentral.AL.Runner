@@ -209,7 +209,11 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
         (v @ Value::Codeunit(_), T::Codeunit(_) | T::Interface(_)) | (v @ Value::Library(..), T::Library(_)) => v,
         (v @ Value::Record(_), T::Record(..)) => v,
         // A query handed on keeps its state: the callee works on the caller's query.
-        (v @ Value::Query(_), T::Query(_)) => v,
+        // Two names then reach one state, which al-vm `query_reopen` does not take for a plain variable.
+        (Value::Query(q), T::Query(_)) => {
+            q.borrow_mut().plain_variable = false;
+            Value::Query(q)
+        }
         // A DotNet variable shares the object it is assigned (ADR-014; probe pending).
         (v @ Value::DotNet(_), T::DotNet(_)) => v,
         // A .NET enum value into an Integer or a BigInteger is its number, also for a combination of flags
