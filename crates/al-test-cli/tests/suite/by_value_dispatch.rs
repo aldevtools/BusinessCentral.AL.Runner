@@ -4,6 +4,8 @@
 //! `Row.Proc(Row)` from a codeunit, and a record whose ReadIsolation the probe did not hand on is refused (SetAutoCalcFields in
 //! the shape of `by_value_auto_calc.rs`, and a SetLoadFields after a read handed to a codeunit's procedure, run flagged). Each
 //! neighbor that main answered keeps main's result.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
 use crate::record_copy_reports::{PASS, check, run};
 

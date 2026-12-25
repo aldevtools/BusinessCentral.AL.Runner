@@ -1,6 +1,8 @@
 //! A record handed by value to a procedure of another table, `Buffer.Proc(Entry)` (al-runner issue 8385): the copy has the
 //! view of a fresh record, flagged by `by-value-table-proc-other-table` (corpus PR 1451,
 //! record/filters/ByValueTableProcedureView.al). The callers the probe did not measure keep the refusal.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 

@@ -5,6 +5,8 @@
 //! before a read) and a report extension procedure refuse a read of the copy's view. A data item that still holds its
 //! DataItemTableView filters, handed from its OnAfterGetRecord to a codeunit's or its report's procedure, gets the fresh view
 //! (`_DataItemView` :1675, `_DataItemViewToCodeunit` :1690; al-runner issue 8838, corpus PR 1544).
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 

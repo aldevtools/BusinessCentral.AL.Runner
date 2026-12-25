@@ -1475,8 +1475,11 @@ impl Session {
     ///   from a measured caller or not.
     /// - Else a codeunit's call by name of a codeunit's procedure with a view [`Session::session_caller_fresh`] names: the
     ///   view of [`fresh_copy`] (assumption `by-value-session-company`).
+    /// - Else a copy [`Session::record_copy_measured`] names: the view of [`fresh_copy`] (assumption `by-value-record-copy`).
     /// - Else, with no mark on `source`, the copy keeps main's view and is marked [`BY_VALUE_VIEW`]: a read of its view
     ///   refuses (`by_value_view_runs`, `by_value_view_handed`). A copy of a marked `source` keeps main's view and the mark.
+    /// - Last, whichever case gave the view: a copy [`Session::record_copy_measured`] names holds no SetLoadFields request.
+    ///   `AreFieldsLoaded` of one that drops it here rests on `by-value-record-copy` (`LoadState::by_value_differs`).
     pub(crate) fn by_value_view(&self, source: &Rec, copy: &Rec, param: &RtType, call: &ByValueCall, index: usize) {
         let s = source.borrow();
         let stored_table = matches!(param, RtType::Record(t, false) if *t == s.table
@@ -1645,7 +1648,7 @@ impl Session {
         // caller's row loaded, and its own Get or Find loads every field (`tests/neighbors/by-value-record-copy`, tests `Load_*`).
         if copy_measured && c.load.list.request().is_some() {
             c.load.list.replace(None);
-            c.view_assumptions.insert(Assumption::ByValueRecordCopy);
+            c.load.by_value_differs = true;
         }
     }
 

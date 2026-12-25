@@ -3,6 +3,8 @@
 //! open) measures, flagged by `by-value-page-procedure`. Shapes beyond it run through
 //! `by-value-record-copy` as Business Central of the 27 and 28 series showed, or keep main's refusal. The AL is the
 //! neighbor app's (9839-byvalue-page-procedure of runner PR 9868), one copy.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 

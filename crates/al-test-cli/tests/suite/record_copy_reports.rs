@@ -1,6 +1,8 @@
 //! Record copies handed to other code (al-runner issues 8189 and 8185): the xRec a table procedure sees when it is called
 //! on a record passed by `var` to a codeunit from a field's OnValidate, and the filters of a record passed by value. The
 //! first test of each issue is the reporter's repro, unchanged.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
 use al_builtins::assumptions::Assumption;
 use al_testkit::{blocked, compile};

@@ -1,10 +1,12 @@
 //! A page's `Rec` handed by value from the page's own code (al-runner issue 8596, shapes 1 and 3), and a temporary record with
 //! an ad hoc key handed by value to a parameter that is not temporary (al-runner issue 9662). The copy has the view of a fresh
 //! record in the shapes corpus PR 1691 (record/filters/ByValuePageProcedureView.al, open) measures, flagged by
-//! `by-value-page-rec` and `by-value-temporary-adhoc-key`. Shapes beyond them run through `by-value-record-copy`, and their
-//! expected results are what Business Central of the 27 and 28 series showed; the others keep main's answer. The AL is the
+//! `by-value-page-rec` (a page's `Rec`) and `by-value-record-copy`. The expected results are what Business Central of the
+//! 27 and 28 series showed. The AL is the
 //! neighbor app's (byvalue-page-callee of runner PR 9683), one copy: objects after the probe's, a log table in place of its
 //! SingleInstance log.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
 use crate::record_copy_reports::{PASS, check, run};
 
@@ -92,23 +94,43 @@ fn a_temporary_record_with_an_ad_hoc_key_gives_a_stored_parameter_the_primary_ke
     let want = [
         ("TemporaryAdHocKey_ToStoredParameter_Flagged", PASS, true),
         ("TemporaryAdHocKeyFiltered_ToStoredParameter_Flagged", PASS, true),
-        ("TemporaryAdHocKey_CodeunitOwnLocal_KeepsMain", PASS, false),
-        ("TemporaryAdHocKeyTwoFilters_ToStoredParameter_KeepsMain", PASS, false),
-        ("TemporaryAdHocKeyGroup2Filter_ToStoredParameter_KeepsMain", PASS, false),
+        (
+            "TemporaryAdHocKey_CodeunitOwnLocal_KeepsMain",
+            r#"Fail("temp=No key=Head No.,Line No. view=VERSION(1) SORTING(Head No.,Line No.)")"#,
+            true,
+        ),
+        (
+            "TemporaryAdHocKeyTwoFilters_ToStoredParameter_KeepsMain",
+            r#"Fail("temp=No key=Head No.,Line No. f={} view=VERSION(1) SORTING(Head No.,Line No.)")"#,
+            true,
+        ),
+        (
+            "TemporaryAdHocKeyGroup2Filter_ToStoredParameter_KeepsMain",
+            r#"Fail("temp=No key=Head No.,Line No. f={} view=VERSION(1) SORTING(Head No.,Line No.)")"#,
+            true,
+        ),
         ("TemporaryAdHocKeyNonKeyFilter_ToStoredParameter_Flagged", PASS, true),
         (
             "TemporaryAdHocKeyOtherFieldFilter_ToStoredParameter_KeepsMain",
-            PASS,
-            false,
+            r#"Fail("temp=No key=Head No.,Line No. f={} view=VERSION(1) SORTING(Head No.,Line No.)")"#,
+            true,
         ),
         (
             "TemporaryDeclaredKey_ToStoredParameter_KeepsMain",
             r#"Fail("temp=No key=Head No.,Line No. view=VERSION(1) SORTING(Head No.,Line No.)")"#,
             true,
         ),
-        ("TemporaryAdHocKey_TestCodeunitOwnLocal_KeepsMain", PASS, false),
+        (
+            "TemporaryAdHocKey_TestCodeunitOwnLocal_KeepsMain",
+            r#"Fail("temp=No key=Head No.,Line No. view=VERSION(1) SORTING(Head No.,Line No.)")"#,
+            true,
+        ),
         ("TemporaryAdHocKeyHeadNoFilter_ToStoredParameter_Flagged", PASS, true),
-        ("TemporaryAdHocKeyOnKeyField_ToStoredParameter_KeepsMain", PASS, false),
+        (
+            "TemporaryAdHocKeyOnKeyField_ToStoredParameter_KeepsMain",
+            r#"Fail("temp=No key=Head No.,Line No. view=VERSION(1) SORTING(Head No.,Line No.)")"#,
+            true,
+        ),
     ];
     check(&o, &want);
 }

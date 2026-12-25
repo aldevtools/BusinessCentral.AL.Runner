@@ -5,6 +5,8 @@
 //! main's refusal. Rec or xRec handed on from an OnValidate a `Record.Validate` statement started runs
 //! on assumption `by-value-validate-hand-on` (corpus PRs 1604 and 2060; al-runner issue 10500), whatever code runs that
 //! statement and whatever row the record holds.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 

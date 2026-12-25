@@ -567,6 +567,9 @@ impl Session {
                     return unsupported("AreFieldsLoaded without fields");
                 }
                 let wanted: Vec<usize> = wanted.into_iter().filter(|&p| stored(p)).collect();
+                if rec.borrow().load.by_value_differs {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordCopy);
+                }
                 // A FlowField reads as loaded on a record that fetched a partial request, whether or not it was requested
                 // (corpus:"LT Priority Assumptions"/SetLoadFields_FlowFieldAndNormal flow_only_cnt_loaded, mixed_cnt_loaded; corpus:"LT Priority Assumptions"/AddLoadFields_FlowFieldAndNormal cnt_loaded). A
                 // FlowFilter reads the same: Yes after a partial

@@ -1775,6 +1775,10 @@ pub struct LoadState {
     /// What AL code did to the fields since the last `Clear`; `Init` keeps it. Read only by
     /// `AreFieldsLoaded` (al-vm `partial.rs`).
     pub write_mark: crate::load_write_mark::WriteMark,
+    /// A by-value copy whose loaded fields or `SetLoadFields` request are not the ones the runtime gave such a copy before
+    /// `by-value-record-copy`: it did not take its caller's request, or a later subscriber's copy holds other loaded fields.
+    /// AL sees that through `AreFieldsLoaded` alone, which records the assumption. The callee's own `SetLoadFields` ends it.
+    pub by_value_differs: bool,
 }
 
 impl LoadState {

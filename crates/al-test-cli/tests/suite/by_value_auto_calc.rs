@@ -1,6 +1,8 @@
 //! A record handed by value whose caller set SetAutoCalcFields (al-runner issue 8538): the copy keeps the caller's field
 //! values but not its SetAutoCalcFields, flagged by `by-value-record-no-auto-calc` (corpus PR 1473,
 //! record/filters/ByValueAutoCalcFields.al). The shapes the probe did not measure keep the refusal or main's answer.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
 use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
 

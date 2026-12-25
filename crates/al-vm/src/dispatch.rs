@@ -79,17 +79,21 @@ impl EventCopies {
         self.variables.is_empty() && self.sources.is_empty()
     }
 
-    /// Puts a copy for the next subscriber into `args`. A copy whose field values or loaded fields are not the ones the
-    /// subscriber before got rests on `by-value-record-copy`.
+    /// Puts a copy for the next subscriber into `args`. A copy whose field values are not the ones the subscriber before
+    /// got rests on `by-value-record-copy`; one with other loaded fields only does so where they are read
+    /// (`LoadState::by_value_differs`).
     fn renew(&mut self, session: &mut Session, args: &mut [Value]) {
         for (i, source) in &self.sources {
             let copy = session.record_by_value_unmeasured(source);
             crate::blob_transfer::publisher_copy(self.blob_publisher, source, &copy);
             if let (true, Value::Record(before), Value::Record(now)) = (self.raised, &args[*i], &copy)
-                && !(Session::same_stored_images(&before.borrow().fields, &now.borrow().fields)
-                    && crate::partial::same_loaded_fields(&before.borrow().load, &now.borrow().load))
             {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordCopy);
+                let (before, mut now) = (before.borrow(), now.borrow_mut());
+                if !Session::same_stored_images(&before.fields, &now.fields) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordCopy);
+                } else if !crate::partial::same_loaded_fields(&before.load, &now.load) {
+                    now.load.by_value_differs = true;
+                }
             }
             args[*i] = copy;
         }

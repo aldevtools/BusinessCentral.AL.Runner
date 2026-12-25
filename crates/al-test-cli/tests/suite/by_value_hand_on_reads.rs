@@ -2,6 +2,8 @@
 //! assumption `by-value-validate-hand-on` (corpus PR 2060 at c8127ce14, record/filters/ByValueHandOnView.al, open:
 //! `A_Validate_HopRead_*` :4394-5168 and `A_Validate_HopPage_*` :3897-4374). A read or a page route no cell of that probe measures
 //! runs through `by-value-record-copy`, with the result Business Central of the 27 and 28 series showed.
+//!
+//! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
 use crate::record_copy_reports::{PASS, check, run};
 

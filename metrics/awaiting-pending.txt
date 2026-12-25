@@ -19,7 +19,6 @@ by-value-page-rec
 by-value-record-no-auto-calc
 by-value-report-procedure
 by-value-table-proc-other-table
-by-value-temporary-adhoc-key
 clear-all-register-single-instance
 clear-all-register-tree
 clear-all-self-holding-tree
