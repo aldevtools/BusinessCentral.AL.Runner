@@ -260,11 +260,13 @@ impl Session {
     }
 
     /// The cell corpus:"WOE Tests" measured on a page the test opened with its own `OpenEdit`: a Worksheet over a temporary
-    /// table, the Boolean field IsHist, no earlier filter on the field, the text `=0` or `=1`, not on a new row of the test, and
-    /// one of three scenarios, whose later calls are the only ones let through:
-    /// - the `Hist*` sequence: the calls of `eq_text_hist_calls` on a page of `eq_text_hist_page` (`OPEN_EDIT_HIST_END`);
-    /// - the calls of `eq_text_extended_calls` on a page of `eq_text_extended_page` (`EXTENDED_WORKSHEET_END`, an assumption);
-    /// - the walks: no call before the filter or one action Invoke, on a page of `eq_text_open_edit_page` (`OPEN_EDIT_END`).
+    /// table, the Boolean field IsHist, no earlier filter on the field, the text `=0` or `=1`, and one of three scenarios, tried
+    /// in this order, whose later calls are the only ones let through:
+    /// - the walks: no call before the filter or one action Invoke, on a page of `eq_text_open_edit_page` (`OPEN_EDIT_END`);
+    /// - the `Hist*` sequence, not on a new row of the test: the calls of `eq_text_hist_calls` on a page of `eq_text_hist_page`
+    ///   (`OPEN_EDIT_HIST_END`);
+    /// - not on a new row of the test: the calls of `eq_text_extended_calls` on a page of `eq_text_extended_page`
+    ///   (`EXTENDED_WORKSHEET_END`, an assumption).
     fn eq_text_open_edit_cell(
         &self,
         st: &St,
@@ -281,6 +283,17 @@ impl Session {
                  filter on the field, are measured there)",
             );
         }
+        // Main's cell goes first: its pages and calls also fit the extended Worksheet path, whose pass is a flagged one.
+        let page = self.eq_text_open_edit_page(st, rec);
+        if let Some(action) = page
+            && let Some(action_before) = Self::eq_text_open_edit_calls(st, action)
+        {
+            st.borrow_mut().pinned_end = Some(PinnedEnd {
+                one_action: action && !action_before,
+                ..OPEN_EDIT_END
+            });
+            return EqCell::Pinned;
+        }
         let new_row = new_row_of_the_test(st);
         if !new_row && self.eq_text_hist_calls(st) && self.eq_text_hist_page(st, rec) {
             st.borrow_mut().pinned_end = Some(OPEN_EDIT_HIST_END);
@@ -291,26 +304,16 @@ impl Session {
             st.borrow_mut().pinned_end = Some(EXTENDED_WORKSHEET_END);
             return EqCell::Pinned;
         }
-        let Some(action) = self.eq_text_open_edit_page(st, rec) else {
-            return EqCell::Unmeasured(
+        EqCell::Unmeasured(match page {
+            None => {
                 "that the test opened with OpenEdit, on a page whose triggers, properties, controls or source table no cell of \
-                 WorksheetOpenEditTemp.al has",
-            );
-        };
-        let Some(action_before) = Self::eq_text_open_edit_calls(st, action) else {
-            return EqCell::Unmeasured(
+                 WorksheetOpenEditTemp.al has"
+            }
+            Some(_) => {
                 "that the test opened with OpenEdit, after test calls on the page no cell of WorksheetOpenEditTemp.al makes \
-                 before the filter (only none, or one action Invoke)",
-            );
-        };
-        if new_row {
-            return EqCell::Unmeasured("that the test opened with OpenEdit, on a new row of the test (not measured)");
-        }
-        st.borrow_mut().pinned_end = Some(PinnedEnd {
-            one_action: action && !action_before,
-            ..OPEN_EDIT_END
-        });
-        EqCell::Pinned
+                 before the filter (only none, or one action Invoke)"
+            }
+        })
     }
 
     /// The next `SetFilter` of a `Hist*` walk is one of the measured ones (`enum_text_after_hist`;
