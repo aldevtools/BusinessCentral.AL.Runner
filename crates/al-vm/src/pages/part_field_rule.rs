@@ -10,7 +10,8 @@
 //!   at its open: a field of Rec reads No, a page variable Yes, and a lock of the part page itself changes nothing. For edit
 //!   also on a host without a source table that opened for view.
 //! - The own lock, `CurrPage.Editable(false)` in the part's OnOpenPage, holds while the part control and its groups were
-//!   editable at every step since the open. Once one of them was not, the lock is gone (`control_was_not_editable`).
+//!   editable after every step of the host since the open (`measured_host_step`) and on every row a find or a GoToKey passed.
+//!   Once one of them was not, the lock is gone (`control_was_not_editable`).
 //! - A field of Rec of a CardPart that shows no row reads No.
 //! - `CurrPage.Editable(false)` in an action or a row trigger, on the host or the part, changes no read.
 //! - On a host without a source table whose page says `Editable = false` every field reads No.
@@ -23,6 +24,42 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, take_hit_bits};
+use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
+
+/// Whether the test's call `method` is a step of a host after which the client looks at the part controls again. The cells turn
+/// an expression to "not editable" with one step and back with the next, with no read between: `PartOpen_FlagFlagRead`,
+/// `_ValidateValidateRead`, `_MoveBackRead`, `_MoveToMoveBackToRead`, `PartStep_*_FindNextBack`, `_FindFirstBack`, `_NewBack`,
+/// `_RecordBack`, `_ValueBack`, `_Drill2`, `_Assist2`, `_Look2`, `_Pick2`, `_Set2`, `_Rel2`, `_Tab2`, `_Filter2`.
+fn measured_host_step(method: PageMethod, target: Option<&ControlTarget>, writes: bool) -> bool {
+    match target {
+        None => matches!(
+            method,
+            PageMethod::Next
+                | PageMethod::Previous
+                | PageMethod::First
+                | PageMethod::Last
+                | PageMethod::GoToKey
+                | PageMethod::GoToRecord
+                | PageMethod::FindFirstField
+                | PageMethod::FindNextField
+                | PageMethod::FindPreviousField
+                | PageMethod::New
+        ),
+        Some(ControlTarget::Control(_)) => match method {
+            PageMethod::Value => writes,
+            _ => matches!(
+                method,
+                PageMethod::Invoke
+                    | PageMethod::SetValue
+                    | PageMethod::DrillDown
+                    | PageMethod::AssistEdit
+                    | PageMethod::Lookup
+            ),
+        },
+        Some(ControlTarget::Filter) => method == PageMethod::SetFilter,
+        Some(ControlTarget::BuiltIn(_)) => false,
+    }
+}
 
 /// What the rule says about a read.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -237,9 +274,11 @@ impl Session {
         own
     }
 
-    /// `note_part_not_editable` for each part of `host` that locked itself in OnOpenPage: the client evaluates the properties
-    /// again after every step of the host: an action, a validate, a move (cells `PartOpen_FlagFlagRead`,
-    /// `_ValidateValidateRead`, `_MoveBackRead`, `_MoveToMoveBackToRead`: no read between the two turns, and the lock is gone).
+    /// `note_part_not_editable` for each part of `host` that locked itself in OnOpenPage. The client evaluates the properties
+    /// again after every step of the host (`host_step_ended`) and on every row that a FindFirstField, FindNextField,
+    /// FindPreviousField or GoToKey passes (cells `PartStep_*_FindNextOver`, `_FindFirstOver`, `_FindPrevOver`,
+    /// `_GoToKeyOver`, `_RecordOver`, `_FindMiss`, `_GoToKeyMiss`).
+    /// Not on a row that Last passes (`_LastOver`), and not between two turns inside one trigger (`_DrillBoth`, `_ActBoth`).
     pub(super) fn note_locked_parts(&mut self, host: &St) {
         let parts: Vec<St> = host
             .borrow()
@@ -253,10 +292,19 @@ impl Session {
         }
     }
 
-    /// The answer of a move of `host` (Next, Previous, First, Last, GoToKey, GoToRecord), after `note_locked_parts`.
-    pub(super) fn host_moved(&mut self, host: &St, moved: Result<Value, Signal>) -> Result<Value, Signal> {
-        self.note_locked_parts(host);
-        moved
+    /// A call of the test on page `st` ended with `result`: a step of a host the cells measured notes the locked parts, whatever
+    /// the step did. `writes`: the call has an argument (`Value := x`).
+    pub(super) fn host_step_ended(
+        &mut self,
+        method: PageOp,
+        st: &St,
+        target: Option<&ControlTarget>,
+        writes: bool,
+        result: &Result<Value, Signal>,
+    ) {
+        if result.is_ok() && method.recv() != PageRecv::Page && measured_host_step(method.method(), target, writes) {
+            self.note_locked_parts(st);
+        }
     }
 
     /// Notes on part `st`, which locked itself in OnOpenPage, that its part control or a group around it is not editable now:

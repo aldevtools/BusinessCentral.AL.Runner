@@ -1319,7 +1319,6 @@ impl Session {
         self.refresh_host_before_set_value(st, idx, PageMethod::Value)?;
         let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
         let r = self.control_set_value(st, idx, args)?;
-        self.note_locked_parts(st);
         self.resync_parts_linked_by(st, idx, before.as_deref())?;
         self.refresh_host_after_part_edit(st)?;
         Ok(r)

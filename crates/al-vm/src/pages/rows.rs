@@ -2239,6 +2239,7 @@ impl Session {
             }
             let r = self.arrive(st);
             self.torn_down_on_error(st, r)?;
+            self.note_locked_parts(st);
             let here = self.row_key(&rec)?;
             if here.len() == want.len()
                 && here
@@ -2362,6 +2363,7 @@ impl Session {
         // corpus:"LT PnC TestPage Validation"/FindField_MissWithUnusedResult `previous`).
         let searched = matches!(at, Value::Boolean(true));
         while matches!(at, Value::Boolean(true)) {
+            self.note_locked_parts(st);
             let here = self.control_value(st, idx)?;
             if Self::variant_matches(&here, &wanted) {
                 return Ok(Value::Boolean(true));

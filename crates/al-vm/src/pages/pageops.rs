@@ -327,6 +327,7 @@ impl Session {
                     })
                 });
                 self.test_call_ended(method, &st, &moved);
+                self.host_step_ended(method, &st, None, false, &moved);
                 self.end_hand_on_step(&st, step, &moved);
                 let moved = self.lookup_move_stopped(&st, carried, moved)?;
                 self.lookup_move_refresh_after(&st, &moved)?;
@@ -348,6 +349,7 @@ impl Session {
                     })
                 });
                 self.test_call_ended(method, &page, &result);
+                self.host_step_ended(method, &page, Some(&c.target), !args.is_empty(), &result);
                 self.end_hand_on_step(&page, step, &result);
                 Self::factbox_line_after_set_value(method, &page, &result);
                 let result = self.refuse_error_after_found_row_save(&page, result);
@@ -831,13 +833,11 @@ impl Session {
             PageMethod::Close if method.recv() != PageRecv::Page => self.page_close(st),
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
-                let moved = self.page_move(st, m);
-                self.host_moved(st, moved)
+                self.page_move(st, m)
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
-                let moved = self.page_go_to_key_captions(st, args);
-                self.host_moved(st, moved)
+                self.page_go_to_key_captions(st, args)
             }
             m @ (PageMethod::FindFirstField | PageMethod::FindNextField | PageMethod::FindPreviousField) => {
                 self.require_open(st)?;
@@ -1435,8 +1435,7 @@ impl Session {
                     return unsupported("GoToRecord without a record");
                 };
                 let mut key: Vec<Value> = self.table(r)?.primary_key(&r.borrow().fields);
-                let moved = self.page_go_to_record(st, &mut key);
-                self.host_moved(st, moved)
+                self.page_go_to_record(st, &mut key)
             }
             other => unsupported(format!("TestPage.{other}")),
         }

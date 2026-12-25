@@ -27,7 +27,6 @@ impl Session {
         shown_outer: Option<Box<crate::pages::state::ShownRow>>,
         no_edit: bool,
     ) -> Result<Value, Signal> {
-        self.note_locked_parts(st);
         self.filter_reading_action_started(st);
         // The action runs main's code and may set any filter: the landing's Flag filter is no longer known (`card_landed_flag_field`).
         st.borrow_mut().card_landed_flag_field = None;
@@ -61,7 +60,6 @@ impl Session {
         let v = v.and_then(|v| self.page_action_event(st, "onafteractionevent", element).map(|()| v))?;
         self.read_hidden_parts_the_action_showed(st, &hidden_before)?;
         self.card_lands_after_action(st, card_start)?;
-        self.note_locked_parts(st);
         Ok(v)
     }
 }
