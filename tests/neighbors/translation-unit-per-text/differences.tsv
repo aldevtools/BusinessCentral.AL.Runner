@@ -10,7 +10,7 @@ TUT Tests::PageCaption_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733
 TUT Tests::PageCaption_SetByForeignPageExtension	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Tests::TableCaption_EmptyFileExtension_NoUnit	ASSUMED xliff-caption-without-unit,xliff-irregular-body (corpus PR 2733)
 TUT Tests::TableCaption_ForeignExtension_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
-TUT Tests::VariantOfOptionField_1033_NoUnit	ASSUMED variant-of-option-field-caption
+TUT Tests::VariantOfOptionField_1033_NoUnit	ASSUMED translated-option-fieldref-value-text
 TUT Refused::ControlCaptionClass_OnPart	REFUSED translations are not supported: the caption of control ClassText
 TUT Refused::ExtendedPage_PageCaption_NoUnit	ASSUMED xliff-caption-without-unit,ran-after-refused-step (corpus PR 2733)
 TUT Refused::PageCaption_ExtendedPageAsPart_1031	ASSUMED xliff-caption-without-unit,ran-after-refused-step (corpus PR 2733)

@@ -13,6 +13,11 @@
           <target>Unit ext caption US</target>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension TUT Unit Cap Ext - Property Caption</note>
         </trans-unit>
+        <trans-unit id="Enum 4047743458 - EnumValue 3592160600 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enum one</source>
+          <target>Enum one US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT Enum - EnumValue One - Property Caption</note>
+        </trans-unit>
       </group>
     </body>
   </file>

@@ -106,6 +106,17 @@ codeunit 52100 "TUT Tests"
     end;
 
     [Test]
+    procedure Enum_EnUsUnitOnly_1031()
+    var
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := Format(Enum::"TUT Enum"::One);
+        // Local BC 28.5: a value without a de-DE unit reads the en-US file's unit (2026-12-25).
+        Same('Enum one US', A);
+    end;
+
+    [Test]
     procedure Enum_NoUnit()
     var
         E: Enum "TUT Enum";
@@ -510,7 +521,8 @@ codeunit 52101 "TUT Refused"
         R."Opt Unit" := R."Opt Unit"::Two;
         V := R."Opt Unit";
         A := Format(V);
-        Same('Two', A);
+        // Local BC 28.5 gives the en-US file's unit here (2026-12-25).
+        Same('US second', A);
     end;
 
     [Test]
