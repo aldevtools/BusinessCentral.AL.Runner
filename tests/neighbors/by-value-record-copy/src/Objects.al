@@ -390,11 +390,11 @@ report 50100 "BVC Report"
     var
         Taker: Codeunit "BVC Taker";
         Other: Record "BVC Row";
-        Take: Interface "BVC Take";
     begin
-        Take := Taker;
         Taker.Stored(Row);
-        Take.Stored(Row);
+        // Direct, not through the interface as in the other callers: a report procedure that calls an interface is
+        // refused (crates/al-vm/src/caller_writes.rs). The callee and its log entry are the same.
+        Taker.Stored(Row);
         Other.TakeStored(Row);
     end;
 

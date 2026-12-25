@@ -1,11 +1,11 @@
 ByValueRecordCopy => {
     id: "by-value-record-copy",
     assumed: "Two rules for a record handed by value. (1) An event publisher's by-value Record argument is copied anew before each subscriber, from the record the publisher's caller holds at that moment: a subscriber sees the field values an earlier subscriber of the same raise wrote into that record through a var parameter, a global variable or the sender (al-vm dispatch.rs `EventCopies`). A Variant argument is copied once, before the first subscriber. (2) A procedure of a codeunit, called by name or through an interface, and a procedure of a table, a report or a page called by name, that takes a record of an application table by value in a parameter that is not temporary gets the caller's field values and loaded fields on a fresh view, where no older rule of al-vm records/by_value_view.rs says so already (`record_copy_measured`): filter group 0, the primary key ascending, no filters, no marks, MarkedOnly off, ReadIsolation Default, no SetLoadFields. It holds for a stored and for a temporary caller's record of the session company with no page link, with every filter on a Normal field in filter group 0, 2 or 4, the caller standing in one of these groups, on the primary or a declared key, in any order, with any marks, MarkedOnly, ReadIsolation, SetLoadFields and SetAutoCalcFields. The caller keeps its own view. The id is recorded for (1) where a later subscriber's copy holds other field values than the copy before it, and for (2) where a method or a hand-off reads the view of the copy.",
-    tests: "al-runner issues 11341, 11364 and 11199. A standalone app ran on a local Business Central of the 28 series: 119 tests (tests/neighbors/by-value-record-copy).",
-    probe: "record/filters/ByValueRecordCopy.al of corpus PR CORPUS_PR (open). Still to measure: a procedure of an XmlPort, a query or an extension object; a filter in another group or on a FlowField or FlowFilter; an ad hoc key; a system or virtual table; a partly loaded record handed to a temporary parameter (al-runner issue 11729).",
+    tests: "al-runner issues 11341, 11364 and 11199. A standalone app ran on a local Business Central of the 28 series: 126 tests (tests/neighbors/by-value-record-copy). The callers measured: the test codeunit, and in 7 of the tests a procedure of another table, of a report, of a page and of the record's own table.",
+    probe: "record/filters/ByValueRecordCopy.al of corpus PR 2782 (open). Still to measure: a procedure of an XmlPort, a query or an extension object; a filter in another group or on a FlowField or FlowFilter; an ad hoc key; a system or virtual table; a partly loaded record handed to a temporary parameter (al-runner issue 11729).",
     awaiting: Awaiting {
         issues: &[11341, 11199, 11729],
-        cases: &[r#"corpus-prCORPUS_PR:"BVC Tests""#],
+        cases: &[r#"corpus-pr2782:"BVRC Tests""#],
         since: "2026-12-25",
     },
 }
