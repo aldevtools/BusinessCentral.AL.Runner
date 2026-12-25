@@ -211,6 +211,9 @@ impl Session {
         }
         assume(Assumption::LastLongListCode);
         self.arrive_held(st, target)?;
+        if loads {
+            st.borrow_mut().window.moved_on_a_load = true;
+        }
         Ok(Some(true))
     }
 

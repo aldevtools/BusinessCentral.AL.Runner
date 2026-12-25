@@ -52,15 +52,25 @@ impl Session {
     /// is read back 20 rows only (:1384 BW_GetRow24_FromRow25_RowAboveInWindow, :1420 BW_GetRow28_FromRow25_RowBelowInView),
     /// which the runtime does not build: those stay refused.
     pub(super) fn reads_again_from_row_held(&mut self, st: &St, rec: &Rec, key: &[Value]) -> Result<bool, Signal> {
-        if st.borrow().window.from_start {
+        let (from_start, moved_on, moved_other) = {
+            let s = st.borrow();
+            (s.window.from_start, s.window.moved_on_a_load, s.rec_moved_other)
+        };
+        if from_start && !moved_on {
             return Ok(true);
         }
-        if !st.borrow().rec_moved_other {
+        if !from_start && !moved_other {
             return Ok(false);
         }
         let rows = self.view_rows(rec, 2 * load_size())?;
         let table = self.table(rec)?;
         let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), key));
+        if from_start {
+            // A move read a further load. The way back after an action is one load, whatever stands above it
+            // (BW_GetRow24_FromRow25_RowAboveInWindow, BW_GetRow28_FromRow25_RowBelowInView), and the runtime reads on to the first
+            // row: only a row that one load takes back to the first row is served.
+            return Ok(at.is_some_and(|i| !exceeds_a_load(i)));
+        }
         let held = at.is_some_and(|i| i < load_size() && fills_a_load(rows.len() - i));
         if held {
             // The client holds the rows it reads now, back to the first row of the view, so a move after it steps from the row the

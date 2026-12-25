@@ -1750,6 +1750,7 @@ impl Session {
             }
         } else if how == PageMethod::Next && self.move_loads_on(st, target)? {
             self.arrive_held(st, target)?;
+            st.borrow_mut().window.moved_on_a_load = true;
             return Ok(Some(true));
         } else if over_a_load {
             self.assume_move_over_loads(st, how, target);
