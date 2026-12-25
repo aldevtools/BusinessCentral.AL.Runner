@@ -1,0 +1,58 @@
+//! The reads of an action that did not call `CurrPage.Update` (`read_page_again`).
+
+use super::*;
+use al_builtins::record_op::RecordOp;
+
+impl Session {
+    /// The reads of an action that did not call `CurrPage.Update`, before the refresh's own (see
+    /// `action_invoke`).
+    pub(super) fn read_page_again(&mut self, st: &St) -> Result<(), Signal> {
+        if !st.borrow().open || st.borrow().cursor != Cursor::Row || st.borrow().draft {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        if self.stored_row(&rec)?.is_none() {
+            return Ok(());
+        }
+        if !self.is_list(st) {
+            return self.populate_current(st);
+        }
+        let key = self.row_key(&rec)?;
+        // A list part with one row, without OnAfterGetCurrRecord: the row is read once more before the refresh's own read (misc/
+        // corpus:"LT PnG New Record"/PartPendingNewRowSavedBeforeAction: `Part.AGR` twice after the action). More rows are not pinned.
+        if st.borrow().host.is_some() && !self.declares(st, "onaftergetcurrrecord") {
+            let alone = {
+                self.ret_used = true;
+                let after = matches!(self.record_op(RecordOp::Next, &rec, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0);
+                let mut pk = key.clone();
+                self.ret_used = true;
+                self.record_op(RecordOp::Get, &rec, &mut pk)?;
+                self.ret_used = true;
+                let before = matches!(self.record_op(RecordOp::Next, &rec, &mut [Value::Integer(-1)])?, Value::Integer(n) if n != 0);
+                let mut pk = key.clone();
+                self.ret_used = true;
+                self.record_op(RecordOp::Get, &rec, &mut pk)?;
+                !after && !before
+            };
+            if alone {
+                return self.populate_current(st);
+            }
+            return Ok(());
+        }
+        if self.declares(st, "onaftergetcurrrecord") && self.declares(st, "onaftergetrecord") {
+            return self.read_list_again_from_row(st, &rec, &key);
+        }
+        if !self.stands_on_first_of_view(st, &rec, &key)?
+            || (self.view_row_count(st)? > 1 || self.get_record_only_has_table_top(st, &rec)?)
+                && self.get_record_only_rereads(st)?
+        {
+            return self.read_list_again_from_row(st, &rec, &key);
+        }
+        st.borrow_mut().landing_first = true;
+        let r = self.populate_window(st);
+        st.borrow_mut().landing_first = false;
+        r?;
+        st.borrow_mut().window.from_start = true;
+        Ok(())
+    }
+}
