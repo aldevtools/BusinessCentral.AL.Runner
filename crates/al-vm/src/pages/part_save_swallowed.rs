@@ -26,7 +26,7 @@
 //! `read` = `true`, 0 hosts, `close_log` = `[]`), and for an OnInsertRecord that answered false (Veto_*,
 //! `new_host_part_access.rs`); there only Close is measured after it, and any call on the part is refused.
 //!
-//! The save of a host's edit at the first call on a part without a link (`unlinked_part_saves_host_edit.rs`) that fails on a
+//! The save of a host's edit at the first call on a part without a link (`part_call_saves_host_edit.rs`) that fails on a
 //! host table whose pin names the failure (`part_call_save_pins.rs`), after the steps the Fail_* cells take
 //! (`failing_save_measured`), through assumption `unlinked-part-call-save-failure-swallowed` (corpus PR 2213,
 //! pages/parts/NewHostTypedPartCallShapes.al, Fail_{ListPlus,Card,Document}_*; corpus PR 2142 NewHostTypedAfterPartRead.al
@@ -56,7 +56,7 @@
 //! the test, which passes (Fail_*_TestField_Open; `test_end.rs`). Close after it and a second call on the part are not:
 //! corpus PR 2213 holds those cells (Held_Fail_*_TestField ended the BC session where the test runner isolates codeunits;
 //! Held_Fail_*_TestField_ThenPartVisible failed with a TestField error no TryFunction caught). An Insert of an existing row
-//! in the save (Held_Fail_*_Exists, an error BC defers) has no cell either (`unlinked_part_saves_host_edit.rs`). Any other
+//! in the save (Held_Fail_*_Exists, an error BC defers) has no cell either (`part_call_saves_host_edit.rs`). Any other
 //! error code, any other call afterwards (`refuse_after_swallowed_part_save`) and Close after a TestField error are refused.
 
 use super::*;
