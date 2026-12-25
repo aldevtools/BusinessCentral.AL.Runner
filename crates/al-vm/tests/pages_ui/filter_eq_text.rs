@@ -340,8 +340,8 @@ fn worksheet_shapes_outside_the_cells_keep_the_filter() {
     assert_eq!(ws("WsEnum", "Order"), "[Order]2,4,");
 }
 
-// In the neighborhood but not measured: OpenEdit, an ordinal other than 0 and 1, a name with another case, an earlier filter on
-// the database Worksheet. Main applied the filter: each refuses.
+// In the neighborhood but not measured: an ordinal other than 0 and 1 refuses (main applied the filter). The measured ones next to
+// it (OpenEdit, a name with another case, an earlier filter on the database Worksheet) set no filter.
 #[test]
 fn unmeasured_worksheet_shapes_refuse() {
     let refused = |proc: &str, arg: &str| {
@@ -353,7 +353,9 @@ fn unmeasured_worksheet_shapes_refuse() {
     assert!(refused("WsEnum", "=2").contains("not a measured Boolean word, member name or ordinal"));
     // BC 28.5 gives this for these exact sources (standalone app, 2026-12-24, result standalone-p8230-red-cells-81c673564cde.json).
     assert_eq!(ws("WsEnum", "=order"), "[]1,2,3,4,");
-    assert!(refusal(al_testkit::run_in(WS_SRC, "C", "WsEnumAfterOwnFilter")).contains("after a filter on the field"));
+    // `=Quote` after the test's own `Order` keeps that filter: BC 28.5 for these exact sources (standalone app, 2026-12-25, result
+    // standalone-p11540-r6-cfb58c72f2a1.json, WsEnumAfterOwnFilter).
+    assert_eq!(ws0("WsEnumAfterOwnFilter"), "2,4,");
 }
 
 // Neighbors of the cells (review of al-runner PR 8009): an Enum or Option with captions, a member name with a blank, an earlier

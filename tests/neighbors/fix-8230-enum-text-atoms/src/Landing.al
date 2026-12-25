@@ -277,7 +277,7 @@ codeunit 50181 "EA Landing Tests"
         P.GoToKey(3);
         Log.Take();
         P.Filter.SetFilter(Id, '2..5');
-        Check(Log.Take() + ' at ' + P.IdCtl.Value(), 'CURR at 2');
+        Check(Log.Take() + ' at ' + P.IdCtl.Value(), 'F-;N1>1;N1>1;N1>1;N1>0;F=;C2; at 2');
         P.Close();
     end;
 
