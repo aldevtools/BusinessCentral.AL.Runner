@@ -355,8 +355,8 @@ impl Session {
     }
 
     /// Whether the test's calls before the filter are steps of the cells of corpus PR 2822, 2669 and of the `Hist*` tests:
-    /// values set on controls bound to page variables, one action Invoke, then First, GoToKey and calls on the filter; value
-    /// reads of the page and of its FactBoxes anywhere. Each call succeeded.
+    /// values set on controls bound to page variables, one action Invoke, then First, GoToKey and reads of the filter; value
+    /// reads of the page and of its FactBoxes anywhere. Each call succeeded. No cell sets another filter before the Boolean one.
     fn eq_text_extended_calls(&self, st: &St) -> bool {
         let calls: Vec<TestCall> = {
             let s = st.borrow();
@@ -379,7 +379,7 @@ impl Session {
             matches!(
                 c,
                 TestCall::Page(PageMethod::First | PageMethod::GoToKey | PageMethod::Filter)
-                    | TestCall::Other(PageMethod::SetFilter | PageMethod::GetFilter)
+                    | TestCall::Other(PageMethod::GetFilter)
             )
         };
         matches!(&calls[writes..], [TestCall::Other(PageMethod::Invoke), steps @ ..] if steps.iter().all(step))

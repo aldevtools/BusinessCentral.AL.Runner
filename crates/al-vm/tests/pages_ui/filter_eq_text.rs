@@ -475,7 +475,8 @@ fn nb(proc: &str, args: &[&str]) -> Result<al_builtins::value::Value, al_builtin
 fn shapes_next_to_the_eq_cells_refuse_or_keep_main_filter() {
     let t = |p: &str, a: &[&str]| al_testkit::text(nb(p, a));
     let refused = |p: &str, a: &[&str]| refusal(nb(p, a));
-    assert!(refused("TempWs", &["T", "", "=Order"]).contains("shows captions"));
+    // A member name that is not the caption (`=Mock`, caption 'Mock Document'): corpus PR 2827 "WLE Tests" Cell_B_View_n_name_mock.
+    assert_eq!(t("TempWs", &["T", "", "=Order"]), "filter= rows=1,2,3,");
     assert!(refused("TempWs", &["K", "", "=Order"]).contains("shows captions"));
     // BC 28.5 gives this for these exact sources (standalone app, 2026-12-24, result standalone-p8230-red-cells-81c673564cde.json).
     assert_eq!(t("TempWs", &["P", "", "=Credit Memo"]), "filter= rows=1,2,3,");
@@ -641,7 +642,9 @@ fn an_eq_text_on_an_enum_of_four_members_sets_no_filter() {
     }
 }
 
-// An enum with a member from an enumextension, and an Option of four members, were not measured: the text refuses.
+// An enum with a member from an enumextension over a database table, and an Option of four members, were not measured: the text
+// refuses. On a temporary Worksheet the enumextension's member sets no filter (`=Ext Value`: corpus PR 2827 "WLE Tests"
+// Cell_B_View_n_cap_ext).
 #[test]
 fn an_extended_enum_or_an_option_of_another_size_is_not_a_measured_cell() {
     for (field, t) in [(3, "=Three"), (3, "=One"), (4, "=D"), (4, "=B")] {
@@ -650,12 +653,8 @@ fn an_extended_enum_or_an_option_of_another_size_is_not_a_measured_cell() {
             "{field} {t}"
         );
     }
-    for (field, t) in [(3, "=Three"), (4, "=D")] {
-        assert!(
-            refusal(size("TempWs", field, t)).contains("the measured 3 members"),
-            "{field} {t}"
-        );
-    }
+    assert_eq!(al_testkit::text(size("TempWs", 3, "=Three")), "1,2,");
+    assert!(refusal(size("TempWs", 4, "=D")).contains("the measured 3 members"));
 }
 
 /// The search Worksheet of al-runner issue 6924, as the reporter described it: a temporary source that an action refills

@@ -6,7 +6,8 @@
 //! other: `' '` or the empty atom between two `|`), an ordinal of a value, or one of the operator forms of non-blank captions
 //! `<>C`, `C..C`, `>C`, `>=C`, `<C`, `<=C`, `C..`, `..C`, `C&<>C`. A measured other form is dropped: any other blank atom, a
 //! quoted blank, another case, quotes or blanks around a caption, a name that is not the caption, `*`, the start of a caption
-//! with `*`, `(C)`, and `=` before nothing, a blank or a caption. When no atom stays, no filter is set and no error is raised.
+//! with `*`, `(C)`, and `=` before nothing, a blank, a caption or another word; before an ordinal only on a temporary Worksheet.
+//! When no atom stays, no filter is set and no error is raised.
 //! A text with an atom of any other form is not this rule's: the caller's answer stays.
 //!
 //! Which shapes the rule serves is `enum_text_rule`; the reads after the filter are those of every text (`filter_changed`).
@@ -217,7 +218,8 @@ impl Session {
     /// - a field and a page of `enum_text_field`;
     /// - every atom in a measured form;
     /// - no filter on the field, or only the test's own in a measured form;
-    /// - for a text with a `=` atom, measured reads after the filter (`own_reads_measured`, `extended_reads_measured`).
+    /// - for a text with a `=` atom, measured reads after the filter (`own_reads_measured`, `extended_reads_measured`);
+    /// - a `=` before an ordinal only on a temporary Worksheet (corpus PR 2827 "WLE Tests" `n_ord_base`, `n_ord_ext`).
     ///
     /// A `=` cell that `filter_eq_text.rs` pins stays that module's (no assumption there). An empty text, and a blank one of
     /// which no atom stays, are the caller's: they take the filter off.
@@ -246,8 +248,11 @@ impl Session {
         let equals = atoms.iter().any(|a| a.starts_with('='));
         // `<>C|=C` keeps the `=C` (corpus PR 2713 `G4_*`): the filter parser's answer.
         let operator = atoms.len() > 1 && atoms.iter().any(|a| a.contains(['<', '>']) || a.contains(".."));
+        let temporary_worksheet = !list && rec.borrow().temporary;
+        let equals_ordinal = |a: &&str| a.strip_prefix('=').is_some_and(|o| members.is_ordinal(o));
         let own_reads = !equals || self.own_reads_measured(st);
-        let reads = (own_reads || (!list && rec.borrow().temporary && self.extended_reads_measured(st)))
+        let reads = (own_reads || (temporary_worksheet && self.extended_reads_measured(st)))
+            && (temporary_worksheet || !atoms.iter().any(equals_ordinal))
             && (!equals || !self.declares(st, "onfindrecord") || self.find_worksheet_lands_at_start(st));
         if !(filters == 0 || (filters == 1 && earlier)) || (equals && operator) || !reads {
             return EnumText::Unchanged;

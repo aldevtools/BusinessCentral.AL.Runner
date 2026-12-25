@@ -181,7 +181,11 @@ fn only_a_read_that_differs_from_the_caption_rests_on_the_assumption() {
     for (texts, marked) in [("Open", false), ("<>Open;Open", true), ("Open;<>Open", false)] {
         clear_hits();
         text("OnList", &[texts]);
-        assert_eq!(take_hits().contains(&Assumption::TestFilterTestSetFilterReread), marked, "{texts}");
+        assert_eq!(
+            take_hits().contains(&Assumption::TestFilterTestSetFilterReread),
+            marked,
+            "{texts}"
+        );
     }
 }
 
@@ -198,5 +202,9 @@ fn a_temporary_worksheet_with_its_own_find_lands_at_the_start_after_a_filter() {
 #[test]
 fn an_extension_with_a_row_trigger_keeps_the_refusal_of_an_eq_text() {
     assert_eq!(text("OpenExt", &[]), "[]1");
-    assert!(al_testkit::refusal(call("ReadExt", &[])).contains("TestFilter.SetFilter"));
+    let why = al_testkit::refusal(call("ReadExt", &[]));
+    assert!(
+        why.contains("the text '=Open' on a Worksheet page") && why.contains("opened with OpenEdit"),
+        "{why}"
+    );
 }
