@@ -24,13 +24,17 @@ pub(crate) fn without_repeated_first_member(text: &str) -> Option<String> {
     measured.then(|| format!("{{{later}"))
 }
 
-/// Whether BC raises InvalidJsonData for `text` although it is JSON. `encoding_given`: the call names a text encoding
+/// Whether BC raises InvalidJsonData for a resource of these `bytes` although they hold JSON. Bytes that are no UTF-8 are
+/// not measured. `encoding_given`: the call names a text encoding
 /// (UTF8 for the byte order mark; `encoding_arg` refuses the others there).
 /// - `json(nrs/arr.json)`, `[1,2,{"a":1}]`: an array with elements. The error is about the root, so the elements do not count.
 /// - `json(nrs/scalar.json)`, `42`: digits within an Integer.
 /// - `json(nrs/bom.json)` and `json(nrs/bom.json,utf8)`: a byte order mark, then an object with a character outside ASCII.
 ///   Whether the mark alone is enough is not measured.
-pub(crate) fn is_no_object(text: &str, encoding_given: bool) -> bool {
+pub(crate) fn is_no_object(bytes: &[u8], encoding_given: bool) -> bool {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return false;
+    };
     if let Some(object) = text.strip_prefix('\u{feff}') {
         return !object.is_ascii()
             && is_strict_json(object, '{', '}')
@@ -104,9 +108,9 @@ mod tests {
     #[test]
     fn only_the_measured_kinds_are_no_object() {
         for text in [r#"[1,2,{"a":1}]"#, "42", "\u{feff}{\"x\":\"ä\"}"] {
-            assert!(is_no_object(text, false), "{text}");
+            assert!(is_no_object(text.as_bytes(), false), "{text}");
         }
-        assert!(is_no_object("\u{feff}{\"x\":\"ä\"}", true));
+        assert!(is_no_object("\u{feff}{\"x\":\"ä\"}".as_bytes(), true));
         for text in [
             "[]",
             "[ ]",
@@ -141,10 +145,11 @@ mod tests {
             "\u{feff}",
             "ä",
         ] {
-            assert!(!is_no_object(text, false), "{text}");
+            assert!(!is_no_object(text.as_bytes(), false), "{text}");
         }
+        assert!(!is_no_object(b"\xEF\xBB\xBF{\"x\":\"\xE4\"}", false));
         for text in ["[1]", "42"] {
-            assert!(!is_no_object(text, true), "{text}");
+            assert!(!is_no_object(text.as_bytes(), true), "{text}");
         }
     }
 }

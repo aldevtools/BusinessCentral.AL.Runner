@@ -590,7 +590,7 @@ fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
         // GetResourceAsJson_NotJson: `Hello from packaged resource`, code InvalidJsonData). Other bytes that are not ASCII
         // are not pinned.
         crate::json::ObjectRead::NotJson if bytes.is_ascii() => Err(crate::json::invalid_json()),
-        _ if resource_text::is_no_object(&text, encoding_given) => Err(crate::json::invalid_json()),
+        _ if resource_text::is_no_object(&bytes, encoding_given) => Err(crate::json::invalid_json()),
         crate::json::ObjectRead::NotJson => unsupported(format!(
             "resource `{name}` holds bytes that are not ASCII and do not read as JSON (not pinned)"
         )),
