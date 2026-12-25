@@ -602,7 +602,7 @@ impl Session {
             st.borrow_mut().settled_first_row = false;
         }
         let triggers_before = st.borrow().triggers_run;
-        let r = match self.stay_answer_or_move(method, st, args, before.as_ref(), &waiting) {
+        let r = match self.move_with_held_parts(method, st, args, before.as_ref(), &waiting) {
             // `CurrPage` and a `Page` variable are the page's own code, not a TestPage the test closed: BC does not raise
             // "The TestPage is not open." for them. What a method of a page that is not open (any more) does is not pinned, so
             // the call is refused instead of failing with the TestPage error (Posted Sales Document Lines.CopyLineToDoc reads

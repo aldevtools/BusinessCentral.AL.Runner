@@ -25,10 +25,12 @@ enum Sync {
     Open,
     /// Every visible part, first to last.
     Plain,
-    /// As `Plain`, for the parts of a host that moves: after a move of its own, a row its Document walk passes, a filter
-    /// set on it. Only this call leaves parts without a source table out, never a `Plain` one of another page that runs
+    /// As `Plain`, for the parts of a host that moves: after a move of its own, a filter set on it. Only this call leaves parts without a source table out, never a `Plain` one of another page that runs
     /// inside the move.
     HostRows,
+    /// A row the host's walk passes: the parts read as at `HostRows`. A part that holds an entry keeps it, `move_with_held_parts`
+    /// decides about it at the end of the walk.
+    PassedRow,
     /// The host's GoToKey moved it to another row: as `Plain`, except a part without a link that serves its rows from
     /// OnFindRecord and OnNextRecord (`find_list_part`), which keeps what it shows and runs no trigger
     /// (corpus:"TP PF Part Filter Expression"/Periods_ReadBeforeFilter_ThenFilter_ThenFirst `before`
@@ -441,6 +443,11 @@ impl Session {
         self.sync_parts_with(st, Sync::HostRows)
     }
 
+    /// [`Self::sync_parts_of_host_rows`] at a row the host's walk passes (`Sync::PassedRow`).
+    pub(super) fn sync_parts_of_passed_row(&mut self, st: &St) -> Result<(), Signal> {
+        self.sync_parts_with(st, Sync::PassedRow)
+    }
+
     /// [`Self::sync_parts`] as the host opens: the parts hidden by a Visible expression read their rows too, in the order of the
     /// controls (corpus:"LT P99 InvisiblePart"/P99_FlagFalseAtOpen).
     pub(super) fn sync_parts_at_open(&mut self, st: &St) -> Result<(), Signal> {
@@ -528,7 +535,7 @@ impl Session {
                 let s = st.borrow();
                 !(s.draft && s.draft_from_new)
             }
-            Sync::Open | Sync::Stayed => false,
+            Sync::Open | Sync::Stayed | Sync::PassedRow => false,
         };
         let mut reading = Vec::with_capacity(parts.len());
         for (i, child) in parts {
@@ -555,7 +562,8 @@ impl Session {
         // A filter that leaves the host without a row is no such move: the part runs its OnAfterGetCurrRecord there
         // (corpus PR 2698 "LT SLH Matrix Tests", the FilterNone cells).
         let host_moves = st.borrow().cursor == Cursor::Row
-            && (matches!(how, Sync::HostRows | Sync::GoToKeyMoved) || (how == Sync::Stayed && !document_host));
+            && (matches!(how, Sync::HostRows | Sync::PassedRow | Sync::GoToKeyMoved)
+                || (how == Sync::Stayed && !document_host));
         if host_moves {
             // Only a dropped part whose row read would run code makes the outcome differ from reading it.
             if parts
@@ -653,12 +661,12 @@ impl Session {
                     // A FactBox part of a Provider chain does not read again when the host it stands on is inserted by the first
                     // call on a part (corpus:"LT PV Provider Matrix" Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew `new`
                     // ends at `detail-row()`, the read follows with the key: `keyed` `lines-row(0)`).
-                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::GoToKeyMoved)
+                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::PassedRow | Sync::GoToKeyMoved)
                         && child.borrow().chain_refill == ChainRefill::Skipped
                     {
                         continue;
                     }
-                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::GoToKeyMoved)
+                    if matches!(how, Sync::Plain | Sync::HostRows | Sync::PassedRow | Sync::GoToKeyMoved)
                         && self.chain_part_back_walk(st, *i, child)
                     {
                         child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);

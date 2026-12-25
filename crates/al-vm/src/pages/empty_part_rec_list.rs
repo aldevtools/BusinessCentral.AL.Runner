@@ -520,7 +520,7 @@ impl Session {
     }
 
     /// Whether the host's view has a row `step` (1 or -1) from the row `rec` stands on.
-    fn host_row_beyond(&mut self, rec: &Rec, step: i32) -> Result<bool, Signal> {
+    pub(super) fn host_row_beyond(&mut self, rec: &Rec, step: i32) -> Result<bool, Signal> {
         Ok(self.host_rows_beyond(rec, step)? != 0)
     }
 
