@@ -27,3 +27,4 @@ QFNB Changed Tests::VarParameter	ASSUMED query-flowfield-column-name (corpus PR 
 QFNB Refused Tests::LookupNoComma	REFUSED the caption of query column
 QFNB Refused Tests::MaxSystemFieldFrench	REFUSED the caption of query column
 QFNB Refused Tests::LookupCaptionMLFrench	REFUSED the caption of query column
+QFNB Refused Tests::LookupEnglishOnlyGerman	REFUSED the caption of query column

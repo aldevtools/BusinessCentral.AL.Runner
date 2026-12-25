@@ -8,9 +8,10 @@ use crate::Session;
 use crate::hostvalues::{
     SYSTEM_CREATED_AT, SYSTEM_CREATED_BY, SYSTEM_ID, SYSTEM_MODIFIED_AT, SYSTEM_MODIFIED_BY, SYSTEM_ROW_VERSION,
 };
+use crate::platform::objects::ml_entry;
 use crate::recmeta::string_literal;
 use al_builtins::assumptions::{Assumption, assume};
-use al_builtins::format::{FormatCtx, ml_entry_in_language};
+use al_builtins::format::FormatCtx;
 use al_builtins::native::{Signal, unsupported};
 use al_data::TableDef;
 use al_ir as ir;
@@ -151,10 +152,9 @@ impl Session {
 }
 
 /// The German entry of a CaptionML, when `language` is German: the one language beside English whose entry is measured.
+/// `None` without one: no English entry in its place.
 fn german_entry(ml: &str, language: i32) -> Option<String> {
-    (language == GERMAN)
-        .then(|| ml_entry_in_language(ml, GERMAN).ok()?.0)
-        .flatten()
+    (language == GERMAN).then(|| ml_entry(ml, "DEU").ok()?).flatten()
 }
 
 /// The caption of a system field where it is not the English one the field declares: `timestamp` for SystemRowVersion in every

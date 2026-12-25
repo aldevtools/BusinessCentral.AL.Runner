@@ -17,6 +17,7 @@ table 50110 "QFNB Source"
             CalcFormula = count("QFNB Source" where("S Parent" = field("S Parent")));
         }
         field(10; "S Two Languages"; Text[30]) { CaptionML = ENU = 'English Caption', DEU = 'German Caption', FRA = 'French Caption'; }
+        field(11; "S English Only"; Text[30]) { CaptionML = ENU = 'English Only'; }
     }
     keys { key(PK; "S Line", "S Parent") { } }
 
@@ -43,6 +44,7 @@ table 50111 "QFNB Parent"
         field(11; "P Two Languages"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Source"."S Two Languages" where("S Parent" = field("P No."))); }
         field(12; "P Created"; DateTime) { FieldClass = FlowField; CalcFormula = max("QFNB Source".SystemCreatedAt where("S Parent" = field("P No."))); }
         field(13; "P Other App"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Base Row"."Base Text" where("Base Key" = field("P No."))); }
+        field(15; "P English Only"; Text[30]) { FieldClass = FlowField; CalcFormula = lookup("QFNB Source"."S English Only" where("S Parent" = field("P No."))); }
         field(14; "P Plain"; Text[30]) { Caption = 'Plain Caption'; }
     }
     keys { key(PK; "P No.") { } }
@@ -93,6 +95,7 @@ query 50115 "QFNB Flow"
             column(Nested; "P Nested") { }
             column(TwoLanguages; "P Two Languages") { }
             column(Created; "P Created") { }
+            column(EnglishOnly; "P English Only") { }
             column(OtherApp; "P Other App") { }
             filter(CountElement; "P Line Count") { }
         }
@@ -115,6 +118,7 @@ query 50116 "QFNB Normal"
             column(NoComma; "S No Comma") { }
             column(TwoLanguages; "S Two Languages") { }
             column(CreatedBy; SystemCreatedBy) { }
+            column(EnglishOnly; "S English Only") { }
             column(RowVersion; SystemRowVersion) { }
         }
     }

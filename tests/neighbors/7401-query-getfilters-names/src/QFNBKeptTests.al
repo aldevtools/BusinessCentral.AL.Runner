@@ -111,6 +111,15 @@ codeunit 50121 "QFNB Kept Tests"
         AreEqual('English Caption', Q.ColumnCaption(TwoLanguages));
     end;
 
+    [Test]
+    procedure NormalEnglishOnlyGerman()
+    var
+        Q: Query "QFNB Normal";
+    begin
+        GlobalLanguage(1031);
+        AreEqual('English Only', Q.ColumnCaption(EnglishOnly));
+    end;
+
     local procedure AreEqual(Expected: Text; Actual: Text)
     begin
         if Expected <> Actual then
