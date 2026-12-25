@@ -41,7 +41,11 @@ pub(crate) struct Saved {
     assumed: bool,
     /// The own data items (global slots) that `SaveAsXml` of the request page stored with what the report body set on them. BC
     /// stores what the page held (None_F_S); that is not served (issue 11911), so a start without the page takes no view of them.
+    /// A slot stays while later closes store the same view: the page opened with it.
     pub(super) body_set: Vec<usize>,
+    /// The own data items (global slots) whose filter group the report body changed before `SaveAsXml`, with the group it left. The
+    /// stored record has the group of the page.
+    pub(super) body_group: Vec<(usize, i32)>,
 }
 
 impl std::ops::Deref for Saved {
@@ -620,11 +624,17 @@ impl Session {
             && (saved.iter()).any(|(owner, slot, v)| self.shows_already(object, &before, *owner, *slot, v));
         let moved = before.assumed
             || !(saved.iter()).all(|(owner, slot, v)| self.shows_already(object, &before, *owner, *slot, v));
+        let body_set = (saved.iter())
+            .filter(|(owner, slot, _)| owner.is_none() && before.body_set.contains(slot))
+            .filter(|(_, slot, v)| self.shows_already(object, &before, None, *slot, v))
+            .map(|(_, slot, _)| *slot)
+            .collect();
         let saved = Saved {
             values: saved,
             moved,
             assumed,
-            body_set: Vec::new(),
+            body_set,
+            body_group: Vec::new(),
         };
         self.pages.saved_values.insert(object, saved);
         Ok(())

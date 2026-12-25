@@ -38,6 +38,7 @@ codeunit 50910 "NB SIS State"
         AtInit: Text;
         AtOpenPage: Text;
         AtPreReport: Text;
+        InBody: Text;
         Rows: Text;
         SeenPlain: Text;
         SeenSorted: Text;
@@ -47,6 +48,7 @@ codeunit 50910 "NB SIS State"
         AtInit := NewAtInit;
         AtOpenPage := '';
         AtPreReport := NewAtPreReport;
+        InBody := '';
         Rows := '';
         SeenPlain := '';
         SeenSorted := '';
@@ -78,6 +80,16 @@ codeunit 50910 "NB SIS State"
     procedure OpenPageCode(): Text
     begin
         exit(AtOpenPage);
+    end;
+
+    procedure SetBodyCode(NewInBody: Text)
+    begin
+        InBody := NewInBody;
+    end;
+
+    procedure BodyCode(): Text
+    begin
+        exit(InBody);
     end;
 
     procedure PreReportCode(): Text
@@ -252,6 +264,51 @@ report 50911 "NB SIS Xml Report"
             trigger OnPreDataItem()
             begin
                 State.See('Plain', FilterGroup(), GetFilters());
+                case State.BodyCode() of
+                    'FilterInGroup2':
+                        begin
+                            FilterGroup(2);
+                            SetRange(Grp, 2);
+                        end;
+                    'Leave2':
+                        FilterGroup(2);
+                    else
+                        SetRange("No.", 2, 4);
+                end;
+            end;
+        }
+    }
+
+    requestpage
+    {
+        SaveValues = true;
+        layout
+        {
+            area(Content)
+            {
+                field(Qty; Qty) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    var
+        State: Codeunit "NB SIS State";
+        Qty: Integer;
+}
+
+// Processing-only: its request page has an OK.
+report 50912 "NB SIS Xml OK Report"
+{
+    ProcessingOnly = true;
+    UsageCategory = None;
+
+    dataset
+    {
+        dataitem(Plain; "NB SIS Row Plain")
+        {
+            trigger OnPreDataItem()
+            begin
+                State.See('Plain', FilterGroup(), GetFilters());
                 SetRange("No.", 2, 4);
             end;
         }
@@ -282,6 +339,8 @@ codeunit 50912 "NB Dependency Items Item Start"
     var
         State: Codeunit "NB SIS State";
         Storing: Boolean;
+        CloseByOK: Boolean;
+        PageFilter: Text;
         Shown: Text;
 
     // Cell Proc_KG_V_U.
@@ -656,18 +715,96 @@ codeunit 50912 "NB Dependency Items Item Start"
     [Test]
     [HandlerFunctions('XmlPageHandler')]
     procedure SaveAsXml_BodySetsAFilter_NextSaveAsStartsEmpty()
+    begin
+        RunXmlReport('', '');
+        XmlReportStartsEmpty();
+    end;
+
+    // Not measured: the second page opens with the filter of the first report body, and the second body sets it again.
+    [Test]
+    [HandlerFunctions('XmlPageHandler')]
+    procedure SaveAsXml_Twice_BodySetsAFilter_NextSaveAsStartsEmpty()
+    begin
+        RunXmlReport('', '');
+        RunXmlReport('', '');
+        XmlReportStartsEmpty();
+    end;
+
+    // Not measured: the second page opens with the filter of the first report body, and OK stores it again.
+    [Test]
+    [HandlerFunctions('XmlOKPageHandler')]
+    procedure SaveAsXml_BodySetsAFilter_ThenOK_NextRunStartsEmpty()
     var
-        First: Report "NB SIS Xml Report";
-        Second: Report "NB SIS Xml Report";
-        Holder: Record "NB SIS Blob";
-        Output: OutStream;
+        First: Report "NB SIS Xml OK Report";
+        Second: Report "NB SIS Xml OK Report";
+        Third: Report "NB SIS Xml OK Report";
     begin
         Store('');
         State.SetCode('', '');
+        CloseByOK := false;
         First.RunModal();
+        CloseByOK := true;
+        Second.RunModal();
+        State.SetCode('', '');
+        Third.UseRequestPage(false);
+        Third.RunModal();
+        if State.Seen() <> '0[]/' then
+            Error('the data item starts with %1', State.Seen());
+    end;
+
+    // The page stored the filter of its user, whatever group the report body leaves active.
+    [Test]
+    [HandlerFunctions('XmlPageHandler')]
+    procedure SaveAsXml_BodyFiltersInGroup2_NextPageShowsThePagesFilter()
+    begin
+        RunXmlReport('3..5', 'FilterInGroup2');
+        RunXmlReport('', 'FilterInGroup2');
+        if Shown <> '3..5' then
+            Error('the page shows %1', Shown);
+    end;
+
+    // The run starts in the group the page had, without the filter of the report body: BC stores what the page held (None_F_S).
+    [Test]
+    [HandlerFunctions('XmlPageHandler')]
+    procedure SaveAsXml_BodyFiltersInGroup2_NextPageRunStartsInGroup0()
+    begin
+        RunXmlReport('3..5', 'FilterInGroup2');
+        RunXmlReport('', 'FilterInGroup2');
+        if State.Seen() <> '0[No.: 3..5]/' then
+            Error('the data item starts with %1', State.Seen());
+    end;
+
+    [Test]
+    [HandlerFunctions('XmlPageHandler')]
+    procedure SaveAsXml_BodyLeavesGroup2_NextPageRunStartsInGroup0()
+    begin
+        RunXmlReport('3..5', 'Leave2');
+        RunXmlReport('', 'Leave2');
+        if State.Seen() <> '0[No.: 3..5]/' then
+            Error('the data item starts with %1', State.Seen());
+    end;
+
+    local procedure RunXmlReport(NewPageFilter: Text; InBody: Text)
+    var
+        Saved: Report "NB SIS Xml Report";
+    begin
+        Store('');
+        PageFilter := NewPageFilter;
+        State.SetCode('', '');
+        State.SetBodyCode(InBody);
+        Saved.RunModal();
+        Commit();
+    end;
+
+    local procedure XmlReportStartsEmpty()
+    var
+        Saved: Report "NB SIS Xml Report";
+        Holder: Record "NB SIS Blob";
+        Output: OutStream;
+    begin
         State.SetCode('', '');
         Holder.Content.CreateOutStream(Output);
-        Second.SaveAs('', ReportFormat::Xml, Output);
+        Saved.SaveAs('', ReportFormat::Xml, Output);
         if State.Seen() <> '0[]/' then
             Error('the data item starts with %1', State.Seen());
     end;
@@ -675,7 +812,19 @@ codeunit 50912 "NB Dependency Items Item Start"
     [RequestPageHandler]
     procedure XmlPageHandler(var RequestPage: TestRequestPage "NB SIS Xml Report")
     begin
+        Shown := RequestPage.Plain.GetFilter("No.");
+        if PageFilter <> '' then
+            RequestPage.Plain.SetFilter("No.", PageFilter);
         RequestPage.SaveAsXml('sis.xml', 'sisd.xml');
+    end;
+
+    [RequestPageHandler]
+    procedure XmlOKPageHandler(var RequestPage: TestRequestPage "NB SIS Xml OK Report")
+    begin
+        if CloseByOK then
+            RequestPage.OK().Invoke()
+        else
+            RequestPage.SaveAsXml('sis.xml', 'sisd.xml');
     end;
 
     // Cell Pre_SPC_D_U: BC accepts it. Refused here; main raises an error.

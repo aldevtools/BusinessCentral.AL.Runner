@@ -174,13 +174,14 @@ fn a_data_item_order_is_flagged_where_the_run_shows_it() {
 
 /// A data item starts from what OnInitReport left, with the stored view over it; what a procedure or OnPreReport sets does not count
 /// (corpus pull request 2736, "RPT SVS Item Start Tests"). The stored filters are those of the filter group that is active on the
-/// item, and they go into the group that is active at the start. A filter the report body set does not reach a later `SaveAs`. A procedure's `SetAscending` that follows a stored descending view runs
+/// item, and they go into the group that is active at the start. A filter the report body set before `SaveAsXml` does not reach a later start
+/// without the page, and the next page shows the filters of the group the page had. A procedure's `SetAscending` that follows a stored descending view runs
 /// only between the first use and the start of an untouched item; next to that it stays refused.
 #[test]
 fn a_data_item_starts_from_oninitreport_and_the_stored_view() {
     let src = include_str!("../fixtures/savevalues-item-start.al");
     let outcomes = run_isolated(&[(APP_ID, AppKind::Workspace, src)], TestIsolation::Codeunit, false);
-    assert_eq!(outcomes.len(), 32, "{outcomes:?}");
+    assert_eq!(outcomes.len(), 37, "{outcomes:?}");
     let refused = [
         "OnPreReport_SetAscending_OverAStoredDescending",
         "SetAscending_OnInitReportDescending_StoredDescending",
@@ -210,7 +211,9 @@ fn a_data_item_starts_from_oninitreport_and_the_stored_view() {
             | "StoredFromGroup2_LoadedIntoGroup0"
             | "StoredWithGroup2Active_StoresNothing"
             | "StoredFilter_LoadedIntoGroup2"
-            | "StoredFilter_LoadedIntoGroup3" => {
+            | "StoredFilter_LoadedIntoGroup3"
+            | "SaveAsXml_BodyFiltersInGroup2_NextPageRunStartsInGroup0"
+            | "SaveAsXml_BodyLeavesGroup2_NextPageRunStartsInGroup0" => {
                 assert_eq!(ids, &[Assumption::ReportExtSaveValues], "{name}")
             }
             "Procedure_SetAscending_OverAStoredDescending_Page"
@@ -218,7 +221,9 @@ fn a_data_item_starts_from_oninitreport_and_the_stored_view() {
             | "OnInitReport_LeavesGroup2"
             | "OnOpenPage_LeavesGroup2"
             | "Procedure_LeavesGroup2_UnfilteredStore_Page"
-            | "SaveAsXml_BodySetsAFilter_NextSaveAsStartsEmpty" => {
+            | "SaveAsXml_BodySetsAFilter_NextSaveAsStartsEmpty"
+            | "SaveAsXml_Twice_BodySetsAFilter_NextSaveAsStartsEmpty"
+            | "SaveAsXml_BodySetsAFilter_ThenOK_NextRunStartsEmpty" => {
                 assert_eq!(ids, &[], "{name}")
             }
             _ => {}

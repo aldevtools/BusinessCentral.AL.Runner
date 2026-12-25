@@ -177,7 +177,8 @@ impl Session {
     }
 
     /// `SaveAsXml` of a request page stored the values of `inst` after the run; its data items had the views `before` at the start.
-    /// Notes the items the report body left with another view to store (`Saved::body_set`).
+    /// Notes the items the report body left with another view to store (`Saved::body_set`), and gives each stored record the filter
+    /// group of the page: the next request page shows the filters of that group.
     pub(in crate::pages) fn note_body_views(&mut self, inst: &Rc<RefCell<Instance>>, before: &[View]) {
         let changed = |rec: &RecordState, before: &View| {
             !crate::records::same_filters(
@@ -186,13 +187,21 @@ impl Session {
             ) || (rec.key, &rec.adhoc, rec.ascending) != (before.key, &before.adhoc, before.ascending)
         };
         let own = self.own_item_records(inst);
-        let slots = (own.iter().zip(before))
-            .filter(|((_, rec), before)| changed(&rec.borrow(), before))
-            .map(|((slot, _), _)| *slot)
-            .collect();
         let object = inst.borrow().object;
-        if let Some(saved) = self.pages.saved_values.get_mut(&object) {
-            saved.body_set = slots;
+        let Some(saved) = self.pages.saved_values.get_mut(&object) else {
+            return;
+        };
+        for ((slot, rec), before) in own.iter().zip(before) {
+            let rec = rec.borrow();
+            if changed(&rec, before) && !saved.body_set.contains(slot) {
+                saved.body_set.push(*slot);
+            }
+            if rec.filter_group != before.filter_group {
+                saved.body_group.push((*slot, rec.filter_group));
+                if let Some(stored) = stored_item(saved, *slot, true) {
+                    stored.borrow_mut().filter_group = before.filter_group;
+                }
+            }
         }
     }
 
@@ -363,6 +372,8 @@ impl Session {
             if page && !(by_caller && !rec.borrow().filters.is_empty()) {
                 if let Some(s) = &stored_now {
                     pinned = View::of(&s.borrow());
+                    let left = now.and_then(|s| s.body_group.iter().find(|(of, _)| *of == slot));
+                    pinned.filter_group = left.map_or(pinned.filter_group, |(_, group)| *group);
                 }
             }
             let (copy, stored) = match start {
