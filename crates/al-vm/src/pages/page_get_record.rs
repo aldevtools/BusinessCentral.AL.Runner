@@ -19,6 +19,11 @@ impl Session {
         // the failed page stood on no row either, over an empty table and over one whose rows the view hides
         // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable, corpus:"GRL PageVar Close Tests"/PageVar_Hidden_NonKey_New_TpOK);
         // otherwise it is the assumption.
+        // So does the first GetRecord after a run released the form (R3_row_*_setrec_then_getrec).
+        self.note_unpinned_next_use(st);
+        if self.is_released(st) {
+            self.construct_page(st)?;
+        }
         if st.borrow().cleared_by_error && !st.borrow().ran {
             self.construct_page(st)?;
             if !st.borrow().opened_on_no_row {
@@ -48,6 +53,7 @@ impl Session {
             crate::records::handed_back::mark(&mut dst.borrow_mut());
             return Ok(Value::Null);
         }
+        crate::records::write_call_xrec::note_buffer_read(&src);
         if st.borrow().cursor != Cursor::Row {
             // A page that ran over a table with no row at all hands back the blank record, whatever the record held
             // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable,

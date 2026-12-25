@@ -32,6 +32,9 @@ impl Session {
         if requested == "Cancel" && self.engine.object_facts[object].page_type_lower() == "confirmationdialog" {
             return "Cancel".into();
         }
+        if !modal && lookup && self.run_in_lookup_mode(st) {
+            return if requested == "OK" { "LookupOK" } else { "LookupCancel" }.into();
+        }
         match (requested, modal, lookup) {
             ("OK", true, true) if self.lookup_reads_plain_ok(st) => "OK".into(),
             ("OK", true, true) => "LookupOK".into(),
@@ -53,6 +56,7 @@ impl Session {
         let object = st.borrow().object as usize;
         let page_type = self.engine.object_facts[object].page_type_lower().to_string();
         match page_type.as_str() {
+            "standarddialog" if lookup && self.run_in_lookup_mode(st) => "LookupCancel",
             "standarddialog" | "promptdialog" | "confirmationdialog" => "Cancel",
             _ if lookup && self.lookup_reads_plain_ok(st) => "OK",
             _ if lookup => "LookupCancel",
@@ -150,9 +154,11 @@ impl Session {
                 .iter()
                 .any(|c| c.kind == ir::ControlKind::SystemAction && c.name.eq_ignore_ascii_case("OK")),
             (_, "Cancel") => {
-                st.borrow().modal
-                    && !self.lookup_part_without_cancel(st)
-                    && self.by_opened_mode(st, |lookup| lookup, |_, _| true)
+                if st.borrow().modal && self.by_opened_mode(st, |lookup| lookup, |_, _| true) {
+                    !self.lookup_part_without_cancel(st)
+                } else {
+                    self.lookup_run_offers_cancel(st)
+                }
             }
             _ => true,
         }

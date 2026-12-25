@@ -3,7 +3,9 @@
 //! cleared variable's page at a setting.
 
 use super::pinned_shape::{TestCall, capital_word, open_page_filters_then_find, table_code};
+use super::platform_close::VariableForm;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
@@ -13,7 +15,7 @@ impl Session {
     /// for a temporary record and with no mark at all (corpus:"LT Y41 Page Var MarkedOnly"/WalkGoToR4OkHandler _Shown, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_SelectionAfter
     /// _FilterGroups, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetTableView_MarkedOnly_FilterGroups _NoMarks, corpus:"LT Y41 Page Var MarkedOnly"/PVM_SetRecord_MarkedOnly _TempRec).
     pub(super) fn page_var_set_table_view(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
-        self.build_cleared_for_setting(st)?;
+        self.build_next_form(st)?;
         self.note_kept_view(st, r);
         let copy = Rc::new(RefCell::new(r.borrow().clone()));
         // The view is no read of the buffer, and the buffer of the copy is replaced below.
@@ -44,6 +46,7 @@ impl Session {
         let mut s = st.borrow_mut();
         s.set_record = Some(copy);
         s.set_view = true;
+        s.variable_runs.taken_by_trap = false;
         drop(s);
         self.seed_unopened_rec(st);
         Ok(Value::Null)
@@ -119,6 +122,7 @@ impl Session {
         let mut copy = src.borrow().clone();
         copy.filters.clear();
         st.borrow_mut().set_record = Some(Rc::new(RefCell::new(copy)));
+        st.borrow_mut().variable_runs.record_of_lookup_ok = true;
     }
 
     /// Whether `SetRecord` handed the Page variable a record; `SetTableView` alone keeps a blank one beside its view.
@@ -166,32 +170,62 @@ impl Session {
         let mut fresh = PageState::closed(st.borrow().object);
         fresh.cleared_by_error = true;
         fresh.cleared_rec_pinned = st.borrow().cleared_rec_pinned;
+        fresh.variable_runs = st.borrow().variable_runs.after_error();
         *st.borrow_mut() = fresh;
     }
 
-    /// A setting of a variable an error cleared builds its page first, so OnInit runs before the setting applies and the setting
-    /// wins (assumption `modal-handler-error-close-outside-lookup`, which [`Self::construct_page`] passes for a page with
-    /// OnInit). `SetRecord`, `GetRecord` and `SetSelectionFilter` build the page themselves.
-    pub(super) fn build_cleared_for_setting(&mut self, st: &St) -> Result<(), Signal> {
-        if st.borrow().cleared_by_error && self.declares_or_ext_declares(st, "oninit") {
+    /// A setting of a variable whose form is gone (an error cleared it, or a run released it), and a read of its LookupMode,
+    /// Caption or Editable, makes the next form first: OnInit runs before the setting applies, and the setting wins. The
+    /// assumption is the one that took the form, passed by [`Self::construct_page`]. `SetRecord`, `GetRecord` and
+    /// `SetSelectionFilter` build the page themselves.
+    pub(super) fn build_next_form(&mut self, st: &St) -> Result<(), Signal> {
+        let cleared = st.borrow().cleared_by_error && self.declares_or_ext_declares(st, "oninit");
+        self.note_unpinned_next_use(st);
+        if cleared || self.is_released(st) {
             self.construct_page(st)?;
         }
         Ok(())
+    }
+
+    /// Of the next uses of a released variable the corpus measures a procedure call and a `Run()`
+    /// (corpus:"W2 Init Tests"/PageVariable_RunThenGetter, PageVariable_RunTwice). Every other use comes here before it
+    /// makes the next form, or before it applies to the variable, and runs under the assumption (corpus PR 2701).
+    pub(crate) fn note_unpinned_next_use(&self, st: &St) {
+        if self.is_released(st) {
+            assume(Assumption::DialogCloseRefused);
+        }
+    }
+
+    /// A run released the form of the variable (`platform_close.rs`) and nothing has used it since.
+    pub(super) fn is_released(&self, st: &St) -> bool {
+        matches!(st.borrow().variable_form, VariableForm::Released(_))
     }
 
     /// A statement reads what the Page variable holds: a setting, a global of the page or of an extension, the row, or all of it
     /// for a run. On a variable an error cleared ([`Self::clear_failed_page_var`]) that answer is the assumption's.
     pub(crate) fn note_cleared_read(&self, st: &St) {
         if st.borrow().cleared_by_error {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ModalHandlerErrorCloseOutsideLookup);
+            assume(Assumption::ModalHandlerErrorCloseOutsideLookup);
         }
     }
 
-    /// `P.Proc()` of routine `routine` of `object`: a routine that names no global but `CurrPage` and calls on nothing reads
+    /// The page a `P.Proc()` of routine `routine` of `object` runs on.
+    pub(crate) fn construct_for_call(
+        &mut self,
+        st: &St,
+        object: usize,
+        routine: usize,
+    ) -> Result<Rc<RefCell<al_builtins::value::Instance>>, Signal> {
+        let instance = self.construct_page(st)?;
+        self.note_cleared_call(st, object, routine);
+        Ok(instance)
+    }
+
+    /// `P.Proc()` of routine `routine` of `object` on a variable an error cleared: a routine that names no global but `CurrPage` and calls on nothing reads
     /// nothing the clear changed; the settings it reads through `CurrPage` pass [`Self::note_cleared_read`] themselves. Where
     /// the blank `Rec` is pinned ([`Self::blank_rec_after_close_in_handler`]), reading its field values is that too, and so
     /// is `Rec.GetFilters()` on a page without `SourceTableView`, whose blank `Rec` has no filter.
-    pub(crate) fn note_cleared_call(&self, st: &St, object: usize, routine: usize) {
+    fn note_cleared_call(&self, st: &St, object: usize, routine: usize) {
         if !st.borrow().cleared_by_error {
             return;
         }
@@ -227,28 +261,80 @@ impl Session {
             return Ok(None);
         }
         let Some(assigned) = args.first() else {
+            self.build_next_form(st)?;
             self.note_cleared_read(st);
             return Ok(Some(Value::Text(self.page_caption_read(st).into())));
         };
         let Some(text) = al_builtins::native::text_of(assigned) else {
             return Ok(None);
         };
-        self.build_cleared_for_setting(st)?;
+        self.build_next_form(st)?;
         st.borrow_mut().assign_caption(text.to_string(), true);
         Ok(Some(Value::Null))
     }
 
     /// `P.LookupMode` of a Page variable.
-    pub(super) fn page_var_lookup_mode(&mut self, st: &St) -> Value {
+    pub(super) fn page_var_lookup_mode(&mut self, st: &St) -> Result<Value, Signal> {
+        self.build_next_form(st)?;
         self.note_cleared_read(st);
-        Value::Boolean(st.borrow().lookup)
+        Ok(Value::Boolean(st.borrow().lookup))
     }
 
     /// `P.Editable` of a Page variable: what it was set to, else the page's own `Editable` property.
-    pub(super) fn page_var_editable(&mut self, st: &St) -> Value {
+    pub(super) fn page_var_editable(&mut self, st: &St) -> Result<Value, Signal> {
+        self.build_next_form(st)?;
         self.note_cleared_read(st);
         let own = !self.says_editable_false(st);
-        Value::Boolean(st.borrow().editable_preset.unwrap_or(own))
+        Ok(Value::Boolean(st.borrow().editable_preset.unwrap_or(own)))
+    }
+
+    /// `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus:"TSR Tests").
+    pub(super) fn page_var_set_record(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
+        self.page_var_set_record_marked_only(st, r)?;
+        crate::records::handed_back::note_read(r);
+        Self::set_record_over_left_record(st, r);
+        self.note_unpinned_next_use(st);
+        // A call on a Page variable that never ran constructs the page, and its OnInit runs then
+        // (corpus:"LT PgVar Tests"/PageVar_MethodCallBeforeRun `afterSetRecord = I`).
+        if !st.borrow().typed_handler && !st.borrow().open {
+            self.construct_page(st)?;
+        }
+        // Inside a Page-typed modal handler the page holds the record already
+        // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
+        if st.borrow().typed_handler && self.has_source(st) {
+            let rec = self.page_rec(st);
+            al_builtins::value::RecordState::copy_buffer(&rec, r);
+            st.borrow_mut().handler_set_record = true;
+            return Ok(Value::Null);
+        }
+        st.borrow_mut().row_handed = true;
+        if st.borrow().set_view {
+            // The view is from before a trapped run: SetRecord finds the variable without it.
+            self.drop_what_the_trap_took(st);
+        }
+        st.borrow_mut().variable_runs.taken_by_trap = false;
+        let closed = !st.borrow().open && st.borrow().closed_by.is_some();
+        st.borrow_mut().set_record_after_close |= closed;
+        let kept = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
+        if let Some(view) = kept.filter(|v| v.borrow().table == r.borrow().table) {
+            al_builtins::value::RecordState::copy_buffer(&view, r);
+            return Ok(Value::Null);
+        }
+        let copy = Rc::new(RefCell::new(r.borrow().clone()));
+        copy.borrow_mut().crm_opened.into_new_record();
+        // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
+        // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
+        copy.borrow_mut().temporary = false;
+        copy.borrow_mut().temp_id = None;
+        Self::without_marked_only(&copy);
+        let mut s = st.borrow_mut();
+        s.set_record = Some(copy);
+        s.set_view = false;
+        s.variable_runs.record_of_lookup_ok = false;
+        drop(s);
+        self.assume_released_row(st, true);
+        self.seed_unopened_rec(st);
+        Ok(Value::Null)
     }
 
     /// `P.SetRecord(Rec)` with a record whose MarkedOnly is on hands the page neither the marks nor MarkedOnly: the page shows all

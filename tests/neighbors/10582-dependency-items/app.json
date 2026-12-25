@@ -1,0 +1,27 @@
+{
+  "id": "c0a51058-2000-4a10-9d3e-105820000002",
+  "name": "NB Dependency Items",
+  "publisher": "alrunner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "dependencies": [
+    {
+      "id": "c0a51058-2000-4a10-9d3e-105820000001",
+      "name": "NB Dependency Items Owner",
+      "publisher": "alrunner",
+      "version": "1.0.0.0"
+    }
+  ],
+  "idRanges": [
+    {
+      "from": 50850,
+      "to": 50889
+    },
+    {
+      "from": 50900,
+      "to": 50919
+    }
+  ]
+}

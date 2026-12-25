@@ -182,7 +182,8 @@ impl Session {
         running: &Inst,
     ) -> Result<(), Signal> {
         self.refuse_declaring_variable_use(id, receiver, running)?;
-        self.refuse_method_after_kept_quit(id, receiver)
+        self.refuse_method_after_kept_quit(id, receiver)?;
+        self.admit_variable_method(id, receiver)
     }
 
     /// Where the properties are in force, every builtin on a variable of such a report is refused with main's text, except the starts

@@ -1,6 +1,7 @@
 use super::*;
 use crate::pages::close_save_failed::Route;
 use crate::pages::page_run_close::PageRunClose;
+use crate::pages::platform_close::action_value;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -31,9 +32,13 @@ impl Session {
                 self.engine.object_facts[object].page_type_lower(),
                 "navigatepage" | "cardpart" | "listpart"
             );
+        // A List a Page variable runs modal without lookup is asked with OK (h_L_vm_close).
+        let variable_modal_list = self.variable_modal_list(st);
         let action = if let Some(action) = self.saves_nothing_at_close(st, Route::TestClose) {
             action
-        } else if (ok_type && (!st.borrow().modal || modal_card)) || navigate_or_part {
+        } else if self.run_in_lookup_mode(st) {
+            "LookupCancel"
+        } else if (ok_type && (!st.borrow().modal || modal_card)) || navigate_or_part || variable_modal_list {
             "OK"
         } else {
             "Cancel"
@@ -96,22 +101,12 @@ impl Session {
             // Modal_HandlerOkThenClose_VetoAlways).
             let vetoed_in_handler = {
                 let s = st.borrow();
-                s.close.vetoed() && s.modal && self.ui_state.page_handler_depth > 0
+                s.close.refused() && s.modal && self.ui_state.page_handler_depth > 0
             };
             if vetoed_in_handler {
                 st.borrow_mut().close.test_close_vetoed_in_handler();
-            } else if st.borrow().modal && self.ui_state.page_handler_depth > 0 && !st.borrow().close.vetoed() {
+            } else if st.borrow().modal && self.ui_state.page_handler_depth > 0 {
                 st.borrow_mut().close.test_close_closed_in_handler();
-            } else if st.borrow().close.vetoed() {
-                // A Close() the page's own OnQueryClosePage refused returns, and the veto is the last error, also inside a
-                // TryFunction and over an earlier error (testpage/TestPageCloseVeto_Tests.al:245 RP_PlainVeto_LastErrorAfterClose,
-                // :269 _LastErrorPerOpenMode, :335 _ReplacesAnEarlierLastError, :351 RP_ConfirmNoVeto_LastErrorAfterClose;
-                // al-runner issue 5769). Pinned outside a page handler only.
-                self.last_error = if self.ui_state.page_handler_depth == 0 {
-                    crate::pages::state::veto_error()
-                } else {
-                    al_builtins::native::unpinned_error()
-                };
             }
             self.mark_closed_by_test(st);
             self.format_procedures_after_close(st, format_procedures)?;
@@ -347,14 +342,6 @@ impl Session {
         }
         self.trapped_card_blank_part_saved(st)?;
         self.stale_parts_read_at_close(st, host_saves)?;
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let ordinal = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .position(|m| *m == action)
-            .unwrap_or(0) as i32;
         // The parts are asked first, with the action None; the host's own OnQueryClosePage follows
         // (corpus:"Probe Part Close Link":
         // Parts_CloseTriggers_AllPartsQueryClose_ThenHost_ThenPartsClose_ThenHost).
@@ -388,21 +375,17 @@ impl Session {
         let mut open_parts: Vec<St> = open_parts.into_iter().map(|(_, c, _)| c).collect();
         if handler_walk {
             self.modal_card_empty_read_at_close(st)?;
-            if !self.handler_error_walk(st, &open_parts, ordinal)? {
+            if !self.handler_error_walk(st, &open_parts, action)? {
                 return Ok(Value::Null);
             }
             return self.finish_close(st, action, via_action, test_close);
         }
         self.no_source_host_part_close_order(st, &mut open_parts)?;
-        let none_ordinal = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .position(|m| *m == "None")
-            .unwrap_or(0) as i32;
         for part in &open_parts {
             if !part.borrow().parts.is_empty() {
                 return unsupported("closing a host whose part page has parts of its own (close order not pinned)");
             }
-            let answer = match self.query_close_answer(part, vec![Value::Option(none_ordinal, members.clone())]) {
+            let answer = match self.query_close_answer(part, vec![action_value("None")]) {
                 Err(Signal::Error(_)) => {
                     return unsupported("an error in a part's OnQueryClosePage (not pinned)");
                 }
@@ -437,7 +420,7 @@ impl Session {
         self.modal_card_empty_read_at_close(st)?;
         // An AL error raised in OnQueryClosePage is shown as a message and refuses the close
         // (corpus:"QCE Query Close Error Tests").
-        let veto = match self.query_close_answer(st, vec![Value::Option(ordinal, members)]) {
+        let veto = match self.query_close_answer(st, vec![action_value(action)]) {
             Err(Signal::Error(e)) => {
                 // A Confirm with no ConfirmHandler at TestPage.Close() raises its own error (query_close_unhandled.rs).
                 if let Some(raised) = test_close.then(|| self.unhandled_confirm_in_query_close(&e)).flatten() {
@@ -469,9 +452,12 @@ impl Session {
         if veto == Some(false) {
             self.refuse_veto_after_previous_on_top_row(st)?;
             self.refuse_relation_close_veto(st)?;
+            self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
         }
         if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
+            st.borrow_mut().close.refused_by_subscriber();
+            self.record_refused_close(st, test_close, via_action);
             return Ok(Value::Null);
         }
         self.run_close_page_code(st, action, via_action, test_close, page_run, &open_parts)
@@ -529,7 +515,7 @@ impl Session {
         // Close() and a platform close store too, docs/probes-needed.md).
         // A Cancel keeps what the earlier OK stored, filters included (corpus:"LT Y86 Filter Tests" Y86_CancelKeeps_*).
         if !(via_action && matches!(action, "Cancel" | "LookupCancel" | "No")) {
-            self.store_page_values(st, via_action && action == "OK")?;
+            self.store_page_values(st, via_action && action == "OK", None)?;
         }
         self.note_left_record(st, action, via_action)?;
         let by = if test_close {
