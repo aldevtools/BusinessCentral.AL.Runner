@@ -2,7 +2,7 @@
 //! that refuses, checked together here): unique, lower case and dotted, a known area, no entry named `legacy`, one
 //! file per key named by it, every key used, and the generated table of `docs/probes-needed.md` current where it must be.
 
-use al_builtins::assumptions::{PROBES_TABLE_MUST_BE_CURRENT, check_probes_table};
+use al_builtins::assumptions::{PROBES_TABLE_MUST_BE_CURRENT, PROBES_TABLE_UNCHANGED_SINCE, check_probes_table};
 use al_builtins::refusal::{AREAS, LEGACY};
 use al_test_cli::refusal_keys::{LISTS, all, probes_needed_doc};
 use std::io::Write as _;
@@ -140,6 +140,18 @@ fn ci_requires_current_tables_outside_ordinary_pull_requests() {
     let want = format!(
         "{name} ${{{{ (github.event_name != 'pull_request' || startsWith(github.head_ref, 'train-') || \
          startsWith(github.head_ref, 'corpus-bump/')) && '1' || '0' }}}}"
+    );
+    assert_eq!(line, Some(want.as_str()));
+}
+
+#[test]
+fn ci_refuses_a_table_change_in_an_ordinary_pull_request() {
+    let ci = std::fs::read_to_string(repo().join(".github/workflows/ci.yml")).expect("ci.yml");
+    let name = format!("{PROBES_TABLE_UNCHANGED_SINCE}:");
+    let line = ci.lines().map(str::trim).find(|l| l.starts_with(&name));
+    let want = format!(
+        "{name} ${{{{ github.event_name == 'pull_request' && github.base_ref == 'main' && \
+         !startsWith(github.head_ref, 'train-') && !startsWith(github.head_ref, 'corpus-bump/') && 'HEAD^1' || '' }}}}"
     );
     assert_eq!(line, Some(want.as_str()));
 }

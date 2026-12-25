@@ -96,8 +96,8 @@ not listed; it is not a failure.
 
 The tables in `docs/probes-needed.md` must be current on `main`, on a merge train and on a corpus bump
 (`PROBES_TABLE_MUST_BE_CURRENT` in `ci.yml`; `al-test-cli --root . --assumptions-doc` and `--refusals-doc`
-write them). A pull request does not have to change them: the row text a reviewer reads is the entry file
-itself. The coverage maps
+write them). A pull request into `main` that is neither of these two must not change them, and its CI job
+`test` fails if it does (`PROBES_TABLE_UNCHANGED_SINCE`): the row text a reviewer reads is the entry file itself. The coverage maps
 (`docs/corpus-coverage.*`, `docs/corpus-behavior-coverage.*`) are not committed: `--coverage-map` and
 `--behavior-coverage-map` write them locally, and CI on `main` uploads them as an artifact.
 

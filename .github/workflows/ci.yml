@@ -244,10 +244,6 @@ jobs:
             echo "Every job runs: $count changed files read." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          # A note, not a failure: the file has hand-written rows too, and older branches carry the generated tables.
-          if [ "$PROBES_TABLE_MUST_BE_CURRENT" != 1 ] && grep -qxF docs/probes-needed.md <<<"$files"; then
-            echo "::notice file=docs/probes-needed.md::The merge train regenerates the tables of this file, and a change to them conflicts with other pull requests. Unless you edited text outside the tables, drop the change: git restore --source=origin/main...HEAD --staged --worktree docs/probes-needed.md (then commit)."
-          fi
           while IFS= read -r f; do
             case "$f" in
               README.md|oracle/README.md|docs/codemap.md|docs/codemap/*|docs/probes-needed.md) ;;
@@ -396,10 +392,15 @@ jobs:
       # Line tables are enough for a panic's location; full debug info made the debug test build
       # about a third slower and the dependency cache four times larger.
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      # A pull request into main leaves the generated tables of docs/probes-needed.md alone: only a merge train and a
+      # corpus bump write them (al-builtins `check_probes_table_unchanged`). HEAD^1 is main in the merge commit that
+      # is checked out, so a pull request behind a newer table passes. Empty: no check.
+      PROBES_TABLE_UNCHANGED_SINCE: ${{ github.event_name == 'pull_request' && github.base_ref == 'main' && !startsWith(github.head_ref, 'train-') && !startsWith(github.head_ref, 'corpus-bump/') && 'HEAD^1' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
           submodules: true
+          fetch-depth: 2
       - uses: ./.github/actions/setup
         with:
           components: rustfmt, clippy

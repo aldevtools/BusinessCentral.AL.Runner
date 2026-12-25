@@ -94,8 +94,8 @@ When your change makes listed cases pass, delete their lines in the same pull re
 It only deletes lines. Never add a line to hide a regression: a line for a case the oracle already
 had needs the owner's OK, and CI shows it in the job summary for review.
 
-Your pull request does not have to regenerate the tables in `docs/probes-needed.md`: the merge train
-does it, and the row text a reviewer reads is the entry file itself. If you add a builtin, run `cargo run -p al-builtins --example gen_builtin_ids` and commit
+Do not regenerate the tables in `docs/probes-needed.md`: the merge train does it, CI fails a pull request that
+changes them, and the row text a reviewer reads is the entry file itself. If you add a builtin, run `cargo run -p al-builtins --example gen_builtin_ids` and commit
 `crates/al-builtins/src/builtin_ids.rs`. The coverage maps (`docs/corpus-coverage.*`,
 `docs/corpus-behavior-coverage.*`) are not committed: `--coverage-map` and `--behavior-coverage-map`
 write them locally, and CI on `main` uploads them as an artifact.
