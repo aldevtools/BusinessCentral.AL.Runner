@@ -272,25 +272,6 @@ codeunit 79870 "NB SL View Refill No Reset"
     end;
 }
 
-codeunit 79871 "NB SL Key After First Alone"
-{
-    Subtype = Test;
-
-    [Test]
-    procedure Run()
-    var
-        Host: TestPage "NB SL Host";
-    begin
-        Host.OpenEdit();
-        Host.Build.Invoke();
-        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
-        Host.Lines.First();
-        Host.Build.Invoke();
-        Host.Lines.Filter.SetCurrentKey("Component No.");
-        Host.Close();
-    end;
-}
-
 codeunit 79872 "NB SL Key After Emptied"
 {
     Subtype = Test;
@@ -329,6 +310,49 @@ codeunit 79873 "NB SL Key After Descending Refill"
         Host.Lines.Filter.SetCurrentKey("Component No.");
         Host.Close();
     end;
+}
+
+codeunit 79875 "NB SL View No Repeater"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Bare Host";
+    begin
+        Host.OpenView();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Close();
+    end;
+}
+
+page 79876 "NB SL Bare Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB SL Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(ComponentNo; Rec."Component No.") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 79877 "NB SL Bare Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB SL Bare Part") { ApplicationArea = All; }
+        }
+    }
 }
 
 codeunit 79792 "NB SL Previous After"
@@ -1430,16 +1454,6 @@ fn a_refill_that_keeps_the_filter_after_the_empty_look_is_refused() {
 }
 
 #[test]
-fn a_key_after_a_first_alone_is_refused() {
-    let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
-    let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL Key After First Alone");
-    assert!(
-        matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why), _)] if why.starts_with("SetCurrentKey() on a part whose view")),
-        "{outcomes:?}"
-    );
-}
-
-#[test]
 fn a_key_over_a_part_left_descending_is_refused() {
     let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
     let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL Key After Descending Refill");
@@ -1457,6 +1471,11 @@ fn a_key_over_an_emptied_part_is_refused() {
         matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why), _)] if why.starts_with("SetCurrentKey() on a part whose view")),
         "{outcomes:?}"
     );
+}
+
+#[test]
+fn a_filter_on_an_empty_part_without_a_repeater_is_refused() {
+    assert_refused("NB SL View No Repeater");
 }
 
 #[test]

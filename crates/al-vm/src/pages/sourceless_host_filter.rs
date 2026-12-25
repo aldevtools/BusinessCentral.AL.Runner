@@ -123,12 +123,7 @@ impl Session {
         {
             return false;
         }
-        let engine = self.engine();
-        let repeater = page_of(&engine, st)
-            .controls
-            .iter()
-            .any(|c| c.kind == ir::ControlKind::Repeater);
-        drop(engine);
+        let repeater = self.has_repeater(st);
         let rec = self.page_rec(st);
         let Ok(table) = self.table(&rec) else {
             return false;
@@ -188,6 +183,7 @@ impl Session {
         if !typed
             || host.borrow().probe_calls != ProbeCalls::Start
             || !self.sourceless_host_pages_shape(host, st)
+            || !self.has_repeater(st)
             || !self.sourceless_part_measured(st)?
         {
             return Ok(false);
@@ -271,7 +267,7 @@ impl Session {
         // The probes' calls up to the running SetFilter: an action, a filter and a look, a second action.
         let calls_measured = matches!(
             host.borrow().probe_calls,
-            ProbeCalls::Acted(Round::Second) | ProbeCalls::ActedOnFirst | ProbeCalls::Refilled
+            ProbeCalls::Acted(Round::Second) | ProbeCalls::Refilled
         );
         if !self.sourceless_host_pages_measured(host, st) || !calls_measured {
             return Ok(false);
@@ -411,8 +407,6 @@ pub enum ProbeCalls {
     Ordered(PageMethod),
     /// First found a row.
     Found(Round),
-    /// The action after a first look that was First alone, as in the reporter's repro of issue 11239: the cells filter next.
-    ActedOnFirst,
     /// A Next since found one, and every one after it did.
     Looking(Round),
     /// The second look's First answered No: one Next, which answers No, ends it.
@@ -440,9 +434,10 @@ impl ProbeCalls {
             (UnfilledFirst, true, TestCall::Page(M::Next)) if no => UnfilledLooked,
             (UnfilledLooked, false, TestCall::Other(M::Invoke)) => Refilled,
             (Refilled, true, TestCall::Other(M::SetFilter)) => Filtered(Round::Second),
-            (Looking(Round::First) | Looked(Round::First), false, TestCall::Other(M::Invoke)) => Acted(Round::Second),
-            (Found(Round::First), false, TestCall::Other(M::Invoke)) => ActedOnFirst,
-            (ActedOnFirst, true, TestCall::Other(M::SetFilter)) => Filtered(Round::Second),
+            // Wherever the first look ended, First alone too (NoSrcHostPartRefillGaps.al:191, :219, :249).
+            (Found(Round::First) | Looking(Round::First) | Looked(Round::First), false, TestCall::Other(M::Invoke)) => {
+                Acted(Round::Second)
+            }
             (Acted(round), true, TestCall::Other(M::SetFilter)) => Filtered(round),
             (Filtered(Round::Second), true, TestCall::Other(by @ (M::SetCurrentKey | M::Ascending))) => Ordered(by),
             (Acted(Round::Second), true, TestCall::Other(M::SetCurrentKey)) => Ordered(M::SetCurrentKey),

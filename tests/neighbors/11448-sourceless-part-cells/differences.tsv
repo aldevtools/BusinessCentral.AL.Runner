@@ -1,3 +1,7 @@
 # key	entry
 NB SL View Filter At Open::Run	ASSUMED sourceless-host-part-filter (corpus PR 2587)
 NB SL Key After Action::Run	ASSUMED sourceless-host-part-filter (corpus PR 2587)
+NB SL View Same Value::Run	ASSUMED sourceless-host-part-filter (corpus PR 2851)
+NB SL Key After First Alone::Run	ASSUMED sourceless-host-part-filter (corpus PR 2851)
+NB SL Key After Walk::Run	ASSUMED sourceless-host-part-filter (corpus PR 2851)
+NB SL View Read Before Filter::Run	ASSUMED sourceless-host-part-filter (corpus PR 2851)
