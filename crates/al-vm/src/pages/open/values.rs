@@ -199,7 +199,7 @@ impl Session {
     /// extension, Cancel stores nothing (al-language-onprem/reports/layouts-saveas/
     /// corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun). `close` is another end of the page: "OK" stores, a
     /// handler error and a page left open store nothing. Served where each control of such an extension is served
-    /// (`ext_close_served`); a control without a variable (a group, a label) holds nothing to store.
+    /// (`ext_close_served`); a control without a variable (a group, a label, an expression) holds nothing to store.
     pub(in crate::pages) fn refuse_ext_save_values_close(&mut self, st: &St, close: &str) -> Result<(), Signal> {
         if !self.save_values(st) {
             return Ok(());
@@ -228,9 +228,8 @@ impl Session {
                 {
                     CloseServed::Pinned
                 }
-                // A label or a group holds nothing to store. A field that shows an expression never comes here: al-sema refuses the
-                // extension (`ext_request_page.rs`, "a request page with SaveValues").
-                ir::Binding::Caption => CloseServed::Assumed,
+                // A control without a variable holds nothing to store (corpus pull request 2736, "RPT SVX Writer Tests" NoVariable_*).
+                ir::Binding::Caption | ir::Binding::Expr(_) => CloseServed::Assumed,
                 ir::Binding::None if c.kind != ir::ControlKind::Field => CloseServed::Assumed,
                 _ => CloseServed::Refused,
             };
