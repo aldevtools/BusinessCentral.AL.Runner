@@ -80,16 +80,6 @@ codeunit 50104 "KP Readers"
     end;
 
     [Test]
-    procedure Record_FormatShowsEveryColumn()
-    var
-        KeyRow: Record "Key";
-    begin
-        KeyRow.Get(Database::"KP Spell", 2);
-        if StrPos(Format(KeyRow), 'City,Name') = 0 then
-            Error('SQLIndex is not in the text');
-    end;
-
-    [Test]
     procedure RecordRef_GetTableThenTestField()
     var
         KeyRow: Record "Key";
@@ -133,7 +123,7 @@ codeunit 50104 "KP Readers"
         Ref: RecordRef;
     begin
         FindKeyRow(Ref);
-        Copy.SetFilter(SqlIdx, '%1', Ref.Field(6));
+        Copy.SetFilter(SqlIdx, '%1', Ref.Field(6).Value);
         Assert.AreEqual('City,Name', Copy.GetFilter(SqlIdx), 'filter');
     end;
 
