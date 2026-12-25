@@ -76,6 +76,12 @@ page 50100 "NB FAR Part"
         CurrPage.Update(false);
     end;
 
+    procedure DoResetLast()
+    begin
+        Rec.Reset();
+        if Rec.FindLast() then;
+    end;
+
     procedure DoQty()
     begin
         Rec.SetRange(Qty, 2, 3);
@@ -148,6 +154,12 @@ page 50101 "NB FAR Card Part"
         CurrPage.Update(false);
     end;
 
+    procedure DoResetLast()
+    begin
+        Rec.Reset();
+        if Rec.FindLast() then;
+    end;
+
     procedure DoQty()
     begin
         Rec.SetRange(Qty, 2, 3);
@@ -178,6 +190,8 @@ page 50102 "NB FAR Host"
             action(ResetPartUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoResetUpdate(); end; }
             action(ResetHostUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); CurrPage.Update(false); end; }
             action(ResetThenError) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); Error('stop'); end; }
+            action(QtyOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(ResetLast) { trigger OnAction() begin CurrPage.Lines.Page.DoResetLast(); end; }
             action(Qty) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
             action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
         }
@@ -204,6 +218,8 @@ page 50103 "NB FAR Src Host"
             action(ResetPartUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoResetUpdate(); end; }
             action(ResetHostUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); CurrPage.Update(false); end; }
             action(ResetThenError) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); Error('stop'); end; }
+            action(QtyOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(ResetLast) { trigger OnAction() begin CurrPage.Lines.Page.DoResetLast(); end; }
             action(Qty) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
             action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
         }
@@ -230,6 +246,8 @@ page 50104 "NB FAR Linked Host"
             action(ResetPartUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoResetUpdate(); end; }
             action(ResetHostUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); CurrPage.Update(false); end; }
             action(ResetThenError) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); Error('stop'); end; }
+            action(QtyOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(ResetLast) { trigger OnAction() begin CurrPage.Lines.Page.DoResetLast(); end; }
             action(Qty) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
             action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
         }
@@ -255,6 +273,8 @@ page 50105 "NB FAR Card Part Host"
             action(ResetPartUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoResetUpdate(); end; }
             action(ResetHostUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); CurrPage.Update(false); end; }
             action(ResetThenError) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); Error('stop'); end; }
+            action(QtyOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(ResetLast) { trigger OnAction() begin CurrPage.Lines.Page.DoResetLast(); end; }
             action(Qty) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
             action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
         }
@@ -281,6 +301,8 @@ page 50106 "NB FAR Document Host"
             action(ResetPartUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoResetUpdate(); end; }
             action(ResetHostUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); CurrPage.Update(false); end; }
             action(ResetThenError) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); Error('stop'); end; }
+            action(QtyOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(ResetLast) { trigger OnAction() begin CurrPage.Lines.Page.DoResetLast(); end; }
             action(Qty) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
             action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
         }

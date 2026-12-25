@@ -6,8 +6,10 @@
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
+use std::cell::RefCell;
+use std::rc::Rc;
 
-/// A part whose `Rec` held exactly the test's filters when a host action started.
+/// The part whose `Rec` held exactly the test's filters when a host action started.
 pub(super) struct HeldPart {
     part: St,
     filters: Vec<FieldFilter>,
@@ -15,54 +17,65 @@ pub(super) struct HeldPart {
 }
 
 impl Session {
-    /// The parts of `st` whose group 0 filters are the test's, when `st` is a Card the test opened with OpenEdit (or
-    /// OpenView) and did not switch. Measured for an unlinked ListPart only; with no test filter, or with a filter page code
-    /// added beside it, no cell says what BC does, and the part keeps what the action leaves.
-    pub(super) fn hold_test_filtered_parts(&self, st: &St) -> Vec<HeldPart> {
-        let host = st.borrow();
-        if !(host.test_open_edit() || host.test_open_view()) || host.mode_switched_since_open {
-            return Vec::new();
-        }
+    /// The part of `st` whose group 0 filters are the test's, when `st` is a Card the test opened with OpenEdit and did not
+    /// switch. Measured: its one part an unlinked ListPart without a row trigger, the test's filters matching a row. With no
+    /// test filter, or with a filter page code added beside it, no cell says what BC does, and the part keeps what the action
+    /// leaves. Where the action leaves `Rec` decides nothing: it is on a blanked record after Copy ("LT FSR Test"/
+    /// TPart_One_Copy_HostAction_ViewKept).
+    pub(super) fn hold_test_filtered_parts(&mut self, st: &St) -> Result<Vec<HeldPart>, Signal> {
         let engine = self.engine();
         let page_type = |object: u32| engine.object_facts[object as usize].page_type.clone();
-        // OpenView is measured only on a host without a source table over a temporary part (corpus PR 2776,
-        // NoSrcHostPartViewBlankLine.al "LT NSPR Test"/ValueFilter_BuildQuiet_FilterStillApplies).
-        let view = host.test_open_view();
-        if page_type(host.object) != Some(ir::PageType::Card) || (view && self.has_source(st)) {
-            return Vec::new();
-        }
-        let controls = &page_of(&engine, st).controls;
-        let mut held = Vec::new();
-        for (idx, part) in &host.parts {
-            let p = part.borrow();
-            if page_type(p.object) != Some(ir::PageType::Other("listpart".into()))
-                || controls[*idx]
-                    .part_link
-                    .as_ref()
-                    .is_some_and(|l| !l.entries.is_empty() || l.view.is_some() || l.provider.is_some())
-                || p.test_filters.is_empty()
+        let (idx, part) = {
+            let host = st.borrow();
+            if !host.test_open_edit()
+                || host.mode_switched_since_open
+                || page_type(host.object) != Some(ir::PageType::Card)
             {
-                continue;
+                return Ok(Vec::new());
             }
-            let rec = self.page_rec(part);
+            match (&host.parts[..], host.hidden_parts.is_empty()) {
+                ([(idx, part)], true) => (*idx, part.clone()),
+                _ => return Ok(Vec::new()),
+            }
+        };
+        let control = &page_of(&engine, st).controls[idx];
+        if control
+            .part_link
+            .as_ref()
+            .is_some_and(|l| !l.entries.is_empty() || l.view.is_some() || l.provider.is_some())
+            || page_type(part.borrow().object) != Some(ir::PageType::Other("listpart".into()))
+            || self.declares(&part, "onfindrecord")
+            || self.declares(&part, "onnextrecord")
+            || self.declares(&part, "onaftergetrecord")
+            || self.declares(&part, "onaftergetcurrrecord")
+        {
+            return Ok(Vec::new());
+        }
+        let rec = self.page_rec(&part);
+        let held = {
+            let p = part.borrow();
             let r = rec.borrow();
-            if view && !r.temporary {
-                continue;
-            }
             let filters: Vec<FieldFilter> = r.filters.iter().filter(|f| f.group == 0).cloned().collect();
-            if filters.len() == p.test_filters.len()
+            let typed = !p.test_filters.is_empty()
+                && filters.len() == p.test_filters.len()
                 && p.test_filters
                     .iter()
-                    .all(|t| p.test_typed_filter(&r, t.field).is_some())
-            {
-                held.push(HeldPart {
-                    part: part.clone(),
-                    filters,
-                    updates_asked: p.updates_asked,
-                });
-            }
-        }
-        held
+                    .all(|t| p.test_typed_filter(&r, t.field).is_some());
+            typed.then(|| HeldPart {
+                part: part.clone(),
+                filters,
+                updates_asked: p.updates_asked,
+            })
+        };
+        let Some(held) = held else {
+            return Ok(Vec::new());
+        };
+        // Every cell's filter shows a row.
+        let copy = Rc::new(RefCell::new(rec.borrow().clone()));
+        let used = self.ret_used;
+        let rows = self.view_rows(&copy, 1);
+        self.ret_used = used;
+        Ok(if rows?.is_empty() { Vec::new() } else { vec![held] })
     }
 
     /// Puts the test's filters back on each held part whose code asked no Update: every group 0 filter the action left goes,

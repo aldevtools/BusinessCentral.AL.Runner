@@ -1157,7 +1157,6 @@ impl Session {
                 std::mem::replace(&mut s.action_shown_row, shown)
             };
             let outer_tally = self.begin_action_tally(empty == Some(EmptyShape::EditList));
-            let held_filters = self.hold_test_filtered_parts(st);
             let r = self.run_action_body(st, idx, r, &element, &before_ext, &after, shown_outer, no_edit);
             let tally = self.end_action_tally(outer_tally);
             // An error an action raises comes out of the test page's Invoke with the test framework's prefix on its code.
@@ -1173,7 +1172,6 @@ impl Session {
                 other => other,
             };
             r.inspect_err(|_| st.borrow_mut().refresh.cancel())?;
-            self.restore_test_filtered_parts(held_filters);
             self.page_code_ran(st)?;
             if empty_tree_part && self.view_row_count(st)? > 0 {
                 self.land_empty_tree_part_after_action(st)?;
