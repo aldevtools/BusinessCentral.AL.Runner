@@ -213,6 +213,7 @@ mod tests {
             expr_tys: vec![],
             reads_var_max_len: false,
             has_with: false,
+            signature: Default::default(),
             local: false,
             internal: false,
         }
