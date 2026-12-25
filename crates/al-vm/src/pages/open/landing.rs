@@ -37,7 +37,7 @@ impl Session {
         // `C:;`, _FindLast, _RangeFindLast, _GetOutsideRange, QR_TempWsNext_OpenView_NoMove, writer Y57).
         let temp_worksheet_view = st.borrow().mode == PageMode::View
             && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet)
-            && self.page_rec(st).borrow().temporary;
+            && (self.page_rec(st).borrow().temporary || self.held_view_page(st));
         let offered = has_repeater
             && !tree
             && (st.borrow().mode == PageMode::Edit || temp_worksheet_view)
@@ -241,6 +241,7 @@ impl Session {
     ) -> Result<(), Signal> {
         st.borrow_mut().find_window_at_view_start = false;
         st.borrow_mut().drop_held();
+        self.note_held_load(st);
         self.end_empty_list_landing(st);
         self.clear_served_part(st);
         // The first row of the view, to tell whether a `=><` landed on it (a copy of the record, so the page's own is not moved).

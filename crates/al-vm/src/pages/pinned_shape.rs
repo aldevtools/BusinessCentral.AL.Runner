@@ -487,22 +487,9 @@ impl Session {
             log.push((Rc::downgrade(st), call));
         }
         self.note_shown_vars(st, method, call, control);
-        // After a call no walk has, a `Last` before it is not the move right before the next one.
-        if !Self::walked_call(st) && self.held_page_shape(st) {
-            st.borrow_mut().window.by_last = false;
-        }
+        self.note_held_call(st, call);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
-        if !matches!(call, TestCall::Read | TestCall::Page(PageMethod::Next)) {
-            s.window.new_line_below_first = false;
-        }
-        if call != TestCall::Read {
-            for (_, part) in &s.parts {
-                let mut part = part.borrow_mut();
-                part.window.new_line_below_first = false;
-                part.window.by_last = false;
-            }
-        }
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
         } else {

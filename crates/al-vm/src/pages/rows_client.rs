@@ -9,6 +9,7 @@ use al_builtins::record_op::RecordOp;
 
 use crate::pages::pinned_shape::TestCall;
 use crate::pages::sourceless_host_filter::ProbeCalls;
+use crate::pages::state::row_block::BlankLines;
 
 /// The refusal of a move that meets a held row the table no longer has, where what BC does is not served.
 fn gone_held_row<T>() -> Result<T, Signal> {
@@ -24,56 +25,104 @@ const HELD_TRIGGER_SETS: [[bool; 4]; 5] = [
     [false, false, true, true],
 ];
 
+/// Which blank line the cursor is on: the one `New()` started below a row that is not the last, or one below all rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum BlankAt {
+    Mid,
+    End,
+}
+
 /// Where the cursor stands in the rows a page holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HeldAt {
     Row(usize),
-    /// The untouched blank line below the rows, or the untouched line `New()` started below the first row.
-    BlankLine {
-        below_first_row: bool,
-    },
-    /// The first row, reached from the line `New()` started below it, which is still there (`RowBlock::new_line_below_first`).
-    FirstRowAboveNewLine,
+    Blank(BlankAt),
     /// The view holds no row.
     NoRow,
 }
 
-/// What a move does on the rows a page holds: it runs the blank line `blank_lines` times, then reads the held row `read`, and
-/// answers `answer`. A move that does neither runs nothing and saves nothing.
+/// A page that holds the `rows` rows of its whole view, and the blank lines its moves made since the load.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct HeldState {
+    rows: usize,
+    at: HeldAt,
+    /// The row the line of `New()` stands below, when that is not the last row.
+    mid: Option<usize>,
+    /// The blank lines made below all rows (`RowBlock::blank_lines`).
+    at_end: u8,
+    /// Whether the page has a blank line below its rows.
+    has_blank: bool,
+    part: bool,
+}
+
+/// What a move does on the rows a page holds: it runs the blank line `run_blank` times, then reads the held row `read`. A move
+/// that does neither runs nothing and saves nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct HeldStep {
-    blank_lines: u8,
+    run_blank: u8,
     read: Option<usize>,
+    lands: HeldAt,
+    at_end: u8,
     answer: bool,
 }
 
-/// The step of `how` from `at` on a page that holds the `rows` rows of its whole view, with a blank line below them or not. The
-/// page is never asked for a row (assumption `page-moves-in-held-rows`). `None`: not measured.
-fn held_step(how: PageMethod, at: HeldAt, rows: usize, blank_line: bool) -> Option<HeldStep> {
-    let step = |blank_lines, read, answer| {
-        Some(HeldStep {
-            blank_lines,
-            read,
-            answer,
-        })
+/// The one table of the moves on held rows (assumption `page-moves-in-held-rows`). The page is never asked for a row. `None`: not
+/// measured.
+fn held_step(how: PageMethod, s: &HeldState) -> Option<HeldStep> {
+    use BlankAt::{End, Mid};
+    use HeldAt::{Blank, NoRow, Row};
+    use PageMethod::{First, Last, Next, Previous};
+    let stays = |answer| HeldStep {
+        run_blank: 0,
+        read: None,
+        lands: s.at,
+        at_end: s.at_end,
+        answer,
     };
-    let line = u8::from(blank_line);
-    match (how, at) {
-        (PageMethod::First, HeldAt::Row(0)) => step(0, None, true),
-        (PageMethod::First, HeldAt::Row(_) | HeldAt::BlankLine { .. }) => step(0, Some(0), true),
-        (PageMethod::Last, HeldAt::Row(i)) if i + 1 == rows && !blank_line => step(0, None, true),
-        (PageMethod::Last, HeldAt::Row(i)) if i + 1 == rows => step(2, Some(i), true),
-        (PageMethod::Last, HeldAt::Row(_)) => step(line, Some(rows - 1), true),
-        (PageMethod::Last, HeldAt::BlankLine { .. }) => step(1, Some(rows - 1), true),
-        (PageMethod::Last, HeldAt::NoRow) => step(2 * line, None, false),
-        (PageMethod::Next, HeldAt::FirstRowAboveNewLine) => step(1, None, true),
-        (PageMethod::Next, HeldAt::Row(i)) if i + 1 < rows => step(0, Some(i + 1), true),
-        (PageMethod::Next, HeldAt::Row(_)) => step(line, None, blank_line),
-        (PageMethod::Previous, HeldAt::Row(i)) if i > 0 => step(0, Some(i - 1), true),
-        (PageMethod::Previous, HeldAt::BlankLine { below_first_row: true }) => step(0, Some(0), true),
-        (PageMethod::First | PageMethod::Next, HeldAt::NoRow) => step(0, None, false),
-        _ => None,
-    }
+    let enter = |row| HeldStep {
+        read: Some(row),
+        lands: Row(row),
+        ..stays(true)
+    };
+    let onto = |line, at_end| HeldStep {
+        run_blank: 1,
+        lands: Blank(line),
+        at_end,
+        ..stays(true)
+    };
+    let last = s.rows.saturating_sub(1);
+    Some(match (how, s.at) {
+        (First | Next, NoRow) => stays(false),
+        (Last, NoRow) => HeldStep {
+            run_blank: if s.has_blank { 2 } else { 0 },
+            ..stays(false)
+        },
+        (First, Row(0)) => stays(true),
+        (First, _) => enter(0),
+        (Last, Row(i)) if !s.has_blank && i == last => stays(true),
+        (Last, _) if !s.has_blank => enter(last),
+        // BC leaves out the first read there.
+        (Last, _) if s.part && s.rows == 1 => return None,
+        (Last, _) => {
+            let lines = s.at_end.saturating_add(1);
+            HeldStep {
+                run_blank: lines,
+                at_end: lines,
+                ..enter(last)
+            }
+        }
+        (Next, Blank(_)) => stays(false),
+        (Next, Row(i)) if s.mid == Some(i) => onto(Mid, s.at_end),
+        (Next, Row(i)) if i < last => enter(i + 1),
+        (Next, Row(_)) if !s.has_blank => stays(false),
+        (Next, Row(_)) => onto(End, s.at_end.max(1)),
+        (Previous, Blank(Mid)) => enter(s.mid?),
+        (Previous, Blank(End)) => enter(last),
+        (Previous, Row(0)) => stays(false),
+        (Previous, Row(i)) if s.mid == Some(i - 1) => onto(Mid, s.at_end),
+        (Previous, Row(i)) => enter(i - 1),
+        _ => return None,
+    })
 }
 
 impl Session {
@@ -96,9 +145,14 @@ impl Session {
         }
     }
 
-    /// Whether the held-row moves and the landing of a test filter are measured on `st` for the call that runs now.
+    /// Whether the held-row moves and the landing of a test filter are measured on `st` for the call that runs now: no refused
+    /// entry is pending.
     pub(super) fn held_view_page(&self, st: &St) -> bool {
-        Self::walked_call(st) && self.held_page_shape(st)
+        let settled = {
+            let s = st.borrow();
+            s.errors.is_empty() && s.trigger_errors.is_empty()
+        };
+        settled && Self::walked_call(st) && self.held_page_shape(st)
     }
 
     /// The pages the held-row moves and the landing of a test filter are measured on: a Worksheet or List of its own, or the only
@@ -151,6 +205,7 @@ impl Session {
                     && matches!(kind(&host), Some(ir::PageType::Card | ir::PageType::Document))
                     && kind(st) == Some(ir::PageType::Other("listpart".into()))
                     && self.unextended_unsubscribed(&host)
+                    && page_of(&engine, &host).triggers.is_empty()
             }),
         };
         place
@@ -159,6 +214,7 @@ impl Session {
             && !["onnewrecord", "oninsertrecord", "ondeleterecord"]
                 .iter()
                 .any(|t| self.declares(st, t))
+            && (triggers == [true; 4] || !self.declares(st, "onmodifyrecord"))
             && (temporary || !self.declares(st, "onopenpage"))
             && !facts(st).has_source_table_view
             && self.unextended_unsubscribed(st)
@@ -180,148 +236,205 @@ impl Session {
         }
     }
 
-    /// A move of the test client. On a page of `held_view_page` it notes whether `Last` put the cursor where it stands.
-    pub(super) fn test_move(&mut self, st: &St, how: PageMethod) -> Result<Value, Signal> {
-        let answer = self.page_move(st, how)?;
-        if self.held_view_page(st) {
-            let by_last = how == PageMethod::Last && matches!(answer, Value::Boolean(true));
-            st.borrow_mut().window.by_last = by_last;
+    /// Notes a call of the test on `st`: the blank lines of `st` and of its parts stay known only while every call is one the
+    /// walks have. A value typed on a line of `New()`, a refused entry, a view of a load or more, a call no walk has, and a
+    /// host move that leaves a changed, filtered or blank line of the part end that.
+    pub(super) fn note_held_call(&self, st: &St, call: TestCall) {
+        use PageMethod as M;
+        let walked = Self::walked_call(st);
+        let mut s = st.borrow_mut();
+        let typed_line = matches!(call, TestCall::Write(_)) && s.cursor == Cursor::NewLine;
+        let refused = !s.errors.is_empty() || !s.trigger_errors.is_empty();
+        if !walked || typed_line || refused || s.window.holds_a_load() {
+            s.window.blank_lines = None;
         }
+        if call == TestCall::Read {
+            return;
+        }
+        let host_moves = matches!(call, TestCall::Page(M::First | M::Next | M::Previous));
+        for (_, part) in &s.parts {
+            let linked_only = {
+                let rec = self.page_rec(part);
+                let rec = rec.borrow();
+                rec.filters.iter().all(|f| f.group == super::parts::LINK_GROUP)
+            };
+            let mut part = part.borrow_mut();
+            let on_line = part.cursor == Cursor::NewLine && !part.window.is_empty();
+            if !host_moves || !linked_only || part.dirty || on_line {
+                part.window.blank_lines = None;
+            }
+        }
+    }
+
+    /// A load of the rows of `st`: the open and a move of its host start the blank lines again, a test filter where
+    /// `held_filter_lands` says so.
+    pub(super) fn note_held_load(&self, st: &St) {
+        use PageMethod as M;
+        let (root, on_part) = Self::tree_root(st);
+        let call = root.borrow().probe_call;
+        let known = st.borrow().window.blank_lines.is_some();
+        let lines = match call {
+            None => self.held_view_page(st).then(BlankLines::default),
+            Some((false, TestCall::Page(M::First | M::Next | M::Previous))) if on_part.is_some() && known => {
+                Some(BlankLines::default())
+            }
+            Some((_, TestCall::Other(M::SetFilter))) => return,
+            _ => None,
+        };
+        st.borrow_mut().window.blank_lines = lines;
+    }
+
+    /// Whether a test filter lands on `st` as the walks have it: on the first row of a view that ends inside one load, or, for one
+    /// filter value, on no row (not on a part opened with OpenView).
+    pub(super) fn held_filter_lands(&mut self, st: &St) -> Result<bool, Signal> {
+        let mut lands = st.borrow().window.blank_lines.is_some() && self.held_view_page(st);
+        if lands {
+            let rec = self.page_rec(st);
+            let rows = self.view_rows(&rec, load_size())?.len();
+            let one_value = {
+                let r = rec.borrow();
+                let mut own = r.filters.iter().filter(|f| f.group != super::parts::LINK_GROUP);
+                own.next()
+                    .is_some_and(|f| crate::platform::mat::single_value_of(&f.expr).is_some())
+                    && own.next().is_none()
+            };
+            let s = st.borrow();
+            let empty_measured = one_value && (s.host.is_none() || s.mode == PageMode::Edit);
+            lands = !fills_a_load(rows) && (rows > 0 || empty_measured);
+        }
+        st.borrow_mut().window.blank_lines = lands.then(BlankLines::default);
+        Ok(lands && self.declares(st, "onfindrecord"))
+    }
+
+    /// The blank line as the walks have it on an open page of `held_view_page`: there with OpenEdit and on a Worksheet, not
+    /// there on a List or part opened with OpenView. A page that allows no insert is not measured.
+    pub(super) fn held_line_measured(&self, st: &St) -> bool {
+        let s = st.borrow();
+        let worksheet = self.engine.object_facts[s.object as usize].page_type == Some(ir::PageType::Worksheet);
+        match s.mode {
+            PageMode::Edit => s.new_line,
+            PageMode::View => s.new_line == worksheet,
+            _ => false,
+        }
+    }
+
+    /// A move of the test client; the blank lines it made are kept, whoever served it.
+    pub(super) fn test_move(&mut self, st: &St, how: PageMethod) -> Result<Value, Signal> {
+        let step = self.held_state(st)?.and_then(|s| held_step(how, &s));
+        let answer = self.page_move(st, how)?;
+        let mut s = st.borrow_mut();
+        match (step, s.window.blank_lines.as_mut()) {
+            (Some(step), Some(lines)) if matches!(answer, Value::Boolean(a) if a == step.answer) => {
+                lines.at_end = step.at_end;
+                lines.on_new_line = step.lands == HeldAt::Blank(BlankAt::Mid);
+            }
+            _ => s.window.blank_lines = None,
+        }
+        drop(s);
         Ok(answer)
     }
 
-    /// Where the cursor stands when the rows the page holds are the rows of its view now, all inside one load; `None` when they
-    /// are not (code stored or deleted a row since the landing: not measured), or on a line the test typed in.
-    fn held_at(&mut self, st: &St) -> Result<Option<HeldAt>, Signal> {
-        let (cursor, draft, dirty, stale, short) = {
+    /// `New()` of the test client: a line below the row it leaves. A second one while the first stands is not measured.
+    pub(super) fn test_new(&mut self, st: &St) -> Result<Value, Signal> {
+        let state = self.held_state(st)?.filter(|_| st.borrow().mode == PageMode::Edit);
+        let answer = self.new_action(st)?;
+        let mut s = st.borrow_mut();
+        let mut lines = s.window.blank_lines.take();
+        match (state.map(|s| (s.at, s.mid, s.rows)), lines.as_mut()) {
+            (Some((HeldAt::Row(i), None, rows)), Some(l)) if i + 1 < rows => {
+                l.below = Some(s.window[i].key.clone());
+                l.on_new_line = true;
+            }
+            (Some((HeldAt::Row(_), None, _)), Some(l)) => l.at_end = l.at_end.saturating_add(1),
+            (Some((HeldAt::Blank(_), ..)), Some(_)) => {}
+            _ => lines = None,
+        }
+        s.window.blank_lines = lines;
+        drop(s);
+        Ok(answer)
+    }
+
+    /// The state of a page whose rows held are the rows of its view now, all inside one load; `None` when they are not (code
+    /// stored or deleted a row since the load: not measured), or when a call no walk has came before.
+    fn held_state(&mut self, st: &St) -> Result<Option<HeldState>, Signal> {
+        let (lines, cursor, draft, dirty, short, part) = {
             let s = st.borrow();
-            let short = s.window.is_empty() || s.window.short_from_start();
-            (s.cursor, s.draft, s.dirty, s.stale, short)
+            let short = !s.stale && (s.window.is_empty() || s.window.short_from_start());
+            (
+                s.window.blank_lines.clone(),
+                s.cursor,
+                s.draft,
+                s.dirty,
+                short,
+                s.host.is_some(),
+            )
         };
-        if stale || !short || !self.held_line_measured(st) {
+        let Some(lines) = lines.filter(|_| short) else {
+            return Ok(None);
+        };
+        if !self.held_view_page(st) || !self.held_line_measured(st) {
             return Ok(None);
         }
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
-        let view = self.view_rows(&rec, load_size())?;
-        {
-            let s = st.borrow();
-            let held = s.window.iter().map(|w| &w.key);
-            if view.len() != s.window.len()
-                || !view
-                    .iter()
-                    .zip(held)
-                    .all(|(r, k)| Self::same_key(&table.primary_key(r), k))
-            {
-                return Ok(None);
-            }
-        }
-        if view.is_empty() {
-            return Ok((cursor != Cursor::Row && !dirty).then_some(HeldAt::NoRow));
-        }
-        match cursor {
-            Cursor::NewLine => {
-                let s = st.borrow();
-                let below_first_row = s.after_new.as_ref().is_some_and(|anchor| {
-                    let key = table.primary_key(anchor);
-                    s.window.first().is_some_and(|w| Self::same_key(&w.key, &key))
-                });
-                Ok((!dirty).then_some(HeldAt::BlankLine { below_first_row }))
-            }
-            Cursor::Row if !draft => {
-                let key = self.row_key(&rec)?;
-                let s = st.borrow();
-                let at = s.window.iter().position(|w| Self::same_key(&w.key, &key));
-                Ok(at.map(|i| match i {
-                    0 if s.window.new_line_below_first && !dirty => HeldAt::FirstRowAboveNewLine,
-                    i => HeldAt::Row(i),
-                }))
-            }
-            _ => Ok(None),
-        }
-    }
-
-    /// `how` where it saves nothing: First on the first row (also a changed one), Last on an unchanged last row, and every move
-    /// off the blank line or without a row. `None`: the move goes on.
-    pub(super) fn held_move_before_save(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
-        if !self.held_view_page(st) {
+        let view: Vec<_> = (self.view_rows(&rec, load_size())?.iter())
+            .map(|r| table.primary_key(r))
+            .collect();
+        let current = self.row_key(&rec)?;
+        let s = st.borrow();
+        let held =
+            view.len() == s.window.len() && view.iter().zip(s.window.iter()).all(|(k, w)| Self::same_key(k, &w.key));
+        if !held {
             return Ok(None);
         }
-        let Some(at) = self.held_at(st)? else {
-            return Ok(None);
-        };
-        let (rows, dirty, by_last) = {
-            let s = st.borrow();
-            (s.window.len(), s.dirty, s.window.by_last)
-        };
-        let asks_page = self.declares(st, "onfindrecord");
-        let ends_here = match (how, at) {
-            // An unchanged first row has nothing to save: `held_move_after_save`, behind the pinned rules that read nothing.
-            (PageMethod::First, HeldAt::Row(0)) => dirty,
-            // Measured right after another Last only. The first Last on a view of one row runs the blank line once
-            // (QjPartPropagation.al:1552 QL_Both_NewPartRow_PartModifiesHost `log-new`).
-            (PageMethod::Last, HeldAt::Row(i)) => {
-                i + 1 == rows && !dirty && by_last && (asks_page || st.borrow().new_line)
-            }
-            (_, HeldAt::FirstRowAboveNewLine) => true,
-            // Off the blank line the pinned lists keep their own rule (`off_new_line_pinned`).
-            (PageMethod::First, HeldAt::BlankLine { .. }) => {
-                asks_page || self.off_new_line_pinned(st, how)? != Some(true)
-            }
-            (_, HeldAt::BlankLine { .. }) => asks_page || self.off_new_line_pinned(st, how)? == Some(false),
-            (_, HeldAt::NoRow) => asks_page,
-            _ => false,
-        };
-        if !ends_here {
-            return Ok(None);
-        }
-        self.run_held_step(st, how, at)
-    }
-
-    /// `how` from a held row to another held row or the blank line, after the row it leaves was saved. `None` where the page
-    /// reads what `move_in_client_rows` reads anyway, or the step is not measured.
-    pub(super) fn held_move_after_save(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
-        if !self.declares(st, "onfindrecord") || !self.held_view_page(st) {
-            return Ok(None);
-        }
-        let Some(at @ HeldAt::Row(i)) = self.held_at(st)? else {
-            return Ok(None);
-        };
-        let (rows, blank_line, settled, read_to_end) = {
-            let s = st.borrow();
-            (s.window.len(), s.new_line, s.settled_first_row, s.window.read_to_end)
-        };
-        let row_triggers = self.declares(st, "onaftergetrecord");
-        let asks_next = self.declares(st, "onnextrecord");
-        let differs = match how {
-            PageMethod::First => (i == 0 && !settled) || (i > 0 && !row_triggers),
-            PageMethod::Last => i + 1 < rows && (!row_triggers || blank_line),
-            PageMethod::Next => asks_next && (!row_triggers || (i + 1 == rows && (blank_line || !read_to_end))),
-            PageMethod::Previous => asks_next && !row_triggers,
-            _ => false,
-        };
-        if !differs {
-            return Ok(None);
-        }
-        self.run_held_step(st, how, at)
-    }
-
-    fn run_held_step(&mut self, st: &St, how: PageMethod, at: HeldAt) -> Result<Option<bool>, Signal> {
-        let (rows, blank_line) = {
-            let s = st.borrow();
-            (s.window.len(), s.new_line)
-        };
-        let Some(step) = held_step(how, at, rows, blank_line) else {
-            return Ok(None);
-        };
-        assume(Assumption::PageMovesInHeldRows);
-        let anchor = match at {
-            HeldAt::BlankLine { .. } => st.borrow_mut().take_after_new(),
-            // Back on the line below the first row, as `New()` left it.
-            HeldAt::FirstRowAboveNewLine => Some(self.page_rec(st).borrow().fields.to_vec()),
+        let row = |key: &[Value]| view.iter().position(|k| Self::same_key(k, key));
+        let mid = lines.below.as_deref().and_then(row);
+        let at = match cursor {
+            Cursor::Row if view.is_empty() => None,
+            _ if view.is_empty() => (!dirty).then_some(HeldAt::NoRow),
+            Cursor::Row if !draft => row(&current).map(HeldAt::Row),
+            Cursor::NewLine if dirty => None,
+            Cursor::NewLine if lines.on_new_line => mid.map(|_| HeldAt::Blank(BlankAt::Mid)),
+            Cursor::NewLine if lines.at_end > 0 => Some(HeldAt::Blank(BlankAt::End)),
             _ => None,
         };
-        for _ in 0..step.blank_lines {
+        Ok(at.map(|at| HeldState {
+            rows: view.len(),
+            at,
+            mid,
+            at_end: lines.at_end,
+            has_blank: s.new_line,
+            part,
+        }))
+    }
+
+    /// `how` where it leaves no row, so it saves nothing. `None`: the move goes on.
+    pub(super) fn held_move_before_save(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
+        self.run_held_step(st, how, false)
+    }
+
+    /// `how` from a held row, after the row it leaves was saved. `None`: the step is not measured.
+    pub(super) fn held_move_after_save(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
+        self.run_held_step(st, how, true)
+    }
+
+    fn run_held_step(&mut self, st: &St, how: PageMethod, saved: bool) -> Result<Option<bool>, Signal> {
+        let Some(state) = self.held_state(st)? else {
+            return Ok(None);
+        };
+        let Some(step) = held_step(how, &state) else {
+            return Ok(None);
+        };
+        let leaves_row =
+            matches!(state.at, HeldAt::Row(_)) && step.lands != state.at || step.run_blank > 0 && state.rows > 0;
+        if leaves_row != saved && matches!(state.at, HeldAt::Row(_)) {
+            return Ok(None);
+        }
+        assume(Assumption::PageMovesInHeldRows);
+        if matches!(state.at, HeldAt::Blank(_)) && step.lands != state.at {
+            st.borrow_mut().take_after_new();
+        }
+        for _ in 0..step.run_blank {
             self.land_on_new_line(st)?;
         }
         if let Some(row) = step.read {
@@ -332,12 +445,11 @@ impl Session {
             }
             self.read_client_row(st, row)?;
         }
-        if at == HeldAt::FirstRowAboveNewLine {
-            st.borrow_mut().after_new = anchor;
-        } else if matches!(how, PageMethod::First | PageMethod::Previous)
-            && at == (HeldAt::BlankLine { below_first_row: true })
-        {
-            st.borrow_mut().window.new_line_below_first = true;
+        if let (HeldAt::Blank(BlankAt::Mid), true, Some(row)) = (step.lands, step.run_blank > 0, state.mid) {
+            // Back on the line below that row, as `New()` left it.
+            let mut s = st.borrow_mut();
+            let anchor = s.window[row].shown.clone();
+            s.after_new = Some(anchor);
         }
         Ok(Some(step.answer))
     }
@@ -646,53 +758,64 @@ impl Session {
 mod tests {
     use super::*;
 
-    fn step(blank_lines: u8, read: Option<usize>, answer: bool) -> Option<HeldStep> {
-        Some(HeldStep {
-            blank_lines,
-            read,
-            answer,
-        })
+    fn text(step: Option<HeldStep>) -> String {
+        let Some(s) = step else { return "None".into() };
+        let to = match s.lands {
+            HeldAt::Row(i) => i.to_string(),
+            HeldAt::Blank(BlankAt::Mid) => "mid".into(),
+            HeldAt::Blank(BlankAt::End) => "end".into(),
+            HeldAt::NoRow => "none".into(),
+        };
+        let answer = if s.answer { "Yes" } else { "No" };
+        let how = if s.read.is_some() { "read" } else { "at" };
+        format!("{answer} {how} {to} C{} end{}", s.run_blank, s.at_end)
     }
 
-    /// The corpus pins these once pull request 2821 lands (assumption `page-moves-in-held-rows`); until then this holds
-    /// the table of moves apart from the pages that reach it.
+    /// First, Last, Next and Previous from each state of a view of three rows, as the walks have them (assumption
+    /// `page-moves-in-held-rows`; the corpus pins them once pull request 2821 lands).
     #[test]
-    fn a_held_move_reads_a_held_row_and_runs_the_blank_line_as_the_walks_count_it() {
-        use HeldAt::{FirstRowAboveNewLine, NoRow, Row};
-        let line = HeldAt::BlankLine { below_first_row: false };
-        let new_line = HeldAt::BlankLine { below_first_row: true };
-        use PageMethod::{First, Last, Next, Previous};
-        for (how, at, blank_line, want) in [
-            (First, Row(0), true, step(0, None, true)),
-            (First, Row(2), true, step(0, Some(0), true)),
-            (First, line, true, step(0, Some(0), true)),
-            (First, NoRow, true, step(0, None, false)),
-            (Last, Row(0), true, step(1, Some(2), true)),
-            (Last, Row(0), false, step(0, Some(2), true)),
-            (Last, Row(2), true, step(2, Some(2), true)),
-            (Last, Row(2), false, step(0, None, true)),
-            (Last, line, true, step(1, Some(2), true)),
-            (Last, NoRow, true, step(2, None, false)),
-            (Last, NoRow, false, step(0, None, false)),
-            (Next, Row(0), true, step(0, Some(1), true)),
-            (Next, Row(2), true, step(1, None, true)),
-            (Next, Row(2), false, step(0, None, false)),
-            (Next, FirstRowAboveNewLine, true, step(1, None, true)),
-            (Next, NoRow, true, step(0, None, false)),
-            (Previous, Row(2), true, step(0, Some(1), true)),
-            (Previous, Row(0), true, None),
-            (Previous, line, true, None),
-            (Previous, new_line, true, step(0, Some(0), true)),
-            (Previous, NoRow, true, None),
-            (Next, line, true, None),
-            (Last, FirstRowAboveNewLine, true, None),
-            (First, FirstRowAboveNewLine, true, None),
-        ] {
-            assert_eq!(
-                held_step(how, at, 3, blank_line),
-                want,
-                "{how:?} from {at:?}, blank line {blank_line}"
-            );
+    #[rustfmt::skip]
+    fn the_table_of_held_moves_is_the_one_the_walks_show() {
+        use BlankAt::{End, Mid};
+        use HeldAt::{Blank, NoRow, Row};
+        let table = [
+            (false, None, 0, Row(0), ["Yes at 0 C0 end0", "Yes read 2 C0 end0", "Yes read 1 C0 end0", "No at 0 C0 end0"]),
+            (false, None, 0, Row(1), ["Yes read 0 C0 end0", "Yes read 2 C0 end0", "Yes read 2 C0 end0", "Yes read 0 C0 end0"]),
+            (false, None, 0, Row(2), ["Yes read 0 C0 end0", "Yes at 2 C0 end0", "No at 2 C0 end0", "Yes read 1 C0 end0"]),
+            (false, None, 0, NoRow, ["No at none C0 end0", "No at none C0 end0", "No at none C0 end0", "None"]),
+            (true, None, 0, Row(0), ["Yes at 0 C0 end0", "Yes read 2 C1 end1", "Yes read 1 C0 end0", "No at 0 C0 end0"]),
+            (true, None, 0, Row(1), ["Yes read 0 C0 end0", "Yes read 2 C1 end1", "Yes read 2 C0 end0", "Yes read 0 C0 end0"]),
+            (true, None, 0, Row(2), ["Yes read 0 C0 end0", "Yes read 2 C1 end1", "Yes at end C1 end1", "Yes read 1 C0 end0"]),
+            (true, None, 2, Row(0), ["Yes at 0 C0 end2", "Yes read 2 C3 end3", "Yes read 1 C0 end2", "No at 0 C0 end2"]),
+            (true, None, 2, Row(1), ["Yes read 0 C0 end2", "Yes read 2 C3 end3", "Yes read 2 C0 end2", "Yes read 0 C0 end2"]),
+            (true, None, 2, Row(2), ["Yes read 0 C0 end2", "Yes read 2 C3 end3", "Yes at end C1 end2", "Yes read 1 C0 end2"]),
+            (true, None, 1, Blank(End), ["Yes read 0 C0 end1", "Yes read 2 C2 end2", "No at end C0 end1", "Yes read 2 C0 end1"]),
+            (true, None, 2, Blank(End), ["Yes read 0 C0 end2", "Yes read 2 C3 end3", "No at end C0 end2", "Yes read 2 C0 end2"]),
+            (true, None, 0, NoRow, ["No at none C0 end0", "No at none C2 end0", "No at none C0 end0", "None"]),
+            (true, Some(0), 0, Row(0), ["Yes at 0 C0 end0", "Yes read 2 C1 end1", "Yes at mid C1 end0", "No at 0 C0 end0"]),
+            (true, Some(0), 0, Row(1), ["Yes read 0 C0 end0", "Yes read 2 C1 end1", "Yes read 2 C0 end0", "Yes at mid C1 end0"]),
+            (true, Some(0), 0, Row(2), ["Yes read 0 C0 end0", "Yes read 2 C1 end1", "Yes at end C1 end1", "Yes read 1 C0 end0"]),
+            (true, Some(0), 0, Blank(Mid), ["Yes read 0 C0 end0", "Yes read 2 C1 end1", "No at mid C0 end0", "Yes read 0 C0 end0"]),
+            (true, Some(0), 2, Row(0), ["Yes at 0 C0 end2", "Yes read 2 C3 end3", "Yes at mid C1 end2", "No at 0 C0 end2"]),
+            (true, Some(0), 2, Row(1), ["Yes read 0 C0 end2", "Yes read 2 C3 end3", "Yes read 2 C0 end2", "Yes at mid C1 end2"]),
+            (true, Some(0), 2, Row(2), ["Yes read 0 C0 end2", "Yes read 2 C3 end3", "Yes at end C1 end2", "Yes read 1 C0 end2"]),
+            (true, Some(0), 2, Blank(Mid), ["Yes read 0 C0 end2", "Yes read 2 C3 end3", "No at mid C0 end2", "Yes read 0 C0 end2"]),
+            (true, Some(0), 1, Blank(End), ["Yes read 0 C0 end1", "Yes read 2 C2 end2", "No at end C0 end1", "Yes read 2 C0 end1"]),
+            (true, Some(1), 0, Row(0), ["Yes at 0 C0 end0", "Yes read 2 C1 end1", "Yes read 1 C0 end0", "No at 0 C0 end0"]),
+            (true, Some(1), 0, Row(1), ["Yes read 0 C0 end0", "Yes read 2 C1 end1", "Yes at mid C1 end0", "Yes read 0 C0 end0"]),
+            (true, Some(1), 0, Row(2), ["Yes read 0 C0 end0", "Yes read 2 C1 end1", "Yes at end C1 end1", "Yes at mid C1 end0"]),
+            (true, Some(1), 0, Blank(Mid), ["Yes read 0 C0 end0", "Yes read 2 C1 end1", "No at mid C0 end0", "Yes read 1 C0 end0"]),
+            (true, Some(1), 2, Row(0), ["Yes at 0 C0 end2", "Yes read 2 C3 end3", "Yes read 1 C0 end2", "No at 0 C0 end2"]),
+            (true, Some(1), 2, Row(1), ["Yes read 0 C0 end2", "Yes read 2 C3 end3", "Yes at mid C1 end2", "Yes read 0 C0 end2"]),
+            (true, Some(1), 2, Row(2), ["Yes read 0 C0 end2", "Yes read 2 C3 end3", "Yes at end C1 end2", "Yes at mid C1 end2"]),
+            (true, Some(1), 2, Blank(Mid), ["Yes read 0 C0 end2", "Yes read 2 C3 end3", "No at mid C0 end2", "Yes read 1 C0 end2"]),
+            (true, Some(1), 1, Blank(End), ["Yes read 0 C0 end1", "Yes read 2 C2 end2", "No at end C0 end1", "Yes read 2 C0 end1"]),
+        ];
+        for (has_blank, mid, at_end, at, want) in table {
+            let rows = if at == NoRow { 0 } else { 3 };
+            let state = HeldState { rows, at, mid, at_end, has_blank, part: false };
+            let moves = [PageMethod::First, PageMethod::Last, PageMethod::Next, PageMethod::Previous];
+            assert_eq!(moves.map(|how| text(held_step(how, &state))), want, "{state:?}");
         }
     }
 }

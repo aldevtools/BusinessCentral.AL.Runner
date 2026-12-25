@@ -9,6 +9,7 @@
 //! a failing row 20 of 120 fails the open, row 30 does not, and a move to row 120 loads again).
 
 use super::{Window, WindowRow};
+use al_builtins::value::Value;
 use std::ops::{Deref, DerefMut};
 
 const LOAD: usize = 20;
@@ -61,6 +62,18 @@ impl LoadRows {
     }
 }
 
+/// The blank lines the test's moves and `New()` made since the load (`rows_client.rs`; assumption `page-moves-in-held-rows`).
+/// Every load starts them again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BlankLines {
+    /// The key of the row the line of `New()` stands below, when that is not the last row.
+    pub below: Option<Vec<Value>>,
+    /// The cursor is on that line, not on one below all rows.
+    pub on_new_line: bool,
+    /// How many lines the load has below all rows.
+    pub at_end: u8,
+}
+
 /// The loaded rows, read as a `Window`, and what the reads that loaded them showed about the view.
 #[derive(Default)]
 pub struct RowBlock {
@@ -76,14 +89,11 @@ pub struct RowBlock {
     /// ends inside one load, a GoToKey that read on to the end): Next on the last row then answers false without asking the
     /// page (see `move_in_client_rows`).
     pub read_to_end: bool,
-    /// The cursor stands on the last row because `Last` put it there (`grow_block_last`; `test_move` on the pages of
-    /// `held_view_page`). Every move, New, every new set of rows, every call no walk has (`walked_call`) and, on a part, every
-    /// call on its host clears it.
+    /// The cursor stands on the last row because `Last` put it there (`grow_block_last`). Every move, New and every new
+    /// set of rows clears it.
     pub by_last: bool,
-    /// The untouched line `New()` started below the first row is still there after `First` left it (`rows_client.rs`). Every
-    /// test call but a value read, on the page (but `Next`, which goes onto it) or on its host, clears it, and so does every
-    /// new set of rows.
-    pub new_line_below_first: bool,
+    /// The blank lines of a view whose every call since the open is one the walks have; `None`: not known.
+    pub blank_lines: Option<BlankLines>,
     /// Rows a move dropped because the table no longer has them: a load they were part of stays read.
     dropped: usize,
 }
@@ -106,7 +116,6 @@ impl RowBlock {
     pub fn set_rows(&mut self, rows: Vec<WindowRow>) {
         self.rows = rows.into();
         self.by_last = false;
-        self.new_line_below_first = false;
         self.dropped = 0;
     }
 

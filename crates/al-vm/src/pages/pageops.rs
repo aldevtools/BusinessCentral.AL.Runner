@@ -1304,7 +1304,7 @@ impl Session {
             }
             PageMethod::New => {
                 self.require_open(st)?;
-                self.new_action(st)
+                self.test_new(st)
             }
             PageMethod::ValidationErrorCount => {
                 self.require_open(st)?;
