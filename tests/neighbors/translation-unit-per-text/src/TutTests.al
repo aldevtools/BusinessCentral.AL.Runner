@@ -106,17 +106,6 @@ codeunit 52100 "TUT Tests"
     end;
 
     [Test]
-    procedure Enum_EnUsUnitOnly_1031()
-    var
-        A: Text;
-    begin
-        GlobalLanguage(1031);
-        A := Format(Enum::"TUT Enum"::One);
-        // Local BC 28.5: a value without a de-DE unit reads the en-US file's unit (2026-12-25).
-        Same('Enum one US', A);
-    end;
-
-    [Test]
     procedure Enum_NoUnit()
     var
         E: Enum "TUT Enum";
@@ -614,5 +603,30 @@ codeunit 52101 "TUT Refused"
         asserterror P.Next();
         A := GetLastErrorText();
         Same('Page TUT Close Card - 1 has to close.', A);
+    end;
+}
+
+// A read al-runner answers differently from BC, on main and on head (issue 11834). In a codeunit of its own, so that no
+// refusal before it flags the result.
+codeunit 52102 "TUT Known Wrong"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Enum_EnUsUnitOnly_1031()
+    var
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        A := Format(Enum::"TUT Enum"::One);
+        // Local BC 28.5: a value without a de-DE unit reads the en-US file's unit (2026-12-25).
+        Same('Enum one US', A);
+    end;
+
+    local procedure Same(Expected: Text; Actual: Text)
+    begin
+        GlobalLanguage(1033);
+        if Expected <> Actual then
+            Error('Expected <%1>, actual <%2>', Expected, Actual);
     end;
 }
