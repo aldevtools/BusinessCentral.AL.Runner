@@ -192,6 +192,7 @@ closed_check! {
     host_refill: untouched(host_refill),
     open_read_asks: untouched(open_read_asks),
     calls_after_open: untouched(calls_after_open),
+    fields_typed_over: fields_typed_over.is_none(),
     empty_list_row_behind: !*empty_list_row_behind,
     empty_list_rec_left: empty_list_rec_left.is_empty(),
     empty_list_action_pinned: !*empty_list_action_pinned,

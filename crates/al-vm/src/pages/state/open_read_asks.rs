@@ -36,11 +36,17 @@ impl OpenReadAsks {
         self.own = true;
     }
 
+    /// The asks of the host's read so far, left in place, with whether the host asked an `Update` of its own; `None` as
+    /// for `take_from_host_read`.
+    pub fn host_read_asks(&self) -> Option<(&[(usize, bool)], bool)> {
+        (!self.from_host_read.is_empty() && !self.other).then_some((&self.from_host_read[..], self.own))
+    }
+
     /// The asks of the host's read, when no other code asked a part's `Update` after them, and whether the host asked an
     /// `Update` of its own during the open; `None` when nothing was noted or other code asked too. Leaves the record empty.
     pub fn take_from_host_read(&mut self) -> Option<(Vec<(usize, bool)>, bool)> {
         let taken = std::mem::take(self);
-        (!taken.from_host_read.is_empty() && !taken.other).then_some((taken.from_host_read, taken.own))
+        taken.host_read_asks().map(|(asks, own)| (asks.to_vec(), own))
     }
 
     /// Part `part` asked for `CurrPage.Update(save)` from the host's OnAfterGetRecord run by a move of the test.
