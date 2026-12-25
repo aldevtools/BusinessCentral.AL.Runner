@@ -50,7 +50,7 @@ codeunit 50174 "EA State Tests"
         P.OpenEdit();
         P.Filter.SetFilter(DocType, '<>Order');
         P.Filter.SetFilter(DocType, 'Order');
-        Check(P.Filter.GetFilter(DocType), '1');
+        Check(P.Filter.GetFilter(DocType), 'Order');
         P.Close();
     end;
 
@@ -187,7 +187,7 @@ codeunit 50174 "EA State Tests"
         Page.Run(Page::"ES LD");
         P.Filter.SetFilter(DocType, '<>Order');
         P.Filter.SetFilter(DocType, 'Order');
-        Check(P.Filter.GetFilter(DocType), '1');
+        Check(P.Filter.GetFilter(DocType), 'Order');
         P.Close();
     end;
 
