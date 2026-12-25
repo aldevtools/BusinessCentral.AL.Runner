@@ -463,6 +463,42 @@ codeunit 78636 "FPN Later Tests"
 
     [Test]
     [HandlerFunctions('StepHandler')]
+    procedure MoveThenGetTableOfAVariant1()
+    begin
+        OpenCaller(Database::"FPN Row");
+        Run(LaterFPB, 'GetTable');
+        HeldRef := CallerRef;
+    end;
+
+    [Test]
+    procedure MoveThenGetTableOfAVariant2()
+    begin
+        OtherRef.GetTable(HeldRef);
+        Expect('7', OtherRef.Field(1).GetFilter());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
+    procedure NoHandlerOnAClosedControl1()
+    begin
+        OpenCaller(Database::"FPN Row");
+        Run(LaterFPB, 'Close');
+    end;
+
+    [Test]
+    procedure NoHandlerOnAClosedControl2()
+    var
+        Answer: Boolean;
+    begin
+        ClearLastError();
+        Answer := LaterFPB.RunModal();
+        if Answer then
+            Error(NotSame, 'false', 'true');
+        Expect('The record is not open.', GetLastErrorText());
+    end;
+
+    [Test]
+    [HandlerFunctions('StepHandler')]
     procedure MoveThenReadAFieldRef1()
     begin
         OpenCaller(Database::"FPN Row");

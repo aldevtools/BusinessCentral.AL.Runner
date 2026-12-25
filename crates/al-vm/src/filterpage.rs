@@ -500,6 +500,9 @@ impl Session {
     fn run_filter_control(&mut self, cell: &Lib, control: &FilterControl, ret_used: bool) -> Result<bool, Signal> {
         if !self.has_ui_handler(crate::ui::UiKind::FilterPage) {
             self.ui_filter_page(Value::Null)?;
+            if ret_used && state_of(cell)?.answered {
+                self.leave_not_open_error(control);
+            }
             return Ok(false);
         }
         let answered = state_of(cell)?.answered;
@@ -565,6 +568,18 @@ impl Session {
                 Ok(false)
             }
             Err(e) => Err(Signal::Error(e)),
+        }
+    }
+
+    /// Without a handler, after a run that answered true: a control that is not open leaves "The record is not open." as the
+    /// last error, not that of the missing handler (assumption `filter-page-handler-record-ref`, "PAG FPH Cells S"/S_Closed_*).
+    fn leave_not_open_error(&mut self, control: &FilterControl) {
+        if held_record(control).is_some() {
+            return;
+        }
+        assume(Assumption::FilterPageHandlerRecordRef);
+        if let Signal::Error(e) = crate::unopened_refs::record_not_open() {
+            self.set_last_error_of_builtin(*e);
         }
     }
 
