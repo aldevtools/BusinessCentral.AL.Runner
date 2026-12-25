@@ -314,6 +314,10 @@ fn a_refresh_that_reads_other_rows_than_any_list_is_flagged_at_close() {
         take_hits();
         let got = al_testkit::text(al_testkit::run_in(SRC, "MS Test", name));
         assert_eq!(got, "closed", "{name}");
-        assert_eq!(take_hits().contains(&Assumption::MarkedOnlyActionRows), flagged, "{name}");
+        assert_eq!(
+            take_hits().contains(&Assumption::MarkedOnlyActionRows),
+            flagged,
+            "{name}"
+        );
     }
 }

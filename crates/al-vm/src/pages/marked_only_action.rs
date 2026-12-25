@@ -664,7 +664,8 @@ impl Session {
         }
         let key = self.row_key(rec)?;
         Ok(with_current
-            || !fills_a_load(self.view_rows(rec, load_size())?.len()) && !self.stands_on_first_of_view(st, rec, &key)?)
+            || !fills_a_load(self.view_rows(rec, load_size())?.len())
+                && !self.stands_on_first_of_view(st, rec, &key)?)
     }
 
     /// The action left the view without rows: the page shows no row and reads none; OnAfterGetCurrRecord runs once on the blank
