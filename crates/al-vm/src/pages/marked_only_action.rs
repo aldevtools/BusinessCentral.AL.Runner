@@ -17,9 +17,9 @@
 //! | Update(true) | on the row shown | that row, once | the refresh, from the stored values |
 //! | SaveRecord | on the row shown | that row, once | no refresh: the client keeps its rows and reads that row once |
 //!
-//! What code assigns to Rec after the save is not stored, while the stored row is still the one the save left
-//! (`MarkedAction::stored_at_save`). The row order above applies only where Rec has MarkedOnly or the client holds such a view;
-//! another list reads as after any action.
+//! The table applies only where Rec has MarkedOnly or the client holds such a view (`Session::marked_rows_in_play`); another
+//! list is saved and refreshed as a list without marks. There, what code assigns to Rec after the save is not stored, while the
+//! stored row is still the one the save left (`MarkedAction::stored_at_save`).
 //! On a marked view CurrPage.Update(false) stores nothing and Rec is the stored row again. A row deleted after SaveRecord there
 //! is not built: the calls that follow are refused.
 
@@ -39,6 +39,12 @@ enum Side {
 }
 
 impl Session {
+    /// The gate of what this module does to an action's save and refresh: Rec has MarkedOnly, or the client held a marked view
+    /// when the action started. Any other list is saved and refreshed as a list without marks, also after a save.
+    fn marked_rows_in_play(&self, st: &St) -> bool {
+        self.has_source(st) && (st.borrow().marked_action.had_view || self.page_rec(st).borrow().marked_only)
+    }
+
     /// Whether the refresh after the action that runs now is this module's: a List with a repeater over its own stored rows, no
     /// part of another page, with OnAfterGetRecord and no OnAfterGetCurrRecord, whose action turned MarkedOnly on, or off
     /// again after such an action.
@@ -54,14 +60,8 @@ impl Session {
             // The client kept its rows after a SaveRecord: only an action that turns MarkedOnly off is measured
             // (Run_SaveRecord_StayOnSave_ThenOff).
             true => (!s.marked_action.on_before || s.marked_action.had_view) && !s.marked_action.kept,
-            // Off after a view, or after a save (Run_UpdateTrue_StayOnSaveOff, Run_UpdateTrue_NoViewSaveAssign). With
-            // OnAfterGetCurrRecord the list's own refresh reads the same rows (Full_UpdateTrue_StayOnSaveOff).
-            false => {
-                s.marked_action.on_before && s.marked_action.had_view
-                    || s.marked_action.save_seen
-                        && self.save_measured_on(st)
-                        && !self.declares_or_ext_declares(st, "onaftergetcurrrecord")
-            }
+            // Off after a view. Without one the list is not this module's (`marked_rows_in_play`).
+            false => s.marked_action.on_before && s.marked_action.had_view,
         };
         // OpenEdit and OpenView (`B_route_oe_*`, `B_route_ov_*`), RunModal of a page variable with LookupMode(true) or without
         // (`B_route_vl_*`, `B_route_vm_*`). After Run of a page variable the caller reads a variable without the view
@@ -129,7 +129,6 @@ impl Session {
         s.marked_action.refreshed = false;
         s.marked_action.last_save = LastSave::None;
         s.marked_action.stored_at_save = None;
-        s.marked_action.save_seen = false;
         Ok(())
     }
 
@@ -235,7 +234,6 @@ impl Session {
             if unmeasured {
                 s.marked_action.reads_unbuilt = true;
             }
-            s.marked_action.save_seen = marked_only && !unmeasured;
             if same_key {
                 s.marked_action.last_save = match (method, unmeasured) {
                     (_, true) => LastSave::None,
@@ -338,11 +336,11 @@ impl Session {
         ))
     }
 
-    /// The action's SaveRecord stored the row shown, and what code assigned to Rec after it is never stored, with marked rows
-    /// or without (Run_SaveRecord_StayOnSaveAssign, Run_SaveRecord_NoViewSaveAssign `act:2/555/0` `stored2:999`).
+    /// The action's SaveRecord stored the row shown of a list with marked rows (`marked_rows_in_play`), and what code assigned to
+    /// Rec after it is never stored (Run_SaveRecord_StayOnSaveAssign).
     fn save_record_was_last(&mut self, st: &St) -> Result<bool, Signal> {
         let stored = st.borrow().marked_action.last_save == LastSave::StoredBySaveRecord;
-        if !(stored && self.save_measured_on(st) && self.rec_on_row_shown(st)?)
+        if !(stored && self.marked_rows_in_play(st) && self.save_measured_on(st) && self.rec_on_row_shown(st)?)
             || self.declares_or_ext_declares(st, "onaftergetcurrrecord") && !st.borrow().marked_action.had_view
             || self.stored_row_as_saved(st)?.is_none()
         {
@@ -361,13 +359,15 @@ impl Session {
 
     /// The action ended after a save that wrote no row (`marked_action_update_back_to_row`): Rec is the stored row again, so
     /// nothing is saved for the fields the code left in it (`Cell_save_MoveChangeSave`: the list then reads the stored values).
-    /// The same after an Update(true) that stored the row, for what code assigned to Rec later (Run_UpdateTrue_NoViewSaveAssign
-    /// `act:2/555/0` `a=2/999/Yes`).
+    /// The same after an Update(true) that stored the row of a list with marked rows, for what code assigned to Rec later
+    /// (Run_UpdateTrue_StayOnSaveAssign).
     pub(super) fn reload_put_back_row(&mut self, st: &St) -> Result<(), Signal> {
         let last_save = st.borrow().marked_action.last_save;
         let had_view = st.borrow().marked_action.had_view;
-        let by_update =
-            last_save == LastSave::StoredByUpdate && self.save_measured_on(st) && self.rec_on_row_shown(st)?;
+        let by_update = last_save == LastSave::StoredByUpdate
+            && self.marked_rows_in_play(st)
+            && self.save_measured_on(st)
+            && self.rec_on_row_shown(st)?;
         // On a marked view CurrPage.Update(false) stores nothing, and the list reads the stored row again (corpus pull request
         // 2675, codeunit 76421: `V_UF_None_Nx` `r=4.t4`, `V_UF_Mod_Nx` `r=4.mod`).
         let by_update_false = had_view
@@ -398,8 +398,7 @@ impl Session {
     /// The action's SaveRecord stored the row shown and no CurrPage.Update asked for a refresh: the client keeps the rows it
     /// held, every row (Run_SaveRecord_StayOnThenSave) or the marked ones of an earlier action (Run_SaveRecord_ViewStaySave), and
     /// the server reads one row, with OnAfterGetRecord alone. That is the row shown, with what code assigned after the save
-    /// (Run_SaveRecord_StayOnSaveAssign `a=2/555/Yes`). False when the shape is not built. A plain list whose Rec has no MarkedOnly
-    /// has its own read.
+    /// (Run_SaveRecord_StayOnSaveAssign `a=2/555/Yes`). False when the shape is not built.
     fn keep_rows_after_save_record(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let had_view = st.borrow().marked_action.had_view;
@@ -462,20 +461,16 @@ impl Session {
     /// it, else the first row after it, then the rows from there on, one load, that row again, and the rows before it, one load.
     /// With CurrPage.Update or without. False when the refresh is not this module's: nothing was read then.
     pub(super) fn refresh_marked_only_action(&mut self, st: &St) -> Result<bool, Signal> {
-        let saved = self.has_source(st) && st.borrow().marked_action.last_save == LastSave::StoredBySaveRecord;
-        let on_marks = saved && (st.borrow().marked_action.had_view || self.page_rec(st).borrow().marked_only);
-        // Code deleted the row the save stored: the client stands on the row before it (`V_SR_Del_Nx` `r=2.t2`), which is not
-        // built, so the calls that follow on the marked rows are refused.
-        if on_marks && self.saved_row_deleted(st)? {
-            st.borrow_mut().marked_action.unbuilt = true;
-            return Ok(true);
-        }
-        if saved && (on_marks || st.borrow().marked_action.save_seen) {
-            if self.keep_rows_after_save_record(st)? {
+        if self.marked_rows_in_play(st) && st.borrow().marked_action.last_save == LastSave::StoredBySaveRecord {
+            // Code deleted the row the save stored: the client stands on the row before it (`V_SR_Del_Nx` `r=2.t2`), which is
+            // not built, so the calls that follow on the marked rows are refused.
+            if self.saved_row_deleted(st)? {
+                assume(Assumption::MarkedOnlyActionRows);
+                st.borrow_mut().marked_action.unbuilt = true;
                 return Ok(true);
             }
-            if !on_marks {
-                return Ok(false);
+            if self.keep_rows_after_save_record(st)? {
+                return Ok(true);
             }
             st.borrow_mut().marked_action.reads_unbuilt = true;
         }

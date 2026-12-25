@@ -1,5 +1,7 @@
-//! A page action that saves on a list that never had MarkedOnly on, and the calls after it (issue 10550). The list keeps no
-//! marked view, and what code changes in the stored row after the save is what the list shows.
+//! A page action that saves, and the calls after it (issue 10550). A list that never had MarkedOnly on keeps no marked view:
+//! it is saved and refreshed as any list. The last test is the delete after SaveRecord on a list whose Rec has MarkedOnly.
+
+use al_builtins::assumptions::{Assumption, take_hits};
 
 const SRC: &str = r#"
 table 51520 "MS Row"
@@ -29,6 +31,12 @@ page 51521 "MS List"
                 trigger OnAction()
                 var Other: Record "MS Row";
                 begin CurrPage.SaveRecord(); Other.Get(Rec.Id); Other.Txt := 'done'; Other.Modify(); end;
+            }
+            action(MarkSaveDelete)
+            {
+                trigger OnAction()
+                var Other: Record "MS Row";
+                begin Rec.MarkedOnly(true); CurrPage.SaveRecord(); Other.Get(Rec.Id); Other.Delete(); end;
             }
             action(Again) { trigger OnAction() begin end; }
         }
@@ -76,6 +84,40 @@ codeunit 51522 "MS Test"
         exit(Later(P));
     end;
 
+    local procedure Assigned(var P: TestPage "MS List"): Text
+    var T: Text;
+    begin
+        T := P.TxtF.Value();
+        P.Next();
+        P.First();
+        exit(T + ' ' + P.TxtF.Value() + ' ' + Later(P));
+    end;
+
+    procedure SaveShows(): Text
+    var P: TestPage "MS List";
+    begin
+        Open(P);
+        P.SaveThenAssign.Invoke();
+        exit(Assigned(P));
+    end;
+
+    procedure UpdateShows(): Text
+    var P: TestPage "MS List";
+    begin
+        Open(P);
+        P.UpdateThenAssign.Invoke();
+        exit(Assigned(P));
+    end;
+
+    procedure Deleted(): Text
+    var P: TestPage "MS List";
+    begin
+        Open(P);
+        P.MarkSaveDelete.Invoke();
+        P.Close();
+        exit('closed');
+    end;
+
     procedure Modified(): Text
     var P: TestPage "MS List";
     begin
@@ -88,9 +130,12 @@ codeunit 51522 "MS Test"
 
 #[test]
 fn a_save_on_a_list_without_marked_only_leaves_every_later_call() {
-    for name in ["Save", "Update"] {
+    // origin/main's answers for the same source (al-runner of e3ec13b2a9).
+    for (name, main) in [("SaveShows", "x t1 x t2 t3 x"), ("UpdateShows", "t1 x t1 t2 t3 t1")] {
+        take_hits();
         let got = al_testkit::text(al_testkit::run_in(SRC, "MS Test", name));
-        assert_eq!(got, "t1 t2 t3 t1", "{name}");
+        assert_eq!(got, main, "{name}");
+        assert!(!take_hits().contains(&Assumption::MarkedOnlyActionRows), "{name}");
     }
 }
 
@@ -98,4 +143,13 @@ fn a_save_on_a_list_without_marked_only_leaves_every_later_call() {
 fn a_row_changed_through_another_variable_after_a_save_is_shown_as_stored() {
     let got = al_testkit::text(al_testkit::run_in(SRC, "MS Test", "Modified"));
     assert_eq!(got, "done");
+}
+
+/// No row is read and no page trigger runs after that action, so a test that only closes the page is flagged by the delete.
+#[test]
+fn a_delete_after_save_record_on_marked_rows_is_flagged_when_only_close_follows() {
+    take_hits();
+    let got = al_testkit::text(al_testkit::run_in(SRC, "MS Test", "Deleted"));
+    assert_eq!(got, "closed");
+    assert!(take_hits().contains(&Assumption::MarkedOnlyActionRows));
 }

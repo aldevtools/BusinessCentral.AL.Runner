@@ -44,9 +44,6 @@ pub struct MarkedAction {
     /// While an action runs: the stored row as that save left it. The rules for what follows a save apply only while the stored
     /// row is still this one when the action ends.
     pub stored_at_save: Option<Vec<Value>>,
-    /// While an action runs: Rec had MarkedOnly on at that save. The rows the client then holds are this module's also when
-    /// MarkedOnly is off at the end.
-    pub save_seen: bool,
     /// The client kept the rows it held after a SaveRecord (`Session::keep_rows_after_save_record`), so they are not the rows of
     /// Rec's view.
     pub kept: bool,
@@ -66,7 +63,6 @@ impl MarkedAction {
             && !self.reads_unbuilt
             && self.last_save == LastSave::None
             && self.stored_at_save.is_none()
-            && !self.save_seen
             && !self.refreshed
             && !self.kept
     }
