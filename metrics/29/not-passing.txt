@@ -4521,9 +4521,6 @@
 79897 ReadFromYaml_FailedRead
 79922 StoredRowChangedAfterRead
 79924 TargetOnOtherTable
-79926 DateFilter_TwoDigitYear_29To39
-79926 DateFilter_TwoDigitYear_40To50
-79926 DateFilter_TwoDigitYear_Range
 79926 ModifyAll_PK_OneRow
 79926 ModifyAll_PK_ZeroRows
 79926 PX_ByteValues
