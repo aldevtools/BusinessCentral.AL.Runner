@@ -174,15 +174,96 @@ page 60306 "NB Card Action Visible"
         Status: Text;
 }
 
+page 60307 "NB Card Extended"
+{
+    PageType = CardPart;
+    SourceTable = "NB Line";
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Status; Status)
+            {
+                ApplicationArea = All;
+                Visible = false;
+            }
+
+        }
+    }
+
+    var
+        Status: Text;
+}
+
+pageextension 60308 "NB Card Ext" extends "NB Card Extended"
+{
+}
+
+page 60309 "NB Card Editable"
+{
+    PageType = CardPart;
+    SourceTable = "NB Line";
+    Editable = false;
+    Extensible = false;
+    layout
+    {
+        area(Content)
+        {
+            field(Status; Status)
+            {
+                ApplicationArea = All;
+                Visible = false;
+            }
+
+        }
+    }
+
+    var
+        Status: Text;
+}
+
+codeunit 60310 "NB Card Sub"
+{
+    [EventSubscriber(ObjectType::Page, Page::"NB Card Subscribed", OnOpenPageEvent, '', false, false)]
+    local procedure OnOpen()
+    begin
+    end;
+}
+
+page 60311 "NB Card Subscribed"
+{
+    PageType = CardPart;
+    SourceTable = "NB Line";
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            field(Status; Status)
+            {
+                ApplicationArea = All;
+                Visible = false;
+            }
+
+        }
+    }
+
+    var
+        Status: Text;
+}
+
 pageextension 60100 "NB Host Ext 0" extends "NB Host 0"
 {
     layout
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -198,6 +279,9 @@ pageextension 60100 "NB Host Ext 0" extends "NB Host 0"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60200 "NB Lines Ext 0" extends "NB Lines 0"
@@ -228,9 +312,9 @@ pageextension 60101 "NB Host Ext 1" extends "NB Host 1"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -246,6 +330,9 @@ pageextension 60101 "NB Host Ext 1" extends "NB Host 1"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60201 "NB Lines Ext 1" extends "NB Lines 1"
@@ -276,9 +363,9 @@ pageextension 60102 "NB Host Ext 2" extends "NB Host 2"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -294,6 +381,9 @@ pageextension 60102 "NB Host Ext 2" extends "NB Host 2"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60202 "NB Lines Ext 2" extends "NB Lines 2"
@@ -324,7 +414,7 @@ pageextension 60103 "NB Host Ext 3" extends "NB Host 3"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -340,6 +430,9 @@ pageextension 60103 "NB Host Ext 3" extends "NB Host 3"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60203 "NB Lines Ext 3" extends "NB Lines 3"
@@ -370,8 +463,8 @@ pageextension 60104 "NB Host Ext 4" extends "NB Host 4"
     {
         addlast(Content)
         {
-            part(P0; "NB Plain List") { ApplicationArea = All;  }
-            part(P1; "NB Coded List") { ApplicationArea = All;  }
+            part(P0; "NB Plain List") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Coded List") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -387,6 +480,9 @@ pageextension 60104 "NB Host Ext 4" extends "NB Host 4"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60204 "NB Lines Ext 4" extends "NB Lines 4"
@@ -417,8 +513,8 @@ pageextension 60105 "NB Host Ext 5" extends "NB Host 5"
     {
         addlast(Content)
         {
-            part(P0; "NB Plain List") { ApplicationArea = All;  }
-            part(P1; "NB Coded List") { ApplicationArea = All;  }
+            part(P0; "NB Plain List") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Coded List") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -434,6 +530,9 @@ pageextension 60105 "NB Host Ext 5" extends "NB Host 5"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60205 "NB Lines Ext 5" extends "NB Lines 5"
@@ -464,8 +563,8 @@ pageextension 60106 "NB Host Ext 6" extends "NB Host 6"
     {
         addlast(Content)
         {
-            part(P0; "NB Plain List") { ApplicationArea = All;  }
-            part(P1; "NB Coded List") { ApplicationArea = All;  }
+            part(P0; "NB Plain List") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Coded List") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -481,6 +580,9 @@ pageextension 60106 "NB Host Ext 6" extends "NB Host 6"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60206 "NB Lines Ext 6" extends "NB Lines 6"
@@ -511,8 +613,8 @@ pageextension 60107 "NB Host Ext 7" extends "NB Host 7"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Coded List") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Coded List") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -528,6 +630,9 @@ pageextension 60107 "NB Host Ext 7" extends "NB Host 7"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60207 "NB Lines Ext 7" extends "NB Lines 7"
@@ -558,8 +663,8 @@ pageextension 60108 "NB Host Ext 8" extends "NB Host 8"
     {
         addlast(Content)
         {
-            part(P0; "NB Coded List") { ApplicationArea = All;  }
-            part(P1; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Coded List") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -575,6 +680,9 @@ pageextension 60108 "NB Host Ext 8" extends "NB Host 8"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60208 "NB Lines Ext 8" extends "NB Lines 8"
@@ -605,9 +713,9 @@ pageextension 60109 "NB Host Ext 9" extends "NB Host 9"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -623,6 +731,9 @@ pageextension 60109 "NB Host Ext 9" extends "NB Host 9"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60209 "NB Lines Ext 9" extends "NB Lines 9"
@@ -653,9 +764,9 @@ pageextension 60110 "NB Host Ext 10" extends "NB Host 10"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -671,6 +782,9 @@ pageextension 60110 "NB Host Ext 10" extends "NB Host 10"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60210 "NB Lines Ext 10" extends "NB Lines 10"
@@ -701,9 +815,9 @@ pageextension 60111 "NB Host Ext 11" extends "NB Host 11"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -719,6 +833,9 @@ pageextension 60111 "NB Host Ext 11" extends "NB Host 11"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60211 "NB Lines Ext 11" extends "NB Lines 11"
@@ -749,9 +866,9 @@ pageextension 60112 "NB Host Ext 12" extends "NB Host 12"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -767,6 +884,9 @@ pageextension 60112 "NB Host Ext 12" extends "NB Host 12"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60212 "NB Lines Ext 12" extends "NB Lines 12"
@@ -806,6 +926,9 @@ pageextension 60113 "NB Host Ext 13" extends "NB Host 13"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60213 "NB Lines Ext 13" extends "NB Lines 13"
@@ -836,8 +959,8 @@ pageextension 60114 "NB Host Ext 14" extends "NB Host 14"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Shown") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Shown") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -853,6 +976,9 @@ pageextension 60114 "NB Host Ext 14" extends "NB Host 14"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60214 "NB Lines Ext 14" extends "NB Lines 14"
@@ -883,7 +1009,7 @@ pageextension 60115 "NB Host Ext 15" extends "NB Host 15"
     {
         addlast(Content)
         {
-            part(P0; "NB Card Open") { ApplicationArea = All;  }
+            part(P0; "NB Card Open") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -899,6 +1025,9 @@ pageextension 60115 "NB Host Ext 15" extends "NB Host 15"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60215 "NB Lines Ext 15" extends "NB Lines 15"
@@ -929,7 +1058,7 @@ pageextension 60116 "NB Host Ext 16" extends "NB Host 16"
     {
         addfirst(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -945,6 +1074,9 @@ pageextension 60116 "NB Host Ext 16" extends "NB Host 16"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60216 "NB Lines Ext 16" extends "NB Lines 16"
@@ -975,9 +1107,9 @@ pageextension 60117 "NB Host Ext 17" extends "NB Host 17"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -993,6 +1125,9 @@ pageextension 60117 "NB Host Ext 17" extends "NB Host 17"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60118 "NB Host Ext 18" extends "NB Host 18"
@@ -1001,9 +1136,9 @@ pageextension 60118 "NB Host Ext 18" extends "NB Host 18"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1019,6 +1154,9 @@ pageextension 60118 "NB Host Ext 18" extends "NB Host 18"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60218 "NB Lines Ext 18" extends "NB Lines 18"
@@ -1049,9 +1187,9 @@ pageextension 60119 "NB Host Ext 19" extends "NB Host 19"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1067,6 +1205,9 @@ pageextension 60119 "NB Host Ext 19" extends "NB Host 19"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60219 "NB Lines Ext 19" extends "NB Lines 19"
@@ -1097,9 +1238,9 @@ pageextension 60120 "NB Host Ext 20" extends "NB Host 20"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1115,6 +1256,9 @@ pageextension 60120 "NB Host Ext 20" extends "NB Host 20"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60220 "NB Lines Ext 20" extends "NB Lines 20"
@@ -1145,9 +1289,9 @@ pageextension 60121 "NB Host Ext 21" extends "NB Host 21"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1163,6 +1307,9 @@ pageextension 60121 "NB Host Ext 21" extends "NB Host 21"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60221 "NB Lines Ext 21" extends "NB Lines 21"
@@ -1193,9 +1340,9 @@ pageextension 60122 "NB Host Ext 22" extends "NB Host 22"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1211,6 +1358,9 @@ pageextension 60122 "NB Host Ext 22" extends "NB Host 22"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60222 "NB Lines Ext 22" extends "NB Lines 22"
@@ -1241,9 +1391,9 @@ pageextension 60123 "NB Host Ext 23" extends "NB Host 23"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1259,6 +1409,9 @@ pageextension 60123 "NB Host Ext 23" extends "NB Host 23"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60223 "NB Lines Ext 23" extends "NB Lines 23"
@@ -1289,9 +1442,9 @@ pageextension 60124 "NB Host Ext 24" extends "NB Host 24"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1307,6 +1460,9 @@ pageextension 60124 "NB Host Ext 24" extends "NB Host 24"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60224 "NB Lines Ext 24" extends "NB Lines 24"
@@ -1337,9 +1493,9 @@ pageextension 60125 "NB Host Ext 25" extends "NB Host 25"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1355,6 +1511,9 @@ pageextension 60125 "NB Host Ext 25" extends "NB Host 25"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60225 "NB Lines Ext 25" extends "NB Lines 25"
@@ -1385,9 +1544,9 @@ pageextension 60126 "NB Host Ext 26" extends "NB Host 26"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1403,6 +1562,9 @@ pageextension 60126 "NB Host Ext 26" extends "NB Host 26"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60226 "NB Lines Ext 26" extends "NB Lines 26"
@@ -1433,9 +1595,9 @@ pageextension 60127 "NB Host Ext 27" extends "NB Host 27"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1451,6 +1613,9 @@ pageextension 60127 "NB Host Ext 27" extends "NB Host 27"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60227 "NB Lines Ext 27" extends "NB Lines 27"
@@ -1489,9 +1654,9 @@ pageextension 60128 "NB Host Ext 28" extends "NB Host 28"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1507,6 +1672,9 @@ pageextension 60128 "NB Host Ext 28" extends "NB Host 28"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60228 "NB Lines Ext 28" extends "NB Lines 28"
@@ -1545,9 +1713,9 @@ pageextension 60129 "NB Host Ext 29" extends "NB Host 29"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1563,6 +1731,9 @@ pageextension 60129 "NB Host Ext 29" extends "NB Host 29"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60229 "NB Lines Ext 29" extends "NB Lines 29"
@@ -1593,7 +1764,7 @@ pageextension 60130 "NB Host Ext 30" extends "NB Host 30"
     {
         addlast(Content)
         {
-            part(P0; "NB Card Action Visible") { ApplicationArea = All;  }
+            part(P0; "NB Card Action Visible") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1609,6 +1780,9 @@ pageextension 60130 "NB Host Ext 30" extends "NB Host 30"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60230 "NB Lines Ext 30" extends "NB Lines 30"
@@ -1639,7 +1813,9 @@ pageextension 60131 "NB Host Ext 31" extends "NB Host 31"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All; SubPageLink = "Line No." = const(1); }
+            part(P0; "NB Card") { ApplicationArea = All;   }
+            part(P1; "NB Card Bare") { ApplicationArea = All;   }
+            part(P2; "NB Card") { ApplicationArea = All;   }
         }
     }
 
@@ -1655,6 +1831,9 @@ pageextension 60131 "NB Host Ext 31" extends "NB Host 31"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60231 "NB Lines Ext 31" extends "NB Lines 31"
@@ -1685,9 +1864,9 @@ pageextension 60132 "NB Host Ext 32" extends "NB Host 32"
     {
         addlast(Content)
         {
-            part(P0; "NB Card") { ApplicationArea = All;  }
-            part(P1; "NB Card Bare") { ApplicationArea = All;  }
-            part(P2; "NB Card") { ApplicationArea = All;  }
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
         }
     }
 
@@ -1703,9 +1882,412 @@ pageextension 60132 "NB Host Ext 32" extends "NB Host 32"
     trigger OnClosePage()
     begin
     end;
+
+    var
+        Flag: Boolean;
 }
 
 pageextension 60232 "NB Lines Ext 32" extends "NB Lines 32"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(Extra; Extra) { ApplicationArea = All;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        Extra: Integer;
+}
+
+pageextension 60133 "NB Host Ext 33" extends "NB Host 33"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+pageextension 60233 "NB Lines Ext 33" extends "NB Lines 33"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(Extra; Extra) { ApplicationArea = All;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        Extra: Integer;
+}
+
+pageextension 60134 "NB Host Ext 34" extends "NB Host 34"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+pageextension 60234 "NB Lines Ext 34" extends "NB Lines 34"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(Extra; Extra) { ApplicationArea = All;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        Extra: Integer;
+}
+
+pageextension 60135 "NB Host Ext 35" extends "NB Host 35"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+pageextension 60235 "NB Lines Ext 35" extends "NB Lines 35"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(Extra; Extra) { ApplicationArea = All;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        Extra: Integer;
+}
+
+pageextension 60136 "NB Host Ext 36" extends "NB Host 36"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            part(P0; "NB Card Extended") { ApplicationArea = All; Visible = Flag;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+pageextension 60236 "NB Lines Ext 36" extends "NB Lines 36"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(Extra; Extra) { ApplicationArea = All;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        Extra: Integer;
+}
+
+pageextension 60137 "NB Host Ext 37" extends "NB Host 37"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            part(P0; "NB Card Editable") { ApplicationArea = All; Visible = Flag;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+pageextension 60237 "NB Lines Ext 37" extends "NB Lines 37"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(Extra; Extra) { ApplicationArea = All;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        Extra: Integer;
+}
+
+pageextension 60138 "NB Host Ext 38" extends "NB Host 38"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            part(P0; "NB Card Subscribed") { ApplicationArea = All; Visible = Flag;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+pageextension 60238 "NB Lines Ext 38" extends "NB Lines 38"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(Extra; Extra) { ApplicationArea = All;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        Extra: Integer;
+}
+
+pageextension 60139 "NB Host Ext 39" extends "NB Host 39"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag; SubPageLink = "Line No." = const(1); }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+pageextension 60239 "NB Lines Ext 39" extends "NB Lines 39"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(Extra; Extra) { ApplicationArea = All;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        Extra: Integer;
+}
+
+pageextension 60140 "NB Host Ext 40" extends "NB Host 40"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+pageextension 60240 "NB Lines Ext 40" extends "NB Lines 40"
 {
     layout
     {

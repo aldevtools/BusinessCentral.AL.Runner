@@ -112,7 +112,7 @@ page 50300 "NB Host 0"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 0") { ApplicationArea = All; }
@@ -189,7 +189,7 @@ page 50301 "NB Host 1"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 1") { ApplicationArea = All; }
@@ -266,7 +266,7 @@ page 50302 "NB Host 2"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 2") { ApplicationArea = All; }
@@ -343,7 +343,7 @@ page 50303 "NB Host 3"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 3") { ApplicationArea = All; }
@@ -420,7 +420,7 @@ page 50304 "NB Host 4"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 4") { ApplicationArea = All; }
@@ -497,7 +497,7 @@ page 50305 "NB Host 5"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 5") { ApplicationArea = All; }
@@ -574,7 +574,7 @@ page 50306 "NB Host 6"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 6") { ApplicationArea = All; }
@@ -651,7 +651,7 @@ page 50307 "NB Host 7"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 7") { ApplicationArea = All; }
@@ -728,7 +728,7 @@ page 50308 "NB Host 8"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 8") { ApplicationArea = All; }
@@ -805,7 +805,7 @@ page 50309 "NB Host 9"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 9") { ApplicationArea = All; }
@@ -882,7 +882,7 @@ page 50310 "NB Host 10"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 10") { ApplicationArea = All; }
@@ -959,7 +959,7 @@ page 50311 "NB Host 11"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 11") { ApplicationArea = All; }
@@ -1036,7 +1036,7 @@ page 50312 "NB Host 12"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 12") { ApplicationArea = All; }
@@ -1113,7 +1113,7 @@ page 50313 "NB Host 13"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 13") { ApplicationArea = All; }
@@ -1190,7 +1190,7 @@ page 50314 "NB Host 14"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 14") { ApplicationArea = All; }
@@ -1267,7 +1267,7 @@ page 50315 "NB Host 15"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 15") { ApplicationArea = All; }
@@ -1344,7 +1344,7 @@ page 50316 "NB Host 16"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 16") { ApplicationArea = All; }
@@ -1421,7 +1421,7 @@ page 50317 "NB Host 17"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 17") { ApplicationArea = All; }
@@ -1498,7 +1498,7 @@ page 50318 "NB Host 18"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 18") { ApplicationArea = All; }
@@ -1575,7 +1575,7 @@ page 50319 "NB Host 19"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 19") { ApplicationArea = All; }
@@ -1656,7 +1656,7 @@ page 50320 "NB Host 20"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 field(No; Rec."No.") { ApplicationArea = All; }
             }
             part(Lines; "NB Lines 20") { ApplicationArea = All; }
@@ -1733,7 +1733,7 @@ page 50321 "NB Host 21"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 21") { ApplicationArea = All; }
@@ -1810,7 +1810,7 @@ page 50322 "NB Host 22"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 22") { ApplicationArea = All; }
@@ -1887,7 +1887,7 @@ page 50323 "NB Host 23"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 23") { ApplicationArea = All; }
@@ -1964,7 +1964,7 @@ page 50324 "NB Host 24"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 24") { ApplicationArea = All; }
@@ -2041,7 +2041,7 @@ page 50325 "NB Host 25"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 25") { ApplicationArea = All; }
@@ -2118,7 +2118,7 @@ page 50326 "NB Host 26"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 26") { ApplicationArea = All; }
@@ -2195,7 +2195,7 @@ page 50327 "NB Host 27"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 27") { ApplicationArea = All; }
@@ -2272,7 +2272,7 @@ page 50328 "NB Host 28"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 28") { ApplicationArea = All; }
@@ -2349,7 +2349,7 @@ page 50329 "NB Host 29"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 29") { ApplicationArea = All; }
@@ -2426,7 +2426,7 @@ page 50330 "NB Host 30"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 30") { ApplicationArea = All; }
@@ -2503,7 +2503,7 @@ page 50331 "NB Host 31"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 31") { ApplicationArea = All; }
@@ -2515,6 +2515,622 @@ page 50331 "NB Host 31"
 }
 
 page 50232 "NB Lines 32"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50332 "NB Host 32"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All; ShowCaption = false; }
+                
+            }
+            part(Lines; "NB Lines 32") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50233 "NB Lines 33"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        Rec.Ascending(false); Rec.FindFirst();
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50333 "NB Host 33"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 33") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50234 "NB Lines 34"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        Rec.Mark(true);
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50334 "NB Host 34"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 34") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50235 "NB Lines 35"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        Rec.Capacity := 99;
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50335 "NB Host 35"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 35") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50236 "NB Lines 36"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50336 "NB Host 36"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 36") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50237 "NB Lines 37"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50337 "NB Host 37"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 37") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50238 "NB Lines 38"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50338 "NB Host 38"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 38") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50239 "NB Lines 39"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50339 "NB Host 39"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 39") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50240 "NB Lines 40"
 {
     PageType = ListPart;
     SourceTable = "NB Line";
@@ -2569,7 +3185,7 @@ page 50232 "NB Lines 32"
         Log: Codeunit "NB Log";
 }
 
-page 50332 "NB Host 32"
+page 50340 "NB Host 40"
 {
     PageType = ListPlus;
     SourceTable = "NB Row";
@@ -2580,10 +3196,10 @@ page 50332 "NB Host 32"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
-            part(Lines; "NB Lines 32") { ApplicationArea = All; }
+            part(Lines; "NB Lines 40") { ApplicationArea = All; }
         }
     }
 

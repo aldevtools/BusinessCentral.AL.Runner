@@ -445,7 +445,7 @@ codeunit 60000 "NB Tests"
     end;
 
     [Test]
-    procedure CardPartLinked()
+    procedure CardWithoutVisible()
     var
         Host: TestPage "NB Host 31";
         Want: Text;
@@ -458,9 +458,113 @@ codeunit 60000 "NB Tests"
     end;
 
     [Test]
-    procedure LinesOnLastRow()
+    procedure HostFieldProperty()
     var
         Host: TestPage "NB Host 32";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesDescending()
+    var
+        Host: TestPage "NB Host 33";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesMarked()
+    var
+        Host: TestPage "NB Host 34";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesOffStoredRow()
+    var
+        Host: TestPage "NB Host 35";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure CardExtended()
+    var
+        Host: TestPage "NB Host 36";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure CardPropertyValue()
+    var
+        Host: TestPage "NB Host 37";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure CardSubscribed()
+    var
+        Host: TestPage "NB Host 38";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure CardPartLinked()
+    var
+        Host: TestPage "NB Host 39";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesOnLastRow()
+    var
+        Host: TestPage "NB Host 40";
         Want: Text;
     begin
         Initialize();

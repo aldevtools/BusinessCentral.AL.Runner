@@ -113,7 +113,7 @@ page 50300 "NB Host 0"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 0") { ApplicationArea = All; }
@@ -190,7 +190,7 @@ page 50301 "NB Host 1"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 1") { ApplicationArea = All; }
@@ -267,7 +267,7 @@ page 50302 "NB Host 2"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 2") { ApplicationArea = All; }
@@ -344,7 +344,7 @@ page 50303 "NB Host 3"
         {
             group(Options)
             {
-                field(ViewBy; ViewBy) { ApplicationArea = All; }
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
                 
             }
             part(Lines; "NB Lines 3") { ApplicationArea = All; }

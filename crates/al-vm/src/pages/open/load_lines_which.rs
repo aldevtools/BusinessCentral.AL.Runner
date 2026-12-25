@@ -23,16 +23,6 @@ use super::*;
 
 /// The host extension's page triggers in both probes (OnClosePage runs after the open).
 const HOST_EXTENSION_TRIGGERS: [&str; 3] = ["onaftergetrecord", "onclosepage", "onopenpage"];
-/// The page properties the probe's chart cards declare between them.
-const CARD_PROPERTIES: [&str; 7] = [
-    "applicationarea",
-    "caption",
-    "editable",
-    "extensible",
-    "pagetype",
-    "sourcetable",
-    "usagecategory",
-];
 /// The properties of the chart cards' actions.
 const CARD_ACTION_PROPERTIES: [&str; 3] = ["applicationarea", "caption", "image"];
 
@@ -64,7 +54,7 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let pk_ascending = {
+        let plain_view = {
             let r = rec.borrow();
             r.temporary
                 && r.filters.is_empty()
@@ -75,7 +65,7 @@ impl Session {
                 && !r.marked_only
         };
         // The lines' OnOpenPage fills the temporary table and ends on FindFirst.
-        let on_first_row = pk_ascending
+        let on_first_row = plain_view
             && self.rec_on_a_stored_row(st)?
             && matches!(self.rec_holds_its_stored_row(&rec, false)?, Some(Held::Exactly))
             && self.on_first_row_of_view(&rec)?;
@@ -126,7 +116,15 @@ impl Session {
         for (i, c) in page.controls.iter().enumerate() {
             let measured = match (&c.kind, c.owner) {
                 (al_ir::ControlKind::Group, None) => true,
-                (al_ir::ControlKind::Field, None) => matches!(c.binding, al_ir::Binding::Var(_)),
+                // The probes' two fields: a page variable, a Caption, and on one an Editable from the extension's modify().
+                (al_ir::ControlKind::Field, None) => {
+                    matches!(c.binding, al_ir::Binding::Var(_))
+                        && c.props.iter().all(|(n, v)| match n.as_str() {
+                            "applicationarea" | "caption" => true,
+                            "editable" => matches!(v, al_ir::PropVal::Ext(e, _) if *e == extension),
+                            _ => false,
+                        })
+                }
                 // The extension's two actions.
                 (al_ir::ControlKind::Action, Some(owner)) => owner == extension,
                 (al_ir::ControlKind::Part, None) if lines.is_none() => {
@@ -138,7 +136,10 @@ impl Session {
                 }
                 (al_ir::ControlKind::Part, Some(owner)) if lines.is_some() && owner == extension => {
                     let kind = c.part_page.and_then(|p| self.load_later_part(p, extension));
-                    let as_the_others = kind.is_some() && later.is_none_or(|l| Some(l) == kind);
+                    // Every card of 2661 takes its Visible from the extension's code; 2039 has a part with none.
+                    let as_the_others = kind.is_some()
+                        && later.is_none_or(|l| Some(l) == kind)
+                        && (kind != Some(LaterParts::Cards) || c.prop("visible").is_some());
                     later = kind;
                     asked_measured |= i == control && c.part_page.is_some_and(|p| load_lines_measured(&engine, p));
                     as_the_others && part_declaration_measured(c)
@@ -204,10 +205,14 @@ impl Session {
                 .iter()
                 .all(|(n, v)| CARD_ACTION_PROPERTIES.contains(&n.as_str()) && matches!(v, al_ir::PropVal::Lit(_)))
         };
+        let properties = o.properties.iter().all(|(n, v)| match n.to_ascii_lowercase().as_str() {
+            "applicationarea" | "caption" | "pagetype" | "sourcetable" | "usagecategory" => true,
+            "editable" => v.trim().eq_ignore_ascii_case("false"),
+            "extensible" => v.trim().eq_ignore_ascii_case("true"),
+            _ => false,
+        });
         let card = engine.object_facts[object].page_type == Some(al_ir::PageType::from_text("cardpart"))
-            && o.properties
-                .iter()
-                .all(|(n, _)| CARD_PROPERTIES.contains(&n.to_ascii_lowercase().as_str()))
+            && properties
             && page.triggers.is_empty()
             && page.ext_triggers.is_empty()
             && page.controls.iter().all(|c| match c.kind {
