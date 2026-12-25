@@ -319,6 +319,16 @@ impl Session {
         })
     }
 
+    /// The action deleted the row shown and `settle_after_action` moved Rec: with OnAfterGetCurrRecord BC reads other rows before
+    /// the refresh (`C_2m_NnDn` `R4;R1;R3;R4;R4;C4`), which is not built, so a list that held every row keeps the refresh of any
+    /// action.
+    pub(super) fn note_shown_row_gone(&self, st: &St) {
+        if self.declares_or_ext_declares(st, "onaftergetcurrrecord") {
+            let mut s = st.borrow_mut();
+            s.marked_action.reads_unbuilt |= !s.marked_action.had_view;
+        }
+    }
+
     /// Whether the row the action's save stored is gone; Rec may stand on another row by now.
     fn saved_row_deleted(&mut self, st: &St) -> Result<bool, Signal> {
         let Some(saved) = st.borrow().marked_action.stored_at_save.clone() else {
@@ -511,9 +521,13 @@ impl Session {
             return Ok(false);
         }
         if st.borrow().marked_action.last_save == LastSave::StoredBySaveRecord {
-            // Code deleted the row the save stored: the client stands on the row before it (`V_SR_Del_Nx` `r=2.t2`), which is
-            // not built, so the calls that follow on the marked rows are refused.
+            // Code deleted the row the save stored. On marked rows of an earlier action the client stands on the row before it
+            // (`V_SR_Del_Nx` `r=2.t2`), which is not built, so the calls that follow on the marked rows are refused. A list that
+            // held every row keeps the refresh of any action.
             if self.saved_row_deleted(st)? {
+                if !st.borrow().marked_action.had_view {
+                    return Ok(false);
+                }
                 assume(Assumption::MarkedOnlyActionRows);
                 st.borrow_mut().marked_action.unbuilt = true;
                 return Ok(true);
@@ -707,13 +721,13 @@ impl Session {
         Ok(())
     }
 
-    /// Before a server call on such a list (an action, OK, Cancel, a SetValue): the server reads the row the client shows when it
-    /// read another row last (`B_cnt2_later_enum` `enumdone r3=3/Yes agr3`).
+    /// Before a server call on such a list (an action, OK, Cancel, a SetValue, Close): the server reads the row the client shows
+    /// when it read another row last (`B_cnt2_later_enum` `enumdone r3=3/Yes agr3`; Close `G_3u_Nnnn` `R4;R2;call;R4;X4r4`).
     pub(super) fn sync_marked_row(&mut self, st: &St) -> Result<(), Signal> {
-        if !Self::shows_marked_view(st) || st.borrow().cursor != Cursor::Row {
-            return Ok(());
+        if Self::shows_marked_view(st) && st.borrow().cursor == Cursor::Row && self.read_shown_row(st)? {
+            assume(Assumption::MarkedOnlyActionRows);
         }
-        self.read_shown_row(st)
+        Ok(())
     }
 
     /// Cancel of a lookup on marked rows reads the row shown once more (`B_op_cancel_m3` `agr3 agr3 qc:LookupCancel`), as an action does.
@@ -734,14 +748,14 @@ impl Session {
         Ok(())
     }
 
-    /// Reads the row the client shows when the server read another row last.
-    fn read_shown_row(&mut self, st: &St) -> Result<(), Signal> {
+    /// Reads the row the client shows when the server read another row last. True when it did.
+    fn read_shown_row(&mut self, st: &St) -> Result<bool, Signal> {
         let key = self.row_key(&self.page_rec(st))?;
         let read_last = matches!(&st.borrow().marked_action.read_last, Some(last) if Self::same_key(last, &key));
         if !read_last {
             self.populate_current(st)?;
         }
-        Ok(())
+        Ok(!read_last)
     }
 
     /// Whether `control` is a field bound to a page variable or a field of Rec, with an OnValidate.

@@ -475,8 +475,10 @@ impl Session {
                     "{method} on the marked rows a list shows after an action turned MarkedOnly on (not measured)"
                 ));
             }
-            // Close reads no marked row: what the refresh before it assumed is marked there (`refresh_marked_only_action`).
-            if method != PageOp::TestPageClose {
+            // Close reads at most the row shown; what the refresh before it assumed is marked there (`refresh_marked_only_action`).
+            if method == PageOp::TestPageClose {
+                self.sync_marked_row(st)?;
+            } else {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::MarkedOnlyActionRows);
             }
         }
@@ -2841,6 +2843,7 @@ impl Session {
             Value::Integer(-1)
         );
         if moved {
+            self.note_shown_row_gone(st);
             let r = self.arrive_after_gone_row(st);
             self.torn_down_on_error(st, r)?;
         } else {
