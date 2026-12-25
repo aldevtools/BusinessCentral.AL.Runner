@@ -123,3 +123,4 @@ EA Landing Tests::L07_None_Edit_Range	ASSUMED testfilter-find-worksheet-lands-at
 EA Landing Tests::L08_None_View_Range	ASSUMED testfilter-find-worksheet-lands-at-start (corpus PR 2713, "EFK Tests" Landing_*)
 EA Landing Tests::L09_None_Edit_One	ASSUMED testfilter-find-worksheet-lands-at-start (corpus PR 2713, "EFK Tests" Landing_*)
 EA Landing Tests::L10_Curr_Edit_Range	ASSUMED testfilter-find-worksheet-lands-at-start (corpus PR 2713, "EFK Tests" Landing_*); known gap, issue 11988: the expected text is BC's (local BC 28.5) and has F=; before OnAfterGetCurrRecord, which the runner does not ask, on main either
+EA Landing Tests::L11_Where_View_NextOnLastRow	ASSUMED testfilter-find-worksheet-lands-at-start (corpus PR 2713, "EFK Tests" Landing_*; a view with a WHERE part is in no cell); Next() on the last row asks the page nothing, the answer of main
