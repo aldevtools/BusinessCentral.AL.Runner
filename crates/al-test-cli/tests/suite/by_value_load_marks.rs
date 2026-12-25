@@ -211,6 +211,45 @@ codeunit 50100 "BLM Log"
                     Other.Get(1);
                     Answer := Format(Other.Qty);
                 end;
+            'StaleRequested':
+                begin
+                    Got.Get(1);
+                    Other.Get(1);
+                    Other.Qty := 9;
+                    Other.Modify();
+                    Answer := Got.Txt + 'x';
+                end;
+            'ReadStale':
+                begin
+                    Got.Get(1);
+                    if Got.Qty = 0 then;
+                    Other.Get(1);
+                    Other.Qty := 9;
+                    Other.Modify();
+                    Answer := Format(Got.Qty);
+                end;
+            'Gone':
+                begin
+                    Got.Get(1);
+                    Other.Get(1);
+                    Other.Delete();
+                    Answer := Format(Got.Qty);
+                end;
+            'RenameGone':
+                begin
+                    Got.Get(1);
+                    Other.Get(1);
+                    Other.Delete();
+                    if Got.Rename(2) then;
+                    Answer := 'renamed';
+                end;
+            'RefDirtySame':
+                begin
+                    Got.Get(1);
+                    Got.Qty := 0;
+                    Ref.GetTable(Got);
+                    Answer := Format(Ref.IsDirty());
+                end;
         end;
     end;
 
@@ -369,7 +408,7 @@ codeunit 50102 "BLM Sub"
 "##;
 
 /// What the callee does with its copy (`BLM Log`.Use), in the order of the columns of [`BEFORE`].
-const ACTS: [&str; 25] = [
+const ACTS: [&str; 31] = [
     "Ask",
     "Read",
     "GetReset",
@@ -395,6 +434,12 @@ const ACTS: [&str; 25] = [
     "AddNote",
     "Base",
     "Stale",
+    "StaleModify",
+    "StaleRequested",
+    "ReadStale",
+    "Gone",
+    "RenameGone",
+    "RefDirtySame",
 ];
 
 /// Name, the call that hands `Row` over, what the first subscriber does, the subscriber that uses its copy.
