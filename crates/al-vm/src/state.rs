@@ -676,6 +676,9 @@ pub(crate) struct PageClients {
     /// world of the run, the store's change counter at the save).
     pub(crate) saved_row_pending: Vec<(u32, usize, u64)>,
     pub(crate) traps: Vec<Rc<RefCell<crate::pages::PageState>>>,
+    /// The calls the test client made since an admitted TableRelation lookup from a List began, with their pages
+    /// (`pages/relation_lookup_close_only.rs`); `None` outside one.
+    pub(crate) lookup_calls: std::cell::RefCell<Option<Vec<crate::pages::LookupCall>>>,
     /// Open TestPages in a state whose end of scope is not pinned (what BC saves when the variable goes away): a routine
     /// whose local holds the last reference to one is refused when it returns.
     pub(crate) scope_unpinned: Vec<Rc<RefCell<crate::pages::PageState>>>,
@@ -947,6 +950,8 @@ pub(crate) struct VariableCulture {
 /// The report being run: language, trigger flow, dataset.
 #[derive(Default)]
 pub(crate) struct ReportState {
+    /// How many calls of a report builtin run now (`reports/excel_sheets.rs` `report_call`), from the entry to every way out.
+    pub(crate) report_calls: u32,
     /// `Report.Run` on a variable: the variable gets a new instance when the run ends and the old one keeps its state for whoever holds it.
     pub(crate) rebind_after_run: bool,
     /// `CurrReport.Language` of the running report (`reports.rs`); `None` until a trigger sets it.
