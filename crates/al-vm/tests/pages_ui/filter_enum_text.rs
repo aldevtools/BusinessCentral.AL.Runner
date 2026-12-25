@@ -1,0 +1,213 @@
+//! `TestPage.Filter.SetFilter` on an Enum field of a page the test opened with OpenEdit: what GetFilter reads after a value replaces
+//! a filter, where a Worksheet with its own OnFindRecord lands, and which extension of the page keeps the refusal of an `=` text
+//! (`filter_reading.rs`, `find_worksheet_lands_at_start`, `extended_reads_measured`). The values are those of the cells each test names.
+
+use al_builtins::assumptions::Assumption;
+use al_builtins::value::Value;
+
+const SRC: &str = r#"
+enum 69960 "ET Kind"
+{
+    value(0; " ") { Caption = ' '; }
+    value(1; Open) { Caption = 'Open'; }
+    value(2; Released) { Caption = 'Released'; }
+}
+table 69960 "ET Row"
+{
+    fields { field(1; Id; Integer) { } field(2; Kind; Enum "ET Kind") { } field(3; Other; Enum "ET Kind") { } field(4; Flag; Boolean) { } }
+    keys { key(PK; Id) { } }
+    procedure Fill()
+    begin
+        for Id := 1 to 5 do begin Kind := "ET Kind".FromInteger(Id mod 3); Insert(); end;
+        FindFirst();
+    end;
+}
+codeunit 69960 "ET Log"
+{
+    SingleInstance = true;
+    var Asked: Text;
+    procedure Add(Which: Text) begin Asked += Which + ';'; end;
+    procedure Take() R: Text begin R := Asked; Asked := ''; end;
+}
+page 69960 "ET List"
+{
+    PageType = List; SourceTable = "ET Row";
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Kind; Rec.Kind) { } field(Other; Rec.Other) { } field(Flag; Rec.Flag) { } } } }
+}
+page 69961 "ET Worksheet"
+{
+    PageType = Worksheet; SourceTable = "ET Row"; SourceTableTemporary = true;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Kind; Rec.Kind) { } field(Other; Rec.Other) { } } } }
+    trigger OnOpenPage() begin Rec.Fill(); end;
+}
+page 69962 "ET Card"
+{
+    PageType = Card; SourceTable = "ET Row";
+    layout { area(Content) { field(Id; Rec.Id) { } field(Kind; Rec.Kind) { } } }
+}
+page 69963 "ET Find Worksheet"
+{
+    PageType = Worksheet; SourceTable = "ET Row"; SourceTableTemporary = true;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Kind; Rec.Kind) { } } } }
+    trigger OnOpenPage() begin Rec.Fill(); end;
+    trigger OnFindRecord(Which: Text): Boolean var Log: Codeunit "ET Log"; begin Log.Add(Which); exit(Rec.Find(Which)); end;
+    trigger OnNextRecord(Steps: Integer): Integer begin exit(Rec.Next(Steps)); end;
+}
+page 69964 "ET Open Ext"
+{
+    PageType = Worksheet; SourceTable = "ET Row"; SourceTableTemporary = true;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Kind; Rec.Kind) { } } } }
+    trigger OnOpenPage() begin Rec.Fill(); end;
+}
+pageextension 69964 "ET Open Ext X" extends "ET Open Ext" { trigger OnOpenPage() begin end; }
+page 69965 "ET Read Ext"
+{
+    PageType = Worksheet; SourceTable = "ET Row"; SourceTableTemporary = true;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Kind; Rec.Kind) { } } } }
+    trigger OnOpenPage() begin Rec.Fill(); end;
+}
+pageextension 69965 "ET Read Ext X" extends "ET Read Ext" { trigger OnAfterGetRecord() begin end; }
+codeunit 69961 C
+{
+    procedure OnList(Texts: Text) R: Text
+    var P: TestPage "ET List"; T: Text;
+    begin
+        P.OpenEdit();
+        foreach T in Texts.Split(';') do begin P.Filter.SetFilter(Kind, T); R += P.Filter.GetFilter(Kind) + ';'; end;
+    end;
+
+    procedure OnWorksheet(Texts: Text) R: Text
+    var P: TestPage "ET Worksheet"; T: Text;
+    begin
+        P.OpenEdit();
+        foreach T in Texts.Split(';') do begin P.Filter.SetFilter(Kind, T); R += P.Filter.GetFilter(Kind) + ';'; end;
+    end;
+
+    procedure OnCard(Texts: Text) R: Text
+    var P: TestPage "ET Card"; T: Text;
+    begin
+        P.OpenEdit();
+        foreach T in Texts.Split(';') do begin P.Filter.SetFilter(Kind, T); R += P.Filter.GetFilter(Kind) + ';'; end;
+    end;
+
+    procedure OtherField(): Text
+    var P: TestPage "ET Worksheet";
+    begin
+        P.OpenEdit();
+        P.Filter.SetFilter(Kind, '<>Open');
+        P.Filter.SetFilter(Other, 'Open');
+        exit(P.Filter.GetFilter(Kind) + ';' + P.Filter.GetFilter(Other));
+    end;
+
+    procedure BooleanBeside(): Text
+    var P: TestPage "ET List";
+    begin
+        P.OpenEdit();
+        P.Filter.SetFilter(Flag, 'No');
+        P.Filter.SetFilter(Kind, '<>Open');
+        P.Filter.SetFilter(Kind, 'Open');
+        P.Filter.SetFilter(Flag, 'Yes');
+        exit(P.Filter.GetFilter(Kind) + ';' + P.Filter.GetFilter(Flag));
+    end;
+
+    procedure Landing(Down: Text; T: Text) R: Text
+    var P: TestPage "ET Find Worksheet"; Log: Codeunit "ET Log";
+    begin
+        P.OpenEdit();
+        P.First();
+        if Down = 'down' then begin P.Next(); P.Next(); end;
+        Log.Take();
+        P.Filter.SetFilter(Kind, T);
+        R := Log.Take();
+        exit(R + P.Id.Value());
+    end;
+
+    procedure OpenExt(): Text
+    var P: TestPage "ET Open Ext";
+    begin
+        P.OpenEdit();
+        P.Filter.SetFilter(Kind, '=Open');
+        exit('[' + P.Filter.GetFilter(Kind) + ']' + P.Id.Value());
+    end;
+
+    procedure ReadExt(): Text
+    var P: TestPage "ET Read Ext";
+    begin
+        P.OpenEdit();
+        P.Filter.SetFilter(Kind, '=Open');
+        exit('[' + P.Filter.GetFilter(Kind) + ']' + P.Id.Value());
+    end;
+}
+codeunit 69962 "ET Marks"
+{
+    Subtype = Test;
+    [Test] procedure FirstValue() var P: TestPage "ET List"; T: Text; begin P.OpenEdit(); P.Filter.SetFilter(Kind, 'Open'); T := P.Filter.GetFilter(Kind); end;
+    [Test] procedure Replaced() var P: TestPage "ET List"; T: Text; begin P.OpenEdit(); P.Filter.SetFilter(Kind, '<>Open'); P.Filter.SetFilter(Kind, 'Open'); T := P.Filter.GetFilter(Kind); end;
+    [Test] procedure ReplacedByUnequal() var P: TestPage "ET List"; T: Text; begin P.OpenEdit(); P.Filter.SetFilter(Kind, 'Open'); P.Filter.SetFilter(Kind, '<>Open'); T := P.Filter.GetFilter(Kind); end;
+}
+"#;
+
+fn call(proc: &str, args: &[&str]) -> Result<Value, al_builtins::native::Signal> {
+    let args = args.iter().map(|a| Value::Text((*a).into())).collect();
+    al_testkit::run_with(SRC, "C", proc, args).map(|(v, _)| v)
+}
+
+fn text(proc: &str, args: &[&str]) -> String {
+    al_testkit::text(call(proc, args))
+}
+
+// corpus PR 2713, EnumBlankCaptionNeighbors.al, `G5_LD` and `G5_WT`: a value that replaces a filter of its field reads as its number,
+// a list keeps its captions, a dropped `=` text changes nothing.
+#[test]
+fn a_value_that_replaces_a_filter_on_its_enum_field_reads_as_its_number() {
+    for page in ["OnList", "OnWorksheet"] {
+        for (texts, read) in [
+            ("Open", "Open;"),
+            ("<>Open;Open", "<>1;1;"),
+            ("=Open;<>Open;Open", ";<>1;1;"),
+            ("<>Open;=Open;Released", "<>1;<>1;2;"),
+            ("=Open;Open", ";Open;"),
+            ("<>Open;Released|Open", "<>1;Released|Open;"),
+        ] {
+            assert_eq!(text(page, &[texts]), read, "{page} {texts}");
+        }
+    }
+}
+
+// corpus PR 2713 `G3_cross_nowalk`: the first filter of another Enum field reads as its caption. A Boolean field next to it and an
+// Enum field of a Card are not measured: main's text stays.
+#[test]
+fn only_the_enum_field_of_the_replaced_filter_reads_as_a_number() {
+    assert_eq!(text("OtherField", &[]), "<>1;Open");
+    assert_eq!(text("BooleanBeside", &[]), "1;Yes");
+    assert_eq!(text("OnCard", &["<>Open;Open"]), "<>1;Open;");
+}
+
+#[test]
+fn only_a_read_that_differs_from_the_caption_rests_on_the_assumption() {
+    let marked: Vec<(String, bool)> = al_testkit::outcomes_and_marks_in(SRC, "ET Marks")
+        .into_iter()
+        .map(|(name, outcome, marks)| {
+            assert!(matches!(outcome, al_testrun::Outcome::Pass), "{name}: {outcome:?}");
+            (name, marks.contains(&Assumption::TestFilterTestSetFilterReread))
+        })
+        .collect();
+    let expected = [("FirstValue", false), ("Replaced", true), ("ReplacedByUnequal", false)];
+    assert_eq!(marked, expected.map(|(n, m)| (n.to_string(), m)));
+}
+
+// corpus PR 2827 "WLE Tests": the Worksheet asks its OnFindRecord for `-` after a filter, also from a row further down.
+#[test]
+fn a_temporary_worksheet_with_its_own_find_lands_at_the_start_after_a_filter() {
+    for from in ["first", "down"] {
+        assert_eq!(text("Landing", &[from, "Released"]), "-;2", "{from}");
+        assert_eq!(text("Landing", &[from, "=Released"]), "-;1", "{from}");
+    }
+}
+
+// corpus PR 2822: `CtlExt_*` (an extension with OnOpenPage only) sets no filter; `TrigExt_*` (OnAfterGetRecord) keeps the refusal.
+#[test]
+fn an_extension_with_a_row_trigger_keeps_the_refusal_of_an_eq_text() {
+    assert_eq!(text("OpenExt", &[]), "[]1");
+    assert!(al_testkit::refusal(call("ReadExt", &[])).contains("TestFilter.SetFilter"));
+}

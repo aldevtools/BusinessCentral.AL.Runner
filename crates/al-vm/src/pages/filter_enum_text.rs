@@ -186,12 +186,37 @@ impl<'a> Members<'a> {
 }
 
 impl Session {
+    /// Whether the cells measure what a filter text of the test does on the field at `pos` of `st`, and what GetFilter reads
+    /// after it:
+    /// - an Enum field with a control, with an enumextension only on a temporary Worksheet (codeunit "WLE Tests"), without a
+    ///   CaptionML or a translation, in session language 1033;
+    /// - a List or Worksheet that the test opened with its own OpenView or OpenEdit, not on a new row of New() or typing.
+    pub(super) fn enum_text_field(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize) -> bool {
+        let RtType::Enum(id) = &table.fields[pos].ty else {
+            return false;
+        };
+        let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
+        let worksheet = *page_type == Some(al_ir::PageType::Worksheet);
+        let opened = {
+            let s = st.borrow();
+            s.test_open_view() || s.test_open_edit()
+        };
+        let extended = self.engine.program.objects.enum_extended(*id as usize);
+        opened
+            && (worksheet || *page_type == Some(al_ir::PageType::List))
+            && (!extended || (worksheet && rec.borrow().temporary))
+            && self.engine.program.objects[*id as usize].enum_captions_ml.is_empty()
+            && self.enum_source_captions(*id).is_none()
+            && al_builtins::format::FormatCtx::language(self) == MEASURED_LANGUAGE
+            && !new_row_of_the_test(st)
+            && self.has_field_control(st, pos)
+    }
+
     /// The atoms of `text` that set a filter on the field at `pos` of `st`. The rule changes a text only when every fact
     /// holds, else the text goes on as it is:
-    /// - an Enum field, with an enumextension only on a temporary Worksheet (codeunit "WLE Tests"), without a CaptionML or a translation, in session language 1033;
-    /// - a List or Worksheet that the test opened with its own OpenView or OpenEdit, not on a new row of New() or typing;
+    /// - a field and a page of `enum_text_field`;
     /// - every atom in a measured form;
-    /// - no filter on the field, or only the test's own in a measured form, and a control of the page bound to it;
+    /// - no filter on the field, or only the test's own in a measured form;
     /// - for a text with a `=` atom, measured reads after the filter (`own_reads_measured`, `extended_reads_measured`).
     ///
     /// A `=` cell that `filter_eq_text.rs` pins stays that module's (no assumption there). An empty text, and a blank one of
@@ -200,36 +225,17 @@ impl Session {
         let RtType::Enum(id) = &table.fields[pos].ty else {
             return EnumText::Unchanged;
         };
-        let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
-        let opened = {
-            let s = st.borrow();
-            s.test_open_view() || s.test_open_edit()
-        };
-        if !matches!(page_type, Some(al_ir::PageType::List | al_ir::PageType::Worksheet)) || !opened {
+        if text.is_empty() || !self.enum_text_field(st, rec, table, pos) {
             return EnumText::Unchanged;
         }
-        let list = page_type == Some(al_ir::PageType::List);
-        if text.is_empty() {
-            return EnumText::Unchanged;
-        }
+        let list = self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::List);
         let pinned = text
             .strip_prefix('=')
             .is_some_and(|rest| self.eq_text_measured(st, rec, table, pos, rest, list) == EqCell::Pinned);
         if pinned {
             return EnumText::Unchanged;
         }
-        let object = &self.engine.program.objects[*id as usize];
-        let extended = self.engine.program.objects.enum_extended(*id as usize);
-        if (extended && (list || !rec.borrow().temporary))
-            || !object.enum_captions_ml.is_empty()
-            || self.enum_source_captions(*id).is_some()
-            || al_builtins::format::FormatCtx::language(self) != MEASURED_LANGUAGE
-            || new_row_of_the_test(st)
-            || !self.has_field_control(st, pos)
-        {
-            return EnumText::Unchanged;
-        }
-        let members = Members::of(object);
+        let members = Members::of(&self.engine.program.objects[*id as usize]);
         let filters = rec.borrow().filters.iter().filter(|f| f.field == pos).count();
         let earlier = {
             let (s, r) = (st.borrow(), rec.borrow());
