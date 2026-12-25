@@ -242,6 +242,7 @@ impl Session {
                 pinned.filters = self.without_procedure_filters(&rec)?.0;
             }
             let stored_now = now.and_then(|s| stored_item(s, slot));
+            let now_stored = stored_now.is_some();
             if start == ItemStart::Page && !(by_caller && !rec.borrow().filters.is_empty()) {
                 if let Some(s) = &stored_now {
                     pinned = ItemViewCopy::of(&s.borrow());
@@ -267,8 +268,10 @@ impl Session {
                 if let Some(stored) = stored {
                     let before = ItemViewCopy::of(&rec.borrow());
                     merge_stored(&mut rec.borrow_mut(), &stored.borrow());
-                    // Without the page a stored view counts only by the assumption, also one the item holds since the first use.
-                    assumed |= start != ItemStart::Page && !ItemViewCopy::of(&rec.borrow()).same(&before);
+                    // Without the page, or with nothing stored now, a stored view counts only by the assumption, also one the item
+                    // holds since the first use.
+                    let pin_restores = start == ItemStart::Page && now_stored;
+                    assumed |= !pin_restores && !ItemViewCopy::of(&rec.borrow()).same(&before);
                 }
                 if start == ItemStart::Page {
                     rec.borrow_mut().field_descending = 0;
