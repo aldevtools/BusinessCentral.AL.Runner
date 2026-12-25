@@ -1,0 +1,1 @@
+Tooling only: oracle.toml may list several corpus main apps; no AL code sees it, and with today's single string the BC 29 report is unchanged (Rust tests in two_main_apps.rs cover two apps).

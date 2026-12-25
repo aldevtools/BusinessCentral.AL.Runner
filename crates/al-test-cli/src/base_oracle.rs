@@ -124,13 +124,14 @@ impl Base {
         major: u16,
         main_list: Option<&str>,
     ) -> Result<rename_map::Carry, String> {
+        // The main apps share one oracle and one list, so the first one's folder names that list's app (`rename_map`).
         let mut base = Vec::new();
         if let Some((cfg, v)) = self
             .cfg
             .as_ref()
             .and_then(|c| c.versions.iter().find(|v| v.major == major).map(|v| (c, v)))
         {
-            let lists = std::iter::once((None, cfg.corpus_app.as_str(), main_list.unwrap_or(&v.baseline))).chain(
+            let lists = std::iter::once((None, cfg.main_apps()[0].as_str(), main_list.unwrap_or(&v.baseline))).chain(
                 v.suites
                     .iter()
                     .map(|s| (Some(s.name.as_str()), s.app.as_str(), s.baseline.as_str())),
@@ -146,12 +147,17 @@ impl Base {
         }
         let mut heads = Vec::new();
         if let Some(v) = head.versions.iter().find(|v| v.major == major) {
-            let oracles = std::iter::once((None, head.corpus_app.as_str(), v.junit.as_str(), OracleFormat::Junit))
-                .chain(
-                    v.suites
-                        .iter()
-                        .map(|s| (Some(s.name.as_str()), s.app.as_str(), s.oracle.as_str(), s.format)),
-                );
+            let oracles = std::iter::once((
+                None,
+                head.main_apps()[0].as_str(),
+                v.junit.as_str(),
+                OracleFormat::Junit,
+            ))
+            .chain(
+                v.suites
+                    .iter()
+                    .map(|s| (Some(s.name.as_str()), s.app.as_str(), s.oracle.as_str(), s.format)),
+            );
             for (suite, app, file, format) in oracles {
                 let path = oracle_dir.join(file);
                 // A suite whose oracle file is missing has no cases: the run reports the missing file itself.
