@@ -56,7 +56,7 @@ codeunit 78645 "NCA Setup Store"
 
     procedure Save()
     begin
-        TempRow.No += 1;
+        TempRow.No := TempRow.Count() + 1;
         TempRow.Insert();
         Saved.Add(Database::"NCA Row");
         Ref.Open(Database::"NCA Row", true);
@@ -151,12 +151,12 @@ codeunit 78648 "NCA Owner"
 codeunit 78649 "NCA Second Holder Owner"
 {
     var
-        First: Codeunit "NCA Setup Store";
-        Second: Codeunit "NCA Setup Store";
+        First: Codeunit "NCA Shown Store";
+        Second: Codeunit "NCA Shown Store";
 
     procedure Run(): Text
     begin
-        First.Save();
+        First.Fill();
         Second := First;
         ClearAll();
         exit(First.State());

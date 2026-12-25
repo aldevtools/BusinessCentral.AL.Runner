@@ -26,8 +26,8 @@ codeunit 78660 "NCA Issue Tests"
         ClearAll();
         Store.Save();
         ClearAll();
-        if Store.State() = '' then
-            Error('no state');
+        // The test codeunit's store still holds the row of the test before.
+        Check('rows=3 saved=0 num=0 setup', Store.State());
     end;
 
     local procedure Check(Expected: Text; Actual: Text)

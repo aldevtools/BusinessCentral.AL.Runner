@@ -1,0 +1,8 @@
+# key	entry
+NCA Handler Tests::TestOwner_ClearAllInHandler	ASSUMED clear-all-keeps-temp-rows (corpus PR 2845)
+NCA Issue Tests::TestOwner_ClearAllTwice	ASSUMED clear-all-keeps-temp-rows (corpus PR 2845)
+NCA Issue Tests::TestOwner_SaveBetweenTwoInitialize	ASSUMED clear-all-keeps-temp-rows (corpus PR 2845)
+NCA Shape Tests::Dialog_Open	ASSUMED clear-all-keeps-temp-rows (corpus PR 2845)
+NCA Shape Tests::PageVariable_OwnProcedure	ASSUMED clear-all-keeps-temp-rows (corpus PR 2845)
+NCA Shape Tests::ReportVariable_OwnProcedure	ASSUMED clear-all-keeps-temp-rows (corpus PR 2845)
+NCA Shape Tests::Variables_Unused	ASSUMED clear-all-keeps-temp-rows (corpus PR 2845)
