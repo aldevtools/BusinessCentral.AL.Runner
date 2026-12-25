@@ -1986,7 +1986,7 @@ impl Session {
                         // The read ran to the end of the view (see the Last above).
                         st.borrow_mut().window.read_to_end = true;
                         false
-                    } else if st.borrow().new_line {
+                    } else if st.borrow().new_line || self.sourceless_view_blank_line(st) {
                         // corpus:"Test Page New Row Line Tests": Next() past the last data
                         // row lands on the blank line and answers true.
                         return self.walk_onto_new_line(st);
@@ -2550,6 +2550,8 @@ impl Session {
         let mut st = st.clone();
         let mut trapped = false;
         if !modal {
+            // On the variable: a trapped or typed-handler Run leaves the rest of its state as the run before it did.
+            st.borrow_mut().ran_non_modal = true;
             if let Some(trap) = self.take_trap(object) {
                 trap.borrow_mut().trapping = false;
                 super::page_run_close::PageRun::catch_by_trap(&trap, &st);

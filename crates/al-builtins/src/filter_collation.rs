@@ -27,6 +27,8 @@ impl FilterExpr {
                 row.as_str()
             ));
         }
+        // A wildcard sees the trailing spaces (`filter::wildcard_matches`), so its accent check does too.
+        let raw = v;
         let v = &*blank_if_spaces(v);
         let (Value::Text(t) | Value::Code(t)) = v else {
             return None;
@@ -62,10 +64,14 @@ impl FilterExpr {
             FilterExpr::Eq(x) | FilterExpr::RangeSame(x) | FilterExpr::Ne(x) => equal(x),
             FilterExpr::Lt(x) | FilterExpr::Le(x) | FilterExpr::Gt(x) | FilterExpr::Ge(x) => ordered(x),
             FilterExpr::Like(p, true) | FilterExpr::NotLike(p, true) => {
+                let t = match raw {
+                    Value::Text(s) if !p.is_empty() => s,
+                    _ => t,
+                };
                 at_refusal(t, p, matches!(v, Value::Text(_)), normal_record)
             }
-            FilterExpr::Or(xs) | FilterExpr::And(xs) => xs.iter().find_map(|x| x.collation_refusal(v, normal_record)),
-            FilterExpr::NumCode(inner) | FilterExpr::UnpinnedText(inner) => inner.collation_refusal(v, normal_record),
+            FilterExpr::Or(xs) | FilterExpr::And(xs) => xs.iter().find_map(|x| x.collation_refusal(raw, normal_record)),
+            FilterExpr::NumCode(inner) | FilterExpr::UnpinnedText(inner) => inner.collation_refusal(raw, normal_record),
             _ => None,
         }
     }

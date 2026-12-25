@@ -274,7 +274,7 @@ impl Session {
     ) -> Result<Option<FilterExpr>, Signal> {
         let host_table = self.table(host)?;
         let text = if host_table.fields[hf].stored {
-            match &host.borrow().fields[hf] {
+            match &self.assumed_value_field(host, hf) {
                 Value::Text(t) | Value::Code(t) => t.to_string(),
                 other => {
                     return unsupported(format!(
@@ -1408,7 +1408,7 @@ impl Session {
                             .ok_or_else(|| Signal::Unsupported("a link to a table without a schema".into()))?;
                         Value::default_for(&host_ty)
                     } else {
-                        self.page_rec(src_page).borrow().fields[*hf].clone()
+                        self.assumed_value_field(&self.page_rec(src_page), *hf)
                     };
                     let value = ops::convert(value, &ty)?;
                     fresh.push(FieldFilter {
@@ -1495,7 +1495,7 @@ impl Session {
         self.read_chain_parts_skipped_at_refill(st)?;
         // A part a Visible expression hid at open is a part of the host here (corpus:"LT PV Provider Matrix"/Provider_BothVisible_OpenNewSetKeyClose
         // Provider_BothVisible_OpenNewSetKeyClose: the key typed on a stored blank-key host is dropped, whatever the expressions say).
-        let no_parts = st.borrow().parts.is_empty() && !st.borrow().hidden_parts.iter().any(|(_, c)| c.borrow().open);
+        let no_parts = Self::open_parts_with_hidden(st).is_empty();
         if no_parts && st.borrow().open {
             let engine = self.engine();
             if let ir::Binding::Field(pos) = page_of(&engine, st).controls[control].binding {
