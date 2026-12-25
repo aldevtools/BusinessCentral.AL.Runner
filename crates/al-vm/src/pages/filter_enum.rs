@@ -14,9 +14,25 @@ use al_builtins::filter::FilterExpr;
 /// The group of a SourceTableView's filters.
 const VIEW_GROUP: i32 = 2;
 
+/// The `<>` parts stand before the single values, and no other part is there. BC reads `Closed|<>Open` as `Closed` alone
+/// (corpus PR 2713 `NeSecond_*`), which is not served: the default text applies.
+fn ne_parts_first(parts: &[FilterExpr]) -> bool {
+    parts
+        .iter()
+        .skip_while(|p| matches!(p, FilterExpr::Ne(_)))
+        .all(|p| matches!(p, FilterExpr::Eq(_)))
+}
+
 impl Session {
-    /// The text of `expr` on the Enum `id`, or `None` for a form this module does not read (the default text applies).
-    pub(super) fn enum_filter_text(&self, id: u32, expr: &FilterExpr, group: i32) -> Result<Option<String>, Signal> {
+    /// The text of `expr` on the Enum `id`, or `None` for a form this module does not read (the default text applies). `typed`:
+    /// the test set the filter on a page of `enum_text_field` (`test_typed_enum_filter`).
+    pub(super) fn enum_filter_text(
+        &self,
+        id: u32,
+        expr: &FilterExpr,
+        group: i32,
+        typed: bool,
+    ) -> Result<Option<String>, Signal> {
         let ord = |v: &Value| match v {
             Value::Enum(_, o) => Some(*o),
             _ => None,
@@ -62,8 +78,9 @@ impl Session {
                             }
                             _ => return Ok(None),
                         },
-                        // `<>Open|=Closed` reads `<>0|1` (corpus PR 2713 `G4_*`).
-                        FilterExpr::Ne(v) => match ord(v) {
+                        // `<>Open|=Closed` and `<>Open|Closed` read `<>0|1`, `<>Open|<>Closed` reads `<>0|<>1` (corpus PR
+                        // 2713 `G4_*`, `NeList_*`).
+                        FilterExpr::Ne(v) if typed && ne_parts_first(parts) => match ord(v) {
                             Some(x) => {
                                 assume(Assumption::TestfilterEnumTextAtoms);
                                 has_range = true;

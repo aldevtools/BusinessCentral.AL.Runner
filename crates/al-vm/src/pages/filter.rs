@@ -60,7 +60,8 @@ impl Session {
         }
         if let (RtType::Enum(id), Some(f)) = (&table.fields[pos].ty, first) {
             self.enum_ml_filter_check(table, f)?;
-            if let Some(t) = self.enum_filter_text(*id, &f.expr, f.group)? {
+            let typed = self.test_typed_enum_filter(st, rec, table, f);
+            if let Some(t) = self.enum_filter_text(*id, &f.expr, f.group, typed)? {
                 return Ok(t);
             }
         }
@@ -310,7 +311,8 @@ impl Session {
 
     /// Whether page `st` is as the Worksheets of corpus PR 2827 ("WLE Tests"), which ask their own OnFindRecord for the first row
     /// (`-`) after every `Filter.SetFilter` of the test, also from a row further down: a Worksheet over a temporary table that
-    /// the test opened itself (OpenEdit or OpenView), with its own OnFindRecord and OnNextRecord.
+    /// the test opened itself (OpenEdit or OpenView), with its own OnFindRecord and OnNextRecord. A filter on the primary key or
+    /// on a Text field lands alike (corpus PR 2713 `Landing_*`).
     pub(super) fn find_worksheet_lands_at_start(&self, st: &St) -> bool {
         let opened = {
             let s = st.borrow();

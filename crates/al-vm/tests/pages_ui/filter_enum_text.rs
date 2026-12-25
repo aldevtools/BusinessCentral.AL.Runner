@@ -68,6 +68,12 @@ page 69965 "ET Read Ext"
     trigger OnOpenPage() begin Rec.Fill(); end;
 }
 pageextension 69965 "ET Read Ext X" extends "ET Read Ext" { trigger OnAfterGetRecord() begin end; }
+page 69966 "ET Own Filter"
+{
+    PageType = Worksheet; SourceTable = "ET Row"; SourceTableTemporary = true;
+    layout { area(Content) { repeater(R) { field(Id; Rec.Id) { } field(Kind; Rec.Kind) { } } } }
+    trigger OnOpenPage() begin Rec.Fill(); Rec.SetFilter(Kind, '<>%1|%2', Rec.Kind::Open, Rec.Kind::Released); end;
+}
 codeunit 69961 C
 {
     procedure OnList(Texts: Text) R: Text
@@ -141,6 +147,13 @@ codeunit 69961 C
         exit('[' + P.Filter.GetFilter(Kind) + ']' + P.Id.Value());
     end;
 
+    procedure OwnFilter(): Text
+    var P: TestPage "ET Own Filter";
+    begin
+        P.OpenEdit();
+        exit(P.Filter.GetFilter(Kind));
+    end;
+
     procedure ReadExt(): Text
     var P: TestPage "ET Read Ext";
     begin
@@ -187,6 +200,27 @@ fn only_the_enum_field_of_the_replaced_filter_reads_as_a_number() {
     assert_eq!(text("BooleanBeside", &[]), "1;Yes");
     assert_eq!(text("OnCard", &["<>Open;Open"]), "<>1;Open;");
     assert_eq!(text("AfterAnUnmeasuredStep", &[]), "Released");
+}
+
+// A list with a `<>` part that a Card holds, or that page code set, is no cell of corpus PR 2713 `G4_*`: main's captions stay.
+#[test]
+fn a_list_with_a_ne_part_keeps_its_captions_off_the_measured_pages() {
+    clear_hits();
+    assert_eq!(text("OnCard", &["<>Open|Released"]), "<>Open|Released;");
+    assert_eq!(text("OnCard", &["<>Open|<>Released"]), "<>Open|<>Released;");
+    assert_eq!(text("OwnFilter", &[]), "<>Open|Released");
+    assert!(!take_hits().contains(&Assumption::TestfilterEnumTextAtoms));
+}
+
+// corpus PR 2713 `NeList_*`. BC reads `Released|<>Open` as `Released` (`NeSecond_*`); that is not served, main's text stays.
+#[test]
+fn a_list_that_starts_with_a_ne_part_reads_as_numbers_on_the_measured_pages() {
+    for page in ["OnList", "OnWorksheet"] {
+        assert_eq!(text(page, &["<>Open|=Released"]), "<>1|2;", "{page}");
+        assert_eq!(text(page, &["<>Open|Released"]), "<>1|2;", "{page}");
+        assert_eq!(text(page, &["<>Open|<>Released"]), "<>1|<>2;", "{page}");
+        assert_eq!(text(page, &["Released|<>Open"]), "Released|<>Open;", "{page}");
+    }
 }
 
 #[test]

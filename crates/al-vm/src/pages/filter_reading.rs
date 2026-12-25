@@ -552,7 +552,8 @@ impl Session {
     }
 
     /// Whether the test's filter on field `pos` of class `kind` starts a reading of its own: an Enum field of
-    /// `enum_text_field` that the rule has no reading for, on a Worksheet or with captions (corpus PR 2713 `G5_WT`, `G5_LD`).
+    /// `enum_text_field` that the rule has no reading for, on a Worksheet or with captions (corpus PR 2713 `G5_WT`, `G5_LD`,
+    /// `Replace_*`).
     fn enum_start(&self, st: &St, table: &TableDef, pos: usize, kind: Kind) -> bool {
         let object = st.borrow().object as usize;
         let worksheet = self.engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet);

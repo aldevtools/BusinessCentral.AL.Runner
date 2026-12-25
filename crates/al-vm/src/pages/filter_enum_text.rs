@@ -14,6 +14,7 @@
 
 use super::filter_eq_text::EqCell;
 use super::*;
+use al_builtins::filter::FieldFilter;
 use al_builtins::native::Ctx;
 use al_builtins::value::RtType;
 use al_data::TableDef;
@@ -215,6 +216,13 @@ impl Session {
             && self.has_field_control(st, pos)
     }
 
+    /// Whether `filter` is the one that the test typed, on a field and a page of `enum_text_field`.
+    pub(super) fn test_typed_enum_filter(&self, st: &St, rec: &Rec, table: &TableDef, filter: &FieldFilter) -> bool {
+        filter.group == 0
+            && st.borrow().test_typed_filter(&rec.borrow(), filter.field).is_some()
+            && self.enum_text_field(st, rec, table, filter.field)
+    }
+
     /// The atoms of `text` that set a filter on the field at `pos` of `st`. The rule changes a text only when every fact
     /// holds, else the text goes on as it is:
     /// - a field and a page of `enum_text_field`;
@@ -316,7 +324,9 @@ impl Session {
         };
         let members = Members::of(&self.engine.program.objects[*id as usize]);
         let pair = text.split_once('|');
-        let measured = members.earlier_measured(text.strip_prefix('=').unwrap_or(text))
+        let measured = text
+            .strip_prefix('=')
+            .map_or_else(|| members.earlier_measured(text), |c| members.operand(c))
             || pair.is_some_and(|(a, b)| members.operand(a) && members.operand(b))
             || word(text);
         if measured {
