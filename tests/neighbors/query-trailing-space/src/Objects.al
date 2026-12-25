@@ -10,6 +10,11 @@ table 50100 "NQT Row"
         field(4; Amt; Integer) { }
         field(5; N; Text[20]) { }
         field(6; T; Time) { }
+        field(7; Heads; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count("NQT Head" where("No." = field("No.")));
+        }
     }
     keys
     {
@@ -211,6 +216,67 @@ query 50110 "NQT Grouped Keyed"
         dataitem(Keyed; "NQT Keyed")
         {
             column(G; G) { }
+            column(Cnt) { Method = Count; }
+        }
+    }
+}
+
+// Group keys a scan cannot read from one row of the last data item: the filter stays a row filter, as on main.
+query 50111 "NQT Grouped Two Items"
+{
+    elements
+    {
+        dataitem(Head; "NQT Head")
+        {
+            column(Name; Name) { }
+            dataitem(Row; "NQT Row")
+            {
+                DataItemLink = G = Head.Name;
+                SqlJoinType = InnerJoin;
+                column(G; G) { }
+                column(Cnt) { Method = Count; }
+            }
+        }
+    }
+}
+
+query 50112 "NQT Grouped Parent"
+{
+    elements
+    {
+        dataitem(Row; "NQT Row")
+        {
+            column(G; G) { }
+            dataitem(Head; "NQT Head")
+            {
+                DataItemLink = "No." = Row."No.";
+                SqlJoinType = InnerJoin;
+                column(Cnt) { Method = Count; }
+            }
+        }
+    }
+}
+
+query 50113 "NQT Grouped FlowField"
+{
+    elements
+    {
+        dataitem(Row; "NQT Row")
+        {
+            column(G; G) { }
+            column(Heads; Heads) { }
+            column(Cnt) { Method = Count; }
+        }
+    }
+}
+
+query 50114 "NQT Grouped Virtual"
+{
+    elements
+    {
+        dataitem(Obj; AllObj)
+        {
+            column(Name; "Object Name") { }
             column(Cnt) { Method = Count; }
         }
     }

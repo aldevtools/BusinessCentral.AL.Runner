@@ -606,3 +606,202 @@ codeunit 50111 "NQT Dropped Row Tests"
         Error(Out);
     end;
 }
+
+// A row is admitted by its whole group key.
+codeunit 50112 "NQT Group Key Tests"
+{
+    Subtype = Test;
+
+    local procedure Two(var Q: Query "NQT Grouped Two") Out: Text
+    begin
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.G + '|' + Q.N + '|' + Format(Q.Cnt) + ']';
+        Q.Close();
+    end;
+
+    local procedure Add(No: Integer; G: Text; RolledTime: Boolean)
+    var
+        Row: Record "NQT Row";
+    begin
+        Row."No." := No;
+        Row.G := G;
+        Row.Amt := No;
+        if RolledTime then
+            Row.T := 235959.999T;
+        Row.Insert();
+    end;
+
+    local procedure Clear()
+    var
+        Row: Record "NQT Row";
+        Head: Record "NQT Head";
+    begin
+        Row.DeleteAll();
+        Head.DeleteAll();
+    end;
+
+    local procedure AddHead(No: Integer; Name: Text)
+    var
+        Head: Record "NQT Head";
+    begin
+        Head."No." := No;
+        Head.Name := Name;
+        Head.Insert();
+    end;
+
+    [Test]
+    procedure OtherColumnDiffers()
+    var
+        Row: Record "NQT Row";
+        Q: Query "NQT Grouped Two";
+        Tab: Text[1];
+    begin
+        Tab[1] := 9;
+        Row.DeleteAll();
+        Row."No." := 1;
+        Row.G := 'A';
+        Row.N := 'x';
+        Row.T := 0T;
+        Row.Insert();
+        Row."No." := 2;
+        Row.G := 'A ';
+        Row.N := 'p' + Tab;
+        Row.T := 0T;
+        Row.Insert();
+        Q.SetFilter(G, '*A');
+        Error(Two(Q));
+    end;
+
+    [Test]
+    procedure OtherColumnDiffersRolledTime()
+    var
+        Row: Record "NQT Row";
+        Q: Query "NQT Grouped Two";
+        Tab: Text[1];
+    begin
+        Tab[1] := 9;
+        Row.DeleteAll();
+        Row."No." := 1;
+        Row.G := 'A';
+        Row.N := 'x';
+        Row.T := 0T;
+        Row.Insert();
+        Row."No." := 2;
+        Row.G := 'A ';
+        Row.N := 'p';
+        Row.T := 235959.999T;
+        Row.Insert();
+        Q.SetFilter(G, '*A');
+        Error(Two(Q));
+    end;
+
+    [Test]
+    procedure TwoFiltersCrossedValues()
+    var
+        Row: Record "NQT Row";
+        Q: Query "NQT Grouped Two";
+        Tab: Text[1];
+    begin
+        Tab[1] := 9;
+        Row.DeleteAll();
+        Row."No." := 1;
+        Row.G := 'A';
+        Row.N := 'x';
+        Row.T := 0T;
+        Row.Insert();
+        Row."No." := 2;
+        Row.G := 'B';
+        Row.N := 'y';
+        Row.T := 0T;
+        Row.Insert();
+        Row."No." := 3;
+        Row.G := 'A ';
+        Row.N := 'y';
+        Row.T := 235959.999T;
+        Row.Insert();
+        Q.SetFilter(G, '*A|*B');
+        Q.SetFilter(N, '*x|*y');
+        Error(Two(Q));
+    end;
+
+    [Test]
+    procedure NonTextColumnDiffers()
+    var
+        Q: Query "NQT Grouped Key";
+        Out: Text;
+    begin
+        Clear();
+        Add(1, 'A', false);
+        Add(2, 'A ', true);
+        Q.SetFilter(G, '*A');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Format(Q.Amt) + '|' + Q.G + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure KeyOverTwoItems()
+    var
+        Q: Query "NQT Grouped Two Items";
+        Out: Text;
+    begin
+        Clear();
+        AddHead(1, 'A');
+        Add(1, 'A', false);
+        Add(2, 'A ', false);
+        Q.SetFilter(G, '*A');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.Name + '|' + Q.G + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure KeyOnAParentItem()
+    var
+        Q: Query "NQT Grouped Parent";
+        Out: Text;
+    begin
+        Clear();
+        AddHead(1, 'x');
+        AddHead(2, 'y');
+        Add(1, 'A', false);
+        Add(2, 'A ', false);
+        Q.SetFilter(G, '*A');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.G + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure KeyHoldsAFlowField()
+    var
+        Q: Query "NQT Grouped FlowField";
+        Out: Text;
+    begin
+        Clear();
+        Add(1, 'A', false);
+        Add(2, 'A ', false);
+        Q.SetFilter(G, '*A');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.G + '|' + Format(Q.Heads) + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure KeyOfAPlatformTable()
+    var
+        Q: Query "NQT Grouped Virtual";
+        Out: Text;
+    begin
+        Q.SetFilter(Name, '*Grouped Virtual');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.Name + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+}
