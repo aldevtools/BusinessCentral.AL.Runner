@@ -82,6 +82,12 @@ fn key_rows_of_the_cells() {
     check("KVT Rows", 4, true);
 }
 
+/// `Key` and `SumIndexFields` of the table types only an on-premise app may use list fields like a Normal table (corpus PR 2781).
+#[test]
+fn lists_of_the_on_premise_table_types() {
+    check("KVT OnPrem Types", 3, true);
+}
+
 /// A read whose answer does not depend on the missing key stays a clean pass.
 #[test]
 fn a_declared_key_of_a_temporary_type_is_not_flagged() {

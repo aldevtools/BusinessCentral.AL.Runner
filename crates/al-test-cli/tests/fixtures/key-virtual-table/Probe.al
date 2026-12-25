@@ -465,3 +465,107 @@ table 50105 "KVT Sum"
         key(K4; Id, Name) { SumIndexFields = "Say ""Hi"""; }
     }
 }
+
+table 50104 "KVT Sql"
+{
+    TableType = ExternalSQL;
+
+    fields
+    {
+        field(1; PK; Integer) { }
+        field(2; Amt; Decimal) { }
+        field(3; "B,C"; Integer) { }
+        field(4; "S,T"; Decimal) { }
+    }
+
+    keys
+    {
+        key(PK; PK) { Clustered = true; }
+        key(K2; "B,C") { }
+        key(K3; "B,C", PK) { SumIndexFields = AMT, "S,T"; }
+        key(K4; aMT) { SumIndexFields = amt; }
+    }
+}
+
+table 50105 "KVT Exch"
+{
+    TableType = Exchange;
+
+    fields
+    {
+        field(1; PK; Integer) { }
+        field(2; Amt; Decimal) { }
+        field(3; "B,C"; Integer) { }
+        field(4; "S,T"; Decimal) { }
+    }
+
+    keys
+    {
+        key(PK; PK) { Clustered = true; }
+        key(K2; "B,C") { }
+        key(K3; "B,C", PK) { SumIndexFields = AMT, "S,T"; }
+        key(K4; aMT) { SumIndexFields = amt; }
+    }
+}
+
+table 50106 "KVT Graph"
+{
+    TableType = MicrosoftGraph;
+
+    fields
+    {
+        field(1; PK; Integer) { }
+        field(2; Amt; Decimal) { }
+        field(3; "B,C"; Integer) { }
+        field(4; "S,T"; Decimal) { }
+    }
+
+    keys
+    {
+        key(PK; PK) { Clustered = true; }
+        key(K2; "B,C") { }
+        key(K3; "B,C", PK) { SumIndexFields = AMT, "S,T"; }
+        key(K4; aMT) { SumIndexFields = amt; }
+    }
+}
+
+codeunit 50120 "KVT OnPrem Types"
+{
+    Subtype = Test;
+
+    var
+        Assert: Codeunit Assert;
+
+    [Test]
+    procedure ExternalSQL_KeyAndSumIndexFieldsLists()
+    begin
+        AssertKey(Database::"KVT Sql", 2, '"B,C"', '');
+        AssertKey(Database::"KVT Sql", 3, '"B,C",PK', 'Amt,"S,T"');
+        AssertKey(Database::"KVT Sql", 4, 'Amt', 'Amt');
+    end;
+
+    [Test]
+    procedure Exchange_KeyAndSumIndexFieldsLists()
+    begin
+        AssertKey(Database::"KVT Exch", 2, '"B,C"', '');
+        AssertKey(Database::"KVT Exch", 3, '"B,C",PK', 'Amt,"S,T"');
+        AssertKey(Database::"KVT Exch", 4, 'Amt', 'Amt');
+    end;
+
+    [Test]
+    procedure MicrosoftGraph_KeyAndSumIndexFieldsLists()
+    begin
+        AssertKey(Database::"KVT Graph", 2, '"B,C"', '');
+        AssertKey(Database::"KVT Graph", 3, '"B,C",PK', 'Amt,"S,T"');
+        AssertKey(Database::"KVT Graph", 4, 'Amt', 'Amt');
+    end;
+
+    local procedure AssertKey(TableNo: Integer; KeyNo: Integer; ExpectedKey: Text; ExpectedSum: Text)
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.Get(TableNo, KeyNo);
+        Assert.AreEqual(ExpectedKey, KeyRow."Key", 'Key');
+        Assert.AreEqual(ExpectedSum, KeyRow.SumIndexFields, 'SumIndexFields');
+    end;
+}

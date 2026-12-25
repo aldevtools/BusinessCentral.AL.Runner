@@ -217,7 +217,7 @@ impl StoredMarks {
     }
 }
 
-/// The marks of the stored rows of one temporary table with an assumed column, for a read of many rows (CalcSums, flowfields.rs).
+/// The marks of the stored rows of one temporary table whose values may rest on an assumption, for CalcSums (flowfields.rs).
 pub(crate) struct StoredRows(Vec<(Vec<Value>, ValueMark)>);
 
 impl StoredRows {
@@ -398,7 +398,7 @@ impl Session {
         ValueMark::on([at], a)
     }
 
-    /// The marks of the stored rows of `rec`'s table, when it is temporary and has an assumed column (CalcSums, flowfields.rs).
+    /// The marks of the stored rows of `rec`'s table, when it is temporary and its values may rest on an assumption.
     pub(crate) fn assumed_value_stored_rows(&self, rec: &Rec) -> StoredRows {
         match self.temporary_assumed_table(rec) {
             Some(id) => StoredRows(self.assumed_values_stored.rows(id).to_vec()),

@@ -146,3 +146,6 @@ KP Temporary Copies::RecordRef_FilterOnMaintainSqlIndex	ASSUMED key-table-declar
 KP Temporary Copies::RecordRef_FilterOnSqlIndex	ASSUMED key-table-declared-key-properties (corpus PR 2781)
 KP Temporary Copies::Rename_ToAnotherNumber	ASSUMED key-table-declared-key-properties,ran-after-refused-step (corpus PR 2781)
 KP Temporary Copies::Report_LinkFromAKeyListWithAComma	ASSUMED key-table-declared-key-properties,ran-after-refused-step (corpus PR 2781)
+KP OnPrem Types::ExternalSQL_KeyAndSumIndexFieldsLists	ASSUMED key-table-declared-key-properties (corpus PR 2781)
+KP OnPrem Types::Exchange_KeyAndSumIndexFieldsLists	ASSUMED key-table-declared-key-properties (corpus PR 2781)
+KP OnPrem Types::MicrosoftGraph_KeyAndSumIndexFieldsLists	ASSUMED key-table-declared-key-properties (corpus PR 2781)

@@ -859,7 +859,8 @@ pub(super) fn key_row_mark(engine: &crate::Engine, t: &TableDef, row: &[Value]) 
 
 /// The names of a column that lists fields (`Key`, `SumIndexFields`, `SQLIndex`), comma-joined, each as the table declares it
 /// whatever way the property spells it, and quoted when it holds a comma, and whether that text rests on assumption
-/// key-table-declared-key-properties: a name is spelled in another way there, or holds a comma or a quote.
+/// key-table-declared-key-properties: a name is spelled in another way there, or holds a comma or a quote. The rule holds for
+/// every TableType; `Key` and `SumIndexFields` of the on-premise ones are corpus PR 2781, codeunit 98654.
 fn field_list<'a>(declared: &[Field], names: impl Iterator<Item = &'a str>) -> (String, bool) {
     let mut rests = false;
     let listed = names
