@@ -2026,6 +2026,14 @@ impl Session {
         Ok(landed)
     }
 
+    /// What a GoToKey answers once the client has looked for the key: a miss raises where the result is not used.
+    fn go_to_key_answer(found: bool, result_used: bool) -> Result<Value, Signal> {
+        if !found && !result_used {
+            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
+        }
+        Ok(Value::Boolean(found))
+    }
+
     /// GoToKey / GoToRecord: a forward scan from the first row of the view, populating every row it
     /// passes, so a row whose population fails stops the search there (corpus
     /// corpus:"AFT Expression Timing Tests", RowFormat_GoToKeyPastTheFailingRow_ReadsAsTheTestPageNotOpen).
@@ -2138,19 +2146,13 @@ impl Session {
             );
         }
         if let Some(found) = self.go_to_key_find_without_row_triggers(st, &want)? {
-            if !found && !result_used {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
-            }
-            return Ok(Value::Boolean(found));
+            return Self::go_to_key_answer(found, result_used);
         }
         if let Some(found) = self.go_to_key_current_only(st, &want, result_used)? {
             return Ok(Value::Boolean(found));
         }
         if let Some(found) = self.go_to_key_in_client_rows(st, &want)? {
-            if !found && !result_used {
-                return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
-            }
-            return Ok(Value::Boolean(found));
+            return Self::go_to_key_answer(found, result_used);
         }
         // A list that serves its rows from OnFindRecord and holds its whole view goes to a row it
         // holds as a move does (corpus:"PC Reads Probe"/FindList_OnFindRecordAndOnNextRecord
