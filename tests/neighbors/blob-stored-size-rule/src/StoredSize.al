@@ -151,6 +151,37 @@ codeunit 78623 "NB BSS Tests"
     end;
 
     [Test]
+    procedure TextWithoutRepeat()
+    begin
+        // Cell NoRepeat6. No three bytes occur twice, so BC 27 and 28 give the number too.
+        StoreText('ABCDEF');
+        AreEqual(12, SizeOf(1));
+    end;
+
+    [Test]
+    procedure OneByte()
+    var
+        Row: Record "NB BSS Row";
+        OutS: OutStream;
+    begin
+        // Cell Bytes1, on every version.
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Data.CreateOutStream(OutS);
+        WriteBytes(OutS, 1);
+        Row.Insert();
+        AreEqual(7, SizeOf(1));
+    end;
+
+    [Test]
+    procedure EightBytesWithRepeat()
+    begin
+        // No cell for this content: 14 is the number of the rule and of main, which answers it without an assumption.
+        StoreText('abcxyabc');
+        AreEqual(14, SizeOf(1));
+    end;
+
+    [Test]
     procedure ThreeMegabytes()
     var
         Size: Integer;
