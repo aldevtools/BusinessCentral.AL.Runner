@@ -1,7 +1,8 @@
 //! A TestPage filter on a part whose host page has no source table (al-runner issue 11239). The gates that compare a filtered
 //! part against measured shapes read the host's Rec, which such a host has none of. The one shape corpus PRs 2587, 2656 and 2726 measure
 //! and the runner gives BC's values on runs the ordinary path, under an assumption; every other one is refused. Entry
-//! points: `Session::sourceless_host_filter` (by `measured_reread`) and `refuse_sourceless_host_filter` (by `served`); `refuse_after_sourceless_host_filter` (by `refuse_after_pinned_end`).
+//! points: `Session::sourceless_host_filter` (by `measured_reread`) and `refuse_sourceless_host_filter` (by `served`); `refuse_after_sourceless_host_filter` (by `refuse_after_pinned_end`); `sourceless_view_blank_line`
+//! (by a part's Next; al-runner issue 11310).
 
 use super::part_update_left_view::HostStep;
 use super::pinned_shape::TestCall;
@@ -22,15 +23,14 @@ impl Session {
     /// The test's filter read the rows of part `st` of `host`, which has no source table, again after the part's own Update.
     /// Measured (corpus PR 2587, NoSrcHostPartFilter.al:166 "LT NSPF Test"/EditHost_FilterTwiceAroundSecondAction_PartShowsFilteredRow,
     /// :218 the key, :272 the order; corpus PRs 2656 and 2726, NoSrcHostPartFilterRows.al, the row counts):
-    /// a top-level Card the test opened with OpenEdit (not switched there from OpenView), its one part an unlinked ListPart over a temporary table, the Update
+    /// a top-level Card the test opened with OpenEdit or OpenView (the mode not switched since), its one part an unlinked ListPart over a temporary table, the Update
     /// asked from a host action (never one that saves), the test's filter one value on a stored Code field, or
     /// cleared, the calls on the host and the part those of the cells (`ProbeCalls`), the host never asking an Update,
     /// neither page with a page trigger, a control trigger but an action's, an extension, a subscriber, a property
     /// but `SourceTableTemporary`, a control of the part bound to anything but a field, or a control property but
     /// `ApplicationArea` (an action's `Caption` too), and the part's
-    /// table with no trigger, extension or subscriber. Not
-    /// OpenView: there BC's Next on the one filtered row moves
-    /// (ViewHost_KeyWithoutActionBefore_RefillShowsPrimaryKeyOrder), the runner's does not (al-runner issue 11310).
+    /// table with no trigger, extension or subscriber. On
+    /// OpenView the walk past the rows also shows a blank line (`sourceless_view_blank_line`).
     pub(super) fn sourceless_host_filter(&mut self, host: &St, st: &St) -> Result<(), Signal> {
         if self.sourceless_host_filter_measured(host, st)? {
             assume(Assumption::SourcelessHostPartFilter);
@@ -95,6 +95,68 @@ impl Session {
             return Ok(());
         }
         refuse_sourceless_host_filter()
+    }
+
+    /// Next found no row past the one part `st` stands on. A part of an OpenView host without a source table carries the
+    /// blank line past its rows, filtered or not (corpus PR 2776, NoSrcHostPartViewBlankLine.al "PAG VBL Tests"/
+    /// NoFilter_Walk_BlankLineAfterBothRows, ValueFilter_NextWithoutFirst_BlankLineThenNo, StoredPart_ValueFilter_BlankLineAfterRow, StoredPart_NoFilter_PreviousFromBlankLine_ShowsLastRow,
+    /// RangedRefill_NoTestFilter_BlankLineAfterFilteredRow;
+    /// corpus PRs 2587, 2656 and 2726, the View
+    /// cells). Previous, First, Last and GoToKey from the line are BC's too (the FromBlankLine cells).
+    /// Answers whether it is that shape; no trigger on the part's table and a repeater, which no cell varies.
+    pub(super) fn sourceless_view_blank_line(&mut self, st: &St) -> bool {
+        let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
+            return false;
+        };
+        if !host.borrow().test_open_view()
+            || self.has_source(&host)
+            || !self.sourceless_host_pages_measured(&host, st)
+            || self.shown_column(st).is_none()
+            || !self.typed_filters_still_on_rec(st)
+        {
+            return false;
+        }
+        let engine = self.engine();
+        let repeater = page_of(&engine, st)
+            .controls
+            .iter()
+            .any(|c| c.kind == ir::ControlKind::Repeater);
+        drop(engine);
+        let rec = self.page_rec(st);
+        let Ok(table) = self.table(&rec) else {
+            return false;
+        };
+        if !repeater || !self.table_runs_no_trigger(table.object as usize) {
+            return false;
+        }
+        assume(Assumption::SourcelessHostPartFilter);
+        true
+    }
+
+    /// Whether every filter the test typed on part `st` is still on its Rec. After the part's code reset it, BC still
+    /// walks the filtered rows and the runner walks all of them (PR 2776 ValueFilter_BuildQuiet_FilterStillApplies; al-runner issue 11805).
+    fn typed_filters_still_on_rec(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        let rec = rec.borrow();
+        let s = st.borrow();
+        s.test_filters
+            .iter()
+            .all(|t| s.test_typed_filter(&rec, t.field).is_some())
+    }
+
+    /// Whether the test writes on the blank line of part `st` on an OpenView host without a source table. BC inserts the
+    /// row and shows it under the filter; the runner does not (PR 2776 ValueFilter_SetValueOnBlankLine_RowShowsUnderFilter; al-runner issue 11830).
+    pub(super) fn writes_sourceless_view_blank_line(&self, st: &St, call: Option<TestCall>) -> bool {
+        matches!(call, Some(TestCall::Write(_)))
+            && st.borrow().cursor == Cursor::NewLine
+            && st
+                .borrow()
+                .host
+                .as_ref()
+                .and_then(|(h, _)| h.upgrade())
+                .is_some_and(|host| {
+                    host.borrow().test_open_view() && !host.borrow().mode_switched_since_open && !self.has_source(&host)
+                })
     }
 
     /// The column the cells filter, sort and read: the part's one field control, on a stored Code field outside the
@@ -196,7 +258,7 @@ impl Session {
             .iter()
             .filter(|c| c.kind == ir::ControlKind::Part)
             .count();
-        host.borrow().test_open_edit()
+        (host.borrow().test_open_edit() || host.borrow().test_open_view())
             && !host.borrow().mode_switched_since_open
             && page_type(host) == Some(ir::PageType::Card)
             && parts == 1
@@ -266,7 +328,7 @@ impl ProbeCalls {
             return self;
         }
         match (self, on_part, call) {
-            // The open itself; OpenView is refused by the gate.
+            // The open itself.
             (Start, false, TestCall::Page(M::OpenEdit | M::OpenView)) => Start,
             (Start, false, TestCall::Other(M::Invoke)) => Acted(Round::First),
             // Also a First alone, as in the reporter's repro of issue 11239.

@@ -14,6 +14,8 @@ mod region;
 pub use region::{Region, region_column};
 #[cfg(test)]
 mod region_tests;
+#[cfg(test)]
+mod separator_cells_tests;
 
 /// What formatting needs from the running program.
 pub trait FormatCtx {
@@ -97,7 +99,7 @@ pub fn en_us_session(c: &dyn FormatCtx) -> bool {
 }
 
 /// A context without the format region, for the plain en-US text a region then rewrites.
-struct WithoutRegion<'a>(&'a dyn FormatCtx);
+pub(crate) struct WithoutRegion<'a>(pub(crate) &'a dyn FormatCtx);
 
 impl FormatCtx for WithoutRegion<'_> {
     fn enum_name(&self, id: u32, ordinal: i32) -> String {
@@ -497,6 +499,31 @@ pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
     ctx.region().filter(|r| !r.is_empty())
 }
 
+/// The thousands and decimal separator of the format region, en-US's without one (or with one that is unknown or unread).
+pub(crate) fn region_separators(ctx: &dyn FormatCtx) -> (char, char) {
+    region_in_force(ctx)
+        .filter(|_| ctx.region_unpinned().is_none())
+        .and_then(|name| Region::parse_setter(&name))
+        .map_or((',', '.'), Region::separators)
+}
+
+/// A number's text of a format string, given with en-US's `,` and `.`, with the format region's thousands separator and
+/// `decimal` (`None`: the region's decimal separator). The one place a format string's number elements get their
+/// separators; literal text of the string never comes here (corpus PR 2711, format-evaluate/format-length/
+/// FormatLengthNumberRegion.al, not yet pinned). The caller says whether a changed text is assumed.
+pub(crate) fn in_region_separators(plain: &str, decimal: Option<char>, ctx: &dyn FormatCtx) -> String {
+    let (thousands, region_decimal) = region_separators(ctx);
+    let decimal = decimal.unwrap_or(region_decimal);
+    plain
+        .chars()
+        .map(|c| match c {
+            ',' => thousands,
+            '.' => decimal,
+            c => c,
+        })
+        .collect()
+}
+
 /// `Format(Value, Length, Standard)` with BC's own errors kept apart from refusals.
 pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) -> Result<String, FormatFail> {
     if let Some(r) = format_unread(v, length, standard) {
@@ -772,6 +799,11 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             .into());
         }
     };
+    with_length(v, length, standard, s, ctx.language())
+}
+
+/// `s`, the text of `v` in the standard format, cut or padded to the length of the `Format` call.
+fn with_length(v: &Value, length: i32, standard: i32, s: String, language: i32) -> Result<String, FormatFail> {
     // A Boolean pads on the right and cuts at the length (corpus:"PA Scalar Contracts"/FormatBoolean_Numbers:
     // `Format(true, 10)` is `Yes       `, `Format(true, 2)` is `Ye`).
     if matches!(
@@ -834,7 +866,37 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
     {
         return Ok(s.chars().take(length as usize).collect());
     }
-    length::rest(v, standard, s, length, ctx.language())
+    length::rest(v, standard, s, length, language)
+}
+
+/// The session as corpus:"LT GL Boolean Words" and corpus:"LT GL Filter Language" measure it: texts are written in the
+/// GlobalLanguage `global`. False in a report that sets another language or a format region, which no cell of them covers.
+pub fn global_language_in_force(ctx: &dyn FormatCtx, global: i32) -> bool {
+    ctx.language() == global && ctx.region_unpinned().is_none() && region_in_force(ctx).is_none()
+}
+
+/// `Format(B, Length, Standard)` of a Boolean under 1044 and 1053: the word of the language
+/// (corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053)
+/// in standard format 0, with the length rule of every Boolean, and in standard format 1 without a length. `None` leaves the
+/// call to [`format_value`]. Only the `Format` builtin and `Record.GetFilter` (al-vm `measured_boolean_filter_text`) ask: the
+/// other callers of [`format_value`] are not measured for a false. Both ask [`global_language_in_force`] first.
+pub fn boolean_call_text(
+    b: bool,
+    length: i32,
+    standard: i32,
+    ctx: &dyn FormatCtx,
+) -> Option<Result<String, FormatFail>> {
+    if !matches!(ctx.language(), 1044 | 1053) || !(standard == 0 || standard == 1 && length == 0) {
+        return None;
+    }
+    let word = crate::format_boolean::own_word(b, ctx.language())?;
+    Some(with_length(
+        &Value::Boolean(b),
+        length,
+        standard,
+        word.into(),
+        ctx.language(),
+    ))
 }
 
 /// The value's type in a refusal text: a name, never the value's contents (a Record holds its

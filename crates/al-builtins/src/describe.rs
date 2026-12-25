@@ -155,6 +155,7 @@ impl Describe for LibraryValue {
                 crate::value::EmptiedRef::ClearedAssignedKeyRef | crate::value::EmptiedRef::OtherKeyRef => {
                     "a cleared KeyRef".into()
                 }
+                crate::value::EmptiedRef::FieldRef => "a FieldRef emptied by Clear or an assignment".into(),
                 crate::value::EmptiedRef::ZeroOpenedRecordRef | crate::value::EmptiedRef::ZeroOpenedOtherForm => {
                     "a RecordRef after Open(0)".into()
                 }
@@ -476,7 +477,7 @@ pub(crate) mod tests {
     /// A RecordRef an `Open` or a `Get` left not open after `Clear` or `Open(0)` (`EmptiedRef::OtherRecordRef`) is not described
     /// as one `Clear` emptied while it was open.
     #[test]
-    fn emptied_recordrefs_are_told_apart() {
+    fn emptied_refs_are_told_apart() {
         use crate::value::EmptiedRef;
         assert_eq!(
             LibraryValue::EmptiedRef(EmptiedRef::ClearedOpenRecordRef).describe(),
@@ -485,6 +486,10 @@ pub(crate) mod tests {
         assert_eq!(
             LibraryValue::EmptiedRef(EmptiedRef::OtherRecordRef).describe(),
             "a RecordRef emptied by Clear or Open(0) and not opened again"
+        );
+        assert_eq!(
+            LibraryValue::EmptiedRef(EmptiedRef::FieldRef).describe(),
+            "a FieldRef emptied by Clear or an assignment"
         );
     }
 }

@@ -276,6 +276,12 @@ pub trait Ctx: FormatCtx {
     fn http_handler_response_measured(&self) -> bool {
         true
     }
+    /// `al_version::media_image_mime_validated` for the run's target (`crate::assumptions::inherited_in`: a major that inherits the
+    /// answer marks this read): whether an `image/*` MIME type makes `ImportStream` load the bytes as a picture. A context other
+    /// than a session does not validate.
+    fn media_image_mime_validated(&self) -> bool {
+        false
+    }
     /// `media::measured_jpeg_logo` for the run's target: which logo of open corpus PR 1594 `bytes` is, on a major it measured.
     /// A context other than a session knows none.
     fn measured_jpeg_logo(&self, _bytes: &[u8]) -> Option<crate::media::MeasuredJpegLogo> {
@@ -439,6 +445,11 @@ pub trait Ctx: FormatCtx {
     /// `CopyStream` where one side is a `DotNet` stream (ADR-024). `None` where the context has no
     /// .NET host.
     fn copy_stream_dotnet(&mut self, _out: &Value, _src: &Value, _count: Option<i64>) -> Option<Result<(), Signal>> {
+        None
+    }
+    /// The member names of an Option that shows `shown`, the captions of the record field its variable is (a subscriber's
+    /// parameter without members). `None` for every other member list.
+    fn option_names_behind(&self, _shown: &std::sync::Arc<[String]>) -> Option<std::sync::Arc<[String]>> {
         None
     }
     /// `Evaluate(RecordId, Text)`: the RecordId the text names (a table name, then `:` and the key), `Ok(None)` where no table

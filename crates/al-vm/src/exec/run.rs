@@ -510,16 +510,16 @@ impl Session {
                         pc = t as usize;
                     }
                 }
-                // The ends of a range of `in [a .. z]` and of a `case`: see `ops::compare_range_end`.
+                // The ends of a range of `in [a .. z]` and of a `case`: see `ops::range_end`.
                 Op::JumpLt { a, b, t } => {
                     let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
-                    if or_open!([self chunk f pc], ops::compare_range_end(x, y), a, b) == std::cmp::Ordering::Less {
+                    if or_open!([self chunk f pc], ops::range_end(al_builtins::sqlcount::Cmp::Lt, x, y), a, b) {
                         pc = t as usize;
                     }
                 }
                 Op::JumpGt { a, b, t } => {
                     let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
-                    if or_open!([self chunk f pc], ops::compare_range_end(x, y), a, b) == std::cmp::Ordering::Greater {
+                    if or_open!([self chunk f pc], ops::range_end(al_builtins::sqlcount::Cmp::Gt, x, y), a, b) {
                         pc = t as usize;
                     }
                 }
@@ -890,6 +890,16 @@ impl Session {
             // A field read off what a procedure returns is the field of the returned copy (corpus record/
             // corpus:"LT P98 RecResultField").
             AuxSite::FieldOf { pos } => self.read_record_field(v, *pos)?,
+            AuxSite::IndexOf { dims, indexes } => {
+                let ints = indexes
+                    .iter()
+                    .map(|r| int(&f.locals[*r as usize]))
+                    .collect::<Result<Vec<_>, _>>()?;
+                for r in indexes {
+                    release(f, *r, nl);
+                }
+                self.returned_element(&v, dims, &ints)?
+            }
             AuxSite::QueryColumn { column } => self.query_column(v, *column)?,
             AuxSite::Fit { max, why } => match &v {
                 Value::Text(s) | Value::Code(s) if Value::text_len(s) > *max as usize => {
@@ -1569,6 +1579,10 @@ impl Session {
             // `Clear` of a Variant empties it, whatever it holds (types/lt-variant/VaTIs*.al:Is_Empty_Variant `V := 5; Clear(V)`
             // has no type flag left); the native clears a value to the default of its own kind.
             if let Some(ir::Arg::Ref(p)) = site.args.first() {
+                if self.json_clear_keeps(p, f) {
+                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::JsonVariableObjectAndNode);
+                    return Ok(Value::Null);
+                }
                 if let Some(v) = values.first_mut() {
                     self.clear_shared_codeunit(p, v, f)?;
                     self.temp_blob_cleared(v);
@@ -1576,13 +1590,6 @@ impl Session {
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
                 if let ir::Place::Index(base, idx) = p {
                     let base_type = self.place_type(base, f);
-                    // `Clear` of an element of an array of a Json type changes nothing (`json_vars.rs`).
-                    if idx.len() == 1 && crate::json_vars::is_json_array(&base_type) {
-                        al_builtins::assumptions::assume(
-                            al_builtins::assumptions::Assumption::JsonVariableObjectAndNode,
-                        );
-                        return Ok(Value::Null);
-                    }
                     if let al_builtins::value::RtType::Array(d, el) = base_type {
                         if idx.len() < d.len() {
                             // The cells of that row become the default of their type and the other rows stay (misc/lt-probes-needed-6/
@@ -1637,6 +1644,7 @@ impl Session {
         // `af172`); a multi-dimensional destination with a one-dimensional source is not pinned. A row of a two-dimensional array as
         // the destination is a copy that is written back (corpus:"LT ARR Tests"/TwoDim_CopyArrayRow).
         let mut copy_array_row_back = None;
+        let mut copy_array_own = None;
         if site.id == al_builtins::builtin_id::ids::SYSTEM_COPYARRAY_1 {
             let multi = |s: &mut Self, p: &ir::Place, f: &mut Frame| matches!(s.place_type(p, f), al_builtins::value::RtType::Array(d, _) if d.len() > 1);
             let src_multi = match site.args.get(1) {
@@ -1668,12 +1676,23 @@ impl Session {
             {
                 copy_array_row_back = Some(v.clone());
             }
+            if let (Some(ir::Arg::Ref(p)), Some(Value::Array(a))) = (site.args.first(), values.first()) {
+                // The type of a row is the one of its elements (`place_type`).
+                let element = match self.place_type(p, f) {
+                    al_builtins::value::RtType::Array(_, element) => *element,
+                    element => element,
+                };
+                copy_array_own = Some((a.clone(), a.borrow().clone(), element));
+            }
         }
+        let dead_record = copy_array_own.as_ref().is_some_and(|(into, _, element)| {
+            crate::returned_array::reads_dead_record(element, into.borrow().len(), &values)
+        });
         let opened_stream = crate::stream_holder::opened_stream(site.id, &values);
         if site.page_run_variant {
             self.variant_refs.page_run_record = true;
         }
-        let result = self.run_native(
+        let mut result = self.run_native(
             native,
             site.id,
             site.class,
@@ -1684,6 +1703,9 @@ impl Session {
             site.ret_used,
             f,
         );
+        if dead_record && matches!(result, Err(Signal::Unsupported(_))) {
+            result = Err(crate::returned_array::copy_of_dead_record());
+        }
         if site.page_run_variant {
             self.variant_refs.page_run_record = false;
         }
@@ -1693,6 +1715,9 @@ impl Session {
         if result.is_ok() {
             self.note_temp_blob_impl_field(site.id, site.receiver_arg.as_ref(), &site.args, f);
             self.note_stream_holder(opened_stream, site.receiver_arg.as_ref(), f);
+        }
+        if let (Some((into, own, element)), Ok(_)) = (copy_array_own, &result) {
+            self.copyarray_elements(&into, own, &element)?;
         }
         if let (Some(row), Some(ir::Arg::Ref(p)), Ok(_)) = (copy_array_row_back, site.args.first(), &result) {
             self.write(p, row, f)?;
