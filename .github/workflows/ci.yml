@@ -88,6 +88,7 @@ on:
       - 'README.md'
       - 'oracle/README.md'
       - 'docs/codemap.md'
+      - 'docs/codemap/**'
       - 'docs/probes-needed.md'
       - 'docs/corpus-coverage.*'
       - 'docs/corpus-behavior-coverage.*'
@@ -208,7 +209,7 @@ jobs:
   # renamed file, ends in `.md` and is none of these, which a test or tool reads:
   #   README.md                        crates/alrunner-cli/tests/legal_text.rs
   #   oracle/README.md                 tools/corpus_bump_pr.py and its tests (suite/corpus_bump_from_pr.rs)
-  #   docs/codemap.md                  suite/codemap.rs
+  #   docs/codemap.md, docs/codemap/*  suite/codemap.rs
   #   docs/probes-needed.md            al-builtins assumptions.rs tests, suite/refusal_keys.rs, `--assumptions-doc`
   #   docs/corpus-coverage.*, docs/corpus-behavior-coverage.*   written by al-test-cli (not committed)
   #   crates/**, tools/**, .github/**  suite/no_microsoft_source_in_repo.rs reads every tracked file there
@@ -241,7 +242,7 @@ jobs:
           fi
           while IFS= read -r f; do
             case "$f" in
-              README.md|oracle/README.md|docs/codemap.md|docs/probes-needed.md) ;;
+              README.md|oracle/README.md|docs/codemap.md|docs/codemap/*|docs/probes-needed.md) ;;
               docs/corpus-coverage.*|docs/corpus-behavior-coverage.*) ;;
               crates/*|tools/*|.github/*) ;;
               *.md) continue ;;

@@ -25,6 +25,7 @@
 
 use super::part_refill_at_open::{Served, WriteCode};
 use super::pinned_body::table_lines;
+use super::sourceless_host_filter::{ProbeCalls, Round};
 use super::*;
 use crate::pages::state::{AfterOpenCall, PreviousOnTopRow};
 use al_builtins::builtin_id::ids;
@@ -274,6 +275,11 @@ impl Session {
         if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
             self.refuse_marked_since_open(&root)?;
         }
+        // A closed host opens again: the open starts the progress over.
+        let served = root.borrow().open && root.borrow().sourceless_filter_served;
+        if served && let Some(call) = call {
+            self.refuse_after_sourceless_host_filter(st, call, control)?;
+        }
         let Some(end) = root.borrow().pinned_end else {
             return Ok(());
         };
@@ -416,7 +422,7 @@ impl Session {
     }
 
     /// Whether test call `call` reads a value of the row a control shows (`Value()`, `AssertEquals`, the `As*` methods).
-    fn call_reads_row(call: TestCall) -> bool {
+    pub(super) fn call_reads_row(call: TestCall) -> bool {
         match call {
             TestCall::Read => true,
             TestCall::Page(m) | TestCall::Other(m) => m == PageMethod::AssertEquals || Self::field_read(m),
@@ -543,6 +549,19 @@ impl Session {
         if kind == AfterOpenCall::PartStep && !Self::moved_rec_part_step_measured(&r.parts, part, call) {
             r.calls_after_open.leave_steps();
         }
+        // The cells' second refill starts with `Rec.Reset()`: no filter is left on the part's Rec when the test filters.
+        if part.is_some()
+            && call == TestCall::Other(PageMethod::SetFilter)
+            && r.probe_calls == ProbeCalls::Acted(Round::Second)
+            && !self.page_rec(st).borrow().filters.is_empty()
+        {
+            r.probe_calls = ProbeCalls::Broken;
+        }
+        // A call that starts while another one still runs (a handler reads the part): no probe has one.
+        if r.probe_call.is_some() {
+            r.probe_calls = ProbeCalls::Broken;
+        }
+        r.probe_call = Some((part.is_some(), call));
         r.calls_after_open.started(kind, stepped_up);
         r.fields_typed_over = typed_over;
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
@@ -571,6 +590,16 @@ impl Session {
             let after = self.page_rec(&root).borrow().fields.clone().into_vec();
             !before.iter().zip(&after).all(|(b, a)| b.identical(a))
         });
+        let no = matches!(result, Ok(Value::Boolean(false)));
+        let pending = root.borrow_mut().probe_call.take();
+        let progress = pending.map(|(on_part, call)| {
+            let next = root.borrow().probe_calls.after(on_part, call, no);
+            match next {
+                _ if result.is_err() => ProbeCalls::Broken,
+                ProbeCalls::Filtered(Round::First) if !self.filtered_the_shown_column(st) => ProbeCalls::Broken,
+                next => next,
+            }
+        });
         let mut r = root.borrow_mut();
         if value_changed {
             r.calls_after_open.mark_host_value_changed();
@@ -578,7 +607,9 @@ impl Session {
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
-        let no = matches!(result, Ok(Value::Boolean(false)));
+        if let Some(progress) = progress {
+            r.probe_calls = progress;
+        }
         (r.calls_after_open).ended(no, result.is_err(), stepped_up);
         r.tree_call_set.ended(method.method(), no || result.is_err());
         if result.is_err() || no {

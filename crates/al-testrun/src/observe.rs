@@ -99,6 +99,8 @@ const PURE_SYSTEM: &[&str] = &[
     "DT2Time",
     "DWY2Date",
     "Evaluate",
+    "EvaluateNumber",
+    "EvaluateOtherNumber",
     "Format",
     "GetCollectedErrors",
     "GetLastErrorCallStack",

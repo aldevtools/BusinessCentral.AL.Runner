@@ -10,7 +10,7 @@
 //! before (corpus:"PG6 FL Reopen State"/TempListRowGone_CloseReopen_DeleteAgain); other such lists refuse. Entry points:
 //! `settle_gone_row_of_temp_list` (from `settle_after_action`).
 
-use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_log_call, without_pos};
+use super::pinned_shape::{PinnedCode, TestCall, code_stmts, rec_text_or_trace_log_call, without_pos};
 use super::*;
 use al_builtins::builtin_id::ids;
 use al_builtins::page_op::PageMethod;
@@ -101,22 +101,26 @@ impl Session {
                     ]
             )
         );
-        Ok(calls && self.page_code_is(st, &CODE)? && probe_bodies(&self.engine().program, object))
+        Ok(calls && self.page_code_is(st, &CODE)? && probe_bodies(self, object, rec.borrow().table as usize))
     }
 }
 
 /// The page's triggers have the bodies of ReopenSameVariableState.al:151-212, the page has no other routine, and the action
 /// with the OnAction is its only action (:172-181):
 /// - OnOpenPage (:184-194): `if Row.FindSet() then repeat Rec := Row; Rec.Insert(); until Row.Next() = 0;` with `Row` a local
-///   record, then one log call (`rec_text_log_call`): Rec ends on the last row it filled;
+///   record, then one log call (`rec_text_or_trace_log_call`): Rec ends on the last row it filled;
 /// - the action's OnAction (:174-178): one log call, then `Rec.Delete()` without argument;
 /// - OnAfterGetCurrRecord and OnClosePage (:196-206): one log call.
-fn probe_bodies(program: &ir::Program, object: usize) -> bool {
+///
+/// The log is the page's private codeunit or the shared trace, which the next corpus pin's page calls with the same lines and
+/// the same result (ReopenSameVariableState.al:176-211 at corpus ae228e042). `table` is Rec's.
+fn probe_bodies(sess: &Session, object: usize, table: usize) -> bool {
+    let program = &sess.engine.program;
     let o = &program.objects[object];
     let (Some(rec), Some(page)) = (o.rec_slot, o.page.as_ref()) else {
         return false;
     };
-    let log = |s: &ir::Stmt| matches!(s, ir::Stmt::Expr(e) if rec_text_log_call(program, object, e));
+    let log = |s: &ir::Stmt| matches!(s, ir::Stmt::Expr(e) if rec_text_or_trace_log_call(sess, object, e, &[table]));
     let on_rec = |e: &ir::Expr, want, args: &[ir::Arg]| {
         matches!(e, ir::Expr::Builtin { id, receiver: Some(r), args: a, .. } if *id == want && a.as_slice() == args
             && matches!(&**r, ir::Arg::Value(ir::Expr::Load(ir::Place::Global(g))) | ir::Arg::Ref(ir::Place::Global(g)) if *g == rec))

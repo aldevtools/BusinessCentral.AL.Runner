@@ -262,7 +262,7 @@ impl Session {
                     r.temporary
                         && f.group == 0
                         && pk == [f.field]
-                        && !f.typed_equal_ends
+                        && f.equal_ends != Some(al_builtins::filter::EqualEnds::Text)
                         && matches!(f.expr, al_builtins::filter::FilterExpr::Range(Some(_), Some(_)))
                 }
                 _ => false,
