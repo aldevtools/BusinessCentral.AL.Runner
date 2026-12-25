@@ -1796,7 +1796,7 @@ impl Session {
         // No permission is lowered yet: what a session run before this one on the thread left in the thread-local that new
         // instances read must not make this run's first instances (the `Permissions Mock` of its first test) born restricted.
         al_builtins::value::set_born_restricted(false);
-        session.set_language(session.host.identity.global_language());
+        session.set_start_language();
         session.seed_platform_rows(&ident);
         session
     }

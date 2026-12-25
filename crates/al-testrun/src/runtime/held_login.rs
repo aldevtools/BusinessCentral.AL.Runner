@@ -144,6 +144,19 @@ fn shared_login(session: &Session, own_login: bool) -> Option<std::sync::Arc<al_
     }
 }
 
+/// What each codeunit of the session runner 130450 runs its codeunits in after the held login starts with, before its
+/// OnRun: the language the session began with, not the one the login or an earlier codeunit set
+/// (HeldStateMoreTests.al HLSM_RunAnchor_First, HLSM_RunAfterSet_First). The WorkDate is the login's, from its image. The
+/// first codeunit's OnRun still reads the login's application area and last error (HLSM_RunAnchor_First); a later one
+/// (`later`) reads neither, since the runner cleared both before the tests in between (HLSM_RunAfterSet_First).
+pub(super) fn before_runner_codeunit(session: &mut Session, later: bool) {
+    session.set_start_language();
+    if later {
+        session.application_areas.clear();
+        session.last_error = Default::default();
+    }
+}
+
 /// What a test of a session that starts from a login it shares (`held`, see [`thaw_held`]) may not read: on the hub, without
 /// the held image (`thawed` false), the SingleInstance codeunits the held login left, whose state this session's own
 /// login set again. No table: a later codeunit under Codeunit or Function isolation reads the current rows of the tables

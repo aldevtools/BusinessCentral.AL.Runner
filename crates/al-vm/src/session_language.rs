@@ -36,4 +36,9 @@ impl Session {
         al_builtins::ops::set_turkic_code(al_builtins::native::is_turkic_language(language));
         al_builtins::filter::set_filter_language(language);
     }
+
+    /// Sets the language a session begins with (the host's).
+    pub fn set_start_language(&mut self) {
+        self.set_language(self.host.identity.global_language());
+    }
 }
