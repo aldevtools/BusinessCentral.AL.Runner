@@ -21,6 +21,7 @@ mod chain_numbers;
 mod chain_numbers_handed_on;
 mod chain_reach_per_test;
 mod chain_singles;
+mod clear_all_temp_rows_handler;
 mod code_coverage_refresh;
 mod compile_cache;
 mod crm_record_by_value;
