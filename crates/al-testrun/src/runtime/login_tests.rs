@@ -1262,15 +1262,15 @@ codeunit 51710 "Q Own Inserts"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // p3: Code conversion follows the session's language, which is the start language again after the login.
+    // p3: the language the login set is the session's, and Code conversion follows it.
     [Test]
-    procedure L1_TheLanguageTheSessionBeganWith()
+    procedure L1_TheLanguageTheLoginSet()
     var C: Code[10];
     begin
         C := 'i';
-        if GlobalLanguage() <> 1033 then
+        if GlobalLanguage() <> 1055 then
             Error('GlobalLanguage is %1', GlobalLanguage());
-        if C <> 'I' then
+        if C <> 'İ' then
             Error('Code of i is %1', C);
     end;
 
@@ -1392,9 +1392,7 @@ codeunit 51713 "Q Untouched"
 }
 "#;
 
-// The round-two wrong results (p3 Code conversion, p4 A3 and A4, RecordRef writes, p1 E1) give BC's result.
-// The language the login set is gone again under runner 130450 (corpus PR 2801, HeldStateMoreTests.al
-// HLSM_RunAnchor_First).
+// The round-two wrong results (p3 language, p4 A3 and A4, RecordRef writes, p1 E1) give BC's result.
 #[test]
 fn what_the_apps_own_login_subscribers_leave_is_there_in_every_form() {
     for codeunit in ["Q Own Inserts", "Q Ref Writes", "Q Own Event", "Q Untouched"] {
@@ -1435,7 +1433,7 @@ fn without_a_client_what_the_login_would_leave_is_refused() {
     // of this variant leaves the language alone).
     for codeunit in ["Q Own Inserts", "Q Own Event"] {
         let o = outcomes_in(&rows_only, DEP, codeunit, TestIsolation::Codeunit, true);
-        for (n, r) in o.iter().filter(|(n, _)| n != "L1_TheLanguageTheSessionBeganWith") {
+        for (n, r) in o.iter().filter(|(n, _)| n != "L1_TheLanguageTheLoginSet") {
             assert!(
                 matches!(r, Outcome::NotRun(w) if w.contains("session without a client")),
                 "{n}: {o:?}"

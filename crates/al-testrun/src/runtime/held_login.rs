@@ -143,16 +143,18 @@ fn shared_login(session: &Session, own_login: bool) -> Option<std::sync::Arc<al_
     }
 }
 
-/// What BC sets back in the session between the login and a test codeunit's OnRun. Runner 130450 (`hub_leg` false) starts
+/// What BC sets back in the session between the login and a test codeunit's OnRun. In the session runner 130450 runs its
+/// codeunits in after the held login (`own_login`; with no hub session before, BC keeps the login's language, al-testrun
+/// runtime/login_tests.rs L1_TheLanguageTheLoginSet) it starts
 /// each codeunit with the language the session began with, not the one the login set (HeldStateMoreTests.al
 /// HLSM_RunAnchor_First, HLSM_RunAnchor_Second, HLSM_RunAfterSet_Second); the WorkDate stays the login's. A language
 /// the session had before the login (install code's, `before_login`) is not measured and stays. On the hub, when
 /// the run's one login is held, OnRun reads no last error, although the login left one (HLSM_HubAnchor_First,
 /// HLSM_AreaNext_First); under runner 130450 it reads the login's (HLSM_RunAnchor_First). The mark of the assumption
 /// `login-state-before-onrun` when the login had changed what is set back.
-pub(super) fn before_onrun(session: &mut Session, hub_leg: bool, before_login: i32) -> HitBits {
+pub(super) fn before_onrun(session: &mut Session, hub_leg: bool, own_login: bool, before_login: i32) -> HitBits {
     let changed = match hub_leg {
-        false => session.set_back_login_language(before_login),
+        false => own_login && session.set_back_login_language(before_login),
         true => session.login_held().is_some() && std::mem::take(&mut session.last_error) != Default::default(),
     };
     match changed {

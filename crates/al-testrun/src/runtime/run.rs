@@ -301,7 +301,7 @@ fn open_company(
         LoginPlan::Run => login(session)?,
     };
     session.note_login_end();
-    let hits = hits | held_login::before_onrun(session, scratch.hub_leg, before_login);
+    let hits = hits | held_login::before_onrun(session, scratch.hub_leg, own_login, before_login);
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
     if let Some(shift) = perturb.work_date {
