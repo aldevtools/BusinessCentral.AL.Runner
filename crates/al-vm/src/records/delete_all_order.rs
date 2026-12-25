@@ -214,7 +214,7 @@ impl Session {
             needs_true: webhook
                 || matches!(method, RecordOp::Get | RecordOp::FindFirst)
                 || (method == RecordOp::FindSet && row.probed_reads != Some(t.object)),
-            find_set: (method == RecordOp::FindSet).then(|| Rc::as_ptr(rec) as usize),
+            find_set: (method == RecordOp::FindSet).then_some(Rc::as_ptr(rec) as usize),
         })
     }
 
