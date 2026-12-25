@@ -604,6 +604,14 @@ fn boolean_in_language(language: Option<i32>, text: &str, number: i64, call: Eva
     }
 }
 
+/// How this `Evaluate` into a Boolean is called.
+fn boolean_call(c: &dyn Ctx, place: Place, a: &[Value]) -> EvaluateCall {
+    EvaluateCall {
+        ret_used: c.ret_used(),
+        measured: place == Place::Variable && a.len() == 2 && matches!(a[1], Value::Text(_)),
+    }
+}
+
 fn raise_boolean_error(language: i32, text: &str) -> Result<Value, Signal> {
     crate::native::raise(boolean_error(language, text), "Evaluate")
 }
@@ -2250,10 +2258,6 @@ fn evaluate_with_max(
             None => Value::Boolean(false),
         });
     }
-    let boolean_call = EvaluateCall {
-        ret_used: c.ret_used(),
-        measured: place == Place::Variable && a.len() == 2 && matches!(a[1], Value::Text(_)),
-    };
     let parsed = match &a[0] {
         Value::Date(..) | Value::DateTime(_)
             if place == Place::Variable
@@ -2267,7 +2271,12 @@ fn evaluate_with_max(
         Value::BigInteger(_) => filter_text::or_rejected(c, place, &text, big_integer(&text, number))?,
         Value::Decimal(_) => filter_text::or_rejected(c, place, &text, decimal(&text, number))?,
         Value::Duration(_) => duration(&text, number, c.language())?,
-        Value::Boolean(_) => boolean_in_language(c.session_locale().map(|l| l.0), &text, number, boolean_call)?,
+        Value::Boolean(_) => boolean_in_language(
+            c.session_locale().map(|l| l.0),
+            &text,
+            number,
+            boolean_call(c, place, a),
+        )?,
         Value::Guid(_) => guid(&text)?,
         // A Char reads one character, any (a blank, `?`, NUL, `é`, `¶`, `€`), with format 0 and 9 alike, in English and German; the
         // empty text, two characters and more (`AB`, `65`, `256`, `-1`, `a b`, `1D`) are rejected (format-evaluate/format-matrix/
@@ -2426,7 +2435,9 @@ fn evaluate_with_max(
                 (Some(n @ (1030 | 1036 | 1043 | 2067)), "Boolean") => raise_boolean_error(n, &text),
                 // Under 1044 and 1053 only the measured call and words (localization/global-language/
                 // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053).
-                (Some(n @ (1044 | 1053)), "Boolean") if measured_statement_error(n, &text, boolean_call) => {
+                (Some(n @ (1044 | 1053)), "Boolean")
+                    if measured_statement_error(n, &text, boolean_call(c, place, a)) =>
+                {
                     raise_boolean_error(n, &text)
                 }
                 (Some(n @ (1044 | 1053)), "Boolean") if number == 0 => unsupported(format!(

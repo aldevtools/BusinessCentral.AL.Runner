@@ -1009,14 +1009,9 @@ impl Session {
             RecordOp::GetFilters => self
                 .get_filters(rec, t, crate::views::FiltersOf::Record)
                 .map(|s| Value::Text(s.into())),
-            RecordOp::GetFilter => {
-                let pos = arg_pos(args, 0)?;
-                match self.measured_boolean_filter_text(rec, pos) {
-                    Some(text) => Ok(text),
-                    None => self.field_filter_text(rec, pos),
-                }
-                .map(|s| Value::Text(s.into()))
-            }
+            RecordOp::GetFilter => self
+                .record_filter_text(rec, arg_pos(args, 0)?)
+                .map(|s| Value::Text(s.into())),
             RecordOp::GetView => {
                 let use_names = match args.first() {
                     Some(v) => ops::truthy(v)?,

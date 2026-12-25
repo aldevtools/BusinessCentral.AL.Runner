@@ -2,7 +2,7 @@
 //! Swedish filter texts of the measured shape (al-runner issues 8197 and 8199; corpus:"LT GL Filter Language"/BooleanWords,
 //! corpus:"LT GL Filter Language"/BooleanForeignWords). Entry points: `boolean_filter_error` (by the SetFilter arm of
 //! `records/op_inner.rs`), `measured_boolean_filter` (by `records/measured_setfilter.rs`),
-//! `measured_boolean_filter_text` (by the GetFilter arm of `recmeta.rs`).
+//! `record_filter_text` (by the GetFilter arm of `recmeta.rs`).
 
 use super::*;
 
@@ -31,13 +31,21 @@ impl Session {
         }
     }
 
+    /// The text of `Record.GetFilter`.
+    pub(crate) fn record_filter_text(&self, rec: &Rc<RefCell<RecordState>>, pos: usize) -> Result<String, Signal> {
+        match self.measured_boolean_filter_text(rec, pos) {
+            Some(text) => Ok(text),
+            None => self.field_filter_text(rec, pos),
+        }
+    }
+
     /// `Record.GetFilter` of a Boolean field whose filter holds false, under 1044 and 1053, in the shape measured: the only filter
     /// of the field, set under the language in force, on a record that is not temporary, in filter group 0; false alone
     /// (corpus:"LT GL Filter Language"/BooleanRoundTrip by SetRange, corpus:"LT GL Filter Language"/BooleanWords by SetFilter), and
     /// `Ja|Nej` under 1053 (corpus:"LT GL Filter Language"/BoolFilter_Words_Swedish1053), also from `%1|%2`, which GetFilter reads
     /// back as the two words (corpus:"LT ECR Enum Readers"/ECR_FilterTexts_2067). `None` keeps `field_filter_text`, which
     /// refuses a false under these languages.
-    pub(crate) fn measured_boolean_filter_text(&self, rec: &Rc<RefCell<RecordState>>, pos: usize) -> Option<String> {
+    fn measured_boolean_filter_text(&self, rec: &Rc<RefCell<RecordState>>, pos: usize) -> Option<String> {
         let language = self.global_language();
         let r = rec.borrow();
         if r.temporary || r.filter_group != 0 {
