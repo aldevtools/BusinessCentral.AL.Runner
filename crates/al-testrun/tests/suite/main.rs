@@ -103,6 +103,7 @@ mod query_record_id_column;
 mod recordid_format_translated;
 mod recordref_into_record;
 mod refused_chain_link;
+mod relation_lookup_close_only;
 mod report_default_layout;
 mod report_render_discarded;
 mod report_request_values;

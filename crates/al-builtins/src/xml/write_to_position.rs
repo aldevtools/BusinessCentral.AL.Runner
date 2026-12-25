@@ -19,7 +19,7 @@ pub(super) const UTF8_MARK: &[u8] = &[0xEF, 0xBB, 0xBF];
 /// with `XmlDeclaration.Create('1.0', 'utf-8', '')` (`DeclarationUtf8_*`) or `XmlDeclaration.Create('1.0', 'iso-8859-1', '')`
 /// (`DeclarationLatin1_*`); or without a declaration, a processing instruction and then the root element (77586 form 31,
 /// XmlWriteToStreamReceivers.al:380).
-fn document_form(h: &Handle) -> Option<Written> {
+pub(super) fn document_form(h: &Handle) -> Option<Written> {
     let (decl, kids) = with(h, |d| match d {
         XData::Document { decl, children } => Some((decl.clone(), children.clone())),
         _ => None,
@@ -155,7 +155,7 @@ fn measured_history(b: &crate::stream::BlobBuf, now: Written, recv: Receiver, st
     (h.out_opens(), h.empty_opens, earlier) == (1, 1, true)
 }
 
-/// The [`Written`] a history records as `kind`.
+/// The [`Written`] a history records as `kind`, `None` for one no measured history holds.
 fn written_from(kind: u8) -> Option<Written> {
     use Written::*;
     [
@@ -192,8 +192,9 @@ pub(super) struct Placed {
 }
 
 /// Records one `WriteTo(OutStream)` of an XML node into `stream`, whatever it wrote or raised (every caller, after it ran):
-/// `placed`, or `None` for main's write.
-pub(super) fn note_write_to(stream: &Value, placed: Option<Placed>) {
+/// `placed`, or `None` for main's write. `whole`: what main writes, for a node that stopped where `stream_after_stop` says
+/// what the next write does, and whether main's write carries the position the Blob's streams share.
+pub(super) fn note_write_to(stream: &Value, placed: Option<Placed>, whole: Option<(String, bool)>) {
     if let Ok((b, _)) = crate::stream::out_buf(Some(&mut stream.clone())) {
         let mut buf = b.borrow_mut();
         let (edits, texts) = (buf.content_edits, buf.line_breaks.default_text_writes());
@@ -209,6 +210,9 @@ pub(super) fn note_write_to(stream: &Value, placed: Option<Placed>) {
             texts,
         });
         buf.line_breaks.note_xml_write_to(last, differs, main_bytes);
+        if let Some((text, shares)) = whole {
+            crate::stream_after_stop::note(&mut buf, &[UTF8_MARK, text.as_bytes()].concat(), shares);
+        }
     }
 }
 
@@ -226,6 +230,7 @@ pub(super) fn note_write_to(stream: &Value, placed: Option<Placed>) {
 pub(super) fn before_main_write(stream: &Value) -> Result<(), Signal> {
     let (b, _) = crate::stream::out_buf(Some(&mut stream.clone()))?;
     let mut buf = b.borrow_mut();
+    crate::stream_after_stop::put_main_back(&mut buf);
     let since = (buf.content_edits, buf.line_breaks.default_text_writes());
     let Some(l) = buf.line_breaks.xml_last else {
         return Ok(());
@@ -241,7 +246,7 @@ pub(super) fn before_main_write(stream: &Value) -> Result<(), Signal> {
         (true, None, Some(main)) => {
             buf.line_breaks.xml_differs_from_main = false;
             drop(buf);
-            crate::stream::replace_bytes(&b, &main);
+            crate::stream_line_breaks::replace_bytes(&b, &main);
             b.borrow_mut().write_pos = 0;
             Ok(())
         }
@@ -289,7 +294,7 @@ fn measured_after_text(recv: Receiver, h: &Handle, place: Place) -> bool {
                 || (recv, kind(h)) == (Receiver::Node, "XmlAttribute")
         }
         Place::PiInTree | Place::PiBesideRoot | Place::OwnAttribute => true,
-        Place::TextInElement | Place::MarkupInElement | Place::NestedAttribute => false,
+        Place::TextInElement | Place::MarkupInElement | Place::NestedAttribute | Place::OwnNamespace => false,
     }
 }
 
@@ -330,6 +335,7 @@ pub(super) fn kept_before_value(
     };
     let (b, enc) = crate::stream::out_buf(Some(&mut stream.clone()))?;
     let buf = b.borrow();
+    let again = place == Place::OwnNamespace && crate::stream_after_stop::holds_stop(&buf, enc, &says_utf8(&value));
     let tos = buf.line_breaks.xml_write_tos;
     let fresh = (buf.bytes.len(), buf.write_pos, tos) == (0, 0, 0);
     let after_text = tos == 0
@@ -337,7 +343,7 @@ pub(super) fn kept_before_value(
         && (buf.bytes.len(), buf.write_pos) == (3, 3)
         && measured_after_text(recv, h, place);
     let second = tos == 1 && matches!(place, Place::Alone | Place::TextInElement);
-    let history = (fresh || after_text || second) && measured_history(&buf, w, recv, true);
+    let history = again || (fresh || after_text || second) && measured_history(&buf, w, recv, true);
     let measured = (enc, bad.c, history) == (crate::stream::Encoding::MsDos, '\u{1}', true);
     if !measured {
         return Ok(None);
@@ -356,21 +362,86 @@ pub(super) fn kept_before_value(
     Ok(Some((value, placed)))
 }
 
-/// Writes `kept`, what [`kept_before_value`] kept of `h` (a document's declaration made to say `utf-8` by the caller), at the
-/// stream's position: the byte order mark first at position 0, also when `kept` is empty (77583 `xmltext`,
+/// What `WriteTo(XmlWriteOptions, OutStream)` keeps of a document or element that raises at `bad` (a row of
+/// `first_stops`): what was written up to the start of the value, into the stream the corpus measured
+/// (corpus:"Xml Invalid Chars Paths", corpus:"Xml Invalid Chars Elem Paths", observation `DocOptStream`): one OutStream made
+/// without an encoding on an empty Temp Blob, nothing written, or the same stop once before (`stream_after_stop`). `None` for every other stream, which keeps main's result.
+pub(super) fn kept_with_options(stream: &Value, bad: &Unwritable) -> Result<Option<String>, Signal> {
+    let (b, enc) = crate::stream::out_buf(Some(&mut stream.clone()))?;
+    let kept = bad.value_start.as_ref().map(|(value, _)| says_utf8(value));
+    let buf = b.borrow();
+    if let Some(kept) = &kept
+        && crate::stream_after_stop::holds_stop(&buf, enc, kept)
+    {
+        return Ok(Some(kept.clone()));
+    }
+    let opens = (buf.line_breaks.out_opens(), buf.line_breaks.empty_opens);
+    let empty = (buf.bytes.len(), buf.write_pos, buf.line_breaks.xml_write_tos);
+    if (enc, opens, empty) != (crate::stream::Encoding::MsDos, (1, 1), (0, 0, 0)) {
+        return Ok(None);
+    }
+    Ok(kept)
+}
+
+/// Writes `kept`, what [`kept_before_value`] or [`kept_with_options`] kept of `h` (a document's declaration made to say
+/// `utf-8` by the caller), at the stream's position: the byte order mark first at position 0, also when `kept` is empty (77583 `xmltext`,
 /// XmlWriteToStreamWriters.al:224, and `textnode`: 3 bytes); the position stays (XmlWriteToStreamReceivers.al:17-:20).
 /// Nothing for an XmlAttribute (77583 `attribute`).
 pub(super) fn write_kept(h: &Handle, stream: &mut Value, kept: &str) -> Result<(), Signal> {
     if kind(h) == "XmlAttribute" {
         return Ok(());
     }
-    let (b, _) = crate::stream::out_buf(Some(stream))?;
+    let (b, enc) = crate::stream::out_buf(Some(stream))?;
+    if crate::stream_after_stop::holds_stop(&b.borrow(), enc, kept) {
+        // The same stop again writes the same bytes over the held ones (2704 `SameAgain`).
+        crate::assumptions::assume(crate::assumptions::Assumption::XmlWriteToAfterStop);
+        return Ok(());
+    }
     let pos = b.borrow().write_pos;
     let mut bytes = if pos == 0 { UTF8_MARK.to_vec() } else { Vec::new() };
     bytes.extend_from_slice(kept.as_bytes());
     crate::stream::write_bytes(&b, &bytes);
     b.borrow_mut().write_pos = pos;
     Ok(())
+}
+
+/// `text` of a document without a declaration, as its bytes in a stream say it.
+pub(super) fn says_utf8(text: &str) -> String {
+    text.replacen(
+        "<?xml version=\"1.0\" encoding=\"utf-16\"?>",
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>",
+        1,
+    )
+}
+
+/// Writes `text` after a stop (`stream_after_stop`, 2704 `Doc`, `DocOpt`, `Element`, `TextThenDocOpt`): a document without a
+/// declaration, its only child the root element, or an element without XmlWriteOptions, each through its own type. `false`,
+/// nothing written: another node, or no stop before it.
+pub(super) fn write_after_stop(
+    recv: Receiver,
+    h: &Handle,
+    with_options: bool,
+    stream: &mut Value,
+    text: &str,
+) -> Result<bool, Signal> {
+    let measured = match kind(h) {
+        "XmlDocument" => document_form(h) == Some(Written::Document),
+        "XmlElement" => !with_options,
+        _ => false,
+    };
+    let (b, enc) = crate::stream::out_buf(Some(stream))?;
+    if !(measured && recv == Receiver::Own && crate::stream_after_stop::goes_on(&b.borrow(), enc)) {
+        return Ok(false);
+    }
+    let on_main = [UTF8_MARK, text.as_bytes()].concat();
+    crate::stream_after_stop::measured(&b, enc, Some((&on_main, false)), || {
+        crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Written, || {
+            let pos = b.borrow().write_pos;
+            crate::stream::write_bytes(&b, if pos == 0 { &on_main } else { text.as_bytes() });
+            b.borrow_mut().write_pos = pos;
+            Ok(true)
+        })
+    })
 }
 
 /// Writes `text`, the serialised receiver `h`, as the module header says, and answers where it wrote; `None` (nothing

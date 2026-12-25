@@ -1,9 +1,9 @@
 # Flows
 
-Call chains of the main flows. `docs/codemap.md` says which module owns what.
+Call chains of the main flows. `docs/codemap.md` and `docs/codemap/` say which module owns what.
 
 Each chain is `caller -> callee` in call order; `[a, b]` means both happen in that order. Names are
-functions or methods; the file is in `docs/codemap.md`.
+functions or methods; the file is in the code map.
 
 ### Corpus run: from main to a test outcome
 

@@ -2016,6 +2016,10 @@ pub struct Field {
     /// A `modify` block of a table extension sets the field's `Caption` or `CaptionML`.
     #[serde(default)]
     pub caption_modified: bool,
+    /// The table extensions (objects) whose `modify` block sets the field's `OptionCaption` or `OptionCaptionML`, in merge
+    /// order: the last one gives the text in `properties`.
+    #[serde(default)]
+    pub option_caption_modified_by: Vec<u32>,
 }
 
 impl Field {
@@ -2249,6 +2253,10 @@ pub struct Routine {
     /// The routine is declared `internal`.
     #[serde(default)]
     pub internal: bool,
+    /// The parameters its source declares, as far as a caller by name needs them (`ErrorInfo.AddAction`). Also set on a routine that
+    /// has no body because nothing reached it or it was refused, whose `params` and `locals` are empty.
+    #[serde(default)]
+    pub signature: al_builtins::native::Signature,
 }
 
 fn no_pos() -> u32 {
@@ -2752,6 +2760,7 @@ mod tests {
             has_with: false,
             local: false,
             internal: false,
+            signature: Default::default(),
         }
     }
 
@@ -2874,6 +2883,7 @@ mod tests {
                     has_with: false,
                     local: false,
                     internal: false,
+                    signature: Default::default(),
                     body: vec![
                         Stmt::Pos(0),
                         Stmt::Assign(
