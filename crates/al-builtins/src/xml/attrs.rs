@@ -335,10 +335,10 @@ fn attrs_get_name_lookup(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
         attrs_of(&owner).into_iter().find(|x| {
             with(
                 x,
-                |d| matches!(d, XData::Attribute { local: l, ns, .. } if l == local && ns == uri),
+                |d| matches!(d, XData::Attribute { local: l, ns, .. } if l == local && ns == uri && !is_default_declaration(l, ns)),
             )
         })
-    } else if is_ncname(&name) {
+    } else if may_be_ncname(&name) {
         let plain = attrs_of(&owner)
             .into_iter()
             .find(|x| has_local_name(x, &name) && !in_unprefixed_namespace(x));
@@ -362,10 +362,22 @@ fn attrs_get_name_lookup(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
     }
 }
 
-/// The namespace and the local name of `{namespace}local`. `None` also for the reserved namespaces, which the probe has not.
+/// The namespace and the local name of `{namespace}local`.
 fn expanded_name(name: &str) -> Option<(&str, &str)> {
     let (uri, local) = name.strip_prefix('{')?.rsplit_once('}')?;
-    (!uri.is_empty() && uri != XMLNS_URI && uri != XML_URI && is_ncname(local)).then_some((uri, local))
+    (!uri.is_empty() && may_be_ncname(local)).then_some((uri, local))
+}
+
+/// Whether the ASCII characters of `name` allow an XML name. The others are not checked: BC takes a combining mark, which
+/// [`is_ncname`] has not, and stops the test at a superscript digit, which it has. Such a name keeps its answer, a miss.
+fn may_be_ncname(name: &str) -> bool {
+    name.chars().next().is_some_and(|c| !c.is_ascii() || is_name_start(c))
+        && name.chars().all(|c| !c.is_ascii() || is_name_char(c))
+}
+
+/// The default declaration `xmlns` is stored in the xmlns namespace; BC has it in none.
+fn is_default_declaration(local: &str, ns: &str) -> bool {
+    local == "xmlns" && ns == XMLNS_URI
 }
 
 /// An attribute without a prefix whose local name is `name`.
@@ -376,18 +388,17 @@ fn has_local_name(x: &Handle, name: &str) -> bool {
     )
 }
 
-/// An attribute in a namespace that has no prefix of its own: made by a call, not read from text. The default declaration
-/// `xmlns` is stored in the xmlns namespace and is none.
+/// An attribute in a namespace that has no prefix of its own: made by a call, not read from text.
 fn in_unprefixed_namespace(x: &Handle) -> bool {
     with(
         x,
-        |d| matches!(d, XData::Attribute { prefix, local, ns, .. } if prefix.is_empty() && !ns.is_empty() && !(local == "xmlns" && ns == XMLNS_URI)),
+        |d| matches!(d, XData::Attribute { prefix, local, ns, .. } if prefix.is_empty() && !ns.is_empty() && !is_default_declaration(local, ns)),
     )
 }
 
-/// Whether Get by `name` passes over an attribute only the probe measures: one in a namespace that a call made. The pin
-/// `get_no_ns` has the one [`set_by_set_attribute`] with the result used; `measured` tells that form, or a hit, from a miss
-/// as a statement.
+/// Whether Get by `name` passes over an attribute only the probe measures: one in a namespace that a call made. Of the one
+/// [`set_by_set_attribute`] the pin `get_no_ns` has a miss with the result used, and a hit beside it was always answered so;
+/// `measured` tells these two from a miss as a statement.
 fn skips_a_namespaced_one(owner: &Handle, name: &str, measured: bool) -> bool {
     attrs_of(owner)
         .iter()

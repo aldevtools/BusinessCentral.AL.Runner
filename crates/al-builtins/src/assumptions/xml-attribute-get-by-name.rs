@@ -1,8 +1,8 @@
 XmlAttributeGetByName => {
     id: "xml-attribute-get-by-name",
-    assumed: "`XmlAttributeCollection.Get(Name, var Attribute)` finds only an attribute in no namespace (al-builtins `xml/attrs.rs` `attrs_get_name_lookup`). Through this entry: an attribute of that local name in a namespace without a prefix of its own, made by XmlAttribute.Create and Add, XmlAttributeCollection.Set or XmlElement.SetAttribute with the xml or xmlns namespace too, or copied with its element, is passed over wherever it stands; one made by XmlElement.SetAttribute also when nothing is found and Get is a statement (with the result used it is pinned, corpus:\"LT XmT Attributes\"/SetGet_Attribute_Namespace). A miss is false, or XmlNodeNotFound naming the name as a statement. A name `{namespace}local` finds the attribute of that namespace. Refused: any other name that is no XML name, for which BC stops the test, and an expanded name with the xml or xmlns namespace. When the probe is pinned, `skips_a_namespaced_one`, `set_by_set_attribute` and `XmlCell::set_with_namespace` can go",
+    assumed: "`XmlAttributeCollection.Get(Name, var Attribute)` finds only an attribute in no namespace (al-builtins `xml/attrs.rs` `attrs_get_name_lookup`). Through this entry: an attribute of that local name in a namespace without a prefix of its own, made by XmlAttribute.Create and Add, XmlAttributeCollection.Set or XmlElement.SetAttribute with the xml or xmlns namespace too, or copied with its element, is passed over wherever it stands; one made by XmlElement.SetAttribute also when nothing is found and Get is a statement (with the result used it is pinned, corpus:\"LT XmT Attributes\"/SetGet_Attribute_Namespace). A miss is false, or XmlNodeNotFound naming the name as a statement. A name `{namespace}local` finds the attribute of that namespace, xml:lang and the declaration of a prefix too; the default declaration is in none. Refused: any other name that is no XML name by its ASCII characters, for which BC stops the test. Other characters are not checked: BC also stops at a superscript digit, where the answer stays a miss. When the probe is pinned, `skips_a_namespaced_one`, `set_by_set_attribute` and `XmlCell::set_with_namespace` can go",
     tests: "No Microsoft test.",
-    probe: "Corpus PR 9999 (open), datatypes/xmlattributecollection/get/XMLAttributeGetByName.Codeunit.al, codeunit 77375, 42 tests (the 29 that run through this entry are awaited), measured on a local Business Central. The CI of that pull request measures every supported major.",
+    probe: "Corpus PR 9999 (open), datatypes/xmlattributecollection/get/XMLAttributeGetByName.Codeunit.al, codeunit 77375, 49 tests (the 35 that run through this entry are awaited), measured on a local Business Central. The CI of that pull request measures every supported major.",
     awaiting: Awaiting {
         issues: &[8173],
         cases: &[
@@ -35,6 +35,12 @@ XmlAttributeGetByName => {
             r#"corpus-pr9999:"XML Attribute Get By Name"/XmlAttributeCollection_Get_DeclarationSetAttributeXmlns_NotFoundByPrefix"#,
             r#"corpus-pr9999:"XML Attribute Get By Name"/XmlAttributeCollection_Get_XmlLangCreated_NotFoundByLocalName"#,
             r#"corpus-pr9999:"XML Attribute Get By Name"/XmlAttributeCollection_Get_ExpandedName_FindsByNamespace"#,
+            r#"corpus-pr9999:"XML Attribute Get By Name"/XmlAttributeCollection_Get_ExpandedName_XmlNamespace_FindsXmlLang"#,
+            r#"corpus-pr9999:"XML Attribute Get By Name"/XmlAttributeCollection_Get_ExpandedName_XmlnsNamespace_FindsTheDeclaration"#,
+            r#"corpus-pr9999:"XML Attribute Get By Name"/XmlAttributeCollection_Get_ExpandedName_Created_FindsByNamespace"#,
+            r#"corpus-pr9999:"XML Attribute Get By Name"/XmlAttributeCollection_Get_DefaultDeclarationCreated_FoundAsXmlns"#,
+            r#"corpus-pr9999:"XML Attribute Get By Name"/XmlAttributeCollection_Get_DefaultDeclarationCollectionSet_FoundAsXmlns"#,
+            r#"corpus-pr9999:"XML Attribute Get By Name"/XmlAttributeCollection_Get_DefaultDeclarationSetAttribute_FoundAsXmlns"#,
         ],
         since: "2026-12-25",
     },

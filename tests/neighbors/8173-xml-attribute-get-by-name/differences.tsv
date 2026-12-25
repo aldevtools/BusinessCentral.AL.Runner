@@ -15,3 +15,6 @@ NB AG Tests::Collection_Variable	ASSUMED xml-attribute-get-by-name (corpus PR 99
 NB AG Tests::Refused_PrefixedName	REFUSED XmlAttributeCollection.Get of a name that is no XML name
 NB AG Tests::Refused_EmptyName	REFUSED XmlAttributeCollection.Get of a name that is no XML name
 NB AG Tests::Refused_NameWithSpace	REFUSED XmlAttributeCollection.Get of a name that is no XML name
+NB AG Tests::Expanded_XmlLang	ASSUMED xml-attribute-get-by-name (corpus PR 9999 XmlAttributeCollection_Get_ExpandedName_XmlNamespace_FindsXmlLang)
+NB AG Tests::Expanded_Declaration	ASSUMED xml-attribute-get-by-name (corpus PR 9999 XmlAttributeCollection_Get_ExpandedName_XmlnsNamespace_FindsTheDeclaration)
+NB AG Tests::Expanded_DefaultDeclaration	ASSUMED xml-attribute-get-by-name (corpus PR 9999 XmlAttributeCollection_Get_ExpandedName_XmlnsNamespace_FindsTheDeclaration)

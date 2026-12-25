@@ -124,17 +124,7 @@ fn a_pinned_answer_is_clean() {
 #[test]
 fn a_name_that_is_no_xml_name_refuses() {
     for name in [
-        "p:a",
-        "a:",
-        ":a",
-        "",
-        " ",
-        "a b",
-        "1a",
-        "{}a",
-        "{urn:p}",
-        "{urn:p",
-        "{http://www.w3.org/2000/xmlns/}p",
+        "p:a", "a:", ":a", "", " ", "a b", "1a", "{}a", "{urn:p}", "{urn:p", "@a",
     ] {
         let src = format!(
             "codeunit 69979 D {{ procedure F(): Text var Doc: XmlDocument; E: XmlElement; A: XmlAttribute; begin \
@@ -147,4 +137,12 @@ fn a_name_that_is_no_xml_name_refuses() {
             "{name}: {r:?}"
         );
     }
+}
+
+/// The runner reads no name with a combining mark, so a Get by one can only miss, as on BC (the open probe, `CombiningMark_Found`).
+#[test]
+fn a_name_with_a_combining_mark_misses() {
+    let src = "codeunit 69980 D { procedure F(): Text var E: XmlElement; A: XmlAttribute; begin \
+               E := XmlElement.Create('e'); E.SetAttribute('e', '1'); exit(Format(E.Attributes().Get('e\u{301}', A))); end; }";
+    assert_eq!(al_testkit::text(al_testkit::run_in(src, "D", "F")), "No");
 }

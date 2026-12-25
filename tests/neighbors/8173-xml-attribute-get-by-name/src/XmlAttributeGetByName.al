@@ -155,6 +155,33 @@ codeunit 50100 "NB AG Tests"
     end;
 
     [Test]
+    procedure Expanded_XmlLang()
+    var
+        E: XmlElement;
+    begin
+        Load('<r xml:lang="en" lang="plain"/>', E);
+        AreEqual('Yes en', Get(E, '{http://www.w3.org/XML/1998/namespace}lang'));
+    end;
+
+    [Test]
+    procedure Expanded_Declaration()
+    var
+        E: XmlElement;
+    begin
+        Load('<r xmlns:p="urn:p" p="plain"/>', E);
+        AreEqual('Yes urn:p', Get(E, '{http://www.w3.org/2000/xmlns/}p'));
+    end;
+
+    [Test]
+    procedure Expanded_DefaultDeclaration()
+    var
+        E: XmlElement;
+    begin
+        Load('<r xmlns="urn:d"/>', E);
+        AreEqual('No ', Get(E, '{http://www.w3.org/2000/xmlns/}xmlns'));
+    end;
+
+    [Test]
     procedure Caller_TableProcedure()
     var
         Rec: Record "NB AG Row";
@@ -270,6 +297,25 @@ codeunit 50100 "NB AG Tests"
     begin
         Load('<r xmlns="urn:d"/>', E);
         AreEqual('Yes urn:d', Get(E, 'xmlns'));
+    end;
+
+    [Test]
+    procedure Unchanged_DefaultDeclarationSet()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r', 'urn:d');
+        E.SetAttribute('xmlns', 'urn:d');
+        AreEqual('Yes urn:d', Get(E, 'xmlns'));
+    end;
+
+    [Test]
+    procedure Unchanged_CombiningMark()
+    var
+        E: XmlElement;
+    begin
+        Load('<r a="1"/>', E);
+        AreEqual('No ', Get(E, 'é'));
     end;
 
     [Test]
