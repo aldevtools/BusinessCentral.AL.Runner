@@ -651,14 +651,13 @@ impl Session {
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
                     // SH_FindRecordPart_HostNextLastPrevious `next x3 part log`: one read for three moves, two of them inside
                     // H1).
+                    let on_factbox_line = matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows)
+                        && super::open::on_factbox_line(child)
+                        && self.view_row_count(child)? == 0;
                     self.part_sync_keeps_same_link = (matches!(how, Sync::Move { .. })
                         && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
-                    .or_else(|| {
-                        (matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows)
-                            && super::open::on_factbox_line(child))
-                        .then_some(true)
-                    })
+                    .or_else(|| on_factbox_line.then_some(true))
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
                     let r = self.sync_part(st, *i, child);

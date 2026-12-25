@@ -136,7 +136,7 @@ impl Session {
             && !(measured && self.only_part(host) && (e.code == "NCLCSRTS:TableErrorStr" || row_not_there(e)))
         {
             // The merged tests' form, or a neighbor of it that no cell contradicts.
-            return if h.lookup && by_error {
+            return if h.lookup && by_error && measured && self.only_part(host) {
                 Answer::Aborted
             } else {
                 Answer::Swallowed
@@ -164,7 +164,7 @@ impl Session {
         } else if !measured {
             // With a part linked through a Provider BC ends the test ("Page ... has to close.").
             Answer::Refused("beside a part linked through a Provider or a part of another unmeasured form")
-        } else if h.lookup && by_error {
+        } else if h.lookup && by_error && self.only_part(host) {
             Answer::Aborted
         } else if !h.lookup && e.code == "NCLCSRTS:TableErrorStr" && self.only_part(host) {
             // FieldError.
@@ -213,19 +213,37 @@ impl Session {
     }
 
     /// Whether part `control` of `host` has the form of every part of the cells with two or more: a visible ListPart with AutoSplitKey
-    /// and DelayedInsert that reads its whole table and may be written, linked by one field or not at all.
+    /// and DelayedInsert, linked by one field or not at all, whose page and control set nothing else that can matter.
     pub(super) fn part_measured_beside(&self, host: &St, control: usize) -> bool {
-        const LIMITS: [&str; 7] = [
-            "sourcetableview",
-            "sourcetabletemporary",
-            "editable",
-            "insertallowed",
-            "modifyallowed",
-            "deleteallowed",
-            "populateallfields",
+        // The properties the cells set, and those that only name, describe or place the page or the control.
+        const PAGE: [&str; 13] = [
+            "pagetype",
+            "sourcetable",
+            "autosplitkey",
+            "delayedinsert",
+            "caption",
+            "captionml",
+            "applicationarea",
+            "usagecategory",
+            "extensible",
+            "permissions",
+            "obsoletestate",
+            "obsoletereason",
+            "obsoletetag",
+        ];
+        const CONTROL: [&str; 9] = [
+            "subpagelink",
+            "updatepropagation",
+            "visible",
+            "applicationarea",
+            "caption",
+            "captionml",
+            "tooltip",
+            "tooltipml",
+            "provider",
         ];
         let engine = self.engine();
-        let link = page_of(&engine, host).controls[control].part_link.as_ref();
+        let at_host = &page_of(&engine, host).controls[control];
         let h = host.borrow();
         let Some((_, part)) = h.parts.iter().find(|(i, _)| *i == control) else {
             return false;
@@ -237,14 +255,19 @@ impl Session {
                 .iter()
                 .any(|(k, v)| k.eq_ignore_ascii_case(name) && is_true(v))
         };
+        let only = |known: &[&str], name: &str| known.contains(&name.to_ascii_lowercase().as_str());
         engine.object_facts[object].page_type_lower() == "listpart"
             && on("AutoSplitKey")
             && on("DelayedInsert")
-            && !(properties.iter()).any(|(k, _)| LIMITS.contains(&k.to_ascii_lowercase().as_str()))
+            && properties.iter().all(|(k, _)| only(&PAGE, k))
+            && at_host.props.iter().all(|(k, _)| only(&CONTROL, k))
             && !self.declares(part, "onfindrecord")
             && !self.declares(part, "onnextrecord")
-            && link
-                .is_none_or(|l| l.provider.is_none() && matches!(l.entries.as_slice(), [] | [ir::LinkEntry::Field(..)]))
+            && at_host.part_link.as_ref().is_none_or(|l| {
+                l.provider.is_none()
+                    && l.view.is_none()
+                    && matches!(l.entries.as_slice(), [] | [ir::LinkEntry::Field(..)])
+            })
     }
 
     /// Whether part `control` of `host`, a Card or a Document, has one link field, with a TableRelation that names a table alone.
@@ -575,9 +598,9 @@ impl Session {
                 "a part read again on another row of the host after a link value failed its validation as the host opened (not pinned)",
             );
         }
-        if (host.borrow().failed_link.as_ref()).is_some_and(|l| l.scope == FailedLinkScope::AsBefore) {
+        if (host.borrow().failed_link.as_ref()).is_some_and(|l| l.scope != FailedLinkScope::Measured) {
             return unsupported(
-                "a part read again after its link value failed its validation as the host opened, beside a part of an unmeasured form or with an error other than Error(...) (not pinned)",
+                "a part read again after its link value failed its validation as the host opened, on a host that is no Card or Document, beside a part of an unmeasured form or with an error other than Error(...) (not pinned)",
             );
         }
         assume(Assumption::PartLinkErrorSwallowed);
@@ -727,7 +750,11 @@ pub(in crate::pages) fn refuse_unmeasured_beside_failed_link(
     use PageMethod::{
         Caption, Close, Editable, Filter, First, GoToKey, GoToRecord, Last, New, Next, OK, Previous, SetFilter,
     };
+    let open_only = |h: &St| (h.borrow().failed_link.as_ref()).is_some_and(|l| l.scope == FailedLinkScope::OpenOnly);
     let measured = match (on_filter, name) {
+        // On a host that is no Card or Document the cells only close the page.
+        (false, _) if open_only(st) => name == Close,
+        (true, _) if open_only(st) => false,
         (true, SetFilter) => beside_failed_link(st) != Some(true),
         (true, _) => beside_failed_link(st).is_none(),
         (
