@@ -1236,6 +1236,7 @@ impl Session {
                 .filters
                 .retain(|f| f.group == LINK_GROUP);
         }
+        self.held_part_leaves_empty_view(child)?;
         let engine = self.engine();
         let page = page_of(&engine, host);
         if let (Some(link), true) = (page.controls[control].part_link.as_ref(), self.has_source(child)) {

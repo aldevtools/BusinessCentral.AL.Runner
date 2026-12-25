@@ -257,6 +257,74 @@ impl Session {
         Ok(Some(step.answer))
     }
 
+    /// Whether `st` is a part of `held_view_page` with OnFindRecord.
+    fn held_find_part(&self, st: &St) -> bool {
+        st.borrow().host.is_some() && self.declares(st, "onfindrecord") && self.held_view_page(st)
+    }
+
+    /// The host moves off a row whose part shows no row and no blank line: Rec is the blank record with the link value of the
+    /// host's old row on it, and OnFindRecord(`=><`) starts there. So the way from a host row without lines back to one before it
+    /// lands on the last line (assumption `page-moves-in-held-rows`, step `14 HFirst` of the `_View_H` walks). `sync_part` asks
+    /// it before the new link filters are set. The assumption is marked where that shows, in `held_part_reads_up`.
+    pub(super) fn held_part_leaves_empty_view(&mut self, st: &St) -> Result<(), Signal> {
+        let no_row = {
+            let s = st.borrow();
+            s.cursor == Cursor::None && s.window.is_empty()
+        };
+        if no_row && self.held_find_part(st) {
+            self.stamp_from_filters(st, false)?;
+        }
+        Ok(())
+    }
+
+    /// The read of a part that lands on the last row of its view (`landed`, the only row read down), as after a host move: it reads
+    /// every row above, then the row it landed on again, and holds the whole view (assumption `page-moves-in-held-rows`, step
+    /// `14 HFirst` of the `_H` walks). `false`: another part, a view of one row, or one that fills a window (not measured).
+    pub(super) fn held_part_reads_up(&mut self, st: &St, landed: &[WindowRow]) -> Result<bool, Signal> {
+        let [last] = landed else {
+            return Ok(false);
+        };
+        if !self.held_find_part(st) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let rows = self.view_rows(&rec, load_size())?.len();
+        if rows < 2 || fills_a_load(rows) {
+            return Ok(false);
+        }
+        assume(Assumption::PageMovesInHeldRows);
+        let mut held = Vec::new();
+        while self.nav_next(st, -1)? {
+            let key = self.row_key(&rec)?;
+            let stored = rec.borrow().fields.to_vec();
+            self.populate_current(st)?;
+            held.push(WindowRow {
+                key,
+                stored,
+                shown: rec.borrow().fields.to_vec(),
+            });
+        }
+        held.reverse();
+        held.push(last.clone());
+        rec.borrow_mut().fields = last.stored.clone().into();
+        let row_triggers = self.declares(st, "onaftergetrecord");
+        if row_triggers {
+            self.populate_current(st)?;
+            self.nav_find(st, "=")?;
+        }
+        rec.borrow_mut().fields = last.shown.clone().into();
+        self.set_xrec_fields(st, last.stored.clone());
+        {
+            let mut s = st.borrow_mut();
+            s.window.set_rows(held);
+            s.window.read_to_end = true;
+        }
+        if row_triggers {
+            self.page_trigger(st, "onaftergetrecord", vec![])?;
+        }
+        Ok(true)
+    }
+
     /// A move onto a row the client holds reads that row from the table again, so a change made elsewhere since the window
     /// was read shows (corpus:"W1 Update Tests"/List_BufferLeftByOnAfterGetRecord_AfterTheStoredRowChanged `name_row2 =
     /// changed`; corpus:"LT PnG Refresh"/BufferEditOfOnAfterGetRecordOnAList). Pinned for a page that

@@ -499,6 +499,9 @@ impl Session {
             }
             walked += 1;
         }
+        if end_reached && opening && !moved_open && walked == 0 && self.held_part_reads_up(st, &keys)? {
+            return Ok(());
+        }
         // A view that ends inside the window: the client puts its first row back without asking
         // the page, reads it again, then asks OnNextRecord(-1) and OnFindRecord(`=`) and reads it
         // once more (corpus:"PC Reads Probe"/List_ReadsAfterEachAction and
