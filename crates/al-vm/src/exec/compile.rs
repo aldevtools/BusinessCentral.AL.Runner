@@ -759,7 +759,9 @@ impl<'a> Compiler<'a> {
                     self.emit(Op::IfaceResolve { r: recv, s });
                 }
                 let (arg_regs, site_args) = self.arg_regs(args)?;
-                if let Some(t) = targets.first() {
+                // Every target has the parameters of the member; `DEFAULT_BODY` is a mark, not a routine
+                // (corpus:"LT CW Default Methods"/CW_Default_InheritAndOverride).
+                if let Some(t) = targets.iter().find(|(_, r)| *r != al_ir::walk::DEFAULT_BODY) {
                     self.note_refs_into_var_variant(*t, args, &arg_regs);
                 }
                 self.chunk.ifaces[s as usize].arg_regs = arg_regs;
