@@ -312,7 +312,7 @@ fn an_onrun_change_of_login_rows_is_rolled_back_and_only_a_modify_is_noted() {
 
 // An OnRun that changed another table too has the rows of both rolled back, and both tables noted for the readers
 // (corpus-pr2801:"HLSR R Tables"/HLSR_Tables_Next_Login, HLSR_Tables_Next_Other); one that changed no login table leaves its
-// rows, main's answer, and notes nothing.
+// rows, main's answer, and notes its table for that answer's mark (issue 11837).
 #[test]
 fn an_onrun_change_beside_another_table_is_rolled_back_in_both_and_notes_both() {
     let other = |l: &al_sema::lower::Lowered| object(l, "Other") as u32;
@@ -335,11 +335,12 @@ fn an_onrun_change_beside_another_table_is_rolled_back_in_both_and_notes_both() 
     let b = left.baseline.expect("a baseline");
     assert!(b.nonempty_tables().contains(&other_table));
     assert!(b.held_logins.onrun_changed.is_empty());
+    assert_eq!(*b.held_logins.onrun_kept, [other_table].into());
 }
 
 // Without an image and without the data the login ran on, the readers of what the login set carry
 // `runner-login-data-not-kept`; with the image, or with that data kept, none does. The tables an OnRun changed are marked
-// either way.
+// either way, each kind with its own id.
 #[test]
 fn only_a_runner_login_without_its_data_marks_its_readers() {
     let (l, engine) = super::tests::engine_for(SRC);
@@ -362,6 +363,14 @@ fn only_a_runner_login_without_its_data_marks_its_readers() {
     let marks = runner_login_marks(&session, &kept, false, &wrote);
     assert_eq!((marks.len(), &marks[0].tables), (1, &[7].into()));
     assert!(marks[0].marks.has(Assumption::RunnerOnRunLoginRows));
+    assert!(!marks[0].marks.has(Assumption::HubLoginLaterRunners));
+    left.held_logins.onrun_changed = Default::default();
+    left.held_logins.onrun_kept = std::sync::Arc::new([8].into());
+    session.restore_baseline(&left);
+    let marks = runner_login_marks(&session, &kept, false, &wrote);
+    assert_eq!((marks.len(), &marks[0].tables), (1, &[8].into()));
+    assert!(marks[0].marks.has(Assumption::HubLoginLaterRunners));
+    assert!(!marks[0].marks.has(Assumption::RunnerOnRunLoginRows));
 }
 
 // The last error the login left is taken back on the hub either way; only a codeunit with an OnRun trigger can read it.

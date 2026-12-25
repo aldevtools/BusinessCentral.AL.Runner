@@ -165,8 +165,8 @@ codeunit 52836 "NB Session Rows"
 }
 
 // OnRun changes no login table. On BC its row is gone in the codeunit after it, as every row an OnRun wrote there
-// (corpus:"LGN RF R After"/RF_ReadAfter_Rows, 'GLOB rows of this session' 0). The runner keeps it (issue 11837): a test that
-// can tell, one that reads the table and the session's id, carries the assumption.
+// (corpus:"LGN RF R After"/RF_ReadAfter_Rows, 'GLOB rows of this session' 0). The runner keeps it (issue 11837): every
+// test of a later codeunit that touches the table carries the assumption.
 codeunit 52837 "NB Y Rows Kept"
 {
     Subtype = Test;

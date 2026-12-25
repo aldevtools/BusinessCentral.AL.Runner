@@ -42,6 +42,9 @@ pub struct HeldLogins {
     /// The tables whose rows the OnRun of an earlier codeunit of the session of `runner` changed so that what the later ones
     /// read rests on an assumption (al-testrun runtime/held_login.rs `onrun_rows_rolled_back`, their one writer).
     pub onrun_changed: Arc<std::collections::BTreeSet<u32>>,
+    /// The tables no login wrote whose rows such an OnRun left for the later codeunits, main's answer (the same writer,
+    /// issue 11837).
+    pub onrun_kept: Arc<std::collections::BTreeSet<u32>>,
 }
 
 /// Per table (object index) of an asked Global Triggers setup what the first ask answered (`GlobalSetup::for_later_codeunits`).
@@ -177,6 +180,11 @@ impl Session {
     /// See [`HeldLogins::onrun_changed`].
     pub fn tables_onrun_changed(&self) -> &std::collections::BTreeSet<u32> {
         &self.held_logins.onrun_changed
+    }
+
+    /// See [`HeldLogins::onrun_kept`].
+    pub fn tables_onrun_kept(&self) -> &std::collections::BTreeSet<u32> {
+        &self.held_logins.onrun_kept
     }
 
     /// See [`Session::hold_runner_login`].

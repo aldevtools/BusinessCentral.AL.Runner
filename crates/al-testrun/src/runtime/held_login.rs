@@ -209,6 +209,7 @@ pub(super) fn held_reads(held: &al_vm::HeldLogin, own_login: bool, thawed: bool)
 ///   codeunits rests on it.
 /// - `runner-onrun-login-rows`: a test that touches a table whose rows an earlier codeunit of the session changed in OnRun, as
 ///   [`onrun_rows_rolled_back`] noted it.
+/// - `hub-login-later-runners`: a test that touches a table no login wrote whose rows such an OnRun left, noted there too.
 pub(super) fn runner_login_marks(
     session: &Session,
     held: &al_vm::HeldLogin,
@@ -223,13 +224,17 @@ pub(super) fn runner_login_marks(
             marks: HitBits::EMPTY.with(Assumption::RunnerLoginDataNotKept),
         });
     }
-    let changed = session.tables_onrun_changed();
-    if !changed.is_empty() {
-        out.push(crate::install::StepMarks {
-            tables: changed.clone(),
-            singles: Default::default(),
-            marks: HitBits::EMPTY.with(Assumption::RunnerOnRunLoginRows),
-        });
+    for (tables, mark) in [
+        (session.tables_onrun_changed(), Assumption::RunnerOnRunLoginRows),
+        (session.tables_onrun_kept(), Assumption::HubLoginLaterRunners),
+    ] {
+        if !tables.is_empty() {
+            out.push(crate::install::StepMarks {
+                tables: tables.clone(),
+                singles: Default::default(),
+                marks: HitBits::EMPTY.with(mark),
+            });
+        }
     }
     out
 }
@@ -310,7 +315,10 @@ pub(super) fn in_own_session(host: al_host::Host, own: Option<al_vm::OwnLogin>) 
 /// write too has the rows of both rolled back, on the same assumption: every table it changed is noted. The counters,
 /// isolated storage and number sequences stay as `left` has them: not measured here
 /// (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage carries them under runner 130450 without a held login). An
-/// OnRun that changed no table the login wrote keeps `left` as it is, main's answer.
+/// OnRun that changed no table the login wrote keeps `left` as it is, main's answer, and its tables are noted for the marks
+/// (al-vm `HeldLogins::onrun_kept`): BC rolls these rows back too (corpus:"LGN RF R After"/RF_ReadAfter_Rows, 'GLOB rows of
+/// this session' 0), but a row of the discovery session stays there ('GLOB rows' 1), which this runner does not tell apart
+/// (issue 11837).
 pub(super) fn onrun_rows_rolled_back(
     held: Option<&al_vm::HeldLogin>,
     hub_leg: bool,
@@ -327,6 +335,9 @@ pub(super) fn onrun_rows_rolled_back(
     };
     let changed: std::collections::BTreeSet<u32> = left.tables.intersection(&login_tables).copied().collect();
     if changed.is_empty() {
+        if !left.tables.is_empty() {
+            std::sync::Arc::make_mut(&mut baseline.held_logins.onrun_kept).extend(left.tables.iter().copied());
+        }
         return left;
     }
     let assumed = match changed.len() == left.tables.len() {

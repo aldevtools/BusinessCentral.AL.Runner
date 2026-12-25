@@ -25,3 +25,13 @@ NB X Rows After Mixed::Rows_AfterMixed	ASSUMED runner-onrun-login-rows (corpus P
 NB X Rows After Mixed::Rows_AfterMixed_OtherTable	ASSUMED runner-onrun-login-rows (corpus PR 2801, HLSR_Tables_Next_Other)	28
 NB X Rows After Mixed::Rows_AfterMixed	ASSUMED runner-onrun-login-rows (corpus PR 2801, HLSR_Tables_Next_Login)	29
 NB X Rows After Mixed::Rows_AfterMixed_OtherTable	ASSUMED runner-onrun-login-rows (corpus PR 2801, HLSR_Tables_Next_Other)	29
+NB Y Rows Kept::Kept_ItsOwnTestSeesTheRow	ASSUMED test-codeunit-onrun-rows	28
+NB Z Rows After Kept::Kept_RowsOfThisSession	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	28
+NB Z Rows After Kept::Kept_AllRows	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	28
+NB Z Rows After Kept::Kept_SessionIdOnly	PINNED corpus:"LGN RS Runner NonRestr"/RS_RunN_Session the session's id in a runner 130450 codeunit	28
+NB ZA Rows After Kept OnRun::Kept_IdFromOnRun	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	28
+NB Y Rows Kept::Kept_ItsOwnTestSeesTheRow	ASSUMED test-codeunit-onrun-rows	29
+NB Z Rows After Kept::Kept_RowsOfThisSession	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	29
+NB Z Rows After Kept::Kept_AllRows	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	29
+NB Z Rows After Kept::Kept_SessionIdOnly	PINNED corpus:"LGN RS Runner NonRestr"/RS_RunN_Session the session's id in a runner 130450 codeunit	29
+NB ZA Rows After Kept OnRun::Kept_IdFromOnRun	ASSUMED hub-login-later-runners (corpus PR 2801, issue 11837)	29
