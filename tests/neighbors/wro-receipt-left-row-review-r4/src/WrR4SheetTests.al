@@ -344,6 +344,67 @@ codeunit 50121 "WR4 Sheet Tests"
         Check();
     end;
 
+    // The header control shows an element of a List that OnAfterGetRecord hands to a procedure without var, which sets it.
+    // Not measured on Business Central; the page keeps the result of main.
+    [Test]
+    [HandlerFunctions('HeaderListArgHandler')]
+    procedure HeaderListArg()
+    begin
+        Row(Page::"WR4 HeaderListArg", 'B1', 'xnx', 'open= B1/B1:B1 B2 B3 B1|x= B1/B1:|n= B2/B1:|x= B2/B1:|end=');
+        Row(Page::"WR4 HeaderListArg", 'B1', 'nf', 'open= B1/B1:B1 B2 B3 B1|n= B2/B1:|f=B2 B2/B2:|end=');
+        Row(Page::"WR4 HeaderListArg", 'B1', 'nnn', 'open= B1/B1:B1 B2 B3 B1|n= B2/B1:|n= B3/B1:|n= B3/B1:|end=');
+        Check();
+    end;
+
+    // The same List, set through another variable it is assigned to.
+    // Not measured on Business Central; the page keeps the result of main.
+    [Test]
+    [HandlerFunctions('HeaderListCopyHandler')]
+    procedure HeaderListCopy()
+    begin
+        Row(Page::"WR4 HeaderListCopy", 'B1', 'xnx', 'open= B1/B1:B1 B2 B3 B1|x= B1/B1:|n= B2/B1:|x= B2/B1:|end=');
+        Row(Page::"WR4 HeaderListCopy", 'B1', 'nf', 'open= B1/B1:B1 B2 B3 B1|n= B2/B1:|f=B2 B2/B2:|end=');
+        Row(Page::"WR4 HeaderListCopy", 'B1', 'nnn', 'open= B1/B1:B1 B2 B3 B1|n= B2/B1:|n= B3/B1:|n= B3/B1:|end=');
+        Check();
+    end;
+
+    // The header control shows the value of a Codeunit that OnAfterGetRecord hands to a procedure without var, which sets it.
+    // The value itself is refused after Next, on main too; the rows compare the reads.
+    // Not measured on Business Central; the page keeps the result of main.
+    [Test]
+    [HandlerFunctions('HeaderCuArgHandler')]
+    procedure HeaderCuArg()
+    begin
+        Row(Page::"WR4 HeaderCuArg", 'B1', 'xnx', 'open= B1/B1:B1 B2 B3 B1|x= B1/B1:|n= B2/B2:|x= B2/B2:|end=');
+        Row(Page::"WR4 HeaderCuArg", 'B1', 'nf', 'open= B1/B1:B1 B2 B3 B1|n= B2/B2:|f=B2 B2/B2:|end=');
+        Row(Page::"WR4 HeaderCuArg", 'B1', 'nnn', 'open= B1/B1:B1 B2 B3 B1|n= B2/B2:|n= B3/B3:|n= B3/B3:|end=');
+        Check();
+    end;
+
+    // The same Codeunit, set through another variable it is assigned to.
+    // Not measured on Business Central; the page keeps the result of main.
+    [Test]
+    [HandlerFunctions('HeaderCuCopyHandler')]
+    procedure HeaderCuCopy()
+    begin
+        Row(Page::"WR4 HeaderCuCopy", 'B1', 'xnx', 'open= B1/B1:B1 B2 B3 B1|x= B1/B1:|n= B2/B2:|x= B2/B2:|end=');
+        Row(Page::"WR4 HeaderCuCopy", 'B1', 'nf', 'open= B1/B1:B1 B2 B3 B1|n= B2/B2:|f=B2 B2/B2:|end=');
+        Row(Page::"WR4 HeaderCuCopy", 'B1', 'nnn', 'open= B1/B1:B1 B2 B3 B1|n= B2/B2:|n= B3/B3:|n= B3/B3:|end=');
+        Check();
+    end;
+
+    // The same Codeunit, handed to an Interface parameter.
+    // Not measured on Business Central; the page keeps the result of main.
+    [Test]
+    [HandlerFunctions('HeaderCuInterfaceHandler')]
+    procedure HeaderCuInterface()
+    begin
+        Row(Page::"WR4 HeaderCuInterface", 'B1', 'xnx', 'open= B1/B1:B1 B2 B3 B1|x= B1/B1:|n= B2/B2:|x= B2/B2:|end=');
+        Row(Page::"WR4 HeaderCuInterface", 'B1', 'nf', 'open= B1/B1:B1 B2 B3 B1|n= B2/B2:|f=B2 B2/B2:|end=');
+        Row(Page::"WR4 HeaderCuInterface", 'B1', 'nnn', 'open= B1/B1:B1 B2 B3 B1|n= B2/B2:|n= B3/B3:|n= B3/B3:|end=');
+        Check();
+    end;
+
     local procedure Row(PageId: Integer; Start: Text; NewSteps: Text; Expected: Text)
     var
         TempLine: Record "WR4 Line" temporary;
@@ -940,6 +1001,116 @@ codeunit 50121 "WR4 Sheet Tests"
             end;
             Reads := Log.Take();
             Note('|' + Format(Steps[I]) + '=' + Reads, P.Tag.Value() + '/' + Format(P.HV.Editable()));
+        end;
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HeaderListArgHandler(var P: TestPage "WR4 HeaderListArg")
+    var
+        Reads: Text;
+        I: Integer;
+    begin
+        Note('open=', P.Tag.Value() + '/' + P.HV.Value());
+        for I := 1 to StrLen(Steps) do begin
+            case Steps[I] of
+                'n':
+                    P.Next();
+                'x':
+                    P.OtherFld.SetValue('Y');
+                'f':
+                    P.OrderNoFld.SetValue('F');
+            end;
+            Reads := Log.Take();
+            Note('|' + Format(Steps[I]) + '=' + Reads, P.Tag.Value() + '/' + P.HV.Value());
+        end;
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HeaderListCopyHandler(var P: TestPage "WR4 HeaderListCopy")
+    var
+        Reads: Text;
+        I: Integer;
+    begin
+        Note('open=', P.Tag.Value() + '/' + P.HV.Value());
+        for I := 1 to StrLen(Steps) do begin
+            case Steps[I] of
+                'n':
+                    P.Next();
+                'x':
+                    P.OtherFld.SetValue('Y');
+                'f':
+                    P.OrderNoFld.SetValue('F');
+            end;
+            Reads := Log.Take();
+            Note('|' + Format(Steps[I]) + '=' + Reads, P.Tag.Value() + '/' + P.HV.Value());
+        end;
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HeaderCuArgHandler(var P: TestPage "WR4 HeaderCuArg")
+    var
+        Reads: Text;
+        I: Integer;
+    begin
+        Note('open=', P.Tag.Value() + '/' + P.Tag.Value());
+        for I := 1 to StrLen(Steps) do begin
+            case Steps[I] of
+                'n':
+                    P.Next();
+                'x':
+                    P.OtherFld.SetValue('Y');
+                'f':
+                    P.OrderNoFld.SetValue('F');
+            end;
+            Reads := Log.Take();
+            Note('|' + Format(Steps[I]) + '=' + Reads, P.Tag.Value() + '/' + P.Tag.Value());
+        end;
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HeaderCuCopyHandler(var P: TestPage "WR4 HeaderCuCopy")
+    var
+        Reads: Text;
+        I: Integer;
+    begin
+        Note('open=', P.Tag.Value() + '/' + P.Tag.Value());
+        for I := 1 to StrLen(Steps) do begin
+            case Steps[I] of
+                'n':
+                    P.Next();
+                'x':
+                    P.OtherFld.SetValue('Y');
+                'f':
+                    P.OrderNoFld.SetValue('F');
+            end;
+            Reads := Log.Take();
+            Note('|' + Format(Steps[I]) + '=' + Reads, P.Tag.Value() + '/' + P.Tag.Value());
+        end;
+        P.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure HeaderCuInterfaceHandler(var P: TestPage "WR4 HeaderCuInterface")
+    var
+        Reads: Text;
+        I: Integer;
+    begin
+        Note('open=', P.Tag.Value() + '/' + P.Tag.Value());
+        for I := 1 to StrLen(Steps) do begin
+            case Steps[I] of
+                'n':
+                    P.Next();
+                'x':
+                    P.OtherFld.SetValue('Y');
+                'f':
+                    P.OrderNoFld.SetValue('F');
+            end;
+            Reads := Log.Take();
+            Note('|' + Format(Steps[I]) + '=' + Reads, P.Tag.Value() + '/' + P.Tag.Value());
         end;
         P.OK().Invoke();
     end;

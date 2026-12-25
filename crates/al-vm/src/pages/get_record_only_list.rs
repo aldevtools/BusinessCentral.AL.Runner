@@ -16,7 +16,9 @@ use std::collections::HashSet;
 struct PageVars {
     /// Loaded, or handed on by `var`.
     read: HashSet<usize>,
-    /// Assigned, handed on by `var`, or the receiver of a call, which may change what the variable holds.
+    /// Assigned, or handed on to where what it holds may change: by `var`, as the receiver of a call, and by value
+    /// (`handed_on`) as an argument or to another variable. A List, a Dictionary, a JSON value and a Codeunit are one object
+    /// under both names; a variable of any other type counts too.
     set: HashSet<usize>,
     /// A `ClearAll()` resets every variable.
     clear_all: bool,
@@ -40,12 +42,20 @@ impl PageVars {
             };
             let body = program.objects[object].routines[routine].body.stmts();
             out.clear_all |= crate::effects::calls_clear_all(body);
-            al_ir::types::stmt_assigns(body, &mut |p, _| out.set.extend(var(p)));
+            al_ir::types::stmt_assigns(body, &mut |p, value| {
+                out.set.extend(var(p));
+                out.set.extend(value.and_then(handed_on).and_then(var));
+            });
             al_ir::types::for_each_expr_post(body, &mut |e| {
                 al_ir::types::expr_refs(e, &mut |p| {
                     out.set.extend(var(p));
                     out.read.extend(var(p));
                 });
+                for arg in al_ir::types::call_args(e) {
+                    if let ir::Arg::Value(value) = arg {
+                        out.set.extend(handed_on(value).and_then(var));
+                    }
+                }
                 let receiver = match e {
                     Expr::Load(p) => {
                         out.read.extend(var(p));
@@ -76,6 +86,16 @@ impl PageVars {
             });
         }
         out
+    }
+}
+
+/// The place whose value `e` hands on as it is: a variable or an element of an array, not a field of a record.
+fn handed_on(e: &Expr) -> Option<&Place> {
+    match e {
+        Expr::Convert(_, value) => handed_on(value),
+        Expr::Load(Place::Field(..)) => None,
+        Expr::Load(p) => Some(p),
+        _ => None,
     }
 }
 
@@ -265,7 +285,8 @@ impl Session {
     /// page extension, no subscriber, Editable and InsertAllowed left as declared by default, Rec on the unfiltered primary
     /// key ascending without marks, and no earlier test call but the open, GoToKey, Last, a value read and the Close
     /// (an action between keeps main's read: corpus:"ARPM Precompiled Tests"/PrecompiledRunPageModeView_OpensTheTargetReadOnly). After Last under OpenEdit the page reads at Close as before (H5_agr_edit_20 `close=ok::A1`;
-    /// under OpenView it reads nothing, H5_agr_view_20).
+    /// under OpenView it reads nothing, H5_agr_view_20). The trigger of the H5 page only logs the row: one that sets Rec or a
+    /// value the header shows keeps the earlier reads (`row_trigger_sets_rec_or_header_value`).
     fn goto_close_list(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.get_record_only_triggers(st) {
             return Ok(false);
@@ -297,7 +318,8 @@ impl Session {
             && page_of(&self.engine(), st).extensions.is_empty()
             && !self.engine().events.any_subscriber_of(object)
             && !self.page_property_is(st, "Editable", "false")
-            && !self.page_property_is(st, "InsertAllowed", "false");
+            && !self.page_property_is(st, "InsertAllowed", "false")
+            && !self.row_trigger_sets_rec_or_header_value(st);
         let r = rec.borrow();
         Ok(page && Self::primary_key_view(&r) && r.filters.is_empty())
     }
