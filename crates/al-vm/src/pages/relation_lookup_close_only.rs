@@ -134,7 +134,9 @@ impl Session {
     /// (Prop_NotBlankRef_*, Prop_NumericRef_*, Prop_NoValidate_*, Prop_NoTest_*). No other value, and no two together. Left
     /// out of the count: `Caption`, `ToolTip` and `DataClassification` are texts that no step of the path reads, and
     /// `Enabled = true` and the other values written here are the defaults. `Enabled = false` keeps the earlier answer: BC
-    /// calls no handler there and `Lookup()` raises TestFieldNotFound (Prop_NotEnabled_*).
+    /// calls no handler there and `Lookup()` raises TestFieldNotFound (Prop_NotEnabled_*). The refused shapes on an untouched
+    /// new row, and those of [`Session::sets_beside_the_lookup`], are asked in corpus PR 2775 and stay refused until it is
+    /// measured.
     fn looked_up_field_plain(field: &ir::Field, untouched: bool) -> bool {
         let mut set: Vec<String> = field
             .properties
@@ -200,8 +202,8 @@ impl Session {
 
     /// Controls `idx` and `set` of page `st` are fields of Rec, `set` one of another field than `idx`'s (a second control
     /// over the looked-up field is that field), not of the primary key (a key value names another row), and one whose set
-    /// runs no code: the cells set `Note` of a table with no trigger. No cell has code that runs between such a set and the
-    /// return of `Lookup()`, and that code can assign any field of the row unseen by the footprint. The table side of it is
+    /// runs no code: the cells set `Note` of a table with no trigger. No cell of this entry has code that runs between such a
+    /// set and the return of `Lookup()` (corpus PR 2775 asks BC, unmeasured), and that code can assign any field of the row unseen by the footprint. The table side of it is
     /// [`Session::table_runs_no_code_for`] (no table trigger, no trigger of the field, no table extension, no subscriber);
     /// the page side is the gate's (`close_only_host_is`: no trigger but OnOpenPage, no control trigger, no control over a
     /// variable; `relation_host`: no page extension or subscriber); the database triggers of an insert are
