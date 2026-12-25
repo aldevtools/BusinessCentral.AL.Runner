@@ -22,10 +22,26 @@ use al_builtins::value::{BufferAssumption, FieldSet};
 
 const UNDER: Assumption = Assumption::XRecExtTriggersPartCaller;
 
+/// A row a part on its blank line gives its xRec, now or at a later step, and the fields of it that are assumed.
+/// `Session::held_into_xrec` puts both into xRec.
+#[derive(Clone, Debug)]
+pub struct HeldXRec {
+    pub(super) row: Vec<Value>,
+    pub(super) assumed: FieldSet,
+}
+
+impl HeldXRec {
+    /// A row the part read: no field of it is assumed.
+    pub(super) fn read(row: Vec<Value>) -> Self {
+        let assumed = FieldSet::Of(Vec::new());
+        HeldXRec { row, assumed }
+    }
+}
+
 /// The row a part on its blank line hands to its next landing.
 #[derive(Clone, Debug)]
 pub struct HeldRow {
-    row: Vec<Value>,
+    held: HeldXRec,
     /// The page's xRec as the host's move left the blank line: a field that keeps its value on the landing is no assumption.
     blank_line: Vec<Value>,
     /// The host moved with Next, which the merged corpus measures for a held row and for a landing on a blank line.
@@ -39,7 +55,8 @@ pub(super) struct RowsPassed {
     show: Option<Vec<Value>>,
     hold: Option<Vec<Value>>,
     first: bool,
-    /// The passed rows no part holds a row of yet, in walk order. A walk that finds no row drops them.
+    /// The passed rows no part holds a row of yet, in walk order. A walk that finds no row drops them on a Card host; on a
+    /// Document host the parts read at each passed row and hold them by then (measured otherwise, not served: issue 11883).
     links: Vec<PassedLink>,
 }
 
@@ -92,8 +109,8 @@ impl Session {
                 .flatten()
         };
         let row = row.filter(|_| next || self.linked_list_part(child));
-        child.borrow_mut().held_row = row.map(|row| HeldRow {
-            row,
+        child.borrow_mut().held_row = row.map(|held| HeldRow {
+            held,
             blank_line: self.page_xrec_fields(child),
             pinned: next,
         });
@@ -105,43 +122,59 @@ impl Session {
 
     /// Before the refill of `child` looks for a row: xRec as OnAfterGetCurrRecord of a landing on a row reads it.
     pub(super) fn held_row_into_xrec(&mut self, child: &St) -> Result<(), Signal> {
-        let Some(held) = child.borrow().held_row.clone() else {
+        let Some(HeldRow {
+            mut held,
+            blank_line,
+            pinned,
+        }) = child.borrow().held_row.clone()
+        else {
             return Ok(());
         };
         let table = self.page_rec(child).borrow().table as usize;
-        let mut row = self.initial_fields(table).into_vec();
-        let none = Self::same_values(&held.row, &row);
-        if !none {
-            row = held.row;
-        } else if self.linked_list_part(child) {
+        let none = Self::same_values(&held.row, &self.initial_fields(table));
+        let linked = self.linked_list_part(child);
+        if none && linked {
             for (pos, value) in self.filter_stamps(child)?.1 {
-                row[pos] = value;
+                held.row[pos] = value;
             }
         }
-        if !held.pinned || (none && self.linked_list_part(child)) {
-            self.assume_xrec_fields(child, Self::differing_fields(&row, &held.blank_line));
+        if !pinned || (none && linked) {
+            held.assumed = Self::differing_fields(&held.row, &blank_line);
         }
-        self.set_xrec_fields(child, row);
+        self.held_into_xrec(child, &held);
         Ok(())
+    }
+
+    /// xRec holds `held`: a read of a field that is assumed flags the test under [`UNDER`].
+    pub(super) fn held_into_xrec(&mut self, st: &St, held: &HeldXRec) {
+        self.set_xrec_fields(st, held.row.clone());
+        self.assume_xrec_fields(st, held.assumed.clone());
     }
 
     /// The row `st` holds as it lands on a blank line: the one its host's move handed on, else xRec, the row it stood on.
     /// `New()` on that line reads the same row; main gives it the new line there, so its link values count as assumed too.
-    pub(super) fn held_row_on_blank_landing(&mut self, st: &St) -> Result<Vec<Value>, Signal> {
-        let held = st.borrow().held_row.clone();
-        let Some(held) = held else {
-            return Ok(self.page_xrec_fields(st));
+    pub(super) fn held_row_on_blank_landing(&mut self, st: &St) -> Result<HeldXRec, Signal> {
+        let handed_on = st.borrow().held_row.clone();
+        let Some(HeldRow {
+            mut held,
+            blank_line,
+            pinned,
+        }) = handed_on
+        else {
+            return Ok(HeldXRec {
+                row: self.page_xrec_fields(st),
+                assumed: self.assumed_xrec_fields(st),
+            });
         };
-        if !held.pinned {
-            let mut assumed = Self::differing_fields(&held.row, &held.blank_line);
+        if !pinned {
+            held.assumed = Self::differing_fields(&held.row, &blank_line);
             for (pos, value) in self.filter_stamps(st)?.1 {
                 if !Self::same_values(&held.row[pos..=pos], &[value]) {
-                    assumed.add(pos);
+                    held.assumed.add(pos);
                 }
             }
-            self.assume_xrec_fields(st, assumed);
         }
-        Ok(held.row)
+        Ok(held)
     }
 
     /// After the refill of `child`: on a row, xRec is that row again and measured.
@@ -165,6 +198,14 @@ impl Session {
         if let Some(x) = self.page_xrec_record(st) {
             BufferAssumption::mark(&mut x.borrow_mut().buffer_assumption, UNDER, fields);
         }
+    }
+
+    /// The fields of the page's xRec that are assumed under [`UNDER`].
+    fn assumed_xrec_fields(&self, st: &St) -> FieldSet {
+        self.page_xrec_record(st)
+            .and_then(|x| x.borrow().buffer_assumption.clone())
+            .filter(|m| m.under == UNDER)
+            .map_or(FieldSet::Of(Vec::new()), |m| m.fields)
     }
 
     /// The walk passes the row in the Rec of `host`, whose lines the parts do not hold: the link of each linked list part to it.
@@ -226,14 +267,17 @@ impl Session {
     }
 
     fn hold_passed_row(&mut self, part: &St, row: Vec<Value>) {
+        let held = HeldXRec {
+            assumed: Self::differing_fields(&row, &self.page_xrec_fields(part)),
+            row,
+        };
         if Self::on_untouched_blank_line(&part.borrow()) {
             let mut c = part.borrow_mut();
-            c.empty_part_xrec = Some(row);
+            c.empty_part_xrec = Some(held);
             // The client read those lines from their first one on (`part_new_xrec` asks).
             c.window.from_start = true;
         } else {
-            self.assume_xrec_fields(part, Self::differing_fields(&row, &self.page_xrec_fields(part)));
-            self.set_xrec_fields(part, row);
+            self.held_into_xrec(part, &held);
         }
     }
 }

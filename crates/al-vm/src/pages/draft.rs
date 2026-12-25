@@ -3,6 +3,7 @@
 //! Close of the OpenNew row whose key was typed leaves the parts that show no row unread
 //! (`quiet_parts_at_new_host_close`).
 use super::new_row_focus::TypedRow;
+use super::part_held_row::HeldXRec;
 use super::pinned_shape::TestCall;
 use super::*;
 use crate::hostvalues::same_value;
@@ -581,7 +582,7 @@ impl Session {
         let fresh = self.initial_fields(table);
         rec.borrow_mut().fields = fresh;
         // New() on a part that shows no row validates the link value with the blank xRec the part held (`stamp_from_filters_seen_as`).
-        match part_xrec.as_ref().and_then(|x| self.blank_held_xrec(st, x)) {
+        match part_xrec.as_ref().and_then(|x| self.blank_held_xrec(st, &x.row)) {
             Some(before) => self.stamp_from_filters_seen_as(st, before)?,
             None => self.stamp_from_filters(st, true)?,
         }
@@ -620,8 +621,8 @@ impl Session {
         let existed = self.stored_row(&rec)?.is_some();
         st.borrow_mut().draft_stored = existed;
         st.borrow_mut().typed_before_key = false;
-        if let Some(last) = last_held.or(part_xrec) {
-            self.set_xrec_fields(st, last);
+        if let Some(seen) = last_held.map(HeldXRec::read).or(part_xrec) {
+            self.held_into_xrec(st, &seen);
         }
         st.borrow_mut().new_row_inserted_by_trigger = false;
         self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;

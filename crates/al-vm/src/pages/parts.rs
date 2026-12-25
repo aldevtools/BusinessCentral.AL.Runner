@@ -4,6 +4,7 @@
 
 use super::new_row_focus::TypedRow;
 use super::part_filter_find::FindPartAt;
+use super::part_held_row::HeldXRec;
 use super::part_reload_reads::Reread;
 use super::provider_hidden::ProviderPass;
 use super::*;
@@ -2604,7 +2605,7 @@ impl Session {
                 self.insert_untouched_new_host(st)?;
                 let x = st.borrow().empty_part_xrec.clone().unwrap_or(x);
                 for _ in 0..2 {
-                    self.set_xrec_fields(st, x.clone());
+                    self.held_into_xrec(st, &x);
                     self.land_on_new_line(st)?;
                 }
                 st.borrow_mut().blank_after_empty_last = true;
@@ -2637,7 +2638,7 @@ impl Session {
                 return Ok(None);
             };
             for _ in 0..2 {
-                self.set_xrec_fields(st, x.clone());
+                self.held_into_xrec(st, &x);
                 self.land_on_new_line(st)?;
             }
             st.borrow_mut().blank_after_empty_last = true;
@@ -2703,7 +2704,7 @@ impl Session {
     /// after First on row 30000; :1374 QL_PartLastNewNew `log-3-new = S.NEW(x=1 x.ln=10000)` from the blank line; :1266
     /// QL_PartNew_WithoutLast); on a part that shows no row, `PageState::empty_part_xrec` (:1346 QL_PartLastNew_NoLines
     /// `log-2-new = S.NEW(x=3 x.ln=30000)`). `None` for any other page or state.
-    pub(super) fn part_new_xrec(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
+    pub(super) fn part_new_xrec(&mut self, st: &St) -> Result<Option<HeldXRec>, Signal> {
         if !self.part_view_held(st) {
             // A part that shows no row, also one the client does not count as holding its view: OnNewRecord sees the blank xRec
             // the part held as it landed on its blank line (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType
@@ -2714,7 +2715,7 @@ impl Session {
                     .then(|| s.empty_part_xrec.clone())
                     .flatten()
             };
-            return Ok(held.filter(|x| self.blank_held_xrec(st, x).is_some()));
+            return Ok(held.filter(|x| self.blank_held_xrec(st, &x.row).is_some()));
         }
         let (cursor, draft, dirty) = {
             let s = st.borrow();
@@ -2734,7 +2735,7 @@ impl Session {
             // only, neither, with OnAfterGetRecord, without OnAfterGetCurrRecord (QjPartPropagation.al:2921
             // QN_PartDelayedOnly_New_FromFirstRow `D.NEW(x=4 x.ln=40000 b=Yes)` from row 30000, :3027 QN_PartSplitOnly_*, :3133
             // QN_PartPlain_*, :3239 QN_PartAGR_*, :3345 QN_PartNoAGCR_*; each also after Next, Last and a typed New).
-            return Ok(Some(last));
+            return Ok(Some(HeldXRec::read(last)));
         }
         // Only OnNewRecord's xRec comes from here; the link value is stamped and validated as for any New() (`start_draft`).
         let x = st.borrow().empty_part_xrec.clone().filter(|_| on_blank);

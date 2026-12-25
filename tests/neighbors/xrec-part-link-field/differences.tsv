@@ -312,3 +312,14 @@ TBL QXS Tests::Second_Split_NoneBefore_Doc	ASSUMED ran-after-refused-step,xrec-e
 TBL QXS Tests::Second_Split_AfterLast_Doc	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller corpus PR 2803; fails: xRec in the table's own OnInsert, as on main, issue 10948
 TBL QXS Tests::Temp_Card	ASSUMED ran-after-refused-step corpus PR 2803; fails: xRec in OnValidate after an earlier edit, as on main, issue 10948
 TBL QXS Tests::Temp_List	ASSUMED ran-after-refused-step corpus PR 2803; fails: xRec in OnValidate after an earlier edit, as on main, issue 10948
+# XRecPartHeldMark.al: the read that flags is one of the held row or of the insert at the second control. HeldRow_OnlyNext_ReadAtNew_CardHost and
+# NewLineAfterHeldRow_* have no entry: main and head give the same clean pass.
+TBL QXP Mark Tests::HeldRow_ReadAtNew_CardHost	ASSUMED xrec-ext-triggers-part-caller
+TBL QXP Mark Tests::HeldRow_ReadAtNew_DocumentHost	ASSUMED xrec-ext-triggers-part-caller
+TBL QXP Mark Tests::HeldRow_ReadAtLast_CardHost	ASSUMED xrec-ext-triggers-part-caller
+TBL QXP Mark Tests::HeldRow_ReadAtLast_DocumentHost	ASSUMED xrec-ext-triggers-part-caller
+TBL QXP Mark Tests::HeldRow_ReadAtThirdRunOfLanding_CardHost	ASSUMED xrec-ext-triggers-part-caller
+TBL QXP Mark Tests::HeldRow_ReadAtThirdRunOfLanding_DocumentHost	ASSUMED xrec-ext-triggers-part-caller
+TBL QXP Mark Tests::HeldRow_HandedOnByNext_CardHost	ASSUMED xrec-ext-triggers-part-caller
+TBL QXP Mark Tests::SecondControl_OnNewRecordSetsField	ASSUMED xrec-ext-triggers-part-caller
+TBL QXP Mark Tests::SecondControl_TableOnInsertWritesTwoFields	ASSUMED xrec-ext-triggers-part-caller

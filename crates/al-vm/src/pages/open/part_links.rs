@@ -138,7 +138,7 @@ impl Session {
         // Order|H1|10000|...`); a line New() starts from it burns one interval (20000: QP_TwoKeyLink_TypeFirst_NewLine,
         // PartLineBeforeHostKey.al:1119 PartLine_EnteredAfterHostKey_Baseline). `auto_split_key` reads it on the placeholder line only.
         st.borrow_mut().split_starts_low = true;
-        let blank_held = self.blank_held_xrec(st, &held);
+        let blank_held = self.blank_held_xrec(st, &held.row);
         let table_blank = self.initial_fields(table);
         // A host opened for edit over an empty table shows no row and is not editable (`runs_on_blank_record`): its part stamps
         // the link value without validating it (pages/parts/PartLineBeforeHostKey.al:2720 R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst,
@@ -157,7 +157,7 @@ impl Session {
         for (n, validate) in [true, false, true].into_iter().take(runs).enumerate() {
             let first = n == 0;
             if validate {
-                self.set_xrec_fields(st, held.clone());
+                self.held_into_xrec(st, &held);
             } else {
                 // The second run sees the table's blank record as xRec, not the line as stamped (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last
                 // QT_ValPartSplit_Empty_Last `log-openedit`: the second `V.NEW(H1 0 x= 0 below=Yes)`).
