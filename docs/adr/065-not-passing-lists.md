@@ -134,7 +134,11 @@ Files the regen bot also writes today:
   be built.
 - **The table of `docs/probes-needed.md`:** it comes from the assumption registry in the code, so the
   pull request that changes the registry regenerates it, and a test fails while it is stale (as
-  `builtin_ids_current` does for `builtin_ids.rs`).
+  `builtin_ids_current` does for `builtin_ids.rs`). Amended 2026-12-25: the merge train regenerates it, and the
+  stale table fails only on `main`, a merge train and a corpus bump (`PROBES_TABLE_MUST_BE_CURRENT`), because
+  every pull request that changed it conflicted with the next merge and got no CI. The same holds for the
+  refusal keys table. A pull request run with a stale table records no tested tree, so the push to `main` runs the
+  tests and fails on it.
 
 ### 6. What changes in code, tools and documents
 

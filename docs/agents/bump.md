@@ -18,7 +18,8 @@ Moved out of `brief.md`. Read it when you bump the corpus or change a generated 
 ## Generated files
 
 No bot writes to `main` (ADR-065). A pull request keeps these files current
-itself, and CI fails while they are stale:
+itself, and CI fails while they are stale (the table below: only on `main`, a
+merge train and a corpus bump):
 
 - `metrics/<major>/not-passing*.txt`, the lists of the cases the runtime does
   not pass yet. Delete the lines of the cases your change makes pass
@@ -26,8 +27,11 @@ itself, and CI fails while they are stale:
   for a case the oracle already had is a regression and needs the owner's OK
   (CLAUDE.md hard rule 2); CI shows it in the job summary.
 - The assumptions table in `docs/probes-needed.md`
-  (`al-test-cli --assumptions-doc`), when you change the registry. The text
-  outside the table is still yours to edit.
+  (`al-test-cli --assumptions-doc`). The merge train regenerates it, so another
+  pull request does not change it: the row text a reviewer reads is the entry
+  file itself. A corpus bump is the exception: no train regenerates it, so after
+  any registry or refusal key change the bump runs `--assumptions-doc` and
+  `--refusals-doc` itself. The text outside the tables is still yours to edit.
 
 The coverage maps (`docs/corpus-coverage.md` and `.json`, `--coverage-map`;
 `docs/corpus-behavior-coverage.md` and `.json`, `--behavior-coverage-map`) are
