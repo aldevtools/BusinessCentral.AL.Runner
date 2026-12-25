@@ -516,7 +516,12 @@ impl Session {
             for f in r.filters.iter().filter(|f| f.group == GLOBAL_GROUP) {
                 filters.push(f.clone());
             }
-            cut_filters.extend(r.decimal_cut_filters.iter().filter(|f| f.group == GLOBAL_GROUP).cloned());
+            cut_filters.extend(
+                r.decimal_cut_filters
+                    .iter()
+                    .filter(|f| f.group == GLOBAL_GROUP)
+                    .cloned(),
+            );
         }
         r.filter_group = group;
         r.filters = filters;

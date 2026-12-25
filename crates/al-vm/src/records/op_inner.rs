@@ -5,8 +5,8 @@
 
 use super::sql_range::ModifyCaller;
 use super::*;
-use al_builtins::assumptions::{Assumption, assume};
 use crate::state::{UnpinnedLock, WriteOfAl};
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver,
