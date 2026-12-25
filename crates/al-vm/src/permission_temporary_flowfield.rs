@@ -1,13 +1,17 @@
 //! FlowFields of a temporary record under assigned permission sets: BC reads the CalcFormula table without asking for read
 //! permission, on the routes the probe measured (assumption `temporary-record-flowfield-read-unchecked`, al-runner issue
 //! 11796). The caller of a FlowField marks such a route as [`Asked::TemporaryHolder`]; the permission gate asks
-//! [`temporary_holder_reads`]. Entry points: `Session::temporary_call_asked`, `Session::temporary_filter_asked`,
-//! `temporary_field_ref_asked`.
+//! `Session::temporary_holder_reads`. Entry points: that one, `Session::temporary_call_asked`,
+//! `Session::temporary_filter_asked`, `temporary_field_ref_asked`.
 //!
-//! Measured (BC 27.5, 28.5, 29.0): `Record.CalcFields` (corpus-pr2785:"LT TFF Tests"), `FieldRef.CalcField` and a filter on
-//! the FlowField read by `Count` or `FindFirst` (same codeunit). A page control keeps its own rule (BC leaves it off).
+//! Measured (BC 27.5, 28.5, 29.0): `Record.CalcFields` from a codeunit (corpus-pr2785:"LT TFF Tests"/TempMethods), a table
+//! procedure and `FieldRef.CalcField` and a filter on the FlowField read by `Count` or `FindFirst`
+//! (corpus-pr2785:"LT TFF Tests"/TempRoutes), a page trigger (corpus-pr2785:"LT TFF Tests"/PagesAndChain), the sets and row
+//! states (corpus-pr2785:"LT TFF Tests"/TempSetsAndRows), a TableType = Temporary record and User as the source
+//! (corpus-pr2785:"LT TFF Tests"/MoreNeighbors). A page control keeps its own rule (BC leaves it off).
 
 use al_builtins::record_op::RecordOp;
+use al_ir as ir;
 
 use crate::Session;
 use crate::flowfields::{Asked, CalcFrame};
@@ -21,18 +25,36 @@ fn temporary_here(rec: &Rec) -> bool {
 
 /// `asked` for `FieldRef.CalcField` on `rec`.
 pub(crate) fn temporary_field_ref_asked(rec: &Rec, asked: Asked) -> Asked {
-    if temporary_here(rec) { Asked::TemporaryHolder } else { asked }
+    if temporary_here(rec) {
+        Asked::TemporaryHolder
+    } else {
+        asked
+    }
 }
 
-/// Whether the FlowFields on `stack` read for a temporary holder: the outermost is asked for on a measured route and every
-/// further one is the condition of a source row of the one before.
-pub(crate) fn temporary_holder_reads(stack: &[CalcFrame]) -> bool {
-    stack.split_first().is_some_and(|(outer, inner)| {
-        outer.asked == Asked::TemporaryHolder && inner.iter().all(|f| f.asked == Asked::SourceRow)
-    })
-}
+/// "User", the one system table the probe reads this way.
+const USER: u32 = 2_000_000_120;
+/// Object ids from here on are the platform's own tables.
+const SYSTEM_TABLES: u32 = 2_000_000_000;
 
 impl Session {
+    /// Whether the read of source table `source` (object id) for the FlowFields on `stack` is made for a temporary holder:
+    /// the outermost is asked for on a measured route, every further one is the condition of a source row of the one before,
+    /// only codeunit, table and page code is running, and `source` is an app table or User.
+    pub(crate) fn temporary_holder_reads(&self, source: u32, stack: &[CalcFrame]) -> bool {
+        let measured = stack.split_first().is_some_and(|(outer, inner)| {
+            outer.asked == Asked::TemporaryHolder && inner.iter().all(|f| f.asked == Asked::SourceRow)
+        });
+        let heads = self.engine.program.objects.heads();
+        let kinds = [ir::ObjKind::Codeunit, ir::ObjKind::Table, ir::ObjKind::Page];
+        measured
+            && (source < SYSTEM_TABLES || source == USER)
+            && self
+                .frames
+                .iter()
+                .all(|&o| kinds.into_iter().any(|k| heads[o].is_kind(k)))
+    }
+
     /// `asked` for a `CalcFields` of `rec`: [`Asked::TemporaryHolder`] for the AL call `Record.CalcFields` on a temporary
     /// record.
     pub(crate) fn temporary_call_asked(&self, rec: &Rec, asked: Asked) -> Asked {

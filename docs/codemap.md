@@ -262,6 +262,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `permissions/` (4 files): Permission decisions. Entry: `decide`. `permission_probed/`: `inherent_letter.rs`, `reads.rs`, `runner_sets_insert.rs`, `extension_code.rs`
 - `permission_trigger_setup.rs`: Trigger setup's read… Entry: `trigger_setup_read_unchecked`.
 - `permission_system_flowfield.rs`: Tenant Visible's read… Entry: `system_flowfield_reads_unchecked`.
+- `permission_temporary_flowfield.rs`: Temporary FlowFields… Entry: `temporary_holder_reads`.
 - `permission_system_table_reads.rs`: Denied system reads. Entry: `system_table_read_answer`.
 - `license_ceiling.rs`: License as a ceiling of the permission check. Entry: `license_verdict`.
 - `lock_table_wait.rs`: Errors LockTable raises before it locks. Entry: `lock_table_wait_check`.

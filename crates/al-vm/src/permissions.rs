@@ -1395,8 +1395,10 @@ impl Session {
                 access,
                 "a page control over a FlowField the session cannot read: BC leaves the control off the page",
             ))),
-            Verdict::Deny { .. } if crate::permission_temporary_flowfield::temporary_holder_reads(stack) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TemporaryRecordFlowfieldReadUnchecked);
+            Verdict::Deny { .. } if self.temporary_holder_reads(id, stack) => {
+                al_builtins::assumptions::assume(
+                    al_builtins::assumptions::Assumption::TemporaryRecordFlowfieldReadUnchecked,
+                );
                 Ok(())
             }
             Verdict::Deny { by, .. } => {

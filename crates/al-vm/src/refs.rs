@@ -2126,7 +2126,10 @@ impl Session {
                     RecordOp::CalcFields,
                     &rec,
                     &[Value::Integer(pos as i32)],
-                    crate::permission_temporary_flowfield::temporary_field_ref_asked(&rec, crate::flowfields::Asked::Other),
+                    crate::permission_temporary_flowfield::temporary_field_ref_asked(
+                        &rec,
+                        crate::flowfields::Asked::Other,
+                    ),
                 );
                 self.unmark_al_record_read(read);
                 r

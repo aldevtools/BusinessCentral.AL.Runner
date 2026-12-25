@@ -213,3 +213,31 @@ permissionset 95505 "LT TFF Grand R"
     Assignable = true;
     Permissions = tabledata "LT TFF Grand" = R;
 }
+
+report 95520 "LT TFF Report"
+{
+    ProcessingOnly = true;
+
+    trigger OnPreReport()
+    var
+        Temp: Record "LT TFF Parent" temporary;
+    begin
+        Temp.Id := 1;
+        Temp.Insert();
+        Temp.CalcFields(SumAmount);
+    end;
+}
+
+table 95521 "LT TFF Company Count"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Companies; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = count(Company);
+        }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}

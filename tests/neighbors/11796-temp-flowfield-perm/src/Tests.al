@@ -891,3 +891,43 @@ codeunit 95516 "Neighbor TFF U16"
         Grand.Insert();
     end;
 }
+
+codeunit 95522 "Neighbor TFF U22"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Mock: Codeunit "Permissions Mock";
+
+    [Test]
+    procedure UnmeasuredReportTrigger()
+    begin
+        Mock.Start();
+        Mock.Set('LT TFF Parent R');
+        Report.Run(Report::"LT TFF Report", false);
+        Mock.Stop();
+    end;
+}
+
+codeunit 95523 "Neighbor TFF U23"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Mock: Codeunit "Permissions Mock";
+
+    [Test]
+    procedure UnmeasuredOtherSystemTable()
+    var
+        Temp: Record "LT TFF Company Count" temporary;
+    begin
+        Mock.Start();
+        Mock.Set('LT TFF Parent R');
+        Temp.Id := 1;
+        Temp.Insert();
+        Temp.CalcFields(Companies);
+        Mock.Stop();
+    end;
+}
