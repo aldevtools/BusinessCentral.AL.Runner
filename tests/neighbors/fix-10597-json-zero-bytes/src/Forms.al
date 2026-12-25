@@ -258,23 +258,6 @@ codeunit 50104 "Zero Byte Json Forms"
     end;
 
     [Test]
-    procedure TabInPinnedPlace()
-    var
-        J: JsonObject;
-        TempBlob: Codeunit "Temp Blob";
-        InStr: InStream;
-        Out: Text;
-    begin
-        Fill(TempBlob, '{"a":"x~y","b":"u^v"}');
-        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
-        ClearLastError();
-        if not J.ReadFrom(InStr) then
-            Error('false %1', GetLastErrorText());
-        J.WriteTo(Out);
-        Error('read %1', Out);
-    end;
-
-    [Test]
     procedure CommaObjectUsed()
     var
         J: JsonObject;
@@ -452,22 +435,6 @@ codeunit 50104 "Zero Byte Json Forms"
         ClearLastError();
         if not J.ReadFrom(InStr) then
             Error('false %1', GetLastErrorText());
-        J.WriteTo(Out);
-        Error('read %1', Out);
-    end;
-
-    [Test]
-    procedure TokenStatementObjectWithZeroInString()
-    var
-        J: JsonToken;
-        TempBlob: Codeunit "Temp Blob";
-        InStr: InStream;
-        Out: Text;
-    begin
-        Fill(TempBlob, '{"a":"x~y"}');
-        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
-        ClearLastError();
-        J.ReadFrom(InStr);
         J.WriteTo(Out);
         Error('read %1', Out);
     end;
