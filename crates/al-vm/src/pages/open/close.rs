@@ -1,5 +1,6 @@
 use super::*;
 use crate::pages::close_save_failed::Route;
+use crate::pages::page_run_close::PageRunClose;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -481,6 +482,21 @@ impl Session {
         if !self.page_event(st, "onqueryclosepageevent", Some(true), None)? {
             return Ok(Value::Null);
         }
+        self.run_close_page_code(st, action, via_action, test_close, page_run, &open_parts)
+    }
+
+    /// What a close OnQueryClosePage allowed runs, also when it was the second query of a close that first raised an error
+    /// (corpus-pr2746:"TPG CAM Q Tests"/Page_CloseInAction_CpYes_Walk_ClosedBySecondQuery): the parts' and the page's
+    /// OnClosePage and their subscribers, then `finish_close`.
+    pub(in crate::pages) fn run_close_page_code(
+        &mut self,
+        st: &St,
+        action: &str,
+        via_action: bool,
+        test_close: bool,
+        page_run: Option<PageRunClose>,
+        open_parts: &[St],
+    ) -> Result<Value, Signal> {
         // Only an AL error of the page's own OnClosePage at TestPage.Close() is pinned (CcPageLeads.al:624-633, wrapped in
         // `page_close`). An error of a part's OnClosePage or of an OnClosePageEvent subscriber, and an OnClosePage error at a
         // close by an action or a handler, are refused.
@@ -490,7 +506,7 @@ impl Session {
                 other => other.map(|_| ()),
             }
         };
-        for part in &open_parts {
+        for part in open_parts {
             let r = self.page_trigger(part, "onclosepage", vec![]);
             refuse_error(r, "a part's OnClosePage")?;
             let r = self.page_event(part, "onclosepageevent", None, None).map(|_| None);

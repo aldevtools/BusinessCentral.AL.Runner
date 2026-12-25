@@ -1,4 +1,0 @@
-# key	entry
-NB Temp List Tests::TempList_SharedTrace	PINNED corpus:"PG6 FL Reopen State"/TempListRowGone_CloseReopen_DeleteAgain (ReopenSameVariableState.al at corpus ae228e042, whose log is the shared trace)
-NB CRM NeverOpened Tests::CrmInsert_HolderNeverOpened	ASSUMED recordref-gettable-crm-connection the holder is CrmTableTriggers.al:126-139: a TestPage global of a SingleInstance codeunit that was never opened is what it was declared as; the note of the runner on it is no holder
-NB CRM PageVariable Tests::CrmInsert_PageVariableNeverUsed	ASSUMED recordref-gettable-crm-connection the same state as CrmTableTriggers.al:126-139 (at corpus ae228e042) with a Page global, which holds the same value as a TestPage one; its own cell is CrmSingleInstancePageGlobal.al (corpus PR 2764; passed standalone on a local BC of the 28 series, minor 5)
