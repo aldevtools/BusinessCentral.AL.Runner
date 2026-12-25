@@ -1156,25 +1156,25 @@ impl Session {
     /// Clear_LocalUnusedAliasClearedThroughVarParam, Clear_GlobalUnusedValueParam: X reads 0, the holder 5). Measured for a
     /// declared local, a global and a var parameter ([`ClearPlace::Measured`]); any other place refuses, a by-value
     /// parameter among them (the probe never clears one itself, ClearThenSet clears the caller's variable). An element of an
-    /// array is no variable of its own ([`Session::clear_shared_elements`]). An instance nothing else holds keeps main's answer with no
+    /// array is no variable of its own ([`Session::reset_element`]). An instance nothing else holds keeps main's answer with no
     /// mark: a fresh unused instance reads the same. An Interface or Variant place keeps its own path (`exec/run.rs`).
-    pub(crate) fn clear_shared_codeunit(&mut self, p: &ir::Place, v: &mut Value, f: &Frame) -> Result<(), Signal> {
-        if !matches!(v, Value::Codeunit(_) | Value::Array(_)) {
-            return Ok(());
-        }
-        // A Variant element only drops its hold: the instance stays as the other holders see it (cell Var_Clr).
-        let elements = match (p, &*v, self.place_type(p, f)) {
-            (ir::Place::Index(..), Value::Codeunit(_), RtType::Codeunit(_) | RtType::Interface(_)) => vec![v.clone()],
-            (_, Value::Array(items), RtType::Array(_, el))
-                if matches!(*el, RtType::Codeunit(_) | RtType::Interface(_)) =>
-            {
-                items.borrow().clone()
+    /// Returns whether the whole `Clear` is done here, so the native has nothing left to clear.
+    pub(crate) fn clear_shared_codeunit(&mut self, p: &ir::Place, v: &mut Value, f: &Frame) -> Result<bool, Signal> {
+        match (p, &*v, self.place_type(p, f)) {
+            (ir::Place::Index(..), Value::Codeunit(rc), RtType::Codeunit(_)) => {
+                let rows = self.temp_hold(v) == TempHold::Rows;
+                return self.reset_element(rc, rows);
             }
-            _ => Vec::new(),
-        };
-        if !elements.is_empty() {
-            self.clear_shared_elements(elements, matches!(v, Value::Codeunit(_)));
-            return Ok(());
+            (ir::Place::Index(..), Value::Codeunit(rc), RtType::Interface(_)) => {
+                self.reset_element(rc, false)?;
+                return Ok(false);
+            }
+            // A row of an array of two dimensions refuses in `exec/run.rs`.
+            (ir::Place::Index(..), Value::Array(_), _) => return Ok(false),
+            (_, Value::Array(items), RtType::Array(_, el)) => {
+                return self.clear_codeunit_elements(items, &el);
+            }
+            _ => {}
         }
         match (self.place_type(p, f), &*v) {
             (RtType::Codeunit(_), Value::Codeunit(rc))
@@ -1183,7 +1183,7 @@ impl Session {
                 let place = self.clear_place(p, f);
                 let own = place.own_copies(rc, f);
                 if Rc::strong_count(rc) <= own.unwrap_or(2) {
-                    return Ok(());
+                    return Ok(false);
                 }
                 if place == ClearPlace::Other || own.is_none() {
                     return Err(Signal::unsupported(
@@ -1195,32 +1195,47 @@ impl Session {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ClearSharedCodeunit);
                 let object = rc.borrow().object;
                 *v = Value::default_for(&RtType::Codeunit(object));
-                Ok(())
+                Ok(false)
             }
-            _ => Ok(()),
+            _ => Ok(false),
         }
     }
 
-    /// `Clear` of array elements (`Clear(B[1])`, `Clear(B)`): a shared instance is emptied in place, so every holder of it reads
-    /// the empty one and stays shared with the element, however it got it: CopyArray, `:=` or an array passed by value.
-    /// `Clear` of a scalar variable or a `var` parameter gives that variable alone a fresh instance. Measured for issue 9891
-    /// (local and global arrays, a used and an unused instance, a row as source and destination). The native then finds
-    /// an unused instance and keeps it. `copies`: `elements` holds one element, and the VM's argument is one more reference.
-    fn clear_shared_elements(&self, elements: Vec<Value>, copies: bool) {
-        let own = if copies { 3 } else { 2 };
-        for e in &elements {
-            let Value::Codeunit(rc) = e else { continue };
-            let object = rc.borrow().object;
-            if !self.plain_codeunit(object as usize) || Rc::strong_count(rc) <= own {
-                continue;
-            }
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ClearSharedCodeunit);
-            let used = rc.replace(Instance {
-                object,
-                ..Default::default()
-            });
-            drop(used);
+    /// `Clear(B)` of an array of codeunits or interfaces: every element as [`Session::reset_element`] leaves it. A codeunit
+    /// element that nothing can see being reset becomes a fresh instance, as a scalar does. The elements of an interface array
+    /// are left to the native.
+    fn clear_codeunit_elements(&mut self, items: &Rc<RefCell<Vec<Value>>>, element: &RtType) -> Result<bool, Signal> {
+        let codeunits = matches!(element, RtType::Codeunit(_));
+        if !codeunits && !matches!(element, RtType::Interface(_)) {
+            return Ok(false);
         }
+        let elements = items.borrow().clone();
+        for (i, e) in elements.iter().enumerate() {
+            let Value::Codeunit(rc) = e else { continue };
+            let rows = codeunits && self.temp_hold(e) == TempHold::Rows;
+            let kept = self.reset_element(rc, rows)?;
+            if codeunits && !kept && rc.borrow().initialized {
+                items.borrow_mut()[i] = Value::default_for(&RtType::Codeunit(rc.borrow().object));
+            }
+        }
+        Ok(codeunits)
+    }
+
+    /// `Clear` of the array element that holds instance `rc`: BC resets the instance in place and the element keeps it, so
+    /// every holder, however it got it (CopyArray, `:=`, an array passed by value), reads the reset one and stays shared with
+    /// it. A temporary record keeps its rows, a binding stays, a running procedure of the instance sees its globals emptied.
+    /// `Clear` of a scalar variable or a `var` parameter gives that variable alone a fresh instance. Measured for issue 9891
+    /// (assumption clear-shared-codeunit). Returns whether it was reset: when nothing can show the reset (no other holder, no
+    /// binding, no `rows` in a temporary table) the caller gives the element a fresh instance.
+    fn reset_element(&mut self, rc: &Rc<RefCell<Instance>>, rows: bool) -> Result<bool, Signal> {
+        // The array's cell and one copy (the VM's argument, or the caller's list of the elements) are the element itself.
+        let shown = Rc::strong_count(rc) > 2 || self.is_bound(rc) || rows;
+        if !shown || !self.plain_codeunit(rc.borrow().object as usize) {
+            return Ok(false);
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ClearSharedCodeunit);
+        self.reset_keeping_rows(rc)?;
+        Ok(true)
     }
 
     /// The kind of place `p` a `Clear` names, in the routine `f` runs.

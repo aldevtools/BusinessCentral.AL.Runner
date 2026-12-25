@@ -1580,7 +1580,9 @@ impl Session {
             // has no type flag left); the native clears a value to the default of its own kind.
             if let Some(ir::Arg::Ref(p)) = site.args.first() {
                 if let Some(v) = values.first_mut() {
-                    self.clear_shared_codeunit(p, v, f)?;
+                    if self.clear_shared_codeunit(p, v, f)? {
+                        return Ok(Value::Null);
+                    }
                     self.temp_blob_cleared(v);
                 }
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).

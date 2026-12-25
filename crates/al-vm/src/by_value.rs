@@ -252,6 +252,10 @@ impl Session {
         for (i, own) in own.into_iter().enumerate() {
             let copied = into.borrow()[i].clone();
             let Value::Record(src) = &copied else { continue };
+            // A row copied onto itself changes nothing: the element is its own source.
+            if matches!(&own, Value::Record(dst) if Rc::ptr_eq(dst, src)) {
+                continue;
+            }
             if matches!(element, RtType::Record(..)) {
                 assume(Assumption::CopyArrayRecordElement);
             }
