@@ -1,5 +1,6 @@
 //! The `TestPage.*` and `TestField.*` methods. Entry points: `page_op`, `test_page_op`.
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 use al_builtins::record_op::RecordOp;
 
@@ -1465,11 +1466,16 @@ impl Session {
             // validated it into a field): CurrPage.Update() inserts the line (corpus:"PG NV New Row Page Variable"/Plain_NewRow_VariableWithUpdateFirst
             // Plain_NewRow_VariableWithUpdateFirst `V-UPD 0 | T-V 0 1 | INS 0 1 | T-I 0 1`, corpus:"PG NV New Row Page Variable"/Delayed_NewRow_VariableWithUpdateFirst DelayedInsert, corpus:"PG NV New Row Page Variable"/Split_NewRow_VariableWithUpdateFirst AutoSplitKey
             // `INS 20000 1`, corpus:"PG NV New Row Page Variable"/DelayedSplit_NewRow_VariableWithUpdateFirst, corpus:"PG NV New Row Page Variable"/DelayedSplitPop_NewRow_VariableWithUpdateFirst).
-            let new_line_changed = {
+            let changed = {
                 let s = st.borrow();
                 s.cursor == Cursor::NewLine && s.draft
-            } && (self.new_row_part_pinned(st) || self.linked_list_part_on_card(st))
-                && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
+            } && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
+            let pinned = changed && self.new_row_part_pinned(st);
+            let on_card = changed && !pinned && self.linked_list_part_on_card(st);
+            if on_card && !st.borrow().dirty {
+                assume(Assumption::XRecExtTriggersPartCaller);
+            }
+            let new_line_changed = pinned || on_card;
             if st.borrow().cursor == Cursor::Row || new_line_changed {
                 st.borrow_mut().dirty = true;
             }
