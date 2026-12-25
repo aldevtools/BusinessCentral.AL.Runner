@@ -1,0 +1,29 @@
+# key	entry
+NB AC Served::Get_GlobalRecord_FieldValue	PINNED corpus:"Probe Property Assign Forms"/Y29_Record_AssignForms an Integer value; the call reads the field and the global
+NB AC Served::Get_TemporaryRecord	PINNED corpus:"Probe Property Assign Forms"/Y29_Record_AssignForms the call on a temporary record
+NB AC Served::Get_MissingRow_AssertError	PINNED corpus:"Probe Property Assign Forms"/Y29_Record_AssignForms the error of the call
+NB AC Served::Get_InBranchesAndLoop	PINNED corpus:"Probe Property Assign Forms"/Y29_Record_AssignForms the same statement in if, case and for
+NB AC Served::Get_ParenthesizedValue	PINNED corpus:"Probe Property Assign Forms"/Y29_Record_AssignForms an Integer value
+NB AC Served::Get_TextOnIntegerKey	PINNED corpus:"REC GetFewer Key Values"/Get_AssignmentForm_OneValueOfTwo a Text value; the CallForm test beside it passes on main
+NB AC Served::FindSet_BooleanExpression	PINNED corpus:"Probe Property Assign Forms"/AssignCall_FindSet_RowsAndEmptyTable a Boolean value
+NB AC Served::Split_TextVariable	PINNED corpus:"Probe Property Assign Forms"/AssignCall_TextSplit_TextAndListOfText a Text value
+NB AC Served::FieldError_TextVariable	PINNED corpus:"Probe Property Assign Forms"/AssignCall_FieldRefFieldError_TextAndErrorInfo a Text value
+NB AC Served::FieldError_Literal_ExcludeCustomerContent	ASSUMED last-error-flag-runtime-errors the entry the call form runs through on main
+NB AC Served::Bind_Twice_Raises	PINNED corpus:"Test Event Manual Binding"/BindSubscription_StatementForm_AlreadyBoundInstance_Raises the error of the call
+NB AC Served::Unbind_NotBound_IsNoError	PINNED corpus:"Test Table Event Manual Bind"/UnbindSubscription_NeverBoundTableSub_ReturnsTrue the call raises nothing (its result is used there); both forms with the result unused: corpus PR 2737
+NB AC Served::Update_InControlTrigger	PINNED corpus:"ALT Page Update Test"/CurrPageUpdateInOnValidate_RefreshesAFactBoxFedFromOnAfterGetCurrRecord the call CurrPage.Update(true) in OnValidate
+NB AC Served::Update_CurrPageInPageExtension	ASSUMED builtin-assign-own-record (corpus PR 2737, PageUpdate_PageExtensionAction_AssignmentIsTheCall)
+NB AC Call Forms::GetRoot_EmptyDocument_CallForm	ASSUMED xml-getroot-without-root-unused (corpus:"Probe Property Assign Forms"/Y29_XmlDocument_GetRoot_AssignForm cell getRoot_empty; one state with an emptied document)
+NB AC Served::TextBuilderLength_LongerThanTheText	PINNED corpus:"LT TxC TB Clear Len"/Length_Getter_Setter the call with a longer length
+NB AC Served::GetRoot_NodesRemoved	ASSUMED xml-getroot-without-root-unused (corpus PR 2737)
+NB AC Served::GetRoot_RootRemoved	ASSUMED xml-getroot-without-root-unused (corpus PR 2737)
+NB AC Served::GetRoot_DocumentWithOnlyAComment	ASSUMED xml-getroot-without-root-unused (corpus PR 2737)
+NB AC Served::GetRoot_DocumentWithOnlyADeclaration	ASSUMED xml-getroot-without-root-unused (corpus PR 2737)
+NB AC Served::RecGet_PageAction	ASSUMED builtin-assign-own-record (corpus PR 2737, RecTarget_PageAction_AssignmentIsTheCall)
+NB AC Served::RecFindSet_PageAction	ASSUMED builtin-assign-own-record (corpus PR 2737, RecTarget_PageAction_AssignmentIsTheCall)
+NB AC Served::XRecGet_PageAction	ASSUMED builtin-assign-own-record (corpus PR 2737, RecTarget_PageAction_AssignmentIsTheCall)
+NB AC Served::RunRec_PageAction	ASSUMED builtin-assign-own-record (corpus PR 2737, RunTarget_RecOfPage_AssignmentIsTheCall)
+NB AC Served::RecGet_TableProcedure	ASSUMED builtin-assign-own-record (corpus PR 2737, RecTarget_TableProcedure_AssignmentIsTheCall)
+NB AC Served::RecFindSet_TableProcedure	ASSUMED builtin-assign-own-record (corpus PR 2737, RecTarget_TableProcedure_AssignmentIsTheCall)
+NB AC Served::RecGet_OnRun	ASSUMED builtin-assign-own-record (corpus PR 2737, RecTarget_OnRunOfTableNoCodeunit_AssignmentIsTheCall)
+NB AC Served::XRecGet_TableTrigger	ASSUMED builtin-assign-own-record (corpus PR 2737, XRecTarget_TableTrigger_AssignmentIsTheCall)
