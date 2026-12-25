@@ -82,7 +82,7 @@ fn corpus_apps(mains: &[PathBuf]) -> Vec<AppSource> {
         done.push(at);
     }
     let mut order = Vec::new();
-    for main in &mains[..1] {
+    for main in mains {
         let at = dirs.iter().position(|d| d.file_name() == main.file_name()).unwrap();
         visit(at, &neighbors, &mut order);
     }

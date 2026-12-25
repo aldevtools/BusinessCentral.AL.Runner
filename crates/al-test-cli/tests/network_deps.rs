@@ -10,9 +10,9 @@
 //! 2026-11-10), so every one of them comes from the feed.
 //! Warm: the same call with downloading off, served from that cache.
 
-use al_test_cli::main_apps::MainApps;
 use al_deps::build::{BuildQuery, Origin};
 use al_test_cli::deps::{self, Provision};
+use al_test_cli::main_apps::MainApps;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -46,7 +46,9 @@ fn the_corpus_test_libraries_download_cache_and_load_offline() {
     let cache = tempfile::tempdir().unwrap();
 
     let t = Instant::now();
-    let cold = main.load_dependencies(&corpus_deps, &[], Some(&provision(cache.path(), true)), &[]).unwrap();
+    let cold = main
+        .load_dependencies(&corpus_deps, &[], Some(&provision(cache.path(), true)), &[])
+        .unwrap();
     let cold_time = t.elapsed();
     let used = cold
         .build
@@ -92,7 +94,9 @@ fn the_corpus_test_libraries_download_cache_and_load_offline() {
     }
 
     let t = Instant::now();
-    let warm = main.load_dependencies(&corpus_deps, &[], Some(&provision(cache.path(), false)), &[]).unwrap();
+    let warm = main
+        .load_dependencies(&corpus_deps, &[], Some(&provision(cache.path(), false)), &[])
+        .unwrap();
     println!("warm: {:?}", t.elapsed());
     let used = warm.build.as_ref().unwrap();
     assert_eq!(used.origin, Origin::Cache);

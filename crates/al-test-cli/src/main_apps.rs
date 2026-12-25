@@ -41,6 +41,16 @@ impl MainApps {
     /// when two of them differ.
     pub fn app_versions(&self) -> Result<AppVersions, String> {
         let first = target::read_app_versions(&self.0[0])?;
+        for dir in &self.0[1..] {
+            if target::read_app_versions(dir)? != first {
+                return Err(format!(
+                    "the main corpus apps {} and {} differ in app.json: `runtime`, `platform` and `application` must \
+                     be the same",
+                    self.0[0].display(),
+                    dir.display()
+                ));
+            }
+        }
         Ok(first)
     }
 
@@ -62,7 +72,7 @@ impl MainApps {
     /// The folders a compile of the main apps reads: [`publish_dirs`](Self::publish_dirs), then the main apps.
     pub fn compile_dirs(&self) -> Result<Vec<PathBuf>, String> {
         let mut dirs = self.publish_dirs(&[])?;
-        dirs.extend_from_slice(&self.0[..1]);
+        dirs.extend_from_slice(&self.0);
         Ok(dirs)
     }
 

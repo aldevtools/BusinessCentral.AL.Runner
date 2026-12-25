@@ -4,8 +4,8 @@
 //! ADR-078 point 3) must be cited by a gate of exactly that minor. A gate cites its evidence by
 //! citation token (`al_version::Evidence`); the guard is read from the file of the named object.
 
-use al_test_cli::main_apps::MainApps;
 use al_test_cli::citation::{self, Corpus};
+use al_test_cli::main_apps::MainApps;
 use al_version::{Gate, MIN_BC_MAJOR};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -108,7 +108,7 @@ fn missing(files: &[(String, String)], cited: &BTreeMap<String, Vec<(u16, u16)>>
 /// The AL files of every main app as (path below `base`, text).
 fn guard_files(base: &Path, main: &MainApps) -> Vec<(String, String)> {
     let mut paths = Vec::new();
-    for dir in &main.dirs()[..1] {
+    for dir in main.dirs() {
         assert!(dir.join("app.json").exists(), "corpus submodule not checked out");
         al_test_cli::citation_scan::walk(dir, &mut paths).unwrap();
     }

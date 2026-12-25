@@ -713,9 +713,7 @@ fn corpus_environment(main: &MainApps, published: &[PathBuf]) -> (al_version::Ta
     let cfg = al_test_cli::config::OracleFile::parse(&text).unwrap();
     let version = cfg.select(None).unwrap();
     let leg = version.bc();
-    let app_versions = version
-        .app_versions_for_leg(main.app_versions().unwrap())
-        .unwrap();
+    let app_versions = version.app_versions_for_leg(main.app_versions().unwrap()).unwrap();
     let chosen = al_version::choose_target(Some(&leg), &app_versions, &leg).unwrap();
     let provision = deps::Provision {
         cache_dir: None,
@@ -821,7 +819,7 @@ fn the_affected_selection_misses_no_test_on_the_corpus_app() {
 /// The folders the corpus differential loads, and the positions among them of the apps it tests: every main app.
 fn differential_dirs(main: &MainApps) -> (Vec<PathBuf>, Range<usize>) {
     let dirs = main.compile_dirs().unwrap();
-    let tested = dirs.len() - 1..dirs.len();
+    let tested = dirs.len() - main.dirs().len()..dirs.len();
     (dirs, tested)
 }
 
