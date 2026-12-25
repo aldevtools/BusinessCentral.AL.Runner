@@ -318,7 +318,7 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
-    procedure Kept_LastReachedByNext_Last()
+    procedure Served_LastReachedByNext_Last()
     var
         T: TestPage "PFN F";
         X: Text;
