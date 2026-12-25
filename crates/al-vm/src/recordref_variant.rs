@@ -454,17 +454,16 @@ impl VariantRefs {
     /// `Open`, `Close` and `GetTable` give RecordRef `h` a state of its own: what a handler left in it is gone.
     pub(crate) fn end_filter_page_left(&mut self, h: &Lib) {
         self.filter_page_left
-            .retain(|(l, _)| l.strong_count() > 0 && !std::ptr::eq(l.as_ptr(), Rc::as_ptr(h)));
+            .retain(|(l, _)| l.strong_count() > 0 && l.as_ptr() != Rc::as_ptr(h));
     }
 
     /// RecordRef `h` is read, assigned or handed on: the mark when it still is what a `[FilterPageHandler]` left.
     pub(crate) fn filter_page_left_read(&self, h: &Lib) {
-        let Some((_, on)) = (self.filter_page_left.iter()).find(|(l, _)| std::ptr::eq(l.as_ptr(), Rc::as_ptr(h)))
-        else {
+        let Some((_, on)) = (self.filter_page_left.iter()).find(|(l, _)| l.as_ptr() == Rc::as_ptr(h)) else {
             return;
         };
         let still = match (&*h.borrow(), on) {
-            (LibraryValue::RecordRef(r), Some(on)) => std::ptr::eq(on.as_ptr(), Rc::as_ptr(r)),
+            (LibraryValue::RecordRef(r), Some(on)) => on.as_ptr() == Rc::as_ptr(r),
             (LibraryValue::RecordRef(_), None) => false,
             (_, on) => on.is_none(),
         };
@@ -483,7 +482,7 @@ impl VariantRefs {
     /// `filter-page-handler-record-ref`: B_Assign_Set9, B_Assign_Untouched, B_AssignThenSet7_Untouched,
     /// B_AssignChild_Untouched). `None` for every other RecordRef.
     pub(crate) fn assign_to_handed(&mut self, source: &Lib, slot: &Lib) -> Option<Value> {
-        if !std::ptr::eq(self.filter_page_handed.as_ref()?.as_ptr(), Rc::as_ptr(slot)) {
+        if self.filter_page_handed.as_ref()?.as_ptr() != Rc::as_ptr(slot) {
             return None;
         }
         let Value::Library(kind, copy) = self.copy_typed_alias(source, PairMade::Assignment) else {
@@ -494,7 +493,7 @@ impl VariantRefs {
             let value = std::mem::replace(&mut *copy.borrow_mut(), LibraryValue::Empty);
             *slot.borrow_mut() = value;
             for (_, b, _) in &mut self.typed_aliases {
-                if std::ptr::eq(b.as_ptr(), Rc::as_ptr(&copy)) {
+                if b.as_ptr() == Rc::as_ptr(&copy) {
                     *b = Rc::downgrade(slot);
                 }
             }

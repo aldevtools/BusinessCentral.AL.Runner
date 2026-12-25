@@ -1,4 +1,27 @@
 # key	entry
+FPN Later Tests::AssignedToItselfByValueHasNoControls	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::AssignedToItselfByVarHasNoControls	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::AssignedToItselfHasNoControls	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::AssignedToItselfNeedsNoHandler	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::BooleanRangeInTheNumericViewOfARecord	ASSUMED numeric-view-boolean-filter
+FPN Later Tests::ClearAllKeepsTheCaption	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::ClearAllWithAGlobalRecordKeepsTheCaptionOfItsTable	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::ClearOfARecordKeepsTheCaptionOfItsTable	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::ClearedRunsNoHandler	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::CloseThenOpenAgain1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
+FPN Later Tests::CloseThenRead1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
+FPN Later Tests::CloseThenRead2	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::MoveThenOpenAgain1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
+FPN Later Tests::MoveThenRead1	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
+FPN Later Tests::MoveThenRead2	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::NeverFilledRunsNoHandler	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::RestartOfTwoFiltersThenWriteOne1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::RestartOfTwoFiltersThenWriteOne2	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::RestartThenRead1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::RestartThenRead2	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::RestartThenReset1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::RestartThenWriteAndRead1	ASSUMED filter-page-handler-record-ref
+FPN Later Tests::ThirdBuilderTakesTheClosedRecordRef	ASSUMED filter-page-handler-record-ref,ran-after-refused-step (runs after TwoControlsRefuse)
 FPN Tests::AssignedAliasInHandlerThenGetTable	ASSUMED filter-page-handler-record-ref
 FPN Tests::BooleanFilterInTheNumericViewOfARecord	ASSUMED numeric-view-boolean-filter
 FPN Tests::ByValueBuilderRunTwice	ASSUMED filter-page-handler-record-ref

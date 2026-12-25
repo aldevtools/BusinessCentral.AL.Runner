@@ -1853,13 +1853,18 @@ impl Session {
         }
     }
 
-    /// FieldRef.SetRange or SetFilter (`method`) on the record `rec`: the record's method, with `setfilter_from_fieldref` set for
-    /// a SetFilter during the call (`records/option_caption_filter.rs`) and cleared after it.
-    fn fieldref_filter_op(&mut self, method: &str, rec: &Rec, a: &mut [Value]) -> Result<Value, Signal> {
+    /// FieldRef.SetRange or SetFilter (`method`) with `args` on field `pos` of the record `rec`: the record's method, with
+    /// `setfilter_from_fieldref` set for a SetFilter during the call (`records/option_caption_filter.rs`) and cleared after it.
+    fn fieldref_filter_op(&mut self, method: &str, rec: &Rec, pos: usize, args: &[Value]) -> Result<Value, Signal> {
+        let mut a = vec![Value::Integer(pos as i32)];
+        a.extend(args.iter().cloned());
         self.setfilter_from_fieldref = method == "SetFilter";
-        let r = self.record_op_from_al(record_method(method), rec, a);
+        let r = self.record_op_from_al(record_method(method), rec, &mut a);
         self.setfilter_from_fieldref = false;
-        r
+        let r = r?;
+        crate::filterpage::ref_wrote_filter(rec, pos);
+        self.relation_field_no_filter_set(rec, Some(pos));
+        Ok(r)
     }
 
     /// `FieldRef.Value` read of field `pos` of `rec` (the `None` arm of `fieldref_op`'s Value).
@@ -2218,12 +2223,7 @@ impl Session {
             "Length" => crate::fieldref_length::length(&field.ty),
             "SetRange" | "SetFilter" => {
                 self.media_fieldref_filter_argument(method, &field.ty, args)?;
-                let mut a = vec![Value::Integer(pos as i32)];
-                a.extend(args.iter().cloned());
-                let r = self.fieldref_filter_op(method, &rec, &mut a)?;
-                crate::filterpage::ref_wrote_filter(&rec, pos);
-                self.relation_field_no_filter_set(&rec, Some(pos));
-                Ok(r)
+                self.fieldref_filter_op(method, &rec, pos, args)
             }
             other => unsupported(format!("FieldRef.{other}")),
         }

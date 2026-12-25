@@ -169,12 +169,7 @@ impl Session {
         match p {
             // `:=` replaces what an earlier test codeunit left in a SingleInstance global, it reads nothing of it (as
             // `write_as_general` does for a record).
-            al_ir::Place::Global(i) => f
-                .instance
-                .borrow()
-                .globals
-                .get(*i)
-                .map_or(Replaced::new(None), |v| Replaced::new(Some(v))),
+            al_ir::Place::Global(i) => Replaced::new(f.instance.borrow().globals.get(*i)),
             _ => Replaced::new(self.read(p, f).ok().as_ref()),
         }
     }
