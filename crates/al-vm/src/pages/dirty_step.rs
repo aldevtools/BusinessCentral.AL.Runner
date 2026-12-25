@@ -347,7 +347,7 @@ impl Session {
             };
         }
         if call.is_some()
-            && let Some(answer) = self.held_entry_page_step(st, name)
+            && let Some(answer) = self.held_entry_page_step(st, name, args)
         {
             return answer;
         }

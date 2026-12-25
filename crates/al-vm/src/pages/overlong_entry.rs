@@ -28,15 +28,63 @@ struct HeldEntry {
     message: Option<String>,
 }
 
-/// A step of the client that takes a host off its row.
+/// A step of the client that takes a page off its row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum HostStep {
+enum ClientStep {
     /// To the first row: First(), and the start of a GoToKey or GoToRecord.
     ToFirst,
     /// One row on or back: Next(), Previous(), and each further row of a GoToKey or GoToRecord.
     Along,
     /// Last() called by the test.
     ToLast,
+    /// From the last row to the line for a new row. The save fails there, and the page stays on its last row.
+    OntoNewLine,
+}
+
+/// What decides the steps of a call on a page: its view, the row the call starts from and the row it looks for.
+#[derive(Debug, Clone, Copy)]
+struct Walk {
+    /// First, Last, Next or Previous ends on another row than it starts from.
+    other_row: bool,
+    /// The place of the start row in the view: 0, 1, or 2 for any later row.
+    start: usize,
+    /// The place of the row a GoToKey or GoToRecord finds, likewise; `None` when it finds none.
+    target: Option<usize>,
+    /// The rows of the view, 3 for any more: after two of [`ClientStep::Along`] a third changes nothing.
+    rows: usize,
+    /// The page has a repeater.
+    list: bool,
+    /// The page has the line for a new row below its last row.
+    new_line: bool,
+}
+
+impl Walk {
+    /// The steps of the call `name` that leave a row, in order; none when the call stays on its row. GoToKey and GoToRecord go to
+    /// the first row and then on, one row at a time, also from the row they look for. A missed key walks to the last row; a list
+    /// then steps onto the line for a new row when it has one, a Card or Document walks back the same way
+    /// (corpus:"W1 Nav Tests", GoToKey_Card_WhichRowsAreRead `goto_99_miss`; corpus-pr2633:"LT OVN Walk Tests", "LT OVN Last Row Tests").
+    fn steps(self, name: PageMethod) -> Vec<ClientStep> {
+        let along = |rows| std::iter::repeat_n(ClientStep::Along, rows);
+        let to_first = |from: usize| (from > 0).then_some(ClientStep::ToFirst);
+        let one = |step| self.other_row.then_some(step).into_iter().collect();
+        match (name, self.target) {
+            (PageMethod::First, _) => one(ClientStep::ToFirst),
+            (PageMethod::Last, _) => one(ClientStep::ToLast),
+            (PageMethod::Previous, _) => one(ClientStep::Along),
+            (PageMethod::Next, _) if !self.other_row && self.new_line => vec![ClientStep::OntoNewLine],
+            (PageMethod::Next, _) => one(ClientStep::Along),
+            (_, Some(target)) => to_first(self.start).into_iter().chain(along(target)).collect(),
+            (_, None) => {
+                let last = self.rows.saturating_sub(1);
+                let there = to_first(self.start).into_iter().chain(along(last));
+                if self.list {
+                    there.chain(self.new_line.then_some(ClientStep::OntoNewLine)).collect()
+                } else {
+                    there.chain(to_first(last)).chain(along(self.start)).collect()
+                }
+            }
+        }
+    }
 }
 
 /// The entries longer than their field that the controls of a page show and its row does not hold, by control index, and
@@ -412,7 +460,12 @@ impl Session {
     }
 
     /// `TestPage.*` on a page that holds an entry or whose save failed on one; `None` when the method goes on as on any page.
-    pub(super) fn held_entry_page_step(&mut self, st: &St, name: PageMethod) -> Option<Result<Value, Signal>> {
+    pub(super) fn held_entry_page_step(
+        &mut self,
+        st: &St,
+        name: PageMethod,
+        args: &[Value],
+    ) -> Option<Result<Value, Signal>> {
         if !st.borrow().open {
             return None;
         }
@@ -436,7 +489,105 @@ impl Session {
             // Every other step goes on and drops the entry with the edit (`save_left_row`).
             return None;
         }
-        Some(self.fail_at_step(st).map(|()| answer))
+        Some(match self.step_with_own_entry(st, name, args, answer) {
+            Ok((true, answer)) => self.fail_at_step(st).map(|()| answer),
+            Ok((false, answer)) => Ok(answer),
+            Err(e) => Err(e),
+        })
+    }
+
+    /// Whether the call `name` fails the save of page `st`, which holds an entry itself, and what it answers; `answer` is that of
+    /// a call that looks for another row. A page without a repeater saves at every move, one that stays on its row too. A list
+    /// saves at Last and at the first step that leaves its row ([`Walk::steps`]); without one the entry stays held. A call that
+    /// looks for the row the page stands on answers Yes in both cases. Measured on a local BC 28.5, corpus cells not written yet.
+    fn step_with_own_entry(
+        &mut self,
+        st: &St,
+        name: PageMethod,
+        args: &[Value],
+        answer: Value,
+    ) -> Result<(bool, Value), Signal> {
+        let on_row = {
+            let s = st.borrow();
+            s.cursor == Cursor::Row && !s.draft
+        };
+        let goes_to = matches!(name, PageMethod::GoToKey | PageMethod::GoToRecord);
+        let one_step = matches!(
+            name,
+            PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous
+        );
+        if !on_row || !(goes_to || one_step) || !self.has_source(st) {
+            return Ok((true, answer));
+        }
+        let rec = self.page_rec(st);
+        let own = self.row_key(&rec)?;
+        let found = match args.first() {
+            Some(Value::Record(r)) => Self::same_key(&self.row_key(r)?, &own),
+            _ => Self::same_key(args, &own),
+        };
+        let back = matches!(name, PageMethod::First | PageMethod::Previous);
+        let other_row = one_step && self.gate_read(|s| s.host_row_beyond(&rec, if back { -1 } else { 1 }))?;
+        let walk = self.walk(st, name, &own, found.then_some(&own), other_row)?;
+        let answer = if (goes_to && found) || (name == PageMethod::First && !other_row) {
+            Value::Boolean(true)
+        } else {
+            answer
+        };
+        if !walk.list || name == PageMethod::Last || !walk.steps(name).is_empty() {
+            return Ok((true, answer));
+        }
+        if [
+            "onfindrecord",
+            "onnextrecord",
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+        ]
+        .iter()
+        .any(|t| self.declares(st, t))
+        {
+            return unsupported(format!(
+                "TestPage.{}() that stays on the row of a page with a row trigger while the page holds an entry longer than its field (not pinned)",
+                name.name()
+            ));
+        }
+        assume(Assumption::OverlongEntryHeldForSave);
+        if goes_to && !found {
+            return Ok((false, self.go_to_key_miss(st, self.ret_used)?));
+        }
+        Ok((false, answer))
+    }
+
+    /// The [`Walk`] of the call `name` on page `st` from the row with key `start`. Only a GoToKey or GoToRecord, which finds the
+    /// row `target`, reads the view.
+    fn walk(
+        &mut self,
+        st: &St,
+        name: PageMethod,
+        start: &[Value],
+        target: Option<&Vec<Value>>,
+        other_row: bool,
+    ) -> Result<Walk, Signal> {
+        let mut rows = Vec::new();
+        if !matches!(
+            name,
+            PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous
+        ) {
+            let rec = self.page_rec(st);
+            for fields in self.gate_read(|s| s.view_rows(&rec, 3))? {
+                let row = Rc::new(RefCell::new(rec.borrow().clone()));
+                row.borrow_mut().fields = fields.into();
+                rows.push(self.row_key(&row)?);
+            }
+        }
+        let place = |key: &[Value]| rows.iter().position(|r| Self::same_values(r, key)).unwrap_or(2);
+        Ok(Walk {
+            other_row,
+            start: place(start),
+            target: target.map(|key| place(key)),
+            rows: rows.len(),
+            list: self.is_list(st),
+            new_line: st.borrow().new_line,
+        })
     }
 
     /// A call on a part whose host's save failed on an entry: only reads are measured (corpus-pr2633:"LT OVH Part Tests"/C_HostHeld_PartSet).
@@ -555,9 +706,7 @@ impl Session {
     }
 
     /// The client's call `method` on page `st`, and what it does to the parts of `st` that hold an entry too long for its field.
-    /// The client moves a host in steps ([`HostStep`]): GoToKey and GoToRecord go to the first row and then on, one row at a time,
-    /// also from the row they look for; a missed key walks to the last row, and a Card or Document then walks back the same way
-    /// (corpus:"W1 Nav Tests", GoToKey_Card_WhichRowsAreRead `goto_99_miss`). The steps are taken here once, when the walk has ended
+    /// The client moves a host in steps ([`Walk::steps`]). They are taken here once, when the walk has ended
     /// (corpus-pr2633:"LT OVN Walk Tests"); a row the walk passes decides nothing (`Sync::PassedRow`).
     pub(super) fn move_with_held_parts(
         &mut self,
@@ -588,16 +737,15 @@ impl Session {
             return self.stay_answer_or_move(method, st, args, before, waiting);
         }
         assume(Assumption::OverlongEntryHeldForSave);
-        // Only from a row of a page that has the line for a new row; without that line the step answers No and nothing moves.
-        let onto_new_line = name == PageMethod::Next && self.has_line_for_new_row(st) && {
+        let on_row = {
             let s = st.borrow();
             s.cursor == Cursor::Row && !s.draft
         };
-        if onto_new_line {
-            let (used, rec) = (self.ret_used, self.page_rec(st));
-            let more = self.host_row_beyond(&rec, 1)?;
-            self.ret_used = used;
-            if !more {
+        if name == PageMethod::Next && on_row {
+            let rec = self.page_rec(st);
+            let more = self.gate_read(|s| s.host_row_beyond(&rec, 1))?;
+            let onto_new_line = self.walk(st, name, &[], None, more)?.steps(name) == [ClientStep::OntoNewLine];
+            if onto_new_line {
                 if ["onfindrecord", "onnextrecord"].iter().any(|t| self.declares(st, t)) {
                     return unsupported(
                         "Next() off the last row of a host with OnFindRecord or OnNextRecord while a part holds an entry longer than its field (not pinned)",
@@ -640,13 +788,7 @@ impl Session {
         result
     }
 
-    /// Whether page `st` has the line for a new row below its last row: the one condition of a step off that row.
-    fn has_line_for_new_row(&self, st: &St) -> bool {
-        st.borrow().new_line
-    }
-
-    /// The steps of the call `name` that leave a row of host `st`, from its row `start` to its row `end`. After two of
-    /// [`HostStep::Along`] a third changes nothing, so the first rows of the view decide.
+    /// The steps of the call `name` that leave a row of host `st`, which moved from its row `start` to its row `end`.
     fn host_steps(
         &mut self,
         st: &St,
@@ -654,15 +796,16 @@ impl Session {
         start: &[Value],
         end: &[Value],
         found: bool,
-    ) -> Result<Vec<HostStep>, Signal> {
-        let left = !Self::same_values(start, end);
-        match name {
-            PageMethod::Next | PageMethod::Previous => {
-                return Ok(left.then_some(HostStep::Along).into_iter().collect());
-            }
-            PageMethod::First => return Ok(left.then_some(HostStep::ToFirst).into_iter().collect()),
-            PageMethod::Last => return Ok(left.then_some(HostStep::ToLast).into_iter().collect()),
-            _ => {}
+    ) -> Result<Vec<ClientStep>, Signal> {
+        let moved = !Self::same_values(start, end);
+        if matches!(
+            name,
+            PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous
+        ) {
+            let mut walk = self.walk(st, name, start, None, moved)?;
+            // The step onto the line for a new row is taken before the move (`move_with_held_parts`).
+            walk.new_line = false;
+            return Ok(walk.steps(name));
         }
         if ["onfindrecord", "onnextrecord"].iter().any(|t| self.declares(st, t)) {
             return unsupported(format!(
@@ -670,68 +813,37 @@ impl Session {
                 name.name()
             ));
         }
-        let rec = self.page_rec(st);
-        let mut rows = Vec::new();
-        for fields in self.gate_read(|s| s.view_rows(&rec, 3))? {
-            let row = Rc::new(RefCell::new(rec.borrow().clone()));
-            row.borrow_mut().fields = fields.into();
-            rows.push(self.row_key(&row)?);
-        }
-        let along = |to: &[Value]| rows.iter().position(|r| Self::same_values(r, to)).unwrap_or(2).min(2);
-        let mut steps = Vec::new();
-        let mut walk_to = |from_first: bool, rows_on: usize| {
-            if !from_first {
-                steps.push(HostStep::ToFirst);
-            }
-            steps.extend(std::iter::repeat_n(HostStep::Along, rows_on));
-        };
-        let on_first = along(start) == 0;
+        let end = end.to_vec();
+        let walk = self.walk(st, name, start, found.then_some(&end), moved)?;
         match name {
-            PageMethod::GoToKey | PageMethod::GoToRecord if found => walk_to(on_first, along(end)),
-            // A missed key walks to the last row. A Card or Document walks back. On a view of one row a page with the line for a
-            // new row asks for one row more, and that step off the last row fails the save too
-            // (corpus-pr2633:"LT OVN Walk Tests"/L_R1S1Miss); without that line nothing moves.
-            PageMethod::GoToKey | PageMethod::GoToRecord => {
-                if rows.is_empty() {
-                    return unsupported(
-                        "GoToKey() on a host without rows while a part holds an entry longer than its field (not pinned)",
-                    );
-                }
-                let rest = rows.len() - 1;
-                if self.is_list(st) {
-                    walk_to(on_first, rest.max(usize::from(self.has_line_for_new_row(st))));
-                } else {
-                    walk_to(on_first, rest);
-                    walk_to(rest == 0, along(start));
-                }
-            }
+            PageMethod::GoToKey | PageMethod::GoToRecord if !found && walk.rows == 0 => unsupported(
+                "GoToKey() on a host without rows while a part holds an entry longer than its field (not pinned)",
+            ),
+            PageMethod::GoToKey | PageMethod::GoToRecord => Ok(walk.steps(name)),
             // Measured from the first row to the second one only (corpus-pr2633:"LT OVH Part Tests"/C_Host_FindFirst).
-            PageMethod::FindFirstField if found && on_first && along(end) == 1 => walk_to(true, 1),
-            _ => {
-                return unsupported(format!(
-                    "TestPage.{}() of a host while a part holds an entry longer than its field (not pinned)",
-                    name.name()
-                ));
-            }
+            PageMethod::FindFirstField if walk.start == 0 && walk.target == Some(1) => Ok(walk.steps(name)),
+            _ => unsupported(format!(
+                "TestPage.{}() of a host while a part holds an entry longer than its field (not pinned)",
+                name.name()
+            )),
         }
-        Ok(steps)
     }
 
     /// The host of `part` takes `step` and leaves its row: the save of the part fails. Once it has failed a List goes on with nothing
     /// raised, and so does a step to the first row on every host, First() or the first of a GoToKey (corpus-pr2633:"LT OVN Walk Tests"/C_TwoKey1, "LT OVN Last Row Tests"/C_D3First). A Card or Document
     /// that goes on to another row ends the test with an exception of the client that asserterror does not catch, so no corpus case can hold it
     /// (assumption overlong-entry-held-for-save, corpus PR 2633).
-    fn part_at_host_step(&mut self, host: &St, part: &St, step: HostStep) -> Result<(), Signal> {
+    fn part_at_host_step(&mut self, host: &St, part: &St, step: ClientStep) -> Result<(), Signal> {
         if part.borrow().held_entries.failed().is_none() {
             return self.fail_at_step(part);
         }
         match step {
-            HostStep::ToFirst => Ok(()),
-            HostStep::Along if self.is_list_page(host) => Ok(()),
-            HostStep::Along => unsupported(
+            ClientStep::ToFirst | ClientStep::OntoNewLine => Ok(()),
+            ClientStep::Along if self.is_list_page(host) => Ok(()),
+            ClientStep::Along => unsupported(
                 "a Card or Document that moves past another row after the save of its part failed on an entry longer than its field (Business Central ends the test with RowEntryCollectionException)",
             ),
-            HostStep::ToLast => unsupported(
+            ClientStep::ToLast => unsupported(
                 "Last() of a host after the save of its part failed on an entry longer than its field (not pinned)",
             ),
         }
