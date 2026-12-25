@@ -2018,16 +2018,8 @@ impl Session {
                 al_builtins::library_kind::LibraryKind::FilterPageBuilder,
                 filterpage::copy_for_assignment(&cell),
             ),
-            // `:=` from a KeyRef cleared after it held a key or a FieldRef never assigned (`recordref_closed::ref_assigned_copy`);
-            // a builtin's write-back (`Clear` itself) keeps the handle.
-            Value::Library(
-                kind @ (al_builtins::library_kind::LibraryKind::KeyRef
-                | al_builtins::library_kind::LibraryKind::FieldRef),
-                cell,
-            ) if assign => {
-                let copy = al_builtins::recordref_closed::ref_assigned_copy(&kind, &cell.borrow());
-                Value::Library(kind, copy.map_or(cell, |c| Rc::new(std::cell::RefCell::new(c))))
-            }
+            // `:=` only: a builtin's write-back (`Clear` itself) keeps the handle.
+            v if assign => crate::unopened_refs::ref_assigned(v),
             v => v,
         };
         // `:=` between records copies the fields into the target record (ADR-010); the target keeps its own SecurityFiltering

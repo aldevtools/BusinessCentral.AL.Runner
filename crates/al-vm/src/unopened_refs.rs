@@ -325,15 +325,26 @@ impl Session {
     }
 }
 
-/// The value a builtin leaves in a by-reference argument (`List.Get(1, F)`): a FieldRef never assigned is there as after `:=`
-/// (`recordref_closed::ref_assigned_copy`), since the corpus measured only a variable nothing was stored in.
-pub(crate) fn fieldref_handed_out(v: Value) -> Value {
-    let Value::Library(kind @ al_builtins::library_kind::LibraryKind::FieldRef, cell) = &v else {
+/// The value `:=` stores for `v`: a KeyRef cleared after it held a key and a FieldRef never assigned are another state in the
+/// target (`recordref_closed::ref_assigned_copy`), every other value is itself.
+pub(crate) fn ref_assigned(v: Value) -> Value {
+    use al_builtins::library_kind::LibraryKind;
+    let Value::Library(kind @ (LibraryKind::KeyRef | LibraryKind::FieldRef), cell) = &v else {
         return v;
     };
-    match al_builtins::recordref_closed::ref_assigned_copy(kind, &cell.borrow()) {
-        Some(copy) => Value::Library(kind.clone(), std::rc::Rc::new(std::cell::RefCell::new(copy))),
-        None => v.clone(),
+    let copy = al_builtins::recordref_closed::ref_assigned_copy(kind, &cell.borrow());
+    match copy {
+        Some(copy) => Value::Library(kind.clone(), Rc::new(RefCell::new(copy))),
+        None => v,
+    }
+}
+
+/// The value a builtin leaves in a by-reference argument (`List.Get(1, F)`): a FieldRef never assigned is there as after `:=`
+/// ([`ref_assigned`]), since the corpus measured only a variable nothing was stored in.
+pub(crate) fn fieldref_handed_out(v: Value) -> Value {
+    match v {
+        Value::Library(al_builtins::library_kind::LibraryKind::FieldRef, _) => ref_assigned(v),
+        v => v,
     }
 }
 
