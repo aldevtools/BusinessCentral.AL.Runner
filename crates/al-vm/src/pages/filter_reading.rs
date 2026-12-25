@@ -242,10 +242,10 @@ impl Session {
             .then(|| self.page_rec(st).borrow().filter_generation.get())
     }
 
-    /// An action is about to run: when any writer but a measured one wrote Rec's filters since the last measured point (a table
-    /// trigger, a subscriber, a page trigger, CopyFilter into Rec, a RecordRef), the page keeps main's text from here on.
-    /// What `filter_reading_action_ended` and `filter_reading_card_without_a_row` compare with; empty on a page that keeps
-    /// main's text.
+    /// An action is about to run: when Rec's filters were written outside the open, an action body and a `SetFilter` step since
+    /// the last measured point (by a table or page trigger, a subscriber), the page keeps main's text from here on.
+    /// Returns what `filter_reading_action_ended` and `filter_reading_card_without_a_row` compare with; empty on a page that
+    /// keeps main's text.
     pub(super) fn filter_reading_action_started(&mut self, st: &St) -> ActionStart {
         let current = self.rec_generation(st);
         let mut s = st.borrow_mut();
