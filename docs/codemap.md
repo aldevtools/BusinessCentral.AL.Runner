@@ -62,6 +62,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `metadata_not_found.rs`: MetadataNotFound error text. Entry: `metadata_not_found_text`.
 - `file.rs`: `File` data type, on the host file system capability. Entry: `FileState`.
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
+- `filter_page.rs`: What a `FilterPageBuilder` holds. Entry: `FilterControl`.
 - `filter_option_caption.rs`: Captions an Option filter value may name. Entries: `with_captions`, `member`.
 - `filter_at_sign.rs`: `@` alone and `<>@` alone answer as BC reads the rows. Entry: `AtSignRows`.
 - `filter_collation.rs`: Filters on unmeasured letters. Entry: `collation_refusal`.
