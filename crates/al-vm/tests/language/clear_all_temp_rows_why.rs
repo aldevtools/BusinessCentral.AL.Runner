@@ -10,11 +10,11 @@ const SOURCE: &str = "
 table 51960 TwRow { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
 table 51961 TwAux { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
 codeunit 51962 TwPub { [IntegrationEvent(false, false)] procedure OnPing() begin end; }
-codeunit 51963 TwOnly { EventSubscriberInstance = Manual; var TempRow: Record TwRow temporary; Lbl: Label 'x', Locked = true;
+codeunit 51963 TwOnly { EventSubscriberInstance = Manual; var TempRow: Record TwRow temporary; D: Dictionary of [Text, Integer];
     procedure Fill() begin TempRow.No := 1; TempRow.Insert(); end;
     [EventSubscriber(ObjectType::Codeunit, Codeunit::TwPub, 'OnPing', '', false, false)]
     local procedure OnPing() begin end; }
-codeunit 51964 TwTwo { var TempRow: Record TwRow temporary; TempAux: Record TwAux temporary; Lbl: Label 'x', Locked = true;
+codeunit 51964 TwTwo { var TempRow: Record TwRow temporary; TempAux: Record TwAux temporary; D: Dictionary of [Text, Integer];
     procedure Fill() begin TempRow.No := 1; TempRow.Insert(); TempRow.No := 2; TempRow.Insert();
         TempAux.No := 1; TempAux.Insert(); end; }
 codeunit 51965 TwTableNoOwner { TableNo = TwRow; var Log: Codeunit TwOnly;
@@ -25,7 +25,24 @@ codeunit 51966 TwPlainOwner { var Store: Codeunit TwTwo;
     procedure Run() begin Store.Fill(); ClearAll(); end; }
 codeunit 51967 TwArrayOwner { var Stores: array[3] of Codeunit TwOnly;
     procedure Run() begin Stores[1].Fill(); Stores[3].Fill(); ClearAll(); end; }
+page 51969 TwPage { layout { area(Content) { } } procedure Mark() begin N := 1; end; var N: Integer; }
+report 51970 TwReport { ProcessingOnly = true; UseRequestPage = false; procedure Mark() begin N := 1; end; var N: Integer; }
+codeunit 51971 TwShown { var TempRow: Record TwRow temporary; Dlg: Dialog; Pg: Page TwPage; Rp: Report TwReport;
+    procedure Fill() begin TempRow.No := 1; TempRow.Insert(); end;
+    procedure OpenDialog() begin Dlg.Open('x'); end;
+    procedure CloseDialog() begin Dlg.Close(); end;
+    procedure MarkPage() begin Pg.Mark(); end;
+    procedure MarkReport() begin Rp.Mark(); end;
+    procedure Rows(): Integer begin exit(TempRow.Count()); end; }
+codeunit 51972 TwShownOwner { var S: Codeunit TwShown;
+    procedure Run(What: Integer): Text begin S.Fill(); if What in [1, 2] then S.OpenDialog(); if What = 1 then S.CloseDialog();
+        if What = 3 then S.MarkPage(); if What = 4 then S.MarkReport(); ClearAll(); exit('rows=' + Format(S.Rows())); end; }
 codeunit 51968 T {
+    procedure ShownUnused(): Text var O: Codeunit TwShownOwner; begin exit(O.Run(0)); end;
+    procedure DialogClosed(): Text var O: Codeunit TwShownOwner; begin exit(O.Run(1)); end;
+    procedure DialogOpen(): Text var O: Codeunit TwShownOwner; begin exit(O.Run(2)); end;
+    procedure PageUsed(): Text var O: Codeunit TwShownOwner; begin exit(O.Run(3)); end;
+    procedure ReportUsed(): Text var O: Codeunit TwShownOwner; begin exit(O.Run(4)); end;
     procedure TableNoUnbound(): Text var O: Codeunit TwTableNoOwner; begin O.Unbound(); exit('ran'); end;
     procedure TableNoBound(): Text var O: Codeunit TwTableNoOwner; begin O.Bound(); exit('ran'); end;
     procedure PlainTwoTables(): Text var O: Codeunit TwPlainOwner; begin O.Run(); exit('ran'); end;
@@ -39,13 +56,14 @@ fn refusal(cell: &str) -> String {
     run_cell(SOURCE, cell, vec![]).0
 }
 
-// A store with a Label with a property under the owner with a TableNo (the buffer alone runs since corpus
-// ClearAllTempStoreOwnerTests.al TableNoTemp_Procedure :60 and TableNoTemp_Bound_Procedure :465), not bound and bound by BindSubscription (the example of issue 9901): one text, from one owner.
+// A store with a Dictionary of a kind no cell measures under the owner with a TableNo (the buffer alone runs: corpus
+// ClearAllTempStoreOwnerTests.al TableNoTemp_Procedure :60 and TableNoTemp_Bound_Procedure :465), not bound and bound by
+// BindSubscription (the example of issue 9901): one text, from one owner.
 #[test]
 fn the_refusal_names_the_tableno_owner_its_global_store_table_and_why() {
     let named = "owner \"TwTableNoOwner\" (a TableNo codeunit), global \"Log\" holds \"TwOnly\", temporary table \"TwRow\" \
-                 holds 1 row; global \"Lbl\" of \"TwOnly\" is a Label with a property, a kind the corpus does not pin \
-                 (depth 0)";
+                 holds 1 row; global \"D\" of \"TwOnly\" is a Dictionary of [Text, Integer], a kind the corpus does not \
+                 pin (depth 0)";
     assert_eq!(refusal("TableNoUnbound"), format!("{COMMON}{named}"));
     assert_eq!(refusal("TableNoBound"), format!("{COMMON}{named}"));
 }
@@ -66,4 +84,31 @@ fn the_refusal_of_an_array_names_the_store_of_each_element_with_rows() {
     let named = "owner \"TwArrayOwner\" (a plain codeunit), global \"Stores\" holds \"TwOnly\" in element 1, temporary \
                  table \"TwRow\" holds 1 row, \"TwOnly\" in element 3, temporary table \"TwRow\" holds 1 row; ";
     assert!(got.starts_with(&format!("{COMMON}{named}")), "{got}");
+}
+
+// A store that declares a Dialog, a page and a report variable keeps its rows while the Dialog is not open and no call used the
+// other two (corpus pull request 2845, "CTW H Tests"; assumption clear-all-keeps-temp-rows). What these hold otherwise no cell
+// measures: refused.
+#[test]
+fn a_store_with_a_dialog_a_page_and_a_report_variable_refuses_only_when_they_hold_state() {
+    for cell in ["ShownUnused", "DialogClosed"] {
+        assert_eq!(refusal(cell), "rows=1", "{cell}");
+    }
+    for (cell, why) in [
+        (
+            "DialogOpen",
+            "global \"Dlg\" of \"TwShown\" is an open Dialog (depth 0)",
+        ),
+        (
+            "PageUsed",
+            "global \"Pg\" of \"TwShown\" is a page variable that a call used (depth 0)",
+        ),
+        (
+            "ReportUsed",
+            "global \"Rp\" of \"TwShown\" is a report variable that a call used (depth 0)",
+        ),
+    ] {
+        let got = refusal(cell);
+        assert!(got.starts_with(COMMON) && got.ends_with(why), "{cell}: {got}");
+    }
 }

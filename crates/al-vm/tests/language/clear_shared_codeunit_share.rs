@@ -215,12 +215,14 @@ fn clear_all_of_an_unshared_register_keeps_its_rows() {
     assert_eq!(cell("RegUnsharedEmptied"), (format!("rows=0 {RESET}"), false));
 }
 
-// The register shapes ClearSharedCodeunitSetterOwner.al lists as not measured refuse: a SingleInstance or Subtype = Normal
-// owner, a record that is not temporary that read a row, and an unshared register whose table a record outside shares.
+// The register shapes ClearSharedCodeunitSetterOwner.al lists as not measured refuse: a SingleInstance owner that shares
+// the register, a record that is not temporary that read a row, and an unshared register whose table a record outside
+// shares. An unshared register with rows under a Subtype = Normal owner runs: corpus pull request 2845, "CTW M Normal
+// Tests" (the owner) and "CTW I Tests" (a store with a TableNo); assumption clear-all-keeps-temp-rows.
 #[test]
 fn clear_all_of_a_register_in_an_unmeasured_shape_refuses() {
     assert_refused("RegSiOwner", "whose instance another variable shares");
-    assert_refused("RegNormalOwner", "whose instance holds temporary rows");
+    assert_eq!(cell("RegNormalOwner").0, "done");
     assert_refused("RegRecRead", "whose instance another variable shares");
     assert_refused("RegUnsharedCopy", "a temporary table that another record shares");
 }

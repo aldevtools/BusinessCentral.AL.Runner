@@ -40,26 +40,6 @@ impl Session {
             && self.tableno_store(site, rc, 0).is_ok()
     }
 
-    /// Why the owner's store `rc` (global `v`) is no cell of [`Session::tableno_held_store`], when the store itself is the reason:
-    /// the first global or nested codeunit of it no cell measures, for the refusal to name (a diagnostic only, ADR-009).
-    pub(super) fn tableno_why(
-        &self,
-        site: &ClearAllSite<'_>,
-        owner: usize,
-        v: &Value,
-        rc: &Rc<RefCell<Instance>>,
-    ) -> Option<String> {
-        if !matches!(self.owner_kind(owner), Some(Owner::TableNo | Owner::Plain))
-            || self.holds_bound_codeunit(v)
-            || self.store_runs(v)
-            // a store without a TableNo is no shape of this cell: `unmeasured_why` names it
-            || self.engine.program.objects[rc.borrow().object as usize].rec_slot.is_none()
-        {
-            return None;
-        }
-        self.tableno_store(site, rc, 0).err()
-    }
-
     /// Whether `ClearAll()` at `site` runs in the store itself (the second cell of [`Session::tableno_temp_store`]); a
     /// codeunit the store holds and BindSubscription binds is reset in place and stays bound (`Man_TableNoOwner_ClearAllInStore`).
     pub(crate) fn tableno_in_store(&self, site: &ClearAllSite<'_>, owner: usize) -> bool {

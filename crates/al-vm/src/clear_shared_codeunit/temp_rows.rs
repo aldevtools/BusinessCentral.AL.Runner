@@ -22,6 +22,9 @@ impl Session {
             unreachable!("a store global holds a codeunit")
         };
         match self.owner_kind(owner) {
+            Some(Owner::Test) if self.in_handler() => {
+                return Some("ClearAll of a test codeunit in a handler function is not measured".to_string());
+            }
             Some(Owner::Plain | Owner::TableNo | Owner::Test) => {}
             // "CTW M Tests" measure these two with a store that no BindSubscription binds.
             Some(Owner::Normal | Owner::SingleInstance) if !self.holds_bound_codeunit(v) => {}
@@ -38,8 +41,10 @@ impl Session {
         self.reset_unmeasured(rc, 0)
     }
 
-    /// The first global that no cell measures in the instances a reset of `rc` reaches.
+    /// The first global that no cell measures in the instances a reset of `rc` reaches: its kind ([`rows_store_kind`]), or
+    /// what it holds. "CTW H Tests" measure a Dialog that is not open and a page and a report variable no call used.
     fn reset_unmeasured(&self, rc: &Rc<RefCell<Instance>>, depth: u8) -> Option<String> {
+        use al_builtins::library_kind::LibraryKind as L;
         let inst = rc.borrow();
         if !inst.initialized {
             return None;
@@ -52,13 +57,31 @@ impl Session {
                 slot.name, objects[object].name
             ))
         };
+        let used = |slot: &al_ir::Slot, what: &str| {
+            Some(format!(
+                "global \"{}\" of \"{}\" is {what} (depth {depth})",
+                slot.name, objects[object].name
+            ))
+        };
         let value = |v: &Value, slot: &al_ir::Slot| match v {
-            Value::Codeunit(n) if !self.plain_codeunit(n.borrow().object as usize) => None,
-            Value::Codeunit(n) if Rc::strong_count(n) != 1 => shared(slot, "the codeunit"),
-            Value::Codeunit(_) if self.holds_bound_codeunit(v) => {
-                Some("the store holds a codeunit bound by BindSubscription".to_string())
+            Value::Codeunit(n) => {
+                let held = n.borrow().object as usize;
+                match objects[held].kind {
+                    al_ir::ObjKind::Codeunit if !self.plain_codeunit(held) => None,
+                    _ if Rc::strong_count(n) != 1 => shared(slot, "the instance"),
+                    al_ir::ObjKind::Codeunit if self.holds_bound_codeunit(v) => {
+                        Some("the store holds a codeunit bound by BindSubscription".to_string())
+                    }
+                    al_ir::ObjKind::Codeunit => self.reset_unmeasured(n, depth.saturating_add(1)),
+                    al_ir::ObjKind::Report if !n.borrow().initialized && n.borrow().exts.is_empty() => None,
+                    al_ir::ObjKind::Report => used(slot, "a report variable that a call used"),
+                    _ => used(slot, "a variable of an object the corpus does not measure"),
+                }
             }
-            Value::Codeunit(n) => self.reset_unmeasured(n, depth.saturating_add(1)),
+            Value::TestPage(p) if crate::pages::state::never_opened(p).is_none() => {
+                used(slot, "a page variable that a call used")
+            }
+            Value::Library(L::Dialog, l) if !matches!(*l.borrow(), LibraryValue::Empty) => used(slot, "an open Dialog"),
             _ if !self.reference_alone(rc, v) => shared(slot, "the value"),
             _ => None,
         };
@@ -141,8 +164,7 @@ impl Session {
                     && self.temp_hold(v) == TempHold::Rows
                     && match v {
                         Value::Codeunit(rc) if Rc::strong_count(rc) == 2 => {
-                            self.rows_store_unmeasured(owner, v).is_none()
-                                || self.tableno_in_store(site, owner)
+                            self.rows_store_unmeasured(owner, v).is_none() || self.tableno_in_store(site, owner)
                         }
                         Value::Codeunit(rc) => self.tableno_owner_alias(site, owner, *i, rc),
                         _ => false,
@@ -230,8 +252,7 @@ impl Session {
 }
 
 /// Whether a cell measures a reset of global `g` of a store whose temporary rows stay (assumption
-/// clear-all-keeps-temp-rows). What the value holds is [`Session::reset_unmeasured`]'s. Not here: a Dialog (one that is open is
-/// not measured) and a page or report variable (what it holds after the reset is not measured).
+/// clear-all-keeps-temp-rows). What the value holds is [`Session::reset_unmeasured`]'s.
 fn rows_store_kind(g: &al_ir::Slot) -> bool {
     use al_builtins::library_kind::LibraryKind as L;
     let element = |t: &RtType| {
@@ -244,13 +265,17 @@ fn rows_store_kind(g: &al_ir::Slot) -> bool {
     g.label
         || store_global_kind(&g.ty, &|_| true)
         || match &g.ty {
-            RtType::DateFormula | RtType::Query(_) => true,
+            RtType::DateFormula | RtType::Query(_) | RtType::Page(_) => true,
             RtType::Library(k) => matches!(
                 k,
-                L::ErrorInfo | L::JsonToken | L::Notification | L::OutStream | L::RecordId
+                L::Dialog | L::ErrorInfo | L::JsonToken | L::Notification | L::OutStream | L::RecordId
             ),
             RtType::Array(_, e) => {
-                element(e) || matches!(**e, RtType::Record(..) | RtType::Library(L::RecordRef) | RtType::Codeunit(_))
+                element(e)
+                    || matches!(
+                        **e,
+                        RtType::Record(..) | RtType::Library(L::RecordRef) | RtType::Codeunit(_)
+                    )
             }
             RtType::List(e) => element(e),
             RtType::Dictionary(k, v) => match &**k {
