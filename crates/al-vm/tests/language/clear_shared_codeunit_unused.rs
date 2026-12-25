@@ -1,15 +1,13 @@
-//! `ClearAll()` in a plain owner of a store global that another variable shares while no call has made the instance yet
-//! (al-runner issue 8912). Open corpus pull request 1564 measures that shape for the one-Integer store
-//! (ClearSharedCodeunit.al ClearAll_GlobalUnusedIface), "CLB Store" (ClearSharedCodeunitTempRef.al
-//! ClearAll_GlobalUnusedIface :382), the array store (ClearSharedCodeunitOwnerKinds.al ArrStore_ClearAll_UnusedAlias :418)
-//! and the store with one more Integer (StorePlus_UnusedAlias :684; ClearSharedCodeunitPlusUncalled.al, "CLQ Store Plus",
-//! which implements no interface): one instance, run flagged. A store with one more Integer that implements an interface
-//! refuses with no call: no cell shares it through an Interface, List or Dictionary slot before a call. For the wrapper,
-//! the 2-D store, the register and the price store every cell that runs made the instance with a call that wrote a scalar
-//! first (ClearSharedCodeunitHolderKinds.al Price_VarParam_Never :1323 and the other `_Never` cells), so the shapes with
-//! no call (measured since corpus PR 1564 commit b77f20dc, not opened yet) and with calls that wrote nothing refuse.
+//! `ClearAll()` in a plain owner of a store global that another variable shares while no call has made the instance yet, or
+//! while a call that wrote nothing made it (al-runner issue 8912). The pinned corpus measures an instance no call made for
+//! every store here when its codeunit implements no interface: ClearSharedCodeunit.al ClearAll_GlobalUnusedIface,
+//! ClearSharedCodeunitTempRef.al :382, ClearSharedCodeunitOwnerKinds.al :418 and :684, ClearSharedCodeunitPlusUncalled.al,
+//! and ClearSharedCodeunitTwoHolders.al (the wrapper, the 2-D store, the register, the price store). The rest is assumption
+//! clear-all-store-owners-and-states (open corpus PR 9999, ClearSharedCodeunitInterfaceStores.al): a store that implements
+//! an interface, and the instance a call that wrote nothing made, for the store with one more Integer and those four.
 
-use crate::clear_shared_codeunit::{assert_refused, run_cell};
+use crate::clear_shared_codeunit::{assert_refused, run_cell, run_marked};
+use al_builtins::assumptions::Assumption;
 
 const SOURCE: &str = "
 table 50940 URow { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
@@ -87,52 +85,46 @@ fn cell(name: &str, mode: i32) -> (String, bool) {
     run_cell(SOURCE, name, vec![al_builtins::value::Value::Integer(mode)])
 }
 
-/// The stores whose shared instance no call made is measured, and the stores where every shared cell calls first.
-const MEASURED_UNCALLED: [&str; 4] = ["Int", "Clb", "Arr", "Plus"];
-const UNMEASURED_UNCALLED: [&str; 4] = ["Wrap", "TwoDim", "Reg", "Price"];
+/// [`cell`], and whether it ran a path of `clear-all-store-owners-and-states`.
+fn probed(name: &str, mode: i32) -> (String, bool) {
+    let args = vec![al_builtins::value::Value::Integer(mode)];
+    run_marked(SOURCE, name, args, Assumption::ClearAllStoreOwnersAndStates)
+}
 
-// A call made the shared instance (a scalar written, no row): one instance, flagged, for every store.
+/// The stores whose pinned cells include an instance a call that wrote nothing made.
+const PINNED_TOUCHED: [&str; 4] = ["Int", "Clb", "Arr", "Plus"];
+/// The stores for which only the probe has such an instance.
+const PROBED_TOUCHED: [&str; 4] = ["Wrap", "TwoDim", "Reg", "Price"];
+
+// A call made the shared instance (a scalar written, no row), or none did: one instance, by the pinned cells.
 #[test]
-fn clear_all_of_a_shared_store_a_call_made_runs() {
-    for name in MEASURED_UNCALLED.into_iter().chain(UNMEASURED_UNCALLED) {
-        assert_eq!(cell(name, WRITES), ("done".to_string(), true), "{name}");
+fn clear_all_of_a_shared_store_a_call_made_or_none_runs() {
+    for name in PINNED_TOUCHED.into_iter().chain(PROBED_TOUCHED) {
+        for mode in [WRITES, NONE] {
+            assert_eq!(cell(name, mode), ("done".to_string(), true), "{name} {mode}");
+            assert!(!probed(name, mode).1, "{name} {mode}");
+        }
     }
 }
 
-// No call made the shared instance: measured for the one-Integer store, "CLB Store", the array store and the store with
-// one more Integer only.
-#[test]
-fn clear_all_of_a_shared_store_no_call_made_runs_where_measured() {
-    for name in MEASURED_UNCALLED {
-        assert_eq!(cell(name, NONE), ("done".to_string(), true), "{name}");
-    }
-    for name in UNMEASURED_UNCALLED {
-        let why = "ClearAll of a global codeunit variable whose instance another variable shares";
-        assert_refused(name, &cell(name, NONE).0, why);
-    }
-}
-
-// A call that wrote nothing made the shared instance: every cell of the wrapper, the 2-D store, the register and the price
-// store writes a scalar first, so this refuses. The four stores measured with no call keep running.
+// A call that wrote nothing made the shared instance (ClearAll_PlainOwner_*Store_Touched_* of the probe).
 #[test]
 fn clear_all_of_a_shared_store_a_call_that_wrote_nothing_made() {
-    for name in MEASURED_UNCALLED {
+    for name in PINNED_TOUCHED {
         assert_eq!(cell(name, WRITES_NOTHING), ("done".to_string(), true), "{name}");
     }
-    for name in UNMEASURED_UNCALLED {
-        let why = "ClearAll of a global codeunit variable whose instance another variable shares";
-        assert_refused(name, &cell(name, WRITES_NOTHING).0, why);
+    for name in PROBED_TOUCHED {
+        assert_eq!(probed(name, WRITES_NOTHING), ("done".to_string(), true), "{name}");
     }
 }
 
-// The store with one more Integer, no call made: measured only for a codeunit that implements no interface, so no
-// Interface, List or Dictionary slot shares it. One that implements an interface refuses, with or without an Interface
-// variable sharing it.
+// The store with one more Integer that implements an interface, no call made: ClearAll_PlainOwner_PlusStore_Uncalled_* of
+// the probe, whether an Interface variable or a codeunit variable shares it.
 #[test]
-fn clear_all_of_an_uncalled_store_that_implements_an_interface_refuses() {
-    let why = "ClearAll of a global codeunit variable whose instance another variable shares";
+fn clear_all_of_an_uncalled_store_that_implements_an_interface_is_the_probes() {
     for mode in [NONE, INTERFACE] {
-        assert_refused("PlusFace", &cell("PlusFace", mode).0, why);
+        assert_eq!(probed("PlusFace", mode), ("done".to_string(), true), "{mode}");
+        assert!(!cell("PlusFace", mode).1, "{mode}");
     }
 }
 

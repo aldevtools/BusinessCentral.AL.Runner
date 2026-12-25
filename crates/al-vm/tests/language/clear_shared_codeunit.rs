@@ -584,12 +584,22 @@ codeunit 50839 T {
 /// What routine `cell` of codeunit `T` in `src` gives with `args` (its text, or `refused: ...`) and whether it ran a path
 /// of assumption `clear-shared-codeunit`. Shared by the `clear_shared_codeunit*` test files.
 pub(crate) fn run_cell(src: &str, cell: &str, args: Vec<al_builtins::value::Value>) -> (String, bool) {
+    run_marked(src, cell, args, Assumption::ClearSharedCodeunit)
+}
+
+/// [`run_cell`], for a path of assumption `entry`.
+pub(crate) fn run_marked(
+    src: &str,
+    cell: &str,
+    args: Vec<al_builtins::value::Value>,
+    entry: Assumption,
+) -> (String, bool) {
     take_hits();
     let got = match al_testkit::run_with(src, "T", cell, args).map(|(v, _)| v) {
         Err(al_builtins::native::Signal::Unsupported(why)) => format!("refused: {why}"),
         other => al_testkit::text(other),
     };
-    (got, take_hits().contains(&Assumption::ClearSharedCodeunit))
+    (got, take_hits().contains(&entry))
 }
 
 /// Asserts that `got`, what routine `name` gave, is a refusal whose reason contains `why`.
@@ -712,8 +722,7 @@ fn clear_all_of_a_temp_store_in_a_pair_1564_measures_runs() {
 
 // The cells no probe measures refuse: the Label store shared under a SingleInstance owner, as a test codeunit global,
 // behind a by-value parameter of the routine that runs ClearAll while never written before; a Label between the RecordRef array and the Integer
-// array, a Label with Locked; "CLS Arr Store" under a codeunit with Subtype = Normal; "CLB Store" with one more Integer
-// under a SingleInstance owner; a wrapper never written whose store an alias shares; an array of stores whose shared
+// array, a Label with Locked; "CLS Arr Store" under a codeunit with Subtype = Normal; a wrapper never written whose store an alias shares; an array of stores whose shared
 // element holds no rows.
 #[test]
 fn clear_all_of_a_temp_store_in_an_unmeasured_pair_refuses() {
@@ -724,7 +733,6 @@ fn clear_all_of_a_temp_store_in_an_unmeasured_pair_refuses() {
         ("LabelBetweenArrays", "whose instance holds temporary rows"),
         ("LabelLocked", "whose instance holds temporary rows"),
         ("ArrNormalWritten", "whose instance holds temporary rows"),
-        ("PlusSiWritten", "whose instance holds temporary rows"),
         (
             "WrapperInnerSharedUnwritten",
             "whose inner store another variable shares",
@@ -741,6 +749,15 @@ fn clear_all_of_a_temp_store_in_an_unmeasured_pair_refuses() {
         got.starts_with("refused: ClearAll of a global array whose codeunit element another variable shares"),
         "{got}"
     );
+}
+
+// "CLB Store" with one more Integer that nothing else holds, rows now, under a SingleInstance owner, is reset in place
+// (corpus PR 9999 ClearSharedCodeunitInterfaceStores.al ClearAll_SIOwner_PlusStore_Rows_*, 'owner only').
+#[test]
+fn clear_all_of_an_unshared_store_in_a_probed_owner_runs() {
+    let entry = Assumption::ClearAllStoreOwnersAndStates;
+    let got = run_marked(TEMP_STORE, "PlusSiWritten", vec![], entry);
+    assert_eq!(got, ("done".to_string(), true));
 }
 
 // ClearAll in the owner of a codeunit global whose temporary table holds no row now and that no record outside it shares: a
