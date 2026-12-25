@@ -419,6 +419,12 @@ impl Session {
             let mut p = part.borrow_mut();
             if p.cursor == Cursor::Row && !p.draft {
                 p.new_line = false;
+            } else if p.draft && !p.dirty && !p.new_by_call && p.window.is_empty() {
+                // A part without rows stood on that line: it has no row now and its fields read ''
+                // (standalone-r8-row-triggers-and-part-hosts-11383: PartDraft FldC_Val, FldC_Next).
+                p.new_line = false;
+                p.draft = false;
+                p.cursor = Cursor::None;
             }
         }
         {
@@ -659,6 +665,17 @@ impl Session {
             return Ok(());
         }
         self.fail_at_step(&host)
+    }
+
+    /// Whether page `host` is a ConfirmationDialog that holds an entry: a first call on a part, a field read too, saves nothing and
+    /// raises nothing, the entry stays for Close (standalone-r8-row-triggers-and-part-hosts-11383: PartOth FldCD_Val, NoLCD_Val,
+    /// TwoOth CD_V1SV2).
+    pub(super) fn keeps_entry_at_part_call(&self, host: &St) -> bool {
+        let keeps = self.is_confirmation_dialog(host) && Self::holds_unsaved(host);
+        if keeps {
+            assume(Assumption::OverlongEntryHeldForSave);
+        }
+        keeps
     }
 
     /// The parts of `st` that [`Self::sync_parts_with`] reads for `how`: a part that holds an entry keeps what it shows.

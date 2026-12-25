@@ -2336,7 +2336,7 @@ impl Session {
                  the host saves is not measured)",
             );
         }
-        if m == PageMethod::SetValue || !self.edits_stored_row(&host)? {
+        if m == PageMethod::SetValue || self.keeps_entry_at_part_call(&host) || !self.edits_stored_row(&host)? {
             return Ok(());
         }
         // A part write, a restore or a served read leaves nothing of its own once main has inserted the row.
