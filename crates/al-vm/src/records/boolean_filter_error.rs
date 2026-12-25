@@ -34,7 +34,8 @@ impl Session {
     /// `Record.GetFilter` of a Boolean field whose filter holds false, under 1044 and 1053, in the shape measured: the only filter
     /// of the field, set under the language in force, on a record that is not temporary, in filter group 0; false alone
     /// (corpus:"LT GL Filter Language"/BooleanRoundTrip by SetRange, corpus:"LT GL Filter Language"/BooleanWords by SetFilter), and
-    /// `Ja|Nej` under 1053 (corpus:"LT GL Filter Language"/BoolFilter_Words_Swedish1053). `None` keeps `field_filter_text`, which
+    /// `Ja|Nej` under 1053 (corpus:"LT GL Filter Language"/BoolFilter_Words_Swedish1053), also from `%1|%2`, which GetFilter reads
+    /// back as the two words (corpus:"LT ECR Enum Readers"/ECR_FilterTexts_2067). `None` keeps `field_filter_text`, which
     /// refuses a false under these languages.
     pub(crate) fn measured_boolean_filter_text(&self, rec: &Rc<RefCell<RecordState>>, pos: usize) -> Option<String> {
         let language = self.global_language();

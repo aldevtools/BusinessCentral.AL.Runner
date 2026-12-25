@@ -174,24 +174,6 @@ codeunit 50110 "BW Changed"
     end;
 
     [Test]
-    procedure Statement_Norwegian_EnglishNo()
-    begin
-        Tool.Same(Tool.Statement(1044, 'No'), 'Verdien No kan ikke evalueres til typen Boolean.|Evaluate');
-    end;
-
-    [Test]
-    procedure Statement_Swedish_EnglishYes()
-    begin
-        Tool.Same(Tool.Statement(1053, 'yes'), 'Det går inte att utvärdera värdet yes till typen Boolean.|Evaluate');
-    end;
-
-    [Test]
-    procedure Statement_Norwegian_OwnNo()
-    begin
-        Tool.Same(Tool.Statement(1044, 'Nei'), 'ok|false');
-    end;
-
-    [Test]
     procedure Statement_Danish_Maybe()
     begin
         Tool.Same(Tool.Statement(1030, 'Maybe'), 'Værdien "Maybe" kan ikke evalueres til typen Boolean.|Evaluate');
@@ -319,6 +301,16 @@ codeunit 50110 "BW Changed"
         GlobalLanguage(1053);
         Row.SetFilter(Active, '%1', false);
         Tool.Same(Row.GetFilter(Active), 'Nej');
+    end;
+
+    [Test]
+    procedure GetFilter_Swedish_PlaceholderBoth()
+    var
+        Row: Record "BW Row";
+    begin
+        GlobalLanguage(1053);
+        Row.SetFilter(Active, '%1|%2', true, false);
+        Tool.Same(Row.GetFilter(Active), 'Ja|Nej');
     end;
 
     [Test]
@@ -987,5 +979,86 @@ codeunit 50162 "BW W rwegian_UpperCaseEnglish"
     procedure Statement_Norwegian_UpperCaseEnglish()
     begin
         Tool.Statement(1044, 'NO');
+    end;
+}
+
+report 50103 "BW Region Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = sorting(Number) where(Number = const(1));
+        }
+    }
+
+    trigger OnPreReport()
+    begin
+        CurrReport.FormatRegion := 'de-DE';
+        Tool.Same(Format(false), '');
+    end;
+
+    var
+        Tool: Codeunit "BW Tool";
+}
+
+codeunit 50148 "BW R Format_Norwegian_Region"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Format_Norwegian_ReportRegion()
+    begin
+        GlobalLanguage(1044);
+        Report.Run(50103, false);
+    end;
+}
+
+codeunit 50163 "BW W St_Norwegian_EnglishNo"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Tool: Codeunit "BW Tool";
+
+    [Test]
+    procedure Statement_Norwegian_EnglishNo()
+    begin
+        Tool.Same(Tool.Statement(1044, 'No'), 'Verdien No kan ikke evalueres til typen Boolean.|Evaluate');
+    end;
+}
+
+codeunit 50164 "BW W St_Swedish_EnglishYes"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Tool: Codeunit "BW Tool";
+
+    [Test]
+    procedure Statement_Swedish_EnglishYes()
+    begin
+        Tool.Same(Tool.Statement(1053, 'yes'), 'Det går inte att utvärdera värdet yes till typen Boolean.|Evaluate');
+    end;
+}
+
+codeunit 50149 "BW R St_Norwegian_OwnNo"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Tool: Codeunit "BW Tool";
+
+    [Test]
+    procedure Statement_Norwegian_OwnNo()
+    begin
+        Tool.Same(Tool.Statement(1044, 'Nei'), 'ok|false');
     end;
 }

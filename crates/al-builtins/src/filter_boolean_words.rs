@@ -122,15 +122,15 @@ fn measured_language(language: i32) -> bool {
     matches!(language, 1030 | 1031 | 1036 | 1044 | 1053)
 }
 
-/// The answer corpus:"LT GL Boolean Words" pins for `text` as written, `None` where it pins none. The words are read alike with
-/// the result used and as a statement (corpus:"LT EL Evaluate Language" EL_Words_* and EL_Errors_* for `Yes`, `Ja` and `Oui`), where a
-/// rejected one raises the error corpus:"LT GL Boolean Words"/TryEvaluateRaise pins for `Maybe`. How that error writes the empty
-/// text is not measured.
+/// The answer corpus:"LT GL Boolean Words" pins for `text` as written, `None` where it pins none. Under 1030, 1031 and 1036 the
+/// words are read alike with the result used and as a statement (corpus:"LT EL Evaluate Language" EL_Words_* and EL_Errors_* for
+/// `Yes`, `Ja` and `Oui`), where a rejected one raises the error corpus:"LT GL Boolean Words"/TryEvaluateRaise pins for `Maybe`.
+/// Under 1044 and 1053 `Maybe` is the only text measured as a statement. How the error writes the empty text is not measured.
 fn measured_evaluate(language: i32, text: &str, call: EvaluateCall) -> Option<EvaluateWord> {
     let listed = match text {
         "" => call.ret_used,
         "Maybe" => !call.ret_used,
-        _ => EVALUATE_TEXTS.contains(&text),
+        _ => (call.ret_used || !matches!(language, 1044 | 1053)) && EVALUATE_TEXTS.contains(&text),
     };
     (call.measured && measured_language(language) && listed)
         .then(|| measured_value(language, text).map_or(EvaluateWord::Rejected, EvaluateWord::Value))
@@ -154,7 +154,7 @@ pub(crate) fn evaluate_boolean_word(language: i32, text: &str, call: EvaluateCal
         return Some(answer);
     }
     if matches!(language, 1044 | 1053) {
-        // The statement form of another text or into another target is not measured. The English words refuse, as the measured call
+        // The statement form of every text but `Maybe` is not measured. The English words refuse, as the form with the result used
         // rejects them; every other text keeps the English reading, and its error under these languages refuses (evaluate.rs).
         if !call.ret_used {
             let word = text.trim();
@@ -272,8 +272,9 @@ mod tests {
             (1044, "JA", Value(true)),
             (1053, "0", Value(false)),
         ] {
-            for ret_used in [true, false] {
-                assert_eq!(call(language, text, ret_used, true), Some(answer), "{language} {text}");
+            assert_eq!(call(language, text, true, true), Some(answer), "{language} {text}");
+            if !matches!(language, 1044 | 1053) {
+                assert_eq!(call(language, text, false, true), Some(answer), "{language} {text}");
             }
             assert_eq!(call(language, text, true, false), Some(NotPinned), "{language} {text}");
         }
@@ -289,16 +290,23 @@ mod tests {
         assert_eq!(call(1033, "Nei", true, true), None);
     }
 
-    // Under 1044 and 1053 an English word is no word of the language: the statement form into a target or in a case nobody
-    // measured refuses instead of reading it as English.
+    // Under 1044 and 1053 an English word is no word of the language: the statement form, which is not measured for it, refuses
+    // instead of reading it as English. Every other text but `Maybe` keeps the English reading.
     #[test]
     fn english_words_as_a_statement_under_norwegian_and_swedish() {
         for language in [1044, 1053] {
-            for text in ["No", "yes", "Yes"] {
-                assert_eq!(call(language, text, false, true), Some(Rejected), "{language} {text}");
-                assert_eq!(call(language, text, false, false), Some(NotPinned), "{language} {text}");
+            for measured in [true, false] {
+                for text in ["No", "yes", "Yes", "NO"] {
+                    assert_eq!(
+                        call(language, text, false, measured),
+                        Some(NotPinned),
+                        "{language} {text}"
+                    );
+                }
+                for text in ["Ja", "Nei", "Nej", "true", "0"] {
+                    assert_eq!(call(language, text, false, measured), None, "{language} {text}");
+                }
             }
-            assert_eq!(call(language, "NO", false, true), Some(NotPinned));
         }
     }
 

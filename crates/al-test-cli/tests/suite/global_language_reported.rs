@@ -475,7 +475,8 @@ codeunit 58321 T
         None,
     );
     refused(&o, "DanishDateTextUnderEnUsRegion");
-    refused(&o, "DanishTrueWord");
+    // corpus:"LT GL Filter Language"/BoolFilter_Words_Danish1030
+    assert_eq!(get(&o, "DanishTrueWord"), ("Pass", &[][..]));
     refused(&o, "OptionWordWithDigit");
     // corpus:"LT GL Filter NonMember"/Enum_NonMember_English1033
     assert_eq!(get(&o, "EnumNotAMember"), ("Pass", &[][..]));
@@ -717,12 +718,17 @@ fn boolean_and_name_neighbors_of_round_two_refuse_or_stay_clean() {
             "var B: Boolean; begin GlobalLanguage(1053); asserterror Evaluate(B, 'Yes'); end;",
         ),
     ]);
-    for n in ["NameOfDateTime", "NameOfClosingDate", "NameWidthZero", "EvaluateBlanks"] {
+    for n in [
+        "NameOfDateTime",
+        "NameOfClosingDate",
+        "NameWidthZero",
+        "EvaluateBlanks",
+        "EvaluateYesStatement",
+    ] {
         refused(&o, n);
     }
     // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053.
     reports(&o, "FormatTrueNumberOne", "Ja", None);
     reports(&o, "EvaluateUpperCase", "Ja", None);
-    assert_eq!(get(&o, "EvaluateYesStatement"), ("Pass", &[][..]));
     reports(&o, "NameOfUndefinedDate", "", None);
 }
