@@ -15,6 +15,8 @@ use al_ir::{ObjKind, Place};
 use std::cell::RefCell;
 use std::rc::Rc;
 
+pub(crate) mod held;
+
 type Cells = Rc<RefCell<Vec<Value>>>;
 
 /// The row of a two-dimensional array as an argument: a copy, which goes back into the row when the parameter is a `var` one.
@@ -35,7 +37,7 @@ pub(crate) fn row(arr: &Cells, start: usize, len: usize) -> Value {
 /// and that of the source table's globals when a page validates or saves its record
 /// (corpus-pr2811:"COL ASO TB Tests"/TextBuilder_Page_SetValueAfterFill_ArrayOfSourceTable, `..._SaveAfterFill_...`,
 /// `..._NewRowKeySetByAction_...`, `..._NewRowKeyTyped_...`).
-/// In an object of another kind the global becomes a new array, as before.
+/// `ClearAll` in an object of another kind is refused before it comes here. [`held`] has the arrays further down.
 pub(crate) fn reset_keeps(o: &al_ir::Object, i: usize, v: &Value) -> bool {
     use ObjKind::{Codeunit, Page, PageExtension, Report, Table, TableExtension};
     match v {
@@ -74,29 +76,6 @@ impl Session {
     pub(crate) fn note_shared_element_read(&self, v: &Value, base: &Place, f: &Frame) {
         if shared::is_of_shared_type(v) && shared::is_shared_array(&self.place_type(base, f)) {
             assume(Assumption::ArrayElementsShareOneObject);
-        }
-    }
-
-    /// `ClearAll` in a codeunit gives its codeunit variable the instance `new`; the arrays of `old` whose elements are one
-    /// object go into it with that object
-    /// (corpus-pr2811:"COL ASO TB Tests"/TextBuilder_ClearAll_InOwnerOfOwnCodeunit). `Clear` of the variable does not
-    /// (`..._ClearInstance_NewArray`).
-    pub(crate) fn keep_nested_shared_arrays(&mut self, old: &Value, new: &Value) {
-        let (Value::Codeunit(old), Value::Codeunit(new)) = (old, new) else {
-            return;
-        };
-        let object = old.borrow().object as usize;
-        if Rc::ptr_eq(old, new) || !old.borrow().initialized || !self.plain_codeunit(object) {
-            return;
-        }
-        let engine = self.engine.clone();
-        let o = &engine.program.objects[object];
-        for i in 0..o.globals.len() {
-            let v = old.borrow().globals[i].clone();
-            if reset_keeps(o, i, &v) {
-                self.ensure_initialized(new);
-                new.borrow_mut().globals[i] = v;
-            }
         }
     }
 

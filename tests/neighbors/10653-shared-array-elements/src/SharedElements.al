@@ -680,3 +680,146 @@ codeunit 50113 "NSE Page Tests"
             Error('expected %1, got %2', Expected, Actual);
     end;
 }
+
+// The object that is reset holds the codeunit with the array, further down or through another holder.
+interface "NSE Fills"
+{
+    procedure Fill();
+    procedure Read(): Text;
+}
+
+codeunit 50114 "NSE Arrays" implements "NSE Fills"
+{
+    var
+        G: array[2] of TextBuilder;
+
+    procedure Fill()
+    begin
+        G[1].Append('a');
+    end;
+
+    procedure Read(): Text
+    begin
+        exit('<' + G[1].ToText() + G[2].ToText() + '>');
+    end;
+}
+
+codeunit 50115 "NSE Mid"
+{
+    var
+        Held: Codeunit "NSE Arrays";
+
+    procedure Fill()
+    begin
+        Held.Fill();
+    end;
+
+    procedure Read(): Text
+    begin
+        exit(Held.Read());
+    end;
+}
+
+codeunit 50116 "NSE Top"
+{
+    var
+        Mid: Codeunit "NSE Mid";
+        ByInterface: Interface "NSE Fills";
+        Items: array[2] of Codeunit "NSE Arrays";
+        Row: Record "NSE Row";
+        Card: Page "NSE Card";
+
+    procedure FillClearAllRead(): Text
+    begin
+        NewInterface();
+        Mid.Fill();
+        ByInterface.Fill();
+        Items[2].Fill();
+        Row.FillBase();
+        Card.FillBase();
+        ClearAll();
+        exit(Mid.Read() + ByInterface.Read() + Items[2].Read() + '<' + Row.ReadBase() + '><' + Card.ReadBase() + '>');
+    end;
+
+    local procedure NewInterface()
+    var
+        NewArrays: Codeunit "NSE Arrays";
+    begin
+        ByInterface := NewArrays;
+    end;
+}
+
+codeunit 50117 "NSE Self Held"
+{
+    SingleInstance = true;
+
+    var
+        Me: Codeunit "NSE Self Held";
+        Runs: Integer;
+
+    procedure HoldSelfAndClearAll(): Integer
+    begin
+        Me := this;
+        Runs := 7;
+        ClearAll();
+        exit(Runs);
+    end;
+}
+
+codeunit 50118 "NSE Self Held Array"
+{
+    SingleInstance = true;
+
+    var
+        Me: Codeunit "NSE Self Held Array";
+        G: array[2] of TextBuilder;
+
+    procedure HoldSelfAndClearAll(): Text
+    begin
+        Me := this;
+        G[1].Append('a');
+        ClearAll();
+        exit(G[2].ToText() + Me.Read());
+    end;
+
+    procedure Read(): Text
+    begin
+        exit(G[2].ToText());
+    end;
+}
+
+codeunit 50119 "NSE Holder Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ClearAll_HoldersFurtherDown_KeepTheObject()
+    var
+        Top: Codeunit "NSE Top";
+        Result: Text;
+    begin
+        Result := Top.FillClearAllRead();
+        if Result <> '<aa><aa><aa><bb><>' then
+            Error('got %1', Result);
+    end;
+
+    [Test]
+    procedure ClearAll_SingleInstanceHoldsItself()
+    var
+        SelfHeld: Codeunit "NSE Self Held";
+    begin
+        if SelfHeld.HoldSelfAndClearAll() <> 0 then
+            Error('the global was not reset');
+    end;
+
+    [Test]
+    procedure ClearAll_SingleInstanceHoldsItself_KeepsTheObject()
+    var
+        SelfHeld: Codeunit "NSE Self Held Array";
+        Result: Text;
+    begin
+        Result := SelfHeld.HoldSelfAndClearAll();
+        if Result <> 'aa' then
+            Error('got %1', Result);
+    end;
+}

@@ -79,8 +79,14 @@ impl Session {
         let object = target.0.borrow().object as usize;
         let o = &engine.program.objects[object];
         let fresh = self.cleared_slot_defaults(&o.globals);
-        let mut inst = target.0.borrow_mut();
-        for (i, v) in fresh.into_iter().enumerate() {
+        // The running instance is in `seen` first: it can hold itself.
+        let mut seen = vec![Rc::as_ptr(target.0)];
+        for (i, mut v) in fresh.into_iter().enumerate() {
+            if !keep.contains(&i) {
+                let old = target.0.borrow().globals[i].clone();
+                self.reset_held(&o.globals[i].ty, &old, &mut v, &mut seen)?;
+            }
+            let mut inst = target.0.borrow_mut();
             if keep.contains(&i) || crate::shared_elements::reset_keeps(o, i, &inst.globals[i]) {
                 continue;
             }
@@ -95,10 +101,6 @@ impl Session {
                         return Err(Signal::Unsupported(text.into()));
                     }
                 }
-            }
-            if o.kind == al_ir::ObjKind::Codeunit && matches!(o.globals[i].ty, al_builtins::value::RtType::Codeunit(_))
-            {
-                self.keep_nested_shared_arrays(&inst.globals[i], &v);
             }
             inst.globals[i] = v;
         }

@@ -1093,7 +1093,7 @@ impl Session {
     /// reset already keeps it as it is, so the back link of a cycle stays (ClearSharedCodeunitTableNoRegister.al
     /// CycReg_Primed_OwnerRun :829-832, 'cyc=0/1': the nested Integer reset, the caller reads the register through the link;
     /// assumption clear-all-tableno-register).
-    fn reset_once(
+    pub(crate) fn reset_once(
         &mut self,
         rc: &Rc<RefCell<Instance>>,
         seen: &mut Vec<*const RefCell<Instance>>,
@@ -1132,7 +1132,10 @@ impl Session {
                     }
                     *new = old.clone();
                 }
-                _ => crate::interp::keep_temp_table(old, new),
+                _ => {
+                    self.reset_held(&slot.ty, old, new, seen)?;
+                    crate::interp::keep_temp_table(old, new);
+                }
             }
         }
         rc.borrow_mut().globals = fresh;

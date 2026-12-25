@@ -198,6 +198,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `baseline.rs`: Install baseline. Entry: `Baseline`.
 - `rename_value.rs`: a `Rename` argument converted to its key field.
 - `shared_elements.rs`: Reads, stores and clears an element of an array whose elements are one object; Notification `:=`… Entry: `Session::store_into_shared_element`.
+- `shared_elements/held.rs`: A reset of globals that hold such an array further down… Entry: `Session::reset_held`.
 - `stop_left.rs`: What a run of code left in the session. Entry: `before_code`.
 - `setup_ask_left.rs`: Whether an ask of the database event setup left anything. Entry: `BeforeAsk::left_nothing`.
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
