@@ -150,3 +150,38 @@ fn an_unhandled_dialog_in_the_called_procedure_is_refused() {
         refused(&failing(body));
     }
 }
+
+// A refusal reached inside an AutoFormatExpression procedure leaves the save (CLAUDE.md rule 4): the procedure has inserted its
+// row and stopped halfway, so the run may not go on. Here the refused statement is a RecordRef write in a used TryFunction.
+#[test]
+fn a_refusal_inside_a_format_expression_procedure_refuses_the_save() {
+    let source = src("Row.Amount")
+        .replace(
+            "column(IntOrDec; Row.Amount) { }",
+            "column(IntOrDec; Row.Amount) { AutoFormatType = 1; AutoFormatExpression = Cur(); }",
+        )
+        .replace(
+            "local procedure Fail(): Integer",
+            "local procedure Cur(): Code[10] var Row2: Record T; begin Row2.Id := 2; Row2.Insert(); if TryWrite() then; end; \
+             [TryFunction] local procedure TryWrite() var Ref: RecordRef; begin Ref.Open(Database::T); Ref.FindFirst(); Ref.Modify(); end; \
+             local procedure Fail(): Integer",
+        );
+    match al_testkit::run_in(&source, "C", "F") {
+        Err(al_builtins::native::Signal::Unsupported(why)) => assert!(why.contains("RecordRef.Modify"), "{why}"),
+        other => panic!("expected a refusal, got {other:?}"),
+    }
+}
+
+// An array index and a CopyStr position out of range are wrapped like the other measured codes (cells `BadIndex`, `BadCopy` of the
+// assumption `report-column-format-procedure`, BC 28.5).
+#[test]
+fn an_index_and_a_position_out_of_range_are_wrapped() {
+    for body in ["Dec := Curs[Zero];", "Info.Message := CopyStr('abc', Zero, 3);"] {
+        let source = failing(body).replace("var Zero: Integer;", "var Curs: array[2] of Integer; Zero: Integer;");
+        let got = text(al_testkit::run_in(&source, "C", "F"));
+        assert!(
+            got.starts_with(WRAP) && got.ends_with("|ReportSourceExpression"),
+            "{body}: {got}"
+        );
+    }
+}

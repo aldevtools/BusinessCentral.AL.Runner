@@ -77,6 +77,7 @@ fn expr_places(e: &ir::Expr, receivers: bool, is: &dyn Fn(&ir::Place) -> bool) -
         | Expr::EnumImpl { .. }
         | Expr::Control { .. }
         | Expr::FieldOf(..)
+        | Expr::IndexOf(..)
         | Expr::QueryColumn { .. }
         | Expr::CharAt(..)
         | Expr::DotNetCoerce(..)
