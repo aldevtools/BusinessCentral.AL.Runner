@@ -20,9 +20,7 @@ impl Session {
             if quit {
                 return self.request_page_after_quit(&self.report_schema(&inst)?, false, args);
             }
-            // After a RunModal of the variable: the error, and no page opens
-            // (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage).
-            if self.report_run_modal_done_on(&inst) {
+            if self.report_started_before(&inst, Started::RequestPage) {
                 return Err(running::already_run());
             }
             let schema = self.report_schema(&inst)?;
@@ -132,7 +130,9 @@ impl Session {
                 self.pages.saved_values.remove(&(schema.object as u32));
             }
         }
-        match self.request_page_closed(inst, schema, closed, &mut call)? {
+        let closed = self.request_page_closed(inst, schema, closed, &mut call)?;
+        self.report_mark_started(inst, Started::RequestPage);
+        match closed {
             (RequestClosed::Cancel, _) => Ok(String::new()),
             (RequestClosed::Ok, parameters) => Ok(parameters.expect("parameters were asked for")),
             (RequestClosed::SavedAsXml, _) => {

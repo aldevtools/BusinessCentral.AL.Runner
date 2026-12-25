@@ -541,8 +541,7 @@ impl Session {
                     self.report_clear(&inst)?;
                 }
                 if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
-                    self.report.report_run_modal_done.retain(|w| w.strong_count() > 0);
-                    self.report.report_run_modal_done.push(Rc::downgrade(&inst));
+                    self.report_mark_started(&inst, Started::RunModal);
                 }
                 result.map(|()| Value::Null)
             }
@@ -609,17 +608,13 @@ impl Session {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
                 let schema = self.report_schema_started(&inst)?;
                 let parameters = self.report_execute_args(id, args.first(), args.get(1))?;
-                let is = |list: &Vec<std::rc::Weak<RefCell<Instance>>>| {
-                    list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)))
-                };
                 // reports/TestReportRuntimeContracts.al:395-414: Execute keeps the globals, and a second Execute on the same
                 // variable raises, with or without a parameters string in either call, and runs nothing; after Clear it runs
                 // again (corpus master, corpus PR 886: corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_EmptyThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenEmpty_SameVariable).
-                if is(&self.report.report_executed) {
+                if self.report_started_before(&inst, Started::Execute) {
                     return Err(running::already_run());
                 }
-                self.report.report_executed.retain(|w| w.strong_count() > 0);
-                self.report.report_executed.push(Rc::downgrade(&inst));
+                self.report_mark_started(&inst, Started::Execute);
                 let result = match quit {
                     true => Ok(()),
                     false => self.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute),
@@ -1578,7 +1573,7 @@ impl Session {
         run.dataset = save_as.is_some();
         if !shows_page {
             self.request_page_init_unshown(inst, schema)?;
-            self.restore_values_unshown(inst, given, save_as.is_some_and(|s| s.of_variable))?;
+            self.restore_values_unshown(inst, given, save_as.map(|s| s.of_variable))?;
             // A plain run without the page ignores the filters a procedure set on a data item too (reports/request-page/
             // corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_NoRequestPage: UseRequestPage(false), RunModal, all rows). Execute and SaveAs
             // apply parameters of their own and are left as they were.
@@ -2422,7 +2417,7 @@ impl Session {
                     return unsupported("CurrReport.Quit in OnInitReport of a report with no layout (not pinned)");
                 }
                 if at == 0 {
-                    self.report_mark_executed(&inst);
+                    self.report_mark_started(&inst, Started::SaveAs);
                 }
                 if result_used {
                     self.last_error = e;
@@ -2498,7 +2493,7 @@ impl Session {
             return unsupported("CurrReport.Quit in OnInitReport of a SaveAs (what the dataset holds is not pinned)");
         }
         if at == 0 {
-            self.report_mark_executed(&inst);
+            self.report_mark_started(&inst, Started::SaveAs);
         }
         let call = if at == 0 {
             RefCall::VariableSaveAs
@@ -2747,18 +2742,6 @@ impl Session {
                 schema.name()
             )),
         }
-    }
-
-    fn report_run_modal_done_on(&self, inst: &Inst) -> bool {
-        self.report
-            .report_run_modal_done
-            .iter()
-            .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
-    }
-
-    fn report_mark_executed(&mut self, inst: &Inst) {
-        self.report.report_executed.retain(|w| w.strong_count() > 0);
-        self.report.report_executed.push(Rc::downgrade(inst));
     }
 
     /// The layout a rendered `SaveAs` of `schema` uses when it is of `Type = Custom`: the report's
@@ -3670,7 +3653,8 @@ mod run_request_page;
 use request_flag::{REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_PAGE_ON, REQUEST_PAGE_UNPINNED_GETTER};
 mod dataset_limit;
 mod request_unshown;
-mod running;
+pub(crate) mod running;
+use running::Started;
 mod save_processing_only;
 mod save_trigger_error;
 pub(crate) mod transaction_world;

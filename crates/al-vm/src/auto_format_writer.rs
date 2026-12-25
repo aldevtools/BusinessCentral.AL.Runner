@@ -133,12 +133,6 @@ impl Session {
         })
     }
 
-    /// Whether routine `routine` of `object` is known to leave its parameter `slot` as it got it, as `reads_only` tells it.
-    pub(crate) fn leaves_parameter(&self, (object, routine): (usize, usize), slot: usize) -> bool {
-        self.read_whole(object, routine)
-            .is_some_and(|r| !writes_parameter(r, slot))
-    }
-
     /// Routine `routine` of `object` where lowering kept every statement of it.
     fn read_whole(&self, object: usize, routine: usize) -> Option<&al_ir::Routine> {
         let blocked = self

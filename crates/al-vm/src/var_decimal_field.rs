@@ -239,23 +239,26 @@ fn note_param_written(f: &Frame, i: usize) {
 /// does write).
 pub(crate) fn answered_without_store(id: BuiltinId, ret: &Value) -> bool {
     use al_builtins::builtin_id::ids;
-    matches!(ret, Value::Boolean(false))
-        && matches!(
-            id,
-            ids::SYSTEM_EVALUATE_1
-                | ids::SYSTEM_EVALUATEBOUNDED_1
-                | ids::SYSTEM_EVALUATEDATEVARIABLE_1
-                | ids::SYSTEM_EVALUATEENUMFIELD_1
-                | ids::SYSTEM_EVALUATEENUMVARIABLE_1
-                | ids::SYSTEM_EVALUATEISOLATIONLEVELVARIABLE_1
-                | ids::SYSTEM_EVALUATELOCALVARIABLE_1
-                | ids::SYSTEM_EVALUATEMEMBERLESSVAROPTION_1
-                | ids::SYSTEM_EVALUATEMEMBERLESSVAROPTIONELEMENT_1
-                | ids::SYSTEM_EVALUATEOPTIONFIELD_1
-                | ids::SYSTEM_EVALUATEVARIABLEOPTION_1
-                | ids::LIST_GET_2
-                | ids::DICTIONARY_GET_2
-        )
+    matches!(ret, Value::Boolean(false)) && (is_evaluate(id) || matches!(id, ids::LIST_GET_2 | ids::DICTIONARY_GET_2))
+}
+
+/// Whether builtin `id` is a form of `Evaluate`.
+pub(crate) fn is_evaluate(id: BuiltinId) -> bool {
+    use al_builtins::builtin_id::ids;
+    matches!(
+        id,
+        ids::SYSTEM_EVALUATE_1
+            | ids::SYSTEM_EVALUATEBOUNDED_1
+            | ids::SYSTEM_EVALUATEDATEVARIABLE_1
+            | ids::SYSTEM_EVALUATEENUMFIELD_1
+            | ids::SYSTEM_EVALUATEENUMVARIABLE_1
+            | ids::SYSTEM_EVALUATEISOLATIONLEVELVARIABLE_1
+            | ids::SYSTEM_EVALUATELOCALVARIABLE_1
+            | ids::SYSTEM_EVALUATEMEMBERLESSVAROPTION_1
+            | ids::SYSTEM_EVALUATEMEMBERLESSVAROPTIONELEMENT_1
+            | ids::SYSTEM_EVALUATEOPTIONFIELD_1
+            | ids::SYSTEM_EVALUATEVARIABLEOPTION_1
+    )
 }
 
 /// The value of a field a builtin is called on, to compare with what it hands back: every instance builtin takes its

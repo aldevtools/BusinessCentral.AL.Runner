@@ -1012,12 +1012,10 @@ pub(crate) struct ReportState {
     /// What the failed column source of the run left (`reports/column_source_error.rs`), taken by the `save_trigger_error` of the
     /// SaveAs whose run set it.
     pub(crate) column_error: ColumnError,
-    pub(crate) report_executed: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The report instances that were started, and how (`reports/running.rs`): one variable runs once.
+    pub(crate) report_started: Vec<(std::rc::Weak<RefCell<Instance>>, crate::reports::running::Started)>,
     /// The parameters string of the `Execute` about to run (taken by `report_body`).
     pub(crate) execute_parameters: Option<String>,
-    /// Report variables whose `RunModal` ran to its end: a second `RunModal` and a `RunRequestPage` on one raise
-    /// ObjectHasAlreadyBeenRun (see `reports.rs`, `REPORT_RUN_1 | REPORT_RUNMODAL_1`).
-    pub(crate) report_run_modal_done: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// Report variables whose `UseRequestPage(false)`, as their first use, ran an OnInitReport that quit: their next Run or
     /// RunModal runs nothing (`reports/quit_in_init.rs`).
     pub(crate) report_quit_deferred: Vec<std::rc::Weak<RefCell<Instance>>>,

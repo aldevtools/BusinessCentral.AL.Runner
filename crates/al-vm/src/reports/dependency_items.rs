@@ -268,10 +268,7 @@ impl Session {
             list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
         };
         let tried = ran(&self.report.report_save_tried);
-        if ran(&self.report.report_executed) {
-            if !tried {
-                return unsupported("a SaveAs on a report variable that an Execute ran (not pinned)");
-            }
+        if self.report_started_before(inst, running::Started::SaveAs) {
             if !result_used {
                 return unsupported("a second SaveAs on one report variable, with the answer dropped (not pinned)");
             }

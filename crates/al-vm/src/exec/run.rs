@@ -1531,8 +1531,7 @@ impl Session {
                         f,
                     );
                     self.report.rebind_after_run = false;
-                    self.report.report_executed.retain(|w| w.strong_count() > 0);
-                    self.report.report_executed.push(std::rc::Rc::downgrade(&old));
+                    self.report_mark_started(&old, crate::reports::running::Started::Run);
                     let fresh = self.report_fresh_instance(&old);
                     self.write(place, Value::Codeunit(fresh), f)?;
                     return r;

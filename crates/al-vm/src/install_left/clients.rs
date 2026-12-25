@@ -407,9 +407,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         zero_date_view_failed: _,
         // Set and taken inside one request page handler call.
         page_save_cancel: _,
-        report_executed,
+        report_started,
         execute_parameters,
-        report_run_modal_done,
         report_quit_deferred,
         excel_sheets,
         report_running,
@@ -450,9 +449,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && quit_at_pre_rendering.as_ref().is_none_or(|i| !reads::lives(i))
         && flow_unwind.is_none()
         && request_handler.is_none()
-        && weaks.none(report_executed, reads::lives)
+        && weaks.none(report_started, |(w, _)| reads::lives(w))
         && execute_parameters.is_none()
-        && weaks.none(report_run_modal_done, reads::lives)
         && weaks.none(report_quit_deferred, reads::lives)
         && excel_sheets.is_idle()
         && report_running.is_empty()

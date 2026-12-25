@@ -4,33 +4,30 @@ use crate::var_option::Store;
 use crate::{Session, Signal};
 use al_builtins::value::{Instance, Value};
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 
-/// The global slots of one reportextension instance that AL code wrote since the instance was made.
+/// What AL code did to the globals of one reportextension instance since the instance was made.
 pub(crate) struct ExtWrites {
     pub(crate) inst: Weak<RefCell<Instance>>,
-    slots: HashSet<usize>,
-    /// Slots that got back the value they held, from a `var` argument the callee may write or a builtin: nobody sees whether code
-    /// wrote it.
-    unsure: HashSet<usize>,
+    slots: HashMap<usize, ExtWrite>,
 }
 
-/// What the runner knows of the writes on one variable before the run.
-#[derive(Clone, Copy, PartialEq)]
+/// What the runner knows of the writes on one variable before the run, the strongest last.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum ExtWrite {
-    Written,
-    Unsure,
     Nothing,
+    /// A `var` argument or the receiver of a builtin came back with the value the variable held: no write, also where the callee
+    /// assigned that value.
+    HandedBack,
+    /// A builtin other than `Evaluate` gave a by-reference argument the value it held: not measured.
+    Unsure,
+    Written,
 }
 
 impl ExtWrites {
     pub(crate) fn of(&self, slot: usize) -> ExtWrite {
-        match (self.slots.contains(&slot), self.unsure.contains(&slot)) {
-            (true, _) => ExtWrite::Written,
-            (false, true) => ExtWrite::Unsure,
-            (false, false) => ExtWrite::Nothing,
-        }
+        self.slots.get(&slot).copied().unwrap_or(ExtWrite::Nothing)
     }
 }
 
@@ -79,8 +76,7 @@ impl Session {
         self.report.ext_writes.retain(|w| w.inst.strong_count() > 0);
         self.report.ext_writes.push(ExtWrites {
             inst: Rc::downgrade(inst),
-            slots: HashSet::new(),
-            unsure: HashSet::new(),
+            slots: HashMap::new(),
         });
     }
 
@@ -93,49 +89,38 @@ impl Session {
         }
     }
 
-    /// `note_ext_write` where only the value `v` that comes back is seen: a procedure's or a subscriber's `var` parameter, a
-    /// builtin's write-back. Another value than the global holds is a write; the same value may be one (`ExtWrite::Unsure`) where
-    /// the callee `may_write` the parameter, and is none where it does not, nor for the receiver of a builtin.
+    /// The note for a store `how` that puts `v` into global `g` of `inst`. Of a value that comes back (a `var` argument of a
+    /// procedure or an event, a builtin's write-back) another value than the global holds is a write. The same value is none
+    /// (corpus pull request 2736, "RPT SVX Writer Tests" ByVarRead_RunModal, ByVarSame_RunModal, BuiltinReads_RunModal), but it is
+    /// one after an `Evaluate` that answered true (EvaluateSame_RunModal; one that answered false stores nothing:
+    /// EvaluateFails_RunModal).
     #[inline]
-    pub(crate) fn note_ext_write_back(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value, may_write: bool) {
-        if !self.report.ext_writes.is_empty() {
-            self.note_ext_write_slow(inst, g, Some((v, may_write)));
-        }
-    }
-
-    /// The note for a store `how` that puts `v` into global `g` of `inst`.
     pub(crate) fn note_ext_store(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, v: &Value, how: Store) {
-        match how {
-            Store::CallBack { may_write, .. } => self.note_ext_write_back(inst, g, v, may_write),
-            Store::Builtin(_) => self.note_ext_write_back(inst, g, v, true),
-            Store::Receiver | Store::HandedBack => self.note_ext_write_back(inst, g, v, false),
-            _ => self.note_ext_write(inst, g),
+        if self.report.ext_writes.is_empty() {
+            return;
         }
+        let same_is = match how {
+            Store::CallBack { .. } | Store::Receiver | Store::HandedBack => ExtWrite::HandedBack,
+            Store::Builtin(id) if !crate::var_decimal_field::is_evaluate(id) => ExtWrite::Unsure,
+            Store::Builtin(_) | Store::Assign | Store::AssignCompound(_) | Store::AssignVarSection => ExtWrite::Written,
+        };
+        self.note_ext_write_slow(inst, g, Some((v, same_is)));
     }
 
-    /// Whether `callee` may write its parameter `slot`, asked only while writes are noted.
-    #[inline]
-    pub(crate) fn ext_write_possible(&self, callee: (usize, usize), slot: usize) -> bool {
-        !self.report.ext_writes.is_empty() && !self.leaves_parameter(callee, slot)
-    }
-
+    /// Notes a write of global `g` of `inst`, or for a store of value `v`: what it is when the global holds `v` already.
     #[cold]
     #[inline(never)]
-    fn note_ext_write_slow(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, back: Option<(&Value, bool)>) {
+    fn note_ext_write_slow(&mut self, inst: &Rc<RefCell<Instance>>, g: usize, store: Option<(&Value, ExtWrite)>) {
         let of = Rc::as_ptr(inst);
         let Some(w) = self.report.ext_writes.iter_mut().find(|w| w.inst.as_ptr() == of) else {
             return;
         };
-        match back {
-            Some((v, may_write)) if Self::same_value(&inst.borrow().globals[g], v) => {
-                if may_write {
-                    w.unsure.insert(g);
-                }
-            }
-            _ => {
-                w.slots.insert(g);
-            }
-        }
+        let what = match store {
+            Some((v, same_is)) if Self::same_value(&inst.borrow().globals[g], v) => same_is,
+            _ => ExtWrite::Written,
+        };
+        let noted = w.slots.entry(g).or_insert(what);
+        *noted = what.max(*noted);
     }
 
     /// The writes on `inst` so far; they are not noted any more.

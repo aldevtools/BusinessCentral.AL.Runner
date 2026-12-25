@@ -991,7 +991,8 @@ impl Session {
             // amendment 3, R1).
             self.marked_wrote(inst);
             // Whether the frame wrote its parameter at all is judged when the parameter goes back to the caller.
-            self.single_wrote_by_var(inst, *g, &f.locals[*slot], false);
+            self.note_ext_store(inst, *g, &f.locals[*slot], Store::CallBack { var_recordref: false });
+            self.single_modified(inst, *g);
             inst.borrow_mut().globals[*g] = f.locals[*slot].clone();
             self.single_written(inst, *g);
         }
@@ -1359,16 +1360,7 @@ impl Session {
                 let var_recordref = r.locals.get(i).is_some_and(|l| {
                     crate::recordref_variant::var_recordref_param(&l.ty, r.by_var.get(i) == Some(&true))
                 });
-                let may_write = self.ext_write_possible(callee, i);
-                self.write_back(
-                    p,
-                    v,
-                    f,
-                    Store::CallBack {
-                        var_recordref,
-                        may_write,
-                    },
-                )?;
+                self.write_back(p, v, f, Store::CallBack { var_recordref })?;
             }
         }
         Ok(())
@@ -1931,10 +1923,13 @@ impl Session {
         self.marked_wrote(&f.instance);
         // A builtin's write-back of the value the global holds is no write (`D.ContainsKey(K)` on a global).
         let noted = match how {
-            Store::Builtin(_) => self.single_wrote_back(&f.instance, i, &v, true),
-            Store::Receiver | Store::HandedBack => self.single_wrote_back(&f.instance, i, &v, false),
-            Store::CallBack { may_write, .. } => {
-                self.single_wrote_by_var(&f.instance, i, &v, may_write);
+            Store::Builtin(_) | Store::Receiver | Store::HandedBack => {
+                self.note_ext_store(&f.instance, i, &v, how);
+                self.single_wrote_back(&f.instance, i, &v)
+            }
+            Store::CallBack { .. } => {
+                self.note_ext_store(&f.instance, i, &v, how);
+                self.single_modified(&f.instance, i);
                 true
             }
             _ => {
