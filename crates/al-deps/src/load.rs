@@ -135,6 +135,7 @@ pub fn parse_app_json(text: &str) -> Result<AppJson, String> {
 /// The links an `app.json` states, the one reading of them (`package.rs` reads the same of a `NavxManifest.xml`). A key that is
 /// absent or `null` is the empty text: the AL compiler writes the same package for it. A value that is no text, which the
 /// compiler refuses (AL1150), stays visible as its JSON.
+/// The keys are read in this spelling only: the compiler refuses the app for any other (`eula`, `Help`: AL0124).
 pub fn app_json_links(v: &serde_json::Value) -> ManifestLinks {
     let link = |k: &str| match &v[k] {
         serde_json::Value::Null => String::new(),
