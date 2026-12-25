@@ -1914,8 +1914,8 @@ impl Session {
             }
             RecordOp::Rename => {
                 let from_al = std::mem::take(&mut self.tx.rename_from_al);
-                // The statement form of Rename called from AL code, read before the triggers run.
-                let (statement_from_al, rename_note) = (from_al && !self.ret_used, self.rename_note(rec, &t));
+                // Whether the caller uses the answer, read here: the code of the triggers and events overwrites `ret_used`.
+                let (result_used, rename_note) = (self.ret_used, self.rename_note(rec, &t));
                 let old_key = Self::sql_key(rec, &t, &rec.borrow().fields);
                 self.note_bulk_write(rec, &t, crate::state::TxWriteKind::Other, &old_key);
                 if !rec.borrow().temporary {
@@ -2034,10 +2034,10 @@ impl Session {
                     Self::rename_taken_back(rec, old.clone(), mark_at_call);
                     // A Rename raises whether or not its result is used, like onto an existing primary key below
                     // (corpus-pr2778:"LT DKS Temporary Writes", "LT DKS Key Shapes"/DependencyAppEnabledKey).
-                    if self.ret_used {
+                    if result_used {
                         assume(Assumption::RenameDuplicateRaisesWhenUsed);
-                        self.ret_used = false;
                     }
+                    self.ret_used = false;
                     return self.fail_unique(&t, unique_key, &row);
                 }
                 // A temporary row whose Insert stored a FlowFilter value (`flow_filter_positions`): what a Rename keeps is not pinned.
@@ -2137,7 +2137,7 @@ impl Session {
                             self.profile_after_rename(&t, &old_fields, &row)?;
                         }
                         if !same_key {
-                            self.propagate_rename(rec, &t, &refs, &old_fields, &row, statement_from_al)?;
+                            self.propagate_rename(rec, &t, &refs, &old_fields, &row, from_al && !result_used)?;
                             // The platform moves the record's links with system rights: a set without any grant on
                             // Record Link renames (corpus:"LT Y19 Perm Writes"
                             // Y19_P1_Rename, rename_rim), so the session's sets do not apply here (ADR-062).
