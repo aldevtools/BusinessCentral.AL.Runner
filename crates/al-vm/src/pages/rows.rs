@@ -679,10 +679,7 @@ impl Session {
                 if let Some(first) = keys.first() {
                     rec.borrow_mut().fields = first.stored.clone().into();
                 }
-                // Not after a test filter, which lands from the view's start (as `open_read_steps_back`).
-                if !st.borrow().landed_from_view_start {
-                    self.nav_next(st, -1)?;
-                }
+                self.probe_back_after_load(st)?;
                 if ascending_find_list_ended {
                     st.borrow_mut().window.read_to_end = true;
                 }

@@ -411,6 +411,15 @@ impl Session {
         Ok(lands && self.declares(st, "onfindrecord"))
     }
 
+    /// The OnNextRecord(-1) of a find page without a row trigger after its rows are loaded: at the open and after a move of the
+    /// host, not after a test filter, which lands from the start of the view (as `open_read_steps_back`).
+    pub(super) fn probe_back_after_load(&mut self, st: &St) -> Result<(), Signal> {
+        if !st.borrow().landed_from_view_start {
+            self.nav_next(st, -1)?;
+        }
+        Ok(())
+    }
+
     /// Whether the moves on `st` see its blank line as the walks have it (`held_blank_line`). A page opened for edit that allows no
     /// insert is not measured.
     pub(super) fn held_line_measured(&self, st: &St) -> bool {
