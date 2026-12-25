@@ -25,7 +25,8 @@
 //!   `BareSrc_OpenView_NoRow`, `Two_*_FilterNone`); the test's calls on it are
 //!   reads of the page and its controls, the View action, and after OpenEdit or OpenView `Next`, `GoToKey` and a filter
 //!   (`HostReadsRo*`, `NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`, `BareSrc_Open*`, `Two_*`, also a move that fails;
-//!   `Last` too; no move but a filter on a host that shows no row; without a source table only OpenEdit's moves, without `Last`);
+//!   `Last` too; no move but a filter on a host that shows no row; without a source table only OpenEdit's moves,
+//!   without `Last`);
 //! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
 //!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but PageType, SourceTable,
 //!   InsertAllowed, DeleteAllowed, Editable, ApplicationArea and UsageCategory. InsertAllowed and DeleteAllowed change
