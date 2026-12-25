@@ -62,9 +62,16 @@ query 50103 "NRO Trigger"
             Error('stop');
         if Mode = 3 then
             R.Insert();
+        if Mode = 4 then
+            CurrQuery.SetFilter(Id, '2..');
+        if Mode = 5 then
+            CurrQuery.TopNumberOfRows(1);
+        if Mode = 6 then
+            Limit := CurrQuery.TopNumberOfRows();
     end;
 
     var
+        Limit: Integer;
         Mode: Integer;
         Opens: Integer;
 
@@ -130,4 +137,111 @@ codeunit 50102 "NRO Publisher"
     local procedure OnOpenAgain()
     begin
     end;
+}
+query 50118 "NRO Read Shared" { QueryType = Normal; ReadState = ReadShared; elements { dataitem(Row; "NRO Row") { column(Id; Id) { } } } }
+query 50119 "NRO Properties" { QueryType = Normal; Access = Internal; DataAccessIntent = ReadWrite; Permissions = tabledata "NRO Row" = r; UsageCategory = Lists; AboutText = 'text'; elements { dataitem(Row; "NRO Row") { column(Id; Id) { } } } }
+query 50120 "NRO Obsolete" { QueryType = Normal; ObsoleteState = Pending; ObsoleteReason = 'x'; elements { dataitem(Row; "NRO Row") { column(Id; Id) { } } } }
+
+table 50104 "NRO Trigger Row"
+{
+    fields { field(1; Id; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } }
+
+    trigger OnInsert()
+    var
+        Q: Query "NRO Rows";
+    begin
+        Rows := '';
+        Q.Open();
+        Q.Read();
+        Q.Open();
+        while Q.Read() do
+            Rows += Format(Q.Id) + ',';
+    end;
+
+    procedure GetRows(): Text
+    begin
+        exit(Rows);
+    end;
+
+    var
+        Rows: Text;
+}
+
+page 50100 "NRO Card"
+{
+    PageType = Card;
+    SourceTable = "NRO Row";
+    layout { area(Content) { field(Rows; Rows) { ApplicationArea = All; } } }
+
+    trigger OnAfterGetRecord()
+    var
+        Q: Query "NRO Rows";
+    begin
+        Rows := '';
+        Q.Open();
+        Q.Read();
+        Q.Open();
+        while Q.Read() do
+            Rows += Format(Q.Id) + ',';
+    end;
+
+    var
+        Rows: Text;
+}
+
+report 50100 "NRO Report"
+{
+    ProcessingOnly = true;
+    dataset
+    {
+        dataitem(Item; "NRO Row")
+        {
+            trigger OnAfterGetRecord()
+            var
+                Q: Query "NRO Rows";
+            begin
+                Rows := '';
+                Q.Open();
+                Q.Read();
+                Q.Open();
+                while Q.Read() do
+                    Rows += Format(Q.Id) + ',';
+            end;
+        }
+    }
+
+    procedure GetRows(): Text
+    begin
+        exit(Rows);
+    end;
+
+    var
+        Rows: Text;
+}
+
+xmlport 50100 "NRO Xmlport"
+{
+    Direction = Export;
+    schema { textelement(Root) { textelement(Line) { } } }
+
+    trigger OnPreXmlPort()
+    var
+        Q: Query "NRO Rows";
+    begin
+        Rows := '';
+        Q.Open();
+        Q.Read();
+        Q.Open();
+        while Q.Read() do
+            Rows += Format(Q.Id) + ',';
+    end;
+
+    procedure GetRows(): Text
+    begin
+        exit(Rows);
+    end;
+
+    var
+        Rows: Text;
 }

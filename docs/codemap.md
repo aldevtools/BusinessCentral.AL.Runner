@@ -135,7 +135,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pagefmt.rs`: Text a page control shows for a value, en-US. Entry: `Blank`.
 - `platform.rs`: Native platform tables. Entry: `Provider`.
 - `query_column_filter.rs`: Filter state of a query column. Entry: `ColumnFilterState`.
-- `query_run.rs`: The open state of a query variable: rows, position, where the session stood at `Open`. Entry: `QueryRun::opened`.
+- `query_run.rs`: Open query state. Entry: `QueryRun::opened`.
 - `querybuiltins.rs`: `Query` variable methods.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` methods, and the FieldNotFound text. Entry: `field_not_found_text`.
 - `recordref_closed.rs`: RecordRef that is not open, never opened or closed. Entry: `not_open`.

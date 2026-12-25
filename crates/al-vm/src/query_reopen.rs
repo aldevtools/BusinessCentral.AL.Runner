@@ -68,11 +68,11 @@ impl Session {
     }
 
     /// OnBeforeOpen runs again at the second `Open` (corpus:"QRY Reopen Rows Left Tests"/OnBeforeOpen_RowsLeft_Reopen); the
-    /// one pinned changes a variable of the query, and the probe has one that calls SetRange. One that calls another method of
-    /// the query or reads its column refuses here.
+    /// one pinned changes a variable of the query, and the probe has ones that call SetRange, SetFilter or TopNumberOfRows with
+    /// a value. One that calls another method of the query or reads its column refuses here.
     pub(crate) fn refuse_in_reopening_trigger(q: &QueryState, what: &str) -> Result<(), Signal> {
         if q.in_before_open && q.run.as_ref().is_some_and(|r| r.started) {
-            if what == "SetRange" {
+            if matches!(what, "SetRange" | "SetFilter" | "TopNumberOfRows") {
                 assume(Assumption::QueryReopenRowsLeft);
                 return Ok(());
             }
@@ -117,13 +117,11 @@ impl Session {
             if n.eq_ignore_ascii_case("QueryType") {
                 return named(v.trim(), &["Normal", "API"]);
             }
-            named(
-                n,
-                &["TopNumberOfRows", "OrderBy", "Caption", "DataAccessIntent", "ReadState"],
-            ) || named(
-                n,
-                &["APIPublisher", "APIGroup", "APIVersion", "EntityName", "EntitySetName"],
-            )
+            const ROWS: [&str; 4] = ["TopNumberOfRows", "OrderBy", "DataAccessIntent", "ReadState"];
+            const API: [&str; 5] = ["APIPublisher", "APIGroup", "APIVersion", "EntityName", "EntitySetName"];
+            const TEXTS: [&str; 5] = ["Caption", "Description", "UsageCategory", "AboutTitle", "AboutText"];
+            const RIGHTS: [&str; 4] = ["Access", "Permissions", "InherentPermissions", "InherentEntitlements"];
+            [&ROWS[..], &API, &TEXTS, &RIGHTS].iter().any(|names| named(n, names))
         });
         let items = def.items.iter().all(|i| {
             let table = objects[i.table]
