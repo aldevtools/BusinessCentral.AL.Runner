@@ -1071,6 +1071,85 @@ codeunit 63509 "NB LL Listeners"
         Check(S, 'open[' + Rows(1, 20) + '1;] Next=Yes [] Next=Yes [] last=Yes on 45 [3;' + Rows(20, 45) + '] previous=Yes on 44 []');
     end;
 
+    [Test]
+    procedure Plain_45R_G19()
+    var
+        P: TestPage "NB LL L Plain";
+        S: Text;
+    begin
+        Held.Fill(45);
+        P.OpenView();
+        S := 'open[' + Held.Take() + ']';
+        S += ' GoToKey(19)=' + Format(P.GoToKey(19)) + ' [' + Held.Take() + ']';
+        S += ' last=' + Format(P.Last()) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
+        S += ' previous=' + Format(P.Previous()) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
+        Check(S, 'open[' + Rows(1, 20) + '1;] GoToKey(19)=Yes [] last=Yes on 45 [' + Rows(19, 45) + '] previous=Yes on 44 []');
+    end;
+
+    [Test]
+    procedure Plain_45R_G20()
+    var
+        P: TestPage "NB LL L Plain";
+        S: Text;
+    begin
+        Held.Fill(45);
+        P.OpenView();
+        S := 'open[' + Held.Take() + ']';
+        S += ' GoToKey(20)=' + Format(P.GoToKey(20)) + ' [' + Held.Take() + ']';
+        S += ' last=' + Format(P.Last()) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
+        S += ' previous=' + Format(P.Previous()) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
+        Check(S, 'open[' + Rows(1, 20) + '1;] GoToKey(20)=Yes [' + Rows(19, 40) + '] last=Yes on 45 [20;' + Rows(40, 45) + '] previous=Yes on 44 []');
+    end;
+
+    [Test]
+    procedure Curr_45R_G20()
+    var
+        P: TestPage "NB LL L Curr";
+        S: Text;
+    begin
+        Held.Fill(45);
+        P.OpenView();
+        S := 'open[' + Held.Take() + ']';
+        S += ' GoToKey(20)=' + Format(P.GoToKey(20)) + ' [' + Held.Take() + ']';
+        S += ' last=' + Format(P.Last()) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
+        S += ' previous=' + Format(P.Previous()) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
+        Check(S, 'open[' + Rows(1, 20) + '1;1;C1;] GoToKey(20)=Yes [2;2;C2;3;3;C3;4;4;C4;5;5;C5;6;6;C6;7;7;C7;8;8;C8;9;9;C9;10;10;C10;11;11;C11;12;12;C12;13;13;C13;14;14;C14;15;15;C15;16;16;C16;17;17;C17;18;18;C18;19;19;C19;' + Rows(20, 40) + '20;20;C20;] last=Yes on 45 [' + Rows(40, 45) + '45;C45;] previous=Yes on 44 [44;44;C44;]');
+    end;
+
+    [Test]
+    procedure Man_45R_Unbound()
+    var
+        P: TestPage "NB LL L Man";
+        S: Text;
+    begin
+        Held.Fill(45);
+        P.OpenView();
+        S := 'open[' + Held.Take() + ']';
+        S += ' Next=' + Format(P.Next()) + ' [' + Held.Take() + ']';
+        S += ' Next=' + Format(P.Next()) + ' [' + Held.Take() + ']';
+        S += ' last=' + Format(P.Last()) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
+        S += ' previous=' + Format(P.Previous()) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
+        Check(S, 'open[' + Rows(1, 20) + '1;1;] Next=Yes [2;2;] Next=Yes [3;3;] last=Yes on 45 [' + Rows(20, 45) + '45;] previous=Yes on 44 [44;44;]');
+    end;
+
+    [Test]
+    procedure Man_45R_Bound()
+    var
+        P: TestPage "NB LL L Man";
+        Manual: Codeunit "NB LL L Manual";
+        S: Text;
+    begin
+        Held.Fill(45);
+        BindSubscription(Manual);
+        P.OpenView();
+        S := 'open[' + Held.Take() + ']';
+        S += ' Next=' + Format(P.Next()) + ' [' + Held.Take() + ']';
+        S += ' Next=' + Format(P.Next()) + ' [' + Held.Take() + ']';
+        S += ' last=' + Format(P.Last()) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
+        S += ' previous=' + Format(P.Previous()) + ' on ' + P.Id.Value + ' [' + Held.Take() + ']';
+        Check(S, 'open[' + Rows(1, 20) + '1;1;MC1;] Next=Yes [2;2;MC2;] Next=Yes [3;3;MC3;] last=Yes on 45 [' + Rows(20, 45) + '45;MC45;] previous=Yes on 44 [44;44;MC44;]');
+    end;
+
     local procedure Rows(First: Integer; Last: Integer) Result: Text
     var
         i: Integer;
