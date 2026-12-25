@@ -1,5 +1,5 @@
 // Install code that reads a Moved-table pair: a test that reads or writes a table it wrote carries the mark, every other
-// test does not (on main the whole program is marked).
+// test does not (on main the whole program is marked). Under --strict-order see differences.tsv.
 table 50600 "MTM Row"
 {
     DataClassification = SystemMetadata;

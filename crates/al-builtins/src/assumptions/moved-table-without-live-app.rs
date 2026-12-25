@@ -4,7 +4,7 @@ MovedTableWithoutLiveApp => {
     tests: "No Microsoft test. An outside report: al-runner issue 10956 (the repro file compiles in the runner, the AL compiler gives AL0797). The AL compiler on the symbols of each BC major the corpus CI runs, the same result on each: a matrix of cells per site, name form and holder state, the 249 must-not-compile cases 5523 to 5763 and 6100 to 6107: corpus PR 2377 (5523 to 5526); corpus PR 2394 (5527 to 5681; the host table Pending or Removed, 5629 to 5632: AL0797 per site as for an unmarked table; 5633 to 5681: the triggers of a modify block of a page, report and table extension); corpus PR 2406 (5682 to 5763, on the corpus master); corpus PR 2657, head 39e745a7b (6100 to 6107: the member an extension of a dependency adds). 5633 to 5763 and 6100 to 6107 were also measured with a local AL compiler on each major. Not measured: the `using` form, a Moved table without `MovedTo`, a Moved table in a second dependency app, the cross-app fixtures B and C on a compiler older than AL 30.",
     probe: "Corpus PR 2377, https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/2377: must-not-compile 5523 to 5526. Corpus PR 2394, https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/2394: must-not-compile 5527 to 5681. Corpus PR 2406, https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/2406: 5682 to 5763. Corpus PR 2657, https://github.com/aldevtools/BusinessCentral.AL.Language.Tests/pull/2657 (draft): 6100 to 6107.",
     awaiting: Awaiting {
-        issues: &[10956],
+        issues: &[10956, 11703],
         cases: &[
             "must-not-compile:5523-tablerelation-onto-moved-table",
             "must-not-compile:5524-tableext-tablerelation-onto-moved-table",
