@@ -3,7 +3,9 @@
 //! part, their tables, every procedure their code calls at any depth, the routes the tests opened the host on, the part's
 //! `CurrPage.Update` asks of the open read and the host's stored rows. Review of runner PR 10509 (round 2, H2 and H3): a gate on
 //! trigger names served parts whose OnOpenPage set another key or filter, procedures that replaced the rows before the ask,
-//! three host rows, a SubPageView without a link and combinations of a route and asks no cell made.
+//! three host rows, a SubPageView without a link and combinations of a route and asks no cell made. The one line left out
+//! of the comparison is the OnOpenPage of a cell with `own_open_page`: there, where it left Rec decides, not its body
+//! (probe PR 2747).
 //!
 //! The cells: corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, pinned) `OpenEdit_Open_PartReadsTwice`;
 //! probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al, pinned) and probe PR 2071
@@ -32,8 +34,8 @@ pub(super) enum OpenRead {
     SecondHostMoves,
     /// Again as it opened, from its first row (`sync_part`).
     Plain,
-    /// As `Second`, after an open read that asked OnFindRecord `=>` where a page is asked `=><` (`open/first_row_which.rs`).
-    /// The calls measured after it, the host's among them, are those of probe PRs 2747, 2768 and 2790 (`part_refill_at_open.rs`
+    /// As `Second`, after an open read that asked OnFindRecord `=>` where a page is asked `=><` (`open/first_row_which.rs`),
+    /// on the three opens whose calls after it were measured. Those, the host's among them, are those of probe PRs 2747, 2768 and 2790 (`part_refill_at_open.rs`
     /// `after_open_calls_measured`); a close after any other call is refused.
     ForwardSecond,
     /// As `Second`, on a cell that measured the open and Close alone (probe PR 2747): after any other call the close
