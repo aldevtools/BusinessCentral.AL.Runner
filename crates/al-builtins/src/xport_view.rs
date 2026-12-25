@@ -1,6 +1,6 @@
 //! The view a linked nested table element of an XmlPort export starts each pass with ([`ViewStart`]), and the note on a record
 //! ([`XportNote`], carried by its `FilterSet` and so by every copy of the record) that tells which readers see that BC gives the
-//! element this view back and hides its link. A reader whose answer is the one the record gave without the two rules passes no
+//! element this view back and keeps its link in filter group 4, set once before OnPreXmlItem. A reader whose answer is the one the record gave without the two rules passes no
 //! assumption `xmlport-linked-pass-view` (corpus-pr2678:"LT XTN View Tests"; al-vm `xmlports/pass.rs` sets the notes).
 
 use std::rc::Rc;
@@ -83,13 +83,77 @@ impl ViewStart {
     }
 }
 
-/// What a record says about the last pass of the element it belongs to, or was copied from.
+/// What a record says about the export of the element it belongs to, or was copied from.
 #[derive(Default, Clone)]
 pub struct XportNote {
-    /// The group the link filter would stand in without a group of its own: the readers of that group showed it.
-    pub link_in: Option<i32>,
+    /// The slots of the link fields that would hold other filters without a group of its own for the link: it would stand in the
+    /// current group and be set again before the rows are read. A write of the slot is the same with both and ends its entry.
+    without: Vec<Slot>,
     /// The view this pass started from and the one the record held before, while the pass has not read its rows.
     pub restored: Option<Rc<Restored>>,
+}
+
+/// The filters one field would have in one filter group.
+#[derive(Clone)]
+struct Slot {
+    field: usize,
+    group: i32,
+    filters: Vec<FieldFilter>,
+}
+
+impl XportNote {
+    /// Code or the export writes the filters `slot` (field, group) names.
+    pub fn written(&mut self, slot: impl Fn(usize, i32) -> bool) {
+        self.without.retain(|s| !slot(s.field, s.group));
+    }
+}
+
+/// The filters `r` would hold on `fields` without a group of its own for the link.
+pub fn without_link_group(r: &RecordState, fields: &[usize]) -> Vec<FieldFilter> {
+    let slots = &r.filters.xport.without;
+    (r.filters.iter())
+        .filter(|f| !slots.iter().any(|s| (s.field, s.group) == (f.field, f.group)))
+        .chain(slots.iter().flat_map(|s| &s.filters))
+        .filter(|f| fields.contains(&f.field))
+        .cloned()
+        .collect()
+}
+
+/// Notes that `r` would hold `filters` on `fields` without a group of its own for the link.
+pub fn note_without_link_group(r: &mut RecordState, fields: &[usize], filters: &[FieldFilter]) {
+    let in_slot = |of: &[FieldFilter], field, group| -> Vec<FieldFilter> {
+        let on = of.iter().filter(|f| (f.field, f.group) == (field, group));
+        on.cloned().collect()
+    };
+    let mut without: Vec<Slot> = Vec::new();
+    for f in r.filters.iter().chain(filters).filter(|f| fields.contains(&f.field)) {
+        let (field, group) = (f.field, f.group);
+        let filters = in_slot(filters, field, group);
+        let now = in_slot(&r.filters, field, group);
+        let same = now.len() == filters.len() && now.iter().zip(&filters).all(|(a, b)| a.expr.identical(&b.expr));
+        if !same && !without.iter().any(|s| (s.field, s.group) == (field, group)) {
+            without.push(Slot { field, group, filters });
+        }
+    }
+    r.filters.xport.without = without;
+}
+
+/// The rows the filters of `r` let through are read: assumed when they are others without a group of its own for the link. The
+/// group a filter stands in does not matter, except the OR group.
+pub fn rows_read(r: &RecordState) {
+    let slots = &r.filters.xport.without;
+    if slots.is_empty() {
+        return;
+    }
+    let fields: Vec<_> = slots.iter().map(|s| s.field).collect();
+    let without = without_link_group(r, &fields);
+    let now: Vec<_> = r.filters.iter().filter(|f| fields.contains(&f.field)).collect();
+    let among = |f: &FieldFilter, of: &mut dyn Iterator<Item = &FieldFilter>| {
+        of.any(|o| o.field == f.field && (o.group == f.group || o.group >= 0 && f.group >= 0) && o.expr.identical(&f.expr))
+    };
+    if !now.iter().all(|f| among(f, &mut without.iter())) || !without.iter().all(|f| among(f, &mut now.iter().copied())) {
+        assume(Assumption::XmlportLinkedPassView);
+    }
 }
 
 /// `start` replaced `left` at the start of a pass; `links` are the fields of the link, which each pass sets anew.
@@ -107,9 +171,9 @@ fn same(a: Option<&FieldFilter>, b: Option<&FieldFilter>) -> bool {
     }
 }
 
-/// Whether `f` is a filter of the link over the fields `links`, which each pass sets anew.
+/// Whether `f` is a filter on one of the link fields `links`: [`XportNote`] tells those apart slot by slot.
 fn of_link(f: &FieldFilter, links: &[usize]) -> bool {
-    f.group == LINK_GROUP && links.contains(&f.field)
+    links.contains(&f.field)
 }
 
 impl Restored {
@@ -191,32 +255,21 @@ pub fn view_used(r: &RecordState) {
 }
 
 /// Code reads the filters of `r` in its current group, those of `field` alone or whether it has any (`only_whether`): assumed when
-/// the answer with the link in the group it stood in is another one.
+/// the answer is another one without a group of its own for the link.
 pub fn filters_read(r: &RecordState, field: Option<usize>, only_whether: bool) {
-    let Some(link_in) = r.filters.xport.link_in else {
+    let slots = &r.filters.xport.without;
+    let mut here = (slots.iter())
+        .filter(|s| s.group == r.filter_group && field.is_none_or(|f| f == s.field))
+        .peekable();
+    if here.peek().is_none() {
         return;
-    };
-    let group = r.filter_group;
-    let read = |f: &&FieldFilter| field.is_none_or(|p| p == f.field);
-    let link = |f: &&FieldFilter| f.group == LINK_GROUP;
-    let now: Vec<_> = r.filters.iter().filter(|f| f.group == group).filter(read).collect();
-    let links: Vec<_> = r.filters.iter().filter(link).filter(read).collect();
-    let mut before: Vec<_> = (now.iter().copied())
-        .filter(|f| !link(f) && !(group == link_in && links.iter().any(|l| l.field == f.field)))
-        .collect();
-    if group == link_in {
-        before.extend(&links);
     }
-    let kept = match only_whether {
-        true => now.is_empty() == before.is_empty(),
-        false => {
-            now.len() == before.len()
-                && before
-                    .iter()
-                    .all(|b| now.iter().any(|n| n.field == b.field && same(Some(b), Some(n))))
-        }
-    };
-    if !kept {
+    let fields: Vec<_> = slots.iter().map(|s| s.field).collect();
+    let in_group = |f: &FieldFilter| f.group == r.filter_group;
+    let others = r.filters.iter().any(|f| in_group(f) && !fields.contains(&f.field));
+    let now = others || r.filters.iter().any(in_group);
+    let without = others || without_link_group(r, &fields).iter().any(in_group);
+    if !only_whether || now != without {
         assume(Assumption::XmlportLinkedPassView);
     }
 }

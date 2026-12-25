@@ -63,16 +63,25 @@ impl Session {
     }
 
     /// Moves the link filter of linked table element `n` out of sight: it still counts, GetFilters no longer reads it.
-    /// The link of a nested element has a group of its own ([`linked_below`]) and leaves group 0 to the passed record's filters,
-    /// which a later export on the instance applies again (XpRtLink.al).
+    /// The link of a nested element stays in the group of its own ([`linked_below`]), where the first pass of a later export
+    /// replaces it (corpus-pr2678:"LT XTN View Tests"), and leaves group 0 to the passed record's filters (XpRtLink.al).
     fn xp_hide_link_filter(&mut self, rec: &Rec, schema: &Schema, node: usize) {
         let n = schema.node(node);
-        let link = if linked_below(schema, node) { XP_LINK_GROUP } else { 0 };
-        for f in rec.borrow_mut().filters.iter_mut() {
-            if f.group == link && n.link_fields.iter().any(|(own, _)| *own == f.field) {
+        let links: Vec<usize> = n.link_fields.iter().map(|(own, _)| *own).collect();
+        let hide = |filters: &mut [FieldFilter], link: i32| {
+            for f in filters.iter_mut().filter(|f| f.group == link && links.contains(&f.field)) {
                 f.group = XP_VIEW_GROUP;
             }
+        };
+        let mut r = rec.borrow_mut();
+        if linked_below(schema, node) {
+            let mut without = xport_view::without_link_group(&r, &links);
+            hide(&mut without, link_in_measured_root(schema, n).unwrap_or(0));
+            xport_view::note_without_link_group(&mut r, &links, &without);
+        } else {
+            hide(&mut r.filters, 0);
         }
+        drop(r);
         let addr = Rc::as_ptr(rec) as usize;
         if !self.xp_link_hidden.contains(&addr) {
             self.xp_link_hidden.push(addr);
@@ -352,7 +361,7 @@ impl Session {
             if r.unpinned_buffer == Some(crate::records::XP_VIEW_AFTER_EXPORT) {
                 r.unpinned_buffer = None;
             }
-            r.filters.retain(|f| f.group != XP_VIEW_GROUP);
+            r.filters.remove_group(XP_VIEW_GROUP);
         }
         let kept = rec.borrow().filters.clone();
         let kept_order = {

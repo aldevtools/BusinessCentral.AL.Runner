@@ -515,6 +515,7 @@ impl Session {
         let mut d = dst.borrow_mut();
         d.position = None;
         d.filters.retain(|f| !(f.field == to && f.group == to_group));
+        d.filters.xport.written(|f, g| (f, g) == (to, to_group));
         for mut f in copied {
             f.field = to;
             f.group = to_group;
@@ -987,7 +988,7 @@ impl Session {
             r.field_descending = field_mask;
         }
         // The view replaces the filters of the current group; other groups stay.
-        r.filters.retain(|f| f.group != group);
+        r.filters.remove_group(group);
         r.filters.extend(filters);
         if order_needs_key && key.is_none() {
             ascending = None;

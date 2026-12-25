@@ -396,6 +396,7 @@ impl Session {
                     view,
                     pinned_key: true,
                     started: true,
+                    link: Vec::new(),
                 },
             ));
         }
@@ -420,6 +421,7 @@ impl Session {
                 view: ViewStart::of(&r),
                 pinned_key: !view.order && (by_view || primary),
                 started: false,
+                link: Vec::new(),
             };
             drop(r);
             self.xp_pass_views.push((addr, node, v));
@@ -472,10 +474,12 @@ impl Session {
         }
         let rec = self.xp_record(inst, schema.node(node))?;
         let left = ViewStart::of(&rec.borrow());
+        let note = std::mem::take(&mut rec.borrow_mut().filters.xport);
         before.clone().restore(&mut rec.borrow_mut());
         self.xp_apply_source_view(inst, schema, node)?;
         let start = ViewStart::of(&rec.borrow());
         left.restore(&mut rec.borrow_mut());
+        rec.borrow_mut().filters.xport = note;
         Ok(start)
     }
 
@@ -511,10 +515,14 @@ impl Session {
         if v.started {
             // Pinned by corpus:"LT QR XP Container Tests" TT_Confirm_Export_NpFilters, TT_Confirm_Export_NoKindFilter, TT_Confirm_Export_TwoReplies, TU_LinkedKey_KeyAtFirstPass, TU_LinkedKey_DescendingAtFirstPass (was assumption `xmlport-link-pass-reset`).
             let mut r = rec.borrow_mut();
-            let links = n.link_fields.iter().map(|(own, _)| *own).collect();
-            let restored = with_fields.then(|| Restored::over(&v.view, &r, links)).flatten();
+            let links: Vec<usize> = n.link_fields.iter().map(|(own, _)| *own).collect();
+            let without = xport_view::without_link_group(&r, &links);
+            let restored = with_fields
+                .then(|| Restored::over(&v.view, &r, links.clone()))
+                .flatten();
             v.view.restore(&mut r);
             r.filters.xport.restored = restored.map(Rc::new);
+            xport_view::note_without_link_group(&mut r, &links, &without);
             return Ok(());
         }
         let r = rec.borrow();
@@ -553,8 +561,12 @@ impl Session {
         // Filter_*_LineRecord; corpus-pr2678:"LT XTN View Tests") and with the line's SourceTableView filter on it (XpRtLink.al), and GetFilters does
         // not show it: it has a filter group of its own. Every other link keeps the replacing SetRange.
         let anded = linked_below(schema, node).then_some(XP_LINK_GROUP);
+        let links: Vec<usize> = n.link_fields.iter().map(|(own, _)| *own).collect();
+        let without = xport_view::without_link_group(&rec.borrow(), &links);
+        let mut link_of_pass = Vec::new();
         for &(own, other) in &n.link_fields {
             let v = parent.borrow().fields[other].clone();
+            let value = v.clone();
             self.ret_used = false;
             let group = rec.borrow().filter_group;
             if let Some(anded) = anded {
@@ -563,10 +575,67 @@ impl Session {
             let set = self.record_op(RecordOp::SetRange, &rec, &mut [Value::Integer(own as i32), v]);
             rec.borrow_mut().filter_group = group;
             set?;
-            if anded.is_some() && !zero_once_root_with_lines(schema, link) {
-                rec.borrow_mut().filters.xport.link_in = Some(group);
+            if let Some(anded) = anded {
+                let r = rec.borrow();
+                let set = r.filters.iter().find(|f| (f.field, f.group) == (own, anded));
+                link_of_pass.extend(set.map(|f| (value, f.clone())));
             }
         }
+        if anded.is_some() {
+            // Without a group of its own the link of an Xml export would stand in the current group here, that of a text export only
+            // when the rows are read.
+            let xml = schema.xp().format == ir::XmlFormat::Xml;
+            let link: &[_] = if xml { &link_of_pass } else { &[] };
+            Self::xp_note_link(schema, n, &mut rec.borrow_mut(), without, link);
+            let addr = Rc::as_ptr(inst) as usize;
+            let pass = (self.xp_pass_views.iter_mut()).find(|(a, i, _)| *a == addr && *i == node);
+            if let Some((_, _, pass)) = pass {
+                pass.link = link_of_pass;
+            }
+        }
+        Ok(())
+    }
+
+    /// Notes on the record of linked nested element `n` that `without`, with `link` in the group it would stand in, are its filters
+    /// on the link fields without a group of its own for the link (`al_builtins::xport_view`).
+    fn xp_note_link(
+        schema: &Schema,
+        n: &ir::XmlNode,
+        r: &mut al_builtins::value::RecordState,
+        mut without: Vec<FieldFilter>,
+        link: &[(Value, FieldFilter)],
+    ) {
+        let left = r.filters.xport.restored.as_ref().map(|v| v.left.filter_group);
+        let group = link_in_measured_root(schema, n).or(left).unwrap_or(r.filter_group);
+        for (_, f) in link {
+            without.retain(|w| (w.field, w.group) != (f.field, group));
+            without.push(FieldFilter { group, ..f.clone() });
+        }
+        let links: Vec<usize> = n.link_fields.iter().map(|(own, _)| *own).collect();
+        xport_view::note_without_link_group(r, &links, &without);
+    }
+
+    /// The rows of linked nested element `node` are read with the link as OnPreXmlItem left it, set from the parent's record as it
+    /// was before (corpus-pr2678:"LT XTN View Tests"): assumed where the link set again now gives other rows.
+    fn xp_link_as_left(&mut self, inst: &Inst, schema: &Schema, node: usize, rec: &Rec) -> Result<(), Signal> {
+        let n = schema.node(node);
+        let addr = Rc::as_ptr(inst) as usize;
+        let pass = self.xp_pass_views.iter().find(|(a, i, _)| *a == addr && *i == node);
+        let link = pass.map(|(_, _, p)| p.link.clone()).unwrap_or_default();
+        if let Some(l) = n.link_node {
+            let parent = self.xp_record(inst, schema.node(l))?;
+            let now = &parent.borrow().fields;
+            if (n.link_fields.iter().zip(&link)).any(|(&(_, other), (then, _))| !now[other].identical(then)) {
+                assume(Assumption::XmlportLinkedPassView);
+            }
+        }
+        let mut r = rec.borrow_mut();
+        let links: Vec<usize> = n.link_fields.iter().map(|(own, _)| *own).collect();
+        let without = xport_view::without_link_group(&r, &links);
+        Self::xp_note_link(schema, n, &mut r, without, &link);
+        xport_view::rows_read(&r);
+        xport_view::view_used(&r);
+        r.filters.xport.restored = None;
         Ok(())
     }
 
@@ -621,9 +690,7 @@ impl Session {
         let rec = self.xp_record(inst, n)?;
         let t = self.table(&rec)?;
         if linked_below(schema, node) {
-            assume_link_as_left(schema, n, &rec.borrow());
-            al_builtins::xport_view::view_used(&rec.borrow());
-            rec.borrow_mut().filters.xport.restored = None;
+            self.xp_link_as_left(inst, schema, node, &rec)?;
         } else {
             self.xp_link_filter(inst, schema, node)?;
         }
@@ -707,6 +774,8 @@ pub(crate) struct PassView {
     pinned_key: bool,
     /// Whether `view` is the one each pass starts from: from the first pass on, and at once for an element with LinkFields.
     started: bool,
+    /// The link of the pass: the parent's value and the filter for each LinkFields pair.
+    link: Vec<(Value, FieldFilter)>,
 }
 
 /// Whether node `node` is a table element right below another table element.
@@ -715,24 +784,18 @@ pub(super) fn nested_table(schema: &Schema, node: usize) -> bool {
     n.kind == ir::XmlNodeKind::Table && n.parent.is_some_and(|p| schema.node(p).kind == ir::XmlNodeKind::Table)
 }
 
-/// Whether `node` is a table element linked by LinkFields to the table element it stands right in: the shape whose view and link
-/// the cells of corpus-pr2678:"LT XTN View Tests" measure in both kinds of format (`Session::xp_pass_start`, `Session::xp_link_filter`).
+/// Whether `node` is a table element linked by LinkFields to a table element above it, right above or with a text element or another
+/// table element between (`Session::xp_pass_start`, `Session::xp_link_filter`; corpus-pr2678:"LT XTN View Tests").
 pub(super) fn linked_below(schema: &Schema, node: usize) -> bool {
     let n = schema.node(node);
-    nested_table(schema, node) && n.link_node == n.parent && !n.link_fields.is_empty()
+    n.kind == ir::XmlNodeKind::Table && n.link_node.is_some() && !n.link_fields.is_empty() && !link_sibling(schema, node)
 }
 
-/// The rows of linked element `n` are read with the link as OnPreXmlItem left it: a Reset there removes it, and a filter of the
-/// code's own on a link field counts beside it (corpus-pr2678:"LT XTN View Tests"; that filter is pinned for `zero_once_root_with_lines`, corpus PR
-/// 2361 XpRtFilters.al:33).
-fn assume_link_as_left(schema: &Schema, n: &ir::XmlNode, r: &al_builtins::value::RecordState) {
-    let alone = n.link_fields.iter().all(|(own, _)| {
-        let on = r.filters.iter().filter(|f| f.field == *own && f.group != XP_VIEW_GROUP);
-        on.map(|f| f.group).eq([XP_LINK_GROUP])
-    });
-    if !alone && !n.link_node.is_some_and(|l| zero_once_root_with_lines(schema, l)) {
-        assume(Assumption::XmlportLinkedPassView);
-    }
+/// The filter group the link of element `n` stood in before every nested link had one ([`linked_below`]): the port of
+/// `zero_once_root_with_lines` (corpus PR 2361 XpRtFilters.al:33). `None`: the current group of the record.
+pub(super) fn link_in_measured_root(schema: &Schema, n: &ir::XmlNode) -> Option<i32> {
+    let root = n.link_node.filter(|&l| zero_once_root_with_lines(schema, l));
+    root.map(|_| XP_LINK_GROUP)
 }
 
 /// What the field of a text export gives.
@@ -836,10 +899,11 @@ impl Session {
     /// the body left it). The filters, key, direction, key values and Rename of the body are record states Next() serves through its
     /// own owner (`RecordOp::Next`), not a second copy here. Whether there was a record to step to.
     fn xp_step(&mut self, rec: &Rec) -> Result<bool, Signal> {
-        Ok(!matches!(
-            self.record_op(RecordOp::Next, rec, &mut [])?,
-            Value::Integer(0)
-        ))
+        // The rows this read gives are compared with those of the pass (`for_each_row`), not the filters behind them.
+        let note = std::mem::take(&mut rec.borrow_mut().filters.xport);
+        let next = self.record_op(RecordOp::Next, rec, &mut []);
+        rec.borrow_mut().filters.xport = note;
+        Ok(!matches!(next?, Value::Integer(0)))
     }
 
     /// Whether `rec` holds what the table row `row` holds. A FlowField has no stored value, and a read hands out its own

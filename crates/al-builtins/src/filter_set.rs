@@ -41,6 +41,7 @@ impl FilterSet {
     /// Removes the filters of `field` in `group` and keeps the order of the others: `retain` with that predicate.
     pub fn remove_key(&mut self, field: usize, group: i32) {
         self.unread_writer.retain(|k| *k != (field, group));
+        self.xport.written(|f, g| (f, g) == (field, group));
         if self.items.len() > INDEX_FROM {
             let items = &self.items;
             let keys = self
@@ -53,6 +54,12 @@ impl FilterSet {
         #[cfg(test)]
         SCANS.with(|s| s.set(s.get() + 1));
         self.items.retain(|f| !(f.field == field && f.group == group));
+    }
+
+    /// Removes the filters of `group` and keeps the order of the others.
+    pub fn remove_group(&mut self, group: i32) {
+        self.xport.written(|_, g| g == group);
+        self.retain(|f| f.group != group);
     }
 
     /// Takes every filter off, and the notes on them.
