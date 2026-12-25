@@ -49,6 +49,91 @@ codeunit 76411 "REC MarkedMoves Tests"
         exit('>' + Op + Format(Arg));
     end;
 
+    // First: after a refused test the main run is flagged (ran-after-refused-step) and the head run is not.
+    [Test]
+    procedure Run_SaveRecord_NoViewSaveAssign()
+    // CLAIM: a field assignment after a save in the same action: what the table and the page hold.
+    var
+        P: TestPage "REC MarkedSave Run";
+    begin
+        Initialize(7, '2,4,6');
+
+        P.OpenEdit();
+        DoRun(P, 'next', 0);
+        Log.SetScript('chg,save,chg2');
+        DoRun(P, 'Run', 0);
+        ReadRun(P, 'a');
+        DoRun(P, 'next', 0);
+        ReadRun(P, 'n');
+        DoRun(P, 'first', 0);
+        ReadRun(P, 'f');
+        DoRun(P, 'next', 0);
+        ReadRun(P, 'n2');
+        DoRun(P, 'ok', 0);
+        AddStoredChanges();
+
+        Assert.AreEqual(
+            'open agr1 agr2 agr3 agr4 agr5 agr6 agr7 agr1 >next1 agr2 agr2 om2:20>999 act:2/555/0 '
+            + 'agr2 >Run a=2/555/Yes >next1 n=3/30/No >first1 f=1/10/No >next1 n2=2/555/Yes >ok '
+            + 'stored2:999', Log.Get(), 'Trigger order, rows shown and stored values');
+    end;
+
+    [Test]
+    procedure Run_UpdateTrue_NoViewSaveAssign()
+    // CLAIM: a field assignment after a save in the same action: what the table and the page hold.
+    var
+        P: TestPage "REC MarkedSave Run";
+    begin
+        Initialize(7, '2,4,6');
+
+        P.OpenEdit();
+        DoRun(P, 'next', 0);
+        Log.SetScript('chg,upd,chg2');
+        DoRun(P, 'Run', 0);
+        ReadRun(P, 'a');
+        DoRun(P, 'next', 0);
+        ReadRun(P, 'n');
+        DoRun(P, 'first', 0);
+        ReadRun(P, 'f');
+        DoRun(P, 'next', 0);
+        ReadRun(P, 'n2');
+        DoRun(P, 'ok', 0);
+        AddStoredChanges();
+
+        Assert.AreEqual(
+            'open agr1 agr2 agr3 agr4 agr5 agr6 agr7 agr1 >next1 agr2 agr2 om2:20>999 act:2/555/0 '
+            + 'agr2 agr2 agr3 agr4 agr5 agr6 agr7 agr2 agr1 >Run a=2/999/Yes >next1 n=3/30/No >first1 '
+            + 'f=1/10/No >next1 n2=2/999/Yes agr2 >ok stored2:999', Log.Get(), 'Trigger order, rows shown and stored values');
+    end;
+
+    [Test]
+    procedure Run_UpdateTrue_StayOnSaveOff()
+    // CLAIM: a save, then MarkedOnly(false) in the same action: the stored row, the rows shown and the triggers.
+    var
+        P: TestPage "REC MarkedSave Run";
+    begin
+        Initialize(7, '2,4,6');
+
+        P.OpenEdit();
+        DoRun(P, 'next', 0);
+        Log.SetScript('chg,on,upd,off');
+        DoRun(P, 'Run', 0);
+        ReadRun(P, 'a');
+        DoRun(P, 'next', 0);
+        ReadRun(P, 'n');
+        DoRun(P, 'first', 0);
+        ReadRun(P, 'f');
+        DoRun(P, 'next', 0);
+        ReadRun(P, 'n2');
+        DoRun(P, 'ok', 0);
+        AddStoredChanges();
+
+        Assert.AreEqual(
+            'open agr1 agr2 agr3 agr4 agr5 agr6 agr7 agr1 >next1 agr2 agr2 om2:20>999 act:2/999/0 '
+            + 'agr2 agr2 agr3 agr4 agr5 agr6 agr7 agr2 agr1 >Run a=2/999/Yes >next1 n=3/30/No >first1 '
+            + 'f=1/10/No >next1 n2=2/999/Yes agr2 >ok stored2:999', Log.Get(), 'Trigger order, rows shown and stored values');
+    end;
+
     [Test]
     procedure Run_SaveRecord_StayOnSaveOff()
     // CLAIM: a save, then MarkedOnly(false) in the same action: the stored row, the rows shown and the triggers.
@@ -376,34 +461,6 @@ codeunit 76411 "REC MarkedMoves Tests"
     end;
 
     [Test]
-    procedure Run_SaveRecord_NoViewSaveAssign()
-    // CLAIM: a field assignment after a save in the same action: what the table and the page hold.
-    var
-        P: TestPage "REC MarkedSave Run";
-    begin
-        Initialize(7, '2,4,6');
-
-        P.OpenEdit();
-        DoRun(P, 'next', 0);
-        Log.SetScript('chg,save,chg2');
-        DoRun(P, 'Run', 0);
-        ReadRun(P, 'a');
-        DoRun(P, 'next', 0);
-        ReadRun(P, 'n');
-        DoRun(P, 'first', 0);
-        ReadRun(P, 'f');
-        DoRun(P, 'next', 0);
-        ReadRun(P, 'n2');
-        DoRun(P, 'ok', 0);
-        AddStoredChanges();
-
-        Assert.AreEqual(
-            'open agr1 agr2 agr3 agr4 agr5 agr6 agr7 agr1 >next1 agr2 agr2 om2:20>999 act:2/555/0 '
-            + 'agr2 >Run a=2/555/Yes >next1 n=3/30/No >first1 f=1/10/No >next1 n2=2/555/Yes >ok '
-            + 'stored2:999', Log.Get(), 'Trigger order, rows shown and stored values');
-    end;
-
-    [Test]
     procedure Run_SaveRecord_StaySaveThenOn()
     // CLAIM: a changed row saved on the shown row, before or after MarkedOnly(true).
     var
@@ -543,34 +600,6 @@ codeunit 76411 "REC MarkedMoves Tests"
             'open agr1 agr2 agr3 agr4 agr5 agr6 agr7 agr1 >next1 agr2 agr2 act:2/20/1 agr2 agr2 '
             + 'agr4 agr6 agr2 >Run agr2 om2:20>999 act:2/999/1 agr2 >Run a=2/999/Yes >next1 '
             + 'n=4/40/Yes >first1 f=2/999/Yes >next1 n2=4/40/Yes agr4 >ok stored2:999', Log.Get(), 'Trigger order, rows shown and stored values');
-    end;
-
-    [Test]
-    procedure Run_UpdateTrue_StayOnSaveOff()
-    // CLAIM: a save, then MarkedOnly(false) in the same action: the stored row, the rows shown and the triggers.
-    var
-        P: TestPage "REC MarkedSave Run";
-    begin
-        Initialize(7, '2,4,6');
-
-        P.OpenEdit();
-        DoRun(P, 'next', 0);
-        Log.SetScript('chg,on,upd,off');
-        DoRun(P, 'Run', 0);
-        ReadRun(P, 'a');
-        DoRun(P, 'next', 0);
-        ReadRun(P, 'n');
-        DoRun(P, 'first', 0);
-        ReadRun(P, 'f');
-        DoRun(P, 'next', 0);
-        ReadRun(P, 'n2');
-        DoRun(P, 'ok', 0);
-        AddStoredChanges();
-
-        Assert.AreEqual(
-            'open agr1 agr2 agr3 agr4 agr5 agr6 agr7 agr1 >next1 agr2 agr2 om2:20>999 act:2/999/0 '
-            + 'agr2 agr2 agr3 agr4 agr5 agr6 agr7 agr2 agr1 >Run a=2/999/Yes >next1 n=3/30/No >first1 '
-            + 'f=1/10/No >next1 n2=2/999/Yes agr2 >ok stored2:999', Log.Get(), 'Trigger order, rows shown and stored values');
     end;
 
     [Test]
@@ -872,34 +901,6 @@ codeunit 76411 "REC MarkedMoves Tests"
             + 'agr4 agr6 agr2 >Run agr2 om2:20>999 act:2/555/1 agr2 agr2 agr4 agr6 agr2 >Run '
             + 'a=2/999/Yes >next1 n=4/40/Yes >first1 f=2/999/Yes >next1 n2=4/40/Yes agr4 >ok '
             + 'stored2:999', Log.Get(), 'Trigger order, rows shown and stored values');
-    end;
-
-    [Test]
-    procedure Run_UpdateTrue_NoViewSaveAssign()
-    // CLAIM: a field assignment after a save in the same action: what the table and the page hold.
-    var
-        P: TestPage "REC MarkedSave Run";
-    begin
-        Initialize(7, '2,4,6');
-
-        P.OpenEdit();
-        DoRun(P, 'next', 0);
-        Log.SetScript('chg,upd,chg2');
-        DoRun(P, 'Run', 0);
-        ReadRun(P, 'a');
-        DoRun(P, 'next', 0);
-        ReadRun(P, 'n');
-        DoRun(P, 'first', 0);
-        ReadRun(P, 'f');
-        DoRun(P, 'next', 0);
-        ReadRun(P, 'n2');
-        DoRun(P, 'ok', 0);
-        AddStoredChanges();
-
-        Assert.AreEqual(
-            'open agr1 agr2 agr3 agr4 agr5 agr6 agr7 agr1 >next1 agr2 agr2 om2:20>999 act:2/555/0 '
-            + 'agr2 agr2 agr3 agr4 agr5 agr6 agr7 agr2 agr1 >Run a=2/999/Yes >next1 n=3/30/No >first1 '
-            + 'f=1/10/No >next1 n2=2/999/Yes agr2 >ok stored2:999', Log.Get(), 'Trigger order, rows shown and stored values');
     end;
 
     [Test]
