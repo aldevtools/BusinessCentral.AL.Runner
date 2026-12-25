@@ -692,11 +692,7 @@ impl<'a> Compiler<'a> {
                     class: id.class(),
                     receiver: receiver_reg,
                     receiver_arg,
-                    // Without a receiver (`Evaluate`), the object a native changes is a `var`
-                    // argument, which is always a place.
-                    receiver_place: receiver
-                        .as_deref()
-                        .is_none_or(|a| matches!(a, ir::Arg::Ref(_) | ir::Arg::Value(ir::Expr::Load(_)))),
+                    receiver_place: receiver_is_place(receiver.as_deref()),
                     single_write,
                     arg_regs: regs,
                     args: kept,
@@ -1824,6 +1820,12 @@ impl<'a> Compiler<'a> {
         self.emit(Op::RetVal { a: d });
         Ok(())
     }
+}
+
+/// Whether the object a builtin changes stands in a place. Without a receiver (`Evaluate`) it is a `var` argument, which
+/// is always a place.
+fn receiver_is_place(receiver: Option<&ir::Arg>) -> bool {
+    receiver.is_none_or(|a| matches!(a, ir::Arg::Ref(_) | ir::Arg::Value(ir::Expr::Load(_))))
 }
 
 /// A conversion of `FieldRef.Value` into a Text, Code or Blob, or into a number (where a Date, Time or DateTime takes
