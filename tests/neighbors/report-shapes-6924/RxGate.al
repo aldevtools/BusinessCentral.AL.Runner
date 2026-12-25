@@ -167,4 +167,72 @@ codeunit 98773 "RX Gate Tests"
         Assert.IsTrue(not Save(98772, ReportFormat::Pdf), 'saved');
         Assert.AreEqual('ReportNoLayout', GetLastErrorCode(), 'code');
     end;
+
+    local procedure SeedCustomRow(Code: Code[20]; Mode: Text)
+    var
+        Company: Record "Report Layout Selection";
+    begin
+        Seed(98770, '', Mode);
+        Company.Init();
+        Company."Report ID" := 98770;
+        Company."Company Name" := CopyStr(CompanyName(), 1, MaxStrLen(Company."Company Name"));
+        Company.Type := Company.Type::"Custom Layout";
+        Company."Custom Report Layout Code" := Code;
+        Company.Insert();
+        Commit();
+        Log.Reset(Mode);
+    end;
+
+    [Test]
+    procedure Custom_CustomCodeRow_Pdf_Calls()
+    begin
+        // main's answer: a "Custom Layout" row with a code is a row of another layout, so no format expression runs
+        SeedCustomRow('98770-000001', '');
+        Assert.IsTrue(Save(98770, ReportFormat::Pdf), GetLastErrorText());
+        Assert.AreEqual('src;src;', Log.Get(), 'calls');
+    end;
+
+    [Test]
+    procedure Custom_CustomCodeRow_Pdf_ColumnError()
+    begin
+        SeedCustomRow('98770-000001', 'SRC');
+        Assert.IsTrue(not Save(98770, ReportFormat::Pdf), 'saved');
+        Assert.AreEqual('ReportSourceExpression', GetLastErrorCode(), 'code');
+    end;
+
+    [Test]
+    procedure Custom_CustomCodeRow_Xml_Calls()
+    begin
+        SeedCustomRow('98770-000001', '');
+        Assert.IsTrue(Save(98770, ReportFormat::Xml), GetLastErrorText());
+        Assert.AreEqual('src;fmt;src;fmt;', Log.Get(), 'calls');
+    end;
+
+    [Test]
+    procedure Custom_CustomEmptyRow_Pdf_Calls()
+    begin
+        SeedCustomRow('', '');
+        Assert.IsTrue(Save(98770, ReportFormat::Pdf), GetLastErrorText());
+        Assert.AreEqual('src;fmt;src;fmt;', Log.Get(), 'calls');
+    end;
+
+    [Test]
+    procedure Custom_CustomEmptyRow_Pdf_ColumnError()
+    begin
+        SeedCustomRow('', 'SRC');
+        Assert.IsTrue(not Save(98770, ReportFormat::Pdf), 'saved');
+        Assert.AreEqual('ReportSourceExpression', GetLastErrorCode(), 'code');
+    end;
+}
+
+codeunit 98774 "RX Gate Merger"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, OnCustomDocumentMergerEx, '', true, true)]
+    local procedure OnMerge(ObjectID: Integer; var DocumentStream: OutStream; var IsHandled: Boolean)
+    begin
+        if ObjectID <> 98770 then
+            exit;
+        DocumentStream.WriteText('RENDERED');
+        IsHandled := true;
+    end;
 }

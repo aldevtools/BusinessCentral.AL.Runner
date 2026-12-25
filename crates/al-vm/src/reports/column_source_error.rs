@@ -37,7 +37,8 @@
 //! Every other save refuses, as before the assumption:
 //! - a format other than Xml while "Design-time Report Selection" holds a name (the measuring app held the name for the first
 //!   save of a state only, and the save uses it up);
-//! - a Custom default layout under a row of another layout ([`Session::custom_layout_renders`]);
+//! - a Custom default layout under a row of another layout, a company "Custom Layout" row with a code is one
+//!   ([`Session::custom_layout_renders`]);
 //! - any other extension, `Report.Run` and `Report.Execute` (their runs do not evaluate the dataset here).
 //!
 //! A format that BC refuses before the dataset (ReportNoLayout, ReportUnsupportedFormat, ReportProcessingOnly) is the save
@@ -48,7 +49,7 @@
 use super::save_trigger_error::FailedSave;
 use super::*;
 use crate::report_placeholder::SaveOutput;
-use crate::report_save::{self as save, Extensions, Selection, Stored};
+use crate::report_save::{self as save, Declares, Extensions, Selection, Stored};
 use crate::state::ColumnError;
 use al_builtins::assumptions::{Assumption, assume, inherited_in};
 use al_builtins::native::{AlError, Collection, RaisedBy};
@@ -212,14 +213,16 @@ impl Session {
     }
 
     /// Whether a report whose default layout is Custom is rendered by a Custom layout: nothing selects a layout, or the one
-    /// tenant row names a Custom layout. The runner merges every save of such a report with the Custom layout, and BC renders
-    /// the layout a row or a held name selects: those saves keep the answer from before the assumptions (no format
-    /// expression runs, a failing column refuses) until corpus pull request 2670 holds their cells.
+    /// tenant row names a Custom layout. A company "Custom Layout" row with a code is a row of another layout:
+    /// SelectReportLayoutCode answers the code, while SelectedBuiltinLayoutType answers None as without a row (cells
+    /// `MC_RowCustom*` of corpus pull request 2670; with an empty code the save is as without a row). The runner merges
+    /// every save of such a report with the Custom layout, and BC renders the layout a row or a held name selects: those
+    /// saves keep main's answer (no format expression runs, a failing column refuses).
     fn custom_layout_renders(&mut self, schema: &Schema) -> Result<bool, Signal> {
         if self.design_time_selection().is_some() {
             return Ok(false);
         }
-        let facts = self.selection_fact(schema, None)?;
+        let facts = self.selection_fact(schema, Some(Declares::Other))?;
         Ok(facts.selection == Selection::None || facts.row_kind.as_deref() == Some("custom"))
     }
 
@@ -386,9 +389,15 @@ impl Session {
             _ => self.operator_cell_served(schema, call),
         };
         if !served {
+            // The one refusal whose shape the layout alone does not show.
+            let shape = if schema.report().default_layout_kind == "custom" {
+                "the report, the layout, a held design-time name or a selection row of another layout (a company \"Custom Layout\" \
+                 row with a code is one) or the call"
+            } else {
+                "the report, the layout or the call"
+            };
             return ColumnSave::Answer(Err(Signal::unsupported(format!(
-                "an error in the source of a column of report \"{}\" in a SaveAs as {} (the report, the layout or the call is not one \
-                 the cells measure): {}",
+                "an error in the source of a column of report \"{}\" in a SaveAs as {} ({shape} is not one the cells measure): {}",
                 schema.name(),
                 call.format,
                 e.message
