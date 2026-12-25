@@ -390,6 +390,22 @@ impl Session {
         Ok(shown)
     }
 
+    /// Whether `GetFilters` writes filters `a` and `b` of one field of table `t` as the same text. Where a text of two unlike
+    /// filters has no pin they count as unlike, by the assumption of the one caller: a later XmlPort export
+    /// ([`al_builtins::xport_view::ViewStart::after_export`]).
+    pub(crate) fn same_filter_text(&self, t: &TableDef, a: &FieldFilter, b: &FieldFilter) -> bool {
+        if (a.lang, a.equal_ends) == (b.lang, b.equal_ends) && a.expr.identical(&b.expr) {
+            return true;
+        }
+        match (self.filter_text_in_force(t, a), self.filter_text_in_force(t, b)) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => {
+                assume(Assumption::XmlportLinkedPassView);
+                false
+            }
+        }
+    }
+
     /// The caption of field `pos` in `GetFilters` of a Record or RecordRef: in the language in force where a translation
     /// gives it (corpus PR 2594), else [`Self::field_caption`].
     fn filter_field_caption(&self, t: &TableDef, pos: usize) -> String {

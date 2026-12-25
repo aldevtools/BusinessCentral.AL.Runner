@@ -444,7 +444,9 @@ impl Session {
                 match self.xp_last_starts.iter().position(own) {
                     Some(i) => {
                         if again {
-                            view = self.xp_last_starts[i].1.after_export(view);
+                            let table = self.table(&rec)?;
+                            let same_text = |a: &_, b: &_| self.same_filter_text(&table, a, b);
+                            view = self.xp_last_starts[i].1.after_export(view, same_text);
                         }
                         self.xp_last_starts[i].1 = view.clone();
                     }

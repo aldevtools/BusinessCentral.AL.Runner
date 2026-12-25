@@ -222,6 +222,90 @@ codeunit 78966 "NV Tests"
         RunXml('Group2Filter', 2);
     end;
 
+    [Test]
+    procedure ThriceFilterThenGroup2Filter()
+    begin
+        S.Start('P', 'FilterThenGroup2Filter', 2, 4);
+        RunXml('', 3);
+    end;
+
+    [Test]
+    procedure TwiceLastPassGroup2FilterKey()
+    begin
+        S.Start('P', 'Group2FilterKey', 2, 2);
+        RunXml('', 1);
+    end;
+
+    [Test]
+    procedure TwiceGivenLinkRangeLastPassLinkText()
+    begin
+        S.Start('P', 'Group2FilterLinkText', 2, 2);
+        RunXml('LinkRange', 1);
+    end;
+
+    [Test]
+    procedure TwiceGivenLinkRangeLastPassLinkEnds()
+    begin
+        S.Start('P', 'Group2FilterLinkEnds', 2, 2);
+        RunXml('LinkRange', 1);
+    end;
+
+    [Test]
+    procedure TwiceLastPassGroup4()
+    begin
+        S.Start('P', 'Group4', 2, 2);
+        RunXml('', 1);
+    end;
+
+    [Test]
+    procedure TwiceLastPassGroup2FilterGroup4()
+    begin
+        S.Start('P', 'Group2FilterGroup4', 2, 2);
+        RunXml('', 1);
+    end;
+
+    [Test]
+    procedure ThriceFilterThenGroup2FilterText()
+    begin
+        S.Start('P', 'FilterThenGroup2Filter', 2, 4);
+        RunText('', 3);
+    end;
+
+    [Test]
+    procedure TwiceLastPassGroup2FilterKeyText()
+    begin
+        S.Start('P', 'Group2FilterKey', 2, 2);
+        RunText('', 1);
+    end;
+
+    [Test]
+    procedure TwiceGivenLinkRangeLastPassLinkTextText()
+    begin
+        S.Start('P', 'Group2FilterLinkText', 2, 2);
+        RunText('LinkRange', 1);
+    end;
+
+    [Test]
+    procedure TwiceGivenLinkRangeLastPassLinkEndsText()
+    begin
+        S.Start('P', 'Group2FilterLinkEnds', 2, 2);
+        RunText('LinkRange', 1);
+    end;
+
+    [Test]
+    procedure TwiceLastPassGroup4Text()
+    begin
+        S.Start('P', 'Group4', 2, 2);
+        RunText('', 1);
+    end;
+
+    [Test]
+    procedure TwiceLastPassGroup2FilterGroup4Text()
+    begin
+        S.Start('P', 'Group2FilterGroup4', 2, 2);
+        RunText('', 1);
+    end;
+
     local procedure RunXml(Given: Text; More: Integer)
     var
         L: Record "NV Line";
@@ -238,6 +322,10 @@ codeunit 78966 "NV Tests"
         if More = 2 then
             Port.SetTableView(L);
         if More > 0 then begin
+            Port.SetDestination(OutS);
+            Port.Export();
+        end;
+        if More = 3 then begin
             Port.SetDestination(OutS);
             Port.Export();
         end;
@@ -260,6 +348,10 @@ codeunit 78966 "NV Tests"
         if More = 2 then
             Port.SetTableView(L);
         if More > 0 then begin
+            Port.SetDestination(OutS);
+            Port.Export();
+        end;
+        if More = 3 then begin
             Port.SetDestination(OutS);
             Port.Export();
         end;

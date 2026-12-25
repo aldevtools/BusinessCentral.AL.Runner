@@ -201,6 +201,52 @@ codeunit 78965 "NV State"
                 begin
                     L.FilterGroup(2);
                 end;
+            'Group2FilterKey':
+                begin
+                    L.FilterGroup(2);
+                    L.SetFilter(Id, '<>220');
+                    L.FilterGroup(0);
+                    L.SetCurrentKey(Other);
+                end;
+            'Group4':
+                begin
+                    L.FilterGroup(4);
+                end;
+            'Group2FilterGroup4':
+                begin
+                    L.FilterGroup(2);
+                    L.SetFilter(Id, '<>220');
+                    L.FilterGroup(4);
+                end;
+            'LinkRange':
+                begin
+                    L.SetRange(Parent, 20);
+                end;
+            'Group2FilterLinkText':
+                begin
+                    L.FilterGroup(2);
+                    L.SetFilter(Id, '<>220');
+                    L.FilterGroup(0);
+                    L.SetFilter(Parent, '20');
+                end;
+            'Group2FilterLinkEnds':
+                begin
+                    L.FilterGroup(2);
+                    L.SetFilter(Id, '<>220');
+                    L.FilterGroup(0);
+                    L.SetFilter(Parent, '20..20');
+                end;
+            'FilterThenGroup2Filter':
+                case Hits of
+                    2:
+                        L.SetFilter(Id, '<>220');
+                    4:
+                        begin
+                            L.FilterGroup(2);
+                            L.SetFilter(Id, '<>210');
+                            L.FilterGroup(0);
+                        end;
+                end;
             'Key':
                 begin
                     L.SetCurrentKey(Other);

@@ -50,9 +50,10 @@ impl ViewStart {
     /// The view a later export of the instance starts from without a SourceTableView, where the export before started from `self`
     /// and the record holds `left` now. It is `left`, unless the filters GetFilters lists are the ones they were at the start of
     /// that export: then the filters of every group and the current group go back to `self`, and the key and the direction stay
-    /// `left`'s (corpus-pr2678:"LT XTN View Tests").
-    pub fn after_export(&self, left: ViewStart) -> ViewStart {
-        match self.lists_the_filters_of(&left) {
+    /// `left`'s (corpus-pr2678:"LT XTN View Tests"). `same_text` tells whether GetFilters writes two filters of one field alike:
+    /// `SetRange(F, 30)` and `SetFilter(F, '30')` are one text, `'30..30'` is another.
+    pub fn after_export(&self, left: ViewStart, same_text: impl Fn(&FieldFilter, &FieldFilter) -> bool) -> ViewStart {
+        match self.lists_the_filters_of(&left, same_text) {
             true => ViewStart {
                 filters: self.filters.clone(),
                 filter_group: self.filter_group,
@@ -69,12 +70,12 @@ impl ViewStart {
     }
 
     /// Whether GetFilters lists the same for both: MarkedOnly and the filters of the current group, whichever group that is.
-    fn lists_the_filters_of(&self, other: &ViewStart) -> bool {
+    fn lists_the_filters_of(&self, other: &ViewStart, same_text: impl Fn(&FieldFilter, &FieldFilter) -> bool) -> bool {
         let listed = |v: &ViewStart| v.filters.iter().filter(|f| f.group == v.filter_group).count();
         self.marked_only == other.marked_only
             && listed(self) == listed(other)
             && (self.filters.iter().filter(|f| f.group == self.filter_group))
-                .all(|f| same(Some(f), other.slot(f.field, other.filter_group)))
+                .all(|f| (other.slot(f.field, other.filter_group)).is_some_and(|o| same_text(f, o)))
     }
 
     fn slot(&self, field: usize, group: i32) -> Option<&FieldFilter> {
