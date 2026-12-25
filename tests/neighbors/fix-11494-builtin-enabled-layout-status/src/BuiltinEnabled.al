@@ -207,69 +207,6 @@ codeunit 78945 "NB BE Tests"
     end;
 
     [Test]
-    procedure TestPageOpenedByTheTest()
-    var
-        P: TestPage "NB BE List";
-    begin
-        Seed();
-        P.OpenEdit();
-        Require(P.OK().Enabled());
-    end;
-
-    [Test]
-    [HandlerFunctions('StdHandler')]
-    procedure ModalStandardDialog()
-    begin
-        Page.RunModal(Page::"NB BE Std");
-    end;
-
-    [Test]
-    [HandlerFunctions('ConfirmHandler')]
-    procedure ModalConfirmationDialogYes()
-    begin
-        Page.RunModal(Page::"NB BE Confirm");
-    end;
-
-    [Test]
-    [HandlerFunctions('RequestHandler')]
-    procedure RequestPageOK()
-    begin
-        Report.RunModal(Report::"NB BE Report");
-    end;
-
-    [Test]
-    [HandlerFunctions('LaterHandler')]
-    procedure LookupModeSetAgainByARowTrigger()
-    var
-        Row: Record "NB BE Row";
-    begin
-        Seed();
-        Require(Page.RunModal(Page::"NB BE Later Trigger", Row) <> Action::None);
-    end;
-
-    [ModalPageHandler]
-    procedure LaterHandler(var P: TestPage "NB BE Later Trigger")
-    begin
-        Require(P.OK().Enabled());
-    end;
-
-    [Test]
-    [HandlerFunctions('InitHandler')]
-    procedure LookupModeSetByOnInit()
-    var
-        Row: Record "NB BE Row";
-    begin
-        Seed();
-        Require(Page.RunModal(Page::"NB BE Init Mode", Row) <> Action::None);
-    end;
-
-    [ModalPageHandler]
-    procedure InitHandler(var P: TestPage "NB BE Init Mode")
-    begin
-        Require(P.OK().Enabled());
-    end;
-
-    [Test]
     [HandlerFunctions('FindNothingHandler')]
     procedure LookupListWhoseFindTriggerAnswersNoRow()
     var
@@ -344,6 +281,69 @@ codeunit 78945 "NB BE Tests"
     begin
         Row.DeleteAll();
         Require(Page.RunModal(Page::"NB BE Plain", Row) <> Action::None);
+    end;
+
+    [Test]
+    procedure TestPageOpenedByTheTest()
+    var
+        P: TestPage "NB BE List";
+    begin
+        Seed();
+        P.OpenEdit();
+        Require(P.OK().Enabled());
+    end;
+
+    [Test]
+    [HandlerFunctions('StdHandler')]
+    procedure ModalStandardDialog()
+    begin
+        Page.RunModal(Page::"NB BE Std");
+    end;
+
+    [Test]
+    [HandlerFunctions('ConfirmHandler')]
+    procedure ModalConfirmationDialogYes()
+    begin
+        Page.RunModal(Page::"NB BE Confirm");
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestHandler')]
+    procedure RequestPageOK()
+    begin
+        Report.RunModal(Report::"NB BE Report");
+    end;
+
+    [Test]
+    [HandlerFunctions('LaterHandler')]
+    procedure LookupModeSetAgainByARowTrigger()
+    var
+        Row: Record "NB BE Row";
+    begin
+        Seed();
+        Require(Page.RunModal(Page::"NB BE Later Trigger", Row) <> Action::None);
+    end;
+
+    [ModalPageHandler]
+    procedure LaterHandler(var P: TestPage "NB BE Later Trigger")
+    begin
+        Require(P.OK().Enabled());
+    end;
+
+    [Test]
+    [HandlerFunctions('InitHandler')]
+    procedure LookupModeSetByOnInit()
+    var
+        Row: Record "NB BE Row";
+    begin
+        Seed();
+        Require(Page.RunModal(Page::"NB BE Init Mode", Row) <> Action::None);
+    end;
+
+    [ModalPageHandler]
+    procedure InitHandler(var P: TestPage "NB BE Init Mode")
+    begin
+        Require(P.OK().Enabled());
     end;
 
     [ModalPageHandler]
