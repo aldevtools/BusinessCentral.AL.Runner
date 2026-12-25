@@ -286,7 +286,10 @@ fn frame_passes(handler: &str, body: &str) {
         format!("[Test] [HandlerFunctions('{handler}')] procedure Window_{w}() begin {body} end;")
     };
     let got = outcomes(&format!("{FRAME} {} {}", test(true), test(false)));
-    assert!(got.len() == 2 && got.iter().all(|(_, o)| *o == Outcome::Pass), "{got:?}");
+    assert!(
+        got.len() == 2 && got.iter().all(|(_, o)| *o == Outcome::Pass),
+        "{got:?}"
+    );
 }
 
 /// The MarkedOnly record of the run belongs to the handler's own statements: a SaveAs in a procedure it calls, in a subscriber or
@@ -303,7 +306,10 @@ fn the_marked_only_record_is_read_by_the_own_statements_of_the_handler_only() {
 /// with a MarkedOnly record (cell Window_Marked_Log_CVS).
 #[test]
 fn the_first_use_after_a_clear_in_the_handler_runs_the_request_pages_on_init() {
-    frame_passes("FrameHandler", "Go('CVS', {w}, true, 'clear;OnInitReport;RP OnInit;used;row 2;');");
+    frame_passes(
+        "FrameHandler",
+        "Go('CVS', {w}, true, 'clear;OnInitReport;RP OnInit;used;row 2;');",
+    );
 }
 
 /// The report the handler got runs once: a second SaveAs raises, wherever the first one was (cells Window_EuSu, Window_Shsp).
@@ -312,7 +318,8 @@ fn the_first_use_after_a_clear_in_the_handler_runs_the_request_pages_on_init() {
 #[test]
 fn a_second_save_as_of_the_report_the_handler_got_raises() {
     let once = "'The object has been run. Use the function CLEAR(Report).'";
-    let raises = |steps: &str| format!("Raises('{steps}', {{w}}, true, {once}); Raises('{steps}', {{w}}, false, {once});");
+    let raises =
+        |steps: &str| format!("Raises('{steps}', {{w}}, true, {once}); Raises('{steps}', {{w}}, false, {once});");
     frame_passes("FrameHandler", &["SS", "ES", "SP"].map(raises).concat());
 }
 
@@ -320,7 +327,9 @@ fn a_second_save_as_of_the_report_the_handler_got_raises() {
 /// record ends there: a SaveAs after them reads every row (cells Window_XuSu, _WuSu, _UuSu, _SuXu, _XuXu, and the same _Plain).
 #[test]
 fn execute_print_and_run_modal_in_the_handler_call_it_again_and_end_the_record() {
-    let ends = |s: &str| format!("Go('{s}S', {{w}}, true, 'again;row 1;row 2;'); Go('{s}S', {{w}}, false, 'again;row 1;row 2;');");
+    let ends = |s: &str| {
+        format!("Go('{s}S', {{w}}, true, 'again;row 1;row 2;'); Go('{s}S', {{w}}, false, 'again;row 1;row 2;');")
+    };
     let more = "Go('SX', {w}, true, 'row 2;again;'); Go('SX', {w}, false, 'row 1;row 2;again;'); Go('XX', {w}, true, 'again;again;');
         Go('XX', {w}, false, 'again;again;');";
     frame_passes("FrameHandler", &(["X", "W", "U"].map(ends).concat() + more));
@@ -340,6 +349,9 @@ fn a_report_handler_writes_only_where_the_run_shows_no_request_page() {
         [Test] [HandlerFunctions('ProcHandler')] procedure ProcessingOnly() begin Seed(); asserterror Report.RunModal(Report::\"RH Proc\", true, false);
             Check({none}, GetLastErrorText()); Check('', L.Take()); end;"
     );
-    let marks: Vec<_> = marks(&tests).iter().map(|m| m.contains(&Assumption::ReportHandlerReportKinds)).collect();
+    let marks: Vec<_> = marks(&tests)
+        .iter()
+        .map(|m| m.contains(&Assumption::ReportHandlerReportKinds))
+        .collect();
     assert_eq!(marks, [true, false, true]);
 }
