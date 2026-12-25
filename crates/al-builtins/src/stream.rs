@@ -1006,7 +1006,7 @@ pub struct InState {
     pub borrowed: Option<crate::stream_borrowed::Borrowed>,
     /// The position `Media.ImportStream` moved the placeholder stream to. No case measures where BC leaves it, so a
     /// `CopyStream` from a stream that stands there keeps the mark ([`InState::nothing_left`]).
-    import_left_at: Option<usize>,
+    imported: bool,
 }
 
 impl InState {
@@ -1033,7 +1033,7 @@ impl InState {
             moved_by_call: false,
             ended_by_read_text: false,
             borrowed: None,
-            import_left_at: None,
+            imported: false,
         }
     }
 
@@ -1143,7 +1143,7 @@ impl InState {
             moved_by_call: false,
             ended_by_read_text: false,
             borrowed: None,
-            import_left_at: None,
+            imported: false,
         }
     }
 
@@ -1215,9 +1215,9 @@ impl InState {
         self.with_data(|d| d[pos.min(d.len())..].to_vec())
     }
 
-    /// Takes the bytes of a placeholder report output from the read position on and moves to the end, for a byte copy that
-    /// does not look at them (`placeholder_output`). Empty for any other stream.
-    pub fn drain_placeholder(&mut self) -> Vec<u8> {
+    /// The bytes of a placeholder report output from the read position on, for a byte copy that does not look at them
+    /// (`placeholder_output`). Empty for any other stream.
+    pub(crate) fn rest_placeholder(&self) -> Vec<u8> {
         let Source::Live(b) = &self.source else {
             return Vec::new();
         };
@@ -1225,25 +1225,34 @@ impl InState {
         if crate::placeholder_output::of(&buf).is_none() {
             return Vec::new();
         }
-        let rest = buf.bytes[self.pos.min(buf.bytes.len())..].to_vec();
-        self.pos = buf.bytes.len();
+        buf.bytes[self.pos.min(buf.bytes.len())..].to_vec()
+    }
+
+    /// [`InState::rest_placeholder`], moving to the end.
+    pub fn drain_placeholder(&mut self) -> Vec<u8> {
+        let rest = self.rest_placeholder();
+        self.pos += rest.len();
         rest
     }
 
-    /// [`InState::drain_placeholder`] for `Media.ImportStream`.
-    pub(crate) fn drain_for_import(&mut self) -> Vec<u8> {
-        let rest = self.drain_placeholder();
-        if !rest.is_empty() {
-            self.import_left_at = Some(self.pos);
+    /// `Media.ImportStream` read the stream: it does not move it (corpus PR 2648, merged, not pinned yet:
+    /// RPTStreamLengthWrites.al, a saved report; other streams: `Assumption::MediaImportKeepsPosition`).
+    pub(crate) fn imported(&mut self) {
+        self.used_after_import();
+        self.imported = true;
+    }
+
+    /// A use of the stream after an import of it.
+    pub(crate) fn used_after_import(&self) {
+        if self.imported {
+            crate::assumptions::assume(crate::assumptions::Assumption::MediaImportKeepsPosition);
         }
-        rest
     }
 
     /// Whether a live buffer shows nothing from the read position on: read there by the stream or a `CopyStream`, never loaded
-    /// or cleared. No where `Media.ImportStream` took it there.
+    /// or cleared.
     pub(crate) fn nothing_left(&self) -> bool {
-        self.import_left_at != Some(self.pos)
-            && self.live_blob().is_some_and(|b| b.borrow().visible().len() <= self.pos)
+        self.live_blob().is_some_and(|b| b.borrow().visible().len() <= self.pos)
     }
 
     /// Takes the bytes from the read position on and moves to the end.
@@ -1828,6 +1837,7 @@ fn with_in_core<T>(
             }
             s.uses += 1;
             refuse_use(s, handed_ok, unknown_ok, past_end_ok)?;
+            s.used_after_import();
             let done = f(s)?;
             if !unknown_ok {
                 crate::stream_borrowed::left_in(s);

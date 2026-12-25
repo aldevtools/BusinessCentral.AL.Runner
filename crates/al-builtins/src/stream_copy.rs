@@ -69,8 +69,14 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
         // no mark: a marked empty buffer would say its size is greater than 0 (corpus:"LT StT CopyStream"/CopyFromMidPosition,
         // a copy takes the bytes from the source's position; corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty).
         let (nothing, bytes) = match &mut *in_state(Some(&mut a[1]))? {
-            LibraryValue::InStream(s) if s.nothing_left() => (true, Vec::new()),
-            LibraryValue::InStream(s) => (false, s.drain_placeholder()),
+            LibraryValue::InStream(s) => {
+                s.used_after_import();
+                if s.nothing_left() {
+                    (true, Vec::new())
+                } else {
+                    (false, s.drain_placeholder())
+                }
+            }
             _ => unreachable!("of_in found an InStream"),
         };
         let appended = write_bytes_at(&out, &bytes);

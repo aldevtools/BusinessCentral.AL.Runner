@@ -329,16 +329,15 @@ fn text_arg(a: &[Value], i: usize) -> Result<String, Signal> {
 }
 
 /// Reads the rest of an `InStream` (the bytes it has not handed out yet).
-fn drain(v: &Value) -> Result<Vec<u8>, Signal> {
+fn bytes_to_import(v: &Value) -> Result<Vec<u8>, Signal> {
     let Value::Library(_, h) = v else {
         return unsupported(format!("an InStream was expected, got {}", v.describe()));
     };
     match &mut *h.borrow_mut() {
         LibraryValue::InStream(s) => {
             crate::stream_live_view::follow_for_read(s)?;
-            // A reader that followed a replaced Blob stays where it was: EOS afterwards is No (corpus PR 2077
-            // InStreamBeforeBlobWriteCells.al:2452, Media.ImportStream).
-            let bytes = if s.view.moved() { s.rest() } else { s.drain() };
+            let bytes = s.rest();
+            s.imported();
             crate::stream_borrowed::left_in(s);
             Ok(bytes)
         }
@@ -372,13 +371,17 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         // InsertAttachment, ADR-040 amendment 2026-11-11); a read of the content stays refused.
         Some(mark) if crate::placeholder_output::is_placeholder(mark) => match a.first() {
             Some(Value::Library(_, h)) => match &mut *h.borrow_mut() {
-                LibraryValue::InStream(s) => s.drain_for_import(),
+                LibraryValue::InStream(s) => {
+                    let bytes = s.rest_placeholder();
+                    s.imported();
+                    bytes
+                }
                 _ => Vec::new(),
             },
             _ => Vec::new(),
         },
         Some(_) => Vec::new(),
-        None => drain(
+        None => bytes_to_import(
             a.first()
                 .ok_or_else(|| Signal::Unsupported("ImportStream without a stream".into()))?,
         )?,
