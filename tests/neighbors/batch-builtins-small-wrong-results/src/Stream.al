@@ -205,6 +205,41 @@ codeunit 59965 "LT Media Import Position"
         Cell('text', 'copy', false, true, 'len=Yes|pos=1>1|eos=No|media=1|copy=full|copy2=zero|eos=Yes');
     end;
 
+    // ResetPosition and Position := n end the dependence on where the import left the stream: main and head both clean.
+    local procedure MoveAfterImport(UseReset: Boolean)
+    var
+        Holder: Codeunit "Temp Blob";
+        Row: Record "LT Media Import Row" temporary;
+        Observer: Codeunit "Probe Observer";
+        InS: InStream;
+        T: Text;
+        N: Integer;
+    begin
+        Make('text', Holder, InS);
+        NewRow(Row, 1);
+        Row.Doc.ImportStream(InS, '');
+        if UseReset then
+            InS.ResetPosition()
+        else
+            InS.Position := 1;
+        N := InS.Read(T, 4);
+        Observer.Observe('result', StrSubstNo('%1,%2', N, T));
+        Observer.Expect('result', '4,abcd');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure TEXT_THEN_RESET()
+    begin
+        MoveAfterImport(true);
+    end;
+
+    [Test]
+    procedure TEXT_THEN_POSITION()
+    begin
+        MoveAfterImport(false);
+    end;
+
     [Test]
     procedure REPORT_COPY()
     begin

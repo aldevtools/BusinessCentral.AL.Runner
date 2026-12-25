@@ -547,11 +547,14 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
             if values.len() > arr.len() {
                 assume(crate::assumptions::Assumption::HttpGetValuesTarget);
                 if statement {
-                    return raise_array_too_short(values.len(), arr.len());
+                    return crate::array_builtins::raise_length_mismatch(values.len() as i64, arr.len());
                 }
                 return Ok(Value::Boolean(false));
             }
-            if arr[values.len()..].iter().any(|v| !matches!(v, Value::Text(t) if t.is_empty())) {
+            if arr[values.len()..]
+                .iter()
+                .any(|v| !matches!(v, Value::Text(t) if t.is_empty()))
+            {
                 assume(crate::assumptions::Assumption::HttpGetValuesTarget);
             }
             let blanks = std::iter::repeat(String::new());
@@ -570,14 +573,6 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         other => return unsupported(format!("HttpHeaders.GetValues into {}", other.describe())),
     }
     Ok(Value::Boolean(true))
-}
-
-/// More header values than the target array holds, in a statement.
-fn raise_array_too_short(values: usize, array: usize) -> Out {
-    raise(
-        format!("CopyArray: The length parameter {values} does not match the length of the destination array {array}."),
-        "ArrayLengthMismatch",
-    )
 }
 
 /// `GetSecretValues(Name, var Values)` reads the secret values a name holds (corpus:"LT P97 Hdr SecretValues"):
@@ -628,7 +623,7 @@ pub(super) fn headers_get_secret_values(c: &mut dyn Ctx, r: Option<&mut Value>, 
             let mut arr = arr.borrow_mut();
             if values.len() > arr.len() {
                 if statement {
-                    return raise_array_too_short(values.len(), arr.len());
+                    return crate::array_builtins::raise_length_mismatch(values.len() as i64, arr.len());
                 }
                 return Ok(Value::Boolean(false));
             }

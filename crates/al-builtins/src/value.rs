@@ -3,7 +3,8 @@
 //! The state of a page is not here (ADR-072: al-vm `pages/state/mod.rs`). Entry points: `Value`,
 //! `RtType`, `RecordState`, `Instance`, `DotNetObject`.
 
-pub use crate::page_handle::{ControlHandle, PageHandle};
+pub use crate::collections::ListVec;
+use crate::page_handle::{ControlHandle, PageHandle};
 use rust_decimal::Decimal;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -68,69 +69,6 @@ pub enum RtType {
     /// A `DotNet` variable declared through the alias at this index of `Program::dotnet_types`
     /// (ADR-014). Unassigned, it holds `Value::Null`.
     DotNet(u32),
-}
-
-/// The items of a List: a `Vec<Value>` that counts the times it was borrowed mutably, so that a `foreach` over it notices
-/// a change (corpus:"LT ClT Ref Semantics"/Foreach_ListAddWhileIterating, ...).
-#[derive(Debug, Clone, Default)]
-pub struct ListVec {
-    items: Vec<Value>,
-    pub version: u64,
-    /// The list `Enum.Ordinals()` and `Enum.Names()` answer: every change raises NotSupportedOperation
-    /// (corpus:"LT CS Collections"/EnumOrdinals_Mutations, EnumNames_Mutations).
-    pub read_only: bool,
-    /// The mutator calls that changed nothing (`collections::with_list`), for [`ListVec::changed_since`].
-    pub unchanged_calls: u32,
-}
-
-impl ListVec {
-    /// What a `foreach` keeps of the list it walks.
-    pub fn stamp(&self) -> i64 {
-        (i64::from(self.unchanged_calls) << 32) | i64::from(self.version as u32)
-    }
-
-    /// Whether the items changed since `stamp`, which ends a `foreach`. A call that changed nothing (it raised, answered
-    /// false or had nothing to add or remove) does not count.
-    pub fn changed_since(&self, stamp: i64) -> bool {
-        if self.version as u32 != stamp as u32 {
-            return true;
-        }
-        if self.stamp() != stamp {
-            crate::assumptions::assume(crate::assumptions::Assumption::ListCallThatChangedNothing);
-        }
-        false
-    }
-}
-
-impl From<Vec<Value>> for ListVec {
-    fn from(items: Vec<Value>) -> Self {
-        ListVec {
-            items,
-            version: 0,
-            read_only: false,
-            unchanged_calls: 0,
-        }
-    }
-}
-
-impl FromIterator<Value> for ListVec {
-    fn from_iter<I: IntoIterator<Item = Value>>(iter: I) -> Self {
-        ListVec::from(iter.into_iter().collect::<Vec<_>>())
-    }
-}
-
-impl std::ops::Deref for ListVec {
-    type Target = Vec<Value>;
-    fn deref(&self) -> &Vec<Value> {
-        &self.items
-    }
-}
-
-impl std::ops::DerefMut for ListVec {
-    fn deref_mut(&mut self) -> &mut Vec<Value> {
-        self.version += 1;
-        &mut self.items
-    }
 }
 
 /// The declaration a TextConstant in a Variant came from (`Value::TextConst`): the readers outside the pinned ones treat

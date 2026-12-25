@@ -1004,8 +1004,7 @@ pub struct InState {
     pub ended_by_read_text: bool,
     /// What the DotNet `GZipStream`s made on the stream left (`stream_borrowed`).
     pub borrowed: Option<crate::stream_borrowed::Borrowed>,
-    /// The position `Media.ImportStream` moved the placeholder stream to. No case measures where BC leaves it, so a
-    /// `CopyStream` from a stream that stands there keeps the mark ([`InState::nothing_left`]).
+    /// `Media.ImportStream` read this stream, so a later use of it depends on where BC leaves it ([`InState::imported`]).
     imported: bool,
 }
 
@@ -1837,8 +1836,10 @@ fn with_in_core<T>(
             }
             s.uses += 1;
             refuse_use(s, handed_ok, unknown_ok, past_end_ok)?;
+            // Looked at after `f`, on its error too: `ResetPosition` and `Position := n` end the dependence on the import.
+            let done = f(s);
             s.used_after_import();
-            let done = f(s)?;
+            let done = done?;
             if !unknown_ok {
                 crate::stream_borrowed::left_in(s);
             }
@@ -1978,6 +1979,7 @@ fn in_reset(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult 
     with_in_unknown_ok(r, |s| {
         crate::stream_line_breaks::refuse_move_after_call(s, "ResetPosition")?;
         let old = std::mem::take(&mut s.pos);
+        s.imported = false;
         s.past_call_stack_mark = false;
         s.moved_by_call();
         if let Some(b) = s.live_blob() {
@@ -2044,6 +2046,7 @@ fn in_position(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
                 );
             }
             let old = std::mem::replace(&mut s.pos, (p - 1) as usize);
+            s.imported = false;
             s.past_call_stack_mark = false;
             s.moved_by_call();
             if let Some(b) = s.live_blob() {
