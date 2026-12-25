@@ -309,10 +309,15 @@ impl Parser<'_> {
             }
             if self.i == f {
                 let shape = match self.s.get(self.i) {
+                    Some(b'E') if int_len > 0 && self.reader != Reader::Other => {
+                        return Err(ParseError::Unsupported(
+                            "a JSON number with a capital E right after its point (not pinned)",
+                        ));
+                    }
                     Some(b'e') => Tolerated::TrailingDotExponent,
                     _ => Tolerated::TrailingDot,
                 };
-                if int_len == 0 || self.s.get(self.i) == Some(&b'E') || !self.tolerated(shape, Some(at)) {
+                if int_len == 0 || !self.tolerated(shape, Some(at)) {
                     return Err(ParseError::Invalid);
                 }
             }

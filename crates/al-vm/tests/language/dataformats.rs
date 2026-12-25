@@ -1112,7 +1112,12 @@ fn json_parser_edge_cases() {
         assert_eq!(text_of("J: JsonObject; S: Text;", &body), read, "{text}");
     }
     // Not measured: a capital E behind a leading zero, an octal number beyond a BigInteger, another script in a key without quotes.
-    for text in ["{\"a\":01E2}", "{\"a\":07777777777777777777777}", "{\u{e9}:1}"] {
+    for text in [
+        "{\"a\":01E2}",
+        "{\"a\":5.E1}",
+        "{\"a\":07777777777777777777777}",
+        "{\u{e9}:1}",
+    ] {
         let body = format!("J.ReadFrom('{text}'); exit('');");
         assert!(unsupported("J: JsonObject;", &body), "{text}");
     }
