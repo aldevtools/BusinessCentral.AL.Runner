@@ -34,7 +34,6 @@ NB9 S08::Field_NotBlank_NewTypedKey	ASSUMED relation-lookup-close-only (corpus P
 NB9 S23::Callee_EventSetsHost_NewRow	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Callee_EventSetsTestPage_NewTypedKey)
 NB9 S27::Callee_EventRunsPageOnItsTrap	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Callee_RunsPageOnItsTrap_NewTypedKey)
 NB9 S54::Callee_SetsASecondaryKeyField	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Callee_EventSetsTestPage_NewTypedKey)
-NB9 S55::Callee_SetsAFieldWithOnValidate	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Callee_EventSetsTestPage_NewTypedKey)
 NB9 S56::Callee_SetsBesideAFieldWithOnValidate	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Callee_EventSetsTestPage_NewTypedKey)
 NB9 S58::Field_NoTest_NewTypedKey	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Prop_NoTest_NewTypedKey)
 NB9 S59::Field_ValidateOnly_NewTypedKey	ASSUMED relation-lookup-close-only (corpus PR 2349, LookupCloseOnlyShapeTests.al Prop_NoValidate_NewTypedKey)

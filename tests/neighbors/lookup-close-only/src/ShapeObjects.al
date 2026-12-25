@@ -335,3 +335,414 @@ page 53856 "NB9 Host S Twice"
         }
     }
 }
+
+table 53890 "NB9 Host VRef"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Note; Text[50]) { trigger OnValidate() begin Rec.Ref := 'R1'; end; }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(4; Other; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+page 53890 "NB9 Host VRef List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host VRef";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Note"; Rec."Note") { }
+                field("Ref"; Rec."Ref") { }
+                field("Other"; Rec."Other") { }
+            }
+        }
+    }
+}
+
+table 53891 "NB9 Host VKey"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Note; Text[50]) { trigger OnValidate() begin Rec."No." := 'Z1'; end; }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(4; Other; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+page 53891 "NB9 Host VKey List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host VKey";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Note"; Rec."Note") { }
+                field("Ref"; Rec."Ref") { }
+                field("Other"; Rec."Other") { }
+            }
+        }
+    }
+}
+
+table 53892 "NB9 Host VOth"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Note; Text[50]) { trigger OnValidate() begin Rec.Other := 'x'; end; }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(4; Other; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+page 53892 "NB9 Host VOth List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host VOth";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Note"; Rec."Note") { }
+                field("Ref"; Rec."Ref") { }
+                field("Other"; Rec."Other") { }
+            }
+        }
+    }
+}
+
+table 53893 "NB9 Host Ins"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Note; Text[50]) { }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(4; Other; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    begin
+        Rec.Ref := 'R1';
+    end;
+}
+
+page 53893 "NB9 Host Ins List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host Ins";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Note"; Rec."Note") { }
+                field("Ref"; Rec."Ref") { }
+                field("Other"; Rec."Other") { }
+            }
+        }
+    }
+}
+
+table 53894 "NB9 Host Mod"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Note; Text[50]) { }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(4; Other; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnModify()
+    begin
+        Rec.Ref := 'R1';
+    end;
+}
+
+page 53894 "NB9 Host Mod List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host Mod";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Note"; Rec."Note") { }
+                field("Ref"; Rec."Ref") { }
+                field("Other"; Rec."Other") { }
+            }
+        }
+    }
+}
+
+table 53895 "NB9 Host VSub"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Note; Text[50]) { }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(4; Other; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+page 53895 "NB9 Host VSub List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host VSub";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Note"; Rec."Note") { }
+                field("Ref"; Rec."Ref") { }
+                field("Other"; Rec."Other") { }
+            }
+        }
+    }
+}
+
+table 53896 "NB9 Host VExt"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Note; Text[50]) { }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(4; Other; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+page 53896 "NB9 Host VExt List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host VExt";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Note"; Rec."Note") { }
+                field("Ref"; Rec."Ref") { }
+                field("Other"; Rec."Other") { }
+            }
+        }
+    }
+}
+
+table 53897 "NB9 Host Ctl"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Note; Text[50]) { }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(4; Other; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+page 53897 "NB9 Host Ctl List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host Ctl";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Note"; Rec."Note") { trigger OnValidate() begin Rec.Ref := 'R1'; end;  }
+                field("Ref"; Rec."Ref") { }
+                field("Other"; Rec."Other") { }
+            }
+        }
+    }
+}
+
+table 53898 "NB9 Host PIns"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Note; Text[50]) { }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(4; Other; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+page 53898 "NB9 Host PIns List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host PIns";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field("No."; Rec."No.") { }
+                field("Note"; Rec."Note") { }
+                field("Ref"; Rec."Ref") { }
+                field("Other"; Rec."Other") { }
+            }
+        }
+    }
+    trigger OnInsertRecord(BelowxRec: Boolean): Boolean
+    begin
+        Rec.Ref := 'R1';
+        exit(true);
+    end;
+}
+
+table 53899 "NB9 Host PVar"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Note; Text[50]) { }
+        field(3; Ref; Code[20]) { TableRelation = "NB9 Rel s2"."No."; }
+        field(4; Other; Text[50]) { }
+    }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+}
+
+page 53899 "NB9 Host PVar List"
+{
+    PageType = List;
+    SourceTable = "NB9 Host PVar";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Group)
+            {
+                field(Vari; Vari) { trigger OnValidate() begin Rec.Ref := 'R1'; end; }
+                field("No."; Rec."No.") { }
+                field("Note"; Rec."Note") { }
+                field("Ref"; Rec."Ref") { }
+                field("Other"; Rec."Other") { }
+            }
+        }
+    }
+    var
+        Vari: Text;
+}
+
+codeunit 53895 "NB9 Field Events"
+{
+    [EventSubscriber(ObjectType::Table, Database::"NB9 Host VSub", 'OnAfterValidateEvent', 'Note', false, false)]
+    local procedure AfterNote(var Rec: Record "NB9 Host VSub")
+    begin
+        Rec.Ref := 'R1';
+    end;
+}
+
+tableextension 53896 "NB9 Host VExt Ext" extends "NB9 Host VExt"
+{
+    fields
+    {
+        modify(Note)
+        {
+            trigger OnAfterValidate()
+            begin
+                Rec.Ref := 'R1';
+            end;
+        }
+    }
+}

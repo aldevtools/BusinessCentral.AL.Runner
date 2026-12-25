@@ -173,6 +173,14 @@ impl Session {
         }
     }
 
+    /// No app subscribes to the database triggers, or their setup was asked for the table of page `st` and leaves the
+    /// insert off.
+    fn insert_raises_no_database_trigger(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        self.table(&rec)
+            .is_ok_and(|t| self.global_known_off(&t, crate::globaltriggers::GlobalOp::Insert))
+    }
+
     /// No field of the primary key of the row of page `st` is blank.
     fn row_key_whole(&self, st: &St) -> bool {
         let rec = self.page_rec(st);
@@ -191,8 +199,13 @@ impl Session {
     }
 
     /// Controls `idx` and `set` of page `st` are fields of Rec, `set` one of another field than `idx`'s (a second control
-    /// over the looked-up field is that field) and not of the primary key: the cells set `Note`, and a key value names
-    /// another row.
+    /// over the looked-up field is that field), not of the primary key (a key value names another row), and one whose set
+    /// runs no code: the cells set `Note` of a table with no trigger. No cell has code that runs between such a set and the
+    /// return of `Lookup()`, and that code can assign any field of the row unseen by the footprint. The table side of it is
+    /// [`Session::table_runs_no_code_for`] (no table trigger, no trigger of the field, no table extension, no subscriber);
+    /// the page side is the gate's (`close_only_host_is`: no trigger but OnOpenPage, no control trigger, no control over a
+    /// variable; `relation_host`: no page extension or subscriber); the database triggers of an insert are
+    /// [`Before::host_insert_quiet`].
     fn sets_beside_the_lookup(&self, st: &St, idx: usize, set: usize) -> bool {
         let rec = self.page_rec(st);
         let Ok(table) = self.table(&rec) else {
@@ -203,7 +216,9 @@ impl Session {
         matches!(
             (&page.controls[idx].binding, &page.controls[set].binding),
             (ir::Binding::Field(looked_up), ir::Binding::Field(field))
-                if field != looked_up && !table.keys[0].contains(field)
+                if field != looked_up
+                    && !table.keys[0].contains(field)
+                    && self.table_runs_no_code_for(table.object as usize, *field)
         )
     }
 
@@ -340,6 +355,7 @@ impl Session {
             host_new_row: s.draft,
             host_untouched: Self::row_untouched_new(st),
             host_key_whole: self.row_key_whole(st),
+            host_insert_quiet: self.insert_raises_no_database_trigger(st),
         }
     }
 
@@ -385,9 +401,10 @@ impl Session {
             .any(|(page, c)| matches!(c, TestCall::Write(_)) && std::ptr::eq(page.as_ptr(), Rc::as_ptr(st)));
         // A value set on a new row with a typed key stores it before Lookup() returns, as in BC
         // (Callee_EventSetsTestPage_NewTypedKey `host=N1,`). The cells' key has one field: a set on a new row with a key
-        // typed in part has none, and neither has a row that stays unstored.
+        // typed in part has none, neither has a row that stays unstored, nor an insert that raises (or first has to ask
+        // for) a database trigger.
         let inserted = set_on_host && before.host_new_row;
-        let unmeasured_insert = inserted && (!before.host_key_whole || st.borrow().draft);
+        let unmeasured_insert = inserted && !(before.host_key_whole && before.host_insert_quiet && !st.borrow().draft);
         // The lookup page's own handler runs once between the two footprints; another one is a dialog, a message or a page a
         // call of the handler raised.
         let only_the_handler = Footprint {
@@ -409,8 +426,8 @@ impl Session {
 
     /// Whether the TestPage calls `calls` of a lookup of control `idx` of page `st` are those the cells measured:
     /// - on the lookup page `related`, the handler's `Close()` (`pinned_origin` holds it to that one);
-    /// - on the host page, a read of a value, or a value set in another field than the looked-up one, on a row that is not
-    ///   an untouched new one and outside the primary key (Callee_EventReadsTestPage_*, Callee_EventSetsTestPage_*);
+    /// - on the host page, a read of a value, or a value set as [`Session::sets_beside_the_lookup`] admits, on a row that is not
+    ///   an untouched new one (Callee_EventReadsTestPage_*, Callee_EventSetsTestPage_*);
     /// - on any other page, a `Trap()`, reads of values and a `Close()`, in this order: a page a call runs onto its own
     ///   Trap (Callee_RunsPageOnItsTrap_*).
     fn handler_test_calls_measured(
@@ -458,6 +475,9 @@ pub(super) struct Before {
     host_untouched: bool,
     /// Every field of the primary key of the host page's row held a value.
     host_key_whole: bool,
+    /// An insert into the host table raises no database trigger and asks for none. Read before the handler runs: the
+    /// insert itself asks.
+    host_insert_quiet: bool,
 }
 
 /// What [`Session::session_footprint`] takes. The counts only go up, so a write that is undone, or one that leaves the row
