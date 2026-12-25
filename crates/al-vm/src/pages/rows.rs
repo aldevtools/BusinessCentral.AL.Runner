@@ -1249,6 +1249,9 @@ impl Session {
         if self.provider_keeps_no_row(st, how)? {
             return Ok(Value::Boolean(false));
         }
+        if let Some(answer) = self.held_move_before_save(st, how)? {
+            return Ok(Value::Boolean(answer));
+        }
         if let Some(moved) = self.move_off_untouched_new_line(st, how)? {
             return Ok(Value::Boolean(moved));
         }
@@ -1521,6 +1524,9 @@ impl Session {
         let partial = st.borrow().moved_rec_open_partial;
         if let Some(edges) = partial {
             return self.move_after_long_moved_rec_open(st, how, edges).map(Some);
+        }
+        if let Some(answer) = self.held_move_after_save(st, how)? {
+            return Ok(Some(answer));
         }
         let find_page = self.declares(st, "onfindrecord");
         if !(self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st))

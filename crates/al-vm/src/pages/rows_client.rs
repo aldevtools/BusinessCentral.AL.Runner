@@ -1,4 +1,6 @@
-//! The reads of a move onto a row the client holds (`read_client_row`), split out of rows.rs.
+//! The reads of a move onto a row the client holds (`read_client_row`), and which held row or blank line a move goes to on a
+//! page that serves its rows from OnFindRecord (`held_step`, the one table; entry points `held_move_before_save` and
+//! `held_move_after_save`, asked by `page_move`; `held_view_page` is its allowlist, also of the landing of a test filter).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -10,7 +12,251 @@ fn gone_held_row<T>() -> Result<T, Signal> {
     unsupported("a move onto a row the client holds that the table no longer has (not pinned)")
 }
 
+/// The row trigger sets the held-row moves are measured on: OnFindRecord, OnNextRecord, OnAfterGetRecord, OnAfterGetCurrRecord.
+const HELD_TRIGGER_SETS: [[bool; 4]; 5] = [
+    [true, false, false, false],
+    [true, true, false, false],
+    [true, false, true, true],
+    [true, true, true, true],
+    [false, false, true, true],
+];
+
+/// Where the cursor stands in the rows a page holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum HeldAt {
+    Row(usize),
+    /// The untouched blank line below the rows.
+    BlankLine,
+    /// The view holds no row.
+    NoRow,
+}
+
+/// What a move does on the rows a page holds: it runs the blank line `blank_lines` times, then reads the held row `read`, and
+/// answers `answer`. A move that does neither runs nothing and saves nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct HeldStep {
+    blank_lines: u8,
+    read: Option<usize>,
+    answer: bool,
+}
+
+/// The step of `how` from `at` on a page that holds the `rows` rows of its whole view, with a blank line below them or not. The
+/// page is never asked for a row (assumption `page-moves-in-held-rows`). `None`: not measured.
+fn held_step(how: PageMethod, at: HeldAt, rows: usize, blank_line: bool) -> Option<HeldStep> {
+    let step = |blank_lines, read, answer| {
+        Some(HeldStep {
+            blank_lines,
+            read,
+            answer,
+        })
+    };
+    let line = u8::from(blank_line);
+    match (how, at) {
+        (PageMethod::First, HeldAt::Row(0)) => step(0, None, true),
+        (PageMethod::First, HeldAt::Row(_) | HeldAt::BlankLine) => step(0, Some(0), true),
+        (PageMethod::Last, HeldAt::Row(i)) if i + 1 == rows && !blank_line => step(0, None, true),
+        (PageMethod::Last, HeldAt::Row(i)) if i + 1 == rows => step(2, Some(i), true),
+        (PageMethod::Last, HeldAt::Row(_)) => step(line, Some(rows - 1), true),
+        (PageMethod::Last, HeldAt::BlankLine) => step(1, Some(rows - 1), true),
+        (PageMethod::Last, HeldAt::NoRow) => step(2 * line, None, false),
+        (PageMethod::Next, HeldAt::Row(i)) if i + 1 < rows => step(0, Some(i + 1), true),
+        (PageMethod::Next, HeldAt::Row(_)) => step(line, None, blank_line),
+        (PageMethod::Previous, HeldAt::Row(i)) if i > 0 => step(0, Some(i - 1), true),
+        (PageMethod::First | PageMethod::Next, HeldAt::NoRow) => step(0, None, false),
+        _ => None,
+    }
+}
+
 impl Session {
+    /// The pages the held-row moves and the landing of a test filter are measured on: a Worksheet or List of its own, or the only
+    /// part of a Card or Document, a ListPart linked by fields without a Provider; opened by the test with OpenEdit or OpenView;
+    /// one of the row trigger sets of `HELD_TRIGGER_SETS` and no OnNewRecord, OnInsertRecord or OnDeleteRecord; no page
+    /// extension, no subscriber, no SourceTableView, no tree; the primary key, ascending. A stored source without OnOpenPage.
+    pub(super) fn held_view_page(&self, st: &St) -> bool {
+        if !matches!(
+            Self::part_host_opened(st),
+            Some((true, PageMode::Edit | PageMode::View, false, false))
+        ) || !self.is_list(st)
+            || !self.has_source(st)
+        {
+            return false;
+        }
+        let triggers = [
+            "onfindrecord",
+            "onnextrecord",
+            "onaftergetrecord",
+            "onaftergetcurrrecord",
+        ]
+        .map(|t| self.declares(st, t));
+        let (in_order, temporary) = {
+            let rec = self.page_rec(st);
+            let r = rec.borrow();
+            (r.key == 0 && r.ascending, r.temporary)
+        };
+        let facts = |p: &St| &self.engine.object_facts[p.borrow().object as usize];
+        let kind = |p: &St| facts(p).page_type.clone();
+        let host = st.borrow().host.clone();
+        let place = match host {
+            None => {
+                matches!(kind(st), Some(ir::PageType::Worksheet | ir::PageType::List)) && st.borrow().parts.is_empty()
+            }
+            Some((host, control)) => host.upgrade().is_some_and(|host| {
+                let engine = self.engine();
+                let linked = page_of(&engine, &host).controls[control]
+                    .part_link
+                    .as_ref()
+                    .is_some_and(|l| {
+                        l.provider.is_none()
+                            && l.view.is_none()
+                            && !l.entries.is_empty()
+                            && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
+                    });
+                linked
+                    && host.borrow().host.is_none()
+                    && host.borrow().parts.len() == 1
+                    && matches!(kind(&host), Some(ir::PageType::Card | ir::PageType::Document))
+                    && kind(st) == Some(ir::PageType::Other("listpart".into()))
+                    && self.unextended_unsubscribed(&host)
+            }),
+        };
+        place
+            && in_order
+            && HELD_TRIGGER_SETS.contains(&triggers)
+            && !["onnewrecord", "oninsertrecord", "ondeleterecord"]
+                .iter()
+                .any(|t| self.declares(st, t))
+            && (temporary || !self.declares(st, "onopenpage"))
+            && !facts(st).has_source_table_view
+            && self.unextended_unsubscribed(st)
+            && self.tree_indentation(st).is_none()
+    }
+
+    /// Where the cursor stands when the rows the page holds are the rows of its view now, all inside one load; `None` when they
+    /// are not (code stored or deleted a row since the landing: not measured), or on a line the test typed in.
+    fn held_at(&mut self, st: &St) -> Result<Option<HeldAt>, Signal> {
+        let (cursor, draft, dirty, stale, short) = {
+            let s = st.borrow();
+            let short = s.window.is_empty() || s.window.short_from_start();
+            (s.cursor, s.draft, s.dirty, s.stale, short)
+        };
+        if stale || !short {
+            return Ok(None);
+        }
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let view = self.view_rows(&rec, load_size())?;
+        {
+            let s = st.borrow();
+            let held = s.window.iter().map(|w| &w.key);
+            if view.len() != s.window.len()
+                || !view
+                    .iter()
+                    .zip(held)
+                    .all(|(r, k)| Self::same_key(&table.primary_key(r), k))
+            {
+                return Ok(None);
+            }
+        }
+        if view.is_empty() {
+            return Ok((cursor != Cursor::Row && !dirty).then_some(HeldAt::NoRow));
+        }
+        match cursor {
+            Cursor::NewLine => Ok((!dirty).then_some(HeldAt::BlankLine)),
+            Cursor::Row if !draft => {
+                let key = self.row_key(&rec)?;
+                let s = st.borrow();
+                Ok(s.window
+                    .iter()
+                    .position(|w| Self::same_key(&w.key, &key))
+                    .map(HeldAt::Row))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// `how` where it saves nothing: First on the first row (also a changed one), Last on an unchanged last row, and every move
+    /// off the blank line or without a row. `None`: the move goes on.
+    pub(super) fn held_move_before_save(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
+        if !self.held_view_page(st) {
+            return Ok(None);
+        }
+        let Some(at) = self.held_at(st)? else {
+            return Ok(None);
+        };
+        let (rows, dirty) = {
+            let s = st.borrow();
+            (s.window.len(), s.dirty)
+        };
+        let asks_page = self.declares(st, "onfindrecord");
+        let ends_here = match (how, at) {
+            // Without OnFindRecord a First on an unchanged first row is served by the pinned rules (`move_in_client_rows`).
+            (PageMethod::First, HeldAt::Row(0)) => asks_page || dirty,
+            (PageMethod::Last, HeldAt::Row(i)) => i + 1 == rows && !dirty && (asks_page || st.borrow().new_line),
+            // Off the blank line the pinned lists keep their own rule (`off_new_line_pinned`).
+            (_, HeldAt::BlankLine) => asks_page || self.off_new_line_pinned(st, how)? == Some(false),
+            (_, HeldAt::NoRow) => asks_page,
+            _ => false,
+        };
+        if !ends_here {
+            return Ok(None);
+        }
+        self.run_held_step(st, how, at)
+    }
+
+    /// `how` from a held row to another held row or the blank line, after the row it leaves was saved. `None` where the page
+    /// reads what `move_in_client_rows` reads anyway, or the step is not measured.
+    pub(super) fn held_move_after_save(&mut self, st: &St, how: PageMethod) -> Result<Option<bool>, Signal> {
+        if !self.declares(st, "onfindrecord") || !self.held_view_page(st) {
+            return Ok(None);
+        }
+        let Some(at @ HeldAt::Row(i)) = self.held_at(st)? else {
+            return Ok(None);
+        };
+        let (rows, blank_line) = {
+            let s = st.borrow();
+            (s.window.len(), s.new_line)
+        };
+        let row_triggers = self.declares(st, "onaftergetrecord");
+        let asks_next = self.declares(st, "onnextrecord");
+        let differs = match how {
+            PageMethod::First => i > 0 && !row_triggers,
+            PageMethod::Last => i + 1 < rows && (!row_triggers || blank_line),
+            PageMethod::Next => asks_next && (!row_triggers || i + 1 == rows),
+            PageMethod::Previous => asks_next && !row_triggers,
+            _ => false,
+        };
+        if !differs {
+            return Ok(None);
+        }
+        self.run_held_step(st, how, at)
+    }
+
+    fn run_held_step(&mut self, st: &St, how: PageMethod, at: HeldAt) -> Result<Option<bool>, Signal> {
+        let (rows, blank_line) = {
+            let s = st.borrow();
+            (s.window.len(), s.new_line)
+        };
+        let Some(step) = held_step(how, at, rows, blank_line) else {
+            return Ok(None);
+        };
+        assume(Assumption::PageMovesInHeldRows);
+        if at == HeldAt::BlankLine {
+            st.borrow_mut().take_after_new();
+        }
+        for _ in 0..step.blank_lines {
+            self.land_on_new_line(st)?;
+        }
+        if let Some(row) = step.read {
+            {
+                let mut s = st.borrow_mut();
+                s.draft = false;
+                s.cursor = Cursor::Row;
+            }
+            self.read_client_row(st, row)?;
+        }
+        Ok(Some(step.answer))
+    }
+
     /// A move onto a row the client holds reads that row from the table again, so a change made elsewhere since the window
     /// was read shows (corpus:"W1 Update Tests"/List_BufferLeftByOnAfterGetRecord_AfterTheStoredRowChanged `name_row2 =
     /// changed`; corpus:"LT PnG Refresh"/BufferEditOfOnAfterGetRecordOnAList). Pinned for a page that
@@ -67,8 +313,11 @@ impl Session {
         // A list (or list part) with OnFindRecord, a filtered SourceTableView and no row trigger asks the page nothing either
         // (corpus branch al-runtime-rs-staging-qc eca98051, corpus:"LT QC Find View Tests"/ViewList_FirstNextLastPrevious,
         // corpus:"LT QC Find View Tests"/NextList_NextLog, corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH2: the logs are empty).
+        // So do the pages with OnFindRecord and no row trigger of `held_view_page` (assumption `page-moves-in-held-rows`).
         if !self.declares(st, "onaftergetcurrrecord")
-            && (self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st))
+            && (self.declares(st, "onaftergetrecord")
+                || self.filtered_find_list_without_row_triggers(st)
+                || self.held_view_page(st))
         {
             let shown = st.borrow().window[target].shown.clone();
             rec.borrow_mut().fields = shown.into();
