@@ -18,3 +18,23 @@ PFN Tests::Served_Part_HostMove	ASSUMED page-moves-in-held-rows (corpus PR 2821;
 PFN Tests::Served_RowTriggersPage	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
 PFN Tests::Served_Temp_OpenOnFirstRow	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
 PFN Tests::Kept_LastSearch_Last	ASSUMED page-moves-in-held-rows (corpus PR 2821): only the flag differs, from the served Last before the search; the Last after the search answers as main
+PFN Tests::Served_LastReachedByNext_Last	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_ListEdit_MoreMoves	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_ListView_MoreMoves	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_FindListView_MoreMoves	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_PartView_MoreMoves	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_NotEditableWorksheet_MoreMoves	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_TempWorksheet_MoreMoves	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_ReadsBetweenMoves_List	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_ReadsBetweenMoves_Part	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_FindNext_Filter	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_StoredWorksheet_View	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_EmptyFilter_List	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_EmptyFilter_PartEdit	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_LastCountsTheLines	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_Part_LaterLast	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Served_Part_OneRow_Last	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Kept_Part_HostBackToOneRow	ASSUMED page-moves-in-held-rows (corpus PR 2821): only the flag differs, from the served First on the part; every answer is main's
+PFN More Tests::Served_NineteenRows	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN More Tests::Kept_SecondNew	ASSUMED page-moves-in-held-rows (corpus PR 2821): only the First off the first New() is served, as BC 28.5; the moves after the second New() answer as main
+PFN More Tests::Served_OnModify_AllFour	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
