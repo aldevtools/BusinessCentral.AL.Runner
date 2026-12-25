@@ -14,6 +14,7 @@
 //! corpus:"BVV By Value View Tests"/ByValue_FlowFieldFilter_Codeunit pins; every shape outside it refuses).
 
 use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::describe::Describe;
 use al_builtins::filter::{FieldFilter, FilterExpr, needs_quotes};
 use al_builtins::native::{Signal, unsupported};
@@ -306,7 +307,7 @@ impl Session {
             FilterExpr::AtSignAlone(negated) => if *negated { "<>@" } else { "@" }.to_string(),
             // GetFilter, GetFilters and GetView write `@` and `<>@` alone on a Code field as written (AtSignAloneReads.al:823).
             FilterExpr::AtSignAloneCode(negated) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::AtSignAloneDatabaseBlank);
+                assume(Assumption::AtSignAloneDatabaseBlank);
                 if *negated { "<>@" } else { "@" }.to_string()
             }
             FilterExpr::EmptyViewValue => "==".to_string(),
@@ -414,18 +415,27 @@ impl Session {
         }
     }
 
-    /// `Target.CopyFilters(Source)`: the source's filters replace the target's; the target forgets the row it holds, so the next
-    /// Find tests it against them like after SetRange (corpus:"LT R6807 View Find", Rec_copyStored, Rec_copyFlowZero).
+    /// `Target.CopyFilters(Source)`: the target loses every filter, stands in the source's current filter group and gets the
+    /// source's filters of every group, so a record copied to itself has none left. It forgets the row it holds, so the next
+    /// Find tests it against them like after SetRange (corpus:"LT R6807 View Find", Rec_copyStored, Rec_copyFlowZero; the groups
+    /// and the self copy: corpus-prNNNN:"LT CFG Copy Filters Groups").
     pub(crate) fn copy_filters(rec: &Rec, args: &[Value]) -> Result<Value, Signal> {
         let Some(Value::Record(src)) = args.first() else {
             return unsupported(format!("CopyFilters from {}", args.first().describe()));
         };
-        if !Rc::ptr_eq(src, rec) {
-            let filters = src.borrow().filters.clone();
-            let mut r = rec.borrow_mut();
-            r.filters = filters;
-            r.position = None;
+        let itself = Rc::ptr_eq(src, rec);
+        let (group, filters) = {
+            let s = src.borrow();
+            (s.filter_group, if itself { Default::default() } else { s.filters.clone() })
+        };
+        let mut r = rec.borrow_mut();
+        // The rest answers as before: the same group on both, and a self copy without filters.
+        if group != r.filter_group || (itself && !r.filters.is_empty()) {
+            assume(Assumption::CopyFiltersFilterGroup);
         }
+        r.filter_group = group;
+        r.filters = filters;
+        r.position = None;
         Ok(Value::Null)
     }
 

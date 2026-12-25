@@ -640,7 +640,7 @@ impl Session {
                 let row = rec.borrow().fields.clone();
                 // A unique secondary key refuses the row after its AutoIncrement value was taken
                 // (corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyIntoAGapBelowCounter_DoesNotLowerIt, corpus:"Test AutoInc Explicit Key"/AutoInc_CallerLowKeyAfterDeleteAll_DoesNotLowerCounter).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None, of_al && !run && !keep_id)? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None)? {
                     // A table whose statement-form Insert the platform queues (al-runner issue 8287): whether the unique key's
                     // error comes at the Insert or with the queue is not pinned.
                     if !self.ret_used && self.insert_is_queued(rec) {
@@ -934,7 +934,7 @@ impl Session {
                 }
                 // A unique secondary key refuses the write after the trigger (corpus
                 // record/TestCalcFieldsTruncateUniqueContracts.al:UniqueIndex_Violation_..., Modify).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk), caller.direct(run))? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk))? {
                     Self::restore_row_version(rec, old_version);
                     Self::unstamp(rec, stamped);
                     return self.fail_unique(&t, unique_key, &row);
@@ -2028,7 +2028,7 @@ impl Session {
                 let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk), false)? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
                     Self::rename_taken_back(rec, old.clone(), mark_at_call);
                     return self.fail_unique(&t, unique_key, &row);
                 }
