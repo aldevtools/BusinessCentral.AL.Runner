@@ -251,7 +251,7 @@ impl Session {
             report_refusal_after_denial: _,
             permission_caller: _,
             permission_run_object: _,
-            keyref_receiver_local: _,
+            ref_receiver_local: _,
             test_object: _,
             http_policy: _,
             scratch_messages: _,

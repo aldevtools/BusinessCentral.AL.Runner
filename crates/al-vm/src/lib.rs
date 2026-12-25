@@ -1278,9 +1278,9 @@ pub struct Session {
     pub(crate) permission_caller: Option<usize>,
     /// The xmlport whose export runs: the reads the runtime makes for it (not AL code) are decided as that object's.
     pub(crate) permission_run_object: Option<usize>,
-    /// The KeyRef method that runs was called on a declared local variable of a codeunit procedure, from `run_native` to
-    /// `unopened_refs.rs` `keyref_unassigned_measured`.
-    pub(crate) keyref_receiver_local: bool,
+    /// The method of a KeyRef or of a FieldRef never assigned that runs was called on a declared local variable of a codeunit
+    /// procedure, from `run_native` to `unopened_refs.rs` `keyref_unassigned_measured` and `fieldref_never_assigned_filter`.
+    pub(crate) ref_receiver_local: bool,
     /// The object index of the test codeunit being run (set by the test runner).
     pub(crate) test_object: test_object::TestObject,
     /// The `TestHttpRequestPolicy` of the running test codeunit (`None`: the property is absent).
@@ -1719,7 +1719,7 @@ impl Session {
             report_refusal_after_denial: None,
             permission_caller: None,
             permission_run_object: None,
-            keyref_receiver_local: false,
+            ref_receiver_local: false,
             permissions: None,
             test_object: Default::default(),
             http_policy: None,
