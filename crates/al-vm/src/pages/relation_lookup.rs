@@ -276,7 +276,7 @@ impl Session {
         let picked = self.page_rec(&related);
         let table_def = self.table(&picked)?;
         let pos = pos.unwrap_or(table_def.keys[0][0]);
-        let value = picked.borrow().fields[pos].clone();
+        let value = self.assumed_value_field(&picked, pos);
         st.borrow_mut().refresh.cancel();
         // The control's OnAfterLookup(Selected: RecordRef) runs with the picked row before the value is written, so Rec still holds
         // the old value (corpus:"LT P112 Pg Tests"/P112_Lookup_BasePageField_OK `base afterLookup sel=B rec=[]`,

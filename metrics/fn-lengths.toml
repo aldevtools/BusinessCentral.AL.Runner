@@ -4,7 +4,6 @@
 # the limit in the same file. A function may not grow past its cap. When one shrinks, lower its cap;
 # at 250 lines or fewer, delete the row. Never raise a cap or add a row: extract steps into functions
 # of their own. Owner decides otherwise.
-"crates/al-builtins/src/format.rs::format_value" = 265
 "crates/al-builtins/src/ops.rs::arith_general" = 261
 "crates/al-deps/src/artifact.rs::load_with_artifacts" = 406
 "crates/alrunner-cli/src/args.rs::parse" = 403
@@ -25,7 +24,7 @@
 "crates/al-testrun/src/runtime/corpus.rs::run_compiled_kept" = 802
 "crates/al-testrun/src/runtime/run.rs::run_codeunit_inner" = 724
 "crates/al-version/src/gates.rs::evidence" = 288
-"crates/al-vm/src/exec/compile.rs::expr_into" = 303
+"crates/al-vm/src/exec/compile.rs::expr_into" = 295
 "crates/al-vm/src/exec/run.rs::run_range" = 336
 "crates/al-vm/src/pages/actions.rs::action_invoke_body" = 438
 "crates/al-vm/src/pages/controls.rs::control_set_value_now" = 734
