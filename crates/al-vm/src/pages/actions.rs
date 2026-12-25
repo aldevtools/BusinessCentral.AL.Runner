@@ -2246,6 +2246,7 @@ impl Session {
             self.ret_used = true;
             self.record_op(RecordOp::Get, rec, &mut pk)?;
         }
+        let one_load_above = !moved && self.get_record_only_one_load_above(st)?;
         // Is there a row before it? Asked of the table: the page's own OnNextRecord is asked when the client steps.
         self.ret_used = true;
         let has_before =
@@ -2289,6 +2290,9 @@ impl Session {
                         Value::Integer(n) if n != 0
                     );
                     rec.borrow_mut().fields = stop.clone();
+                    if before && one_load_above {
+                        break;
+                    }
                     if before {
                         let mut at = here.clone();
                         self.ret_used = true;

@@ -73,6 +73,19 @@ impl Session {
         Ok(())
     }
 
+    /// Whether the refresh after an action or a header OnValidate, from the last row of the view, ends its way back after one
+    /// load of rows above that row, on the page of `get_record_only_walks`; every other list goes on to the first row (corpus pull
+    /// request 2703, "LT WR3 H2 Walk Tests": H2_45_next_44_act_ok `act=B22 S(..) B22 B22..B2 ok=B22`, H2_45_next_44_val_ok,
+    /// H2_40_next_39_act_ok `B20 B20..B1 A20 ok=B20`, H2_40_next_39_val_ok). A later row that is not the last is not measured
+    /// with more than a load above it: the caller asks only on the last row.
+    pub(super) fn get_record_only_one_load_above(&mut self, st: &St) -> Result<bool, Signal> {
+        if !self.get_record_only_walks(st)? {
+            return Ok(false);
+        }
+        assume(Assumption::ListValidateFilterGetRecordOnly);
+        Ok(true)
+    }
+
     /// Whether page `st` is the page of the H2 cells (corpus pull request 2703, "LT WR3 H2 Walk Tests" on a Worksheet, "LT WR3 H2
     /// List Tests" on a List): the page of `get_record_only_cell` of those two types, without the new line, on a stored row of the
     /// rows read from the start of the view, and no GoToKey, GoToRecord or Find...Field since the open. A Card or a ListPlus, a page
