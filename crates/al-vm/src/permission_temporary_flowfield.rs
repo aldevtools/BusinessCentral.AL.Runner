@@ -40,7 +40,7 @@ const USER: u32 = 2_000_000_120;
 impl Session {
     /// Whether the read of source table `source` (object id; `table` its index) for the FlowFields on `stack` is made for a temporary holder:
     /// the outermost is asked for on a measured route, every further one is the condition of a source row of the one before,
-    /// only codeunit, table and page code is running, and the source is an app table that is not `TableType = Temporary`, or User.
+    /// the code making the read is codeunit, table or page code, and the source is an app table that is not `TableType = Temporary`, or User.
     pub(crate) fn temporary_holder_reads(&self, source: u32, table: usize, stack: &[CalcFrame]) -> bool {
         let measured = stack.split_first().is_some_and(|(outer, inner)| {
             outer.asked == Asked::TemporaryHolder && inner.iter().all(|f| f.asked == Asked::SourceRow)
@@ -53,10 +53,11 @@ impl Session {
                 self.engine.object_facts[table].table_type,
                 None | Some(ir::TableType::Normal)
             )
+            // Only the object making the read decides: who called it never makes another shape.
             && self
                 .frames
-                .iter()
-                .all(|&o| kinds.into_iter().any(|k| heads[o].is_kind(k)))
+                .last()
+                .is_some_and(|&o| kinds.into_iter().any(|k| heads[o].is_kind(k)))
     }
 
     /// `asked` for a `CalcFields` of `rec`: [`Asked::TemporaryHolder`] for the AL call `Record.CalcFields` on a temporary
