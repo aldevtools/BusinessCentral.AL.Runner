@@ -94,7 +94,8 @@ codeunit 52833 "NB V Rows After Modify"
     end;
 }
 
-// OnRun changes a login row and a row of a table no login wrote: the login row is not taken back.
+// OnRun changes a login row and a row of a table no login wrote. The runner does not take the login row back there (main's
+// answer): the test of codeunit 52835 fails, marked, until the corpus measures the shape.
 codeunit 52834 "NB W Rows Mixed"
 {
     Subtype = Test;

@@ -9,3 +9,17 @@ NB P Setup Data::SetupData_AsksForAnotherTable	PINNED corpus:"LT Table Trigger S
 NB P Setup Data::SetupData_AsksForAnotherTable	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite the first ask of a table in the session	29
 NB R Setup Disabled::SetupDisabled_CountOfAnEarlierAsk	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, LGH_Disabled_InsertAsked, not at the pin yet	28
 NB R Setup Disabled::SetupDisabled_CountOfAnEarlierAsk	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, LGH_Disabled_InsertAsked, not at the pin yet	29
+NB S Rows Delete Rename::Rows_ItsOwnTestSeesDeleteAndRename	ASSUMED test-codeunit-onrun-rows	28
+NB S Rows Delete Rename::Rows_ItsOwnTestSeesDeleteAndRename	ASSUMED test-codeunit-onrun-rows	29
+NB T Rows After Delete::Rows_AfterDeleteAndRename	PINNED corpus:"LGN RF R After"/RF_ReadAfter_Rows a Delete and a Rename of login rows in OnRun are gone in the next codeunit	28
+NB T Rows After Delete::Rows_AfterDeleteAndRename	PINNED corpus:"LGN RF R After"/RF_ReadAfter_Rows a Delete and a Rename of login rows in OnRun are gone in the next codeunit	29
+NB U Rows Modify::Rows_ItsOwnTestSeesTheModify	ASSUMED test-codeunit-onrun-rows	28
+NB U Rows Modify::Rows_ItsOwnTestSeesTheModify	ASSUMED test-codeunit-onrun-rows	29
+NB V Rows After Modify::Rows_AfterModify	ASSUMED runner-onrun-login-rows (corpus PR 2801)	28
+NB V Rows After Modify::Rows_AfterModify	ASSUMED runner-onrun-login-rows (corpus PR 2801)	29
+NB V Rows After Modify::Rows_AfterModify_NoLoginTable	PINNED corpus:"LGN RF R After"/RF_ReadAfter_Rows a later runner 130450 codeunit of that session	28
+NB V Rows After Modify::Rows_AfterModify_NoLoginTable	PINNED corpus:"LGN RF R After"/RF_ReadAfter_Rows a later runner 130450 codeunit of that session	29
+NB W Rows Mixed::Rows_ItsOwnTestSeesBoth	ASSUMED runner-onrun-login-rows,test-codeunit-onrun-rows (corpus PR 2801)	28
+NB W Rows Mixed::Rows_ItsOwnTestSeesBoth	ASSUMED runner-onrun-login-rows,test-codeunit-onrun-rows (corpus PR 2801)	29
+NB X Rows After Mixed::Rows_AfterMixed	ASSUMED runner-onrun-login-rows (corpus PR 2801) an OnRun that changes a login table and another one is not measured	28
+NB X Rows After Mixed::Rows_AfterMixed	ASSUMED runner-onrun-login-rows (corpus PR 2801) an OnRun that changes a login table and another one is not measured	29

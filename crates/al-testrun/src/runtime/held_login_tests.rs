@@ -301,6 +301,11 @@ fn an_onrun_change_of_login_rows_is_rolled_back_and_only_a_modify_is_noted() {
         write_row(l, s, "Login Row", false);
     });
     assert!(left.tables.is_empty());
+    // A later codeunit outside the carry chain that reads the table runs from the carry, where it gets the mark.
+    assert_eq!(
+        super::carry_after::leak(Some(&left)).as_deref(),
+        Some(&[login_row].into())
+    );
     let changed = left.baseline.expect("a baseline").held_logins.onrun_changed;
     assert_eq!(*changed, [login_row].into());
 }
