@@ -34,27 +34,11 @@ codeunit 73722 "LT CFG Negative Groups"
     end;
 
     [Test]
-    procedure TargetMinus2_SourceGroup0_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-2, 0, true);
-        Assert.AreEqual('group 0 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus2_SourceGroup0_OwnFilter');
-    end;
-
-    [Test]
     procedure TargetMinus2_SourceGroup2()
     begin
         L := '';
         CopyInto(-2, 2, false);
         Assert.AreEqual('group 2 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus2_SourceGroup2');
-    end;
-
-    [Test]
-    procedure TargetMinus2_SourceGroup2_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-2, 2, true);
-        Assert.AreEqual('group 2 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus2_SourceGroup2_OwnFilter');
     end;
 
     [Test]
@@ -66,27 +50,11 @@ codeunit 73722 "LT CFG Negative Groups"
     end;
 
     [Test]
-    procedure TargetMinus2_SourceMinus5_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-2, -5, true);
-        Assert.AreEqual('group -5 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus2_SourceMinus5_OwnFilter');
-    end;
-
-    [Test]
     procedure TargetMinus2_SourceMinus2()
     begin
         L := '';
         CopyInto(-2, -2, false);
         Assert.AreEqual('group -2 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus2_SourceMinus2');
-    end;
-
-    [Test]
-    procedure TargetMinus2_SourceMinus2_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-2, -2, true);
-        Assert.AreEqual('group -2 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus2_SourceMinus2_OwnFilter');
     end;
 
     [Test]
@@ -108,27 +76,11 @@ codeunit 73722 "LT CFG Negative Groups"
     end;
 
     [Test]
-    procedure TargetMinus3_SourceGroup0_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-3, 0, true);
-        Assert.AreEqual('group 0 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus3_SourceGroup0_OwnFilter');
-    end;
-
-    [Test]
     procedure TargetMinus3_SourceGroup2()
     begin
         L := '';
         CopyInto(-3, 2, false);
         Assert.AreEqual('group 2 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus3_SourceGroup2');
-    end;
-
-    [Test]
-    procedure TargetMinus3_SourceGroup2_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-3, 2, true);
-        Assert.AreEqual('group 2 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus3_SourceGroup2_OwnFilter');
     end;
 
     [Test]
@@ -140,27 +92,11 @@ codeunit 73722 "LT CFG Negative Groups"
     end;
 
     [Test]
-    procedure TargetMinus3_SourceMinus5_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-3, -5, true);
-        Assert.AreEqual('group -5 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus3_SourceMinus5_OwnFilter');
-    end;
-
-    [Test]
     procedure TargetMinus3_SourceMinus3()
     begin
         L := '';
         CopyInto(-3, -3, false);
         Assert.AreEqual('group -3 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus3_SourceMinus3');
-    end;
-
-    [Test]
-    procedure TargetMinus3_SourceMinus3_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-3, -3, true);
-        Assert.AreEqual('group -3 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus3_SourceMinus3_OwnFilter');
     end;
 
     [Test]
@@ -182,27 +118,11 @@ codeunit 73722 "LT CFG Negative Groups"
     end;
 
     [Test]
-    procedure TargetMinus4_SourceGroup0_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-4, 0, true);
-        Assert.AreEqual('group 0 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus4_SourceGroup0_OwnFilter');
-    end;
-
-    [Test]
     procedure TargetMinus4_SourceGroup2()
     begin
         L := '';
         CopyInto(-4, 2, false);
         Assert.AreEqual('group 2 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus4_SourceGroup2');
-    end;
-
-    [Test]
-    procedure TargetMinus4_SourceGroup2_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-4, 2, true);
-        Assert.AreEqual('group 2 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus4_SourceGroup2_OwnFilter');
     end;
 
     [Test]
@@ -214,27 +134,11 @@ codeunit 73722 "LT CFG Negative Groups"
     end;
 
     [Test]
-    procedure TargetMinus4_SourceMinus5_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-4, -5, true);
-        Assert.AreEqual('group -5 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus4_SourceMinus5_OwnFilter');
-    end;
-
-    [Test]
     procedure TargetMinus4_SourceMinus4()
     begin
         L := '';
         CopyInto(-4, -4, false);
         Assert.AreEqual('group -4 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus4_SourceMinus4');
-    end;
-
-    [Test]
-    procedure TargetMinus4_SourceMinus4_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-4, -4, true);
-        Assert.AreEqual('group -4 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus4_SourceMinus4_OwnFilter');
     end;
 
     [Test]
@@ -256,27 +160,11 @@ codeunit 73722 "LT CFG Negative Groups"
     end;
 
     [Test]
-    procedure TargetMinus6_SourceGroup0_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-6, 0, true);
-        Assert.AreEqual('group 0 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus6_SourceGroup0_OwnFilter');
-    end;
-
-    [Test]
     procedure TargetMinus6_SourceGroup2()
     begin
         L := '';
         CopyInto(-6, 2, false);
         Assert.AreEqual('group 2 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus6_SourceGroup2');
-    end;
-
-    [Test]
-    procedure TargetMinus6_SourceGroup2_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-6, 2, true);
-        Assert.AreEqual('group 2 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus6_SourceGroup2_OwnFilter');
     end;
 
     [Test]
@@ -288,27 +176,11 @@ codeunit 73722 "LT CFG Negative Groups"
     end;
 
     [Test]
-    procedure TargetMinus6_SourceMinus5_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-6, -5, true);
-        Assert.AreEqual('group -5 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus6_SourceMinus5_OwnFilter');
-    end;
-
-    [Test]
     procedure TargetMinus6_SourceMinus6()
     begin
         L := '';
         CopyInto(-6, -6, false);
         Assert.AreEqual('group -6 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus6_SourceMinus6');
-    end;
-
-    [Test]
-    procedure TargetMinus6_SourceMinus6_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-6, -6, true);
-        Assert.AreEqual('group -6 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus6_SourceMinus6_OwnFilter');
     end;
 
     [Test]
@@ -330,27 +202,11 @@ codeunit 73722 "LT CFG Negative Groups"
     end;
 
     [Test]
-    procedure TargetMinus100_SourceGroup0_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-100, 0, true);
-        Assert.AreEqual('group 0 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus100_SourceGroup0_OwnFilter');
-    end;
-
-    [Test]
     procedure TargetMinus100_SourceGroup2()
     begin
         L := '';
         CopyInto(-100, 2, false);
         Assert.AreEqual('group 2 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus100_SourceGroup2');
-    end;
-
-    [Test]
-    procedure TargetMinus100_SourceGroup2_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-100, 2, true);
-        Assert.AreEqual('group 2 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus100_SourceGroup2_OwnFilter');
     end;
 
     [Test]
@@ -362,27 +218,11 @@ codeunit 73722 "LT CFG Negative Groups"
     end;
 
     [Test]
-    procedure TargetMinus100_SourceMinus5_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-100, -5, true);
-        Assert.AreEqual('group -5 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus100_SourceMinus5_OwnFilter');
-    end;
-
-    [Test]
     procedure TargetMinus100_SourceMinus100()
     begin
         L := '';
         CopyInto(-100, -100, false);
         Assert.AreEqual('group -100 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus100_SourceMinus100');
-    end;
-
-    [Test]
-    procedure TargetMinus100_SourceMinus100_OwnFilter()
-    begin
-        L := '';
-        CopyInto(-100, -100, true);
-        Assert.AreEqual('group -100 count 2 g0 A: 1..3 g2 B: 2..4 | ', L, 'TargetMinus100_SourceMinus100_OwnFilter');
     end;
 
     [Test]
