@@ -267,6 +267,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lock_table_wait.rs`: Errors LockTable raises before it locks. Entry: `lock_table_wait_check`.
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
+- `query_captions.rs`: Captions of query columns. Entry: `column_caption`.
 - `platform/` (35 files): Platform system table rows. Entry: `Providers`.
 - `queries.rs`: Query objects. Entry: `query_op`.
 - `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
