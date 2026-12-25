@@ -735,6 +735,9 @@ pub(crate) struct PageClients {
     /// The insert `insert_draft` runs next is the one the first call on a part without a link makes
     /// (`pages/new_host_part_access.rs`): the parts read nothing again; taken by `insert_draft`.
     pub(crate) insert_keeps_parts: bool,
+    /// The depth of the call stack at which the parts of a page read their rows past a waiting Insert error
+    /// (`parts_read_past_waiting_insert`).
+    pub(crate) parts_read_past_insert: Option<usize>,
     /// The open that starts next is a TestPage's own OpenEdit, OpenView or OpenNew (taken by `open_page_as`).
     pub(crate) test_open: bool,
     /// How many test methods the runner started in this session (`Session::start_test_method`): a page records it at each open

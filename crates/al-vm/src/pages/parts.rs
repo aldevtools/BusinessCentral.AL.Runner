@@ -501,6 +501,10 @@ impl Session {
     }
 
     fn sync_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
+        self.parts_read_past_waiting_insert(st, |s| s.read_parts_with(st, how))
+    }
+
+    fn read_parts_with(&mut self, st: &St, how: Sync) -> Result<(), Signal> {
         // Every part reads its rows now, so the reload a drilldown's Update left (`part_reload_two_parts.rs`) is done.
         st.borrow_mut().part_pass.deferred = false;
         Self::clear_write_marks(st);

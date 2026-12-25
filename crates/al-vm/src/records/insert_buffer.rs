@@ -918,7 +918,7 @@ impl Session {
     /// sends the queue (corpus:"LT P146 TableExt Protected"/P146_Triggers_BaseThenExtension).
     pub(crate) fn raise_deferred_insert_of(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         let deferred = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.table == t.object as usize);
-        if rec.borrow().temporary || !deferred {
+        if rec.borrow().temporary || !deferred || self.page_reads_past_waiting_insert() {
             return Ok(());
         }
         let e = self.tx.open.deferred_insert.take().expect("checked").error;

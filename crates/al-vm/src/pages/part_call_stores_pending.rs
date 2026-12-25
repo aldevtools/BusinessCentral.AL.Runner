@@ -14,7 +14,11 @@
 //!
 //! A row such a call stored is held after a later edit in the same control: no part call and no write to a part stores it, Close
 //! does (F_*, H_Card_Name_Name_*, also on another row, H_Card_Name_Next_Name_Others). An edit in another control, or a write
-//! to a part in between, ends that (H_Card_Name_Qty_Others, H_Card_Name_OthersSetValue_Name_Extras): `held_until_close`.
+//! to a part in between, ends that (H_Card_Name_Qty_Others, H_Card_Name_OthersSetValue_Name_Extras): `held_until_close`. When a held
+//! row waits at Close, the host is stored before its parts (C_Card_HeldSibling_*, `close_saves_held_edit_first`).
+//!
+//! A duplicate Insert of the triggers of such a save fails nothing: its error waits, and Close raises it (D_*, E_*,
+//! `take_insert_error_left_by_page`). The page's own reads of its parts leave it waiting (`parts_read_past_waiting_insert`).
 //!
 //! A save that fails is swallowed (`part_save_swallowed.rs` `swallow_part_call_save`). The insert
 //! of a new host nothing was typed into is another rule (`new_host_on_part_access`). A part without a source table has its own
@@ -313,6 +317,29 @@ impl Session {
         }
         assume(Assumption::PageCloseRaisesWaitingInsert);
         self.take_deferred_insert_error()
+    }
+
+    /// Runs `f`, in which the parts of `st` read their rows. The reads the page itself makes leave the error of a duplicate Insert
+    /// waiting that a save at a part call of `st` left (E_Card_DUP_LinesValue_GoToRecord), or that this save leaves now; a read in
+    /// the AL code of a part raises it, as one of the test does.
+    pub(super) fn parts_read_past_waiting_insert<T>(
+        &mut self,
+        st: &St,
+        f: impl FnOnce(&mut Self) -> Result<T, Signal>,
+    ) -> Result<T, Signal> {
+        let left = (self.tx.open.deferred_insert.as_ref()).and_then(|d| d.left_by_page);
+        let past = st.borrow().part_call_saving || left == Some(Rc::as_ptr(st) as usize);
+        let frames = past.then_some(self.call_stack.len());
+        let before = std::mem::replace(&mut self.pages.parts_read_past_insert, frames);
+        let r = f(self);
+        self.pages.parts_read_past_insert = before;
+        r
+    }
+
+    /// Whether the read that runs now is one of [`Self::parts_read_past_waiting_insert`] and no AL code of a part made it. The
+    /// error it leaves waiting comes out under assumption `page-close-raises-waiting-insert`.
+    pub(crate) fn page_reads_past_waiting_insert(&self) -> bool {
+        self.pages.parts_read_past_insert == Some(self.call_stack.len())
     }
 
     /// An action of the page while such an error waits: BC ends the page with a CLR exception (E_Card_DUP_LinesValue_Action).

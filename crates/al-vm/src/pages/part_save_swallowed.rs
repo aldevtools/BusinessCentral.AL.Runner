@@ -36,7 +36,8 @@
 //! Afterwards the host and its parts store nothing any more, at a part call, at a write to a part or at Close, also not a value
 //! typed after the failure (K_Card_FAIL_Qty, K_Card_FAIL_Qty_Close, K_Card_FAIL_OthersSetValue, G_Card_OK_LinesValue).
 //! The host's Next(), Previous() and Last() answer false, First() true, and New() starts nothing (Fail_*_ThenNext ...
-//! Fail_*_ThenNew, K_Card_FAIL_Next). A SetValue of a control whose field runs a validate trigger raises TestValidation,
+//! Fail_*_ThenNew, K_Card_FAIL_Next). The other later calls of the host and its parts answer as M_*, N_* and S_* measured them
+//! (`answer_after_swallowed_part_save`, `shown_row_after_swallowed_part_save`). A SetValue of a control whose field runs a validate trigger raises TestValidation,
 //! "This field cannot be validated since the key fields are not valid.", with the Refresh hint on a Card and a Document host
 //! (Fail_*_ThenTypedValidated). An `Error('')` leaves the edit pending: Close saves again (K_Card_EMPTY).
 //!
