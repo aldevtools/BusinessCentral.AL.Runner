@@ -21,17 +21,17 @@
 //!
 //! The served set. `Report.SaveAs` static or on a variable, to a stream or a file, with or without a parameters text or a
 //! RecordRef. Never: a processing-only report, the company build, an allow-listed report. "Standalone app only": no corpus
-//! cell yet, wanted in corpus pull request 2670. The default layout decides, not how many layouts the report declares or in
-//! which order.
+//! cell. The default layout decides, not how many layouts the report declares or in which order. The "RXE" codeunits are in
+//! corpus pull request 2670, measured on the 28 series, minor 5.
 //!
 //! | Report | Format | Selection | Evidence |
 //! |---|---|---|---|
-//! | no extension, any layouts | Xml | any (an Xml save reads none) | corpus PR 2460; with a selection: standalone app only |
+//! | no extension, any layouts | Xml | any (an Xml save reads none) | corpus PR 2460; with a selection: corpus PR 2670, the "RXE" codeunits |
 //! | no extension, an RDLC layout file | Pdf, Excel, Word | none | corpus-pr2460:"RPT ColErr Fmt Tests" |
 //! | no extension, an RDLC and a Word layout (properties or a rendering section) and a default that names the RDLC one | Pdf, Excel, Word | none | corpus-pr2752:"RPT ColErr Layouts Tests" |
 //! | no extension, the same with a default that names the Word one, or `WordLayout` alone with `DefaultLayout = Word` | Pdf, Word, Html | none | corpus-pr2752:"RPT ColErr Layouts Tests" |
-//! | no extension, any other RDLC, Word or Excel default layout | Pdf, Word, Excel, Html where the save table runs the report | none, company row, tenant row | standalone app only |
-//! | no extension, a Custom default layout | Pdf, Word, Excel, Html | none, a tenant row of a Custom layout | standalone app only |
+//! | no extension, any other RDLC, Word or Excel default layout | Pdf, Word, Excel, Html where the save table runs the report | none, company row, tenant row | corpus PR 2670: "RXE Property Tests", "RXE Rendering Tests", "RXE All Rdlc Tests", "RXE All Word Tests", "RXE All Excel Tests"; an `ExcelLayout` property: standalone app only |
+//! | no extension, a Custom default layout | Pdf, Word, Excel, Html | none, a tenant row of a Custom layout | corpus PR 2670: "RXE Rendering Tests" (no tenant row), "RXE All Custom Tests" |
 //! | one extension that adds columns, a trigger or an RDLC layout ([`Session::extended_column_cell_served`]) | Xml, Pdf, Excel, Word | none | corpus-pr2460:"RPT ColErr Fmt Tests" |
 //!
 //! Every other save refuses, as before the assumption:
