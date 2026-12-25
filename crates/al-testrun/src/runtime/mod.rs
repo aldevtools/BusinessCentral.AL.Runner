@@ -1433,6 +1433,8 @@ mod min_row_version_tests;
 #[cfg(test)]
 mod missing_object_caller_tests;
 pub(crate) mod narrowing;
+#[cfg(test)]
+mod no_company_tests;
 mod not_run_link;
 mod numbers_taken;
 mod order_hint;

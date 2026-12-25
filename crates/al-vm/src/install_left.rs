@@ -251,7 +251,7 @@ impl Session {
             report_refusal_after_denial: _,
             permission_caller: _,
             permission_run_object: _,
-            keyref_receiver_local: _,
+            ref_receiver_local: _,
             test_object: _,
             http_policy: _,
             scratch_messages: _,
@@ -275,6 +275,9 @@ impl Session {
             // and the test session does not see the install run's SingleInstance state (al-testrun `install.rs`). So the
             // new session's `Sources::default()` is exact after any install code (issue 9227).
             blob_sources: _,
+            // Install code gives its marks to the tables it wrote (`Session::mark_tables_written_by`); the rows carry them:
+            // `Baseline::marked_tables`.
+            marks: _,
             // Checked (`not_as_new_why`).
             error_scopes: _,
             // Checked too (the `refuse` class, `session_fields.rs`).

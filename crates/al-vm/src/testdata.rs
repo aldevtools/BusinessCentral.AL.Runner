@@ -430,7 +430,7 @@ pub(crate) struct TestBacking {
     /// baseline over test data for its next request, and the engine stays free to be set for that request
     /// (al-runtime issue 5856).
     program: Arc<al_ir::Program>,
-    tables: Arc<[Option<Arc<TableDef>>]>,
+    tables: crate::tables::Tables,
     /// `Engine::uid` of the engine whose program and tables these are.
     engine_uid: u64,
     data: TestData,
