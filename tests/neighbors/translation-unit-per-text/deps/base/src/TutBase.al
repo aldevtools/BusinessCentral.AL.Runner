@@ -79,3 +79,10 @@ page 52138 "TUT Close Card"
         Error('next failed');
     end;
 }
+
+page 52139 "TUT Unread Ext Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Base Row";
+    Caption = 'Unread ext card';
+}

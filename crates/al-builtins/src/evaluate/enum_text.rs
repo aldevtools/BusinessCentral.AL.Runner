@@ -71,7 +71,8 @@ pub(super) fn enum_text(
     Ok(match found {
         Some(o) => Parsed::Value(Value::Enum(*id, o)),
         None if c.ret_used() => Parsed::Rejected,
-        // The source caption that an en-US unit replaces: rejected like any other text, with a text no probe measures.
+        // The source caption that an en-US unit replaces: `Evaluate` answers false for it, and a statement whose `Evaluate` answers
+        // false raises this code (corpus:"LT FM Eval Enum"/Evaluate_Enum_2 `abc|st`). No probe measures the words.
         None if plain.is_some_and(|p| p.is_some()) => {
             return Err(Signal::Error(Box::new(unpinned_text_error(
                 "InvalidOptionString",

@@ -43,6 +43,26 @@
           <target>Enu class US</target>
           <note from="Xliff Generator" annotates="general" priority="3">Page TUT Enu Card - Control ClassText - Property Caption</note>
         </trans-unit>
+        <trans-unit id="Enum 1297790853 - EnumValue 381557584 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>E one</source>
+          <target>E one US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT E Enum - EnumValue Ma - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 4050993152 - EnumValue 381557584 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>B one</source>
+          <target>B one US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT B Enum - EnumValue Ma - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3745054150 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Reader tab</source>
+          <target>Reader tab US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TUT Reader Row - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 3935301968 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Reader page</source>
+          <target>Reader page US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Page TUT Reader Card - Property Caption</note>
+        </trans-unit>
       </group>
     </body>
   </file>

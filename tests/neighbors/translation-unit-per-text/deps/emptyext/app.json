@@ -24,6 +24,12 @@
       "name": "Translation Unit Base",
       "publisher": "alrunner",
       "version": "1.0.0.0"
+    },
+    {
+      "id": "7c0e51d4-93ab-4f6e-8d27-5b1f0a6c9e34",
+      "name": "Translation Unit Enu Base",
+      "publisher": "alrunner",
+      "version": "1.0.0.0"
     }
   ],
   "features": [

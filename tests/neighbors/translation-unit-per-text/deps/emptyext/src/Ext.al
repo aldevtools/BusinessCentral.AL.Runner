@@ -24,3 +24,9 @@ pageextension 52153 "TUT Close Card Ext" extends "TUT Close Card"
 {
     Caption = 'Close card ext caption';
 }
+
+// The de-DE file of this app holds no unit of an enum extension.
+enumextension 52154 "TUT Enu Base Ext 2" extends "TUT Enu Base Enum 2"
+{
+    value(52154; Six) { Caption = 'Added six'; }
+}

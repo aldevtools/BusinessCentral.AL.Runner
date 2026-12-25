@@ -56,6 +56,26 @@
           <source>Same caption</source>
           <target>Same caption</target>
         </trans-unit>
+        <trans-unit id="Enum 2893603142 - EnumValue 381557584 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>D one</source>
+          <target>D one DE</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT D Enum - EnumValue Ma - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Enum 4050993152 - EnumValue 381557584 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>B one</source>
+          <target>B one DE</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT B Enum - EnumValue Ma - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 3745054150 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Reader tab</source>
+          <target>Reader tab DE</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TUT Reader Row - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 3935301968 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Reader page</source>
+          <target>Reader page DE</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Page TUT Reader Card - Property Caption</note>
+        </trans-unit>
       </group>
     </body>
   </file>
