@@ -284,7 +284,10 @@ pub(crate) fn code_name(
             weekdays[weekday]
         }
     };
-    let refuse = |why: &str| Err(format!("{base} in the language {language} ({why})"));
+    let refuse = |why: &str| {
+        let width = width.map_or_else(String::new, |w| format!(",{w}"));
+        Err(format!("{base}{width} in the language {language} ({why})"))
+    };
     match language {
         1033 => return Ok(of((&MONTHS, &WEEKDAYS))),
         // `december woensdag` as a report's language (corpus:"LT RLN Tests"/RLN_SaveAsVariable_Language2067); no other name and no
