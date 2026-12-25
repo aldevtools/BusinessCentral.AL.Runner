@@ -873,8 +873,8 @@ mod tests {
         if let Value::Library(_, h) = v
             && let LibraryValue::InStream(s) = &mut *h.borrow_mut()
         {
-            s.set_pos(s.cursor() + n);
-            s.text_len_pos = s.cursor();
+            s.pos.advance(n);
+            s.text_len_pos = s.pos.get();
         }
     }
 
@@ -892,7 +892,7 @@ mod tests {
     fn pos_of(v: &Value) -> usize {
         match v {
             Value::Library(_, h) => match &*h.borrow() {
-                LibraryValue::InStream(s) => s.cursor(),
+                LibraryValue::InStream(s) => s.pos.get(),
                 _ => unreachable!(),
             },
             _ => unreachable!(),
@@ -903,7 +903,7 @@ mod tests {
         if let Value::Library(_, h) = v
             && let LibraryValue::InStream(s) = &mut *h.borrow_mut()
         {
-            s.set_pos(pos);
+            s.pos.set(pos);
         }
     }
 

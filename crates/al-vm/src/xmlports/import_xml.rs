@@ -478,7 +478,8 @@ impl Session {
         // assumption `xmlport-import-whole-source`, pinned on corpus master since bump 1030). From a position inside the stream:
         // `Assumption::XmlPortXmlImportInsideSource`. A text-format import takes the bytes from the read position on.
         let bytes = if xp.format == ir::XmlFormat::Xml {
-            if st.cursor() != 0 && st.cursor() < st.len() {
+            let pos = st.pos.get();
+            if pos != 0 && pos < st.len() {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlPortXmlImportInsideSource);
             }
             st.with_data(<[u8]>::to_vec)
@@ -1315,7 +1316,7 @@ impl Session {
                 other => other?,
             }
         };
-        crate::platform::relation_field_no_readers::al_write(&mut rec.borrow_mut().fields, pos, value.clone());
+        crate::platform::assumed_value::al_write(&mut rec.borrow_mut().fields, pos, value.clone());
         // One blank names member 0 of an Enum or Option as the empty text does (corpus:"LT Y72 XP TextType Enum"/BlankAttribute_Import_Literal `one blank attributes`).
         let blank = text.is_empty() || (matches!(ty, RtType::Enum(_) | RtType::Option(_)) && text.trim().is_empty());
         if let Some(shape) = self.xp_after_assign_shape(schema, node, &rec, pos)? {

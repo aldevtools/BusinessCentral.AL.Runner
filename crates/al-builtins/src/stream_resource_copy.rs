@@ -40,7 +40,7 @@ fn restart_measured(s: &InState) -> bool {
     }
 }
 
-/// Whether the whole copy of `s`, which stands at `s.pos()`, leaves it there. True for a resource (no encoding argument, no image
+/// Whether the whole copy of `s`, which stands at `s.pos`, leaves it there. True for a resource (no encoding argument, no image
 /// file) or a legacy layout stream at its start that no other use marked (`hit_end`, a hand to `HttpContent`, an owner out of
 /// scope, a stream never created, a `:=` share, a call-stack mark and the line-break call of `Base64Convert` are not measured here).
 /// A stream a `ResetPosition` or `Position := 1` brought back to its start is a fresh one (H1 cells: after a read of 2, a whole
@@ -56,7 +56,7 @@ pub(crate) fn stays_after_whole_copy(s: &InState) -> bool {
         Made::RdlcLayout | Made::WordLayout => Assumption::ImageHandlerMeasuredImages,
         Made::Resource | Made::HttpContent | Made::Other => return false,
     };
-    let stays = s.cursor() == 0
+    let stays = s.pos.get() == 0
         && (!s.moved_by_call || restart_measured(s))
         && !(s.hit_end || s.shared_by_assign || s.marked_by_other_use());
     if stays {
@@ -89,7 +89,7 @@ mod tests {
             &InState::snapshot(b"<r/>".to_vec(), Encoding::MsDos).made_by(Made::RdlcLayout)
         ));
         let mut read = resource(b"hello");
-        read.set_pos(2);
+        read.pos.set(2);
         assert!(!stays_after_whole_copy(&read));
         let mut ended = resource(b"hello");
         ended.hit_end = true;

@@ -1,7 +1,7 @@
 //! Which implementation `Evaluate` (`System.Evaluate#1`) lowers to, chosen by its target.
 //!
 //! Which builtin `Evaluate` lowers to, by its target (an Option field with captions, a `var` Option
-//! parameter declared without members or an element of a `var` array of them, an IsolationLevel variable, an Option variable, an Enum variable or field, a Date variable, a
+//! parameter declared without members or an element of a `var` array of them, an IsolationLevel variable, an Option variable, an Enum variable or field, a Date or Boolean variable, a
 //! bounded Text or Code). Entry points: `evaluate_id`.
 use super::*;
 
@@ -65,6 +65,12 @@ impl Lowerer<'_> {
         let guid_or_record_id = matches!(self.ty_of(a), Ty::Guid) || self.is_record_id(a);
         if guid_or_record_id && (self.declared_local(a) || self.var_parameter(a)) {
             return "System.EvaluateLocalVariable#1";
+        }
+        // A Boolean variable of the routine's `var` section or `var` parameter, without a format number: the texts of
+        // corpus:"LT GL Boolean Words"/TryEvaluate and corpus:"LT GL Boolean Words"/TryEvaluateRaise were measured on these
+        // targets only (al-builtins `filter_boolean_words::EvaluateCall`). Every other target keeps the plain id.
+        if arity == 2 && matches!(self.ty_of(a), Ty::Boolean) && (self.declared_local(a) || self.var_parameter(a)) {
+            return "System.EvaluateBooleanVariable#1";
         }
         // A number without a format number: the filter texts of al-builtins `evaluate/filter_text.rs` were measured on these
         // targets only.

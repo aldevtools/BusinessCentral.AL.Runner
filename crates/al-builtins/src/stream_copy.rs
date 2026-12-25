@@ -69,13 +69,8 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
         // no mark: a marked empty buffer would say its size is greater than 0 (corpus:"LT StT CopyStream"/CopyFromMidPosition,
         // a copy takes the bytes from the source's position; corpus:"Test Blob"/Blob_CopyStream_WithoutCalcFields_DestinationIsEmpty).
         let (nothing, bytes) = match &mut *in_state(Some(&mut a[1]))? {
-            LibraryValue::InStream(s) => {
-                if s.nothing_left() {
-                    (true, Vec::new())
-                } else {
-                    (false, s.drain_placeholder())
-                }
-            }
+            LibraryValue::InStream(s) if s.nothing_left() => (true, Vec::new()),
+            LibraryValue::InStream(s) => (false, s.drain_placeholder()),
             _ => unreachable!("of_in found an InStream"),
         };
         let appended = write_bytes_at(&out, &bytes);
@@ -103,7 +98,7 @@ pub(crate) fn copy_stream(ctx: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Val
             crate::stream_after_stop::before_other_writer(&out);
         }
         let start = crate::stream_self_copy::shared_start(&out, s);
-        call_stack = s.copies_call_stack_text(s.pos(), s.len().saturating_sub(s.pos()));
+        call_stack = s.copies_call_stack_text(s.pos.get(), s.len().saturating_sub(s.pos.get()));
         // A resource or legacy layout stream at its start stays there (`stream_resource_copy`).
         let rest = if crate::stream_resource_copy::stays_after_whole_copy(s) {
             s.rest()
@@ -182,7 +177,7 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
         } else {
             None
         };
-        let from = shared.map_or(s.pos(), |start| start.at);
+        let from = shared.map_or(s.pos.get(), |start| start.at);
         let left = s.len().saturating_sub(from);
         // A shared start answers for an empty Blob too (a stored row read without CalcFields, StoredRowGet_CopyCount3_Error: the
         // error below), so the empty-stream answers of main apply only without one.
@@ -237,12 +232,12 @@ fn copy_stream_count(ctx: &mut dyn Ctx, a: &mut [Value]) -> NResult {
                 // The copy-from InStream stands at p + 2n afterwards, Position 2n + 1 from 0 (corpus PR 1978
                 // ImageHandlerSelfCopyAfterCount.al, Counts 3 to 5 on Blobs of 6 and 10 bytes, after a read of 2 and after
                 // WriteText('X'): AfterCount_*; the copy writes at p + n, so p + 2n is where it stopped writing).
-                s.set_pos(p + 2 * n);
+                s.pos.set(p + 2 * n);
                 buf.visible()[p..p + n].to_vec()
             }
             None => {
                 let taken = s.rest()[..n].to_vec();
-                s.set_pos(s.cursor() + n);
+                s.pos.advance(n);
                 taken
             }
         };

@@ -195,8 +195,8 @@ pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
     let mark = of(&buf).filter(|m| is_pdf(m))?.clone();
     let single_byte = matches!(s.enc, crate::stream::Encoding::Windows | crate::stream::Encoding::MsDos);
     let (start, end) = match read {
-        PdfRead::Eos | PdfRead::Byte | PdfRead::Char => (s.pos(), s.pos() + 1),
-        PdfRead::Text(n) => (s.pos(), s.pos().saturating_add(n)),
+        PdfRead::Eos | PdfRead::Byte | PdfRead::Char => (s.pos.get(), s.pos.get() + 1),
+        PdfRead::Text(n) => (s.pos.get(), s.pos.get().saturating_add(n)),
     };
     let decodes_ahead = matches!(read, PdfRead::Text(_) | PdfRead::Char) && !single_byte;
     if !buf.bytes.starts_with(PDF_PREFIX) || end > PDF_PREFIX.len() || decodes_ahead {
@@ -205,11 +205,11 @@ pub fn pdf_read(v: &Value, read: PdfRead) -> Option<Result<PdfAnswer, Signal>> {
     Some(Ok(match read {
         PdfRead::Eos => PdfAnswer::Eos(false),
         PdfRead::Byte | PdfRead::Char => {
-            s.set_pos(end);
+            s.pos.set(end);
             PdfAnswer::Byte(PDF_PREFIX[start])
         }
         PdfRead::Text(_) => {
-            s.set_pos(end);
+            s.pos.set(end);
             PdfAnswer::Text(PDF_PREFIX[start..end].to_vec())
         }
     }))
@@ -491,6 +491,28 @@ pub fn pdf_in(r: Option<&Value>, a: &mut [Value], what: PdfRead) -> Option<Resul
             Value::Integer(n)
         }
     }))
+}
+
+impl crate::stream::InState {
+    /// The bytes of a placeholder report output from the read position on, for a byte copy that does not look at them
+    /// (`placeholder_output`; [`crate::stream::InState::rest`] counts as a read of the content). Empty for any other stream.
+    pub(crate) fn placeholder_rest(&self) -> Vec<u8> {
+        let crate::stream::Source::Live(b) = &self.source else {
+            return Vec::new();
+        };
+        let buf = b.borrow();
+        if of(&buf).is_none() {
+            return Vec::new();
+        }
+        buf.bytes[self.pos.get().min(buf.bytes.len())..].to_vec()
+    }
+
+    /// [`crate::stream::InState::placeholder_rest`], and moves past what it took.
+    pub fn drain_placeholder(&mut self) -> Vec<u8> {
+        let rest = self.placeholder_rest();
+        self.pos.advance(rest.len());
+        rest
+    }
 }
 
 #[cfg(test)]

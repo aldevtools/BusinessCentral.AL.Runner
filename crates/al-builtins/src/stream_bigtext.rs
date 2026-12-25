@@ -11,7 +11,7 @@ use crate::value::Value;
 /// A stream read part way, invalid UTF-8 and an odd UTF-16 length are not pinned.
 pub(crate) fn read_all_text(stream: &mut Value) -> Result<String, Signal> {
     with_in(Some(stream), |s| {
-        let (enc, pos, len) = (s.enc, s.pos(), s.len());
+        let (enc, pos, len) = (s.enc, s.pos.get(), s.len());
         if pos != 0 && pos < len {
             return unsupported("BigText.Read of a stream that was read part way (not pinned)");
         }

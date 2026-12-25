@@ -66,6 +66,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
 - `filter_option_caption.rs`: Captions an Option filter value may name. Entries: `with_captions`, `member`.
 - `filter_at_sign.rs`: `@` alone and `<>@` alone answer as BC reads the rows. Entry: `AtSignRows`.
+- `filter_date.rs`: Date and DateFormula filter texts that are words. Entry: `date_filter_value`.
 - `filter_collation.rs`: Filters on unmeasured letters. Entry: `collation_refusal`.
 - `format.rs`: `Format(Value [, Length] [, FormatNumber])`. Entry: `FormatCtx`.
 - `format/length.rs`: What a length does in `Format`.
@@ -75,13 +76,15 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `http/mod.rs`: HttpClient, HttpRequestMessage, HttpResponseMessage. Entry: `native_for`.
 - `iso.rs`: ISO 8601 text to AL date/time values. Entry: `days_in_month`.
 - `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue: their methods on the node of a variable. Entry: `Handle`, `JsonCell`.
-- `json/var.rs`: The value of a Json variable: a variable object that points at a node, what keeps the object and what gives a new one. Entry: `handle_of`, `object_on`, `repoint`, `array_element_copy`.
+- `json/var.rs`: A Json variable's object and its node. Entry: `handle_of`, `object_on`, `repoint`, `array_element_copy`.
 - `json/`: JSON. Entry: `parse_read_from`. Files: `parse.rs`, `tolerant.rs`, `scalars.rs`, `yaml.rs`, `search_eq.rs`, `unassigned_null.rs`
 - `lib.rs`: Crate root of the AL standard library: values.
 - `decimal_scale.rs`: Decimals a Decimal shows where its scale is seen. Entry: `shown`.
 - `mathfns.rs`: Round and Power. Entry: `round`.
 - `media.rs`: `Media` and `MediaSet` fields (corpus media/). Entry: `Id`.
+- `media_image_mime.rs`: MIME check. Entry: `check`.
 - `media_export.rs`: Which media `Media.ExportStream` gives back byte for byte. Entry: `exports_unchanged`.
+- `media_nothing_left.rs`: ImportStream of a source with nothing left. Entry: `check`.
 - `media_word_package.rs`: What the ImportFile and ImportStream of Media… Entry: `media_import_file`.
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
 - `native/mod.rs`: Native builtin implementations.
@@ -104,16 +107,16 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `querybuiltins.rs`: `Query` variable methods.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` methods, and the FieldNotFound text. Entry: `field_not_found_text`.
 - `recordref_closed.rs`: RecordRef that is not open, never opened or closed. Entry: `not_open`.
-- `sessionfns.rs`: Session state builtins.
+- `sessionfns.rs`: Builtins that act on session state.
 - `sessiontypes.rs`: `SessionSettings` and `Notification`. Entry: `native_for`.
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: Streams over Blob fields. Entry: `BlobBuf`.
-- `stream/position.rs`: InStream position. Entry: `pos`.
 - `stream_bigtext.rs`: BigText.Read and Write. Entry: `read_all_text`, `write_bigtext`.
 - `stream_borrowed.rs`: .NET position in a Blob. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
 - `stream_copy_cut.rs`: Where CopyStream ends the Blob. Entry: `cut`.
+- `stream_position.rs`: Stream offset. Entry: `Position`.
 - `stream_self_copy.rs`: Position of one Blob's streams. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
@@ -121,7 +124,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `rendered_text.rs`: Rendered Html content in a Text value.
 - `sysenum.rs`: Platform option types whose values AL writes… Entry: `members`.
 - `textfns.rs`: Text functions and methods, TextBuilder and BigText. Entry: `secret_or_text`.
-- `instance_cycles.rs`: Frees instances only a reference cycle…
+- `instance_cycles.rs`: Frees the object instances only a reference cycle…
 - `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
 - `marks.rs`: Marks of a state, their transfer and event tables (ADR-088).
 - `load_list.rs`: SetLoadFields list. Entry: `LoadList::request`.
@@ -247,6 +250,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
 - `bg_readisolation_lock.rs`: A page background task's record read under… Entry: `Session::row_locks_read`.
 - `by_value.rs`: By-value copies of records and arrays (ADR-010)… Entry: `Session::record_by_value`.
+- `returned_array.rs`: returned arrays' elements. Entry: `Session::returned_array`.
 - `json_vars.rs`: Arrays of a Json type; which handles of a Json object are no name of it (`var` arguments). Entry: `ReceiverHandles`.
 - `exec/mod.rs`: `exec/compile.rs`, `exec/run.rs`, `exec/open_branch.rs`, `exec/types.rs`. Entry: `ExecProgram::chunk`.
 - `profile.rs`: The AL profiler's call tree. Entry: `ProfileMode`.
@@ -271,10 +275,12 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lock_table_wait.rs`: Errors LockTable raises before it locks. Entry: `lock_table_wait_check`.
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
+- `query_group_key.rs`: Whole group key of an aggregated query, compared at the scan. Entry: `ScanKeys::of`.
 - `platform/` (35 files): Platform system table rows. Entry: `Providers`.
 - `queries.rs`: Query objects. Entry: `query_op`.
 - `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
+- `query_opening.rs`: OnBeforeOpen and the virtual-table error of Query.Open and the saves. Entry: `query_save_read`.
 - `query_reopen.rs`: Query.Open on an open query. Entry: `query_open_started`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records/transfer_errors.rs`: The errors of a failing TransferFields.

@@ -3,7 +3,6 @@
 //! Entry points: `compress_array`, `copy_array` (dispatched by `stream::native_for`), `copy_json_array` (the VM calls it for
 //! an array of a Json type).
 
-use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, Signal, raise, unsupported};
 use crate::value::Value;
@@ -63,41 +62,42 @@ pub fn copy_json_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) 
 /// The copy of `CopyArray`, where `copy` gives the copy of one element.
 fn copy_elements(a: &[Value], copy: fn(&Value) -> Value) -> NResult {
     let (dst, src) = (array_of(&a[0])?, array_of(&a[1])?);
+    let onto_itself = Rc::ptr_eq(&dst, &src);
+    let len = dst.borrow().len();
     let Value::Integer(pos) = a[2] else {
         return unsupported("CopyArray position that is not an Integer");
     };
-    if Rc::ptr_eq(&src, &dst) {
-        assume(Assumption::CopyArraySameArray);
-    }
-    let (src_len, dst_len) = (src.borrow().len(), dst.borrow().len());
+    let src = src.borrow();
     // The length parameter is the Length given, else what is left of the source from Position on. When it is not the length of
     // the destination, the copy raises (corpus:"LT SyT Arrays"/CopyArray_Forms `af30`, `af37`, `af44`, `into smaller`,
     // `from 6`, `from 0`, `count 6`, `count -1`, `from 5 count 2`; CopyArray_Texts). Position 0 and 6 of 5 are pinned, others outside are not.
     let length = match a.get(3) {
         Some(Value::Integer(n)) => i64::from(*n),
-        None if (0..=src_len as i64 + 1).contains(&i64::from(pos)) => src_len as i64 + 1 - i64::from(pos),
+        None if (0..=src.len() as i64 + 1).contains(&i64::from(pos)) => src.len() as i64 + 1 - i64::from(pos),
         None => return unsupported("CopyArray from a position outside the source (not pinned)"),
         Some(other) => return unsupported(format!("CopyArray length {}", other.describe())),
     };
-    if length != dst_len as i64 {
-        return raise_length_mismatch(length, dst_len);
+    if length != len as i64 {
+        return raise_length_mismatch(length, len);
     }
     let Ok(pos) = usize::try_from(pos - 1) else {
         return unsupported("CopyArray position below 1 with a length that fits (not pinned)");
     };
-    if pos + dst_len > src_len {
+    if pos + len > src.len() {
         return unsupported("CopyArray range outside the source (not pinned)");
     }
-    // The two arguments can be one array: the elements are read before the destination is borrowed to be written.
-    let items: Vec<Value> = src.borrow()[pos..pos + dst_len]
-        .iter()
-        .map(|v| {
-            crate::xml::note_collected(v);
-            copy(v)
-        })
-        .collect();
-    for (slot, item) in dst.borrow_mut().iter_mut().zip(items) {
-        *slot = item;
+    // An array copied onto itself stays as it is (measured for issue 9891; assumption copyarray-record-element for records).
+    if onto_itself {
+        return Ok(Value::Null);
+    }
+    let mut dst = dst.borrow_mut();
+    for i in 0..len {
+        // The array a call returned may hold dead elements (al-vm `returned_array.rs`).
+        if let Value::Unknown(why) = &src[pos + i] {
+            return unsupported(why.to_string());
+        }
+        crate::xml::note_collected(&src[pos + i]);
+        dst[i] = copy(&src[pos + i]);
     }
     Ok(Value::Null)
 }

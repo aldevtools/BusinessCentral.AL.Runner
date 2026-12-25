@@ -1776,7 +1776,7 @@ impl Session {
             Value::Library(_, h) => match &*h.borrow() {
                 // A stream at its start sends its bytes; one that stands further on sends all its bytes and its position, since
                 // .NET may seek back before it (DotNetValue::InStreamAt, al-runner issue 7134).
-                LibraryValue::InStream(st) if st.pos() == 0 => {
+                LibraryValue::InStream(st) if st.pos.get() == 0 => {
                     book.ins.push((arg, h.clone(), 0));
                     DotNetValue::InStream(st.rest())
                 }
@@ -1785,7 +1785,7 @@ impl Session {
                     book.ins.push((arg, h.clone(), 0));
                     DotNetValue::InStreamAt {
                         bytes: st.with_data(<[u8]>::to_vec),
-                        at: st.pos().min(st.len()),
+                        at: st.pos.get().min(st.len()),
                     }
                 }
                 LibraryValue::OutStream(blob, _, open, opened_at, _) => {

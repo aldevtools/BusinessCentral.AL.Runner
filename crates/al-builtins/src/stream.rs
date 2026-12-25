@@ -948,14 +948,11 @@ pub(crate) enum Source {
     Live(BlobRef),
 }
 
-mod position;
-
 /// Read position over a source.
 #[derive(Debug)]
 pub struct InState {
     pub(crate) source: Source,
-    /// Private: a reader goes through [`InState::pos`], which counts a use after an import.
-    pos: usize,
+    pub pos: crate::stream_position::Position,
     pub enc: Encoding,
     /// A read already found the stream at its end: the next typed read there raises (corpus:"LT StT Streams"/ReadPastEnd against
     /// corpus:"LT P102 Read Typed" `pastend`: the first one answers 0).
@@ -1000,15 +997,13 @@ pub struct InState {
     pub ended_by_read_text: bool,
     /// What the DotNet `GZipStream`s made on the stream left (`stream_borrowed`).
     pub borrowed: Option<crate::stream_borrowed::Borrowed>,
-    /// `Media.ImportStream` read this stream, so a later use of it depends on where BC leaves it ([`InState::imported`]).
-    imported: bool,
 }
 
 impl InState {
     pub fn snapshot(data: Vec<u8>, enc: Encoding) -> InState {
         InState {
             source: Source::Snapshot(data),
-            pos: 0,
+            pos: Default::default(),
             enc,
             hit_end: false,
             handed_to_content: false,
@@ -1028,7 +1023,6 @@ impl InState {
             moved_by_call: false,
             ended_by_read_text: false,
             borrowed: None,
-            imported: false,
         }
     }
 
@@ -1054,6 +1048,7 @@ impl InState {
     /// it at Position 1 with EOS No, like a fresh stream).
     pub fn moved_by_call(&mut self) {
         self.moved_by_call = true;
+        self.pos.moved_by_al();
         if std::mem::take(&mut self.ended_by_read_text) {
             self.hit_end = false;
         }
@@ -1094,7 +1089,7 @@ impl InState {
         };
         if measured_source
             && from == 0
-            && self.pos >= self.len()
+            && self.pos.get() >= self.len()
             && !self.hit_end
             && !self.moved_by_call
             && self.enc == Encoding::MsDos
@@ -1118,7 +1113,7 @@ impl InState {
         let created_edits = blob.borrow().content_edits;
         InState {
             source: Source::Live(blob),
-            pos: 0,
+            pos: Default::default(),
             enc,
             hit_end: false,
             handed_to_content: false,
@@ -1138,7 +1133,6 @@ impl InState {
             moved_by_call: false,
             ended_by_read_text: false,
             borrowed: None,
-            imported: false,
         }
     }
 
@@ -1206,41 +1200,21 @@ impl InState {
     }
 
     pub fn rest(&self) -> Vec<u8> {
-        let pos = self.pos();
+        let pos = self.pos.get();
         self.with_data(|d| d[pos.min(d.len())..].to_vec())
-    }
-
-    /// The bytes of a placeholder report output from the read position on, for a byte copy that does not look at them
-    /// (`placeholder_output`). Empty for any other stream.
-    pub(crate) fn rest_placeholder(&self) -> Vec<u8> {
-        let Source::Live(b) = &self.source else {
-            return Vec::new();
-        };
-        let buf = b.borrow();
-        if crate::placeholder_output::of(&buf).is_none() {
-            return Vec::new();
-        }
-        buf.bytes[self.pos().min(buf.bytes.len())..].to_vec()
-    }
-
-    /// [`InState::rest_placeholder`], moving to the end.
-    pub fn drain_placeholder(&mut self) -> Vec<u8> {
-        let rest = self.rest_placeholder();
-        self.pos += rest.len();
-        rest
     }
 
     /// Whether a live buffer shows nothing from the read position on: read there by the stream or a `CopyStream`, never loaded
     /// or cleared.
     pub(crate) fn nothing_left(&self) -> bool {
         self.live_blob()
-            .is_some_and(|b| b.borrow().visible().len() <= self.pos())
+            .is_some_and(|b| b.borrow().visible().len() <= self.pos.get())
     }
 
     /// Takes the bytes from the read position on and moves to the end.
     pub fn drain(&mut self) -> Vec<u8> {
         let rest = self.rest();
-        self.pos = self.len();
+        self.pos.set(self.len());
         rest
     }
 }
@@ -1664,7 +1638,7 @@ pub fn peek_whole(v: &mut Value) -> Result<(Vec<u8>, Made), Signal> {
 /// gets. Of any other stream only `EOS` and `Length` are served.
 pub fn hand_to_content(v: &mut Value) -> Result<Vec<u8>, Signal> {
     let bytes = with_in(Some(&mut *v), |s| {
-        let pos = s.pos();
+        let pos = s.pos.get();
         let bytes = s.with_data(|d| d.get(pos..).map(<[u8]>::to_vec).unwrap_or_default());
         s.handed_to_content = !s.on_blob_field;
         Ok(bytes)
@@ -1693,9 +1667,11 @@ pub(crate) fn with_in<T>(
 pub(crate) fn owner_out_of_scope(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     with_in(r, |s| {
         s.source = Source::Snapshot(Vec::new());
-        s.pos = 0;
+        s.pos.set(0);
         s.hit_end = false;
         s.owner_gone = true;
+        // Nothing of an earlier import shows on an empty stream.
+        s.pos.moved_by_al();
         Ok(Value::Null)
     })
 }
@@ -1820,7 +1796,9 @@ fn with_in_core<T>(
             }
             s.uses += 1;
             refuse_use(s, handed_ok, unknown_ok, past_end_ok)?;
-            let done = f(s)?;
+            let out = f(s);
+            s.pos.note_use();
+            let done = out?;
             if !unknown_ok {
                 crate::stream_borrowed::left_in(s);
             }
@@ -1891,10 +1869,10 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
         (None, Source::Live(_)) => unreachable!("a live source is borrowed"),
     };
     // An empty stream is at its end like any other; the first read there answers 0, one after it raises (see `in_read`).
-    let at = s.pos() >= len;
+    let at = s.pos.get() >= len;
     if InState::first_read_at_end(&mut s.hit_end, &mut s.ended_by_read_text, at, byte) {
         if let Some(buf) = &mut live {
-            crate::stream_borrowed::left(buf, s.pos());
+            crate::stream_borrowed::left(buf, s.pos.get());
         }
         return Some(Ok(None));
     }
@@ -1905,7 +1883,7 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
         (None, Source::Snapshot(d)) => d.as_slice(),
         (None, Source::Live(_)) => unreachable!("a live source is borrowed"),
     };
-    let pos = s.pos();
+    let pos = s.pos.get();
     let Some(got) = data.get(pos..pos + width) else {
         return Some(Err(crate::stream_read_len::invalid_data()));
     };
@@ -1915,9 +1893,9 @@ fn read_fixed(r: Option<&mut Value>, width: usize, byte: bool) -> Option<Result<
         [b] => buf[0] = *b,
         _ => buf[..width].copy_from_slice(got),
     }
-    s.pos += width;
+    s.pos.advance(width);
     if let Some(b) = &mut live {
-        crate::stream_borrowed::left(b, s.pos());
+        crate::stream_borrowed::left(b, s.pos.get());
     }
     Some(Ok(Some(buf)))
 }
@@ -1951,7 +1929,7 @@ fn in_eos_plain(r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     // did not move.
     with_in_of(r, true, |s| {
         crate::stream_call_stack::refuse_position(s, "EOS")?;
-        Ok(Value::Boolean(s.pos() >= s.len()))
+        Ok(Value::Boolean(s.pos.get() >= s.len()))
     })
 }
 
@@ -1959,11 +1937,11 @@ fn in_reset(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult 
     crate::stream_cleared::reset_uncreated(r.as_deref(), c.ret_used())?;
     with_in_unknown_ok(r, |s| {
         crate::stream_line_breaks::refuse_move_after_call(s, "ResetPosition")?;
-        let old = std::mem::take(&mut s.pos);
-        s.imported = false;
+        let old = crate::stream_borrowed::stood_at(s);
+        s.pos.set(0);
         s.past_call_stack_mark = false;
         s.moved_by_call();
-        if let Some(b) = s.live_blob() {
+        if let (Some(b), Some(old)) = (s.live_blob(), old) {
             crate::stream_borrowed::put_at(&mut b.borrow_mut(), old);
         }
         Ok(Value::Boolean(true))
@@ -2026,11 +2004,11 @@ fn in_position(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
                     "OutsidePermittedRange",
                 );
             }
-            let old = std::mem::replace(&mut s.pos, (p - 1) as usize);
-            s.imported = false;
+            let old = crate::stream_borrowed::stood_at(s);
+            s.pos.set((p - 1) as usize);
             s.past_call_stack_mark = false;
             s.moved_by_call();
-            if let Some(b) = s.live_blob() {
+            if let (Some(b), Some(old)) = (s.live_blob(), old) {
                 crate::stream_borrowed::put_at(&mut b.borrow_mut(), old);
             }
             Ok(Value::Null)
@@ -2038,11 +2016,11 @@ fn in_position(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResu
     }
     crate::stream_cleared::refuse_uncreated(r.as_deref(), "Position")?;
     with_in_core(r, false, false, true, |s| {
-        if s.len0_over_mark && s.pos() == 0 {
+        if s.len0_over_mark && s.pos.get() == 0 {
             return unsupported("InStream.Position after Read(Text, 0) at a UTF-8 byte order mark (not pinned)");
         }
         crate::stream_call_stack::refuse_position(s, "Position")?;
-        Ok(Value::BigInteger(s.pos() as i64 + 1))
+        Ok(Value::BigInteger(s.pos.get() as i64 + 1))
     })
 }
 
@@ -2089,7 +2067,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         // characters 239, 187, 191 (corpus:"Probe RP SaveAsXml"/FileText). A UTF-16 mark
         // is no mark to ReadText: the default encoding reads `FF FE` as two characters (misc/lt-probes-needed-3/
         // corpus:"LT PnC XmlPort Format"/Export_BothFormatEvaluates, ` þ`).
-        if s.pos() == 0 {
+        if s.pos.get() == 0 {
             let utf8 = s.enc == Encoding::Utf8;
             let s_enc = s.enc;
             let bom = s.with_data(|d| {
@@ -2106,11 +2084,11 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
             });
             if let Some((e, n)) = bom {
                 s.enc = e;
-                s.pos = n;
+                s.pos.set(n);
             }
         }
         crate::stream_call_stack::refuse_position(s, "ReadText")?;
-        let (enc, pos) = (s.enc, s.pos());
+        let (enc, pos) = (s.enc, s.pos.get());
         if pos >= s.len() {
             s.hit_end = true;
             // The end is main's now, not the whole ReadText's alone (`first_read_at_end`).
@@ -2175,7 +2153,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         if invalid_utf8 {
             return Err(crate::stream_read_len::invalid_data());
         }
-        s.pos = pos + consumed;
+        s.pos.set(pos + consumed);
         if max_chars == usize::MAX {
             let temp_blob = s.live_blob().is_some_and(|b| ctx.held_by_temp_blob_impl(b));
             s.note_whole_read_text(pos, temp_blob);
@@ -2183,7 +2161,7 @@ fn in_read_text(ctx: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         if max_chars != usize::MAX {
             s.text_len_reads += 1;
             if s.text_len_pos == pos {
-                s.text_len_pos = s.pos();
+                s.text_len_pos = s.pos.get();
             }
         }
         // The line holds the mark of untracked call stack frames, which may hold line breaks: where the line ends in BC is not
@@ -2340,13 +2318,13 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             // A UTF-8 byte order mark at the start of a stream created as UTF-8 is skipped (streams/
             // corpus:"LT DD Stream Leads"/Item68_Utf8Bom#'read utf8' Item68_Utf8Bom `read utf8` 3 [97,98,99]). The count leaves the mark out when no zero byte
             // follows (corpus:"LT TF Stream Read Matrix"/Matrix_Utf16Bom Matrix_Utf8Bom `u8 len -1` `2 [97]`); with one it is not pinned.
-            if s.pos() == 0 && s.enc == Encoding::Utf8 && s.with_data(|d| d.starts_with(&[0xEF, 0xBB, 0xBF])) {
+            if s.pos.get() == 0 && s.enc == Encoding::Utf8 && s.with_data(|d| d.starts_with(&[0xEF, 0xBB, 0xBF])) {
                 if used && s.with_data(|d| d[3..].contains(&0)) {
                     return unsupported(
                         "the result of InStream.Read into a Text over a UTF-8 byte order mark (not pinned)",
                     );
                 }
-                s.pos = 3;
+                s.pos.set(3);
             }
             let unit = s.enc.unit();
             let rest = s.rest();
@@ -2383,7 +2361,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             // corpus:"LT Y18 Res Encodings" HighBytesMsDos `msdos read`, and F0 9F 98 80 through a Blob
             // stream of the default and the MS-DOS encoding (corpus:"LT P175 Stream Raw" P175_Raw_Emoji_Read
             // `utf8 none`, `utf8 msdos`, `trunc none`).
-            s.pos += consumed;
+            s.pos.advance(consumed);
             Ok((s.decode(body), counted))
         })?;
         if used && crate::stream_call_stack::holds_mark(&taken) && with_in(r, |s| Ok(s.holds_call_stack_text()))? {
@@ -2402,7 +2380,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     let at_end = with_in(r.as_deref_mut(), |s| {
         // An empty stream is at its end like any other (corpus:"LT P89 Stream Numbers":
         // Integer_RoundTrip_PastEnd `read_empty`, with the second read raising: corpus:"PR File Upload Probe"/ReadFromUnfilledStream).
-        let at = s.pos() >= s.len();
+        let at = s.pos.get() >= s.len();
         // The first read at the end answers 0; one after another read already hit the end raises.
         Ok(InState::first_read_at_end(
             &mut s.hit_end,
@@ -2420,7 +2398,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     // corpus:"LT AY Width Tests" ReadChar_*).
     if let Value::Char(_) = a[0] {
         let (ch, count) = with_in(r, |s| {
-            let pos = s.pos();
+            let pos = s.pos.get();
             let unit = matches!(s.enc, Encoding::Utf8 | Encoding::Utf16);
             let got = s.with_data(|d| {
                 d.get(pos..d.len().min(pos + if unit { 2 } else { 1 }))
@@ -2431,7 +2409,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
             if got.is_empty() {
                 return Err(crate::stream_read_len::invalid_data());
             }
-            s.pos += got.len();
+            s.pos.advance(got.len());
             let ch = match (s.enc, got.as_slice()) {
                 (Encoding::Utf8 | Encoding::Utf16, [lo, hi]) => u16::from_le_bytes([*lo, *hi]),
                 (Encoding::Utf8 | Encoding::Utf16, _) => 0,
@@ -2446,7 +2424,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
     }
     // Every width above is at most 16 bytes: the read copies into a fixed buffer, with no allocation per call.
     let read = with_in(r, |s| {
-        let pos = s.pos();
+        let pos = s.pos.get();
         // Fewer bytes than the type needs, also none at all: the stream data error (corpus:"PA Stream Contracts":
         // Read_IntoTypes, a BigInteger or a Decimal read from 4 bytes; corpus:"PR File Upload Probe"/ReadFromUnfilledStream, a Byte).
         let got = s
@@ -2458,7 +2436,7 @@ fn in_read(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NResu
                 })
             })
             .ok_or_else(crate::stream_read_len::invalid_data)?;
-        s.pos += width;
+        s.pos.advance(width);
         Ok(got)
     })?;
     a[0] = crate::stream_read_typed::decode(&a[0], &read[..width])?;
@@ -2572,7 +2550,7 @@ pub(crate) fn in_stream_rest(stream: &mut Value) -> Result<Vec<u8>, Signal> {
 
 /// The read position of an `InStream` argument, 0 at its start.
 pub(crate) fn in_stream_pos(stream: &mut Value) -> Result<usize, Signal> {
-    with_in(Some(stream), |st| Ok(st.pos()))
+    with_in(Some(stream), |st| Ok(st.pos.get()))
 }
 
 /// The encoding of an `InStream` argument (`ReadFromYaml` reads only the default and the UTF-8 ones).

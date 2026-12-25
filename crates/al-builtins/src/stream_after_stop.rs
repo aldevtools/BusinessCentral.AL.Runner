@@ -182,7 +182,7 @@ pub(crate) fn before_whole_copy(out: &BlobRef, enc: Encoding, src: &InState) {
         return;
     };
     let same = std::sync::Arc::ptr_eq(from, out);
-    let served = same || (src.pos() == 0 && from.borrow().loaded);
+    let served = same || (src.pos.get() == 0 && from.borrow().loaded);
     let mut buf = out.borrow_mut();
     let right_after = buf.line_breaks.after_stop.as_ref().is_some_and(|s| !s.went_on);
     if served && right_after && goes_on(&buf, enc) {
