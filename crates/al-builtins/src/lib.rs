@@ -80,6 +80,7 @@ pub mod filter_boolean_words;
 mod filter_collation;
 mod filter_date;
 pub mod filter_option_caption;
+pub mod filter_ranges;
 pub mod filter_set;
 pub mod format;
 mod format_json;
