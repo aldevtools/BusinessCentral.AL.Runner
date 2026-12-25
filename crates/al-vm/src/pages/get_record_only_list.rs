@@ -91,6 +91,37 @@ impl Session {
         self.populate_current(st)
     }
 
+    /// The read of Close after a GoToKey moved a list without OnAfterGetCurrRecord. A GoToKey that read nothing (`quiet`):
+    /// `read_after_goto_move`. After one that loaded rows the list of `goto_close_list` reads the row it stands on unless the
+    /// load ended on it (corpus pull request 2703, "LT WR3 H5 View Tests" and "LT WR3 H5 Edit Tests": H5_45_middle
+    /// `go:A19..A40 close:A23`, H5_45_far `close:A44`, against H5_45_last `go:A19..A40 A39..A45 close:`); every other list reads
+    /// nothing, as before.
+    pub(super) fn read_at_close_after_goto(&mut self, st: &St, quiet: bool) -> Result<(), Signal> {
+        if quiet {
+            return self.read_after_goto_move(st, true);
+        }
+        if self.goto_close_list(st)? && self.read_unread_row(st)? {
+            assume(Assumption::ListValidateFilterGetRecordOnly);
+        }
+        Ok(())
+    }
+
+    /// Whether a GoToKey that found its row among the rows held reads the next block: on the list of `goto_close_list`, onto the
+    /// last row of a full load with more rows after it (corpus pull request 2703, "LT WR3 H5 View Tests": H5_21_far
+    /// `go:A19 A20 A21`, against H5_20_last `go:` and H5_21_middle `go:`).
+    pub(super) fn goto_last_held_row_loads_on(&mut self, st: &St) -> Result<bool, Signal> {
+        let key = self.row_key(&self.page_rec(st))?;
+        let at_last = {
+            let s = st.borrow();
+            s.window.at(&key).is_some_and(|at| s.window.loads_on_at(at))
+        };
+        if !at_last || !self.goto_close_list(st)? || self.view_row_count(st)? as usize <= st.borrow().window.len() {
+            return Ok(false);
+        }
+        assume(Assumption::ListValidateFilterGetRecordOnly);
+        Ok(true)
+    }
+
     /// Whether page `st` is the list of the H5 cells (page "P2 AGR"), every fact by equality: a List page over a stored table
     /// that the test opened with OpenEdit or OpenView, with OnAfterGetRecord only (`get_record_only_triggers`), no part, no
     /// page extension, no subscriber, Editable and InsertAllowed left as declared by default, Rec on the unfiltered primary

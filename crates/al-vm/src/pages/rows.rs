@@ -2238,6 +2238,9 @@ impl Session {
             }
             at = self.nav_next(st, 1)?;
         }
+        if found && block.is_none() && self.goto_last_held_row_loads_on(st)? {
+            block = Some((true, self.row_key(&rec)?));
+        }
         if found {
             // A full block whose last row is the target: the read goes on. At the end of the view it reads
             // the last two rows once more (corpus:"Probe TestPage Contracts"/TestPage_List_Window_IsRepopulatedAroundAGoToKeyOutsideIt, row 60). Where more
