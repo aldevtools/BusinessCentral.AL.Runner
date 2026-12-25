@@ -541,20 +541,21 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
     let statement = !c.ret_used();
     match a.get(1) {
         // An array takes the values from its first element and is blank after them. More values than it holds answer false
-        // and leave it; a statement raises the CopyArray length error.
+        // and leave it (a blank array: corpus:"LT P97 Hdr GetValues"/GetValues_Array_Limits `three_into_two`); a statement
+        // raises the CopyArray length error.
         Some(Value::Array(arr)) => {
             let mut arr = arr.borrow_mut();
+            let blank = |v: &Value| matches!(v, Value::Text(t) if t.is_empty());
             if values.len() > arr.len() {
-                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+                if statement || !arr.iter().all(blank) {
+                    assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+                }
                 if statement {
                     return crate::array_builtins::raise_length_mismatch(values.len() as i64, arr.len());
                 }
                 return Ok(Value::Boolean(false));
             }
-            if arr[values.len()..]
-                .iter()
-                .any(|v| !matches!(v, Value::Text(t) if t.is_empty()))
-            {
+            if !arr[values.len()..].iter().all(blank) {
                 assume(crate::assumptions::Assumption::HttpGetValuesTarget);
             }
             let blanks = std::iter::repeat(String::new());
@@ -562,10 +563,11 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
                 *slot = Value::Text(v.into());
             }
         }
-        // A list keeps what it held and gets the values at its end.
+        // A list keeps what it held and gets the values at its end (a call whose result is used:
+        // corpus:"LT P97 Hdr GetValues"/GetValues_List_Overload `prefilled_hit`).
         Some(Value::List(list)) => {
             let mut list = list.borrow_mut();
-            if !list.is_empty() {
+            if statement && !list.is_empty() {
                 assume(crate::assumptions::Assumption::HttpGetValuesTarget);
             }
             list.extend(values.into_iter().map(|v| Value::Text(v.into())));
