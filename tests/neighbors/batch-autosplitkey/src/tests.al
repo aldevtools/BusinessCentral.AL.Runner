@@ -52,6 +52,35 @@ codeunit 50110 "ANS Tests"
 
     // These run first: main flags every test after its first refused one, which would differ from the head by the flag only.
 
+    /// <summary>A line started right after Last() is the pinned one: no assumption.</summary>
+    [Test]
+    procedure List_LastThenNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +20000 +30000');
+        P.OpenEdit();
+        P.Last();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 20000i 30000i 40000n');
+    end;
+
+    [Test]
+    procedure List_GoToKeyThenNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +20000 +30000');
+        P.OpenEdit();
+        P.GoToKey('', 20000);
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 20000i 25000n 30000i');
+    end;
+
     [Test]
     procedure TwoKeys_ThreeLinesAtTheEnd()
     var
@@ -764,7 +793,7 @@ codeunit 50110 "ANS Tests"
         Stored('10000n');
     end;
 
-    /// <summary>Several blank lines are measured for an Integer key only: a Decimal key keeps the number main gives.</summary>
+    /// <summary>A Decimal key counts the blank lines as an Integer key does.</summary>
     [Test]
     procedure Decimal_NewNew_AfterLast()
     var
@@ -774,6 +803,8 @@ codeunit 50110 "ANS Tests"
         Row.DeleteAll();
         Row."Line No." := 10000;
         Row.Insert();
+        Row."Line No." := 20000;
+        Row.Insert();
         Commit();
         P.OpenEdit();
         P.Last();
@@ -782,7 +813,161 @@ codeunit 50110 "ANS Tests"
         P.Name.SetValue('n');
         P.Close();
         Row.FindLast();
-        if Row."Line No." <> 20000 then
+        if Row."Line No." <> 40000 then
             Error('Last line: %1', Row."Line No.");
+    end;
+
+    /// <summary>Previous() from an untouched blank line keeps it: two blank lines share the gap.</summary>
+    [Test]
+    procedure List_PreviousThenNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +14000 +30000');
+        P.OpenEdit();
+        P.First();
+        P.Next();
+        P.New();
+        P.Previous();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 14000i 19333n 30000i');
+    end;
+
+    [Test]
+    procedure List_PreviousThenNext()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +14000 +30000');
+        P.OpenEdit();
+        P.First();
+        P.Next();
+        P.New();
+        P.Previous();
+        P.Next();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 14000i 22000n 30000i');
+    end;
+
+    [Test]
+    procedure List_NewNewThenPrevious()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +14000 +30000');
+        P.OpenEdit();
+        P.First();
+        P.Next();
+        P.New();
+        P.New();
+        P.Previous();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 14000i 19333n 30000i');
+    end;
+
+    /// <summary>A taken number below the last listed row goes 10000 below the last stored row.</summary>
+    [Test]
+    procedure List_TakenNumberAtTheEnd()
+    var
+        P: TestPage "ANS List";
+        Row: Record "ANS Row";
+    begin
+        Seed('+10000 +20000');
+        Row.Put(30000, 'h', '');
+        Row.Put(90000, 'h', '');
+        P.OpenEdit();
+        P.Filter.SetFilter(Shown, 'X');
+        P.Last();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10000i 20000i 30000h 90000h 100000n');
+    end;
+
+    [Test]
+    procedure List_TakenNumberWithoutRoom()
+    var
+        P: TestPage "ANS List";
+        Row: Record "ANS Row";
+    begin
+        Seed('+10 +12');
+        Row.Put(11, 'h', '');
+        Row.Put(50000, 'h', '');
+        P.OpenEdit();
+        P.Filter.SetFilter(Shown, 'X');
+        P.First();
+        P.New();
+        P.Name.SetValue('n');
+        P.Close();
+        Stored('10i 11h 12i 50000h 60000n');
+    end;
+
+    /// <summary>Numbers 1 apart, one blank line: New() itself raises, as pinned.</summary>
+    [Test]
+    procedure List_NoRoom_OnlyNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +10001');
+        P.OpenEdit();
+        P.First();
+        asserterror P.New();
+        NoRoom();
+    end;
+
+    /// <summary>Numbers 2 apart hold one line, not two.</summary>
+    [Test]
+    procedure List_NoRoom_OnlyNewNew()
+    var
+        P: TestPage "ANS List";
+    begin
+        Seed('+10000 +10002');
+        P.OpenEdit();
+        P.First();
+        P.New();
+        asserterror P.New();
+        NoRoom();
+    end;
+
+    /// <summary>The rows above and below belong to two heads.</summary>
+    [Test]
+    procedure List_NoRoom_OtherHead()
+    var
+        P: TestPage "ANS List";
+        Row: Record "ANS Row";
+    begin
+        Seed('');
+        Row.PutOfHead(20);
+        Row.Get('H1', 20);
+        Row.Delete();
+        Row."Head Code" := 'H2';
+        Row."Line No." := 11;
+        Row.Insert();
+        P.OpenEdit();
+        P.First();
+        asserterror P.New();
+        NoRoom();
+    end;
+
+    [Test]
+    procedure Big_NoRoom_OnlyNew()
+    var
+        P: TestPage "ANS Big List";
+        Row: Record "ANS Big";
+    begin
+        Row.DeleteAll();
+        Row."Line No." := 10;
+        Row.Insert();
+        Row."Line No." := 11;
+        Row.Insert();
+        Commit();
+        P.OpenEdit();
+        P.First();
+        asserterror P.New();
+        NoRoom();
     end;
 }

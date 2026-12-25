@@ -389,3 +389,140 @@ page 50105 "ANS Decimal List"
         }
     }
 }
+
+table 50103 "ANS Big"
+{
+    fields
+    {
+        field(1; "Line No."; BigInteger) { }
+        field(2; Name; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+    }
+}
+
+page 50107 "ANS Big List"
+{
+    PageType = List;
+    SourceTable = "ANS Big";
+    AutoSplitKey = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 50108 "ANS Desc List"
+{
+    PageType = List;
+    SourceTable = "ANS Row";
+    AutoSplitKey = true;
+    SourceTableView = sorting("Head Code", "Line No.") order(descending);
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                field(Shown; Rec.Shown) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 50109 "ANS Desc Worksheet"
+{
+    PageType = Worksheet;
+    SourceTable = "ANS Row";
+    AutoSplitKey = true;
+    SourceTableView = sorting("Head Code", "Line No.") order(descending);
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 50110 "ANS Desc Card"
+{
+    PageType = Card;
+    SourceTable = "ANS Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+            part(Lines; "ANS Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Head Code" = field(Code);
+                SubPageView = sorting("Head Code", "Line No.") order(descending);
+            }
+        }
+    }
+}
+
+page 50111 "ANS Desc Host List"
+{
+    PageType = List;
+    SourceTable = "ANS Head";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(R)
+            {
+                field(Id; Rec.Id) { ApplicationArea = All; }
+            }
+            part(Lines; "ANS Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Head Code" = field(Code);
+                SubPageView = sorting("Head Code", "Line No.") order(descending);
+            }
+        }
+    }
+}
+
+page 50112 "ANS Desc Document"
+{
+    PageType = Document;
+    SourceTable = "ANS Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Id; Rec.Id) { ApplicationArea = All; }
+            part(Lines; "ANS Part")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Head Code" = field(Code);
+                SubPageView = sorting("Head Code", "Line No.") order(descending);
+            }
+        }
+    }
+}
