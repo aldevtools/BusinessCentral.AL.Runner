@@ -261,13 +261,7 @@ fn a_webhook_is_empty_in_on_database_delete_keeps_the_scan_order() {
 
 #[test]
 fn other_reads_in_the_row_code_stay_refused() {
-    let reads = [
-        "Filtered",
-        "Counted",
-        "ThroughRecordRef",
-        "InOnDelete",
-        "HoldsARow",
-    ];
+    let reads = ["Filtered", "Counted", "ThroughRecordRef", "InOnDelete", "HoldsARow"];
     let wrong = not_refused(&reads, "DeleteAll with delete events, database triggers or OnDelete");
     assert!(wrong.is_empty(), "{wrong:#?}");
 }

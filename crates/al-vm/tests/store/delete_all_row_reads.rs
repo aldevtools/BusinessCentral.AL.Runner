@@ -171,7 +171,12 @@ fn the_reads_next_to_the_measured_ones_stay_refused() {
     .map(|kind| ("T", kind, true))
     .to_vec();
     // DeleteAll(false) was probed with the read in OnDatabaseDelete only; the cached Get there only.
-    cells.extend([("B", "get", false), ("A", "get", false), ("T", "cached get", true), ("B", "cached get", true)]);
+    cells.extend([
+        ("B", "get", false),
+        ("A", "get", false),
+        ("T", "cached get", true),
+        ("B", "cached get", true),
+    ]);
     let mut wrong = Vec::new();
     for (place, kind, run) in cells {
         match go(place, kind, run) {

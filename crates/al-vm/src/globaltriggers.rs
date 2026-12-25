@@ -420,7 +420,9 @@ impl Session {
             // A table without a declared id is refused before its events are raised (`object_ids::declared_id`).
             crate::object_ids::declared_id(self.engine.program.objects[t.object as usize].id)?;
             match op {
-                GlobalOp::Delete => self.in_row_place(RowPlace::DatabaseDelete, |s| s.raise_global(&call, &mut args))?,
+                GlobalOp::Delete => {
+                    self.in_row_place(RowPlace::DatabaseDelete, |s| s.raise_global(&call, &mut args))?
+                }
                 _ => self.raise_global(&call, &mut args)?,
             }
         }
