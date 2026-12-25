@@ -191,7 +191,8 @@ impl Session {
     /// after it:
     /// - an Enum field with a control, with an enumextension only on a temporary Worksheet (codeunit "WLE Tests"), without a
     ///   CaptionML or a translation, in session language 1033;
-    /// - a List or Worksheet that the test opened with its own OpenView or OpenEdit, not on a new row of New() or typing.
+    /// - a Worksheet, or a List without its own OnFindRecord, that the test opened with its own OpenView or OpenEdit, not on
+    ///   a new row of New() or typing.
     pub(super) fn enum_text_field(&self, st: &St, rec: &Rec, table: &TableDef, pos: usize) -> bool {
         let RtType::Enum(id) = &table.fields[pos].ty else {
             return false;
@@ -204,7 +205,8 @@ impl Session {
         };
         let extended = self.engine.program.objects.enum_extended(*id as usize);
         opened
-            && (worksheet || *page_type == Some(al_ir::PageType::List))
+            // No cell replaces an Enum filter on a List with its own OnFindRecord: main's answer stays there.
+            && (worksheet || (*page_type == Some(al_ir::PageType::List) && !self.declares(st, "onfindrecord")))
             && (!extended || (worksheet && rec.borrow().temporary))
             && self.engine.program.objects[*id as usize].enum_captions_ml.is_empty()
             && self.enum_source_captions(*id).is_none()
