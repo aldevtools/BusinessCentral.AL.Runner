@@ -15,8 +15,7 @@
 //! - `CurrPage.Editable(false)` in an action or a row trigger, on the host or the part, changes no read.
 //! - On a host without a source table whose page says `Editable = false` every field reads No.
 //!
-//! Evidence: assumption part-field-under-part-control-property, the part lock cells (`rule_part` has their scope). Two
-//! host actions with no read between them are one of the cells (`FlagTwice`).
+//! Evidence: assumption part-field-under-part-control-property, the part lock cells (`rule_part` has their scope).
 //!
 //! `part_field_gate_by_list` holds the shapes that corpus cases pinned or measured before this rule, each under its own mark.
 //! It answers first: where the rule gives the same answer, the read keeps those marks (a clean read stays clean). Where the
@@ -46,7 +45,7 @@ struct RulePart {
 }
 
 /// Runs `read`; its assumption marks are returned, not added to the test's.
-fn marks_apart<T>(read: impl FnOnce() -> T) -> (T, HitBits) {
+pub(super) fn marks_apart<T>(read: impl FnOnce() -> T) -> (T, HitBits) {
     let before = take_hit_bits();
     let value = read();
     let marks = take_hit_bits();
@@ -196,6 +195,26 @@ impl Session {
         Ok(self.prop_bool_now(host, idx, asked, true)? && !self.host_group_says_false(host, idx, editable)?)
     }
 
+    /// Whether Next from the last row of part `st` answers No and stays there (cells `*PastRows*`, first letters): the part
+    /// control or a group around it is not editable now, or the part locked itself in OnOpenPage and that lock still holds. A
+    /// linked ListPart on a host with a source table, the only shape those cells have. An expression the runner cannot follow
+    /// denies nothing, as before.
+    pub(super) fn denies_new_line(&mut self, st: &St) -> bool {
+        let Some(part) = self.rule_part(st) else {
+            return false;
+        };
+        if !(part.list_part && part.linked && part.host_has_source) {
+            return false;
+        }
+        let own_lock = st.borrow().editable_off && !st.borrow().control_was_not_editable;
+        let (lets, _) = marks_apart(|| self.host_lets(&part.host, part.idx, true));
+        let denied = own_lock || matches!(lets, Ok(false));
+        if denied {
+            assume(Assumption::PartFieldUnderPartControlProperty);
+        }
+        denied
+    }
+
     /// `Editable()` of control `read` of part `st` as in a part opened for edit that did not lock itself.
     pub(super) fn editable_as_opened_for_edit(&mut self, st: &St, read: usize) -> Result<bool, Signal> {
         let (mode, locked) = {
@@ -213,7 +232,8 @@ impl Session {
     }
 
     /// `note_part_not_editable` for each part of `host` that locked itself in OnOpenPage: the client evaluates the properties
-    /// again after every step (cells `Flag*`; two actions with no read between them: `FlagTwice`).
+    /// again after every step of the host: an action, a validate, a move (cells `PartOpen_FlagFlagRead`,
+    /// `_ValidateValidateRead`, `_MoveBackRead`: no read between the two turns, and the lock is gone).
     pub(super) fn note_locked_parts(&mut self, host: &St) {
         let locked = |p: &St| p.borrow().editable_off && !p.borrow().control_was_not_editable;
         let parts: Vec<St> = host

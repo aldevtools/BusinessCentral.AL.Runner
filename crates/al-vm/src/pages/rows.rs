@@ -321,7 +321,9 @@ impl Session {
                 continue;
             }
             if view_card && hidden(c) {
-                self.note_view_decides(st);
+                if st.borrow().opens_for_view {
+                    self.note_flowfield_left_out(st, &rec, p);
+                }
                 continue;
             }
             positions.push(p);

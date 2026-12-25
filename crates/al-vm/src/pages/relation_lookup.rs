@@ -24,6 +24,17 @@ impl Session {
         }
     }
 
+    /// `note_view_decides` for the FlowField at `pos` of `rec` that a page opened for view leaves out: only where the
+    /// calculated value is another one than the one `rec` keeps.
+    pub(super) fn note_flowfield_left_out(&mut self, st: &St, rec: &crate::records::Rec, pos: usize) {
+        let probe = crate::permissions::calc_probe(rec);
+        let (calculated, _) = part_field_rule::marks_apart(|| self.page_calc_value(&probe, pos));
+        let kept = rec.borrow().fields[pos].clone();
+        if !calculated.is_ok_and(|v| Self::same_values(&[v], &[kept])) {
+            self.note_view_decides(st);
+        }
+    }
+
     /// The closed state of the lookup page a relation opens, in lookup mode, of the kind `LookupKind::Relation`. What is pinned
     /// for that kind: the lookup list has no new-row line, Next from its last row answers false
     /// (corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_FirstArmMatches, corpus:"LT P133 Relation Lookups"/P133_Lookup_SeveralArms_SecondArmMatches; `lookup_list`).

@@ -1743,13 +1743,14 @@ impl Session {
         if rec_bound && !page_editable && self.view_worksheet_expression(st, idx) {
             return self.row_prop_bool(st, idx, "editable", true);
         }
-        // Where the mode alone decides, on a page the platform opened for view: a field of Rec that would be editable, and a
-        // page variable on a page that locked itself (No when it opens for edit).
+        // Where the mode alone decides, on a page the platform opened for view: a field of Rec that would be editable (not on a
+        // page without a row, which reads No for edit too), and a page variable on a page that locked itself (No for edit).
         if st.borrow().opens_for_view {
-            let field = rec_bound
-                && self.editable_as_a_whole(st)
-                && !matches!(self.row_prop_bool(st, idx, "editable", true), Ok(false));
-            if field || (!rec_bound && st.borrow().editable_off) {
+            let decides = match rec_bound {
+                true => self.editable_as_a_whole(st) && st.borrow().cursor != Cursor::None,
+                false => st.borrow().editable_off,
+            };
+            if decides && !matches!(self.row_prop_bool(st, idx, "editable", true), Ok(false)) {
                 self.note_view_decides(st);
             }
         }

@@ -830,7 +830,9 @@ impl Session {
             PageMethod::Close if method.recv() != PageRecv::Page => self.page_close(st),
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
-                self.page_move(st, m)
+                let moved = self.page_move(st, m);
+                self.note_locked_parts(st);
+                moved
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;
@@ -1442,7 +1444,9 @@ impl Session {
                 };
                 let table = self.table(r)?;
                 let mut key: Vec<Value> = table.primary_key(&r.borrow().fields);
-                self.page_go_to_record(st, &mut key)
+                let moved = self.page_go_to_record(st, &mut key);
+                self.note_locked_parts(st);
+                moved
             }
             other => unsupported(format!("TestPage.{other}")),
         }

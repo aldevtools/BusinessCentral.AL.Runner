@@ -59,7 +59,9 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::NextHeldRowReadBeforeSetValue);
             self.populate_current(st)?;
         }
-        self.control_set_value(st, idx, args)
+        let set = self.control_set_value(st, idx, args);
+        self.note_locked_parts(st);
+        set
     }
 
     /// Whether a SetValue on control `idx` is the one of Microsoft's test: every condition must hold, and a shape that misses

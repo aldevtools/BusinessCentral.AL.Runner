@@ -217,9 +217,11 @@ impl Session {
     /// Next from the last row of a page that has a new-row line: it lands on that line and answers Yes. A part whose control
     /// says Editable = false has none: Next answers No and the part stays on its last row, as on a part page that is not
     /// editable or allows no insert (corpus:"LT R6926 Tests"/R6926_CtlRO_Walk `next_walk = Yes[L2] No`,
-    /// corpus:"LT R6926 Tests"/R6926_CtlRO_LastNextPrevious `next_after_last = No[L2]`, corpus:"LT R6926 Tests"/R6926_CtlRO_GoToRecord `next_after_goto = No[L2]`).
+    /// corpus:"LT R6926 Tests"/R6926_CtlRO_LastNextPrevious `next_after_last = No[L2]`, corpus:"LT R6926 Tests"/R6926_CtlRO_GoToRecord `next_after_goto = No[L2]`). The same
+    /// for a control or a group around it that is not editable now by an expression, or a group by a literal
+    /// (`denies_new_line`).
     pub(super) fn walk_onto_new_line(&mut self, st: &St) -> Result<bool, Signal> {
-        if self.part_control_read_only(st) {
+        if self.part_control_read_only(st) || self.denies_new_line(st) {
             return Ok(false);
         }
         self.land_on_new_line(st)?;
