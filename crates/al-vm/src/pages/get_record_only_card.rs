@@ -64,6 +64,10 @@ impl Session {
         if st.borrow().start_row.is_none() {
             return Ok(false);
         }
+        // A page without a repeater keeps its answer on a row that is no longer stored (al-runner issue 11845).
+        if !self.is_list(st) && self.stored_row(rec)?.is_none() {
+            return Ok(false);
+        }
         if rec.borrow().filters.is_empty() {
             return Ok(true);
         }
