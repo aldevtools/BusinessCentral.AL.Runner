@@ -211,11 +211,12 @@ fn a_row_changed_through_another_variable_after_a_save_is_shown_as_stored() {
     assert_eq!(got, "done");
 }
 
-/// No row is read and no page trigger runs after that action, so a test that only closes the page is flagged by the delete.
+/// A list that held every row before the action keeps the refresh of any action after the delete (corpus pull request 2675,
+/// `G_1u_NSDn_Close`), so a test that only closes the page is not flagged.
 #[test]
-fn a_delete_after_save_record_on_marked_rows_is_flagged_when_only_close_follows() {
+fn a_delete_after_save_record_on_a_list_that_held_every_row_takes_mains_refresh() {
     take_hits();
     let got = al_testkit::text(al_testkit::run_in(SRC, "MS Test", "Deleted"));
     assert_eq!(got, "closed");
-    assert!(take_hits().contains(&Assumption::MarkedOnlyActionRows));
+    assert!(!take_hits().contains(&Assumption::MarkedOnlyActionRows));
 }
