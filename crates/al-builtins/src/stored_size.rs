@@ -205,6 +205,28 @@ mod tests {
         }
     }
 
+    /// Ten large contents, measured in a standalone extension on a local BC of the 28 series, minor 5 (Linux), not in the corpus: the
+    /// backend gives zlib-ng's lengths beyond the sizes of the corpus cells too.
+    #[test]
+    fn the_rule_gives_the_sizes_of_large_contents() {
+        let large = [
+            (letters(4000), 4000, 2414),
+            (letters(70_000), 70_000, 42_408),
+            (letters(100_000), 100_000, 60_615),
+            (letters(300_000), 300_000, 181_925),
+            (xml(100_000), 100_015, 4748),
+            (xml(300_000), 300_047, 14_105),
+            (random(100_000, 256).collect(), 100_000, 100_039),
+            (x(4), 4, 10),
+            (b"abcxyabc".to_vec(), 8, 14),
+            (x(12), 12, 9),
+        ];
+        for (b, length, size) in large {
+            assert_eq!(b.len(), length);
+            assert_eq!(by_rule(&b), size, "{length} bytes");
+        }
+    }
+
     /// Before the 29 series a measured content has its number when no library finds anything to shorten. That is never one of the 14
     /// contents that Windows and Linux store in another size. The other 9 with one size stay unknown.
     #[test]

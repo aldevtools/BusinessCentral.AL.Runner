@@ -27,6 +27,9 @@ NB BSS Tests::FourBytes	ASSUMED blob-stored-size-rule (corpus PR 2813)
 NB BSS Tests::HeldInIntegerField	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
 NB BSS Tests::HeldInIntegerField	REFUSED a record filter or sort on a field holding the value	27
 NB BSS Tests::HeldInIntegerField	REFUSED a record filter or sort on a field holding the value	28
+NB BSS Tests::LargeMixedText	ASSUMED blob-stored-size-rule (corpus PR 2813)	29
+NB BSS Tests::LargeMixedText	REFUSED a comparison that the known range does not decide	27
+NB BSS Tests::LargeMixedText	REFUSED a comparison that the known range does not decide	28
 NB BSS Tests::OneByte	ASSUMED blob-stored-size-rule (corpus PR 2813)	27
 NB BSS Tests::OneByte	ASSUMED blob-stored-size-rule (corpus PR 2813)	28
 NB BSS Tests::RandomLikeBytes	ASSUMED blob-stored-size-rule (corpus PR 2813)

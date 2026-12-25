@@ -176,9 +176,17 @@ codeunit 78623 "NB BSS Tests"
     [Test]
     procedure EightBytesWithRepeat()
     begin
-        // No cell for this content: 14 is the number of the rule and of main, which answers it without an assumption.
+        // No corpus cell: a local BC of the 28.5 series (Linux) gives 14, the number of the rule and of main.
         StoreText('abcxyabc');
         AreEqual(14, SizeOf(1));
+    end;
+
+    [Test]
+    procedure LargeMixedText()
+    begin
+        // No corpus cell: a local BC of the 28.5 series (Linux) gives 60615 for these 100000 letters.
+        StoreText(Letters(100000));
+        AreEqual(60615, SizeOf(1));
     end;
 
     [Test]
@@ -320,7 +328,7 @@ codeunit 78623 "NB BSS Tests"
     [Test]
     procedure SameLetterTwelveTimes()
     begin
-        // No cell for 12; 6, 10 and 260 times the same letter are 9. main answers 18, its number for every content of 12 bytes.
+        // No corpus cell for 12: a local BC of the 28.5 series (Linux) gives 9. main answers 18, its number for every content of 12 bytes.
         StoreText(PadStr('', 12, 'x'));
         AreEqual(9, SizeOf(1));
     end;
@@ -531,6 +539,22 @@ codeunit 78623 "NB BSS Tests"
             Single := Value;
             OutS.Write(Single);
         end;
+    end;
+
+    local procedure Letters(N: Integer): Text
+    var
+        Tb: TextBuilder;
+        Big: BigInteger;
+        Letter: Integer;
+        I: Integer;
+    begin
+        Big := 12345;
+        for I := 1 to N do begin
+            Big := (Big * 16807) mod 2147483647;
+            Letter := Big mod 26;
+            Tb.Append(CopyStr('abcdefghijklmnopqrstuvwxyz', Letter + 1, 1));
+        end;
+        exit(Tb.ToText());
     end;
 
     local procedure XmlText(Target: Integer): Text
