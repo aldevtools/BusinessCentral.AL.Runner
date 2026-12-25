@@ -224,7 +224,7 @@ impl Parser<'_> {
             } else {
                 Tolerated::PositiveLeadingZeroPoint
             };
-            return Err(if next != Some(b'E') && self.tolerated(shape, Some(at)) {
+            return Err(if self.tolerated(shape, Some(at)) {
                 ParseError::Invalid
             } else {
                 ParseError::Unsupported(LEADING_ZERO)

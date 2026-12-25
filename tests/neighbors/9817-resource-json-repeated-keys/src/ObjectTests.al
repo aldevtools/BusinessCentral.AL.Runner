@@ -235,6 +235,18 @@ codeunit 78641 "NB RJ Object Tests"
     end;
 
     [Test]
+    procedure ReadFromText_LeadingZeroPointAndExponent()
+    begin
+        Reads.Equal(Reads.ReadFromText('{"a":-01.,"b":-01.5E1,"c":-05E+1,"d":-08.e-1}'), '{"a":-1.0,"b":-15.0,"c":-50.0,"d":-0.8}');
+    end;
+
+    [Test]
+    procedure ReadFromText_CapitalExponent()
+    begin
+        Reads.Equal(Reads.ReadFromText('{"a":.5E1,"b":5.E1,"c":-.5E-1}'), '{"a":5.0,"b":50.0,"c":-0.05}');
+    end;
+
+    [Test]
     procedure ReadFromText_Token_Elements()
     begin
         Reads.Equal(Reads.ReadTokenFromText('[,.5,010,-Infinity]'), '[undefined,0.5,8,"-Infinity"]');

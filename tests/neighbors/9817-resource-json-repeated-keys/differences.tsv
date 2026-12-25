@@ -23,6 +23,8 @@ NB RJ Object Tests::ReadFromStream_VerticalTab	ASSUMED json-read-from-alike
 NB RJ Object Tests::ReadFromText_KeyWithoutQuotes	ASSUMED json-read-from-alike
 NB RJ Object Tests::ReadFromText_NumbersNotJson	ASSUMED json-read-from-alike
 NB RJ Object Tests::ReadFromText_OctalNumber	ASSUMED json-read-from-alike
+NB RJ Object Tests::ReadFromText_LeadingZeroPointAndExponent	ASSUMED json-read-from-alike
+NB RJ Object Tests::ReadFromText_CapitalExponent	ASSUMED json-read-from-alike
 NB RJ Object Tests::ReadFromText_RepeatedKey_MemberBetween	ASSUMED json-read-from-alike
 NB RJ Object Tests::ReadFromText_Token_Elements	ASSUMED json-read-from-alike
 NB RJ Object Tests::ReadFromText_Token_RepeatedKey	ASSUMED json-read-from-alike

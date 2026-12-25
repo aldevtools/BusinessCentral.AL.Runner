@@ -1107,17 +1107,16 @@ fn json_parser_edge_cases() {
             "{\"a\":010,\"b\":-010,\"c\":0xFFFFFFFFFFFFFFFF,\"d\":5.e1,\"e\":-1e400}",
             "{\"a\":8,\"b\":-10,\"c\":-1,\"d\":50.0,\"e\":\"-Infinity\"}",
         ),
+        (
+            "{\"a\":-01.,\"b\":-01.5E1,\"c\":-05E1,\"d\":5.E1,\"e\":.5E1}",
+            "{\"a\":-1.0,\"b\":-15.0,\"c\":-50.0,\"d\":50.0,\"e\":5.0}",
+        ),
     ] {
         let body = format!("J.ReadFrom('{text}'); J.WriteTo(S); exit(S);");
         assert_eq!(text_of("J: JsonObject; S: Text;", &body), read, "{text}");
     }
-    // Not measured: a capital E behind a leading zero, an octal number beyond a BigInteger, another script in a key without quotes.
-    for text in [
-        "{\"a\":01E2}",
-        "{\"a\":5.E1}",
-        "{\"a\":07777777777777777777777}",
-        "{\u{e9}:1}",
-    ] {
+    // Not measured: an octal number beyond a BigInteger, another script in a key without quotes.
+    for text in ["{\"a\":07777777777777777777777}", "{\u{e9}:1}"] {
         let body = format!("J.ReadFrom('{text}'); exit('');");
         assert!(unsupported("J: JsonObject;", &body), "{text}");
     }
