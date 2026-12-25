@@ -1,0 +1,5 @@
+# key	entry
+NB FAR Tests::HostQtyFilter	ASSUMED host-action-part-test-filter (corpus PR 2796)
+NB FAR Tests::HostReset	ASSUMED host-action-part-test-filter (corpus PR 2796)
+NB FAR Tests::HostReset_HostUpdate	ASSUMED host-action-part-test-filter (corpus PR 2796)
+NB FAR Tests::HostReset_SourceHost	ASSUMED host-action-part-test-filter (corpus PR 2796)
