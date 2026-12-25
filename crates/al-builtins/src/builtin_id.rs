@@ -105,15 +105,17 @@ impl BuiltinId {
     /// `Record.SetRange` and `Record.SetFilter` are written (al-sema `setrange_written`), and `System.Format#1` for
     /// `System.FormatRecordId#1`, the id lowering picks for an argument typed RecordId, and `FieldRef.Value#1` for
     /// `FieldRef.ValueInteger#1`, the id it picks for a value of static type Integer, and `FieldRef.Validate#1` and
-    /// `FieldRef.Value#1` for the ids it picks for a Text, Variant or `FieldRef.Value()` value (al-sema `lower/call.rs`); every
+    /// `FieldRef.Value#1` for the ids it picks for a Boolean, Text, Variant or `FieldRef.Value()` value (al-sema `lower/call.rs`); every
     /// other id is itself. A reader that matches a call by its id or name matches this one.
     pub fn written_base(self) -> BuiltinId {
         match self {
             ids::FIELDREF_SETRANGETYPED_1
+            | ids::FIELDREF_SETRANGEBOOLEAN_1
             | ids::FIELDREF_SETRANGEVARIANT_1
             | ids::FIELDREF_SETRANGEMIXED_1
             | ids::FIELDREF_SETRANGEFIELDREFVALUE_1 => ids::FIELDREF_SETRANGE_1,
             ids::FIELDREF_SETFILTERTYPED_1
+            | ids::FIELDREF_SETFILTERBOOLEAN_1
             | ids::FIELDREF_SETFILTERVARIANT_1
             | ids::FIELDREF_SETFILTERLABEL_1
             | ids::FIELDREF_SETFILTERFIELDREFVALUE_1 => ids::FIELDREF_SETFILTER_1,
@@ -126,12 +128,14 @@ impl BuiltinId {
             }
             ids::SYSTEM_FORMATRECORDID_1 => ids::SYSTEM_FORMAT_1,
             ids::FIELDREF_VALUEINTEGER_1
+            | ids::FIELDREF_VALUEBOOLEAN_1
             | ids::FIELDREF_VALUETEXT_1
             | ids::FIELDREF_VALUEVARIANT_1
             | ids::FIELDREF_VALUEFIELDREFVALUE_1 => ids::FIELDREF_VALUE_1,
-            ids::FIELDREF_VALIDATETEXT_1 | ids::FIELDREF_VALIDATEVARIANT_1 | ids::FIELDREF_VALIDATEFIELDREFVALUE_1 => {
-                ids::FIELDREF_VALIDATE_1
-            }
+            ids::FIELDREF_VALIDATEBOOLEAN_1
+            | ids::FIELDREF_VALIDATETEXT_1
+            | ids::FIELDREF_VALIDATEVARIANT_1
+            | ids::FIELDREF_VALIDATEFIELDREFVALUE_1 => ids::FIELDREF_VALIDATE_1,
             other => other,
         }
     }
