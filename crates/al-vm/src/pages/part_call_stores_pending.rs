@@ -23,7 +23,7 @@
 use super::close_save_failed::Route;
 use super::new_row_focus::TypedRow;
 use super::pinned_body::{Callees, Names, callees_deep_are, page_lines, page_table};
-use super::pinned_shape::{PartStep, TestCall};
+use super::pinned_shape::{PartStep, PinnedPart, TestCall};
 use super::state::SavedAtPartCall;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -88,7 +88,7 @@ impl Session {
             if !factbox && !self.new_host_insert_pinned(host, child, m, target) {
                 assume(Assumption::FirstPartCallStoresPendingRow);
             }
-        } else if !self.host_edit_save_pinned(host, child, m, target, field_read)
+        } else if !self.host_edit_save_pinned(host, child, m, target, field_read)?
             // The read after the SetValue that follows New() runs under `new-row-focus-stays-in-row`.
             && !(typed != TypedRow::None && m == PageMethod::Value)
             && !(factbox && !field_read)
@@ -135,27 +135,76 @@ impl Session {
     }
 
     /// Whether the pinned corpus itself holds this save of the host's edit, so that it needs no assumption: the first Value()
-    /// on a content part of a Document no other part of which was reached (corpus:"LT QI SP Tests"/QI_HostModify_ChangedValue),
-    /// and Visible() of a part without a link on a ListPlus or Document (corpus:"LT HPS Tests" TypedHost_*_PartVisible_SavesTheEdit).
+    /// on a linked content part of a Document no other part of which was reached (corpus:"LT QI SP Tests"/QI_HostModify_ChangedValue),
+    /// or `typed_new_host_visible_pinned`.
     fn host_edit_save_pinned(
-        &self,
+        &mut self,
         host: &St,
         child: &St,
         m: PageMethod,
         target: Option<&ControlTarget>,
         field_read: bool,
-    ) -> bool {
-        use al_ir::PageType::*;
-        let page_type = self.engine.object_facts[host.borrow().object as usize]
-            .page_type
-            .clone();
-        let in_content = !self.part_in_factboxes(host, child);
-        let read = field_read && page_type == Some(Document) && !Self::other_part_reached(host, child);
-        let visible = m == PageMethod::Visible
-            && target.is_none()
-            && matches!(page_type, Some(ListPlus | Document))
-            && !self.part_is_linked(host, child);
-        in_content && (read || visible)
+    ) -> Result<bool, Signal> {
+        let document =
+            self.engine.object_facts[host.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
+        let read = field_read
+            && document
+            && self.part_is_linked(host, child)
+            && !self.part_in_factboxes(host, child)
+            && !Self::other_part_reached(host, child);
+        Ok(read || (m == PageMethod::Visible && target.is_none() && self.typed_new_host_visible_pinned(host, child)?))
+    }
+
+    /// The first Visible() of `child`, as corpus:"LT HPS Tests" TypedHost_{ListPlus,Document}_PartVisible_SavesTheEdit hold it
+    /// (TypedHostPartReadSaves.al:195, :215): a ListPlus (:101) or Document (:121) without triggers whose one part is a ListPart
+    /// (:82) in the content area with no link and no view (:116, :136) that shows no row; the test opened the host with
+    /// OpenNew and typed one Text field without OnValidate outside the primary key, and nothing else.
+    fn typed_new_host_visible_pinned(&self, host: &St, child: &St) -> Result<bool, Signal> {
+        let host_type = match self.engine.object_facts[host.borrow().object as usize].page_type.clone() {
+            Some(t @ (al_ir::PageType::ListPlus | al_ir::PageType::Document)) => t,
+            _ => return Ok(false),
+        };
+        let steps = Self::part_steps(child);
+        let Some([PartStep::Host(TestCall::Write(typed)), PartStep::Own(TestCall::Page(PageMethod::Visible))]) =
+            steps.as_deref()
+        else {
+            return Ok(false);
+        };
+        let engine = self.engine();
+        let controls = &page_of(&engine, host).controls;
+        let bare = child.borrow().host.as_ref().is_some_and(|&(_, i)| {
+            !controls[i].factbox && controls[i].part_link.as_ref().is_none_or(|l| *l == ir::PartLink::default())
+        });
+        let no_row = child.borrow().cursor != Cursor::Row && child.borrow().window.is_empty();
+        let opened_new = Self::part_host_opened(child) == Some((true, PageMode::New, false, false));
+        let Some(ir::Binding::Field(field)) = controls.get(*typed).map(|c| c.binding.clone()) else {
+            return Ok(false);
+        };
+        let hrec = self.page_rec(host);
+        let table = self.table(&hrec)?;
+        let table_object = table.object as usize;
+        let text = matches!(table.fields[field].ty, RtType::Text(_)) && !table.keys[0].contains(&field);
+        let plain_table = (engine.program.objects[table_object].table.as_ref())
+            .is_some_and(|t| t.extensions.is_empty() && t.fields.iter().all(|f| f.on_validate.is_none()))
+            && !engine.events.any_subscriber_of(table_object);
+        let pin = PinnedPart {
+            host_type,
+            host_triggers: &[],
+            part_triggers: &[],
+            part_properties: &[],
+            part_variable_controls: false,
+            part_variable_validate: false,
+            part_field_validate_update: false,
+            part_expression_controls: false,
+            unlinked: true,
+            card_part: false,
+            view_filter: false,
+            sibling_parts: false,
+            user_filter: false,
+            host_temporary: false,
+            part_temporary: false,
+        };
+        Ok(bare && no_row && opened_new && text && plain_table && self.part_pages_are(child, &pin)?)
     }
 
     /// Whether the pinned corpus itself holds this insert of the new host, so that it needs no assumption: New() as the first
