@@ -77,7 +77,6 @@ NB Xml Content Measured::DeclarationAddFirstBesideText	ASSUMED xml-content-of-va
 NB Xml Content Measured::DeclarationCreate	ASSUMED xml-content-of-values,xml-empty-string-content (corpus PR 2762)
 NB Xml Content Measured::DeclarationReplaceNodes	ASSUMED xml-content-of-values,xml-empty-string-content (corpus PR 2762)
 NB Xml Content Measured::DeclarationSibling	ASSUMED xml-content-of-values (corpus PR 2762)
-NB Xml Content Measured::DeclarationStringOnTextReceiver	PINNED?
 NB Xml Content Measured::DocAddDateUsed	ASSUMED xml-content-of-values (corpus PR 2762)
 NB Xml Content Measured::ReplaceElementDEA	ASSUMED xml-content-of-values (corpus PR 2762)
 NB Xml Content Measured::ReplaceElementDocType	ASSUMED xml-content-of-values (corpus PR 2762)
@@ -90,8 +89,6 @@ NB Xml Content Measured::ReplaceOnlyPiEmptyText	ASSUMED xml-empty-string-content
 NB Xml Content Measured::ReplaceOnlyPiZeroDate	ASSUMED xml-content-of-values,xml-empty-string-content (corpus PR 2762)
 NB Xml Content Measured::ReplaceOnlyTextAttribute	ASSUMED xml-content-of-values (corpus PR 2762)
 NB Xml Content Measured::ReplaceOnlyTextEDA	ASSUMED xml-content-of-values (corpus PR 2762)
-NB Xml Content Measured::TextReceiverStringsAttributeAsBefore	PINNED?
-NB Xml Content Measured::VariantLabel	PINNED?
 NB Xml Content Refused::DocAddDate	ASSUMED ran-after-refused-step,xml-content-of-values (corpus PR 2762)
 NB Xml Content Refused::DocAddInt	ASSUMED ran-after-refused-step,xml-content-of-values (corpus PR 2762)
 NB Xml Content Refused::DocAddZeroDate	ASSUMED ran-after-refused-step,xml-content-of-values (corpus PR 2762)
