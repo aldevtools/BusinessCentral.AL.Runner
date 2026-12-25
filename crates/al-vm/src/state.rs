@@ -947,9 +947,16 @@ pub(crate) struct VariableCulture {
     pub(crate) spent: bool,
     /// The language `OnInitReport` of the instance set: its run starts in it (`reports/variable_culture.rs` `start_report_language`).
     pub(crate) init_language: Option<i32>,
-    /// `Language` or `FormatRegion` ran `OnInitReport` and nothing used the variable since: whether the trigger quit the report
-    /// (`reports/variable_culture.rs` `culture_first_use`).
-    pub(crate) init_quit: Option<bool>,
+    /// `Language` or `FormatRegion` ran `OnInitReport` and nothing used the variable since (`reports/variable_culture.rs`
+    /// `culture_first_use`).
+    pub(crate) init: Option<CultureInit>,
+}
+
+/// What an `OnInitReport` did that `Language` or `FormatRegion` of a report variable ran.
+pub(crate) struct CultureInit {
+    pub(crate) quit: bool,
+    /// The `CurrReport.FormatRegion` it set.
+    pub(crate) region: Option<String>,
 }
 
 /// The report being run: language, trigger flow, dataset.
@@ -1214,8 +1221,10 @@ pub(crate) enum ReportStart {
     SaveAs,
     /// `OnInitReport` of a report started by one of the methods above or by `RunRequestPage`.
     Init,
-    /// `OnInitReport` run by the first call of a procedure of the report, or by `Language` or `FormatRegion` of the variable.
+    /// `OnInitReport` run by the first call of a procedure of the report.
     FirstUse,
+    /// `OnInitReport` run by `Language` or `FormatRegion` of a report variable (`reports/variable_culture.rs`).
+    Culture,
     /// The request page of a `RunRequestPage`, while it is open.
     RequestOnly,
 }

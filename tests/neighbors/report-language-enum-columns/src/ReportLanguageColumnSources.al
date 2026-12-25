@@ -5,15 +5,22 @@
 // Area: the text an Enum or Option column of a report writes in another language, by the source of the column, and where a language that
 //   OnInitReport sets is in force. The next cells to ReportLanguageEnumColumns.al, which measures the columns over an own field.
 //   Column sources: a field of the own data item (bare, Item.Field, in a column of a report extension), a field of a parent data item, a
-//   global record, a variable, a function, a literal, Format() of each, and FieldCaption as a column; in 1033, 2067, 1031, 1036, and with
-//   the format region de-DE.
+//   global record, a variable, a function and a literal; Format() of a field, a parent field, a field of a global record, a variable, a
+//   function and a literal of an Enum type, and of an Option variable; FieldCaption as a column. In 1033, 2067, 1031, 1036, and with the
+//   format region de-DE.
 //   OnInitReport sets 2067: SaveAs, static Run, Run and RunModal of a variable, SaveAs in a trigger of another report, and Language of the
 //   report variable read and set before the SaveAs.
+//   FirstUse: reading or setting Language or FormatRegion of a report variable before and after a Run and a SaveAs, with an OnInitReport
+//   that sets a language or a region, quits, or raises an error. In a report without OnInitReport: Language only.
 //   Outside a report: the readers of a CaptionML in seven session languages.
 // Facts: a field of the own data item writes the caption of the report language, any other Enum or Option source the name of the member, in every
-//   language. Reading or setting Language of a report variable runs OnInitReport. A language of the variable wins over the one OnInitReport set.
+//   language. Reading or setting Language or FormatRegion of a report variable that is new, also after a Run, runs OnInitReport.
+//   Language of a report variable reads -1 where neither the variable nor OnInitReport set one; inside that report CurrReport.Language reads
+//   the session language. A language of the variable wins over the one OnInitReport set.
+//   After a quit in that OnInitReport the next SaveAs answers false and the next Run runs nothing.
 //   A second SaveAs of one variable raises an error. FieldCaption, FieldRef.Caption, GetFilters, TableCaption, RecordRef.Caption and TestField
 //   take the CaptionML entry of the language, else ENU; a field without an ENU entry gives its name.
+// local object: the tests check the captions of the enums, tables and fields and the triggers of the reports.
 // Probe: written against a local BC 28.5; every literal asserted below is what that tier produced.
 // BC versions: 27, 28, 29
 
@@ -155,6 +162,9 @@ report 60000 "LT RLF Rpt"
             column(TrigText; TriggerText) { }
             column(OptVarT; Format(OptVar)) { }
             column(EnumVarT; Format(KindVar)) { }
+            column(GlobEnumT; Format(Other.Kind)) { }
+            column(EnumFnT; Format(GetKind())) { }
+            column(EnumLitT; Format(Enum::"LT RLF Kind"::Invoice)) { }
             column(Cap; FieldCaption(Kind)) { }
             column(CapQ; Row.FieldCaption(Kind)) { }
             column(CapGlob; Other.FieldCaption(Kind)) { }
@@ -265,6 +275,12 @@ report 60001 "LT RLF Init Rpt"
         Mode.Note('init', CurrReport.Language);
         if Mode.Is('init') then
             CurrReport.Language := Mode.GetLanguageId();
+        if Mode.Is('init region') then
+            CurrReport.FormatRegion := 'de-DE';
+        if Mode.Is('quit') then
+            CurrReport.Quit();
+        if Mode.Is('error') then
+            Error('init fails');
     end;
 
     trigger OnPreReport()
@@ -307,6 +323,10 @@ report 60002 "LT RLF Proc Rpt"
         Mode.Note('init', CurrReport.Language);
         if Mode.Is('init') then
             CurrReport.Language := Mode.GetLanguageId();
+        if Mode.Is('init region') then
+            CurrReport.FormatRegion := 'de-DE';
+        if Mode.Is('quit') then
+            CurrReport.Quit();
     end;
 
     trigger OnPreReport()
@@ -371,11 +391,19 @@ codeunit 60029 "LT RLF Tests"
     var
         Mode: Codeunit "LT RLF Mode";
 
-    local procedure SeedRow(KindValue: Integer; ExtValue: Integer)
+    local procedure Initialize()
     var
         Row: Record "LT RLF Row";
     begin
         Row.DeleteAll(false);
+        Mode.SetMode('', 0);
+        Mode.TakeSeen();
+    end;
+
+    local procedure SeedRow(KindValue: Integer; ExtValue: Integer)
+    var
+        Row: Record "LT RLF Row";
+    begin
         Row.Init();
         Row."Entry No." := 1;
         Row.Kind := Enum::"LT RLF Kind".FromInteger(KindValue);
@@ -417,22 +445,40 @@ codeunit 60029 "LT RLF Tests"
                 Observer.Observe(CopyStr(Column, 1, StrPos(Column, '=') - 1), CopyStr(Column, StrPos(Column, '=') + 1));
     end;
 
+    // One line per column, in the order of the XML: Verify() compares in order.
     local procedure ExpectColumns(var Observer: Codeunit "Probe Observer"; Suffix: Text; ExtMember: Text)
-    var
-        Column: Text;
     begin
-        foreach Column in 'OwnEnum,OwnEnumQ,EnumVarT,ParentEnumT,GrandOwn,XOwnEnum'.Split(',') do
-            Observer.Expect(Column, 'Invoice ' + Suffix);
-        foreach Column in 'OwnOptQ,GrandOwnOpt,XOwnOpt'.Split(',') do
-            Observer.Expect(Column, 'O1 ' + Suffix);
-        Observer.Expect('ExtEnum', ExtMember + ' ' + Suffix);
-        Observer.Expect('TrigText', 'Invoice ' + Suffix + '/O1 ' + Suffix + '/Invoice ' + Suffix);
-        foreach Column in 'OptVarC,EnumFn,EnumLit,GlobEnum,GlobOpt,OptVarT,XVar,ParentOpt,GrandParent,GrandTop,GrandTopOpt'.Split(',') do
-            Observer.Expect(Column, 'Invoice');
-        foreach Column in 'Cap,CapQ,CapGlob,CapRef'.Split(',') do
-            Observer.Expect(Column, 'Kind ' + Suffix);
+        Observer.Expect('OwnEnum', 'Invoice ' + Suffix);
+        Observer.Expect('OwnEnumQ', 'Invoice ' + Suffix);
         Observer.Expect('OwnEnumP', 'Invoice');
+        Observer.Expect('OwnOptQ', 'O1 ' + Suffix);
         Observer.Expect('OwnOptP', 'Invoice');
+        Observer.Expect('ExtEnum', ExtMember + ' ' + Suffix);
+        Observer.Expect('OptVarC', 'Invoice');
+        Observer.Expect('EnumFn', 'Invoice');
+        Observer.Expect('EnumLit', 'Invoice');
+        Observer.Expect('GlobEnum', 'Invoice');
+        Observer.Expect('GlobOpt', 'Invoice');
+        Observer.Expect('TrigText', 'Invoice ' + Suffix + '/O1 ' + Suffix + '/Invoice ' + Suffix);
+        Observer.Expect('OptVarT', 'Invoice');
+        Observer.Expect('EnumVarT', 'Invoice ' + Suffix);
+        Observer.Expect('GlobEnumT', 'Invoice ' + Suffix);
+        Observer.Expect('EnumFnT', 'Invoice ' + Suffix);
+        Observer.Expect('EnumLitT', 'Invoice ' + Suffix);
+        Observer.Expect('Cap', 'Kind ' + Suffix);
+        Observer.Expect('CapQ', 'Kind ' + Suffix);
+        Observer.Expect('CapGlob', 'Kind ' + Suffix);
+        Observer.Expect('CapRef', 'Kind ' + Suffix);
+        Observer.Expect('XOwnEnum', 'Invoice ' + Suffix);
+        Observer.Expect('XOwnOpt', 'O1 ' + Suffix);
+        Observer.Expect('XVar', 'Invoice');
+        Observer.Expect('ParentOpt', 'Invoice');
+        Observer.Expect('ParentEnumT', 'Invoice ' + Suffix);
+        Observer.Expect('GrandOwn', 'Invoice ' + Suffix);
+        Observer.Expect('GrandOwnOpt', 'O1 ' + Suffix);
+        Observer.Expect('GrandParent', 'Invoice');
+        Observer.Expect('GrandTop', 'Invoice');
+        Observer.Expect('GrandTopOpt', 'Invoice');
     end;
 
     [Test]
@@ -440,6 +486,7 @@ codeunit 60029 "LT RLF Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         RunColumns(Observer, '', 0, 1);
         ExpectColumns(Observer, 'en', 'Base');
         Observer.Verify();
@@ -450,6 +497,7 @@ codeunit 60029 "LT RLF Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         RunColumns(Observer, '', 2067, 60000);
         ExpectColumns(Observer, 'be', 'Added');
         Observer.Verify();
@@ -460,6 +508,7 @@ codeunit 60029 "LT RLF Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         RunColumns(Observer, '', 1031, 60000);
         ExpectColumns(Observer, 'de', 'Added');
         Observer.Verify();
@@ -470,6 +519,7 @@ codeunit 60029 "LT RLF Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         RunColumns(Observer, '', 1036, 60000);
         ExpectColumns(Observer, 'en', 'Added');
         Observer.Verify();
@@ -480,6 +530,7 @@ codeunit 60029 "LT RLF Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         RunColumns(Observer, 'region', 1031, 1);
         ExpectColumns(Observer, 'de', 'Base');
         Observer.Verify();
@@ -490,6 +541,7 @@ codeunit 60029 "LT RLF Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         RunColumns(Observer, 'region', 0, 1);
         ExpectColumns(Observer, 'en', 'Base');
         Observer.Verify();
@@ -505,9 +557,9 @@ codeunit 60029 "LT RLF Tests"
         FirstOut: OutStream;
         SecondOut: OutStream;
     begin
+        Initialize();
         SeedRow(1, 1);
         Mode.SetMode('init', 2067);
-        Mode.TakeSeen();
         FirstBlob.CreateOutStream(FirstOut, TextEncoding::UTF8);
         Rpt.SaveAs('', ReportFormat::Xml, FirstOut);
         Observer.Observe('seen 1', Mode.TakeSeen());
@@ -534,9 +586,9 @@ codeunit 60029 "LT RLF Tests"
         FirstOut: OutStream;
         SecondOut: OutStream;
     begin
+        Initialize();
         SeedRow(1, 1);
         Mode.SetMode('init', 2067);
-        Mode.TakeSeen();
         FirstBlob.CreateOutStream(FirstOut, TextEncoding::UTF8);
         Rpt.SaveAs('', ReportFormat::Xml, FirstOut);
         Mode.SetMode('', 0);
@@ -558,9 +610,9 @@ codeunit 60029 "LT RLF Tests"
         Rpt: Report "LT RLF Init Rpt";
         OutS: OutStream;
     begin
+        Initialize();
         SeedRow(1, 1);
         Mode.SetMode('init', 2067);
-        Mode.TakeSeen();
         Rpt.Language := 1031;
         Observer.Observe('seen set', Mode.TakeSeen());
         Observer.Observe('variable', Format(Rpt.Language, 0, 9));
@@ -584,9 +636,9 @@ codeunit 60029 "LT RLF Tests"
         Observer: Codeunit "Probe Observer";
         Rpt: Report "LT RLF Init Rpt";
     begin
+        Initialize();
         SeedRow(1, 1);
         Mode.SetMode('init', 2067);
-        Mode.TakeSeen();
         Observer.Observe('variable', Format(Rpt.Language, 0, 9));
         Observer.Observe('seen', Mode.TakeSeen());
         Mode.SetMode('', 0);
@@ -600,9 +652,9 @@ codeunit 60029 "LT RLF Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         SeedRow(1, 1);
         Mode.SetMode('init', 2067);
-        Mode.TakeSeen();
         Report.Run(Report::"LT RLF Proc Rpt", false);
         Observer.Observe('seen', Mode.TakeSeen());
         Observer.Observe('session', Format(GlobalLanguage(), 0, 9));
@@ -618,9 +670,9 @@ codeunit 60029 "LT RLF Tests"
         Observer: Codeunit "Probe Observer";
         Rpt: Report "LT RLF Proc Rpt";
     begin
+        Initialize();
         SeedRow(1, 1);
         Mode.SetMode('init', 2067);
-        Mode.TakeSeen();
         Rpt.UseRequestPage(false);
         Rpt.Run();
         Observer.Observe('seen', Mode.TakeSeen());
@@ -637,9 +689,9 @@ codeunit 60029 "LT RLF Tests"
         Observer: Codeunit "Probe Observer";
         Rpt: Report "LT RLF Proc Rpt";
     begin
+        Initialize();
         SeedRow(1, 1);
         Mode.SetMode('init', 2067);
-        Mode.TakeSeen();
         Rpt.UseRequestPage(false);
         Rpt.RunModal();
         Observer.Observe('seen', Mode.TakeSeen());
@@ -655,10 +707,11 @@ codeunit 60029 "LT RLF Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         Around(Observer, 'init', 2067);
         Observer.Expect('seen', 'outer before=1033;init=1033;pre=2067;session=1033;row=2067;text=Invoice be;post=2067;outer after=1033;session after=1033;outer text=Invoice en;');
-        Observer.Expect('columns', 'OwnEnum=Invoice en;');
         Observer.Expect('session', '1033');
+        Observer.Expect('columns', 'OwnEnum=Invoice en;');
         Observer.Verify();
     end;
 
@@ -667,10 +720,544 @@ codeunit 60029 "LT RLF Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         Around(Observer, 'outer 1031', 0);
         Observer.Expect('seen', 'outer before=1031;init=1031;pre=1031;session=1033;row=1031;text=Invoice de;post=1031;outer after=1031;session after=1033;outer text=Invoice de;');
-        Observer.Expect('columns', 'OwnEnum=Invoice de;');
         Observer.Expect('session', '1033');
+        Observer.Expect('columns', 'OwnEnum=Invoice de;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_ReadTwice()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Init Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('init', 2067);
+        Observer.Observe('first', Format(Rpt.Language, 0, 9));
+        Observer.Observe('second', Format(Rpt.Language, 0, 9));
+        Observer.Observe('seen', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('first', '2067');
+        Observer.Expect('second', '2067');
+        Observer.Expect('seen', 'init=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_ReadAfterClear()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Init Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('init', 2067);
+        Observer.Observe('first', Format(Rpt.Language, 0, 9));
+        Clear(Rpt);
+        Observer.Observe('second', Format(Rpt.Language, 0, 9));
+        Observer.Observe('seen', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('first', '2067');
+        Observer.Expect('second', '2067');
+        Observer.Expect('seen', 'init=1033;init=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_ReadAfterRun_InitSets()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Proc Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('init', 2067);
+        Rpt.UseRequestPage(false);
+        Rpt.Run();
+        Observer.Observe('seen run 1', Mode.TakeSeen());
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        Observer.Observe('seen read', Mode.TakeSeen());
+        Rpt.Run();
+        Observer.Observe('seen run 2', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('seen run 1', 'init=1033;pre=2067;session=1033;row=2067;text=Invoice be;post=2067;');
+        Observer.Expect('language', '2067');
+        Observer.Expect('seen read', 'init=1033;');
+        Observer.Expect('seen run 2', 'pre=2067;session=1033;row=2067;text=Invoice be;post=2067;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_ReadAfterRun_NoneSet()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Proc Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Rpt.UseRequestPage(false);
+        Rpt.Run();
+        Observer.Observe('seen run 1', Mode.TakeSeen());
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        Observer.Observe('seen read', Mode.TakeSeen());
+        Rpt.Run();
+        Observer.Observe('seen run 2', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('seen run 1', 'init=1033;pre=1033;session=1033;row=1033;text=Invoice en;post=1033;');
+        Observer.Expect('language', '-1');
+        Observer.Expect('seen read', 'init=1033;');
+        Observer.Expect('seen run 2', 'pre=1033;session=1033;row=1033;text=Invoice en;post=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_ReadAfterRun_InitSetsNoneThen()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Proc Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('init', 2067);
+        Rpt.UseRequestPage(false);
+        Rpt.Run();
+        Observer.Observe('seen run 1', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        Rpt.Run();
+        Observer.Observe('seen run 2', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('seen run 1', 'init=1033;pre=2067;session=1033;row=2067;text=Invoice be;post=2067;');
+        Observer.Expect('language', '-1');
+        Observer.Expect('seen run 2', 'init=1033;pre=1033;session=1033;row=1033;text=Invoice en;post=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_SetThenRun()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Proc Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Rpt.UseRequestPage(false);
+        Rpt.Language := 1031;
+        Rpt.Run();
+        Observer.Observe('seen run 1', Mode.TakeSeen());
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        Rpt.Run();
+        Observer.Observe('seen run 2', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('seen run 1', 'init=1033;pre=1031;session=1033;row=1031;text=Invoice de;post=1031;');
+        Observer.Expect('language', '-1');
+        Observer.Expect('seen run 2', 'init=1033;pre=1033;session=1033;row=1033;text=Invoice en;post=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_SetAfterRun()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Proc Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Rpt.UseRequestPage(false);
+        Rpt.Run();
+        Observer.Observe('seen run 1', Mode.TakeSeen());
+        Rpt.Language := 1031;
+        Observer.Observe('seen set', Mode.TakeSeen());
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        Rpt.Run();
+        Observer.Observe('seen run 2', Mode.TakeSeen());
+        Observer.Observe('language after', Format(Rpt.Language, 0, 9));
+        Mode.SetMode('', 0);
+        Observer.Expect('seen run 1', 'init=1033;pre=1033;session=1033;row=1033;text=Invoice en;post=1033;');
+        Observer.Expect('seen set', 'init=1033;');
+        Observer.Expect('language', '1031');
+        Observer.Expect('seen run 2', 'pre=1031;session=1033;row=1031;text=Invoice de;post=1031;');
+        Observer.Expect('language after', '-1');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_Quit_ReadThenSaveAs()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        Rpt: Report "LT RLF Init Rpt";
+        OutS: OutStream;
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('quit', 0);
+        Observer.Observe('first', Format(Rpt.Language, 0, 9));
+        Observer.Observe('second', Format(Rpt.Language, 0, 9));
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Observer.Observe('saved', Format(Rpt.SaveAs('', ReportFormat::Xml, OutS), 0, 9));
+        Observer.Observe('written', Format(TempBlob.HasValue(), 0, 9));
+        Observer.Observe('seen', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('first', '-1');
+        Observer.Expect('second', '-1');
+        Observer.Expect('saved', 'false');
+        Observer.Expect('written', 'false');
+        Observer.Expect('seen', 'init=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_Quit_SetThenSaveAs()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        Rpt: Report "LT RLF Init Rpt";
+        OutS: OutStream;
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('quit', 0);
+        Rpt.Language := 1031;
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Observer.Observe('saved', Format(Rpt.SaveAs('', ReportFormat::Xml, OutS), 0, 9));
+        Observer.Observe('written', Format(TempBlob.HasValue(), 0, 9));
+        Observer.Observe('seen', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('language', '1031');
+        Observer.Expect('saved', 'false');
+        Observer.Expect('written', 'false');
+        Observer.Expect('seen', 'init=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_Quit_ReadThenRunTwice()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Proc Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('quit', 0);
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        Rpt.UseRequestPage(false);
+        Rpt.Run();
+        Observer.Observe('seen run 1', Mode.TakeSeen());
+        Rpt.Run();
+        Observer.Observe('seen run 2', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('language', '-1');
+        Observer.Expect('seen run 1', 'init=1033;');
+        Observer.Expect('seen run 2', 'init=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_Quit_SetThenRun()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Proc Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('quit', 0);
+        Rpt.Language := 1031;
+        Rpt.Run();
+        Observer.Observe('seen', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('seen', 'init=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_InitFails_RunsAgain()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Init Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('error', 0);
+        asserterror Observer.Observe('first', Format(Rpt.Language, 0, 9));
+        Observer.Observe('error 1', GetLastErrorText());
+        asserterror Observer.Observe('second', Format(Rpt.Language, 0, 9));
+        Observer.Observe('error 2', GetLastErrorText());
+        Observer.Observe('seen', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('error 1', 'init fails');
+        Observer.Expect('error 2', 'init fails');
+        Observer.Expect('seen', 'init=1033;init=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_ReadAfterSaveAs_NoneSet()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        Rpt: Report "LT RLF Init Rpt";
+        OutS: OutStream;
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Observer.Observe('saved', Format(Rpt.SaveAs('', ReportFormat::Xml, OutS), 0, 9));
+        Observer.Observe('written', Format(TempBlob.HasValue(), 0, 9));
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        Observer.Observe('seen', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('saved', 'true');
+        Observer.Expect('written', 'true');
+        Observer.Expect('language', '-1');
+        Observer.Expect('seen', 'init=1033;pre=1033;session=1033;row=1033;text=Invoice en;post=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_ReadAfterSaveAs_InitSets()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        Rpt: Report "LT RLF Init Rpt";
+        OutS: OutStream;
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('init', 2067);
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Observer.Observe('saved', Format(Rpt.SaveAs('', ReportFormat::Xml, OutS), 0, 9));
+        Observer.Observe('written', Format(TempBlob.HasValue(), 0, 9));
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        Observer.Observe('seen', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('saved', 'true');
+        Observer.Expect('written', 'true');
+        Observer.Expect('language', '2067');
+        Observer.Expect('seen', 'init=1033;pre=2067;session=1033;row=2067;text=Invoice be;post=2067;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_ReadAfterSaveAs_LanguageAndRegion()
+    var
+        Observer: Codeunit "Probe Observer";
+        TempBlob: Codeunit "Temp Blob";
+        Rpt: Report "LT RLF Init Rpt";
+        OutS: OutStream;
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Rpt.Language := 1031;
+        Rpt.FormatRegion := 'de-DE';
+        TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
+        Observer.Observe('saved', Format(Rpt.SaveAs('', ReportFormat::Xml, OutS), 0, 9));
+        Observer.Observe('written', Format(TempBlob.HasValue(), 0, 9));
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        Observer.Observe('region', Rpt.FormatRegion);
+        Observer.Observe('seen', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('saved', 'true');
+        Observer.Expect('written', 'true');
+        Observer.Expect('language', '1031');
+        Observer.Expect('region', 'de-DE');
+        Observer.Expect('seen', 'init=1033;pre=1031;session=1033;row=1031;text=Invoice de;post=1031;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_ReadRegion()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Init Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('init', 2067);
+        Observer.Observe('region', Rpt.FormatRegion);
+        Observer.Observe('seen read', Mode.TakeSeen());
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        Observer.Observe('seen after', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('region', '');
+        Observer.Expect('seen read', 'init=1033;');
+        Observer.Expect('language', '2067');
+        Observer.Expect('seen after', '');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_ReadRegion_InitSetsRegion()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Init Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('init region', 0);
+        Observer.Observe('region', Rpt.FormatRegion);
+        Observer.Observe('seen read', Mode.TakeSeen());
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        Mode.SetMode('', 0);
+        Observer.Expect('region', 'de-DE');
+        Observer.Expect('seen read', 'init=1033;');
+        Observer.Expect('language', '-1');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_SetRegion()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Init Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Rpt.FormatRegion := 'de-DE';
+        Observer.Observe('seen set', Mode.TakeSeen());
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        Observer.Observe('region', Rpt.FormatRegion);
+        Observer.Observe('seen after', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('seen set', 'init=1033;');
+        Observer.Expect('language', '-1');
+        Observer.Expect('region', 'de-DE');
+        Observer.Expect('seen after', '');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_ReadRegionAfterRun_InitSets()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Proc Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('init region', 0);
+        Rpt.UseRequestPage(false);
+        Rpt.Run();
+        Observer.Observe('seen run 1', Mode.TakeSeen());
+        Observer.Observe('region', Rpt.FormatRegion);
+        Observer.Observe('seen read', Mode.TakeSeen());
+        Rpt.Run();
+        Observer.Observe('seen run 2', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('seen run 1', 'init=1033;pre=1033;session=1033;row=1033;text=Invoice en;post=1033;');
+        Observer.Expect('region', 'de-DE');
+        Observer.Expect('seen read', 'init=1033;');
+        Observer.Expect('seen run 2', 'pre=1033;session=1033;row=1033;text=Invoice en;post=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_SetRegionThenRun()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Proc Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Rpt.UseRequestPage(false);
+        Rpt.FormatRegion := 'de-DE';
+        Observer.Observe('seen set 1', Mode.TakeSeen());
+        Rpt.Run();
+        Observer.Observe('seen run 1', Mode.TakeSeen());
+        Observer.Observe('region after', Rpt.FormatRegion);
+        Observer.Observe('seen read', Mode.TakeSeen());
+        Observer.Expect('seen set 1', 'init=1033;');
+        Observer.Expect('seen run 1', 'pre=1033;session=1033;row=1033;text=Invoice en;post=1033;');
+        Observer.Expect('region after', '');
+        Observer.Expect('seen read', 'init=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_SetRegionAfterRun()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Proc Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Rpt.UseRequestPage(false);
+        Rpt.Run();
+        Observer.Observe('seen run 1', Mode.TakeSeen());
+        Rpt.FormatRegion := 'de-DE';
+        Observer.Observe('seen set', Mode.TakeSeen());
+        Observer.Observe('region', Rpt.FormatRegion);
+        Rpt.Run();
+        Observer.Observe('seen run 2', Mode.TakeSeen());
+        Observer.Expect('seen run 1', 'init=1033;pre=1033;session=1033;row=1033;text=Invoice en;post=1033;');
+        Observer.Expect('seen set', 'init=1033;');
+        Observer.Expect('region', 'de-DE');
+        Observer.Expect('seen run 2', 'pre=1033;session=1033;row=1033;text=Invoice en;post=1033;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_NoInitReport()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Observer.Observe('first', Format(Rpt.Language, 0, 9));
+        Rpt.Language := 1031;
+        Observer.Observe('second', Format(Rpt.Language, 0, 9));
+        Mode.SetMode('', 0);
+        Observer.Expect('first', '-1');
+        Observer.Expect('second', '1031');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_SessionLanguage1031()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Init Rpt";
+        Before: Integer;
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Before := GlobalLanguage();
+        GlobalLanguage(1031);
+        Observer.Observe('in 1031', Format(Rpt.Language, 0, 9));
+        Observer.Observe('seen', Mode.TakeSeen());
+        GlobalLanguage(Before);
+        Observer.Observe('in 1033', Format(Rpt.Language, 0, 9));
+        Mode.SetMode('', 0);
+        Observer.Expect('in 1031', '-1');
+        Observer.Expect('seen', 'init=1031;');
+        Observer.Expect('in 1033', '-1');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure FirstUse_SetZero()
+    var
+        Observer: Codeunit "Probe Observer";
+        Rpt: Report "LT RLF Init Rpt";
+    begin
+        Initialize();
+        SeedRow(1, 1);
+        Mode.SetMode('init', 2067);
+        asserterror Rpt.Language := 0;
+        Observer.Observe('error', GetLastErrorText());
+        Observer.Observe('seen set', Mode.TakeSeen());
+        Observer.Observe('language', Format(Rpt.Language, 0, 9));
+        Observer.Observe('seen after', Mode.TakeSeen());
+        Mode.SetMode('', 0);
+        Observer.Expect('error', 'Invalid language ID supplied: 0.');
+        Observer.Expect('seen set', 'init=1033;');
+        Observer.Expect('language', '2067');
+        Observer.Expect('seen after', '');
         Observer.Verify();
     end;
 
@@ -682,7 +1269,6 @@ codeunit 60029 "LT RLF Tests"
     begin
         SeedRow(1, 1);
         Mode.SetMode(Place, LanguageId);
-        Mode.TakeSeen();
         TempBlob.CreateOutStream(OutS, TextEncoding::UTF8);
         Outer.SaveAs('', ReportFormat::Xml, OutS);
         Observer.Observe('seen', Mode.TakeSeen());
@@ -698,6 +1284,15 @@ codeunit 60295 "LT RLF Caption Tests"
 
     Subtype = Test;
     TestPermissions = Disabled;
+
+    local procedure Initialize()
+    var
+        Row: Record "LT RLF Row";
+        BaseRow: Record "LT RLF Base Row";
+    begin
+        Row.DeleteAll(false);
+        BaseRow.DeleteAll(false);
+    end;
 
     local procedure FieldCaptions(var Observer: Codeunit "Probe Observer"; LanguageId: Integer; Suffix: Text; ManySuffix: Text; NoEnu: Text)
     var
@@ -717,6 +1312,9 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Observe('field of extension', BaseRow.FieldCaption(Extra));
         Observer.Observe('modified caption', BaseRow.FieldCaption(Changed));
         Row.SetRange(Many, 1);
+        Observer.Observe('GetFilters many', Row.GetFilters());
+        Row.Reset();
+        Row.SetRange(Kind, Row.Kind::Invoice);
         Observer.Observe('GetFilters', Row.GetFilters());
         GlobalLanguage(SessionLanguage);
         Observer.Expect('FieldCaption', 'Kind ' + Suffix);
@@ -726,7 +1324,8 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Expect('extended table', 'Own ' + Suffix);
         Observer.Expect('field of extension', 'Extra ' + Suffix);
         Observer.Expect('modified caption', 'Modified ' + Suffix);
-        Observer.Expect('GetFilters', 'Many ' + ManySuffix + ': 1');
+        Observer.Expect('GetFilters many', 'Many ' + ManySuffix + ': 1');
+        Observer.Expect('GetFilters', 'Kind ' + Suffix + ': Invoice ' + Suffix);
     end;
 
     local procedure TableCaptions(var Observer: Codeunit "Probe Observer"; LanguageId: Integer; Suffix: Text)
@@ -762,6 +1361,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         FieldCaptions(Observer, 1033, 'en', 'en', 'NoEnu');
         Observer.Verify();
     end;
@@ -771,6 +1371,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         FieldCaptions(Observer, 1031, 'de', 'de', 'NoEnu de');
         Observer.Verify();
     end;
@@ -780,6 +1381,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         FieldCaptions(Observer, 2067, 'be', 'be', 'NoEnu');
         Observer.Verify();
     end;
@@ -789,6 +1391,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         FieldCaptions(Observer, 1036, 'en', 'fr', 'NoEnu');
         Observer.Verify();
     end;
@@ -798,6 +1401,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         FieldCaptions(Observer, 1043, 'en', 'nl', 'NoEnu');
         Observer.Verify();
     end;
@@ -807,6 +1411,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         FieldCaptions(Observer, 1030, 'en', 'da', 'NoEnu');
         Observer.Verify();
     end;
@@ -816,6 +1421,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         FieldCaptions(Observer, 1034, 'en', 'es', 'NoEnu');
         Observer.Verify();
     end;
@@ -825,6 +1431,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         TableCaptions(Observer, 1033, 'en');
         Observer.Verify();
     end;
@@ -834,6 +1441,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         TableCaptions(Observer, 1031, 'de');
         Observer.Verify();
     end;
@@ -843,6 +1451,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         TableCaptions(Observer, 2067, 'be');
         Observer.Verify();
     end;
@@ -852,6 +1461,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         TableCaptions(Observer, 1036, 'en');
         Observer.Verify();
     end;
@@ -861,6 +1471,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         TableCaptions(Observer, 1043, 'en');
         Observer.Verify();
     end;
@@ -870,6 +1481,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         TableCaptions(Observer, 1030, 'en');
         Observer.Verify();
     end;
@@ -879,6 +1491,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         TableCaptions(Observer, 1034, 'en');
         Observer.Verify();
     end;
@@ -888,6 +1501,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         Observer.Observe('TestField', TestFieldError(1033));
         Observer.Expect('TestField', 'Many en must have a value in Row en: Entry No.=0. It cannot be zero or empty.');
         Observer.Verify();
@@ -898,6 +1512,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         Observer.Observe('TestField', TestFieldError(1031));
         Observer.Expect('TestField', '''Many de'' muss in ''Row de'' einen Wert enthalten: ''Entry No.=0''. Der Wert darf nicht null oder leer sein.');
         Observer.Verify();
@@ -908,6 +1523,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         Observer.Observe('TestField', TestFieldError(2067));
         Observer.Expect('TestField', 'Many be moet een waarde hebben in Row be: Entry No.=0. Het veld kan niet nul of leeg zijn.');
         Observer.Verify();
@@ -918,6 +1534,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         Observer.Observe('TestField', TestFieldError(1036));
         Observer.Expect('TestField', 'Many fr doit avoir une valeur dans Row en: Entry No.=0. Il ne peut pas être vide ou nul.');
         Observer.Verify();
@@ -928,6 +1545,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         Observer.Observe('TestField', TestFieldError(1043));
         Observer.Expect('TestField', 'Many nl moet een waarde hebben in Row en: Entry No.=0. Het veld kan niet nul of leeg zijn.');
         Observer.Verify();
@@ -938,6 +1556,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         Observer.Observe('TestField', TestFieldError(1030));
         Observer.Expect('TestField', 'Many da skal have en værdi i Row en: Entry No.=0. Det kan ikke være  nul eller tomt.');
         Observer.Verify();
@@ -948,6 +1567,7 @@ codeunit 60295 "LT RLF Caption Tests"
     var
         Observer: Codeunit "Probe Observer";
     begin
+        Initialize();
         Observer.Observe('TestField', TestFieldError(1034));
         Observer.Expect('TestField', 'Many es debe tener un valor en Row en: Entry No.=0. No puede ser cero ni estar vacío.');
         Observer.Verify();

@@ -78,12 +78,20 @@ impl Session {
                 }
                 Ok(Value::Null)
             }
+            // In the OnInitReport that `Language` or `FormatRegion` of the variable runs the region stays with the variable
+            // (`culture_first_use`).
+            Some(Value::Text(t) | Value::Code(t))
+                if t.as_str() != "en-US"
+                    && region_setter_error(t).is_none()
+                    && self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Culture) =>
+            {
+                self.report.format_region = Some(t.to_string());
+                Ok(Value::Null)
+            }
             // Outside a report started by Run a region changes the formats and the dataset of a SaveAs
             // (reports/W3ReportObjectIdPreviewLanguage.al:559-570 FormatRegion_SetDeDE_FormatAndColumns), which is not built;
             // the session's own region changes nothing.
-            Some(Value::Text(t) | Value::Code(t)) if t.as_str() != "en-US" => unsupported(format!(
-                "CurrReport.FormatRegion := '{t}' in a report not started by Run (its formats and dataset in that region are not built)"
-            )),
+            Some(Value::Text(t) | Value::Code(t)) if t.as_str() != "en-US" => region_outside_run(t),
             Some(Value::Text(_) | Value::Code(_)) => Ok(Value::Null),
             None if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run)
                 || (self.report.region_property && self.report.region_in_init.is_none()) =>
@@ -178,6 +186,13 @@ impl Session {
             assume(Assumption::ReportLanguageMemberColumn);
         }
     }
+}
+
+/// The refusal of `CurrReport.FormatRegion := t` outside a report started by Run.
+pub(super) fn region_outside_run<T>(t: &str) -> Result<T, Signal> {
+    unsupported(format!(
+        "CurrReport.FormatRegion := '{t}' in a report not started by Run (its formats and dataset in that region are not built)"
+    ))
 }
 
 /// The error `CurrReport.FormatRegion := t` raises for a text the platform rejects, `None` for any other text.

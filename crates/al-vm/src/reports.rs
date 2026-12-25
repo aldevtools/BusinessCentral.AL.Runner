@@ -414,7 +414,8 @@ impl Session {
                 Some(
                     crate::state::ReportStart::Run
                     | crate::state::ReportStart::SaveAs
-                    | crate::state::ReportStart::Init,
+                    | crate::state::ReportStart::Init
+                    | crate::state::ReportStart::Culture,
                 ) => Ok(Value::Boolean(false)),
                 // A report run by `Execute` answers true in OnPreReport, OnAfterGetRecord, its columns and OnPostReport
                 // (W3ReportObjectIdPreviewLanguage.al:676-690 QV_Preview_Execute `pre preview=Yes;get preview=Yes;column preview=Yes;
@@ -873,7 +874,7 @@ impl Session {
 
     /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport.
     fn report_init_by(&mut self, inst: &Inst, start: ReportStart) -> Result<bool, Signal> {
-        if let Some(quit) = self.take_culture_init(inst) {
+        if let Some(quit) = self.take_culture_init(inst)? {
             return Ok(quit);
         }
         let first = self.first_report_use(inst);
