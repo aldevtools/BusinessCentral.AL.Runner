@@ -15,16 +15,6 @@ codeunit 79100 "Pad Fill Neighbors"
     end;
 
     [Test]
-    procedure VariantHoldingAGuid()
-    var
-        Fill: Variant;
-        Result: Text;
-    begin
-        Fill := CreateGuid();
-        Result := 'ab'.PadLeft(4, Fill);
-    end;
-
-    [Test]
     procedure CharFill()
     var
         Fill: Char;
@@ -78,16 +68,6 @@ codeunit 79100 "Pad Fill Neighbors"
     begin
         Fill := 65536;
         asserterror Result := 'ab'.PadLeft(1, Fill);
-    end;
-
-    [Test]
-    procedure SurrogateFromAnInteger()
-    var
-        Fill: Integer;
-        Result: Text;
-    begin
-        Fill := 55296;
-        Result := 'ab'.PadLeft(4, Fill);
     end;
 
     [Test]
@@ -194,5 +174,27 @@ codeunit 79100 "Pad Fill Neighbors"
         asserterror Result := 'ab'.PadLeft(4, Fill);
         if GetLastErrorText() <> 'Overflow under conversion of System.Int32 value 70000 to System.Char.' then
             Error('%1', GetLastErrorText());
+    end;
+
+    // The refused shapes run last: a test after a refused one is flagged.
+    [Test]
+    procedure SurrogateFromAnInteger()
+    var
+        Fill: Integer;
+        Result: Text;
+    begin
+        Fill := 55296;
+        Result := 'ab'.PadLeft(4, Fill);
+    end;
+
+    // Last: a kind no case measures is refused on both sides.
+    [Test]
+    procedure VariantHoldingAGuid()
+    var
+        Fill: Variant;
+        Result: Text;
+    begin
+        Fill := CreateGuid();
+        Result := 'ab'.PadLeft(4, Fill);
     end;
 }
