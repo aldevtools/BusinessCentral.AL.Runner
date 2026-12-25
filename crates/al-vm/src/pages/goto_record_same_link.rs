@@ -57,9 +57,9 @@ impl Session {
     }
 
     /// Whether this is a part read of the cells: a Document host after OpenEdit, moving by GoToRecord, and its shown part as
-    /// they have it (corpus:"TP NSU Own Update Tests"/Lnk_IntS_Action_Quiet, Lnk_CodeS_, Lnk_TextS_, Lnk_OptS_:
-    /// `next = Yes [HostAGR;ExtAGCR;HostAGR;ExtAGCR;]`; needs corpus bump). A Boolean entry runs the part after each host
-    /// load there (Lnk_BoolS_Action_Quiet), so it is not this rule.
+    /// they have it (corpus PR 2765, testpage/parts/NoSrcPartOwnUpdate.al, cells Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_ and
+    /// Lnk_OptS_Action_Quiet: after GoToRecord only the host and the page extension log). A Boolean entry runs the part
+    /// after each host load there (cell Lnk_BoolS_Action_Quiet), so it is not this rule.
     fn goto_record_link_shape(&self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
         let goes_to_record = self
             .host_move_running
