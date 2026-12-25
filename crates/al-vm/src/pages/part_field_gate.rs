@@ -58,6 +58,8 @@ struct Layout {
     view: bool,
     /// The test's own OpenEdit or OpenView opened the host.
     test_opened: bool,
+    /// The part control is in the content area, not in FactBoxes.
+    content_area: bool,
 }
 
 /// A fact of the host's state that the probes flip (`flips_measured`).
@@ -217,7 +219,7 @@ impl Session {
         let list = part_type == "listpart";
         let card_list_with_source = host_type == "card" && list && has_source;
         Some(Layout {
-            pinned: card_list_with_source && linked && test_opened,
+            pinned: card_list_with_source && linked,
             linked,
             flipped: if has_source {
                 linked && (list || host_type == "card")
@@ -229,6 +231,7 @@ impl Session {
             has_source,
             view,
             test_opened,
+            content_area: !control.factbox,
         })
     }
 
@@ -484,7 +487,7 @@ fn literal_false(p: Option<&ir::PropVal>) -> bool {
 }
 
 /// The cells of PartEditableModalHost.al (corpus PR 2794): a Card or a Document with a source table and its linked
-/// ListPart, in edit mode; the part control's only property is an Editable or an Enabled expression or the literal
+/// ListPart in the content area, in edit mode; the part control's only property is an Editable or an Enabled expression or the literal
 /// `Editable = false`; the host may be locked by code, the part may show no row. A field only.
 fn modal_host_measured(layout: &Layout, flips: &[Flip], ed: Option<&ir::PropVal>, en: Option<&ir::PropVal>) -> bool {
     let one_property = match (ed, en) {
@@ -493,6 +496,7 @@ fn modal_host_measured(layout: &Layout, flips: &[Flip], ed: Option<&ir::PropVal>
         _ => false,
     };
     one_property
+        && layout.content_area
         && layout.linked
         && layout.has_source
         && !layout.card_part

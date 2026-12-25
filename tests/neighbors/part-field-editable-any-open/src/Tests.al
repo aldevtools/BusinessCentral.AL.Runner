@@ -237,6 +237,24 @@ codeunit 51701 "NB PFE Tests"
     end;
 
     [Test]
+    [HandlerFunctions('H_Kept_Modal_FactBox')]
+    procedure Kept_Modal_FactBox()
+    var
+        Head: Record "NB PFE Head";
+    begin
+        Seed(false, false, true);
+        Head.Get('H');
+        Page.RunModal(Page::"NB PFE Card", Head);
+        Check('N');
+    end;
+
+    [ModalPageHandler]
+    procedure H_Kept_Modal_FactBox(var Card: TestPage "NB PFE Card")
+    begin
+        Seen := YN(Card.Box.Qty.Enabled());
+    end;
+
+    [Test]
     [HandlerFunctions('H_Kept_Modal_PartAction')]
     procedure Kept_Modal_PartAction()
     var

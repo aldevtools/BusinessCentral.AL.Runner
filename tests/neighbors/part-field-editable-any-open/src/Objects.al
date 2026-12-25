@@ -47,7 +47,8 @@ part(EdLit; "NB PFE Lines") { Editable = false; SubPageLink = Head = field("No."
 part(Both; "NB PFE Lines") { Editable = Flag; Enabled = Flag; SubPageLink = Head = field("No."); }
 part(Unlinked; "NB PFE Lines") { Editable = Flag;  }
 part(CardPartCtl; "NB PFE Card Part") { Editable = Flag; SubPageLink = Head = field("No."); }
-group(TrueGroup) { Editable = true; part(Grouped; "NB PFE Lines") { Editable = Flag; SubPageLink = Head = field("No."); } } } }
+group(TrueGroup) { Editable = true; part(Grouped; "NB PFE Lines") { Editable = Flag; SubPageLink = Head = field("No."); } } }
+area(FactBoxes) { part(Box; "NB PFE Lines") { Enabled = Flag; SubPageLink = Head = field("No."); } } }
     trigger OnOpenPage()
     begin
         Flag := Setup.GetFlag();
