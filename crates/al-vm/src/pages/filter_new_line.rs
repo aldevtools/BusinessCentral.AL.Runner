@@ -5,9 +5,10 @@
 //! line once.
 //!
 //! Pinned by the QV_Edit_* tests of codeunit 78862 (pages/list-order/AiListOrderTests.al:1885-2180, pages in
-//! QvUpdateEmptyValidate.al:27-416). The new view without rows, a further SetValue of the control on that line, the action, and
-//! the read `Close` makes after First are assumption `list-header-filter-new-line` (corpus pull request 2830). A step of the
-//! test that neither measures is refused from there on (`FilterLine::only_measured`). Entry points:
+//! QvUpdateEmptyValidate.al:27-416). Assumption `list-header-filter-new-line` (corpus pull request 2830 and the Close cells
+//! on top of it) holds the new view without rows, a further SetValue of the control on that line, the action, the reads of
+//! First on a page with OnAfterGetRecord and OnAfterGetCurrRecord, `Close` on that line and the read `Close` makes after
+//! First. A step of the test that neither measures is refused from there on (`FilterLine::only_measured`). Entry points:
 //! `filter_refresh_from_new_line` and `refuse_first_row_left_filter_line` (by `refresh_after_validate_filter`),
 //! `filter_line_call_begins`, `filter_line_call_ends` (by `dirty_step.rs`), `filter_line_before_action`,
 //! `filter_line_after_action` (by `actions.rs`), `first_off_filter_line` (by `page_move_inner`), `end_filter_line` (by
@@ -76,7 +77,8 @@ fn unmeasured<T>() -> Result<T, Signal> {
 impl Session {
     /// A call of the test on the page of `FilterLine`. Under `only_measured` it is refused unless it is one of the calls the
     /// cells make from there, and the page's table was not written since the last call:
-    /// - value reads and Close, wherever the page stands;
+    /// - value reads and Close, wherever the page stands (Close on the line runs no trigger, corpus pull request 2830,
+    ///   RecNew_ThreeRows_Close);
     /// - on the line: Next, First, and a SetValue or an action, which `filter_line_call_ends` refuses when it was not served;
     /// - on the first row after SaveRecord or `Update(true)`: Next and First (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four).
     pub(super) fn filter_line_call_begins(
@@ -116,6 +118,9 @@ impl Session {
         let table = self.table(&rec)?.object;
         if !measured || self.other_table_writes_since(line.writes, table).is_none() {
             return unmeasured();
+        }
+        if line.at == At::Line && call == TestCall::Page(Close) {
+            assume(Assumption::ListHeaderFilterNewLine);
         }
         if let Some(line) = &mut st.borrow_mut().filter_line {
             line.running = change;
@@ -343,7 +348,8 @@ impl Session {
     /// First from the line landed on the first row: whether the page declares OnAfterGetRecord and OnAfterGetCurrRecord and so
     /// read it as First off the line `New()` starts does (`read_row_off_new_line`). The step from this line: codeunit 78862,
     /// QV_Edit_G2_Both_Four `first` = Yes and the first row; corpus pull request 2830 shows its reads, `R:B1;R:B1;C:B1`.
-    /// A page with OnAfterGetRecord and OnNewRecord alone reads that row at Close (`filter_line_row_read_at_test_close`).
+    /// A page with OnAfterGetRecord and without OnAfterGetCurrRecord reads that row at Close
+    /// (`filter_line_row_read_at_test_close`).
     pub(super) fn first_off_filter_line(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.on_filter_line(st) {
             return Ok(false);
@@ -360,8 +366,8 @@ impl Session {
     }
 
     /// `TestPage.Close()` (`test_close`) after First off the line and value reads: OnAfterGetRecord runs for the first row
-    /// (corpus pull request 2830, RecNew_Edit_FromNewLine_* `stored` ends `:R:A1;`, `:R:B1;`, `:R:Z1;`). A page with both read
-    /// triggers, one with OnAfterGetCurrRecord alone, and a view without rows read nothing there.
+    /// (corpus pull request 2830, RecNew_Edit_FromNewLine_* `stored` ends `:R:A1;`, `:R:B1;`, `:R:Z1;`, and
+    /// Rec_ThreeRows_First_Close). A page with OnAfterGetCurrRecord and a view without rows read nothing there.
     pub(in crate::pages) fn filter_line_row_read_at_test_close(
         &mut self,
         st: &St,
@@ -374,8 +380,7 @@ impl Session {
                 .filter_line
                 .as_ref()
                 .is_some_and(|l| l.rows && l.at == At::FirstRow)
-            && ["onaftergetcurrrecord", "onaftergetrecord", "onnewrecord"].map(|t| self.declares(st, t))
-                == [false, true, true];
+            && ["onaftergetcurrrecord", "onaftergetrecord"].map(|t| self.declares(st, t)) == [false, true];
         if due {
             assume(Assumption::ListHeaderFilterNewLine);
             self.read_first_row_of_view(st)?;
