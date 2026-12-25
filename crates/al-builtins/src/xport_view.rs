@@ -107,6 +107,11 @@ fn same(a: Option<&FieldFilter>, b: Option<&FieldFilter>) -> bool {
     }
 }
 
+/// Whether `f` is a filter of the link over the fields `links`, which each pass sets anew.
+fn of_link(f: &FieldFilter, links: &[usize]) -> bool {
+    f.group == LINK_GROUP && links.contains(&f.field)
+}
+
 impl Restored {
     /// The restored view of a pass of the element with `links`, or `None` where it is the one the record holds.
     pub fn over(start: &ViewStart, r: &RecordState, links: Vec<usize>) -> Option<Restored> {
@@ -132,9 +137,9 @@ impl Restored {
     /// Whether each part of view `a` differs from the same part of `b`: the filters by field and group, then group, key,
     /// direction and MarkedOnly.
     fn parts<'a>(a: &'a ViewStart, b: &'a ViewStart, links: &'a [usize]) -> impl Iterator<Item = bool> + 'a {
-        let own = |f: &&FieldFilter| f.group != LINK_GROUP || !links.contains(&f.field);
-        (a.filters.iter().filter(own).map(|f| (f.field, f.group)))
-            .chain(b.filters.iter().filter(own).map(|f| (f.field, f.group)))
+        (a.filters.iter().chain(&b.filters))
+            .filter(|f| !of_link(f, links))
+            .map(|f| (f.field, f.group))
             .map(|(field, group)| !same(a.slot(field, group), b.slot(field, group)))
             .chain([
                 a.filter_group != b.filter_group,
@@ -150,10 +155,9 @@ impl Restored {
     pub fn shows(&self, r: &RecordState) -> bool {
         let (start, left) = (&self.start, &self.left);
         let now = ViewStart::of(r);
-        let own = |f: &&FieldFilter| f.group != LINK_GROUP || !self.links.contains(&f.field);
-        let filters = (start.filters.iter()).chain(&left.filters).filter(own).any(|f| {
+        let filters = (start.filters.iter().chain(&left.filters)).any(|f| {
             let (s, l) = (start.slot(f.field, f.group), left.slot(f.field, f.group));
-            !same(s, l) && same(s, now.slot(f.field, f.group))
+            !of_link(f, &self.links) && !same(s, l) && same(s, now.slot(f.field, f.group))
         });
         // A filter written in the restored group would have gone to the group the pass before left.
         let moved = start.filter_group != left.filter_group

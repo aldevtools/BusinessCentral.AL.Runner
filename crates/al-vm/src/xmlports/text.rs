@@ -3,6 +3,7 @@
 use super::text_nested;
 use super::text_out::TextOut;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// The root and table element of a text-format port: `Root > tableelement > fieldelements`.
@@ -319,7 +320,7 @@ impl Session {
         // Text element columns beside a second table element, or in a nested pair, are `xmlport-text-columns-beside-tables`.
         let several = tables.len() > 1 || tables[0].child.is_some();
         if several && tables.iter().any(|t| t.has_text_column(schema)) {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextColumnsBesideTables);
+            assume(Assumption::XmlportTextColumnsBesideTables);
         }
         let mut out = TextOut::default();
         let mut seps = None;
@@ -350,11 +351,11 @@ impl Session {
         if !table_ends.is_empty() {
             let last = table_separator(inst, xp)?;
             if table_ends.iter().any(|t| *t != last) {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord);
+                assume(Assumption::XmlportTextTableWithoutRecord);
             }
         }
         if out.told_by_text {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord);
+            assume(Assumption::XmlportTextTableWithoutRecord);
         }
         // A Quit in the first element ends the export as in a port of one table element.
         if let [first, ..] = &ends[..]
@@ -368,7 +369,7 @@ impl Session {
                 && linked_pair(schema, &[tables[0].node, tables[1].node])
                 && out.text() == table_separator(inst, xp)?;
             if !no_header && (first.0 == RowsRead::Broken || ends.iter().any(|(_, wrote)| !wrote)) {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord);
+                assume(Assumption::XmlportTextTableWithoutRecord);
             }
         }
         let text = out.text();
@@ -458,7 +459,7 @@ impl Session {
                     "BreakUnbound in OnBeforePassVariable of a text element column of a VariableText export (not pinned)",
                 );
             }
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextColumnFlow);
+            assume(Assumption::XmlportTextColumnFlow);
         }
         match flow? {
             Some(Flow::Skip) => return Ok(FieldPass::Omit),
@@ -478,7 +479,7 @@ impl Session {
             && !value.is_empty()
             && after_field;
         if !pinned {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextColumnStates);
+            assume(Assumption::XmlportTextColumnStates);
         }
         Ok(FieldPass::Value(value))
     }
@@ -540,9 +541,7 @@ impl Session {
                     let separator = table_separator(inst, schema.xp())?;
                     // Set since this parent record started (assumption `xmlport-text-table-without-record`).
                     if seps.table.as_deref() != Some(separator.as_str()) {
-                        al_builtins::assumptions::assume(
-                            al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord,
-                        );
+                        assume(Assumption::XmlportTextTableWithoutRecord);
                     }
                     out.end_table(&seps.record, &separator);
                 }
@@ -560,7 +559,7 @@ impl Session {
             (None, read) => table.child.is_some() && read == RowsRead::Quit,
         };
         if nested_end {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord);
+            assume(Assumption::XmlportTextTableWithoutRecord);
         }
         Ok((read, wrote))
     }
@@ -580,7 +579,7 @@ impl Session {
         // An omitted column is pinned beside no nested table element (`xp_column_pass`).
         let omitted = || {
             if seps.table.is_some() {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportTextTableWithoutRecord);
+                assume(Assumption::XmlportTextTableWithoutRecord);
             }
         };
         for (i, &f) in table.fields.iter().enumerate() {
@@ -598,18 +597,14 @@ impl Session {
                     return Ok(true);
                 }
             };
-            if variable {
-                out.write(&format!("{fdelim}{v}{fdelim}"));
-                out.end_field(&seps.field);
+            let value = if variable {
+                format!("{fdelim}{v}{fdelim}")
             } else {
                 let w = schema.node(f).width.expect("checked by xp_text_layout");
-                let mut cut: String = v.chars().take(w).collect();
-                while cut.chars().count() < w {
-                    cut.push(' ');
-                }
-                out.write(&cut);
-                out.end_field(&seps.field);
-            }
+                format!("{v:<w$.w$}")
+            };
+            out.write(&value);
+            out.end_field(&seps.field);
         }
         Ok(false)
     }
