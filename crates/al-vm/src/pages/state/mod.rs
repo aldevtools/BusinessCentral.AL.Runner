@@ -2095,8 +2095,12 @@ pub struct SavedAtPartCall {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SwallowedSave {
     /// Any error but a TestField one: the page and its parts store nothing any more. `part`: the control of the part whose row
-    /// failed, `None` for the host's.
-    Error { text: Rc<str>, part: Option<usize> },
+    /// failed, `None` for the host's. `filter_set`: the test set a filter on the host since.
+    Error {
+        text: Rc<str>,
+        part: Option<usize>,
+        filter_set: bool,
+    },
     /// A TestField error: only reads of the host's fields, and the test's end with the page left open.
     TestField,
 }

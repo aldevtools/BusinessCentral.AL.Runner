@@ -111,6 +111,7 @@ impl Session {
             SwallowedSave::Error {
                 text: e.message.as_str().into(),
                 part: st.borrow().host.as_ref().map(|&(_, i)| i),
+                filter_set: false,
             }
         };
         st.borrow_mut().dirty = silent || kind == SwallowedSave::TestField;
@@ -122,7 +123,10 @@ impl Session {
 
     /// Whether a failed save of a part call ended every later save of `st`'s page (module header).
     pub(super) fn stores_nothing_after_swallow(st: &St) -> bool {
-        matches!(Self::tree_root(st).0.borrow().part_save_swallowed, Some(SwallowedSave::Error { .. }))
+        matches!(
+            Self::tree_root(st).0.borrow().part_save_swallowed,
+            Some(SwallowedSave::Error { .. })
+        )
     }
 
     /// TestPage.Close() of `st` after the swallowed save of a part call: after a TestField error it is refused, corpus PR 2213
@@ -148,7 +152,7 @@ impl Session {
     ) -> Result<Option<Value>, Signal> {
         use PageMethod::*;
         let host = Self::tree_root(st).0;
-        let Some(SwallowedSave::Error { text, part }) = host.borrow().part_save_swallowed.clone() else {
+        let Some(SwallowedSave::Error { text, part, .. }) = host.borrow().part_save_swallowed.clone() else {
             return Ok(None);
         };
         let on_part = !Rc::ptr_eq(&host, st);
@@ -156,14 +160,34 @@ impl Session {
         let answer = match (on_part, target, m) {
             (false, None, Next | Previous | Last) => super::Value::Boolean(false),
             (false, None, First) => super::Value::Boolean(true),
-            (false, None, FindFirstField | FindNextField | FindPreviousField) => {
-                self.go_to_key_miss(st, self.ret_used)?
+            // The shown row is the only one the search looks at (M_HostFindFirstFieldSame, _KeySame, _Stored, _Statement).
+            (false, None, FindFirstField) => {
+                let shown = match args {
+                    [super::Value::TestControl(c), wanted] => match control_of(c).target {
+                        ControlTarget::Control(idx) => Self::variant_matches(&self.control_value(st, idx)?, wanted),
+                        _ => return Ok(None),
+                    },
+                    _ => return Ok(None),
+                };
+                if shown {
+                    super::Value::Boolean(true)
+                } else {
+                    self.go_to_key_miss(st, self.ret_used)?
+                }
             }
+            (false, None, FindNextField | FindPreviousField) => super::Value::Boolean(false),
             (false, None, ValidationErrorCount) => super::Value::Integer(1),
             (false, None, GetValidationError) if args.is_empty() => super::Value::Text(text.as_ref().into()),
-            (false, None, New)
-            | (false, Some(ControlTarget::Filter), SetFilter | SetCurrentKey) => super::Value::Null,
-            (false, Some(ControlTarget::BuiltIn(name)), Invoke) if name == "View" => super::Value::Null,
+            (false, Some(ControlTarget::Filter), SetFilter) => {
+                if let Some(SwallowedSave::Error { filter_set, .. }) = &mut host.borrow_mut().part_save_swallowed {
+                    *filter_set = true;
+                }
+                super::Value::Null
+            }
+            (false, None, New) | (false, Some(ControlTarget::Filter), SetCurrentKey) => super::Value::Null,
+            (false, Some(ControlTarget::BuiltIn(name)), Invoke) if name == "View" || name == "Edit" => {
+                super::Value::Null
+            }
             (false, _, Invoke) if kind == Some(ir::ControlKind::Action) => super::Value::Null,
             (true, None, New) => return Err(self.new_denied_error(st)?),
             // The part whose own row failed stays editable (S_PartReads); every other one is not.
@@ -231,7 +255,15 @@ impl Session {
                 _ => false,
             }
         {
-            return unsupported(format!("TestPage.{m} after a swallowed failure to store the row of a part (not pinned)"));
+            return unsupported(format!(
+                "TestPage.{m} after a swallowed failure to store the row of a part (not pinned)"
+            ));
+        }
+        // BC keeps the filter the test set and shows the same row (M_HostSetFilterGetFilter): the runtime does not keep it.
+        if matches!(swallowed, SwallowedSave::Error { filter_set: true, .. }) && !on_part && m == GetFilter {
+            return unsupported(
+                "TestPage.Filter.GetFilter after a SetFilter that follows a swallowed failure (not implemented)",
+            );
         }
         let measured = match (on_part, target) {
             _ if !any_error => !on_part && m == if target.is_none() { Close } else { Value },
@@ -241,6 +273,7 @@ impl Session {
                     | OK
                     | Cancel
                     | View
+                    | Edit
                     | Next
                     | Previous
                     | First
@@ -279,7 +312,7 @@ impl Session {
                 m == SetFilter || (!on_part && matches!(m, SetCurrentKey | GetFilter | CurrentKey | Ascending))
             }
             (_, Some(ControlTarget::BuiltIn(name))) => {
-                !on_part && m == Invoke && matches!(name.as_str(), "OK" | "Cancel" | "View")
+                !on_part && m == Invoke && matches!(name.as_str(), "OK" | "Cancel" | "View" | "Edit")
             }
             (_, Some(&ControlTarget::Control(idx))) => match (self.target_kind(st, target), m) {
                 (Some(ir::ControlKind::Action), Invoke) => true,

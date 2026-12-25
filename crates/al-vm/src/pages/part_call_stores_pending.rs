@@ -152,7 +152,11 @@ impl Session {
             && self.part_is_linked(host, child)
             && !self.part_in_factboxes(host, child)
             && !Self::other_part_reached(host, child);
-        Ok(read || (m == PageMethod::Visible && target.is_none() && self.typed_new_host_visible_pinned(host, child)?))
+        Ok(
+            read || (m == PageMethod::Visible
+                && target.is_none()
+                && self.typed_new_host_visible_pinned(host, child)?),
+        )
     }
 
     /// The first Visible() of `child`, as corpus:"LT HPS Tests" TypedHost_{ListPlus,Document}_PartVisible_SavesTheEdit hold it
@@ -160,20 +164,31 @@ impl Session {
     /// (:82) in the content area with no link and no view (:116, :136) that shows no row; the test opened the host with
     /// OpenNew and typed one Text field without OnValidate outside the primary key, and nothing else.
     fn typed_new_host_visible_pinned(&self, host: &St, child: &St) -> Result<bool, Signal> {
-        let host_type = match self.engine.object_facts[host.borrow().object as usize].page_type.clone() {
+        let host_type = match self.engine.object_facts[host.borrow().object as usize]
+            .page_type
+            .clone()
+        {
             Some(t @ (al_ir::PageType::ListPlus | al_ir::PageType::Document)) => t,
             _ => return Ok(false),
         };
         let steps = Self::part_steps(child);
-        let Some([PartStep::Host(TestCall::Write(typed)), PartStep::Own(TestCall::Page(PageMethod::Visible))]) =
-            steps.as_deref()
+        let Some(
+            [
+                PartStep::Host(TestCall::Write(typed)),
+                PartStep::Own(TestCall::Page(PageMethod::Visible)),
+            ],
+        ) = steps.as_deref()
         else {
             return Ok(false);
         };
         let engine = self.engine();
         let controls = &page_of(&engine, host).controls;
         let bare = child.borrow().host.as_ref().is_some_and(|&(_, i)| {
-            !controls[i].factbox && controls[i].part_link.as_ref().is_none_or(|l| *l == ir::PartLink::default())
+            !controls[i].factbox
+                && controls[i]
+                    .part_link
+                    .as_ref()
+                    .is_none_or(|l| *l == ir::PartLink::default())
         });
         let no_row = child.borrow().cursor != Cursor::Row && child.borrow().window.is_empty();
         let opened_new = Self::part_host_opened(child) == Some((true, PageMode::New, false, false));
@@ -281,12 +296,18 @@ impl Session {
 
     /// The error of a duplicate Insert that waits when TestPage.Close() of `st` has stored everything, for Close to raise
     /// (assumption `page-close-raises-waiting-insert`): one the save at a part call of this page left (D_Card_DUP_*,
-    /// D_List_DUP_OthersValue, D_Card_NewDup_LinesValue, D_Card_SiblingDup_LinesValue), or on a Card one its own Close left
-    /// (D_Card_DUP_Close). `waited`: an error waited before the Close.
-    pub(super) fn take_insert_error_left_by_page(&mut self, st: &St, waited: bool) -> Option<al_builtins::native::AlError> {
+    /// D_List_DUP_OthersValue, D_Card_NewDup_LinesValue, D_Card_SiblingDup_LinesValue), or one its own Close left (D_Card_DUP_Close,
+    /// E_{Document,ListPlus,List,Worksheet}_DUP_Close). `waited`: an error waited before the Close.
+    pub(super) fn take_insert_error_left_by_page(
+        &mut self,
+        st: &St,
+        waited: bool,
+    ) -> Option<al_builtins::native::AlError> {
         let left_by_page = self.tx.open.deferred_insert.as_ref()?.left_by_page;
-        let card = self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
-        let of_page = left_by_page == Some(Rc::as_ptr(st) as usize) || (!waited && card);
+        use al_ir::PageType::*;
+        let page_type = &self.engine.object_facts[st.borrow().object as usize].page_type;
+        let measured = matches!(page_type, Some(Card | Document | ListPlus | List | Worksheet));
+        let of_page = left_by_page == Some(Rc::as_ptr(st) as usize) || (!waited && measured);
         if !of_page || st.borrow().host.is_some() || !self.deferred_insert_is_duplicate_key() {
             return None;
         }
@@ -299,7 +320,9 @@ impl Session {
         let host = Rc::as_ptr(&Self::tree_root(st).0) as usize;
         let waits = (self.tx.open.deferred_insert.as_ref()).is_some_and(|d| d.left_by_page == Some(host));
         if waits && m == PageMethod::Invoke {
-            return unsupported("an action while the duplicate Insert of a save at a part call waits (BC ends the page)");
+            return unsupported(
+                "an action while the duplicate Insert of a save at a part call waits (BC ends the page)",
+            );
         }
         Ok(())
     }
