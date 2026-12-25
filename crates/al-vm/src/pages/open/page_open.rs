@@ -172,8 +172,8 @@ impl Session {
     }
 
     /// Runs the page's OnInit and notes whether it wrote Rec's filters (`init_wrote_filters`): OnInit runs before the open's end,
-    /// so what it set is not a measured writer and the page keeps main's text (`filter_reading_opened`). Not where a handed
-    /// record's filters replaced what it wrote (`page_oninit`).
+    /// so what it set is not a measured writer and the page keeps main's text (`filter_reading_opened`). Not after a handed
+    /// record, whose filters stand whatever it wrote (`page_oninit`).
     fn run_oninit(&mut self, st: &St) -> Result<(), Signal> {
         let inst = self.page_instance(st)?;
         let object = st.borrow().object as usize;
