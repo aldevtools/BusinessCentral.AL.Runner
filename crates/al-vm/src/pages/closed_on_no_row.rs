@@ -2,7 +2,7 @@
 //! `SetSelectionFilter` on the variable after the run give. Entry points: `Session::worksheet_no_row_has_no_ok` (by
 //! `lookup_ok_on_no_row`) and `Session::select_after_close_on_no_row` (by `Page.SetSelectionFilter`).
 //!
-//! The cells (corpus PR 2677, "LT NR Tests", "LT NR Key Tests") are pages over tables with a one-field and a two-field key.
+//! The cells (corpus PR 2677, "LT NR Lookup Tests", "LT NR Key Tests") are pages over tables with a one-field and a two-field key.
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -87,7 +87,8 @@ impl Session {
 
     /// Whether the page's Rec holds a filter on a primary key field, from any source. BC keeps a single value of such a
     /// filter in the selection (`No: V` for SourceTableView, SetTableView and OnOpenPage) and the blank key for a
-    /// wildcard; the runner answers the blank key, so neither is served (corpus PR 2677, "LT NR Key Tests").
+    /// wildcard; the runner answers the blank key, so neither is served (corpus PR 2677, "LT NR Key Tests"). The variable's
+    /// view is not read: a `SetTableView` after the close leaves the selection as it was (corpus PR 2677, "LT NR AF Tests").
     fn page_filters_a_key_field(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?;
