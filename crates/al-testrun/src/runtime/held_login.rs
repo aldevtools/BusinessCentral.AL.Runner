@@ -8,6 +8,7 @@
 //! `run_codeunit_inner`. Entry points: `login_plan`, `HeldOpened`, `held_reads`.
 
 use super::*;
+use al_builtins::assumptions::HitBits;
 
 /// A codeunit with RequiredTestIsolation = Disabled on the TestRunnerHub (`hub`, BC 28 and later), whose session's login a
 /// dependency app's login code raised and wrote (`CompanyOpenWrites::login`), with no Company Triggers subscriber of the
