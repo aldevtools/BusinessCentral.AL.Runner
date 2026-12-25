@@ -151,8 +151,12 @@ impl Session {
     /// ends the whole install, also inside a TryFunction (a Blob too), and what no cell measures (FlowFields that name two
     /// tables, a field that is no FlowField).
     fn read_with_no_company(&self, t: &TableDef, method: RecordOp, args: &[Value]) -> Result<(), Signal> {
-        let refused =
-            || refused_with_no_company(t, method, "\"You must choose a company before you can access the ...\"");
+        let refused = || {
+            unsupported(format!(
+                "{method} on the per-company table {} with no company chosen (BC: \"You must choose a company before you can access the ...\")",
+                t.name
+            ))
+        };
         if method == RecordOp::CalcFields {
             let fields = field_positions(args);
             if !fields
@@ -300,14 +304,6 @@ fn must_choose_a_company(caption: &str) -> Signal {
         call_stack: String::new(),
         ..Default::default()
     }))
-}
-
-/// The refusal of `read` on a record of `t` that names no company, where `bc` says what BC does.
-fn refused_with_no_company(t: &TableDef, read: impl std::fmt::Display, bc: &str) -> Result<(), Signal> {
-    unsupported(format!(
-        "{read} on the per-company table {} with no company chosen (BC: {bc})",
-        t.name
-    ))
 }
 
 /// The fields a `CalcFields` names.
