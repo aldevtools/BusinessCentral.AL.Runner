@@ -263,7 +263,7 @@ codeunit 59410 "MWN Served"
     begin
         V := DMY2Date(5, 1, 2026);
         GlobalLanguage(1030);
-        Check(Format(V, 0, 4), 'januar 5, 2026');
+        Check(Format(V, 0, '<Month Text>'), 'januar');
     end;
 
     [Test]

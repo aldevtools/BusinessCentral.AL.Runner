@@ -35,7 +35,7 @@ MWN Served::MonthTextWidth4_1053	PINNED corpus:"LT GL Month Weekday"/WeekdayText
 MWN Served::MonthTextWidth20_OtherMonth	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Swedish1053 the width at the line Sep 2; the name: MonthText_Swedish1053
 MWN Served::ClosingMonthText_OtherMonth	PINNED corpus:"LT GL Month Weekday"/WeekdayText_Danish1030 the letter and the string; the name: MonthText_Danish1030
 MWN Served::StandardFormatString4	PINNED corpus:"LT Month Names Languages"/Months_Danish_1030 the string is standard format 4
-MWN Served::Route_Variant	PINNED corpus:"LT Month Names Languages"/Months_Danish_1030 a Date in a Variant
+MWN Served::Route_Variant	PINNED corpus:"LT GL Month Weekday"/MonthText_Danish1030 a Date in a Variant
 MWN Served::Route_Field	PINNED corpus:"LT GL Month Weekday"/MonthText_Danish1030 a Date field
 MWN Served::Route_FieldRef	PINNED corpus:"LT GL Month Weekday"/MonthText_Danish1030 the Date a FieldRef holds
 MWN Served::Route_LanguageSetInACall	PINNED corpus:"LT Month Names Languages"/Months_Danish_1030 the corpus sets the language in a procedure too
