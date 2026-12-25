@@ -98,10 +98,7 @@ impl Session {
         }
         let mut key = self.row_key(&rec)?;
         // The runner's own move, not a statement of the test: a miss answers false.
-        let outer = std::mem::replace(&mut self.page_result_used, true);
-        let r = self.page_go_to_key(st, &mut key);
-        self.page_result_used = outer;
-        r?;
+        self.with_page_result_used(true, |s| s.page_go_to_key(st, &mut key))?;
         Ok(())
     }
 }

@@ -11,10 +11,15 @@ impl Session {
         recv: Option<&mut Value>,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
-        // Restored on return: a trigger of this call can make a page call of its own.
-        let outer = std::mem::replace(&mut self.page_result_used, self.ret_used);
-        let r = self.page_op_answering(method, recv, args);
-        self.page_result_used = outer;
+        self.with_page_result_used(self.ret_used, |s| s.page_op_answering(method, recv, args))
+    }
+
+    /// Runs `f` with `PageClients::result_used` as `used`, and restores it: a trigger of a page call can make a page
+    /// call of its own.
+    pub(super) fn with_page_result_used<T>(&mut self, used: bool, f: impl FnOnce(&mut Self) -> T) -> T {
+        let outer = std::mem::replace(&mut self.pages.result_used, used);
+        let r = f(self);
+        self.pages.result_used = outer;
         r
     }
 
@@ -125,7 +130,7 @@ impl Session {
                 self.bg_static(method, args)
             }
             None if method == PageOp::PageRunStatic || method == PageOp::PageRunModalStatic => {
-                let used = self.page_result_used;
+                let used = self.pages.result_used;
                 // The run names its page by id and hands a record (`PageRunCall::of_static`).
                 let (by_id, record_arg) = (
                     matches!(args.first(), Some(Value::Integer(_))),

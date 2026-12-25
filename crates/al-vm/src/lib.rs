@@ -1170,9 +1170,6 @@ pub struct Session {
     pub(crate) seed_refusal: Option<String>,
     /// Whether the builtin being called has its result used (ADR-011 `ret_used`).
     pub(crate) ret_used: bool,
-    /// Whether the AL code that made the running TestPage call uses its result. `page_op` sets it from `ret_used`, which
-    /// the page's own record operations and triggers overwrite; read this one inside a page call.
-    pub(crate) page_result_used: bool,
     /// The routine `call` returned from last ended by running `exit(value)` (al-vm pages/record_trigger_answer.rs).
     pub(crate) exited_with_value: bool,
     /// The form of the text of the `FieldError` being called, for the text `GetLastErrorText(true)` answers
@@ -1674,7 +1671,6 @@ impl Session {
             baseline_origin: None,
             seed_refusal: None,
             ret_used: true,
-            page_result_used: true,
             exited_with_value: false,
             field_error_form: None,
             error_finals: None,

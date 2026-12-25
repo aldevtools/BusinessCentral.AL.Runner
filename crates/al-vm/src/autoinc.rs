@@ -253,7 +253,7 @@ impl Session {
         }
         Err(Signal::Error(Box::new(AlError {
             message: "Truncate is not supported in try functions.".into(),
-            // Pinned after the runner's corpus pin (corpus:"LT IX Truncate"/TryFunctionCode): marked where it is read.
+            // Pinned after the runner's corpus pin (corpus-pr2487:"LT IX Truncate"/TryFunctionCode): marked where it is read.
             code: "DB:Ok".into(),
             code_read_hit: Some(Assumption::TruncateTryFunctionCode),
             call_stack: String::new(),

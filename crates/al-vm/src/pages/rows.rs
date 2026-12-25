@@ -1235,7 +1235,7 @@ impl Session {
 
     /// Moves the cursor; the Boolean the move methods return.
     pub(super) fn page_move(&mut self, st: &St, how: PageMethod) -> Result<Value, Signal> {
-        let result_used = self.page_result_used;
+        let result_used = self.pages.result_used;
         if !(how == PageMethod::Next || how == PageMethod::Previous && st.borrow().cursor == Cursor::NewLine) {
             st.borrow_mut().refreshed_after_gone_move = false;
         }
@@ -1280,7 +1280,7 @@ impl Session {
         if let Some(answer) = self.end_move_without_read(st, how)? {
             return Ok(Value::Boolean(answer));
         }
-        let answer_used = self.page_result_used;
+        let answer_used = self.pages.result_used;
         // A list row whose OnValidate refused an entry: Next() raises nothing, runs no OnModify and stores nothing of the row
         // (testpage/PwCloseRevalidate.al:270 PW_List_RefusedOnValidate_ThenNext_ThenClose). Where the cursor lands
         // and what Next() answers are not pinned, and neither are the other moves.
@@ -2033,7 +2033,7 @@ impl Session {
         if !self.has_source(st) {
             return unsupported("GoToKey on a page without a source table");
         }
-        let result_used = self.page_result_used;
+        let result_used = self.pages.result_used;
         // A TestPart raises when the key has the wrong number of fields, and when the key is
         // missing and the result is not used (corpus:"Test TestPart":
         // TestPart_GoToKey_ErrorsWhenTheKeyFieldCountIsWrong, _ErrorsForAMissingKeyWhenTheReturnIsDiscarded).
@@ -2330,7 +2330,7 @@ impl Session {
             return unsupported(format!("{how} on a built-in control"));
         };
         let wanted = args.get(1).cloned().unwrap_or(Value::Null);
-        let result_used = self.page_result_used;
+        let result_used = self.pages.result_used;
         let origin = self.row_key(&self.page_rec(st))?;
         let (first_step, step) = match how {
             PageMethod::FindFirstField => (PageMethod::First, PageMethod::Next),
