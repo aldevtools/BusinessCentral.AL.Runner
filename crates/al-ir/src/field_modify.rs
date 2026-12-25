@@ -1,0 +1,181 @@
+//! The caption of a table field that table extensions change in `modify(Field)`, for the members of a table (`al_sema::members`)
+//! and for the linked table (`al_link`). `Caption` is the ENU entry of `CaptionML`: an extension replaces the languages it sets,
+//! whichever of the two properties the table and the extension use, and the other languages stay.
+//!
+//! One extension with a `Caption` over a `Caption` is pinned: corpus:"TableExt Field Modify"/
+//! TableExtModify_FieldCaption_AnswersTheExtensionsCaption. Everything else is measured in corpus-pr2780:"TableExt Field Modify" and
+//! marked (`Field::caption_assumed`, assumption `field-caption-ml`). Entry point: `apply_caption_changes`.
+
+/// One caption property a `modify` block sets: the field's name, the property and its value.
+pub type CaptionChange<'a> = (&'a str, &'a str, &'a str);
+
+/// Whether property `name` is one [`apply_caption_changes`] sets.
+pub fn is_caption_property(name: &str) -> bool {
+    name.eq_ignore_ascii_case("Caption") || name.eq_ignore_ascii_case("CaptionML")
+}
+
+/// Puts the extensions of a table, which stand app by app, in the order their captions apply: ascending object id in each app, so
+/// the highest id stands (corpus-pr2780:"TableExt Field Modify"/TableExtModify_CaptionOfSeveralExtensions_Three).
+pub fn sort_for_captions<T, A: PartialEq>(extensions: &mut [T], app: impl Fn(&T) -> A, id: impl Fn(&T) -> Option<u32>) {
+    for run in extensions.chunk_by_mut(|a, b| app(a) == app(b)) {
+        run.sort_by_key(&id);
+    }
+}
+
+/// Applies `changes`, sorted by [`sort_for_captions`], to `fields`: `name` gives a field's name, `state` its properties and its mark.
+/// The first field of a name takes a change.
+pub fn apply_caption_changes<F>(
+    fields: &mut [F],
+    changes: &[CaptionChange<'_>],
+    name: impl Fn(&F) -> &str,
+    state: impl Fn(&mut F) -> (&mut Vec<(String, String)>, &mut bool),
+) {
+    for (field, property, value) in changes {
+        let Some(f) = fields.iter_mut().find(|f| name(f).eq_ignore_ascii_case(field)) else {
+            continue;
+        };
+        let several = changes.iter().filter(|c| c.0.eq_ignore_ascii_case(field)).count() > 1;
+        let (properties, assumed) = state(f);
+        *assumed |= set_caption(properties, property, value) || several;
+    }
+}
+
+/// Sets `Caption` or `CaptionML` in a field's `properties`, which keep one of the two: `CaptionML` where an entry of another language
+/// is left. Returns whether a `CaptionML` took part.
+fn set_caption(properties: &mut Vec<(String, String)>, property: &str, value: &str) -> bool {
+    let mut take = |p: &str| {
+        let at = properties.iter().position(|(k, _)| k.eq_ignore_ascii_case(p))?;
+        Some(properties.remove(at).1)
+    };
+    let (old_caption, old_ml) = (take("Caption"), take("CaptionML"));
+    let sets_caption = property.eq_ignore_ascii_case("Caption");
+    let ml_took_part = !sets_caption || old_ml.is_some();
+    let new = if sets_caption {
+        enu_entry(value)
+    } else {
+        value.to_string()
+    };
+    let old = old_ml.or(old_caption.as_deref().map(enu_entry)).unwrap_or_default();
+    let kept: Vec<&str> = (entries(&old).into_iter())
+        .filter(|(language, _)| !entries(&new).iter().any(|(l, _)| l.eq_ignore_ascii_case(language)))
+        .map(|(_, entry)| entry)
+        .collect();
+    properties.push(if sets_caption && kept.is_empty() {
+        ("Caption".to_string(), value.to_string())
+    } else {
+        (
+            "CaptionML".to_string(),
+            [&[new.as_str()], &kept[..]].concat().join(", "),
+        )
+    });
+    ml_took_part
+}
+
+/// The `CaptionML` entry a `Caption` text stands for, without the `Comment` or `Locked` after the literal.
+fn enu_entry(caption: &str) -> String {
+    format!("ENU = {}", parts(caption).next().unwrap_or_default().trim())
+}
+
+/// The entries of an ML text: the language and the whole entry.
+fn entries(ml: &str) -> Vec<(&str, &str)> {
+    parts(ml)
+        .filter_map(|entry| Some((entry.split_once('=')?.0.trim(), entry.trim())))
+        .collect()
+}
+
+/// The parts of `text` between the commas outside single quotes.
+fn parts(text: &str) -> impl Iterator<Item = &str> {
+    let mut quoted = false;
+    text.split(move |c| {
+        quoted ^= c == '\'';
+        c == ',' && !quoted
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{apply_caption_changes, sort_for_captions};
+
+    /// A field: its name, its properties and its mark.
+    type Field = (&'static str, Vec<(String, String)>, bool);
+
+    fn apply(old: &[(&str, &str)], changes: &[super::CaptionChange<'_>]) -> (String, bool) {
+        let old = old.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let mut fields: [Field; 1] = [("F", old, false)];
+        apply_caption_changes(&mut fields, changes, |f| f.0, |f| (&mut f.1, &mut f.2));
+        let shown: Vec<_> = fields[0].1.iter().map(|(k, v)| format!("{k}: {v}")).collect();
+        (shown.join("; "), fields[0].2)
+    }
+
+    #[test]
+    fn an_extension_replaces_the_languages_it_sets_and_keeps_the_others() {
+        let both = [("CaptionML", "ENU = 'a, b', DEU = 'c'")];
+        for (old, name, value, want, assumed) in [
+            (
+                &[("Caption", "'a'")][..],
+                "Caption",
+                "'x', Locked = true",
+                "Caption: 'x', Locked = true",
+                false,
+            ),
+            (&[], "Caption", "'x'", "Caption: 'x'", false),
+            (
+                &[("Caption", "'a', Comment = 'n'")],
+                "captionml",
+                "DEU = 'x'",
+                "CaptionML: DEU = 'x', ENU = 'a'",
+                true,
+            ),
+            (
+                &[("Caption", "'a'")],
+                "CaptionML",
+                "ENU = 'x'",
+                "CaptionML: ENU = 'x'",
+                true,
+            ),
+            (&[("CaptionML", "ENU = 'a'")], "Caption", "'x'", "Caption: 'x'", true),
+            (
+                &both,
+                "Caption",
+                "'x', Comment = 'n'",
+                "CaptionML: ENU = 'x', DEU = 'c'",
+                true,
+            ),
+            (&both, "CaptionML", "enu = 'x'", "CaptionML: enu = 'x', DEU = 'c'", true),
+            (
+                &both,
+                "CaptionML",
+                "DEU = 'x'",
+                "CaptionML: DEU = 'x', ENU = 'a, b'",
+                true,
+            ),
+            (&[], "CaptionML", "DEU = 'x'", "CaptionML: DEU = 'x'", true),
+        ] {
+            assert_eq!(
+                apply(old, &[("f", name, value)]),
+                (want.to_string(), assumed),
+                "{name} = {value}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_last_of_several_changes_stands_and_the_field_is_marked() {
+        let changes = [
+            ("F", "Caption", "'x'"),
+            ("G", "Caption", "'g'"),
+            ("f", "Caption", "'y'"),
+        ];
+        assert_eq!(
+            apply(&[("Caption", "'a'")], &changes),
+            ("Caption: 'y'".to_string(), true)
+        );
+    }
+
+    #[test]
+    fn the_extensions_of_an_app_are_sorted_by_id_and_the_apps_stay() {
+        let mut extensions = [("b", 7), ("b", 5), ("a", 9), ("a", 1)];
+        sort_for_captions(&mut extensions, |e| e.0, |e| Some(e.1));
+        assert_eq!(extensions, [("b", 5), ("b", 7), ("a", 1), ("a", 9)]);
+    }
+}

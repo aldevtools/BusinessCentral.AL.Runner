@@ -1213,13 +1213,29 @@ impl Session {
         if let Some(c) = own_caption {
             return Ok(c);
         }
-        if let Some(c) = field_prop("caption") {
-            return Ok(c);
-        }
         if let Some(f) = field {
-            return Ok(f.name);
+            return Ok(self.control_source_caption(f));
         }
         Ok(ctl.name.clone())
+    }
+
+    /// The caption a control without one takes from its source field `f`: the `Caption`, else the ENU entry of the `CaptionML`
+    /// (corpus-pr2780:"TableExt Field Modify"/TableExtModify_CaptionAndCaptionML_PageControl), else the name. In another session
+    /// language a `CaptionML` no extension changed gives the name, as before (not measured).
+    fn control_source_caption(&self, f: ir::Field) -> String {
+        let prop = |n: &str| {
+            (f.properties.iter())
+                .find(|(k, _)| k.eq_ignore_ascii_case(n))
+                .map(|(_, v)| v.as_str())
+        };
+        let caption = prop("Caption").map(unquote);
+        let ml = prop("CaptionML").filter(|_| f.caption_assumed || self.global_language() == 1033);
+        if f.caption_assumed || caption.is_none() && ml.is_some() {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FieldCaptionMl);
+        }
+        caption
+            .or_else(|| crate::platform::objects::declared_caption(None, Some(ml?), "").ok())
+            .unwrap_or(f.name)
     }
 
     /// Resolve a control's CaptionClass as the page fills and keep the caption for `Caption()`. A class text the control

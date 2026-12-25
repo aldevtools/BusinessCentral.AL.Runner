@@ -28,6 +28,12 @@ table 50100 "NB Dots Row"
         field(24; Classed; Code[20]) { CaptionClass = '3,Shown Class'; }
         field(25; Changed; Code[20]) { Caption = 'Shown Before'; }
         field(26; Twice; Code[20]) { Caption = 'Shown Before Twice'; }
+        field(27; CaptThenMl; Code[20]) { Caption = 'Before 27'; }
+        field(28; MlThenCapt; Code[20]) { CaptionML = ENU = 'Before 28'; }
+        field(29; MlThenMl; Code[20]) { CaptionML = ENU = 'Before 29', DEU = 'Vorher 29'; }
+        field(30; OnlyDeu; Code[20]) { CaptionML = DEU = 'Vorher 30'; }
+        field(31; CaptThenDeu; Code[20]) { Caption = 'Before 31'; }
+        field(32; OnlyMl; Code[20]) { CaptionML = ENU = 'Shown 32'; }
     }
 
     keys
@@ -48,6 +54,10 @@ tableextension 50100 "NB Dots Row Ext" extends "NB Dots Row"
         field(50100; Ext; Code[20]) { }
         modify(Changed) { Caption = 'Shown After'; }
         modify(Twice) { Caption = 'Shown First'; }
+        modify(CaptThenMl) { CaptionML = ENU = 'After 27'; }
+        modify(MlThenCapt) { Caption = 'After 28'; }
+        modify(MlThenMl) { CaptionML = ENU = 'After 29'; }
+        modify(CaptThenDeu) { CaptionML = DEU = 'Nachher 31'; }
     }
 }
 
@@ -72,6 +82,9 @@ page 50100 "NB Dots List"
             repeater(Rows)
             {
                 field("Code"; Rec."Code") { ApplicationArea = All; }
+                field(CaptThenMl; Rec.CaptThenMl) { ApplicationArea = All; }
+                field(CaptThenDeu; Rec.CaptThenDeu) { ApplicationArea = All; }
+                field(OnlyMl; Rec.OnlyMl) { ApplicationArea = All; }
             }
         }
     }
@@ -130,6 +143,81 @@ codeunit 50100 "NB Dots Tests"
     local procedure TryFilter(var Row: Record "NB Dots Row")
     begin
         Row.SetFilter("Code", '..');
+    end;
+
+    [Test]
+    procedure FieldCaption_CaptionOfTwoExtensions()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        if Row.FieldCaption(Twice) <> 'Shown Second' then Error('got [%1]', Row.FieldCaption(Twice));
+    end;
+
+    [Test]
+    procedure FieldCaption_CaptionThenCaptionML()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        if Row.FieldCaption(CaptThenMl) <> 'After 27' then Error('got [%1]', Row.FieldCaption(CaptThenMl));
+    end;
+
+    [Test]
+    procedure FieldCaption_CaptionMLThenCaption()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        if Row.FieldCaption(MlThenCapt) <> 'After 28' then Error('got [%1]', Row.FieldCaption(MlThenCapt));
+    end;
+
+    [Test]
+    procedure FieldCaption_CaptionMLThenCaptionML()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        if Row.FieldCaption(MlThenMl) <> 'After 29' then Error('got [%1]', Row.FieldCaption(MlThenMl));
+    end;
+
+    [Test]
+    procedure FieldCaption_CaptionMLOnlyDeu()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        if Row.FieldCaption(OnlyDeu) <> 'OnlyDeu' then Error('got [%1]', Row.FieldCaption(OnlyDeu));
+    end;
+
+    [Test]
+    procedure FieldCaption_CaptionThenCaptionMLDeu()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        if Row.FieldCaption(CaptThenDeu) <> 'Before 31' then Error('got [%1]', Row.FieldCaption(CaptThenDeu));
+    end;
+
+    [Test]
+    procedure PageCaption_CaptThenMl()
+    var
+        Card: TestPage "NB Dots List";
+    begin
+        Card.OpenView();
+        if Card.CaptThenMl.Caption() <> 'After 27' then Error('got [%1]', Card.CaptThenMl.Caption());
+    end;
+
+    [Test]
+    procedure PageCaption_CaptThenDeu()
+    var
+        Card: TestPage "NB Dots List";
+    begin
+        Card.OpenView();
+        if Card.CaptThenDeu.Caption() <> 'Before 31' then Error('got [%1]', Card.CaptThenDeu.Caption());
+    end;
+
+    [Test]
+    procedure PageCaption_OnlyMl()
+    var
+        Card: TestPage "NB Dots List";
+    begin
+        Card.OpenView();
+        if Card.OnlyMl.Caption() <> 'Shown 32' then Error('got [%1]', Card.OnlyMl.Caption());
     end;
 
     [Test]
@@ -606,6 +694,60 @@ codeunit 50100 "NB Dots Tests"
         asserterror Row.SetFilter(Changed, '..');
         ExpectBothSides('Shown After', '..');
     end;
+
+    [Test]
+    procedure Record_CaptionOfTwoExtensions()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.SetFilter(Twice, '..');
+        ExpectBothSides('Shown Second', '..');
+    end;
+
+    [Test]
+    procedure Record_CaptionThenCaptionML()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.SetFilter(CaptThenMl, '..');
+        ExpectBothSides('After 27', '..');
+    end;
+
+    [Test]
+    procedure Record_CaptionMLThenCaption()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.SetFilter(MlThenCapt, '..');
+        ExpectBothSides('After 28', '..');
+    end;
+
+    [Test]
+    procedure Record_CaptionMLThenCaptionML()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.SetFilter(MlThenMl, '..');
+        ExpectBothSides('After 29', '..');
+    end;
+
+    [Test]
+    procedure Record_CaptionMLOnlyDeu()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.SetFilter(OnlyDeu, '..');
+        ExpectBothSides('OnlyDeu', '..');
+    end;
+
+    [Test]
+    procedure Record_CaptionThenCaptionMLDeu()
+    var
+        Row: Record "NB Dots Row";
+    begin
+        asserterror Row.SetFilter(CaptThenDeu, '..');
+        ExpectBothSides('Before 31', '..');
+    end;
 }
 
 // A codeunit of its own that runs last: a test after a refused one is flagged.
@@ -631,15 +773,6 @@ codeunit 50102 "NB Dots Kept Tests"
     begin
         asserterror Row.SetFilter(Classed, '..');
         ExpectBothSides('Shown Class', '..');
-    end;
-
-    [Test]
-    procedure Kept_CaptionOfTwoExtensions()
-    var
-        Row: Record "NB Dots Row";
-    begin
-        asserterror Row.SetFilter(Twice, '..');
-        if GetLastErrorCode() <> 'Filter:CSide' then Error('code [%1]', GetLastErrorCode());
     end;
 
     [Test]

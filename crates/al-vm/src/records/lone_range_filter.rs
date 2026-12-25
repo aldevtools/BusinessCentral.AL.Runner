@@ -22,9 +22,13 @@ fn starts_with_lone_range(text: &str) -> bool {
         return false;
     };
     let rest = rest.trim_start_matches(' ');
-    let count = |c: char| rest.matches(c).count();
+    let mut depth = 0i32;
+    let closed = rest.chars().all(|c| {
+        depth += i32::from(c == '(') - i32::from(c == ')');
+        depth >= 0
+    }) && depth == 0;
     rest.is_empty()
-        || rest.starts_with(['|', '&']) && !rest.contains('%') && count('\'') % 2 == 0 && count('(') == count(')')
+        || rest.starts_with(['|', '&']) && !rest.contains('%') && rest.matches('\'').count() % 2 == 0 && closed
 }
 
 /// The field types of the probe.
@@ -67,12 +71,12 @@ impl Session {
         let ty = &t.fields[pos].ty;
         let date_alone = matches!(ty, RtType::Date) && &**text == "..";
         if !(from_al
+            && starts_with_lone_range(text)
             && matches!(group, -1..=5 | 7..=12)
             && self.global_language() == 1033
             && measured_type(ty)
             && !date_alone
-            && self.measured_field_name(t, pos)
-            && starts_with_lone_range(text))
+            && self.measured_field_name(t, pos))
         {
             return None;
         }
@@ -84,22 +88,25 @@ impl Session {
 
     /// Whether `error_field_name` gives the name BC shows for field `pos`. Not for a field with a `CaptionClass`: BC names its
     /// class caption (corpus-pr2754:"Filter Dots Only Types"/SetFilter_DotsOnly_CaptionClass). Not measured: a user name system
-    /// field (SystemCreatedByUserName and the others) and a caption that more than one table extension changes.
+    /// field (SystemCreatedByUserName and the others) and a caption that extensions of more than one app change (those of one app:
+    /// corpus-pr2780:"TableExt Field Modify"/TableExtModify_CaptionOfSeveralExtensions_Three).
     fn measured_field_name(&self, t: &TableDef, pos: usize) -> bool {
         let program = &self.engine.program;
         let field = &t.fields[pos];
-        let changes_caption = |ext: &&usize| {
-            (program.objects[**ext].modified_fields.iter())
+        let changes_caption = |ext: &&al_ir::Object| {
+            (ext.modified_fields.iter())
                 .filter(|(name, _)| name.eq_ignore_ascii_case(&field.name))
                 .flat_map(|(_, props)| props)
                 .any(|p| p.eq_ignore_ascii_case("Caption") || p.eq_ignore_ascii_case("CaptionML"))
         };
+        let mut apps = (crate::table_facts::extensions_of(program, t.object as usize).iter())
+            .map(|&ext| &program.objects[ext])
+            .filter(changes_caption)
+            .map(|ext| ext.app);
+        let first = apps.next();
         self.field_property(t, pos, "CaptionClass").is_none()
             && al_ir::user_name_field_no(field.id).is_none()
-            && (crate::table_facts::extensions_of(program, t.object as usize).iter())
-                .filter(changes_caption)
-                .count()
-                < 2
+            && apps.all(|app| Some(app) == first)
     }
 }
 
@@ -142,6 +149,7 @@ mod tests {
             "..|'B",
             "..|(1",
             "..|1)",
+            "..|)1(",
             "",
             "|",
         ] {
