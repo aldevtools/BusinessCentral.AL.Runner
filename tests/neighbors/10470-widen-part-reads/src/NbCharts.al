@@ -826,6 +826,36 @@ page 50124 "NB Normal"
         StatusText: Text[250];
 }
 
+page 50125 "NB Empty"
+{
+    ApplicationArea = All;
+    Editable = false;
+    Extensible = true;
+    PageType = CardPart;
+    SourceTable = "NB Buffer";
+    UsageCategory = Tasks;
+
+    layout
+    {
+        area(Content)
+        {
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(PreviousPeriod) { ApplicationArea = All; Caption = 'PreviousPeriod'; Image = PreviousRecord; trigger OnAction() begin end; }
+            separator(Sep) { }
+            action(Refresh) { ApplicationArea = All; Caption = 'Refresh'; Image = Refresh; trigger OnAction() begin end; }
+        }
+    }
+
+    var
+        StatusText: Text[250];
+}
+
 pageextension 50110 "NB Extended Ext" extends "NB Extended"
 {
     layout

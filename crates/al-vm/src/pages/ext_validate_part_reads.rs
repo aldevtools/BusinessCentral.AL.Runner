@@ -99,6 +99,9 @@ pub(super) enum PartProbe {
     /// Corpus PR 2661: the same pages where the lines' added columns declare `AutoFormatType`, and a chart CardPart an
     /// extension of the host adds.
     FormattedAndChart,
+    /// The same, for a read its cells make on a page opened by OpenEdit only: `Editable()` over the formatted lines, and a
+    /// chart card with more fields or usercontrols than the ones also read by OpenView and `RunModal`.
+    FormattedAndChartOpenEdit,
 }
 
 impl Session {
@@ -138,7 +141,30 @@ impl Session {
         {
             return None;
         }
-        load_part_read_measured(&engine, host, part, part_page, column)
+        let probe = load_part_read_measured(&engine, host, part, part_page, column)?;
+        if probe != PartProbe::FormattedAndChart {
+            return Some(probe);
+        }
+        let open_edit_only = if own {
+            // `Editable()` of an added column bound to a variable is not measured on the formatted lines.
+            let editable = matches!(
+                c.call,
+                TestCall::Page(PageMethod::Editable) | TestCall::Other(PageMethod::Editable)
+            );
+            let columns = &engine.program.objects[part_page].page.as_ref()?.controls;
+            if editable && column.is_some_and(|i| !matches!(columns[i].binding, ir::Binding::Field(_))) {
+                return None;
+            }
+            // By OpenView its cells read `Editable()` of an added column bound to a field only.
+            editable && !column.is_some_and(|i| columns[i].owner.is_some())
+        } else {
+            !chart_card_read_on_every_route(&engine, part_page)
+        };
+        Some(if open_edit_only {
+            PartProbe::FormattedAndChartOpenEdit
+        } else {
+            probe
+        })
     }
 }
 
@@ -223,10 +249,10 @@ fn load_part_read_measured(
     }
 }
 
-/// Corpus PR 2661's chart CardParts (78839 to 78843), which a page extension of the host adds: a CardPart over a normal table or
+/// Corpus PR 2661's chart CardParts (78839 to 78843, 78846 to 78851), which a page extension of the host adds: a CardPart over a normal table or
 /// one declared `TableType = Temporary`, with no property that changes its records but `Editable = false` (the copy without it
 /// reads the same), no page trigger or extension, hidden fields over page variables and usercontrols in any number (0, 1, 2, 5
-/// and 0, 1, 2, 3 measured) and no other
+/// and 0, 1, 2, 3 measured, not both none) and no other
 /// layout member; its actions, if any, have an `OnAction` and no other trigger (the copy without actions answers `Visible()`
 /// the same; its `Editable()` is not measured). A read of it runs no
 /// trigger and no procedure.
@@ -286,7 +312,16 @@ fn chart_card_measured(engine: &Engine, object: usize) -> bool {
         && page.ext_triggers.is_empty()
         && page.extensions.is_empty()
         && page.dropped_parts == page.user_controls
+        // A card with neither a field nor a usercontrol is not measured.
+        && (page.user_controls > 0 || page.controls.iter().any(|c| c.kind == ir::ControlKind::Field))
         && controls_measured
+}
+
+/// The chart cards corpus PR 2661 reads by OpenView too (78839 to 78843): one field and at most one usercontrol.
+fn chart_card_read_on_every_route(engine: &Engine, object: usize) -> bool {
+    engine.program.objects[object].page.as_ref().is_some_and(|p| {
+        p.controls.iter().filter(|c| c.kind == ir::ControlKind::Field).count() == 1 && p.user_controls <= 1
+    })
 }
 
 /// The chart cards whose `Editable()` corpus PR 2661 reads (78839, 78840, 78843): a temporary table, actions, one field and
@@ -297,11 +332,12 @@ fn chart_card_editable_measured(engine: &Engine, object: usize) -> bool {
         matches!(g.ty, al_builtins::value::RtType::Record(t, _)
             if engine.object_facts[t as usize].table_type == Some(al_ir::TableType::Temporary))
     });
-    let count = |p: &ir::Page, kind| p.controls.iter().filter(|c| c.kind == kind).count();
     temporary
-        && obj.page.as_ref().is_some_and(|p| {
-            count(p, ir::ControlKind::Action) > 0 && count(p, ir::ControlKind::Field) == 1 && p.user_controls <= 1
-        })
+        && chart_card_read_on_every_route(engine, object)
+        && obj
+            .page
+            .as_ref()
+            .is_some_and(|p| p.controls.iter().any(|c| c.kind == ir::ControlKind::Action))
 }
 
 /// The page `object` has the load lines' facts (`LOAD_LINES`), every one by equality: a ListPart over a normal table that

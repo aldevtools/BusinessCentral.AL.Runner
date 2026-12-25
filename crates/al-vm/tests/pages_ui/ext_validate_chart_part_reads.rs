@@ -337,7 +337,7 @@ fn run(routine: &str) -> (Result<String, Signal>, bool) {
 }
 
 /// ModifyVariableControlLoadPartReads.al, ModifyVariableControl_AfterChartPartReads_OpenEdit_VisibleOfAddedVariableColumn,
-/// _OpenEdit_VisibleOfChart, _OpenEdit_EditableOfCardEditable, _OpenView_AllReads and their _FlagTrue_ cells: the read answers
+/// _OpenEdit_VisibleOfChartPart, the AllReads cells, _OpenView_AllReads and their _FlagTrue_ cells: the read answers
 /// what the column or card declares, runs no trigger, and the SetValue runs the page's OnValidate, the extension's
 /// OnAfterValidate and no part trigger.
 #[test]
