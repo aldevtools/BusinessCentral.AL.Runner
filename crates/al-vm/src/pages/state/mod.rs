@@ -985,7 +985,7 @@ pub struct PageState {
     /// `part_update_left_view.rs` `note_part_update_left_view`).
     pub left_view_asked_by: crate::pages::part_update_left_view::HostStep,
     /// Since the step of `left_view_asked_by` the test only read values of this part: it stands on the row it held then.
-    pub left_view_row_held: bool,
+    pub left_view_row_held: crate::pages::part_update_left_view::HeldRow,
     /// A `CurrPage.Update` of the page's code asked for a save at least once (`Update()`, `Update(true)`).
     pub saving_update_asked: bool,
     /// On a host without a source table: the gate served a filter on its part (`pages/sourceless_host_filter.rs`), so the
@@ -1796,7 +1796,7 @@ impl PageState {
         self.factbox_blank_landing = false;
         self.left_view_test_filter = Default::default();
         self.left_view_asked_by = Default::default();
-        self.left_view_row_held = false;
+        self.left_view_row_held = Default::default();
         self.part_kept_view = Default::default();
         self.shown_vars = Default::default();
         self.test_writes = Vec::new();

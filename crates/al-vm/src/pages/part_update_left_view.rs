@@ -92,6 +92,18 @@ pub(crate) enum Step {
     Last,
 }
 
+/// Whether part's Rec stands on the row it held when its own `CurrPage.Update` left its view (`PageState::left_view_row_held`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum HeldRow {
+    /// Since the step the test made a call on the part that was no served read.
+    #[default]
+    Left,
+    /// Since the step the test only read values of the part.
+    Held,
+    /// And one of those reads was a served `AsInteger()` or `AssertEquals()`: a later `Value()` is measured on OpenView too.
+    TypedRead,
+}
+
 /// A test `SetValue` on a control of a part (`note_test_write_on_part`), kept until the part closes or opens again: the cells
 /// measured the writes the test made before the action (`writes_measured`).
 #[derive(Debug, Clone)]
@@ -220,7 +232,7 @@ impl Session {
         s.refresh.set_update_left_view(None);
         s.left_view_test_filter = TestFilterReread::Off;
         s.left_view_asked_by = asked_by;
-        s.left_view_row_held = false;
+        s.left_view_row_held = HeldRow::Left;
         drop(s);
         let (held, short) = {
             let s = st.borrow();
@@ -245,7 +257,7 @@ impl Session {
                 .zip(&held)
                 .all(|(row, key)| Self::same_key(&table.primary_key(row), key));
         if !same {
-            st.borrow_mut().left_view_row_held = true;
+            st.borrow_mut().left_view_row_held = HeldRow::Held;
             st.borrow_mut().refresh.set_update_left_view(Some(held));
         }
         Ok(())
@@ -270,7 +282,7 @@ impl Session {
             return Ok(());
         }
         if !field_read {
-            st.borrow_mut().left_view_row_held = false;
+            st.borrow_mut().left_view_row_held = HeldRow::Left;
         }
         let waits = {
             let s = st.borrow();
@@ -490,7 +502,8 @@ impl Session {
     }
 
     /// Whether the test made the calls of the cells that read the row at each step and no other (reads aside): the host's
-    /// GoToRecord, the part's filter and First, the host step, and with `refiltered` the filter again.
+    /// GoToRecord, the part's filter and First, the host step, and with `refiltered` the filter again. Without it, any number
+    /// of `AssertEquals` after the step counts as a read, the running one included (corpus:"LT PFU Reread Tests").
     fn made_the_step_cells_calls(st: &St, refiltered: bool) -> bool {
         let goto = TestCall::Page(PageMethod::GoToRecord);
         let step = match st.borrow().left_view_asked_by {
@@ -508,9 +521,13 @@ impl Session {
             calls.push(filter);
         }
         Self::part_steps(st).is_some_and(|mut steps| {
-            // The running AssertEquals is no read of `part_steps`.
-            if steps.last() == Some(&PartStep::Own(TestCall::Other(PageMethod::AssertEquals))) {
+            // AssertEquals is no read of `part_steps`. Before a second filter, only the running one was measured.
+            let assert = PartStep::Own(TestCall::Other(PageMethod::AssertEquals));
+            while steps.last() == Some(&assert) {
                 steps.pop();
+                if refiltered {
+                    break;
+                }
             }
             steps == calls
         })
@@ -533,7 +550,7 @@ impl Session {
         Ok(matches!(rows?.as_slice(), [row] if Self::same_key(&table.primary_key(row), held)))
     }
 
-    /// A Value, AsInteger() or AssertEquals() read of part `st` right after the host step, before any other call on the part, in a cell of
+    /// A Value, AsInteger() or AssertEquals() read of part `st` after the host step, with only such reads since it, in a cell of
     /// `reads_at_each_step`: the part shows the row it held, read again, so its Rec goes to it, also where the step's refresh
     /// read the rows from the top. The held rows are the one row the test's filter left, and the test wrote nothing.
     fn read_right_after_host_step(
@@ -547,7 +564,7 @@ impl Session {
         };
         let (host, held) = {
             let s = st.borrow();
-            if !s.left_view_row_held {
+            if s.left_view_row_held == HeldRow::Left {
                 return Ok(false);
             }
             let host = s.host.as_ref().and_then(|(h, _)| h.upgrade());
@@ -560,11 +577,12 @@ impl Session {
             return Ok(false);
         };
         let name = page_of(&self.engine(), st).controls[idx].name.clone();
+        let typed_read = m != PageMethod::Value || st.borrow().left_view_row_held == HeldRow::TypedRead;
         let filtered = matches!(st.borrow().test_filters.as_slice(), [f] if f.field == cell.filter_field
             && matches!(f.expr, FilterExpr::Eq(_)));
         if !(filtered
             && Self::made_the_step_cells_calls(st, false)
-            && self.reads_at_each_step(st, cell, m != PageMethod::Value)
+            && self.reads_at_each_step(st, cell, typed_read)
             && cell.value_reads.iter().any(|n| n.eq_ignore_ascii_case(&name))
             && self.writes_measured(st, cell))
         {
@@ -579,6 +597,9 @@ impl Session {
             return Ok(false);
         };
         rec.borrow_mut().fields = row.into();
+        if typed_read {
+            st.borrow_mut().left_view_row_held = HeldRow::TypedRead;
+        }
         Ok(true)
     }
 
