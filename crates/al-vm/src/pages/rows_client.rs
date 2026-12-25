@@ -137,7 +137,7 @@ impl Session {
             None => root.probe_calls == ProbeCalls::Start,
             Some((_, call)) => matches!(
                 call,
-                TestCall::Page(M::First | M::Last | M::Next | M::Previous | M::New)
+                TestCall::Page(M::First | M::Last | M::Next | M::Previous | M::New | M::Filter)
                     | TestCall::Read
                     | TestCall::Write(_)
                     | TestCall::Other(M::SetFilter)
@@ -222,20 +222,6 @@ impl Session {
             && (!triggers[0] || self.onfindrecord_is_a_plain_find(st, "-"))
     }
 
-    /// The blank line as the walks have it on an open page of `held_view_page`: there with OpenEdit, not there with OpenView but
-    /// on a temporary Worksheet. A page opened for edit that allows no insert is not measured.
-    pub(super) fn held_line_measured(&self, st: &St) -> bool {
-        let s = st.borrow();
-        match (s.mode, s.new_line) {
-            (PageMode::Edit, true) | (PageMode::View, false) => true,
-            (PageMode::View, true) => {
-                let kind = &self.engine.object_facts[s.object as usize].page_type;
-                *kind == Some(ir::PageType::Worksheet) && self.page_rec(st).borrow().temporary
-            }
-            _ => false,
-        }
-    }
-
     /// Notes a call of the test on `st`: the blank lines of `st` and of its parts stay known only while every call is one the
     /// walks have. A value typed on a line of `New()`, a refused entry, a view of a load or more, a call no walk has, and a
     /// host move that leaves a changed, filtered or blank line of the part end that.
@@ -306,16 +292,26 @@ impl Session {
         Ok(lands && self.declares(st, "onfindrecord"))
     }
 
-    /// The blank line as the walks have it on an open page of `held_view_page`: there with OpenEdit and on a Worksheet, not
-    /// there on a List or part opened with OpenView. A page that allows no insert is not measured.
+    /// Whether the moves on `st` see its blank line as the walks have it (`held_blank_line`). A page opened for edit that allows no
+    /// insert is not measured.
     pub(super) fn held_line_measured(&self, st: &St) -> bool {
         let s = st.borrow();
-        let worksheet = self.engine.object_facts[s.object as usize].page_type == Some(ir::PageType::Worksheet);
         match s.mode {
             PageMode::Edit => s.new_line,
-            PageMode::View => s.new_line == worksheet,
+            PageMode::View => !s.new_line || self.page_rec(st).borrow().temporary,
             _ => false,
         }
+    }
+
+    /// Whether an open page of `held_view_page` has a blank line below its rows: with OpenEdit, and a Worksheet with OpenView
+    /// too. On a stored Worksheet opened with OpenView only the served moves and the filter landing see it: every other path
+    /// keeps `PageState::new_line`, which is not set there.
+    pub(super) fn held_blank_line(&self, st: &St) -> bool {
+        let s = st.borrow();
+        s.new_line
+            || s.window.blank_lines.is_some()
+                && s.mode == PageMode::View
+                && self.engine.object_facts[s.object as usize].page_type == Some(ir::PageType::Worksheet)
     }
 
     /// A move of the test client; the blank lines it made are kept, whoever served it.
@@ -403,7 +399,7 @@ impl Session {
             at,
             mid,
             at_end: lines.at_end,
-            has_blank: s.new_line,
+            has_blank: self.held_blank_line(st),
             part,
         }))
     }

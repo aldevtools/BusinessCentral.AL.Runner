@@ -37,7 +37,7 @@ impl Session {
         // `C:;`, _FindLast, _RangeFindLast, _GetOutsideRange, QR_TempWsNext_OpenView_NoMove, writer Y57).
         let temp_worksheet_view = st.borrow().mode == PageMode::View
             && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet)
-            && (self.page_rec(st).borrow().temporary || self.held_view_page(st));
+            && self.page_rec(st).borrow().temporary;
         let offered = has_repeater
             && !tree
             && (st.borrow().mode == PageMode::Edit || temp_worksheet_view)

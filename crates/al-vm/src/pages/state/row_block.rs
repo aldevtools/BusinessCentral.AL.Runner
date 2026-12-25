@@ -64,7 +64,7 @@ impl LoadRows {
 
 /// The blank lines the test's moves and `New()` made since the load (`rows_client.rs`; assumption `page-moves-in-held-rows`).
 /// Every load starts them again.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default)]
 pub struct BlankLines {
     /// The key of the row the line of `New()` stands below, when that is not the last row.
     pub below: Option<Vec<Value>>,
