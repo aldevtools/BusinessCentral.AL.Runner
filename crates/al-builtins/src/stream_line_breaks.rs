@@ -141,6 +141,9 @@ pub struct LineBreakHistory {
     /// The bytes main's write would have left after the last of them, when it stopped and main's write gives other bytes
     /// (al-builtins `xml/write_to_position.rs` `main_after_stop`).
     pub xml_main_after_stop: Option<Vec<u8>>,
+    /// [`BlobBuf::content_edits`] after a `WriteTo` of a document in another declared encoding (`xml/declared_encoding.rs`):
+    /// where a stream opened before it writes next was not measured.
+    pub xml_next_write_unmeasured: Option<u32>,
     /// A `WriteTo` stopped where the next write is main's or measured on its own (`stream_after_stop`).
     pub after_stop: Option<Box<crate::stream_after_stop::AfterStop>>,
 }
@@ -174,6 +177,17 @@ pub struct XmlLastWrite {
 }
 
 impl LineBreakHistory {
+    /// Refuses a write through an OutStream opened at `opened` ([`BlobBuf::content_edits`]) when an XML document in another
+    /// declared encoding went into the buffer since (`xml_next_write_unmeasured`).
+    pub(crate) fn refuse_unmeasured_next_write(&self, opened: Option<u32>) -> Result<(), Signal> {
+        match self.xml_next_write_unmeasured {
+            Some(at) if opened.is_none_or(|opened| opened <= at) => unsupported(
+                "a write into an OutStream after XmlDocument.WriteTo wrote a document in another declared encoding (the place it writes at is not measured)",
+            ),
+            _ => Ok(()),
+        }
+    }
+
     /// The history of a buffer cleared, or copied, when its edit count is `edits`.
     pub fn cleared(edits: u32) -> LineBreakHistory {
         LineBreakHistory {
@@ -238,6 +252,7 @@ impl LineBreakHistory {
             xml_differs_from_main,
             xml_last,
             xml_main_after_stop,
+            xml_next_write_unmeasured,
             after_stop,
         } = self;
         for n in [
@@ -273,6 +288,8 @@ impl LineBreakHistory {
         }
         crate::value_codec::put_u8(out, u8::from(xml_main_after_stop.is_some()));
         crate::value_codec::put_bytes(out, xml_main_after_stop.as_deref().unwrap_or_default());
+        crate::value_codec::put_u8(out, u8::from(xml_next_write_unmeasured.is_some()));
+        crate::value_codec::put_u32(out, xml_next_write_unmeasured.unwrap_or(0));
         crate::stream_after_stop::put(after_stop.as_deref(), out);
     }
 
@@ -305,6 +322,11 @@ impl LineBreakHistory {
                 let on = r.u8()? == 1;
                 let bytes = r.bytes()?.to_vec();
                 on.then_some(bytes)
+            },
+            xml_next_write_unmeasured: {
+                let on = r.u8()? == 1;
+                let edits = r.u32()?;
+                on.then_some(edits)
             },
             after_stop: crate::stream_after_stop::read(r)?,
         })

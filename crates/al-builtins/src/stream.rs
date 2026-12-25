@@ -725,6 +725,17 @@ const CP1252_HIGH: [u16; 32] = [
     0x0153, 0x009D, 0x017E, 0x0178,
 ];
 
+/// The code page 1252 byte of `c`.
+pub(crate) fn cp1252_byte(c: char) -> Option<u8> {
+    match u32::from(c) {
+        cp @ (0..0x80 | 0xA0..=0xFF) => u8::try_from(cp).ok(),
+        cp => (0x80..)
+            .zip(CP1252_HIGH)
+            .find(|(_, u)| u32::from(*u) == cp)
+            .map(|(b, _)| b),
+    }
+}
+
 impl Encoding {
     pub fn encode(self, s: &str) -> Vec<u8> {
         match self {
@@ -758,9 +769,8 @@ impl Encoding {
             Encoding::Windows => {
                 let mut out = Vec::with_capacity(s.len());
                 for c in s.chars() {
-                    let cp = c as u32;
-                    if cp < 0x80 || (0xA0..=0xFF).contains(&cp) {
-                        out.push(cp as u8);
+                    if let Some(b) = cp1252_byte(c) {
+                        out.push(b);
                     } else if c == crate::native::CALL_STACK_MARK {
                         // The runtime's mark of an untracked call stack frame has no code page 1252 byte; a call stack text
                         // written to a Windows stream reads back equal (corpus:"LT WD Call Stack To Blob"
@@ -770,16 +780,11 @@ impl Encoding {
                     } else if c == 'π' {
                         // Written as `p` (corpus:"LT StT Encodings"/UnmappableCharacters `windows`: it reads back as `p`).
                         out.push(b'p');
-                    } else if cp > 0xFFFF {
+                    } else if c > '\u{FFFF}' {
                         // Two UTF-16 units, two `?` (corpus:"LT P175 Stream Written"/P175_Written_Windows: 'aéü€😀b' is 7 bytes).
                         out.extend_from_slice(b"??");
                     } else {
-                        out.push(
-                            CP1252_HIGH
-                                .iter()
-                                .position(|u| u32::from(*u) == cp)
-                                .map_or(b'?', |i| 0x80 + i as u8),
-                        );
+                        out.push(b'?');
                     }
                 }
                 out
@@ -2449,6 +2454,7 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
             LibraryValue::OutStream(b, e, _, stream_gen, view) => {
                 crate::stream_live_view::follow_out(b, view)?;
                 crate::file_streams::out_write_check(b, *stream_gen)?;
+                b.borrow().line_breaks.refuse_unmeasured_next_write(*stream_gen)?;
                 crate::stream_copy_cut::used(b, crate::stream_copy_cut::stamp_here(*stream_gen, view));
                 Ok((b.clone(), *e))
             }
