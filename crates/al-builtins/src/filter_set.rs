@@ -281,4 +281,30 @@ mod tests {
         set.push(filter(1, 0));
         assert!(!set.has_unread_writer(&filter(1, 0)));
     }
+
+    #[test]
+    fn a_restart_is_noted_until_every_filter_it_changed_is_written() {
+        let other = |field| FieldFilter {
+            lang: 7,
+            ..filter(field, 0)
+        };
+        let before: FilterSet = [other(1), other(2), filter(3, 0)].into_iter().collect();
+        let restarted = || -> FilterSet { [filter(1, 0), filter(2, 0), filter(3, 0)].into_iter().collect() };
+
+        let mut set = restarted();
+        set.note_restart(&before, true);
+        assert!(set.restart_noted());
+        assert!(!set.rewritten(3, 0), "the restart left field 3 as it was");
+        assert!(!set.rewritten(1, 0), "field 2 is still the restart's");
+        assert!(set.rewritten(2, 0));
+        assert!(!set.rewritten(2, 0), "the note ended before");
+
+        // It never ends: the caller says so, or the filters left as they were stand in another order.
+        set = restarted();
+        set.note_restart(&before, false);
+        assert!(!set.restart_noted());
+        let turned: FilterSet = [filter(3, 0), filter(2, 0), other(1)].into_iter().collect();
+        set.note_restart(&turned, true);
+        assert!(!set.restart_noted());
+    }
 }
