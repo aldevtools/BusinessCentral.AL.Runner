@@ -185,9 +185,10 @@ impl Session {
     /// - with ModifyAllowed = false nothing is written and nothing is raised;
     /// - an edit that was not written stays in Rec after OK and is dropped by Cancel (`request_edit_saved`).
     ///
-    /// Pinned without the assumption: a changed database row of a table without modify code (corpus:"LT Y Request Page
-    /// Tests"/RS_RequestPageRec_ReadInReportTriggers; corpus:"LT Y80 RX Tests" Y80_RX_SetTxt_OK, Y80_RX_SetTxt_Cancel) and
-    /// Cancel with ModifyAllowed = false (corpus:"LT Y Request Page Tests"/DeleteAllowedModifyAllowed_False_Refuse).
+    /// Pinned without the assumption: a changed database row of a table without modify code, and Cancel with ModifyAllowed = false
+    /// (corpus:"LT Y Request Page Tests"/RS_RequestPageRec_ReadInReportTriggers,
+    /// corpus:"LT Y80 RX Tests"/Y80_RX_SetTxt_OK, corpus:"LT Y80 RX Tests"/Y80_RX_SetTxt_Cancel,
+    /// corpus:"LT Y Request Page Tests"/DeleteAllowedModifyAllowed_False_Refuse).
     fn request_edit_at_close(&mut self, st: &St, action: &str) -> Result<Option<RequestEdit>, Signal> {
         let edited = {
             let s = st.borrow();
