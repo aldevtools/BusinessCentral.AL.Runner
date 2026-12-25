@@ -557,19 +557,16 @@ pub fn formula_text(text: &str) -> String {
     t.strip_suffix('>').unwrap_or(t).to_string()
 }
 
-/// The English text of the error of a formula without a time unit, which shows the formula as `shown`.
-pub(crate) fn unit_error_text(shown: &str) -> String {
-    format!(
-        "The date formula '{shown}' should include a time unit.\\\\Time units can be: D,WD,W,M,Q, or Y.\\C, meaning current time unit based on date, can be specified as a prefix to the time unit."
-    )
-}
-
 /// The time-unit error of `<=` and a formatted date (`'<=' + Format(D)`, a date filter text used as a formula): BC shows the whole
 /// text; Evaluate with its result used answers false (corpus:"LT R6 Date Formula Filter"/Evaluate_And_CalcDate_OperatorAndDate, staging r6980;
 /// al-runner issue 6998). Only `<=` before digits and slashes is pinned.
 fn less_or_equal_date(text: &str) -> Option<String> {
     let rest = text.strip_prefix("<=")?;
-    (rest.contains('/') && rest.bytes().all(|c| c.is_ascii_digit() || c == b'/')).then(|| unit_error_text(text))
+    (rest.contains('/') && rest.bytes().all(|c| c.is_ascii_digit() || c == b'/')).then(|| {
+        format!(
+            "The date formula '{text}' should include a time unit.\\\\Time units can be: D,WD,W,M,Q, or Y.\\C, meaning current time unit based on date, can be specified as a prefix to the time unit."
+        )
+    })
 }
 
 /// Parses `<term...>` or the same without brackets (corpus:"Probe Date Round Format":
@@ -643,7 +640,14 @@ fn parse_formula(text: &str) -> Result<Vec<Term>, Signal> {
             "Evaluate",
         )
     };
-    let err_unit = || raise(unit_error_text(body), "Evaluate");
+    let err_unit = || {
+        raise(
+            format!(
+                "The date formula '{body}' should include a time unit.\\\\Time units can be: D,WD,W,M,Q, or Y.\\C, meaning current time unit based on date, can be specified as a prefix to the time unit."
+            ),
+            "Evaluate",
+        )
+    };
     let mut terms = Vec::new();
     let mut i = 0;
     while i < b.len() {
@@ -1024,7 +1028,9 @@ pub fn evaluate_formula(text: &str) -> Result<Evaluated, Signal> {
     // Letters only, none a time unit or `C`: the statement raises the time-unit error with the text upper-cased
     // (format-evaluate/Y49EvaluateDateBlanks.al:299-330 `zz`).
     if n.bytes().all(|b| b.is_ascii_uppercase() && !b"DWMQYC".contains(&b)) {
-        return Ok(Evaluated::Rejected(Some(unit_error_text(&n))));
+        return Ok(Evaluated::Rejected(Some(format!(
+            "The date formula '{n}' should include a time unit.\\\\Time units can be: D,WD,W,M,Q, or Y.\\C, meaning current time unit based on date, can be specified as a prefix to the time unit."
+        ))));
     }
     if n.contains('.') || is_garbage_formula(&n) || long_number {
         return Ok(Evaluated::Rejected(None));
@@ -1222,8 +1228,12 @@ fn calcdate(ctx: &dyn Ctx, formula: &str, base: Option<&Value>, overload: range:
     let parsed = parse_formula(formula);
     let unit_error = matches!(&parsed, Err(Signal::Error(e)) if e.message.contains("should include a time unit"));
     if matches!(overload, range::Overload::Text)
-        && let Some(answer) =
-            crate::date_formula_language::calcdate_text(formula, ctx, unit_error, base.filter(|_| text_value))
+        && let Some(answer) = crate::date_formula_language::calcdate_text(
+            formula,
+            ctx.language(),
+            unit_error,
+            text_value && base.is_some(),
+        )
     {
         return answer;
     }

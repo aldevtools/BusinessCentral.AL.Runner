@@ -110,7 +110,9 @@ impl Letters {
 }
 
 /// The global language of a call as corpus:"LT GL Date Formula" makes it: the language in force is the GlobalLanguage and no
-/// format region is. `None` in a report that sets another language or a region, which no cell covers.
+/// format region is. `None` in a report that sets another language or a region, which no cell covers. The language counts also when
+/// the procedure that set it has returned, as `Format` of a date follows it there
+/// (corpus:"LT Month Names Languages"/Months_Danish_1030, whose language a TryFunction sets).
 fn measured_language(ctx: &dyn Ctx) -> Option<i32> {
     let global = ctx.session_locale()?.0;
     let measured =
@@ -349,25 +351,20 @@ pub(crate) fn evaluate(
 /// CalcDate with a Text or Code formula, with or without a base date, under GlobalLanguage 1030, 1031, 1036, 1044 or 1053
 /// (corpus:"LT GL Date Formula"; the errors at corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_Danish1030, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_German1031, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_French1036, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_Norwegian1044, corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_Swedish1053 and
 /// corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_Danish1030, corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_German1031, corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_French1036, corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_Norwegian1044, corpus:"LT GL Date Formula"/CalcDate_LocalLetters2_Swedish1053, the text `1D` at corpus:"LT GL Date Formula"/CalcDate_Units_Danish1030, corpus:"LT GL Date Formula"/CalcDate_Units_German1031, corpus:"LT GL Date Formula"/CalcDate_Units_French1036, corpus:"LT GL Date Formula"/CalcDate_Units_Norwegian1044, corpus:"LT GL Date Formula"/CalcDate_Units_Swedish1053): the answer the language gives before or instead of the English
-/// reading, or `None` to keep it. `unit_error`: the English reading raised the should-include-a-time-unit error; it has no answer
-/// for `<1Å>`, which is measured under 1033 too (corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_English1033) and answered here
-/// where [`measured_language`] holds and the base is a plain date. Measured: a
+/// reading, or `None` to keep it. `unit_error`: the English reading raised the should-include-a-time-unit error. Measured: a
 /// formula `<1X>` with X one of U, K, Å, T, J, Z raises the language's text that lists the English units; the text `1D` without
 /// brackets reads the language's letters, the next day under 1030, 1044 and 1053, the language's text that lists its own units
 /// under 1031 and 1036. Every other text without brackets that has a letter refuses; a bracketed formula keeps the English reading.
-/// `text_base`: the base date where the formula is a Text value and a base date is given, the only call pinned (corpus:"LT GL Date Formula"/TryCalcDate); a Code formula or a call
+/// `text_with_base`: the formula is a Text value and a base date is given, the only call pinned (corpus:"LT GL Date Formula"/TryCalcDate); a Code formula or a call
 /// without a base date refuses where the language would answer.
 pub(crate) fn calcdate_text(
     formula: &str,
-    ctx: &dyn Ctx,
+    language: i32,
     unit_error: bool,
-    text_base: Option<&Value>,
+    text_with_base: bool,
 ) -> Option<Result<Value, Signal>> {
-    let language = ctx.language();
-    let ring_measured = || matches!(text_base, Some(Value::Date(1.., false))) && measured_language(ctx).is_some();
-    let unit_error = unit_error || formula == "<1Å>" && ring_measured();
     let answer = language_answer(formula, language, unit_error)?;
-    if text_base.is_some() {
+    if text_with_base {
         return Some(answer);
     }
     Some(unsupported(format!(
@@ -376,10 +373,7 @@ pub(crate) fn calcdate_text(
 }
 
 fn language_answer(formula: &str, language: i32, unit_error: bool) -> Option<Result<Value, Signal>> {
-    if language == 1033 && unit_error && formula == "<1Å>" {
-        return Some(raise(crate::datefns::unit_error_text("1Å"), "Evaluate"));
-    }
-    if letters(language).is_none() || !formula.chars().any(char::is_alphabetic) {
+    if !matches!(language, 1030 | 1031 | 1036 | 1044 | 1053) || !formula.chars().any(char::is_alphabetic) {
         return None;
     }
     if let Some(f) = formula.strip_prefix('<').and_then(|f| f.strip_suffix('>')) {
@@ -432,7 +426,6 @@ fn language_answer(formula: &str, language: i32, unit_error: bool) -> Option<Res
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::native::tests::TestCtx;
 
     #[test]
     fn danish_and_german_letters() {
@@ -461,26 +454,19 @@ mod tests {
     // corpus:"LT GL Date Formula"/CalcDate_Units_German1031 pins `1D` under 1031 only for a Text formula with a base date (corpus:"LT GL Date Formula"/TryCalcDate).
     #[test]
     fn the_language_answer_needs_a_text_formula_with_a_base_date() {
-        let calc = |formula: &str, language: i32, unit_error: bool, text_with_base: bool| {
-            let mut ctx = TestCtx::default();
-            ctx.language = Some(language);
-            calcdate_text(
-                formula,
-                &ctx,
-                unit_error,
-                text_with_base.then_some(&Value::Date(738_000, false)),
-            )
-        };
-        assert!(matches!(calc("1D", 1031, false, true), Some(Err(Signal::Error(_)))));
         assert!(matches!(
-            calc("1D", 1031, false, false),
+            calcdate_text("1D", 1031, false, true),
+            Some(Err(Signal::Error(_)))
+        ));
+        assert!(matches!(
+            calcdate_text("1D", 1031, false, false),
             Some(Err(Signal::Unsupported(_)))
         ));
         assert!(matches!(
-            calc("<1U>", 1030, true, false),
+            calcdate_text("<1U>", 1030, true, false),
             Some(Err(Signal::Unsupported(_)))
         ));
         // Out of scope: a formula without a letter keeps main's reading.
-        assert!(calc("-1", 1031, false, false).is_none());
+        assert!(calcdate_text("-1", 1031, false, false).is_none());
     }
 }

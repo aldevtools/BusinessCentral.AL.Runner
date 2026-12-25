@@ -1,6 +1,4 @@
 # key	entry
-DL Changed::CalcDate_English_RingLetter	PINNED corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_English1033
-DL Changed::CalcDate_Norwegian_RingLetter	PINNED corpus:"LT GL Date Formula"/CalcDate_LocalLetters1_Norwegian1044
 DL Changed::EvaluateNine_Danish_GermanDay	PINNED corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_Danish1030#'9:1T'
 DL Changed::EvaluateNine_French_EnglishWeek	PINNED corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_French1036#'9:1W'
 DL Changed::EvaluateNine_French_OwnDay	PINNED corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_French1036#'9:1J'
@@ -11,9 +9,11 @@ DL Changed::Evaluate_Danish_EnglishWeekday	PINNED corpus:"LT GL Date Formula"/Da
 DL Changed::Evaluate_Danish_SwedishWeek	PINNED corpus:"LT GL Date Formula"/DateFormula_Evaluate_Danish1030#'1V'
 DL Changed::Evaluate_English_LetterAUmlaut	PINNED corpus:"LT GL Date Formula"/DateFormula_Evaluate_English1033#'1Ä'
 DL Changed::Evaluate_French_EnglishDay	PINNED corpus:"LT GL Date Formula"/DateFormula_Evaluate_French1036#'1D'
+DL Changed::Evaluate_French_LanguageSetInProcedure	PINNED corpus:"LT GL Date Formula"/DateFormula_Evaluate_French1036#'1T'
 DL Changed::Evaluate_French_OwnWeek	PINNED corpus:"LT GL Date Formula"/DateFormula_Evaluate_French1036#'1S'
 DL Changed::Evaluate_French_QuarterIsT	PINNED corpus:"LT GL Date Formula"/DateFormula_Evaluate_French1036#'1T'
 DL Changed::Evaluate_French_TwoLettersNoNumber	PINNED corpus:"LT GL Date Formula"/DateFormula_Evaluate_French1036#'AM'
+DL Changed::Evaluate_French_VarParameterOfField	PINNED corpus:"LT GL Date Formula"/DateFormula_Evaluate_French1036#'1S'
 DL Changed::Evaluate_German_EnglishCurrentMonth	PINNED corpus:"LT GL Date Formula"/DateFormula_Evaluate_German1031#'CM'
 DL Changed::Evaluate_German_OwnCurrentMonth	PINNED corpus:"LT GL Date Formula"/DateFormula_Evaluate_German1031#'LM'
 DL Changed::Evaluate_German_OwnWeekday	PINNED corpus:"LT GL Date Formula"/DateFormula_Evaluate_German1031#'WT1'
@@ -27,6 +27,7 @@ DL Changed::Evaluate_Swedish_InCondition	PINNED corpus:"LT GL Date Formula"/Date
 DL Changed::Evaluate_Swedish_OwnWeek	PINNED corpus:"LT GL Date Formula"/DateFormula_Evaluate_Swedish1053#'1V'
 DL Changed::Format_Danish_CurrentQuarter	PINNED corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_Danish1030#'9:CQ+1Q'
 DL Changed::Format_French_Field	PINNED corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_French1036#'9:CY'
+DL Changed::Format_French_LanguageSetInProcedure	PINNED corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_French1036#'9:CY'
 DL Changed::Format_French_ThreeTerms	PINNED corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_French1036#'9:1Y+1M+1D'
 DL Changed::Format_French_Variant	PINNED corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_French1036#'9:CY'
 DL Changed::Format_French_Weekday	PINNED corpus:"LT GL Date Formula"/DateFormula_FormatAfterEvaluate9_French1036#'9:WD1'

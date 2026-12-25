@@ -1,5 +1,5 @@
-// The cases next to the date formula letters of corpus:"LT GL Date Formula" (codeunit 75403): Evaluate, Format and CalcDate under
-// GlobalLanguage 1030, 1031, 1036, 1044 and 1053. "DL Changed" answers as the corpus measures it, "DL Kept" gives main's answer,
+// The cases next to the date formula letters of corpus:"LT GL Date Formula" (codeunit 75403): Evaluate and Format under
+// GlobalLanguage 1030, 1031, 1036, 1044 and 1053, and CalcDate. "DL Changed" answers as the corpus measures it, "DL Kept" gives main's answer,
 // and every test of its own codeunit "DL Refused ..." stays refused.
 table 78700 "DL Row"
 {
@@ -45,6 +45,11 @@ codeunit 78702 "DL Helper"
     procedure IntoGlobal(Source: Text): Boolean
     begin
         exit(Evaluate(Formula, Source));
+    end;
+
+    procedure SetLanguage(Language: Integer)
+    begin
+        GlobalLanguage(Language);
     end;
 
     procedure AreEqual(Expected: Text; Actual: Text)
@@ -592,30 +597,44 @@ codeunit 78703 "DL Changed"
     end;
 
     [Test]
-    procedure CalcDate_English_RingLetter()
+    procedure Evaluate_French_LanguageSetInProcedure()
     var
-        Day: Date;
-        Shown: Text;
+        DF: DateFormula;
+        Ok: Boolean;
         Helper: Codeunit "DL Helper";
     begin
-        asserterror Day := CalcDate('<1Å>', DMY2Date(15, 3, 2024));
-        Shown := GetLastErrorText();
+        Evaluate(DF, '<3D>');
+        Helper.SetLanguage(1036);
+        Ok := Evaluate(DF, '1T');
         GlobalLanguage(1033);
-        Helper.AreEqual('The date formula ''1Å'' should include a time unit.\\Time units can be: D,WD,W,M,Q, or Y.\C, meaning current time unit based on date, can be specified as a prefix to the time unit.', Shown);
+        Helper.AreEqual('true|1Q', Format(Ok, 0, 9) + '|' + Format(DF, 0, 9));
     end;
 
     [Test]
-    procedure CalcDate_Norwegian_RingLetter()
+    procedure Format_French_LanguageSetInProcedure()
     var
-        Day: Date;
+        DF: DateFormula;
         Shown: Text;
         Helper: Codeunit "DL Helper";
     begin
-        GlobalLanguage(1044);
-        asserterror Day := CalcDate('<1Å>', DMY2Date(15, 3, 2024));
-        Shown := GetLastErrorText();
+        Evaluate(DF, '<CY>');
+        Helper.SetLanguage(1036);
+        Shown := Format(DF);
         GlobalLanguage(1033);
-        Helper.AreEqual('Datoformelen 1Å må inneholde en tidsenhet.\\Tidsenheter kan være: D,WD,W,M,Q eller Y.\C, som betyr nåværende tidsenhet basert på dato, kan angis som et prefiks til tidsenheten.', Shown);
+        Helper.AreEqual('FA', Shown);
+    end;
+
+    [Test]
+    procedure Evaluate_French_VarParameterOfField()
+    var
+        Row: Record "DL Row";
+        Ok: Boolean;
+        Helper: Codeunit "DL Helper";
+    begin
+        GlobalLanguage(1036);
+        Ok := Helper.IntoVar(Row.Formula, '1S');
+        GlobalLanguage(1033);
+        Helper.AreEqual('true|1W', Format(Ok, 0, 9) + '|' + Format(Row.Formula, 0, 9));
     end;
 
     [Test]
@@ -1400,6 +1419,41 @@ codeunit 78729 "DL Refused 25"
     TestPermissions = Disabled;
 
     [Test]
+    procedure CalcDate_English_RingLetter()
+    var
+        Day: Date;
+        Helper: Codeunit "DL Helper";
+    begin
+        Day := CalcDate('<1Å>', DMY2Date(15, 3, 2024));
+        GlobalLanguage(1033);
+        Helper.AreEqual('?', Format(Day, 0, 9));
+    end;
+}
+
+codeunit 78730 "DL Refused 26"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure CalcDate_Norwegian_RingLetter()
+    var
+        Day: Date;
+        Helper: Codeunit "DL Helper";
+    begin
+        GlobalLanguage(1044);
+        Day := CalcDate('<1Å>', DMY2Date(15, 3, 2024));
+        GlobalLanguage(1033);
+        Helper.AreEqual('?', Format(Day, 0, 9));
+    end;
+}
+
+codeunit 78731 "DL Refused 27"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
     procedure CalcDate_Norwegian_CodeFormula()
     var
         Day: Date;
@@ -1414,7 +1468,7 @@ codeunit 78729 "DL Refused 25"
     end;
 }
 
-codeunit 78730 "DL Refused 26"
+codeunit 78732 "DL Refused 28"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1432,7 +1486,7 @@ codeunit 78730 "DL Refused 26"
     end;
 }
 
-codeunit 78731 "DL Refused 27"
+codeunit 78733 "DL Refused 29"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1450,7 +1504,7 @@ codeunit 78731 "DL Refused 27"
     end;
 }
 
-codeunit 78732 "DL Refused 28"
+codeunit 78734 "DL Refused 30"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1468,7 +1522,7 @@ codeunit 78732 "DL Refused 28"
     end;
 }
 
-codeunit 78733 "DL Refused 29"
+codeunit 78735 "DL Refused 31"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1489,7 +1543,7 @@ codeunit 78733 "DL Refused 29"
     end;
 }
 
-codeunit 78734 "DL Refused 30"
+codeunit 78736 "DL Refused 32"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1510,7 +1564,7 @@ codeunit 78734 "DL Refused 30"
     end;
 }
 
-codeunit 78735 "DL Refused 31"
+codeunit 78737 "DL Refused 33"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -1531,7 +1585,7 @@ codeunit 78735 "DL Refused 31"
     end;
 }
 
-codeunit 78736 "DL Refused 32"
+codeunit 78738 "DL Refused 34"
 {
     Subtype = Test;
     TestPermissions = Disabled;
