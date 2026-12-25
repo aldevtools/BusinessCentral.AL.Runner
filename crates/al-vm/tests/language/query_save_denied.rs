@@ -1,10 +1,11 @@
-//! A save of a query the permission set may not execute writes the file (standalone probe on
-//! a local BC 28.5 under an exact set; corpus pull request 2777, codeunit "Query Save Permissions").
+//! A save of a query with OnBeforeOpen that the permission set may not execute keeps the runner's answer from before: no
+//! trigger, the denial (a static save: refused). BC's answer there depends on earlier use of the query (issue #11841).
 //!
 //! A save of a query the permission set may not read: OnBeforeOpen runs before the Read check, and a denied SaveAsCsv
 //! writes the header line, then raises the denial or answers No (standalone probe on a local BC 28.5, set without Read on
 //! the table; corpus pull request 2777, codeunit "Query Save Permissions"; assumption `query-save-runs-before-open`).
 
+use al_builtins::native::Signal;
 use al_testkit::{Built, text};
 
 const SRC: &str = r#"
@@ -59,11 +60,6 @@ permissionset 50100 "QD NOREAD"
     Permissions = query "QD Query" = X, codeunit "QD Count" = X, codeunit "QD Probe" = X;
 }
 
-query 50101 "QD Plain"
-{
-    elements { dataitem(D; "QD Own") { column(Id; Id) { } } }
-}
-
 permissionset 50101 "QD NOEXEC"
 {
     Assignable = true;
@@ -89,19 +85,25 @@ codeunit 50100 "QD Probe"
     procedure NoExecute(): Text
     var
         Q: Query "QD Query";
-        P: Query "QD Plain";
         Counter: Codeunit "QD Count";
         R: Text;
     begin
         DenyExecute();
-        R := Format(Q.SaveAsCsv(Fresh())) + ' ' + Format(Q.SaveAsXml(Fresh())) + ' ' + Format(Q.SaveAsJson(Fresh()));
-        R += ' ' + Format(P.SaveAsCsv(Fresh())) + ' ' + Format(P.SaveAsXml(Fresh())) + ' ' + Format(P.SaveAsJson(Fresh()));
-        R += ' ' + Format(Query.SaveAsCsv(Query::"QD Query", Fresh())) + ' ' + Format(Query.SaveAsXml(Query::"QD Query", Fresh()));
-        R += ' ' + Format(Query.SaveAsCsv(Query::"QD Plain", Fresh())) + ' ' + Format(Query.SaveAsXml(Query::"QD Plain", Fresh()));
-        Q.SaveAsCsv(Fresh());
-        P.SaveAsXml(Fresh());
-        Query.SaveAsCsv(Query::"QD Query", Fresh());
+        asserterror Q.SaveAsCsv(Fresh());
+        R := GetLastErrorCode();
+        asserterror if Q.SaveAsCsv(Fresh()) then;
+        R += ' ' + GetLastErrorCode();
+        asserterror Q.SaveAsXml(Fresh());
+        R += ' ' + GetLastErrorCode();
+        asserterror if Q.SaveAsJson(Fresh()) then;
+        R += ' ' + GetLastErrorCode();
         exit(StrSubstNo('%1 %2', R, Counter.Get()));
+    end;
+
+    procedure NoExecuteStatic()
+    begin
+        DenyExecute();
+        if Query.SaveAsCsv(Query::"QD Query", Fresh()) then;
     end;
 
     local procedure Fresh() Out: OutStream
@@ -174,10 +176,12 @@ fn a_denied_save_as_csv_runs_the_trigger_writes_the_header_and_answers_no_or_rai
 }
 
 #[test]
-fn a_save_does_not_check_execute_on_the_query() {
+fn a_save_without_execute_runs_no_trigger_and_is_denied_as_before() {
     let run = |routine: &str| Built::from_source(SRC).run_in("QD Probe", routine);
+    let denied = "DB:ExecuteObjDenied";
     assert_eq!(
         text(run("NoExecute")),
-        "Yes Yes Yes Yes Yes Yes Yes Yes Yes Yes 7"
+        format!("{denied} {denied} {denied} {denied} 0")
     );
+    assert!(matches!(run("NoExecuteStatic"), Err(Signal::Unsupported(_))));
 }

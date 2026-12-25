@@ -2343,18 +2343,6 @@ impl Session {
         if self.permissions.is_some() {
             self.permission_gate_call(object, routine, &instance)?;
         }
-        self.call_past_execute_gate(object, routine, instance, args, facts)
-    }
-
-    /// [`Session::call_with_facts`] after its Execute check: for a trigger BC runs without one (a query saved).
-    pub(crate) fn call_past_execute_gate(
-        &mut self,
-        object: usize,
-        routine: usize,
-        instance: Rc<RefCell<Instance>>,
-        args: Vec<Value>,
-        facts: RoutineFacts,
-    ) -> Result<(Value, Vec<Value>), Signal> {
         if let Some(Some(reason)) = self.engine.blocked.get(object).and_then(|o| o.get(routine)) {
             return Err(Signal::unsupported(reason.clone()));
         }

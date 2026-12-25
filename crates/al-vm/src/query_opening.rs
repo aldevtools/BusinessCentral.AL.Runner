@@ -11,8 +11,9 @@
 //! Every save (`SaveAsXml`, `SaveAsCsv`, `SaveAsJson` on a variable, and the static forms) runs the trigger too, and the
 //! trigger's filters apply to the file and its error ends the save (assumption `query-save-runs-before-open`). A save over a
 //! virtual table writes the file of a query without rows, then ends with the error: No when the result is used, else the
-//! error. A save does not check Execute on the query. The Read permission is checked after the trigger and that error; a
-//! denied SaveAsCsv ends the same way.
+//! error. The Read permission is checked after the trigger and that error; a denied SaveAsCsv ends the same way. A save
+//! of a query with the trigger and without Execute on it runs no trigger and ends as the runner always did: BC's answer
+//! there depends on earlier use of the query (issue #11841).
 //! A save that succeeds on an open query leaves it without rows (assumption `query-save-ends-open-rows`).
 //!
 //! Entry points: `refuse_open_over_virtual_table`, `query_save_read`, `query_save_answer`,
@@ -20,7 +21,7 @@
 
 use crate::Session;
 use crate::platform::relation_field_no_readers::FIELD_TABLE;
-use crate::queries::{Qs, QueryReader, TriggerRun};
+use crate::queries::{Qs, QueryReader};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::query_run::QueryRow;
@@ -105,24 +106,38 @@ impl Session {
         Rc::new(RefCell::new(QueryState::new(object as u32)))
     }
 
-    /// The read check of a save, after the trigger and the virtual-table error: the Read permission on the tables only, since
-    /// a save does not check Execute on the query. A denied SaveAsCsv, of a variable or static, ends as a save whose trigger
-    /// raised (measured for an own table and a trigger that changes nothing). A denied SaveAsXml or SaveAsJson keeps the
-    /// runner's answer: a variable raises, a static save is refused.
-    fn query_save_gate(&mut self, run: QueryReader, def: &ir::Query, csv: bool) -> Result<Option<Signal>, Signal> {
-        if !self.permission_checks() {
-            return Ok(None);
+    /// The end of a permission check of a save that denies it and is not a measured one: a variable raises the error, a
+    /// static save is refused.
+    fn query_save_denied(run: QueryReader, checked: Result<(), Signal>) -> Result<(), Signal> {
+        match checked {
+            Err(Signal::Error(_)) if run.static_save => unsupported(
+                "a static Query.SaveAsCsv or Query.SaveAsXml of a query the permission set denies (its error is not pinned)",
+            ),
+            other => other,
         }
-        let tables: Vec<usize> = def.items.iter().map(|i| i.table).collect();
-        match self.permission_gate_save_read(run.object, &tables) {
+    }
+
+    /// The Execute check of a save of a query with OnBeforeOpen, before the trigger. Without Execute BC's answer depends on
+    /// whether the query was used earlier in the session (issue #11841), so no trigger runs and the save ends as above.
+    fn query_save_execute(&mut self, run: QueryReader) -> Result<(), Signal> {
+        let trigger = self.engine.program.objects[run.object].routines.iter().any(|r| r.is_trigger);
+        if !trigger || !self.permission_checks() {
+            return Ok(());
+        }
+        let checked = self.permission_gate_execute(run.object);
+        Self::query_save_denied(run, checked)
+    }
+
+    /// The read check of a save, after the trigger and the virtual-table error: a denied SaveAsCsv, of a variable or static,
+    /// ends as a save whose trigger raised (measured for an own table and a trigger that changes nothing). A denied SaveAsXml
+    /// or SaveAsJson, and a query without Execute, keep the runner's answer: a variable raises, a static save is refused.
+    fn query_save_gate(&mut self, run: QueryReader, def: &ir::Query, csv: bool) -> Result<Option<Signal>, Signal> {
+        match self.query_read_gate(run, def) {
             Err(Signal::Error(denied)) if csv && denied.code == "DB:ClientReadDenied" => {
                 assume(Assumption::QuerySaveRunsBeforeOpen);
                 Ok(Some(Signal::Error(denied)))
             }
-            Err(Signal::Error(_)) if run.static_save => unsupported(
-                "a static Query.SaveAsCsv or Query.SaveAsXml of a query the permission set denies (its error is not pinned)",
-            ),
-            other => other.map(|()| None),
+            checked => Self::query_save_denied(run, checked).map(|()| None),
         }
     }
 
@@ -135,8 +150,9 @@ impl Session {
         csv: bool,
     ) -> Result<SaveRead, Signal> {
         let object = qs.borrow().object as usize;
+        self.query_save_execute(run)?;
         // An error of the trigger ends the save as the virtual-table error does: the start of the file, then No or the error.
-        let trigger = match self.query_before_open(object, qs, TriggerRun::Save) {
+        let trigger = match self.query_before_open(object, qs) {
             Err(other) if !matches!(other, Signal::Error(_)) => return Err(other),
             done => done,
         };

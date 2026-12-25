@@ -203,13 +203,6 @@ fn illegal_in_before_open() -> Signal {
     }))
 }
 
-/// What runs OnBeforeOpen.
-#[derive(Clone, Copy)]
-pub(crate) enum TriggerRun {
-    Open,
-    Save,
-}
-
 impl Session {
     /// An instance of query `object` whose hidden `__query` slot holds `q`, so a procedure's
     /// unqualified `SetRange` and the like act on the query the caller holds
@@ -234,7 +227,7 @@ impl Session {
 
     /// Runs the trigger OnBeforeOpen of query object `object`, when it has one, on the query variable `qs`; `true` when it
     /// ran.
-    pub(crate) fn query_before_open(&mut self, object: usize, qs: &Qs, by: TriggerRun) -> Result<bool, Signal> {
+    pub(crate) fn query_before_open(&mut self, object: usize, qs: &Qs) -> Result<bool, Signal> {
         let engine = self.engine.clone();
         let Some(ri) = engine.program.objects[object]
             .routines
@@ -245,15 +238,7 @@ impl Session {
         };
         let inst = self.query_instance(object, qs.clone());
         qs.borrow_mut().in_before_open = true;
-        let r = match by {
-            TriggerRun::Open => self.call(object, ri, inst, Vec::new()),
-            // A save does not check Execute on the query (assumption `query-save-runs-before-open`), so its trigger starts
-            // without that check; what the trigger calls is checked as always.
-            TriggerRun::Save => {
-                let facts = self.engine.routine_facts(object, ri);
-                self.call_past_execute_gate(object, ri, inst, Vec::new(), facts)
-            }
-        };
+        let r = self.call(object, ri, inst, Vec::new());
         qs.borrow_mut().in_before_open = false;
         r.map(|_| true)
     }
@@ -327,7 +312,7 @@ impl Session {
                 }
                 // OnBeforeOpen runs inside Open, after the filters set so far, and a filter it sets
                 // applies to this read (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables).
-                let trigger = self.query_before_open(object, &qs, TriggerRun::Open);
+                let trigger = self.query_before_open(object, &qs);
                 self.reopening_trigger_ended(rows_left, &trigger)?;
                 if let Err(Signal::Error(_)) = trigger {
                     // An Open that raised leaves the query not open and without the change mark: Read returns false.
