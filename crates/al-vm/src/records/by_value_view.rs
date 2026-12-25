@@ -1909,9 +1909,13 @@ impl Session {
         if of_item && (writes || (reads_filters && !self.stored_filters_show(rec))) {
             return;
         }
-        if !reads_no_view(method) {
-            self.mark_view_assumptions(assumed);
+        if reads_no_view(method) {
+            return;
         }
+        // `SetRange` and `SetFilter` only write the view of a restarted `FilterPageBuilder` control (`filterpage::ref_wrote_filter`).
+        let written = matches!(method, RecordOp::SetRange | RecordOp::SetFilter);
+        let read = |a: &&Assumption| !(written && **a == Assumption::FilterPageHandlerRecordRef);
+        self.mark_view_assumptions(&assumed.iter().filter(read).copied().collect());
     }
 
     /// The view marks `record_op_inner` checks before `method` runs on `rec` with `args`. Copy and CopyFilters give `rec` the
@@ -2013,27 +2017,7 @@ impl Session {
         // Assumption `by-value-ref-keyindex-blob-calcfield` (corpus PR 2040): the two members it adds, for a copy that holds
         // the grant of `ref_source.rs`.
         let assumed = ref_source::served_member(&rec.borrow(), why, kind, method, blob_field);
-        let runs = assumed
-            || match kind {
-                "RecordRef" => matches!(
-                    method,
-                    "Number"
-                        | "Name"
-                        | "Caption"
-                        | "KeyCount"
-                        | "FieldCount"
-                        | "IsTemporary"
-                        | "RecordId"
-                        | "Field"
-                        | "FieldIndex"
-                        | "FieldExist"
-                ),
-                "FieldRef" => matches!(
-                    method,
-                    "Value" | "Number" | "Name" | "Caption" | "Type" | "Class" | "Length"
-                ),
-                _ => false,
-            };
+        let runs = assumed || ref_reads_no_view(kind, method);
         if assumed {
             assumptions::assume(Assumption::ByValueRefKeyIndexBlobCalcField);
         }
@@ -2083,5 +2067,30 @@ impl Session {
         r.filters
             .iter()
             .any(|f| schema.fields.get(f.field).is_none_or(|field| field.flow_filter))
+    }
+}
+
+/// Whether `method` of a RecordRef or FieldRef (`kind`) reads neither the view nor the marks of its record
+/// ([`Session::by_value_ref_runs`] cites each).
+pub(crate) fn ref_reads_no_view(kind: &str, method: &str) -> bool {
+    match kind {
+        "RecordRef" => matches!(
+            method,
+            "Number"
+                | "Name"
+                | "Caption"
+                | "KeyCount"
+                | "FieldCount"
+                | "IsTemporary"
+                | "RecordId"
+                | "Field"
+                | "FieldIndex"
+                | "FieldExist"
+        ),
+        "FieldRef" => matches!(
+            method,
+            "Value" | "Number" | "Name" | "Caption" | "Type" | "Class" | "Length"
+        ),
+        _ => false,
     }
 }

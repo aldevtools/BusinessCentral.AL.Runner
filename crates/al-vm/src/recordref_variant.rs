@@ -48,6 +48,16 @@ pub(crate) struct VariantRefs {
     /// RecordRef handles the write-back of a `var` parameter handed back (`note_handed_back`): a GetTable on a buffer one of
     /// them holds runs through an assumption (`install_get_table_buffer`).
     handed_back: Vec<HandedBack>,
+    /// The record a `FilterPageBuilder` control holds while its `[FilterPageHandler]` runs (filterpage.rs): the
+    /// builder's two holds on it are no other RecordRef, since the control takes what the handler's RecordRef ends on.
+    filter_page_record: Option<Weak<RefCell<RecordState>>>,
+    /// The RecordRef that handler was given: `:=` into it writes this handle (`assign_to_handed`).
+    filter_page_handed: Option<WeakLib>,
+    /// The records a `[FilterPageHandler]` left the caller's RecordRef of `AddRecordRef` on, and each record that took its state
+    /// from one (`note_filter_page_left`). The mark stands on the record: every handle on it finds it.
+    filter_page_moved: Vec<Weak<RefCell<RecordState>>>,
+    /// The RecordRefs a `[FilterPageHandler]` left not open. `:=` and a Variant share such a handle (`own_copy`).
+    filter_page_closed: Vec<WeakLib>,
 }
 
 /// A RecordRef handle the write-back of a `var` RecordRef parameter handed back (`VariantRefs::note_handed_back`).
@@ -122,6 +132,24 @@ pub(crate) fn own_copy(h: &Lib) -> Value {
     Value::Library(LibraryKind::RecordRef, copy)
 }
 
+impl crate::Session {
+    /// What `:=` of RecordRef `h` stores at `p`, a Variant or a RecordRef: a RecordRef of its own on the same buffer, or
+    /// the handle a running `[FilterPageHandler]` was given (`VariantRefs::assign_to_handed`).
+    pub(crate) fn recordref_assigned(&mut self, h: &Lib, p: &al_ir::Place, f: &mut crate::Frame) -> Value {
+        self.variant_refs.filter_page_left_read(h);
+        if matches!(self.place_type(p, f), al_builtins::value::RtType::Variant) {
+            return self.variant_refs.variant_copy(h);
+        }
+        if self.variant_refs.filter_page_handler_runs()
+            && let Ok(Value::Library(_, slot)) = self.read(p, f)
+            && let Some(handed) = self.variant_refs.assign_to_handed(h, &slot)
+        {
+            return handed;
+        }
+        self.variant_refs.copy_typed_alias(h, PairMade::Assignment)
+    }
+}
+
 /// RecordRef `h` goes into a Variant or a parameter: its record is a measured Blob source no longer
 /// (`blob_transfer::recordref_aliased`). A RecordRef assignment keeps it.
 fn handed_on(h: &Lib) {
@@ -178,6 +206,10 @@ impl VariantRefs {
             variant_held,
             bound_to_var,
             handed_back,
+            filter_page_record,
+            filter_page_handed,
+            filter_page_moved,
+            filter_page_closed,
         } = self;
         !get_table
             && !page_run_record
@@ -185,6 +217,10 @@ impl VariantRefs {
             && variant_held.is_empty()
             && bound_to_var.is_empty()
             && handed_back.is_empty()
+            && filter_page_record.is_none()
+            && filter_page_handed.is_none()
+            && filter_page_moved.is_empty()
+            && filter_page_closed.is_empty()
     }
 
     /// Holds what a new session holds as far as code can tell: no `GetTable` runs, every Variant-held handle is gone and
@@ -199,15 +235,23 @@ impl VariantRefs {
             variant_held,
             bound_to_var,
             handed_back,
+            filter_page_record,
+            filter_page_handed,
+            filter_page_moved,
+            filter_page_closed,
         } = self;
         !get_table
             && !page_run_record
+            && filter_page_record.is_none()
+            && filter_page_handed.is_none()
             && typed_aliases
                 .iter()
                 .all(|(a, b, _)| a.strong_count() == 0 || b.strong_count() == 0)
             && variant_held.iter().all(|h| h.strong_count() == 0)
             && bound_to_var.iter().all(|h| h.strong_count() == 0)
             && handed_back.iter().all(|e| e.handle.strong_count() == 0)
+            && filter_page_moved.iter().all(|r| r.strong_count() == 0)
+            && filter_page_closed.iter().all(|h| h.strong_count() == 0)
     }
 
     /// The value a parameter of type `ty` gets for RecordRef `handle` (`takes_param`). By value: a RecordRef of its own on
@@ -216,6 +260,7 @@ impl VariantRefs {
     /// it is no typed alias.
     pub(crate) fn param_value(&mut self, handle: Lib, ty: &RtType, by_var: bool, is_subscriber: bool) -> Value {
         handed_on(&handle);
+        self.filter_page_left_read(&handle);
         match ty {
             RtType::Variant if by_var => {
                 self.note_variant_held(&handle);
@@ -399,6 +444,103 @@ impl VariantRefs {
         Ok(Some(current.clone()))
     }
 
+    /// Notes the record a `FilterPageBuilder` hands to its handler and the RecordRef it hands it in, or with `None` that the
+    /// handler returned.
+    pub(crate) fn note_filter_page_record(&mut self, record: Option<&crate::records::Rec>, handed: Option<&Lib>) {
+        self.filter_page_record = record.map(Rc::downgrade);
+        self.filter_page_handed = handed.map(Rc::downgrade);
+    }
+
+    /// A `[FilterPageHandler]` left RecordRef `h` on another record or not open: only the assumption
+    /// `filter-page-handler-record-ref` gives that, so each later read of it carries the mark, also through another handle and
+    /// in a later test (`filter_page_left_read`).
+    pub(crate) fn note_filter_page_left(&mut self, h: &Lib) {
+        self.end_filter_page_left(h);
+        match &*h.borrow() {
+            LibraryValue::RecordRef(r) => self.filter_page_moved.push(Rc::downgrade(r)),
+            _ => self.filter_page_closed.push(Rc::downgrade(h)),
+        }
+    }
+
+    /// RecordRef `h` has a state of its own: what a handler left in it is gone.
+    fn end_filter_page_left(&mut self, h: &Lib) {
+        self.filter_page_closed
+            .retain(|l| l.strong_count() > 0 && l.as_ptr() != Rc::as_ptr(h));
+        self.filter_page_moved.retain(|r| r.strong_count() > 0);
+        if let LibraryValue::RecordRef(on) = &*h.borrow() {
+            self.filter_page_moved.retain(|r| r.as_ptr() != Rc::as_ptr(on));
+        }
+    }
+
+    /// RecordRef `h` is read, assigned or handed on: the mark when it is what a `[FilterPageHandler]` left. Returns whether.
+    pub(crate) fn filter_page_left_read(&self, h: &Lib) -> bool {
+        if let LibraryValue::RecordRef(r) = &*h.borrow() {
+            return self.filter_page_moved_read(r);
+        }
+        let left = self.filter_page_closed.iter().any(|l| l.as_ptr() == Rc::as_ptr(h));
+        if left {
+            assumptions::assume(Assumption::FilterPageHandlerRecordRef);
+        }
+        left
+    }
+
+    /// `filter_page_left_read` for a RecordRef, FieldRef or KeyRef on `rec`.
+    pub(crate) fn filter_page_moved_read(&self, rec: &crate::records::Rec) -> bool {
+        let left = self.filter_page_moved.iter().any(|r| r.as_ptr() == Rc::as_ptr(rec));
+        if left {
+            assumptions::assume(Assumption::FilterPageHandlerRecordRef);
+        }
+        left
+    }
+
+    /// `method` of RecordRef `lib` answered `result`. `Open`, `Close` and `GetTable` gave `lib` a state of its own. `Copy` and
+    /// `GetTable` gave it the state of their argument, `Duplicate` gave `result` the state of `lib`: with the mark when that was
+    /// what a handler left (`of_argument`, `of_receiver`).
+    pub(crate) fn filter_page_left_after(
+        &mut self,
+        method: &str,
+        lib: &Lib,
+        result: &Value,
+        of_receiver: bool,
+        of_argument: bool,
+    ) {
+        match (method, result) {
+            ("Copy" | "GetTable", _) if of_argument => self.note_filter_page_left(lib),
+            ("Open" | "Close" | "GetTable", _) => self.end_filter_page_left(lib),
+            ("Duplicate", Value::Library(_, copy)) if of_receiver => self.note_filter_page_left(copy),
+            _ => {}
+        }
+    }
+
+    /// Whether a `[FilterPageHandler]` runs.
+    pub(crate) fn filter_page_handler_runs(&self) -> bool {
+        self.filter_page_handed.is_some()
+    }
+
+    /// `slot := source` while `slot` holds the RecordRef a `[FilterPageHandler]` was given: the handle stays and takes what
+    /// the assignment gives, so the caller's RecordRef of `AddRecordRef` shows it while the handler still runs (assumption
+    /// `filter-page-handler-record-ref`: B_Assign_Set9, B_Assign_Untouched, B_AssignThenSet7_Untouched,
+    /// B_AssignChild_Untouched). `None` for every other RecordRef.
+    pub(crate) fn assign_to_handed(&mut self, source: &Lib, slot: &Lib) -> Option<Value> {
+        if self.filter_page_handed.as_ref()?.as_ptr() != Rc::as_ptr(slot) {
+            return None;
+        }
+        let Value::Library(kind, copy) = self.copy_typed_alias(source, PairMade::Assignment) else {
+            return None;
+        };
+        if !Rc::ptr_eq(&copy, slot) {
+            assumptions::assume(Assumption::FilterPageHandlerRecordRef);
+            let value = std::mem::replace(&mut *copy.borrow_mut(), LibraryValue::Empty);
+            *slot.borrow_mut() = value;
+            for (_, b, _) in &mut self.typed_aliases {
+                if b.as_ptr() == Rc::as_ptr(&copy) {
+                    *b = Rc::downgrade(slot);
+                }
+            }
+        }
+        Some(Value::Library(kind, slot.clone()))
+    }
+
     /// GetTable on the copy of a typed alias pair (an assigned RecordRef or a by-value subscriber argument) with a Record of the
     /// same table replaces the row both handles share, in the pinned shape only (recordref-fieldref/recordref/
     /// corpus:"REC RecordRefGetTable Tests"/GetTableInByValueSubscriberChangesPublisherRow, corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable): the Record is not temporary, unfiltered and in its primary key, and the
@@ -432,12 +574,20 @@ impl VariantRefs {
                 if let Some(made) = self.typed_alias(lib, current) {
                     self.typed_pair_buffer(lib, current, made, &copy)?
                 } else if self.in_var_chain(lib) {
-                    if Rc::strong_count(current) >= 2 {
+                    let of_builder = self
+                        .filter_page_record
+                        .as_ref()
+                        .is_some_and(|r| r.as_ptr() == Rc::as_ptr(current));
+                    if of_builder && Rc::strong_count(current) <= 3 {
+                        // The handler's own hold and the builder's two (assumption `filter-page-handler-record-ref`).
+                    } else if Rc::strong_count(current) >= 2 {
                         return Err(Signal::Unsupported(
                             "GetTable on a RecordRef a var parameter handed back, while another handle shares its row (not pinned)".into(),
                         ));
                     }
-                    assumptions::assume(Assumption::VarRecordrefWritebackSameHandle);
+                    if !of_builder {
+                        assumptions::assume(Assumption::VarRecordrefWritebackSameHandle);
+                    }
                     None
                 } else {
                     None

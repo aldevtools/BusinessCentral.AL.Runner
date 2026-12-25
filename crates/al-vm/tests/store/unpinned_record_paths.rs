@@ -248,10 +248,14 @@ codeunit 50100 C
 }
 "#;
 
-// A Boolean filter in FilterPageBuilder.GetView(Name, false) is not pinned; GetView(Name, true) keeps main's answer.
+// A Boolean filter in FilterPageBuilder.GetView(Name, false) is written as 1 or 0 (assumption
+// `numeric-view-boolean-filter`, V_Bool_Builder_true); GetView(Name, true) keeps the word.
 #[test]
-fn filter_page_get_view_without_names_of_a_boolean_filter_refuses() {
-    refused(al_testkit::run_in(FILTER_PAGE, "C", "Flag"), "Boolean");
+fn filter_page_get_view_without_names_writes_a_boolean_filter_as_its_number() {
+    assert_eq!(
+        text(al_testkit::run_in(FILTER_PAGE, "C", "Flag")),
+        "VERSION(1) SORTING(Field1) WHERE(Field2=1(1))"
+    );
     assert_eq!(
         text(al_testkit::run_in(FILTER_PAGE, "C", "FlagNames")),
         "VERSION(1) SORTING(Id) WHERE(Flag=FILTER(true))"

@@ -2013,13 +2013,13 @@ impl Session {
             return Err(al_builtins::sqlcount::refusal("storing in a record field"));
         }
         self.refuse_marked_field_store(p, &v)?;
-        // `:=` between FilterPageBuilders copies the control collection and shares the records
-        // (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
         let v = match v {
-            Value::Library(al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => Value::Library(
-                al_builtins::library_kind::LibraryKind::FilterPageBuilder,
-                filterpage::copy_for_assignment(&cell),
-            ),
+            // `:=` between FilterPageBuilders copies the control collection and shares the records, and the variable keeps its
+            // own history of runs (`filterpage::stored_copy`).
+            Value::Library(kind @ al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => {
+                let replaced = assign.then(|| self.replaced_builder(p, f));
+                Value::Library(kind, filterpage::stored_copy(&cell, replaced, how == Store::Assign))
+            }
             // `:=` only: a builtin's write-back (`Clear` itself) keeps the handle.
             v if assign => crate::unopened_refs::ref_assigned(v),
             v => v,
@@ -2138,12 +2138,7 @@ impl Session {
                     _ => false,
                 } =>
             {
-                if matches!(self.place_type(p, f), RtType::Variant) {
-                    self.variant_refs.variant_copy(h)
-                } else {
-                    self.variant_refs
-                        .copy_typed_alias(h, crate::recordref_variant::PairMade::Assignment)
-                }
+                self.recordref_assigned(h, p, f)
             }
             // A Blob assigned to a local Variant: the Variant holds a copy (`blob_transfer::moved`), whatever field or holder
             // the Blob came from. A field read stored in another Variant is moved before it comes here

@@ -22,6 +22,9 @@ pub struct FilterSet {
     items: Vec<FieldFilter>,
     /// The (field, group) of every item, while no `&mut` access to `items` happened since it was built.
     keys: Option<HashSet<(usize, i32)>>,
+    /// The (field, group) of the filters that a restarted `FilterPageBuilder` control changed ([`FilterSet::note_restart`]).
+    /// A copy of the set carries it.
+    restarted: Vec<(usize, i32)>,
 }
 
 impl FilterSet {
@@ -61,6 +64,46 @@ impl FilterSet {
     pub fn clear(&mut self) {
         self.items.clear();
         self.keys = None;
+        self.restarted.clear();
+    }
+
+    /// The restart of a `FilterPageBuilder` control wrote this set over `before`: notes the filters it changed. Once AL code
+    /// has written each of them, the set is what it would be without the restart ([`FilterSet::rewritten`]). No note when
+    /// that never comes: the filters it left as they were stand in another order now, or `ends` is false. Runtime
+    /// bookkeeping AL cannot see.
+    pub fn note_restart(&mut self, before: &FilterSet, ends: bool) {
+        fn key(f: &FieldFilter) -> (usize, i32) {
+            (f.field, f.group)
+        }
+        fn missing_in<'a>(set: &'a [FieldFilter], of: &'a [FieldFilter]) -> impl Iterator<Item = (usize, i32)> + 'a {
+            let same = |a: &FieldFilter, b: &FieldFilter| {
+                key(a) == key(b) && a.lang == b.lang && a.equal_ends == b.equal_ends && a.expr.identical(&b.expr)
+            };
+            of.iter().filter(move |f| !set.iter().any(|g| same(f, g))).map(key)
+        }
+        let mut changed: Vec<_> = missing_in(&before.items, &self.items)
+            .chain(missing_in(&self.items, &before.items))
+            .collect();
+        let kept = |set: &[FieldFilter]| -> Vec<_> { set.iter().map(key).filter(|k| !changed.contains(k)).collect() };
+        self.restarted = if ends && kept(&self.items) == kept(&before.items) {
+            changed.extend(&before.restarted);
+            changed
+        } else {
+            Vec::new()
+        };
+    }
+
+    /// Whether a restart changed filters of this set that AL code has not written since.
+    pub fn restart_noted(&self) -> bool {
+        !self.restarted.is_empty()
+    }
+
+    /// AL code wrote the filter of `field` in `group`. True when that was the last one under a note of
+    /// [`FilterSet::note_restart`].
+    pub fn rewritten(&mut self, field: usize, group: i32) -> bool {
+        let noted = self.restart_noted();
+        self.restarted.retain(|k| *k != (field, group));
+        noted && !self.restart_noted()
     }
 }
 
@@ -81,13 +124,18 @@ impl Clone for FilterSet {
         FilterSet {
             items: self.items.clone(),
             keys: None,
+            restarted: self.restarted.clone(),
         }
     }
 }
 
 impl From<Vec<FieldFilter>> for FilterSet {
     fn from(items: Vec<FieldFilter>) -> FilterSet {
-        FilterSet { items, keys: None }
+        FilterSet {
+            items,
+            keys: None,
+            restarted: Vec::new(),
+        }
     }
 }
 
@@ -187,5 +235,31 @@ mod tests {
         assert_eq!(set.len(), 98);
         set.remove_key(0, 0);
         assert_eq!(set.len(), 98);
+    }
+
+    #[test]
+    fn a_restart_is_noted_until_every_filter_it_changed_is_written() {
+        let other = |field| FieldFilter {
+            lang: 7,
+            ..filter(field, 0)
+        };
+        let before: FilterSet = [other(1), other(2), filter(3, 0)].into_iter().collect();
+        let restarted = || -> FilterSet { [filter(1, 0), filter(2, 0), filter(3, 0)].into_iter().collect() };
+
+        let mut set = restarted();
+        set.note_restart(&before, true);
+        assert!(set.restart_noted());
+        assert!(!set.rewritten(3, 0), "the restart left field 3 as it was");
+        assert!(!set.rewritten(1, 0), "field 2 is still the restart's");
+        assert!(set.rewritten(2, 0));
+        assert!(!set.rewritten(2, 0), "the note ended before");
+
+        // It never ends: the caller says so, or the filters left as they were stand in another order.
+        set = restarted();
+        set.note_restart(&before, false);
+        assert!(!set.restart_noted());
+        let turned: FilterSet = [filter(3, 0), filter(2, 0), other(1)].into_iter().collect();
+        set.note_restart(&turned, true);
+        assert!(!set.restart_noted());
     }
 }

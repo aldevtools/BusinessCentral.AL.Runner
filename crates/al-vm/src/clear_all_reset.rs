@@ -95,6 +95,8 @@ impl Session {
                     }
                 }
             }
+            crate::filterpage::left_by_clear(&inst.globals[i], &v);
+            self.keep_table_builders(&inst.globals[i], &v);
             inst.globals[i] = v;
         }
         Ok(())

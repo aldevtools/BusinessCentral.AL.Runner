@@ -1824,24 +1824,7 @@ pub struct WebServiceActionState {
     pub keys: Vec<i32>,
 }
 
-/// One control of a `FilterPageBuilder`: a name and the record buffer whose filters it holds.
-#[derive(Debug, Clone)]
-pub struct FilterControl {
-    pub name: String,
-    /// Object index of the table.
-    pub table: u32,
-    /// Shared between copies of the builder (corpus:"Test Filter Page Builder":
-    /// FilterPageBuilder_Assignment_ViewOnCopyDoesReachOriginal).
-    pub record: Rc<RefCell<RecordState>>,
-}
-
-/// What a `FilterPageBuilder` holds. An untouched one is `LibraryValue::Empty`.
-#[derive(Debug, Clone, Default)]
-pub struct FilterPageState {
-    pub controls: Vec<FilterControl>,
-    /// `None` until assigned: the getter then answers a default.
-    pub caption: Option<String>,
-}
+pub use crate::filter_page::{FilterControl, FilterPageState};
 
 /// What a `SessionSettings` holds. A property nobody wrote is `None`: the corpus does not say what
 /// a pristine language id, locale id, time zone or profile id reads as, so reading one is refused.

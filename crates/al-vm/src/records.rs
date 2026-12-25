@@ -83,6 +83,7 @@ mod codeunit_read;
 pub(crate) mod row_source;
 pub(crate) use by_value_view::{
     ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation, primary_view,
+    ref_reads_no_view,
 };
 pub(crate) mod appended_key;
 mod no_company;
@@ -1583,6 +1584,16 @@ impl Session {
     /// stay (a running call keeps its own), their variables are re-initialised. `xRec`'s set is
     /// not touched (ADR-021 decision 4 and 5).
     pub(crate) fn reset_table_globals(&mut self, rec: &Rec) -> Result<(), Signal> {
+        self.reset_table_globals_with(rec, |_, _| ())
+    }
+
+    /// [`Session::reset_table_globals`] for `Clear` of the record variable: a `FilterPageBuilder` keeps what `Clear` leaves of it.
+    pub(crate) fn clear_table_globals(&mut self, rec: &Rec) -> Result<(), Signal> {
+        self.reset_table_globals_with(rec, crate::filterpage::left_by_clear)
+    }
+
+    /// `carry` puts what the old value of a global leaves into its new value.
+    fn reset_table_globals_with(&mut self, rec: &Rec, carry: fn(&Value, &Value)) -> Result<(), Signal> {
         let instances = rec.borrow().globals.instances();
         let engine = self.engine.clone();
         for (object, inst) in instances {
@@ -1593,7 +1604,9 @@ impl Session {
                     continue;
                 }
                 let v = self.slot_default(slot);
-                inst.borrow_mut().globals[i] = v;
+                let mut inst = inst.borrow_mut();
+                carry(&inst.globals[i], &v);
+                inst.globals[i] = v;
             }
         }
         Ok(())
