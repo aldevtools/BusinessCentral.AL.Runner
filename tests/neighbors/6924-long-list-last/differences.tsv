@@ -273,5 +273,5 @@ NB LL AA Tests::Curr_Len100_G50_Get25	ASSUMED last-long-list-code (corpus PR 263
 NB LL AA Tests::Curr_Len40_N20_Get40	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListAroundAction.al Curr_Len40_N20_Get40)
 NB LL AA Tests::Curr_Len41_N20_Get21	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListAroundAction.al Curr_Len41_N20_Get21)
 NB LL AA Tests::Curr_Len60_L_Get30	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListAroundAction.al Curr_Len60_L_Get30)
-NB LL AA Tests::Curr_Two_Get25_N5_Ping	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListAroundAction.al Curr_Two_Get25_N5_Ping)
-NB LL AA Tests::Curr_Two_N20_Get25_Get3	ASSUMED last-long-list-code (corpus PR 2632, LastOnLongListAroundAction.al Curr_Two_N20_Get25_Get3)
+NB LL AA Tests::Curr_Two_Get25_N5_Ping	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2632, LastOnLongListAroundAction.al Curr_Two_Get25_N5_Ping)
+NB LL AA Tests::Curr_Two_N20_Get25_Get3	ASSUMED last-long-list-code,ran-after-refused-step (corpus PR 2632, LastOnLongListAroundAction.al Curr_Two_N20_Get25_Get3)
