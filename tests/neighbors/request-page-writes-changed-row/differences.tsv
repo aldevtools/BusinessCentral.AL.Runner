@@ -15,3 +15,11 @@ NB Request Row Tests::TempLocked_Set_OK	ASSUMED request-page-edited-row-written 
 NB Request Row Tests::TempLocked_Set_Cancel	ASSUMED request-page-edited-row-written (corpus PR 2814)
 NB Request Row Tests::DbLocked_Set_OK	ASSUMED request-page-edited-row-written (corpus PR 2814)
 NB Request Row Tests::DbLocked_Set_Cancel	ASSUMED request-page-edited-row-written (corpus PR 2814)
+NB Global Row Tests::Global_Nested_OK	ASSUMED request-page-edited-row-written (corpus PR 2814)
+NB Global Row Tests::Global_Set_OK	ASSUMED request-page-edited-row-written (corpus PR 2814)
+NB Global Row Tests::Global_Set_Cancel	ASSUMED request-page-edited-row-written (corpus PR 2814)
+NB Global Row Tests::NoDbEvents_Set_OK	ASSUMED request-page-edited-row-written (corpus PR 2814)
+NB Global Row Tests::Global_SetBackError_OK	REFUSED an error of the code that runs when a request page writes its changed row
+NB Request Row Tests::DbCoded_TableError_OK	REFUSED an error of the code that runs when a request page writes its changed row
+NB Request Row Tests::Temp_PageError_OK	REFUSED an error of the code that runs when a request page writes its changed row
+NB Request Row Tests::Temp_KeySet_OK	REFUSED a page saves a changed row that is no

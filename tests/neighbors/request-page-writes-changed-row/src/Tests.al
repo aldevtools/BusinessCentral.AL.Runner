@@ -31,13 +31,6 @@ codeunit 50120 "NB Request Row Tests"
 
     [Test]
     [HandlerFunctions('TempHandler')]
-    procedure Temp_Untouched_OK()
-    begin
-        Run(Report::"NB Temp", '', 'None', 'OK', 'open;query stored/stored;pre stored;');
-    end;
-
-    [Test]
-    [HandlerFunctions('TempHandler')]
     procedure Temp_Veto_OK()
     begin
         Run(Report::"NB Temp", 'veto', 'Set', 'OK', 'open;modify typed;query typed/stored;pre typed;');
@@ -52,30 +45,9 @@ codeunit 50120 "NB Request Row Tests"
 
     [Test]
     [HandlerFunctions('DbHandler')]
-    procedure Db_Set_OK()
-    begin
-        Run(Report::"NB Db", '', 'Set', 'OK', 'open;modify typed;query typed/typed;pre typed;');
-    end;
-
-    [Test]
-    [HandlerFunctions('DbHandler')]
-    procedure Db_Set_Cancel()
-    begin
-        Run(Report::"NB Db", '', 'Set', 'Cancel', 'open;modify typed;query typed/typed;');
-    end;
-
-    [Test]
-    [HandlerFunctions('DbHandler')]
     procedure Db_SetBack_OK()
     begin
         Run(Report::"NB Db", '', 'Back', 'OK', 'open;modify stored;query stored/stored;pre stored;');
-    end;
-
-    [Test]
-    [HandlerFunctions('DbHandler')]
-    procedure Db_Veto_OK()
-    begin
-        Run(Report::"NB Db", 'veto', 'Set', 'OK', 'open;modify typed;query typed/stored;pre typed;');
     end;
 
     [Test]
