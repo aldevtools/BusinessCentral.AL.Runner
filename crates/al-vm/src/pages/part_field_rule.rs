@@ -246,7 +246,7 @@ impl Session {
             .parts
             .iter()
             .map(|(_, p)| p.clone())
-            .filter(|p| own_lock_holds(p))
+            .filter(own_lock_holds)
             .collect();
         for part in parts {
             self.note_part_not_editable(&part);
