@@ -457,7 +457,7 @@ codeunit 50867 "SVX Tests"
 
     [Test]
     [HandlerFunctions('PageHandler')]
-    procedure Refuses_RunWithoutThePage_OverAStoredValue()
+    procedure RunWithoutThePage_OverAStoredValue_RunsWithIt()
     var
         Saved: Report "SVX Saved";
     begin
@@ -467,6 +467,8 @@ codeunit 50867 "SVX Tests"
         Mode := Mode::Read;
         Saved.UseRequestPage(false);
         Saved.RunModal();
+        Same('true/x/0;');
+        RunWith(Mode::Clean);
     end;
 
     [Test]
@@ -544,38 +546,41 @@ codeunit 50867 "SVX Tests"
 
     [Test]
     [HandlerFunctions('ViewedHandler')]
-    procedure Refuses_SaveAs_AfterABuiltinReadTheVariable()
+    procedure SaveAs_AfterABuiltinReadTheVariable_HasTheStoredValues()
     var
         Viewed: Report "SVX Viewed";
     begin
         StoreViewed(true, 'x', 0, false);
         Viewed.NoteContains('q');
         SaveViewed(Viewed);
+        Same('true/x/0;');
     end;
 
     [Test]
     [HandlerFunctions('ViewedHandler')]
-    procedure Refuses_SaveAs_OverAStoredDataItemFilter()
+    procedure SaveAs_OverAStoredDataItemFilter_HasTheStoredValues()
     var
         Viewed: Report "SVX Viewed";
     begin
         StoreViewed(true, '', 0, true);
         SaveViewed(Viewed);
+        Same('true//0;');
     end;
 
     [Test]
     [HandlerFunctions('ViewedHandler')]
-    procedure Refuses_SaveAs_OverAStoredDecimal()
+    procedure SaveAs_OverAStoredDecimal_HasTheStoredValue()
     var
         Viewed: Report "SVX Viewed";
     begin
         StoreViewed(false, '', 2.5, false);
         SaveViewed(Viewed);
+        Same('false//2.5;');
     end;
 
     [Test]
     [HandlerFunctions('ViewedHandler')]
-    procedure Refuses_StaticSaveAs_OverAStoredValue()
+    procedure StaticSaveAs_OverAStoredValue_StartsFromTheFirstValues()
     var
         Sink: Record "SVX Row";
         Out: OutStream;
@@ -583,6 +588,7 @@ codeunit 50867 "SVX Tests"
         StoreViewed(true, 'x', 0, false);
         Sink.Data.CreateOutStream(Out);
         Report.SaveAs(Report::"SVX Viewed", '', ReportFormat::Xml, Out);
+        Same('false//0;');
     end;
 
     // Stores by SaveAsXml from the request page.
