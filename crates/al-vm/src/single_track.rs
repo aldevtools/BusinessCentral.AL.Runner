@@ -28,6 +28,7 @@
 //! next in the serial lane.
 
 use crate::Session;
+use crate::globaltriggers::GlobalSetup;
 use al_builtins::value::{Instance, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -551,7 +552,18 @@ pub struct MovedSingles {
     /// The Global Triggers setups the session holds an answer of. BC asks for a table once per session (TableTriggerSetupCalls.al:106,
     /// :133) and runs the codeunits in one (corpus:"CU P7 B Reader"/P7B_ReadsWhatThePreviousTestCodeunitLeft), so a later codeunit
     /// takes the answer and its insert asks nothing: corpus PR 2755, LgnHeldLoginAfterChange.al:586, :641, :696.
-    setups: HashMap<usize, crate::globaltriggers::GlobalSetup>,
+    setups: HashMap<usize, GlobalSetup>,
+}
+
+impl GlobalSetup {
+    /// `self`, the first answer of a BC session for a table, in place of any later one of a codeunit of that session: BC asks
+    /// once (`MovedSingles::setups`). Two callers: a session that takes the setups over in BC's order
+    /// (`Session::adopt_setups`), and one that has a session of its own in the default order and asks again
+    /// (`Session::global_setup`). A take of it carries `marks` too.
+    pub(crate) fn stands(mut self, marks: al_builtins::assumptions::HitBits) -> GlobalSetup {
+        self.held.add_marks(marks);
+        self
+    }
 }
 
 impl MovedSingles {
@@ -647,13 +659,12 @@ impl Session {
         self.sync_active_instances();
     }
 
-    /// Takes over the asked setups of the session before (`MovedSingles::setups`): the first answer of the BC session stands,
-    /// also for a table this session's own login asked again. What a take of this session's answer carries stays on it.
-    fn adopt_setups(&mut self, moved: HashMap<usize, crate::globaltriggers::GlobalSetup>) {
-        for (table, mut first) in moved.into_iter().filter(|(_, s)| s.answered) {
-            if let Some(own) = self.events.global_setups.get(&table) {
-                first.held.add_marks(own.held.marks());
-            }
+    /// Takes over the asked setups of the session before (`MovedSingles::setups`), also for a table this session's own login
+    /// asked again ([`GlobalSetup::stands`]). What a take of this session's answer carries stays on it.
+    fn adopt_setups(&mut self, moved: HashMap<usize, GlobalSetup>) {
+        for (table, first) in moved.into_iter().filter(|(_, s)| s.answered) {
+            let own = self.events.global_setups.get(&table).map(|s| s.held.marks());
+            let first = first.stands(own.unwrap_or_default());
             self.events.global_setups.insert(table, first);
         }
     }

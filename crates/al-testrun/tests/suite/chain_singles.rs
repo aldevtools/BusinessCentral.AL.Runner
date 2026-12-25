@@ -226,3 +226,64 @@ codeunit 60301 "Numbers Reader"
     assert_eq!(result("SetsTheFlag").outcome, Outcome::Pass);
     assert!(result("SetsTheFlag").assumptions.is_empty());
 }
+
+/// Two codeunits on the TestRunnerHub that insert into one table. Its subscriber turns the insert event on once a flag row is
+/// there, counts its asks in a SingleInstance codeunit, and the event's subscriber writes a row that says it ran. The first
+/// codeunit (`Disabled`) inserts without the flag row, then commits it.
+const SETUP_ASKED_AGAIN: &str = r#"
+table 60400 "Asked Row" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+table 60401 "Turns On" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+table 60402 "Event Ran" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+codeunit 60403 "Ask Count" { SingleInstance = true; var N: Integer;
+    procedure Add() begin N += 1; end; procedure Get(): Integer begin exit(N); end; }
+codeunit 60404 "Setup Subs"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", GetDatabaseTableTriggerSetup, '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    var T: Record "Turns On"; C: Codeunit "Ask Count";
+    begin if TableId = Database::"Asked Row" then begin C.Add(); OnDatabaseInsert := not T.IsEmpty(); end; end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", OnDatabaseInsert, '', false, false)]
+    local procedure Inserted(RecRef: RecordRef) var E: Record "Event Ran";
+    begin if RecRef.Number = Database::"Asked Row" then begin E.No := 1; if E.Insert() then; end; end;
+}
+codeunit 60410 "Asks First"
+{
+    Subtype = Test; TestPermissions = Disabled; RequiredTestIsolation = Disabled;
+    [Test] procedure AsksFirst() var R: Record "Asked Row"; T: Record "Turns On"; E: Record "Event Ran";
+    begin
+        R.No := 1; R.Insert(); T.No := 1; T.Insert(); Commit();
+        if not E.IsEmpty() then Error('the event ran');
+    end;
+}
+codeunit 60411 "Asks Later"
+{
+    Subtype = Test; TestPermissions = Disabled; RequiredTestIsolation = ISOLATION;
+    [Test] procedure TakesTheFirstAnswer() var R: Record "Asked Row"; T: Record "Turns On"; E: Record "Event Ran";
+    begin
+        if T.IsEmpty() then Error('the first codeunit left no row');
+        R.No := 2; R.Insert();
+        if not E.IsEmpty() then Error('the event ran');
+    end;
+    [Test] procedure AsksNothing() var R: Record "Asked Row"; C: Codeunit "Ask Count"; Before: Integer;
+    begin Before := C.Get(); R.No := 3; R.Insert(); if (Before <> 1) or (C.Get() <> 1) then Error('asked %1, then %2 times', Before, C.Get()); end;
+}
+"#;
+
+/// BC asks for a table's Global Triggers setup once per session and runs the codeunits of the hub in one (corpus pull
+/// request 2755, LgnHeldLoginAfterChange.al:586, :641, :696): in BC's order the later codeunit's insert asks nothing, so
+/// the SingleInstance counter stays at the first codeunit's one ask (al-vm `MovedSingles::setups`).
+#[test]
+fn an_asked_trigger_setup_moves_with_the_single_instances_in_the_strict_walk() {
+    for isolation in ["Disabled", "Codeunit"] {
+        let opts = RunOptions {
+            strict_order: true,
+            required_isolation: true,
+            ..Default::default()
+        };
+        let rt = run(&SETUP_ASKED_AGAIN.replace("ISOLATION", isolation), &opts);
+        for r in rt.results() {
+            assert_eq!(r.outcome, Outcome::Pass, "{isolation} {}", r.test);
+        }
+        assert_eq!(rt.results().len(), 3, "{isolation}");
+    }
+}

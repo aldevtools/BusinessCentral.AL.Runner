@@ -58,6 +58,16 @@ pub(crate) struct GlobalSetup {
 }
 
 impl GlobalSetup {
+    /// What a later codeunit of the BC session takes of this answer: without what is known in this session only (`uses`,
+    /// the tables of `held`).
+    pub(crate) fn for_later_codeunits(&self) -> GlobalSetup {
+        GlobalSetup {
+            uses: Default::default(),
+            held: self.held.marks_only(),
+            ..self.clone()
+        }
+    }
+
     /// What the subscribers answered: the trigger bits, without what the ask read (`uses`, `held`).
     pub(crate) fn answer(&self) -> [bool; 6] {
         [
@@ -138,20 +148,19 @@ impl Session {
         // A subscriber that writes the table it is asked about sees the table as not enabled.
         self.events.global_setups.insert(table, GlobalSetup::default());
         let ((asked, uses), held) = self.held_reads_in(|s| s.marked_uses_in(|s| s.ask_global_setup(t)));
-        let answer = asked.as_ref().ok().map(GlobalSetup::answer);
-        let held = match again {
-            Some(again) => self.second_ask_left(&again, answer, &uses, held),
-            None => held,
-        };
-        match asked {
+        let mut own = asked.map(|s| GlobalSetup {
+            answered: true,
+            uses: uses.clone(),
+            held,
+            ..s
+        });
+        if let Some(again) = again {
+            let marks = self.second_ask_left(&again, own.as_ref().ok(), &uses);
+            own = own.map(|_| again.first.stands(marks));
+        }
+        match own {
             Ok(setup) => {
-                self.carry_ask_marks(&held);
-                let setup = GlobalSetup {
-                    answered: true,
-                    uses,
-                    held,
-                    ..setup
-                };
+                self.carry_ask_marks(&setup.held);
                 self.events.global_setups.insert(table, setup.clone());
                 Ok(setup)
             }

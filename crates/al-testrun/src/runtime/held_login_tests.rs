@@ -650,7 +650,11 @@ const SECOND_ASK_SRC: &str = "table 50100 A { fields { field(1; No; Integer) { }
     table 50104 Log { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     codeunit 50105 Counter { SingleInstance = true; var N: Integer;
         procedure Add() begin N += 1; end; procedure Get(): Integer begin exit(N); end; }
+    codeunit 50109 Raised { SingleInstance = true; var N: Integer;
+        procedure Add() begin N += 1; end; procedure None() begin if N <> 0 then Error('raised'); end; }
     codeunit 50106 Subs {
+        [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'OnDatabaseInsert', '', false, false)]
+        local procedure Inserted(RecRef: RecordRef) var R: Codeunit Raised; begin if RecRef.Number = Database::\"By Work Date\" then R.Add(); end;
         [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
         local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
         var C: Codeunit Counter; L: Record Log;
@@ -676,6 +680,7 @@ const SECOND_ASK_SRC: &str = "table 50100 A { fields { field(1; No; Integer) { }
         procedure WritesByWorkDate() var R: Record \"By Work Date\"; begin R.No := 7; if R.Insert() then; end;
         procedure WritesLogged() var R: Record Logged; begin R.No := 7; if R.Insert() then; end;
         procedure SetsWorkDate() begin WorkDate(20300102D); end;
+        procedure RaisedNoInsert() var R: Codeunit Raised; begin R.None(); end;
         procedure ReadsCount() begin C.Get(); end; }";
 
 /// The calls of `then` that carry the held login's mark in a hub codeunit under Disabled isolation that runs after one
@@ -743,6 +748,15 @@ fn a_setup_an_earlier_codeunit_asked_marks_only_the_reader_of_the_second_ask() {
         &["WritesByWorkDate", "WritesByWorkDate"],
     );
     assert_eq!(otherwise, ["WritesByWorkDate", "WritesByWorkDate"]);
+}
+
+// BC keeps the first answer of the session (corpus pull request 2755, LgnHeldLoginAfterChange.al:586, :641, :696): the ask
+// of the later codeunit answers that the insert event is on, where the first one answered off, and the insert raises none.
+// As that pull request is not pinned, the insert carries the mark.
+#[test]
+fn a_second_ask_that_answers_otherwise_leaves_the_first_answer() {
+    let then = ["SetsWorkDate", "WritesByWorkDate", "RaisedNoInsert"];
+    assert_eq!(marked_after_asks(&["WritesByWorkDate"], &then), ["WritesByWorkDate"]);
 }
 
 // An event subscriber that runs when the second ask comes runs after it too: that the session holds it is nothing the ask
