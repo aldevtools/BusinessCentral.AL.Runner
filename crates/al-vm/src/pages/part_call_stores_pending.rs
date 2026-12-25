@@ -5,8 +5,11 @@
 //! first stores what is pending on the page:
 //! - an edited or a new row of another part, whether the called part stands in the content area or in the FactBoxes (E_*);
 //! - the host row, when the called part stands in the content area: an edited stored row is modified (A_*, B_*, C_Card_SetBack,
-//!   also when the value is the old one), a new row whose key was typed is inserted (D_*). A part in the FactBoxes leaves the
+//!   also when a changed value was set back), a new row whose key was typed is inserted (D_*). A part in the FactBoxes leaves the
 //!   host's edit for Close (A_Card_Fbx*, D_Card_FbxValue).
+//!
+//! A SetValue of the value the row holds changes nothing, so there is nothing to store, at the call or at Close
+//! (PendingRowsPartShapes.al Same_*_Once_*, `holds_stored_values`).
 //!
 //! A later call on the same part stores nothing (B_Card_LinesReached_Lines); the first call on another part does
 //! (B_*_LinesReached_Others). The link of the part, its page type, the host's triggers and the route that opened the host do
@@ -28,7 +31,7 @@ use super::close_save_failed::Route;
 use super::new_row_focus::TypedRow;
 use super::pinned_body::{Callees, Names, callees_deep_are, page_lines, page_table};
 use super::pinned_shape::{PartStep, PinnedPart, TestCall};
-use super::state::SavedAtPartCall;
+use super::state::{SavedAtPartCall, SavesAtPartCall};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -66,10 +69,13 @@ impl Session {
             return Ok(false);
         }
         let list = self.is_list(host);
-        if !list && !Self::pending_siblings(host, child).is_empty() {
-            assume(Assumption::FirstPartCallStoresPendingRow);
+        if !list {
             for sibling in Self::pending_siblings(host, child) {
-                self.save_at_part_call(host, &sibling)?;
+                // BC never stores a row typed into a part in the FactBoxes (Shape_Fbx*_Notes*): the runner's Close still does.
+                if !self.holds_stored_values(&sibling) && !self.part_in_factboxes(host, &sibling) {
+                    assume(Assumption::FirstPartCallStoresPendingRow);
+                    self.save_at_part_call(host, &sibling)?;
+                }
             }
         }
         let (edited, new) = {
@@ -96,6 +102,14 @@ impl Session {
         }
         let typed = host.borrow().typed_new_row;
         let factbox = self.part_in_factboxes(host, child);
+        let host_edit = if self.part_is_linked(host, child) {
+            Assumption::LinkedPartCallSavesHostEdit
+        } else {
+            Assumption::UnlinkedPartCallSavesHostEdit
+        };
+        if edited && self.holds_stored_values(host) {
+            return Ok(self.stored_values_served_by_field_read(host, child, field_read, typed, host_edit));
+        }
         let assumption = if new {
             (!factbox && !self.new_host_insert_pinned(host, child, m, target))
                 .then_some(Assumption::FirstPartCallStoresPendingRow)
@@ -104,11 +118,7 @@ impl Session {
             && !(typed != TypedRow::None && m == PageMethod::Value)
             && !(factbox && !field_read)
         {
-            Some(if self.part_is_linked(host, child) {
-                Assumption::LinkedPartCallSavesHostEdit
-            } else {
-                Assumption::UnlinkedPartCallSavesHostEdit
-            })
+            Some(host_edit)
         } else {
             None
         };
@@ -131,25 +141,46 @@ impl Session {
         Ok(true)
     }
 
+    /// Whether the dirty stored row of `st` holds the values it was read with and no SetValue changed one in between, so that
+    /// a part call has nothing to store (Same_*_Once_*; a value changed and set back is stored, Same_*_SetBack_*).
+    fn holds_stored_values(&self, st: &St) -> bool {
+        !st.borrow().draft
+            && !st.borrow().set_value_changed
+            && Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st))
+    }
+
+    /// The first call on `child` while the host's row `holds_stored_values`: nothing is stored. The runner answered that before,
+    /// but for the field reads `first_part_access` refuses, which run under `assumption` (`true`: served here).
+    fn stored_values_served_by_field_read(
+        &self,
+        host: &St,
+        child: &St,
+        field_read: bool,
+        typed: TypedRow,
+        assumption: Assumption,
+    ) -> bool {
+        let document =
+            self.engine.object_facts[host.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
+        let served = field_read && typed == TypedRow::None && (!document || Self::other_part_reached(host, child));
+        if served {
+            assume(assumption);
+        }
+        served
+    }
+
     /// Whether `host` and its part `child` are of the cells' kinds: an open top-level Card, Document, ListPlus, List or
-    /// Worksheet; a ListPart or CardPart, both over a table; no link, or one to the host's fields; and no validate of the host
-    /// that the part's reload served (`part_reads_again.rs` has that rule).
+    /// Worksheet; a ListPart or CardPart, both over a table; and no validate of the host that the part's reload served
+    /// (`part_reads_again.rs` has that rule). No link, a link of any kind, a Provider and a SubPageView answer the same
+    /// (PendingRowsPartShapes.al Shape_*).
     fn measured_first_part_call(&self, host: &St, child: &St) -> bool {
         use al_ir::PageType::*;
         let engine = self.engine();
         let page_type = |st: &St| engine.object_facts[st.borrow().object as usize].page_type.clone();
-        let link_measured = child.borrow().host.as_ref().is_some_and(|&(_, i)| {
-            page_of(&engine, host).controls[i]
-                .part_link
-                .as_ref()
-                .is_none_or(|l| l.provider.is_none() && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..))))
-        });
         let h = host.borrow();
         h.open
             && h.host.is_none()
             && matches!(page_type(host), Some(Card | Document | ListPlus | List | Worksheet))
             && matches!(page_type(child), Some(Other(t)) if t == "listpart" || t == "cardpart")
-            && link_measured
             && !child.borrow().host_write_served
             && self.has_source(host)
             && self.has_source(child)
@@ -157,7 +188,7 @@ impl Session {
 
     /// Whether the pinned corpus itself holds this save of the host's edit, so that it needs no assumption: the first Value()
     /// on a linked content part of a Document no other part of which was reached (corpus:"LT QI SP Tests"/QI_HostModify_ChangedValue),
-    /// or `typed_new_host_visible_pinned`.
+    /// or `typed_new_host_visible_pinned`. No corpus case changes a value and sets it back.
     fn host_edit_save_pinned(
         &mut self,
         host: &St,
@@ -168,8 +199,10 @@ impl Session {
     ) -> Result<bool, Signal> {
         let document =
             self.engine.object_facts[host.borrow().object as usize].page_type == Some(al_ir::PageType::Document);
+        let set_back = Self::same_values(&self.page_rec(host).borrow().fields, &self.page_xrec_fields(host));
         let read = field_read
             && document
+            && !set_back
             && self.part_is_linked(host, child)
             && !self.part_in_factboxes(host, child)
             && !Self::other_part_reached(host, child);
@@ -345,7 +378,7 @@ impl Session {
         f: impl FnOnce(&mut Self) -> Result<T, Signal>,
     ) -> Result<T, Signal> {
         let left = (self.tx.open.deferred_insert.as_ref()).and_then(|d| d.left_by_page);
-        let past = st.borrow().part_call_saving || left == Some(Rc::as_ptr(st) as usize);
+        let past = st.borrow().part_call_saving == Some(SavesAtPartCall::Host) || left == Some(Rc::as_ptr(st) as usize);
         let frames = past.then_some(self.call_stack.len());
         let before = std::mem::replace(&mut self.pages.parts_read_past_insert, frames);
         let r = f(self);
@@ -394,9 +427,13 @@ impl Session {
         let used = self.ret_used;
         let pending = self.tx.open.deferred_insert.is_some();
         let inserted = st.borrow().draft;
-        st.borrow_mut().part_call_saving = Rc::ptr_eq(host, st);
+        st.borrow_mut().part_call_saving = Some(if Rc::ptr_eq(host, st) {
+            SavesAtPartCall::Host
+        } else {
+            SavesAtPartCall::Part
+        });
         let r = self.save_row(st);
-        st.borrow_mut().part_call_saving = false;
+        st.borrow_mut().part_call_saving = None;
         self.ret_used = used;
         if !pending && self.tx.open.deferred_insert.is_some() {
             // A duplicate Insert of the triggers, whose error waits (`records.rs`): the save counts as done, later calls answer

@@ -737,10 +737,14 @@ impl Session {
         // A SetValue of the value already stored: an action saves the row all the same (pages/actions/
         // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
         // corpus:"SVM Tests" SetValue_WithTheSameValue_DoesNotRunOnModify). Other steps keep the Close rule.
-        // So does the first call on a part (`part_call_stores_pending.rs`).
-        let set_value_held = std::mem::take(&mut st.borrow_mut().set_value_held)
-            && (st.borrow().running_action.is_some() || st.borrow().part_call_saving);
-        if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !set_value_held {
+        // The first call on a part saves it only when the value was changed and set back (`part_call_stores_pending.rs`).
+        let saves_stored_values = {
+            let mut s = st.borrow_mut();
+            let held = std::mem::take(&mut s.set_value_held);
+            let changed = std::mem::take(&mut s.set_value_changed);
+            (held && s.running_action.is_some()) || (changed && s.part_call_saving.is_some())
+        };
+        if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !saves_stored_values {
             st.borrow_mut().dirty = false;
             return Ok(None);
         }
@@ -858,7 +862,7 @@ impl Session {
             // holds at a TestPage.Close() (assumption `close-save-error-page-types`, GE_GetMissing_*).
             let saving = {
                 let st = st.borrow();
-                st.part_call_saving || st.close.saving
+                st.part_call_saving == Some(state::SavesAtPartCall::Host) || st.close.saving
             };
             let from_trigger = saving && self.stored_row(&rec)?.is_some();
             if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger && self.refill_drops_renamed_row(st)? {

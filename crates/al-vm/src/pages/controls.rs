@@ -39,9 +39,9 @@ impl Session {
         // A control write ends the shape `next_held_row_read` reads in (`set_value_reading_held_row` read before this).
         st.borrow_mut().next_held_row = None;
         // The row a part held before this write (`part_refresh_find_forward.rs` compares it with the row after).
-        let held_row =
-            (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
-        st.borrow_mut().row_before_write = held_row;
+        let was_dirty = st.borrow().dirty;
+        let held_row = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());
+        st.borrow_mut().row_before_write = held_row.clone().filter(|_| st.borrow().host.is_some());
         let writes_before = self.write_mark().0;
         let r = match (
             self.control_set_value_now(st, idx, args),
@@ -62,7 +62,11 @@ impl Session {
             self.page_code_ran(st)?;
         }
         if r.is_ok() && st.borrow().dirty && !st.borrow().draft {
-            st.borrow_mut().set_value_held = true;
+            let changed = (was_dirty && st.borrow().set_value_changed)
+                || held_row.is_some_and(|before| !Self::same_values(&before, &self.page_rec(st).borrow().fields));
+            let mut s = st.borrow_mut();
+            s.set_value_held = true;
+            s.set_value_changed = changed;
         }
         // The control now holds an explicit value (see `PageState::set_controls`).
         if !st.borrow().set_controls.contains(&idx) {

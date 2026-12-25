@@ -766,6 +766,9 @@ pub struct PageState {
     /// A SetValue left the row dirty since the last save: an action's save runs the modify chain even when the value is the one
     /// stored (pages/actions/Y45SaveBeforeAction.al:371 Card_SetSameName_Action).
     pub set_value_held: bool,
+    /// With `set_value_held`: one of those SetValue changed the row, also when a later one set it back
+    /// (`part_call_stores_pending.rs` `holds_stored_values`).
+    pub set_value_changed: bool,
     /// The row an OnModifyRecordEvent subscriber refused to save (AllowModify false): the page does not save it again; another
     /// edit saved after it is not pinned (al-vm pages/draft.rs `save_row`).
     pub modify_vetoed: Option<Vec<Value>>,
@@ -1267,10 +1270,9 @@ pub struct PageState {
     /// The control that had the focus when a call on a part stored this page's row, until the test types elsewhere: an edit in
     /// that same control is held until Close (`part_call_stores_pending.rs` `held_until_close`).
     pub saved_by_part_call: Option<SavedAtPartCall>,
-    /// The save of this host's edit that the first call on a part makes is running
-    /// (`part_call_stores_pending.rs`): a DB:RecordNotFound of its triggers, with the row still stored, is their own error
-    /// (`draft.rs`).
-    pub part_call_saving: bool,
+    /// The save of this page's row that the first call on a part makes is running (`part_call_stores_pending.rs`). For a host's
+    /// edit, a DB:RecordNotFound of its triggers, with the row still stored, is their own error (`draft.rs`).
+    pub part_call_saving: Option<SavesAtPartCall>,
     /// A row New() started that the first call on a part without a link inserted (`new_host_part_access.rs`): only Close is
     /// pinned afterwards (corpus PR 2062 Route_*, RouteCall_ListPlus_*).
     pub new_row_stored_by_part_access: bool,
@@ -2117,6 +2119,13 @@ pub enum LiteralClassesAtOpen {
     /// The open resolved them in field order through the session's translations; `Caption()` reads those while the session's
     /// caption context (`caption_context_revision`: language, bindings) is still this one.
     Resolved { revision: u64 },
+}
+
+/// Whose row the save at the first call on a part stores (`PageState::part_call_saving`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SavesAtPartCall {
+    Host,
+    Part,
 }
 
 /// The row a call on a part stored (`PageState::saved_by_part_call`).

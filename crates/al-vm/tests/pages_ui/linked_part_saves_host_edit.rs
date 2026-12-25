@@ -230,6 +230,31 @@ codeunit 50878 C
         exit(R + ' close ' + Log.Take() + Rows());
     end;
 
+    procedure SameNamePartVisible(): Text
+    var P: TestPage "LKS Card"; R: Text;
+    begin
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('Stored');
+        P.Lines.Visible();
+        R := 'read ' + Log.Take() + Rows();
+        P.Close();
+        exit(R + ' close ' + Log.Take() + Rows());
+    end;
+
+    procedure NameSetBackPartVisible(): Text
+    var P: TestPage "LKS Card"; R: Text;
+    begin
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        P.Name.SetValue('Stored');
+        P.Lines.Visible();
+        R := 'read ' + Log.Take() + Rows();
+        P.Close();
+        exit(R + ' close ' + Log.Take() + Rows());
+    end;
+
     procedure FactBoxPartVisible(): Text
     var P: TestPage "LKS FactBox Card"; R: Text;
     begin
@@ -315,6 +340,26 @@ fn the_first_visible_of_a_key_linked_part_saves_the_edit() {
     assert_eq!(
         out.expect("runs"),
         "[]1|H1/Stored read [H.OnModify:H1/N1;]1|H1/N1 close []1|H1/N1"
+    );
+    assert!(hits.contains(&Assumption::LinkedPartCallSavesHostEdit), "{hits:?}");
+}
+
+/// A SetValue of the stored value, once, leaves nothing for the part call or for Close to store, and no assumption is taken (corpus
+/// PR 2805, PendingRowsPartShapes.al Same_Document_Once_LinesVisible, Same_Card_Once_LinesValue).
+#[test]
+fn the_stored_value_typed_once_stores_nothing() {
+    let (out, hits) = run("SameNamePartVisible");
+    assert_eq!(out.expect("runs"), "read []1|H1/Stored close []1|H1/Stored");
+    assert_eq!(hits, []);
+}
+
+/// A value that was changed and set back is stored at the part call (the same file, Same_Document_SetBack_LinesValue).
+#[test]
+fn a_value_changed_and_set_back_is_stored_at_the_part_call() {
+    let (out, hits) = run("NameSetBackPartVisible");
+    assert_eq!(
+        out.expect("runs"),
+        "read [H.OnModify:H1/Stored;]1|H1/Stored close []1|H1/Stored"
     );
     assert!(hits.contains(&Assumption::LinkedPartCallSavesHostEdit), "{hits:?}");
 }
