@@ -1024,6 +1024,8 @@ impl Session {
         };
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
+        let typed_from = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());
+        let outer_typed_from = std::mem::replace(&mut st.borrow_mut().rec_before_control, typed_from);
         let result = (|| -> Result<(), Signal> {
             match ctl.binding.clone() {
                 ir::Binding::Field(pos) => {
@@ -1083,6 +1085,7 @@ impl Session {
             Ok(())
         })();
         st.borrow_mut().validating_control = was_validating;
+        st.borrow_mut().rec_before_control = outer_typed_from;
         let result = self.validate_step_close(st, result);
         // CurrPage.SaveRecord in the validation left xRec as it was; the row it stored is xRec from here on (the next SetValue's
         // OnValidate sees it: pages/parts/QjPartPropagation.al:735 QJ_SubformSaveRecord_StoredRow and :766 _NewRow

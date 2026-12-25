@@ -1986,8 +1986,12 @@ impl Session {
         if at == Some(0) {
             return Ok(false);
         }
+        let on_card = self.linked_list_part_on_card(st);
+        if on_card {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XRecExtTriggersPartCaller);
+        }
         if !self.is_list(st)
-            || !self.list_part_on_document_host(st)
+            || !(self.list_part_on_document_host(st) || on_card)
             || self.declares(st, "onfindrecord")
             || self.declares(st, "onnextrecord")
         {
@@ -2015,6 +2019,11 @@ impl Session {
 
     /// The page is a ListPart shown in a Document page.
     pub(super) fn list_part_on_document_host(&self, st: &St) -> bool {
+        self.list_part_on_host(st, &al_ir::PageType::Document)
+    }
+
+    /// The page is a ListPart shown in a page of type `host`.
+    pub(super) fn list_part_on_host(&self, st: &St, host: &al_ir::PageType) -> bool {
         let engine = self.engine();
         let own = &engine.object_facts[st.borrow().object as usize].page_type;
         matches!(own, Some(al_ir::PageType::Other(o)) if o == "listpart")
@@ -2023,9 +2032,7 @@ impl Session {
                 .host
                 .as_ref()
                 .and_then(|(h, _)| h.upgrade())
-                .is_some_and(|h| {
-                    engine.object_facts[h.borrow().object as usize].page_type == Some(al_ir::PageType::Document)
-                })
+                .is_some_and(|h| engine.object_facts[h.borrow().object as usize].page_type.as_ref() == Some(host))
     }
 
     /// A new part row whose code changed the host's stored row and ran `CurrPage.Update(false)`, UpdatePropagation SubPart or not

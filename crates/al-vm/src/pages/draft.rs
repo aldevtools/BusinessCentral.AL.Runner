@@ -1081,7 +1081,8 @@ impl Session {
 
     /// OnInsertRecord decides whether the typed record is inserted at all (corpus
     /// corpus:"TRT Tests"/OnInsertRecord_ReturningFalse_SuppressesTheInsert).
-    pub(super) fn insert_draft(&mut self, st: &St) -> Result<(), Signal> {
+    /// `xrec_given`: `pages/part_insert_xrec.rs` set the xRec of this insert.
+    pub(super) fn insert_draft_row(&mut self, st: &St, xrec_given: bool) -> Result<(), Signal> {
         // The insert the first call on a part without a link makes: its parts read nothing again (`pages/new_host_part_access.rs`;
         // corpus PR 2048 NewHostUnlinkedPart_TracedListPlus_PartVisible `[P.OnInsertRecord:;H.OnInsert:/;]`, no part trigger).
         let keeps_parts = std::mem::take(&mut self.pages.insert_keeps_parts);
@@ -1127,7 +1128,8 @@ impl Session {
         // QJ_SubformSaveRecord_NewRow `S.INSR(20000 r=5 x=0 x.ln=0)`).
         let anchor = match anchor {
             Some(a)
-                if self.is_list(st)
+                if !xrec_given
+                    && self.is_list(st)
                     && (st.borrow().host.is_none() || self.part_line_started_at_view_end(st, &a)? == Some(false)) =>
             {
                 Some(a)

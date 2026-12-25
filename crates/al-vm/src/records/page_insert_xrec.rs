@@ -34,10 +34,16 @@ const LOCATION: u32 = 14;
 pub(crate) const XREC_OF_PAGE_INSERT: &str =
     "xRec in a table extension's insert trigger of a row a card inserts: only its fields and Format are measured";
 
+/// The reason of that xRec when a list part inserts the row (assumption `xrec-ext-triggers-part-caller`).
+pub(crate) const XREC_OF_PART_INSERT: &str =
+    "xRec in a table extension's insert trigger of a row a list part inserts: only its fields and Format are measured";
+
 /// The insert a card makes now: the record it inserts (by address) and the xRec the page holds.
 pub(crate) struct CardInsert {
     rec: usize,
     xrec: Vec<Value>,
+    /// The mark of the triggers' xRec: [`XREC_OF_PAGE_INSERT`] or [`XREC_OF_PART_INSERT`].
+    mark: &'static str,
     /// The trigger's xRec a Validate holds now, with its fields when the Validate got it and the flag an earlier lending
     /// left on it.
     lent: Option<(Rec, Vec<Value>, Option<Assumption>)>,
@@ -51,13 +57,14 @@ pub(crate) fn note_lent_read(a: Assumption) {
     }
 }
 
-/// Whether `why` is the mark [`XREC_OF_PAGE_INSERT`]: a field read or `Format` of that xRec runs and flags the test.
+/// Whether `why` is the mark of a page's insert, by a card or by a list part: a field read or `Format` of that xRec runs and flags the test.
 pub(crate) fn served_page_xrec_read(why: &str) -> bool {
-    let served = why == XREC_OF_PAGE_INSERT;
-    if served {
-        assume(Assumption::XRecExtTriggersPageCaller);
+    match why {
+        XREC_OF_PAGE_INSERT => assume(Assumption::XRecExtTriggersPageCaller),
+        XREC_OF_PART_INSERT => assume(Assumption::XRecExtTriggersPartCaller),
+        _ => return false,
     }
-    served
+    true
 }
 
 impl Session {
@@ -73,8 +80,19 @@ impl Session {
         measured.then(|| CardInsert {
             rec: std::rc::Rc::as_ptr(rec) as usize,
             xrec,
+            mark: XREC_OF_PAGE_INSERT,
             lent: None,
         })
+    }
+
+    /// The insert of `rec` that a list part of the measured shape makes (`pages/part_insert_xrec.rs`), with the page's `xrec`.
+    pub(crate) fn part_insert_caller(rec: &Rec, xrec: Vec<Value>) -> CardInsert {
+        CardInsert {
+            rec: std::rc::Rc::as_ptr(rec) as usize,
+            xrec,
+            mark: XREC_OF_PART_INSERT,
+            lent: None,
+        }
     }
 
     /// Whether the measured insert of `rec` by a card runs now ([`Self::card_insert_caller`]).
@@ -125,9 +143,9 @@ impl Session {
         let served = miss == ExtXrecMiss::NotAlStatement
             && matches!(name, "OnBeforeInsert" | "OnInsert" | "OnAfterInsert")
             && self.card_insert_runs(rec);
-        let fields = self.pages.card_insert.as_ref().filter(|_| served)?.xrec.clone();
-        let x = Self::xrec_handle(rec, fields);
-        x.borrow_mut().unpinned_buffer = Some(XREC_OF_PAGE_INSERT);
+        let insert = self.pages.card_insert.as_ref().filter(|_| served)?;
+        let x = Self::xrec_handle(rec, insert.xrec.clone());
+        x.borrow_mut().unpinned_buffer = Some(insert.mark);
         Some(x)
     }
 }

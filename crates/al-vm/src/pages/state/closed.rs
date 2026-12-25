@@ -169,6 +169,7 @@ closed_check! {
     deferred_part_drilldown_refresh: deferred_part_drilldown_refresh.is_none(),
     save_record_called: !*save_record_called,
     validating_control: !*validating_control,
+    rec_before_control: rec_before_control.is_none(),
     xrec_after_validate: xrec_after_validate.is_none(),
     validate_step: validate_step.is_none(),
     rec_before_var_validate: rec_before_var_validate.is_none(),

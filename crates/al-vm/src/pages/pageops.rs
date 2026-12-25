@@ -1468,7 +1468,7 @@ impl Session {
             let new_line_changed = {
                 let s = st.borrow();
                 s.cursor == Cursor::NewLine && s.draft
-            } && self.new_row_part_pinned(st)
+            } && (self.new_row_part_pinned(st) || self.linked_list_part_on_card(st))
                 && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
             if st.borrow().cursor == Cursor::Row || new_line_changed {
                 st.borrow_mut().dirty = true;
