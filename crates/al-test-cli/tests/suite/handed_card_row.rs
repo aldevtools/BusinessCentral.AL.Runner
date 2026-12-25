@@ -71,3 +71,87 @@ fn a_card_given_a_record_opens_on_its_row_where_measured() {
         assert_eq!(flagged, name != "TempRun", "{name}: {marks:?}");
     }
 }
+
+const VIEW_SRC: &str = r#"
+table 61955 "HCV Row" {
+    fields { field(1; Id; Integer) { } field(2; Grp; Integer) { } }
+    keys { key(PK; Id) { Clustered = true; } key(G; Grp) { } }
+}
+page 61956 "HCV Card" {
+    PageType = Card; SourceTable = "HCV Row";
+    layout { area(Content) { field(IdCtl; Rec.Id) { } } }
+}
+page 61957 "HCV Counting" {
+    PageType = Card; SourceTable = "HCV Row";
+    layout { area(Content) { field(IdCtl; Rec.Id) { } field(RowsCtl; Rows) { } } }
+    trigger OnOpenPage() begin Rows := Rec.Count(); end;
+    var Rows: Integer;
+}
+page 61958 "HCV Sorted" {
+    PageType = Card; SourceTable = "HCV Row"; SourceTableView = sorting(Grp);
+    layout { area(Content) { field(IdCtl; Rec.Id) { } } }
+}
+codeunit 61959 "HCV Tests" {
+    Subtype = Test;
+    var Seen: Text;
+    local procedure Handed(var Row: Record "HCV Row"; Id: Integer; FromId: Integer; ToId: Integer) var i: Integer; begin
+        if Row.IsEmpty() then for i := 1 to 3 do begin Row.Id := i; Row.Grp := 4 - i; Row.Insert(); end;
+        Row.Get(Id);
+        Row.SetRange(Id, FromId, ToId);
+    end;
+    local procedure Is(Expected: Text) begin
+        if Seen <> Expected then Error('seen %1', Seen);
+    end;
+    [Test] [HandlerFunctions('Shows')] procedure Clean_NothingReadsTheView()
+    var P: Page "HCV Card"; Row: Record "HCV Row";
+    begin Handed(Row, 2, 2, 2); P.SetRecord(Row); P.RunModal(); Is('2;'); end;
+    [Test] [HandlerFunctions('ReadsFilter')] procedure Marked_TheTestPageReadsTheFilter()
+    var P: Page "HCV Card"; Row: Record "HCV Row";
+    begin Handed(Row, 2, 2, 2); P.SetRecord(Row); P.RunModal(); Is('2 [];'); end;
+    [Test] [HandlerFunctions('Counts')] procedure Marked_ThePageCountsItsRows()
+    var P: Page "HCV Counting"; Row: Record "HCV Row";
+    begin Handed(Row, 2, 2, 2); P.SetRecord(Row); P.RunModal(); Is('2 of 3;'); end;
+    [Test] [HandlerFunctions('Shows')] procedure Marked_TheRowIsOutsideItsFilter()
+    var P: Page "HCV Card"; Row: Record "HCV Row";
+    begin Handed(Row, 1, 2, 3); P.SetRecord(Row); P.RunModal(); Is('1;'); end;
+    [Test] [HandlerFunctions('Counts')] procedure Clean_ARecordWithoutAView()
+    var P: Page "HCV Counting"; Row: Record "HCV Row";
+    begin Handed(Row, 2, 2, 2); Row.Reset(); P.SetRecord(Row); P.RunModal(); Is('2 of 3;'); end;
+    [Test] [HandlerFunctions('ShowsThenReads')] procedure Clean_ARecordWithoutAViewAfterOneWithAView()
+    var P: Page "HCV Card"; Row: Record "HCV Row";
+    begin
+        Handed(Row, 2, 2, 2); P.SetRecord(Row); P.RunModal();
+        Row.Reset(); P.SetRecord(Row); P.RunModal(); Is('2;2 [];');
+    end;
+    [Test] [HandlerFunctions('Looks')] procedure Clean_TheRowALookupClosedOn()
+    var P: Page "HCV Sorted"; Row: Record "HCV Row";
+    begin
+        Handed(Row, 2, 2, 2); P.LookupMode(true); P.RunModal(); P.RunModal(); Is('3 Grp;3 Grp;');
+    end;
+    [ModalPageHandler] procedure Shows(var P: TestPage "HCV Card") begin Seen += P.IdCtl.Value() + ';'; end;
+    [ModalPageHandler] procedure ReadsFilter(var P: TestPage "HCV Card")
+    begin Seen += P.IdCtl.Value() + ' [' + P.Filter.GetFilter(Id) + '];'; end;
+    [ModalPageHandler] procedure ShowsThenReads(var P: TestPage "HCV Card")
+    begin if Seen = '' then Shows(P) else ReadsFilter(P); end;
+    [ModalPageHandler] procedure Counts(var P: TestPage "HCV Counting")
+    begin Seen += P.IdCtl.Value() + ' of ' + P.RowsCtl.Value() + ';'; end;
+    [ModalPageHandler] procedure Looks(var P: TestPage "HCV Sorted")
+    begin Seen += P.IdCtl.Value() + ' ' + P.Filter.CurrentKey() + ';'; P.OK().Invoke(); end;
+}
+"#;
+
+/// SetRecord hands a Card no view of its record (cells {S,ST,TT}*_rf1_* and *_rk2_* of corpus PR 2701). The pass is flagged
+/// only where the test sees that: a read of the view, or a row the record's own filter hides.
+#[test]
+fn a_card_given_a_filtered_record_is_flagged_only_when_its_view_shows() {
+    let all = al_testkit::outcomes_and_marks_alone_in(VIEW_SRC, "HCV Tests");
+    assert_eq!(all.len(), 7);
+    let mut wrong = Vec::new();
+    for (name, outcome, marks) in &all {
+        let flagged = marks.contains(&Assumption::CardOpensOnHandedRecord);
+        if outcome != &Outcome::Pass || flagged != name.starts_with("Marked_") {
+            wrong.push(format!("{name}: {outcome:?} {marks:?}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
