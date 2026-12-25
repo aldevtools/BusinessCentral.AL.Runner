@@ -446,8 +446,7 @@ fn an_unmeasured_column_read_in_an_install_has_the_test_sessions_value() {
 /// OnInstallAppPerCompany on a local BC 28.5, standalone probe, so BC fails the install.
 #[test]
 fn a_query_over_codeunit_metadata_is_refused_in_an_install_as_in_the_test_session() {
-    let (want, got, marks) =
-        outside_and_in_install(|b| format!("{:?}", int_args(b, "QueryTestType", &[50101])));
+    let (want, got, marks) = outside_and_in_install(|b| format!("{:?}", int_args(b, "QueryTestType", &[50101])));
     assert!(want.contains("A query cannot be based on a virtual table."), "{want}");
     assert!(got.contains("A query cannot be based on a virtual table."), "{got}");
     assert!(marks.contains(&Assumption::QueryOverVirtualTable), "{marks:?}");
