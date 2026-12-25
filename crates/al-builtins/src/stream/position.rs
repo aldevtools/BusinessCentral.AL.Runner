@@ -23,7 +23,7 @@ impl InState {
 
     /// `Media.ImportStream` read the stream: it does not move it (corpus PR 2648, merged, not pinned yet:
     /// RPTStreamLengthWrites.al, a saved report; a stream whose Blob was replaced keeps its position too:
-    /// corpus:"LT XT InStream Before Write" InStreamBeforeBlobWriteCells.al:2452; other streams:
+    /// corpus-pr2077:"LT XT InStream Before Write" InStreamBeforeBlobWriteCells.al:2452; other streams:
     /// `Assumption::MediaImportKeepsPosition`).
     pub(crate) fn imported(&mut self) {
         self.used_after_import();

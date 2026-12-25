@@ -139,23 +139,24 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `querybuiltins.rs`: `Query` variable methods.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` methods, and the FieldNotFound text. Entry: `field_not_found_text`.
 - `recordref_closed.rs`: RecordRef that is not open, never opened or closed. Entry: `not_open`.
-- `sessionfns.rs`: Builtins that act on session state.
+- `sessionfns.rs`: Session state builtins.
 - `sessiontypes.rs`: `SessionSettings` and `Notification`. Entry: `native_for`.
 - `sqlcount.rs`: Taint of `Value::SqlCount`. Entry: `arith`.
 - `signature.rs`: Builtin signature parsing. Entry: `Param`.
 - `stream.rs`: In-memory streams over Blob fields. Entry: `BlobBuf`.
+- `stream/position.rs`: InStream position. Entry: `pos`.
 - `stream_bigtext.rs`: BigText.Read and Write. Entry: `read_all_text`, `write_bigtext`.
-- `stream_borrowed.rs`: The .NET position in a Blob a `GZipStream` reads. Entry: `open`, `write_routed`.
+- `stream_borrowed.rs`: A `GZipStream`'s position in a Blob. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
-- `stream_copy_cut.rs`: The end a whole CopyStream gives the Blob. Entry: `cut`.
-- `stream_self_copy.rs`: Position the streams of one Blob share. Entry: `shared_start`.
-- `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
-- `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
+- `stream_copy_cut.rs`: Blob end after a whole CopyStream. Entry: `cut`.
+- `stream_self_copy.rs`: Position one Blob's streams share. Entry: `shared_start`.
+- `blob_form.rs`: All fields of a Blob buffer. Entry: `put`.
+- `placeholder_output.rs`: Placeholder report output mark. Entry: `mark`.
 - `unknown_number.rs`: Arithmetic on its unknown size. Entry: `arith`.
 - `rendered_text.rs`: Rendered Html content in a Text value.
 - `sysenum.rs`: Platform option types whose values AL writes… Entry: `members`.
 - `textfns.rs`: Text functions and methods, TextBuilder and BigText. Entry: `secret_or_text`.
-- `instance_cycles.rs`: Frees the object instances only a reference cycle…
+- `instance_cycles.rs`: Frees instances only a reference cycle…
 - `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
 - `marks.rs`: Marks of a state, their transfer and event tables (ADR-088).
 - `load_list.rs`: SetLoadFields list. Entry: `LoadList::request`.
