@@ -570,7 +570,7 @@ pub fn row_kinds(id: u32) -> Option<Rows> {
 }
 
 impl Virtual {
-    /// Whether BC computes the rows of this table too: `Query.Open` over it raises (al-vm `query_virtual_table.rs`). The
+    /// Whether BC computes the rows of this table too: `Query.Open` over it raises (al-vm `query_opening.rs`). The
     /// others are tables of the database in BC, and a query opens over them.
     const fn computed_by_bc(self) -> bool {
         match self {

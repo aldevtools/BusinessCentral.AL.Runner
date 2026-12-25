@@ -988,6 +988,9 @@ impl Session {
         if !Self::query_read_to_the_end(qs) && !filters_changed {
             return unsupported("Open on a query that is already open and was read from (not pinned)");
         }
+        if qs.borrow().run.as_ref().is_some_and(|r| r.ended_by_save) {
+            assume(Assumption::QuerySaveEndsOpenRows);
+        }
         qs.borrow_mut().run = None;
         Ok(())
     }
@@ -1015,6 +1018,11 @@ impl Session {
                 ..Default::default()
             })));
         }
+        // After a save: false, or the metadata-changed error when the save's trigger set a filter.
+        let ended = qs.borrow().run.as_ref().is_some_and(|r| r.ended_by_save);
+        if ended {
+            assume(Assumption::QuerySaveEndsOpenRows);
+        }
         if qs.borrow().run.as_ref().is_some_and(|r| r.filters_changed) {
             return Err(Signal::Error(Box::new(AlError {
                 message: "The READ function is called on a query after query metadata has been changed by one of the following: SETFILTER, SETRANGE, SECURITYFILTERING, or TOPNUMBEROFROWS. After metadata changes, you must reopen the query by calling the OPEN function before calling the READ function.".into(),
@@ -1023,8 +1031,7 @@ impl Session {
                 ..Default::default()
             })));
         }
-        if qs.borrow().run.as_ref().is_some_and(|r| r.ended_by_save) {
-            assume(Assumption::QuerySaveEndsOpenRows);
+        if ended {
             return Ok(Value::Boolean(false));
         }
         mark_removal(qs.borrow().run.as_ref());

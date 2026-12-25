@@ -516,23 +516,6 @@ codeunit 78710 "QVT Tests"
     end;
 
     [Test]
-    procedure OpenSave_Plain_OpenAgainReads()
-    var
-        Q: Query "QVT Own Plain";
-        TempBlob: Record "Tenant Media" temporary;
-        Out: OutStream;
-    begin
-        Start();
-        TempBlob.Content.CreateOutStream(Out);
-        Q.Open();
-        Q.Read();
-        Q.SaveAsCsv(Out);
-        Q.Open();
-        Q.Read();
-        Check(Format(Q.Id), '1');
-    end;
-
-    [Test]
     procedure OpenSave_Trigger_ReadRaisesChanged()
     var
         Q: Query "QVT Own Trigger";
@@ -562,6 +545,23 @@ codeunit 78710 "QVT Tests"
         Query.SaveAsCsv(Query::"QVT Own Plain", Out);
         Check(Format(Q.Read()), Format(true));
         Check(Format(Q.Id), '2');
+    end;
+
+    [Test]
+    procedure OpenSave_Plain_OpenAgainReads()
+    var
+        Q: Query "QVT Own Plain";
+        TempBlob: Record "Tenant Media" temporary;
+        Out: OutStream;
+    begin
+        Start();
+        TempBlob.Content.CreateOutStream(Out);
+        Q.Open();
+        Q.Read();
+        Q.SaveAsCsv(Out);
+        Q.Open();
+        Q.Read();
+        Check(Format(Q.Id), '1');
     end;
 
     [Test]

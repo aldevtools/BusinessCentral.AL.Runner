@@ -7,10 +7,11 @@
 //! assumption `query-over-virtual-table`.
 //!
 //! Every save (`SaveAsXml`, `SaveAsCsv`, `SaveAsJson` on a variable, and the static forms) runs the trigger too, and the
-//! trigger's filters apply to the file and its error ends the save (assumption `query-save-runs-before-open`). A save over a virtual table writes the
-//! file of a query without rows, then ends with the error: No when the result is used, else the error.
+//! trigger's filters apply to the file and its error ends the save (assumption `query-save-runs-before-open`). A save over a
+//! virtual table writes the file of a query without rows, then ends with the error: No when the result is used, else the
+//! error. A save of an open query leaves it without rows (assumption `query-save-ends-open-rows`).
 //!
-//! opening or saving a query. Entry points: `refuse_open_over_virtual_table`, `query_save_read`, `query_save_answer`,
+//! Entry points: `refuse_open_over_virtual_table`, `query_save_read`, `query_save_answer`,
 //! `static_save_variable`.
 
 use crate::Session;
@@ -59,20 +60,14 @@ impl Session {
         let object = qs.borrow().object as usize;
         // An error of the trigger ends the save as the virtual-table error does: the start of the file, then No or the error.
         let trigger = match self.query_before_open(object, qs) {
-            Ok(ran) => {
-                if ran {
-                    assume(Assumption::QuerySaveRunsBeforeOpen);
-                }
-                Ok(())
-            }
-            Err(e @ Signal::Error(_)) => {
-                assume(Assumption::QuerySaveRunsBeforeOpen);
-                Err(e)
-            }
-            Err(other) => return Err(other),
+            Err(other) if !matches!(other, Signal::Error(_)) => return Err(other),
+            done => done,
         };
+        if !matches!(trigger, Ok(false)) {
+            assume(Assumption::QuerySaveRunsBeforeOpen);
+        }
         let top = qs.borrow().top.unwrap_or(def.top);
-        let failed = trigger.and_then(|()| {
+        let failed = trigger.and_then(|_| {
             self.refuse_open_over_virtual_table(def, object)
                 .inspect_err(|_| assume(Assumption::QueryOverVirtualTable))
         });
