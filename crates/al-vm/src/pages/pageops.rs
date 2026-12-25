@@ -1434,8 +1434,7 @@ impl Session {
                 let Some(Value::Record(r)) = args.first() else {
                     return unsupported("GoToRecord without a record");
                 };
-                let table = self.table(r)?;
-                let mut key: Vec<Value> = table.primary_key(&r.borrow().fields);
+                let mut key: Vec<Value> = self.table(r)?.primary_key(&r.borrow().fields);
                 let moved = self.page_go_to_record(st, &mut key);
                 self.host_moved(st, moved)
             }
