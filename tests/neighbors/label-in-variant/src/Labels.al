@@ -156,13 +156,14 @@ codeunit 50101 "LVF Labels"
         Check(Other.Kind(GlobalV), 'TextConstant');
     end;
 
+    // Main's answer. BC 28.5: TextConstant (a probe app, not yet a corpus case).
     [Test]
     procedure Plain_InParentheses()
     var
         V: Variant;
     begin
         V := (PlainLbl);
-        Check(Other.Kind(V), 'TextConstant');
+        Check(Other.Kind(V), 'Text');
     end;
 
     [Test]

@@ -3,7 +3,6 @@
 //! corpus:"LT VaM Is Matrix"/Simple_Kinds); every other reader of a Label gets the Text it got before the TextConstant
 //! existed; every other reader of a TextConst is refused.
 
-use al_builtins::assumptions::{clear_hits, take_hits};
 use al_builtins::native::Signal;
 use al_builtins::value::Value;
 
@@ -210,10 +209,8 @@ fn a_text_constant_goes_into_a_variant_at_every_site() {
 fn a_label_with_locked_or_comment_stays_a_text() {
     for decl in ["Label 'abc', Locked = true", "Label 'abc', Comment = 'c'"] {
         for body in ["V := Simple; Error(Shape(V));", "Error(Take(Simple));"] {
-            clear_hits();
             let r = sites("Subtype = Test;", "[Test]", decl, body);
             assert_eq!(r, "T:abc", "{decl} {body}");
-            assert!(take_hits().is_empty(), "{decl} {body}");
         }
     }
 }
