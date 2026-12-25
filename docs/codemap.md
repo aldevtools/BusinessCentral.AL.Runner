@@ -81,7 +81,9 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `decimal_scale.rs`: Decimals a Decimal shows where its scale is seen. Entry: `shown`.
 - `mathfns.rs`: Round and Power. Entry: `round`.
 - `media.rs`: `Media` and `MediaSet` fields (corpus media/). Entry: `Id`.
+- `media_image_mime.rs`: MIME check. Entry: `check`.
 - `media_export.rs`: Which media `Media.ExportStream` gives back byte for byte. Entry: `exports_unchanged`.
+- `media_nothing_left.rs`: ImportStream of a source with nothing left. Entry: `check`.
 - `media_word_package.rs`: What the ImportFile and ImportStream of Media… Entry: `media_import_file`.
 - `moduleinfo.rs`: `NavApp.GetCurrentModuleInfo` and friends. Entry: `native_for`.
 - `native/mod.rs`: Native builtin implementations.
@@ -113,6 +115,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stream_borrowed.rs`: .NET position in a Blob. Entry: `open`, `write_routed`.
 - `stream_copy.rs`: CopyStream, plain and same-Blob. Entry: `copy_stream`.
 - `stream_copy_cut.rs`: Where CopyStream ends the Blob. Entry: `cut`.
+- `stream_position.rs`: Stream offset. Entry: `Position`.
 - `stream_self_copy.rs`: Position of one Blob's streams. Entry: `shared_start`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.

@@ -478,14 +478,14 @@ impl Session {
         // branch al-runtime-rs-staging-tt; former assumption `xmlport-import-whole-source` (pinned on corpus master since bump 1030)). From a position inside the stream it is not
         // pinned. A text-format import takes the bytes from the read position on (as before those pins).
         let bytes = if xp.format == ir::XmlFormat::Xml {
-            let (pos, len) = (st.pos, st.len());
+            let (pos, len) = (st.pos.get(), st.len());
             if pos != 0 && pos < len {
                 return unsupported("XmlPort import of a source stream read partly before (not pinned)");
             }
             // Pinned by corpus:"LT QR XP Container Tests" TT_Import_SourceReadBefore, TT_ImportTwice_SameSource (was assumption `xmlport-import-whole-source`).
-            st.pos = 0;
+            st.pos.set(0);
             let all = st.rest();
-            st.pos = pos;
+            st.pos.set(pos);
             all
         } else {
             st.drain()
