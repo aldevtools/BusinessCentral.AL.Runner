@@ -12,7 +12,7 @@ impl Session {
         let i = int_arg(args, 0)?;
         self.mark_key_order(t.object, true);
         let bt = self.base_table(t);
-        if i64::from(i) > bt.keys.len() as i64 {
+        if i > bt.keys.len() as i64 {
             self.answer_without_system_key(&bt);
         }
         match usize::try_from(i - 1).ok().filter(|k| *k < self.key_count(&bt)) {
@@ -44,7 +44,7 @@ impl Session {
         t: &al_data::TableDef,
         args: &mut [Value],
     ) -> Result<Value, Signal> {
-        let bt = self.base_table(&t);
+        let bt = self.base_table(t);
         let base = bt.keys.len();
         if let Some(v) = args.first() {
             let i = int_arg(std::slice::from_ref(v), 0)?;
