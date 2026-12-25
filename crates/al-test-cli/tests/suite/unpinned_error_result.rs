@@ -222,7 +222,12 @@ fn a_foreach_marks_only_a_call_that_ended_the_loop_before() {
         .collect();
     assert_eq!(
         got,
-        [("InsertPastEnd", true), ("InsertAtZero", false), ("RemoveRangeNegativeCount", false), ("ReadOnlyAdd", false)]
+        [
+            ("InsertPastEnd", true),
+            ("InsertAtZero", false),
+            ("RemoveRangeNegativeCount", false),
+            ("ReadOnlyAdd", false)
+        ]
     );
 }
 
@@ -282,6 +287,11 @@ fn a_read_only_list_marks_only_an_error_that_changed() {
         .collect();
     assert_eq!(
         got,
-        [("InsertPastEnd", false), ("InsertAtZero", true), ("SetOldPastEnd", true), ("SetOldAtZero", false)]
+        [
+            ("InsertPastEnd", false),
+            ("InsertAtZero", true),
+            ("SetOldPastEnd", true),
+            ("SetOldAtZero", false)
+        ]
     );
 }
