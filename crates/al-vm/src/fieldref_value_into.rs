@@ -182,8 +182,9 @@ impl Session {
     }
 
     /// How many routines on the call stack are TryFunctions, their result used or not. It walks the whole call stack, so
-    /// it runs only for the one pair it serves, an Integer of 0, 1 or 31 written into a Date field: keep it off hot paths.
-    fn try_functions_on_stack(&self) -> usize {
+    /// it runs only for an Integer of 0, 1 or 31 written into a Date field and around a failed part link
+    /// (`page_call_of_own_used_try_alone`): keep it off hot paths.
+    pub(crate) fn try_functions_on_stack(&self) -> usize {
         (self.frames.iter().zip(&self.call_stack))
             .filter(|(o, c)| self.engine.routine_facts(**o, c.routine).is_try)
             .count()

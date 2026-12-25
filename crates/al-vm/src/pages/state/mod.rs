@@ -1059,6 +1059,9 @@ pub struct PageState {
     /// The part's link value failed its validation as the host opened: Last() answers No and reads nothing, a write raises
     /// TestRowNotFound (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors); anything else on the part is refused.
     pub link_validate_failed: bool,
+    /// The end of the write log as the values of the page's filters were last stamped on its new line
+    /// (`stamp_from_filters_seen_as_in`), before they validate: `open/failed_link_host.rs` counts the writes since.
+    pub link_stamped_at: Option<crate::state::WriteLogMark>,
     /// The client's rows were read again from the row a list settled on after an action's filter left its row, with no row before
     /// it: First stays on that row and reads nothing (pages/list-order/AiListOrderTests.al:339, :373 `after_first` empty).
     /// Also set by the refresh of CurrPage.Update on a list with OnFindRecord and OnNextRecord that ends on the first row (:174,

@@ -393,7 +393,8 @@ impl Session {
     /// T.Doc.V(H1 x= ln=0) V.NEW(H1 0 x= 0 below=Yes) V.AGCR(H1 0 a=0 x=H1 0)`; corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors QT_ValPartPlain_). The part then answers
     /// Last() with No and runs nothing, and a write raises TestRowNotFound (`last = ok No`, `log-last` empty, `type|code =
     /// TestRowNotFound`). Pinned for a part with AutoSplitKey and DelayedInsert and for one with neither, on the first validation
-    /// of a host's open; an error elsewhere, or on another part shape, is raised as before.
+    /// of the open of a Document host. `failed_link_host.rs` owns the measured Card and ListPlus hosts; another shape is refused,
+    /// and an error elsewhere is raised as before.
     pub(super) fn part_open_link_validate_failed(
         &mut self,
         st: &St,
@@ -417,14 +418,24 @@ impl Session {
             .is_some_and(|h| {
                 self.engine.object_facts[h.borrow().object as usize].page_type == Some(al_ir::PageType::Document)
             });
-        if !first || !self.part_open_running || !shape_pinned || !host_document {
-            if !first || !self.part_open_running {
-                return Err(Signal::Error(e));
+        if !first || !self.part_open_running {
+            return Err(Signal::Error(e));
+        }
+        if !(shape_pinned && host_document) {
+            // The Card and ListPlus hosts of corpus:"PGA LV Link Validate Hosts" (`failed_link_host.rs`).
+            if self.measured_failed_link_host(st, &e)? {
+                let ran = self.part_line_after_link_failed(st);
+                return self.failed_link_triggers_measured(st, ran);
             }
             return unsupported(
                 "a part's link value failed its validation as the host opened, on a part with only one of AutoSplitKey and DelayedInsert or another host than a Document page (not pinned)",
             );
         }
+        self.part_line_after_link_failed(st)
+    }
+
+    /// OnNewRecord and OnAfterGetCurrRecord run once on the line as stamped, then the part shows no row.
+    fn part_line_after_link_failed(&mut self, st: &St) -> Result<(), Signal> {
         self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
         self.page_event(st, "onnewrecordevent", None, Some(true))?;
         self.set_xrec(st);
@@ -457,6 +468,7 @@ impl Session {
         if self.validating.iter().any(|(h, _)| *h == handle) {
             return self.stamp_from_filters_in(st, true, order);
         }
+        st.borrow_mut().link_stamped_at = Some(self.tx.write_log_mark());
         self.validating.push((handle, (before, None)));
         self.stamp_validating.push(handle);
         let r = self.stamp_from_filters_in(st, true, order);

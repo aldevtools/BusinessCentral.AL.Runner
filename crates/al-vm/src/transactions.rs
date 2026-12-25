@@ -576,6 +576,18 @@ impl Session {
         r
     }
 
+    /// The TestPage operation running, no AL code of its own running yet, was called directly in the body of a TryFunction whose
+    /// result its caller uses, and that TryFunction is the one trap running: `own_used_try_alone` for a call that
+    /// `outside_used_tries` took out of it.
+    pub(crate) fn page_call_of_own_used_try_alone(&self) -> bool {
+        let top = self.frames.last().zip(self.call_stack.last());
+        top.is_some_and(|(&object, c)| self.engine.routine_facts(object, c.routine).is_try)
+            && self.try_functions_on_stack() == 1
+            && (self.tx.used_tries.len(), self.tx.set_aside_tries) == (0, 1)
+            && self.tx.assert_frames.is_empty()
+            && self.tx.guarded_runs.is_empty()
+    }
+
     /// Whether the innermost TryFunction whose result is used runs in the transaction world of the running code, not around a run that
     /// started a world of its own.
     pub(crate) fn used_try_in_this_world(&self) -> bool {
