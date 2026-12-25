@@ -114,12 +114,15 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             let emptied = crate::recordref_closed::cleared(name.as_str() == "RecordRef", &h.borrow());
             Value::Library(name.clone(), std::rc::Rc::new(std::cell::RefCell::new(emptied)))
         }
-        // Clearing a FieldRef closes it: a fresh, unopened handle.
+        // Clearing a FieldRef closes it: a new handle that holds no field, kept apart from one never assigned.
+        Value::Library(name @ crate::library_kind::LibraryKind::FieldRef, _) => {
+            let emptied = crate::value::LibraryValue::EmptiedRef(crate::value::EmptiedRef::FieldRef);
+            Value::Library(name.clone(), std::rc::Rc::new(std::cell::RefCell::new(emptied)))
+        }
         Value::Library(name, _)
             if matches!(
                 name.as_str(),
-                "FieldRef"
-                    | "RecordId"
+                "RecordId"
                     | "WebServiceActionContext"
                     | "SessionSettings"
                     | "Notification"

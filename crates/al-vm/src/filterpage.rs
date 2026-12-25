@@ -72,11 +72,16 @@ fn state_of(cell: &Lib) -> Result<std::cell::RefMut<'_, FilterPageState>, Signal
 /// R_CopyAfter_TwoRuns_* of the assumption `filter-page-handler-record-ref`). Any other write (`None`) hands a variable its
 /// own builder back.
 pub(crate) fn stored_copy(cell: &Lib, replaced: Option<Replaced>, by_assignment: bool) -> Lib {
-    let itself =
-        by_assignment && (replaced.as_ref().and_then(|r| r.cell.as_ref())).is_some_and(|c| Rc::ptr_eq(c, cell));
+    if by_assignment && (replaced.as_ref().and_then(|r| r.cell.as_ref())).is_some_and(|c| Rc::ptr_eq(c, cell)) {
+        // In place: two `var` parameters that got the same variable are one builder (W_Self_ByVar_*).
+        let mut held = cell.borrow_mut();
+        if let LibraryValue::FilterPageBuilder(s) = &*held {
+            *held = LibraryValue::FilterPageBuilder(s.assigned_to_itself());
+        }
+        return cell.clone();
+    }
     let answered = replaced.map(|r| r.answered);
     let copy = match &*cell.borrow() {
-        LibraryValue::FilterPageBuilder(s) if itself => LibraryValue::FilterPageBuilder(s.assigned_to_itself()),
         LibraryValue::FilterPageBuilder(s) => {
             let mut copy = FilterPageState {
                 answered: answered.unwrap_or(s.answered),
@@ -415,15 +420,18 @@ impl Session {
                 Ok(Value::Boolean(true))
             }
             ids::FILTERPAGEBUILDER_RUNMODAL_1 => {
-                let controls = state_of(&cell)?.controls.clone();
-                // Every pin runs a builder of one table (see `ui_filter_page`); what a handler gets for several is not pinned.
-                let [control] = controls.as_slice() else {
-                    return unsupported(format!(
+                let state = state_of(&cell)?.clone();
+                match state.controls.as_slice() {
+                    [control] => self.run_filter_control(&cell, control, ret_used).map(Value::Boolean),
+                    // `FPB := FPB` emptied it: the answer is false and no handler runs (W_Self_*).
+                    [] if state.emptied && self.has_ui_handler(crate::ui::UiKind::FilterPage) => Ok(Value::Boolean(false)),
+                    // Every pin runs a builder of one table (see `ui_filter_page`); what a handler gets for several is not
+                    // pinned.
+                    controls => unsupported(format!(
                         "FilterPageBuilder.RunModal of a builder with {} filter controls (only one is pinned)",
                         controls.len()
-                    ));
-                };
-                self.run_filter_control(&cell, control, ret_used).map(Value::Boolean)
+                    )),
+                }
             }
             _ => unsupported(format!("FilterPageBuilder.{}", id.method())),
         }

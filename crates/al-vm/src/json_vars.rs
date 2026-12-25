@@ -21,9 +21,24 @@ fn is_json(kind: &LibraryKind) -> bool {
     )
 }
 
-/// Whether `ty` is a one-dimensional array declared with one of the four Json types.
+/// Whether `ty` is an array declared with one of the four Json types.
 pub(crate) fn is_json_array(ty: &RtType) -> bool {
-    matches!(ty, RtType::Array(dims, el) if dims.len() == 1 && matches!(&**el, RtType::Library(k) if is_json(k)))
+    matches!(ty, RtType::Array(_, el) if matches!(&**el, RtType::Library(k) if is_json(k)))
+}
+
+impl crate::Session {
+    /// Whether `Clear` of place `p` changes nothing: an element of an array of a Json type, and an array of JsonArray,
+    /// JsonValue or JsonToken of two or more dimensions (assumption json-variable-object-and-node). The native keeps an array
+    /// of JsonObject (pinned) and refuses one of another Json type and one dimension.
+    pub(crate) fn json_clear_keeps(&self, p: &al_ir::Place, f: &crate::Frame) -> bool {
+        if let al_ir::Place::Index(base, idx) = p {
+            let array = self.place_type(base, f);
+            return is_json_array(&array) && matches!(array, RtType::Array(dims, _) if dims.len() == idx.len());
+        }
+        let ty = self.place_type(p, f);
+        is_json_array(&ty)
+            && matches!(ty, RtType::Array(dims, el) if dims.len() > 1 && !matches!(*el, RtType::Library(LibraryKind::JsonObject)))
+    }
 }
 
 /// Whether the routine declares a `var` parameter of a Json type.
