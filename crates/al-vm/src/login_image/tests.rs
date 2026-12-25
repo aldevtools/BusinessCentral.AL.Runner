@@ -9,6 +9,7 @@
 use super::*;
 use crate::{Engine, Instance, Session};
 use al_builtins::library_kind::LibraryKind;
+use al_builtins::record_fields::ValueMark;
 use al_builtins::value::{LibraryValue, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
