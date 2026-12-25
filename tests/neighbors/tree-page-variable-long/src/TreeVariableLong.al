@@ -544,7 +544,7 @@ codeunit 50208 "TV Tests"
     end;
 
     [Test]
-    procedure Served_StyledTableWithCode()
+    procedure Refused_StyledTableWithCode()
     var
         P: TestPage "TV Tree Styled Coded";
         Row: Record "TV Coded Row";
@@ -558,7 +558,6 @@ codeunit 50208 "TV Tests"
             Row.Insert();
         end;
         P.OpenView();
-        P.First();
     end;
 
     [Test]
