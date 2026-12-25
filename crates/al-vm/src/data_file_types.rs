@@ -140,9 +140,7 @@ fn expr_tag(vm: &crate::Session, object: usize, e: &al_ir::Expr) -> Option<&'sta
             | ids::SYSTEM_FORMATDECIMALFIELD_1
             | ids::SYSTEM_FORMATAUTOFORMATFIELD_1
             | ids::RECORD_FIELDCAPTION_1
-            | ids::RECORD_TABLECAPTION_1
-            // A Label column (Y67SaveAsXmlColumns.al:332, `CapLbl=string CapLocked=string`).
-            | ids::VARIANT_FROMTEXTCONSTANT_1 => Some("xs:string"),
+            | ids::RECORD_TABLECAPTION_1 => Some("xs:string"),
             ids::MEDIA_HASVALUE_1 => Some("xs:boolean"),
             ids::MEDIASET_COUNT_1 => Some("xs:int"),
             _ => None,

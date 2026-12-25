@@ -5,7 +5,7 @@
 use super::*;
 
 /// The refusal of a TextConst that goes into a Variant in a form or by an operator no corpus case has.
-const UNPINNED_TEXT_CONST: &str = "a TextConst in a Variant at a place or of a form the corpus does not pin";
+pub(super) const UNPINNED_TEXT_CONST: &str = "a TextConst in a Variant at a place or of a form the corpus does not pin";
 
 impl<'a> Lowerer<'a> {
     /// What `n` resolved to; a name a `with` statement supplied is read as the member it names.
