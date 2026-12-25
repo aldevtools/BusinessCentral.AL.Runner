@@ -39,6 +39,10 @@ pub struct SplitLines {
     /// `New()` found no room and left the page on the row below: only the error is pinned, so the next use of the page runs
     /// under `Assumption::AutoSplitKeyListedLines` (`mark_use_after_no_room`).
     no_room_at_new: bool,
+    /// The key the line was saved with, until the page lists its rows again.
+    saved: Option<Vec<Value>>,
+    /// The first row of `above` is the line this page saved right before: its number counts after a rollback too.
+    own_above: bool,
 }
 
 impl SplitLines {
@@ -48,6 +52,7 @@ impl SplitLines {
             && self.above.is_empty()
             && self.below.is_empty()
             && self.number.is_none()
+            && self.saved.is_none()
             && !self.no_room_at_new
     }
 
@@ -126,11 +131,21 @@ impl Session {
         };
         let on_row = Self::on_listed_row(st);
         let lines = if on_row || (blank && placeholder && self.action_left_rec_on_row(st)?) {
-            let (above, below) = self.split_listed(st, true)?;
-            SplitLines {
-                above,
-                below,
-                ..SplitLines::blank_of_empty_list(on_row)
+            let saved_line = if on_row {
+                self.split_around_saved_line(st)?
+            } else {
+                None
+            };
+            match saved_line {
+                Some(lines) => lines,
+                None => {
+                    let (above, below) = self.split_listed(st, true)?;
+                    SplitLines {
+                        above,
+                        below,
+                        ..SplitLines::blank_of_empty_list(on_row)
+                    }
+                }
             }
         } else {
             let current = std::mem::take(&mut st.borrow_mut().split);
@@ -186,7 +201,9 @@ impl Session {
     /// the one after the last of them.
     pub(in crate::pages) fn split_lines_after_action(&mut self, st: &St) -> Result<(), Signal> {
         let untouched = {
-            let s = st.borrow();
+            let mut s = st.borrow_mut();
+            // A saved line stands at the place of its key now.
+            s.split.saved = None;
             s.open && s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty && s.split.place > 0
         };
         if !untouched || !self.has_auto_split_key(st) || self.action_left_rec_on_row(st)? {
@@ -248,6 +265,24 @@ impl Session {
                 .is_some_and(|n| n < D::ZERO)
         };
         Ok(matches!(table.fields[last].ty, RtType::Integer) && !negative(&lines.above) && !negative(&lines.below))
+    }
+
+    /// The rows around the current one when it is the line this page saved last (`SplitLines::saved`): the client keeps the
+    /// line where it was typed, whatever place its key has in the view.
+    fn split_around_saved_line(&mut self, st: &St) -> Result<Option<SplitLines>, Signal> {
+        let key = self.row_key(&self.page_rec(st))?;
+        let mut lines = std::mem::take(&mut st.borrow_mut().split);
+        if !lines.saved.take().is_some_and(|saved| Self::same_key(&saved, &key)) {
+            return Ok(None);
+        }
+        lines.above.insert(0, key);
+        lines.above.truncate(load_size());
+        Ok(Some(SplitLines {
+            above: lines.above,
+            below: lines.below,
+            own_above: true,
+            ..SplitLines::blank_of_empty_list(true)
+        }))
     }
 
     /// The primary keys of the rows the view holds above and below the current one (`from_row`: that row is the first above),
@@ -341,7 +376,7 @@ impl Session {
         let rec = self.page_rec(st);
         let fixed = st.borrow_mut().split.number.take();
         if !self.takes_split_number(&rec)? {
-            return Ok(());
+            return self.split_line_saved(st, &rec);
         }
         if Self::reads_in_view_order(&rec) {
             return self.split_part_in_view_number(st, &rec);
@@ -353,6 +388,15 @@ impl Session {
         self.mark_listed_number(st, &rec, &number)?;
         let last = *self.table(&rec)?.keys[0].last().expect("a primary key");
         rec.borrow_mut().fields[last] = number?;
+        self.split_line_saved(st, &rec)
+    }
+
+    /// The line is about to be stored under its final key.
+    fn split_line_saved(&mut self, st: &St, rec: &Rec) -> Result<(), Signal> {
+        if st.borrow().split.place > 0 {
+            let key = self.row_key(rec)?;
+            st.borrow_mut().split.saved = Some(key);
+        }
         Ok(())
     }
 
@@ -396,10 +440,12 @@ impl Session {
         // CurrPage.Update() in the first value's OnValidate saves the line before the client looks at the store: every listed
         // row counts, a deleted one too.
         let (mut lower, upper) = if lines.first_value {
-            (
-                self.split_nearest_stored(rec, &lines.above)?,
-                self.split_nearest_stored(rec, &lines.below)?,
-            )
+            let lower = if lines.own_above {
+                first_number(&lines.above)
+            } else {
+                self.split_nearest_stored(rec, &lines.above)?
+            };
+            (lower, self.split_nearest_stored(rec, &lines.below)?)
         } else {
             (first_number(&lines.above), first_number(&lines.below))
         };
