@@ -241,3 +241,15 @@ R5 C Tests::MdGFil_S_1	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_Reco
 R5 C Tests::MdGFil_VL_1	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
 R5 L Tests::MdGFil_S_1	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
 R5 L Tests::MdGFil_VL_1	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
+R9 C Order Tests::Left_C_FN	ASSUMED modal-builtin-ok-cancel-shapes
+R9 C Order Tests::Left_C_IN	ASSUMED modal-builtin-ok-cancel-shapes
+R9 C Order Tests::Left_C_NF	ASSUMED modal-builtin-ok-cancel-shapes
+R9 C Order Tests::Left_C_NI	ASSUMED modal-builtin-ok-cancel-shapes
+R9 W Order Tests::Empty_W_FN	ASSUMED modal-builtin-ok-cancel-shapes
+R9 W Order Tests::Empty_W_IN	ASSUMED modal-builtin-ok-cancel-shapes
+R9 W Order Tests::Empty_W_NF	ASSUMED modal-builtin-ok-cancel-shapes
+R9 W Order Tests::Empty_W_NI	ASSUMED modal-builtin-ok-cancel-shapes
+R9 W Order Tests::Left_W_FN	ASSUMED modal-builtin-ok-cancel-shapes
+R9 W Order Tests::Left_W_IN	ASSUMED modal-builtin-ok-cancel-shapes
+R9 W Order Tests::Left_W_NF	ASSUMED modal-builtin-ok-cancel-shapes
+R9 W Order Tests::Left_W_NI	ASSUMED modal-builtin-ok-cancel-shapes
