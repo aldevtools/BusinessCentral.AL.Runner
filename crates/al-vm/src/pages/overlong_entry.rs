@@ -588,8 +588,8 @@ impl Session {
             return self.stay_answer_or_move(method, st, args, before, waiting);
         }
         assume(Assumption::OverlongEntryHeldForSave);
-        // Only from a row of a List that has the line for a new row; without that line the step answers No and nothing moves.
-        let onto_new_line = name == PageMethod::Next && self.is_list_page(st) && self.has_line_for_new_row(st) && {
+        // Only from a row of a page that has the line for a new row; without that line the step answers No and nothing moves.
+        let onto_new_line = name == PageMethod::Next && self.has_line_for_new_row(st) && {
             let s = st.borrow();
             s.cursor == Cursor::Row && !s.draft
         };
@@ -600,7 +600,7 @@ impl Session {
             if !more {
                 if ["onfindrecord", "onnextrecord"].iter().any(|t| self.declares(st, t)) {
                     return unsupported(
-                        "Next() off the last row of a List host with OnFindRecord or OnNextRecord while a part holds an entry longer than its field (not pinned)",
+                        "Next() off the last row of a host with OnFindRecord or OnNextRecord while a part holds an entry longer than its field (not pinned)",
                     );
                 }
                 // The step to the line for a new row fails the save and the list stays on its last row; once it has failed the
