@@ -947,6 +947,14 @@ codeunit 50109 "NB LFY Page Tests"
 
     [Test]
     [HandlerFunctions('FrPageHandler')]
+    procedure ClosingDate_Page_Fr_2039()
+    begin
+        ShowFr(ClosingDate(20390305D), ClosingDate(20390305D));
+        CheckText('C05/03/39');
+    end;
+
+    [Test]
+    [HandlerFunctions('FrPageHandler')]
     procedure GivenBack_Page_Fr_Range()
     begin
         GiveBack := true;

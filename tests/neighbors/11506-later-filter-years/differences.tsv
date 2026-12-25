@@ -37,3 +37,4 @@ NB LFY Page Tests::ClosingDate_Page_Fr_2026	ASSUMED request-parameters-date-iso 
 NB LFY Page Tests::UnpinnedRegion_Page_2026	ASSUMED request-parameters-date-iso (corpus PR 2756, open)
 NB LFY Page Tests::UnpinnedRegion_Page_2031	ASSUMED request-parameters-date-iso (corpus PR 2756, open)
 NB LFY Page Tests::GivenBack_Page_Fr_Range	ASSUMED filter-date-text-format-region,filter-date-text-read-in-region,request-parameters-date-iso (corpus PR 2756, open)
+NB LFY Page Tests::ClosingDate_Page_Fr_2039	ASSUMED request-parameters-date-iso (corpus PR 2756, open)

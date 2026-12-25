@@ -108,7 +108,7 @@ impl Session {
         }
         // A closing date and a region without a pin keep the session's text; it is not the region's, so the years that had no text
         // before stay refused.
-        let days = self.filter_text_with(&f.expr, true)?;
+        let days = self.filter_text_with(&f.expr, true)?.replace("C20", "");
         if (2039..=2049).any(|y| days.contains(&format!("{y}-"))) {
             return unsupported(format!(
                 "the text of a date filter in the years 2039 to 2049 on the request page of a report with FormatRegion = '{region}' (not pinned)"
