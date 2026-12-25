@@ -268,7 +268,7 @@ impl Session {
     /// The statement that is calling `TestPage.OpenEdit` is a statement of its own, and the next one is the `GoToRecord` of the same
     /// TestPage variable on a plain variable, its answer unused: between the two no AL code runs, so what the OpenEdit alone ran
     /// cannot be read (corpus:"PG6 AF Procedure Control"/RunBase reads only after both). A GoToRecord that fetches no row would let it be
-    /// read; today pages/gotokey_find.rs (`refuse_statement_miss_off_list`) refuses that on a Card, and
+    /// read; pages/gotokey_find.rs (`refuse_statement_miss_off_list`) lets such a miss raise on a plain Card only, and
     /// [`Session::page_go_to_record`] refuses its answer or error itself.
     fn open_edit_then_go_to_record(&self) -> bool {
         let (Some(&object), Some(frame)) = (self.frames.last(), self.call_stack.last()) else {

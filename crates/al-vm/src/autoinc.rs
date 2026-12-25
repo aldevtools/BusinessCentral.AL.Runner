@@ -184,7 +184,7 @@ impl Session {
         // corpus:"Test Record Truncate Try"/Truncate_NestedInsideATryFunction_IsRefused: the scope is inherited by called frames.
         // The computed tables Integer and AllObj: with the result used it answers false, keeps the rows and leaves the text in
         // GetLastErrorText (corpus:"Probe CalcFields Truncate"/Truncate_Refusals_Texts; corpus:"LT P163 Truncate Guards":
-        // 222-237). The error code is not pinned; another computed table is refused by the store.
+        // 222-237). Its code is DB:Ok (assumption truncate-virtual-table-code); another computed table is refused by the store.
         if matches!(
             self.engine.program.objects[t.object as usize]
                 .id
@@ -193,7 +193,8 @@ impl Session {
         ) {
             let e = AlError {
                 message: "The table does not support truncation.".into(),
-                code: String::new(),
+                code: "DB:Ok".into(),
+                code_read_hit: Some(Assumption::TruncateVirtualTableCode),
                 call_stack: String::new(),
                 ..Default::default()
             };

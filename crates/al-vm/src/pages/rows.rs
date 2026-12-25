@@ -2314,51 +2314,6 @@ impl Session {
         Ok(Value::Boolean(found))
     }
 
-    /// `FindFirstField` / `FindNextField` / `FindPreviousField`: walks the rows of the view from the
-    /// first row, the row after the current one, or the row before it, and stops on the first row
-    /// whose control shows `value`. The Variant is type-sensitive: a Text never matches an Integer
-    /// field (corpus:"Test Page Advanced"/Page_FindPreviousField_StringValue_DoesNotMatchIntegerField Page_FindPreviousField_StringValue_*). A miss
-    /// leaves the cursor where it was (docs/probes-needed.md).
-    pub(super) fn page_find_field(&mut self, st: &St, how: PageMethod, args: &mut [Value]) -> Result<Value, Signal> {
-        if !self.has_source(st) {
-            return unsupported(format!("{how} on a page without a source table"));
-        }
-        let Some(Value::TestControl(c)) = args.first() else {
-            return unsupported(format!("{how} without a control"));
-        };
-        let ControlTarget::Control(idx) = control_of(c).target else {
-            return unsupported(format!("{how} on a built-in control"));
-        };
-        let wanted = args.get(1).cloned().unwrap_or(Value::Null);
-        let result_used = self.pages.result_used;
-        let origin = self.row_key(&self.page_rec(st))?;
-        let (first_step, step) = match how {
-            PageMethod::FindFirstField => (PageMethod::First, PageMethod::Next),
-            PageMethod::FindNextField => (PageMethod::Next, PageMethod::Next),
-            _ => (PageMethod::Previous, PageMethod::Previous),
-        };
-        let mut at = self.page_move(st, first_step)?;
-        // A search that had no row to look at (FindPreviousField on the first row) raises nothing (misc/lt-probes-needed-3/
-        // corpus:"LT PnC TestPage Validation"/FindField_MissWithUnusedResult `previous`).
-        let searched = matches!(at, Value::Boolean(true));
-        while matches!(at, Value::Boolean(true)) {
-            let here = self.control_value(st, idx)?;
-            if Self::variant_matches(&here, &wanted) {
-                return Ok(Value::Boolean(true));
-            }
-            at = self.page_move(st, step)?;
-        }
-        let mut key = origin;
-        self.page_go_to_key(st, &mut key)?;
-        // A Find...Field whose result is not used raises when no row carries the value
-        // (corpus:"Test Page Platform Src Tests"/MissingValueRaisesRowDoesNotExist, the whole message; pages/controls/W2FindFieldAssign.al:
-        // FindNextField_MissWithResultUnused and FindPreviousField_MissWithResultUnused, BC 27.5 and 29.0).
-        if !result_used && searched {
-            return Err(error_code("The row does not exist on the TestPage.", "TestRowNotFound"));
-        }
-        Ok(Value::Boolean(false))
-    }
-
     pub(super) fn variant_matches(here: &Value, wanted: &Value) -> bool {
         let class = |v: &Value| match v {
             Value::Text(_) | Value::Code(_) => 1,

@@ -2,6 +2,7 @@
 //! that serve their rows from OnFindRecord and OnNextRecord with a full first window of rows.
 
 use super::*;
+use al_builtins::assumptions::{assume, Assumption};
 use al_builtins::page_op::PageMethod;
 
 impl Session {
@@ -18,19 +19,31 @@ impl Session {
         if result_used {
             return Ok(Value::Boolean(false));
         }
+        if self.is_plain_card(st) {
+            assume(Assumption::CardStatementKeyMiss);
+        }
         Err(row_not_found())
     }
 
-    /// A page that is neither a list nor a part (a Card, a Document) is pinned for a miss whose result is used only
-    /// (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss` `No ... id=4`). Whether the statement form
-    /// raises the row error there, as it does on a list, nothing pins: refused, before the walk back to the row it started from.
+    /// A page that is neither a list nor a part is pinned for a miss whose result is used only
+    /// (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss` `No ... id=4`). The statement form raises the row
+    /// error on a Card without a repeater and without page triggers (assumption card-statement-key-miss); any other such page is
+    /// refused, before the walk back to the row it started from.
     pub(super) fn refuse_statement_miss_off_list(&self, st: &St, result_used: bool) -> Result<(), Signal> {
-        if result_used || st.borrow().host.is_some() || self.is_list(st) {
+        if result_used || st.borrow().host.is_some() || self.is_list(st) || self.is_plain_card(st) {
             return Ok(());
         }
         unsupported(
-            "GoToKey, GoToRecord or the move back of a Find...Field call, as a statement for a key no row has, on a page that is neither a list nor a part (not pinned)",
+            "GoToKey or GoToRecord, as a statement for a key no row has, on a page that is neither a list, a part nor a card without page triggers (not pinned)",
         )
+    }
+
+    /// PageType = Card, no repeater, no page trigger, not a part.
+    fn is_plain_card(&self, st: &St) -> bool {
+        st.borrow().host.is_none()
+            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card)
+            && !self.is_list(st)
+            && page_of(&self.engine(), st).triggers.is_empty()
     }
 
     /// GoToKey on a list that declares OnAfterGetCurrRecord and no OnAfterGetRecord: from a row other than the first the client goes to the

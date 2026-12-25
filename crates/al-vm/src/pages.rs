@@ -226,6 +226,7 @@ pub(crate) use background::BgWorker;
 mod choice_entry;
 mod document_handler_error;
 mod filter;
+mod find_field;
 mod filter_enum;
 mod filter_eq_text;
 mod filter_link_numbers;
