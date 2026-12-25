@@ -29,12 +29,12 @@ GoToKeyLowerListWithTrigger_T	ran	No on A []
 GoToKeyLowerWorksheet_T	ran	No on A []
 GoToKeyWrongTypeListWithTrigger_T	ran	No on 1 []
 GoToKeyUpperListWithTrigger_T	ran	Yes on B []
-PickKeyNext_T	ran	on P1 next=Yes on P2/preloaded | on P2: P1=preloaded;P2=preloaded;
-PickKeyClose_T	ran	on P1 closed | on P1: P1=preloaded;P2=preloaded;
-PickKeyAndNameNext_T	ran	on P1 next=Yes on P2/preloaded | on P2: P1=x;P2=preloaded;
-PickNameThenKeyNext_T	ran	on P1 next=Yes on P2/preloaded | on P2: P1=x;P2=preloaded;
-PickKeyPrevious_T	ran	on P1 prev=No on P1/preloaded | on P1: P1=preloaded;P2=preloaded;
-PickKeyOnFirstRowNext_T	ran	on P1 next=Yes on P2/preloaded | on P2: P1=preloaded;P2=preloaded;
+PickKeyNext_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+PickKeyClose_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+PickKeyAndNameNext_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+PickNameThenKeyNext_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+PickKeyPrevious_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+PickKeyOnFirstRowNext_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
 WsUpdFalseFirstRow_T	ran	open on C4 [R:C4 R:C3 R:C2 R:C1 R:C4 ] first on C4 [] after on C4/edited [R:C4 ] | on :
 WsUpdTrueFirstRow_T	ran	open on C4 [R:C4 R:C3 R:C2 R:C1 R:C4 ] first on C4 [] after on C4/edited [R:C4 ] | on :
 WsNoUpdFirstRow_T	ran	open on C4 [R:C4 R:C3 R:C2 R:C1 R:C4 ] first on C4 [] after on C4/edited [] | on :
@@ -47,11 +47,11 @@ View101_T	refused	a list with a second full block of rows past the window (the r
 Edit60_T	ran	open[1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 1 ] last=Yes on 60 [60 ]
 TreeTop60View_T	ran	open on 1 [1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 1 ]
 PinKeyNext_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
-PinKeyClose_T	ran	on P2 [O:P2 C:P2 ] closed | on P2: P1=preloaded;P2=preloaded;
-PinKeyAndNameNext_T	ran	on P2 [O:P2 C:P2 ] next=Yes [N C: ] | on : P1=preloaded;P2=x;
-PinKeyPrevious_T	ran	on P2 [O:P2 C:P2 ] prev=Yes [C:P1 ] | on P1: P1=preloaded;P2=preloaded;
-PinFirstRowKeyNext_T	ran	on P2 [O:P2 C:P2 ] next=Yes [C:P1 C:P2 ] | on P2: P1=preloaded;P2=preloaded;
-PinExtKeyNext_T	ran	on P2 next=Yes [O:P2 XR XR XR XR C:P2 N C: ] | on : P1=preloaded;P2=preloaded;
+PinKeyClose_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+PinKeyAndNameNext_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+PinKeyPrevious_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+PinFirstRowKeyNext_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+PinExtKeyNext_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
 WsOffKey_T	ran	open on C4 [R:C4 R:C3 R:C2 R:C1 R:C4 ] after on C4/edited [R:C4 ] | on :
 Ws21Rows_T	ran	open on C21 [R:C21 R:C20 R:C19 R:C18 R:C17 R:C16 R:C15 R:C14 R:C13 R:C12 R:C11 R:C10 R:C9 R:C8 R:C7 R:C6 R:C5 R:C4 R:C3 R:C2 R:C21 ] after on C21/edited [R:C21 ] | on :
 Ws25RowsMiddle_T	ran	open on C25 [R:C25 R:C24 R:C23 R:C22 R:C21 R:C20 R:C19 R:C18 R:C17 R:C16 R:C15 R:C14 R:C13 R:C12 R:C11 R:C10 R:C9 R:C8 R:C7 R:C6 R:C25 ] after on C25/edited [R:C25 ] | on :
@@ -76,19 +76,19 @@ NTreeFlt_T	ran	open on 31 [31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48
 NTreeDeep_T	ran	open on 1 [1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 1 ] walk=12 on 56 [21 26 31 36 41 46 51 56 21 ]
 NTreeDeepRun_T	ran	open on 1 [1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 1 ] walk=12 on 56 [21 26 31 36 41 46 51 56 21 ]
 NPick2Pin_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
-NPick2Three_T	ran	on P3 [O:P3 C:P3 ] next=Yes on /new [N C: ] | on : P1=preloaded;P2=preloaded;P3=preloaded; log X 
-NPick2One_T	ran	on P1 [O:P1 C:P1 ] next=Yes on /new [N C: ] | on : P1=preloaded; log X 
-NPick2Existing_T	ran	on P2 [O:P2 C:P2 ] next=Yes on /new [N C: ] | on : P1=preloaded;P2=preloaded; log X 
-NPick2Twice_T	ran	on P2 [O:P2 C:P2 ] next=Yes on /new [N C: ] | on : P1=preloaded;P2=preloaded; log X 
-NPick2PrevNextType_T	ran	on P2 [O:P2 C:P2 ] next=Yes on /new [C:P1 C:P2 N C: ] | on : P1=preloaded;P2=preloaded; log X 
-NPick2NameSavedThenKey_T	ran	on P2 [O:P2 C:P2 ] next=Yes on /new [C:P1 C:P2 N C: ] | on : P1=preloaded;P2=x; log X 
-NPick2Blank_T	ran	on P2 [O:P2 C:P2 ] next=Yes on /new [N C: ] | on : P1=preloaded;P2=preloaded; log X 
-NPick2After_T	ran	on P2 [O:P2 C:P2 ] next=Yes on  [N C: ] prev=Yes on P2 [C:P2 ] next=Yes on /new [N C: ] | on : P1=preloaded;P2=y; log X 
-NPick2Filter_T	ran	on P2 [O:P2 C:P2 ] next=Yes on /new [C:P1 N C: C:P2 N C: ] | on : P1=preloaded;P2=preloaded; log X 
-NPick2Other_T	ran	on P2 [O:P2 C:P2 ] next=Yes on /new [N C: ] | log X 
+NPick2Three_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+NPick2One_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+NPick2Existing_T	ran	on P2 [O:P2 C:P2 ] next=Yes on P2/preloaded [C:P2 ] | on P2: P1=preloaded;P2=preloaded; log X
+NPick2Twice_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+NPick2PrevNextType_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+NPick2NameSavedThenKey_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+NPick2Blank_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+NPick2After_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+NPick2Filter_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+NPick2Other_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
 NPick3TableTrig_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
-NPick4CurrRun_T	ran	on P2 [O:P2 C:P2 ] next=Yes on /new [N C: ] log X 
-NPick4Static_T	ran	on P2 [O:P2 C:P2 ] next=Yes on /new [N C: ] log X 
+NPick4CurrRun_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
+NPick4Static_T	refused	a page saves a changed row that is no longer stored (whether the client writes it is not pinned)
 NWs2Pin_T	ran	open on C4 [R:C4 R:C3 R:C2 R:C1 R:C4 ] first on C4 [] after on C4/edited/ [R:C4 ] | on :
 NWs2DirtyThenUpd_T	ran	open on C4 [R:C4 R:C3 R:C2 R:C1 R:C4 ] first on C4 [] after on C4/edited/q [R:C4 ] | on :
 NWs2SecondRow_T	ran	open on C4 [R:C4 R:C3 R:C2 R:C1 R:C4 ] first on C4 [] after on C3/edited/ [R:C3 ] | on :

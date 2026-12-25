@@ -4,7 +4,7 @@
 //! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests", corpus-pr2631:"TVM Tests", corpus-pr2702:"TVS Tests",
 //! corpus-pr2730:"TVR Tests", corpus-pr2767:"TVE Tests"). A new or edited host row, a sibling part's pending edit and a part's pending row under a host
 //! key are saved as before any write. One rule on the row the page is left on: it holds a stored row (loaded, or inserted by
-//! the page), not a blank new line nor a blank key on a new record's page with parts, and the control shows its single Code
+//! the page), not a blank new line nor a blank key on a page in create mode that has parts, and the control shows its single Code
 //! primary key.
 //! Page triggers and what they left, properties, extensions, subscribers, `CurrPage.Editable`, pending edits and the way
 //! the row was reached make no difference (the same cells). A part counts in the content area of a Card or Document host. A field outside the
@@ -65,7 +65,7 @@ impl Session {
         let engine = self.engine();
         // A part is measured in the content area of a Card and a Document host (corpus-pr2702:"TVS Tests",
         // corpus-pr2730:"TVR Tests"). In the FactBoxes BC shows the typed key and stores nothing
-        // (corpus-pr2767:"TVE Tests"/TestField_SetValue_FactBoxListPart_PartKey_Other), so the write is not ignored there.
+        // (corpus-pr2767:"TVE Tests"/TestField_SetValue_FactBoxListPart_PartKey_Other_ShowsKeyStoresNothing), so the write is not ignored there.
         let host = st
             .borrow()
             .host
