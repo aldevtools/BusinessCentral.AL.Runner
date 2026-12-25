@@ -69,10 +69,12 @@ fn the_key_typed_on_a_stored_row_of_a_card_with_a_part_is_dropped_too() {
     );
 }
 
-// PYB_OpenNew_NoThenType_Steps (:412) shows the typed key in the part's link filter of a host that is not stored; the runtime
-// filters the part on the blank link value, so the answer is refused, not guessed.
+// The first call on the part stores the new host with its typed key, and the link filter shows the key (this routine on a
+// local BC of the 28 series, minor 5, with `ApplicationArea = All` on the pages: BC does not show their controls without it).
 #[test]
-fn the_link_filter_of_a_part_of_an_unsaved_host_with_a_typed_key_is_refused() {
-    let r = al_testkit::run_in(SRC, "C", "KeyThenPartFilter");
-    assert!(matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))), "{r:?}");
+fn the_link_filter_of_a_part_shows_the_key_typed_in_its_new_host() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "KeyThenPartFilter")),
+        "G1"
+    );
 }

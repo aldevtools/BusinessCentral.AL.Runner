@@ -825,14 +825,11 @@ fn a_part_write_after_a_second_field_is_not_refused() {
     al_testkit::run_in(SRC, "C", "PartNoteAfterSecondField").unwrap();
 }
 
-/// Once main has inserted the row, a restore does not stop main's own path at the part read: a Card refuses it there.
+/// The part read stores the pending edit after a second field and a restored first one (this routine on a local BC of the 28
+/// series, minor 5, with `ApplicationArea = All` on the pages: BC does not show their controls without it).
 #[test]
-fn a_restore_after_a_second_field_keeps_mains_refusal_at_the_part_read() {
-    let e = al_testkit::run_in(SRC, "C", "PartReadAfterSecondFieldAndRestore").unwrap_err();
-    assert!(
-        format!("{e:?}").contains("while its host holds an unsaved edit"),
-        "{e:?}"
-    );
+fn a_part_read_after_a_second_field_and_a_restore_runs() {
+    al_testkit::run_in(SRC, "C", "PartReadAfterSecondFieldAndRestore").unwrap();
 }
 
 /// A part write keeps main's answer for a new row with a field typed before its key.
@@ -857,11 +854,13 @@ fn a_write_after_a_dropped_edit_is_refused() {
     }
 }
 
-/// No cell reads a control's Enabled(): whether the part read saves then is not measured.
+/// An Enabled() between the SetValue and the part read changes nothing (measured as the restore above).
 #[test]
-fn an_unmeasured_call_before_the_part_read_is_refused() {
-    let e = al_testkit::run_in(SRC, "C", "PartReadAfterEnabled").unwrap_err();
-    assert!(format!("{e:?}").contains("no corpus cell"), "{e:?}");
+fn a_part_read_after_enabled_runs() {
+    assert_eq!(
+        al_testkit::text(al_testkit::run_in(SRC, "C", "PartReadAfterEnabled")),
+        ""
+    );
 }
 
 /// No cell calls the filter before New().
