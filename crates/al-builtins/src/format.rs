@@ -14,6 +14,8 @@ mod region;
 pub use region::{Region, region_column};
 #[cfg(test)]
 mod region_tests;
+#[cfg(test)]
+mod separator_cells_tests;
 
 /// What formatting needs from the running program.
 pub trait FormatCtx {

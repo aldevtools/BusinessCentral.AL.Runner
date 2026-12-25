@@ -1,0 +1,233 @@
+//! Format strings under a report format region: the text at Length 0 of corpus PR 2711 (format-evaluate/format-length/
+//! FormatLengthNumberRegion.al) for every separator pair; the other lengths are that text fitted (assumption
+//! format-length-number-string). Measured on a local BC, da-DK, de-CH, sv-SE, en-GB, de-de, de-DE, fr-FR and en-US.
+
+use super::FormatCtx;
+use crate::assumptions::{Assumption, take_hits};
+use crate::formatstr::format_with_string;
+use crate::value::Value;
+use rust_decimal::Decimal;
+
+struct Ctx(Option<&'static str>);
+
+impl FormatCtx for Ctx {
+    fn enum_name(&self, _: u32, _: i32) -> String {
+        String::new()
+    }
+    fn region(&self) -> Option<String> {
+        self.0.map(str::to_string)
+    }
+}
+
+/// Every region of the probe with its thousands and decimal separator.
+const REGIONS: [(&str, char, char); 8] = [
+    ("en-US", ',', '.'),
+    ("en-GB", ',', '.'),
+    ("de-DE", '.', ','),
+    ("de-de", '.', ','),
+    ("da-DK", '.', ','),
+    ("fr-FR", '\u{a0}', ','),
+    ("sv-SE", '\u{a0}', ','),
+    ("de-CH", '\u{2019}', '.'),
+];
+
+/// The text of one call, `!` for the invalid-format error and the refusal text for anything else.
+fn text(v: &Value, length: i32, template: &str, region: Option<&'static str>) -> String {
+    match format_with_string(v, length, template, &Ctx(region)) {
+        Ok(out) => out,
+        Err(e) if e.starts_with(crate::formatstr::INVALID_FORMAT_MARK) => "!".to_string(),
+        Err(e) => format!("refused: {e}"),
+    }
+}
+
+fn fitted(s: &str, length: i32) -> String {
+    let cut: String = s.chars().take(length.unsigned_abs() as usize).collect();
+    super::pad(cut, length)
+}
+
+#[test]
+fn region_separators_of_format_strings() {
+    let mut wrong = Vec::new();
+    for &(template, kind, pattern) in REGION_CELLS {
+        let v = match kind {
+            'I' => Value::Integer(1234567),
+            'D' => Value::Decimal("1234567.5".parse::<Decimal>().unwrap()),
+            _ => Value::Decimal("-1234.5".parse::<Decimal>().unwrap()),
+        };
+        for (region, thousands, decimal) in REGIONS {
+            let want: String = pattern
+                .chars()
+                .map(|c| match c {
+                    'T' => thousands,
+                    'P' => decimal,
+                    c => c,
+                })
+                .collect();
+            let plain = text(&v, 0, template, None);
+            for length in [0, 5, 14, -5] {
+                let want = if want == "!" || length == 0 {
+                    want.clone()
+                } else {
+                    fitted(&want, length)
+                };
+                take_hits();
+                let got = text(&v, length, template, Some(region));
+                let hits = take_hits();
+                if got != want {
+                    wrong.push(format!("{region} {template} {kind} {length}: {got:?}, BC {want:?}"));
+                }
+                // A region that changes the text runs under the assumption.
+                if length == 0 && got == want && want != "!" && want != plain && hits.is_empty() {
+                    wrong.push(format!("{region} {template} {kind}: unmarked"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+#[test]
+fn format_strings_with_a_length_of_the_probe() {
+    let mut wrong = Vec::new();
+    for &(value, length, template, want) in LENGTH_CELLS {
+        let v = if value.contains('.') {
+            Value::Decimal(value.parse::<Decimal>().unwrap())
+        } else {
+            Value::Integer(value.parse().unwrap())
+        };
+        take_hits();
+        let got = text(&v, length, template, None);
+        let hits = take_hits();
+        if got != want {
+            wrong.push(format!("{value} {length} {template}: {got:?}, BC {want:?}"));
+        }
+        // A positive length of a Decimal under a `<Comma` string is measured by the open probe only.
+        if length > 0 && template.contains("<Comma") && !hits.contains(&Assumption::FormatLengthNumberString) {
+            wrong.push(format!("{value} {length} {template}: unmarked"));
+        }
+    }
+    assert!(wrong.is_empty(), "{} wrong:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// The format string, the value (`I` 1234567, `D` 1234567.5, `N` -1234.5) and the text: `T` is the region's thousands
+/// separator, `P` its decimal separator, any other character stands for itself; `!` is the invalid-format error.
+const REGION_CELLS: &[(&str, char, &str)] = &[
+    ("<Integer Thousand>", 'I', "1T234T567"),
+    ("<Integer Thousand>", 'D', "1T234T567"),
+    ("<Integer Thousand>", 'N', "1T234"),
+    ("<Integer><Decimals>", 'I', "!"),
+    ("<Integer><Decimals>", 'D', "1234567P5"),
+    ("<Integer><Decimals>", 'N', "1234P5"),
+    ("<Integer Thousand><Decimals>", 'I', "!"),
+    ("<Integer Thousand><Decimals>", 'D', "1T234T567P5"),
+    ("<Integer Thousand><Decimals>", 'N', "1T234P5"),
+    ("<Sign><Integer><Decimals><Comma,.>", 'I', "!"),
+    ("<Sign><Integer><Decimals><Comma,.>", 'D', "1234567.5"),
+    ("<Sign><Integer><Decimals><Comma,.>", 'N', "-1234.5"),
+    ("<Sign><Integer><Decimals><Comma,,>", 'I', "!"),
+    ("<Sign><Integer><Decimals><Comma,,>", 'D', "1234567,5"),
+    ("<Sign><Integer><Decimals><Comma,,>", 'N', "-1234,5"),
+    ("<Integer><1000Character,.>", 'I', "1.234.567"),
+    ("<Integer><1000Character,.>", 'D', "1.234.567"),
+    ("<Integer><1000Character,.>", 'N', "1.234"),
+    ("<Integer><1000Character,.><Decimals><Comma,,>", 'I', "!"),
+    ("<Integer><1000Character,.><Decimals><Comma,,>", 'D', "1.234.567,5"),
+    ("<Integer><1000Character,.><Decimals><Comma,,>", 'N', "1.234,5"),
+    ("a.b,c <Integer> d.e,f", 'I', "a.b,c 1234567 d.e,f"),
+    ("a.b,c <Integer> d.e,f", 'D', "a.b,c 1234567 d.e,f"),
+    ("a.b,c <Integer> d.e,f", 'N', "a.b,c 1234 d.e,f"),
+    ("<Sign><Integer><Decimals,3>", 'I', "!"),
+    ("<Sign><Integer><Decimals,3>", 'D', "1234567P50"),
+    ("<Sign><Integer><Decimals,3>", 'N', "-1234P50"),
+    ("<Precision,2:2><Standard Format,0>", 'I', "1234567"),
+    ("<Precision,2:2><Standard Format,0>", 'D', "1T234T567P50"),
+    ("<Precision,2:2><Standard Format,0>", 'N', "-1T234P50"),
+    ("<Integer Thousand><1000Character,,>", 'I', "1,234,567"),
+    ("<Integer Thousand><1000Character,,>", 'D', "1,234,567"),
+    ("<Integer Thousand><1000Character,,>", 'N', "1,234"),
+    ("<Sign><Integer Thousand><Decimals><Comma,.>", 'I', "!"),
+    ("<Sign><Integer Thousand><Decimals><Comma,.>", 'D', "1T234T567.5"),
+    ("<Sign><Integer Thousand><Decimals><Comma,.>", 'N', "-1T234.5"),
+    ("<Precision,1:1><Standard Format,0><Comma,,>", 'I', "1234567"),
+    ("<Precision,1:1><Standard Format,0><Comma,,>", 'D', "1T234T567,5"),
+    ("<Precision,1:1><Standard Format,0><Comma,,>", 'N', "-1T234,5"),
+    ("<Sign><Integer><Decimals,3><Comma,.>", 'I', "!"),
+    ("<Sign><Integer><Decimals,3><Comma,.>", 'D', "1234567.50"),
+    ("<Sign><Integer><Decimals,3><Comma,.>", 'N', "-1234.50"),
+    ("<Standard Format,0>", 'I', "1234567"),
+    ("<Standard Format,0>", 'D', "1T234T567P5"),
+    ("<Standard Format,0>", 'N', "-1T234P5"),
+];
+
+/// Without a region: the value, the length, the format string and the text (assumption format-length-number-string).
+const LENGTH_CELLS: &[(&str, i32, &str, &str)] = &[
+    ("1234.5", 0, "<Sign><Integer><Decimals,3><Comma,.>", "1234.50"),
+    ("1234.5", 3, "<Sign><Integer><Decimals,3><Comma,.>", "123"),
+    ("1234.5", 10, "<Sign><Integer><Decimals,3><Comma,.>", "   1234.50"),
+    ("1234.5", -3, "<Sign><Integer><Decimals,3><Comma,.>", "123"),
+    ("1234.5", -10, "<Sign><Integer><Decimals,3><Comma,.>", "1234.50"),
+    ("1234.5", -20, "<Sign><Integer><Decimals,3><Comma,.>", "1234.50"),
+    ("1234.5", 20, "<Sign><Integer><Decimals,3><Comma,.>", "             1234.50"),
+    ("1234.5", 0, "<Precision,1:1><Standard Format,1><Comma,,>", "1234,5"),
+    ("1234.5", 3, "<Precision,1:1><Standard Format,1><Comma,,>", "123"),
+    ("1234.5", 6, "<Precision,1:1><Standard Format,1><Comma,,>", "1234,5"),
+    ("1234.5", 14, "<Precision,1:1><Standard Format,1><Comma,,>", "        1234,5"),
+    ("1234.5", -3, "<Precision,1:1><Standard Format,1><Comma,,>", "123"),
+    ("1234.5", -6, "<Precision,1:1><Standard Format,1><Comma,,>", "1234,5"),
+    ("1234.5", -14, "<Precision,1:1><Standard Format,1><Comma,,>", "1234,5"),
+    ("-1234.5", 0, "<Precision,1:1><Standard Format,1><Comma,,>", "-1234,5"),
+    ("-1234.5", 3, "<Precision,1:1><Standard Format,1><Comma,,>", "-12"),
+    ("-1234.5", 6, "<Precision,1:1><Standard Format,1><Comma,,>", "-1234,"),
+    ("-1234.5", 14, "<Precision,1:1><Standard Format,1><Comma,,>", "       -1234,5"),
+    ("-1234.5", -3, "<Precision,1:1><Standard Format,1><Comma,,>", "-12"),
+    ("-1234.5", -6, "<Precision,1:1><Standard Format,1><Comma,,>", "-1234,"),
+    ("-1234.5", -14, "<Precision,1:1><Standard Format,1><Comma,,>", "-1234,5"),
+    ("1234.5", 0, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234.5 "),
+    ("1234.5", 3, "<Precision,1:1><Standard Format,3><Comma,,>", "1,2"),
+    ("1234.5", 6, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234."),
+    ("1234.5", 14, "<Precision,1:1><Standard Format,3><Comma,,>", "      1,234.5 "),
+    ("1234.5", -3, "<Precision,1:1><Standard Format,3><Comma,,>", "1,2"),
+    ("1234.5", -6, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234."),
+    ("1234.5", -14, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234.5 "),
+    ("-1234.5", 0, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234.5-"),
+    ("-1234.5", 3, "<Precision,1:1><Standard Format,3><Comma,,>", "1,2"),
+    ("-1234.5", 6, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234."),
+    ("-1234.5", 14, "<Precision,1:1><Standard Format,3><Comma,,>", "      1,234.5-"),
+    ("-1234.5", -3, "<Precision,1:1><Standard Format,3><Comma,,>", "1,2"),
+    ("-1234.5", -6, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234."),
+    ("-1234.5", -14, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234.5-"),
+    ("1234.5", 0, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5 "),
+    ("1234.5", 3, "<Precision,1:1><Standard Format,4><Comma,,>", "123"),
+    ("1234.5", 6, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5"),
+    ("1234.5", 14, "<Precision,1:1><Standard Format,4><Comma,,>", "       1234.5 "),
+    ("1234.5", -3, "<Precision,1:1><Standard Format,4><Comma,,>", "123"),
+    ("1234.5", -6, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5"),
+    ("1234.5", -14, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5 "),
+    ("-1234.5", 0, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5-"),
+    ("-1234.5", 3, "<Precision,1:1><Standard Format,4><Comma,,>", "123"),
+    ("-1234.5", 6, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5"),
+    ("-1234.5", 14, "<Precision,1:1><Standard Format,4><Comma,,>", "       1234.5-"),
+    ("-1234.5", -3, "<Precision,1:1><Standard Format,4><Comma,,>", "123"),
+    ("-1234.5", -6, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5"),
+    ("-1234.5", -14, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5-"),
+    ("1234.5", 0, "<Standard Format,9><Comma,,>", "1234,5"),
+    ("1234.5", 3, "<Standard Format,9><Comma,,>", "123"),
+    ("1234.5", 6, "<Standard Format,9><Comma,,>", "1234,5"),
+    ("1234.5", 14, "<Standard Format,9><Comma,,>", "        1234,5"),
+    ("1234.5", -3, "<Standard Format,9><Comma,,>", "123"),
+    ("1234.5", -6, "<Standard Format,9><Comma,,>", "1234,5"),
+    ("1234.5", -14, "<Standard Format,9><Comma,,>", "1234,5"),
+    ("-1234.5", 0, "<Standard Format,9><Comma,,>", "-1234,5"),
+    ("-1234.5", 3, "<Standard Format,9><Comma,,>", "-12"),
+    ("-1234.5", 6, "<Standard Format,9><Comma,,>", "-1234,"),
+    ("-1234.5", 14, "<Standard Format,9><Comma,,>", "       -1234,5"),
+    ("-1234.5", -3, "<Standard Format,9><Comma,,>", "-12"),
+    ("-1234.5", -6, "<Standard Format,9><Comma,,>", "-1234,"),
+    ("-1234.5", -14, "<Standard Format,9><Comma,,>", "-1234,5"),
+    ("1234.5", 6, "<Standard Format,2>", "1234.5"),
+    ("1234.5", -6, "<Standard Format,2>", "1234.5"),
+    ("333", 2, "<Standard Format,0>", "33"),
+    ("42", 5, "<Standard Format,0>", "   42"),
+    ("123", 3, "<Standard Format,0>", "123"),
+    ("1234.5", 4, "<Standard Format,1>", "1234"),
+];
