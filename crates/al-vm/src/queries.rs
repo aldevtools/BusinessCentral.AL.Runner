@@ -2001,12 +2001,7 @@ impl Session {
 
     /// Groups the joined rows by the non-aggregated columns and aggregates the rest. A group returns the values of
     /// its first joined row, the lowest primary key (assumption `query-text-trailing-blanks`).
-    fn group_rows(
-        &mut self,
-        def: &ir::Query,
-        plan: &Plan,
-        joined: Vec<JoinedRow>,
-    ) -> Result<Vec<QueryRow>, Signal> {
+    fn group_rows(&mut self, def: &ir::Query, plan: &Plan, joined: Vec<JoinedRow>) -> Result<Vec<QueryRow>, Signal> {
         use ir::QueryMethod as M;
         let group_cols: Vec<usize> = def
             .columns
