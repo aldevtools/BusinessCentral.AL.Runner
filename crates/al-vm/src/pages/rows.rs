@@ -708,11 +708,9 @@ impl Session {
         let agcr = self.declares(st, "onaftergetcurrrecord");
         // A part on the row its OnOpenPage left Rec on reads the row again before the rows above, also when its view
         // ends inside the window (probe PR 2119 pages/parts/PartOpenOnGetRowShapes.al
-        // OpenEdit_ListPlus_NoAsk_BlankKeyGetRow0 `O0;P0;P1;P2;P0;P-1;P-2;`).
-        // On its start row a Card or ListPlus reads the row again before the rows above, not after them (`B2 B3 B2 B1`).
-        let on_start_row = moved_open && self.get_record_only_on_start_row(st, &rec)?;
-        let single =
-            !agcr && !self.reads_as_part(st) && end_reached && !st.borrow().part_row_read_deferred && !on_start_row;
+        // OpenEdit_ListPlus_NoAsk_BlankKeyGetRow0 `O0;P0;P1;P2;P0;P-1;P-2;`). On S (start row) too: `B2 B3 B2 B1`.
+        let on_s = moved_open && self.get_record_only_on_start_row(st, &rec)?;
+        let single = !agcr && !self.reads_as_part(st) && end_reached && !st.borrow().part_row_read_deferred && !on_s;
         // A view of one row without OnAfterGetCurrRecord is read once, on a page and in a part (pages/list-order/
         // corpus:"LT AI List Navigation Order"/Next_OneRow_Plain#'open' Next_OneRow_Plain `open` = `R:R1001`; corpus:"LT PartView Filter"/OpenView_GreaterThanTenView_ReadsAtOpen,
         // corpus:"LT PartView Filter"/OpenEdit_GreaterThanTenView_ReadsAtOpen#'open-ConstTen' `open-ConstTen` = `AGR(H1/10)` once).
@@ -734,7 +732,7 @@ impl Session {
         if (end_reached || (opening && self.declares(st, "onaftergetcurrrecord")))
             && !self.reads_as_part(st)
             && !one_row_read_once
-            && !on_start_row
+            && !on_s
             && !st.borrow().lookup_left.next_plain()
             && !self.get_record_only_filter_refill(st, opening)?
             && !st.borrow().part_row_read_deferred
