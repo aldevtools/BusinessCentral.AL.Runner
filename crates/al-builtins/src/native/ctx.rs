@@ -452,6 +452,11 @@ pub trait Ctx: FormatCtx {
     fn copy_stream_dotnet(&mut self, _out: &Value, _src: &Value, _count: Option<i64>) -> Option<Result<(), Signal>> {
         None
     }
+    /// The member names of an Option that shows `shown`, the captions of the record field its variable is (a subscriber's
+    /// parameter without members). `None` for every other member list.
+    fn option_names_behind(&self, _shown: &std::sync::Arc<[String]>) -> Option<std::sync::Arc<[String]>> {
+        None
+    }
     /// `Evaluate(RecordId, Text)`: the RecordId the text names (a table name, then `:` and the key), `Ok(None)` where no table
     /// is named or the key is not a value of its type. `None` where the context has no program.
     fn evaluate_record_id(
