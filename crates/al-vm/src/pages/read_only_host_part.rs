@@ -27,7 +27,7 @@
 //!   reads of the page and its controls, the View action, and after OpenEdit or OpenView `First`, `Previous`, `Next`,
 //!   `Last`, `GoToKey`, `GoToRecord` and a filter, also on a host that shows no row and a move that fails (`HostReadsRo*`,
 //!   `NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`, `BareSrc_Open*`, `Two_*`); without a source table `First`, `Previous`,
-//!   `Next` and `Last` (`Bare_*_Host*`; `GoToKey` and a filter do not run there);
+//!   `Next` and `Last` (`Bare_*_Host*`; `GoToKey`, `GoToRecord` and a filter do not run there);
 //! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
 //!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but Caption, PageType, SourceTable,
 //!   InsertAllowed, ModifyAllowed, DeleteAllowed, Editable, ApplicationArea and UsageCategory. InsertAllowed,
