@@ -44,6 +44,12 @@ struct RulePart {
     linked: bool,
 }
 
+/// Whether part `st` locked itself in OnOpenPage and that lock still holds (module header).
+fn own_lock_holds(st: &St) -> bool {
+    let s = st.borrow();
+    s.editable_off && !s.control_was_not_editable
+}
+
 /// Runs `read`; its assumption marks are returned, not added to the test's.
 pub(super) fn marks_apart<T>(read: impl FnOnce() -> T) -> (T, HitBits) {
     let before = take_hit_bits();
@@ -206,7 +212,7 @@ impl Session {
         if !(part.list_part && part.linked && part.host_has_source) {
             return false;
         }
-        let own_lock = st.borrow().editable_off && !st.borrow().control_was_not_editable;
+        let own_lock = own_lock_holds(st);
         let (lets, _) = marks_apart(|| self.host_lets(&part.host, part.idx, true));
         let denied = own_lock || matches!(lets, Ok(false));
         if denied {
@@ -235,13 +241,12 @@ impl Session {
     /// again after every step of the host: an action, a validate, a move (cells `PartOpen_FlagFlagRead`,
     /// `_ValidateValidateRead`, `_MoveBackRead`, `_MoveToMoveBackToRead`: no read between the two turns, and the lock is gone).
     pub(super) fn note_locked_parts(&mut self, host: &St) {
-        let locked = |p: &St| p.borrow().editable_off && !p.borrow().control_was_not_editable;
         let parts: Vec<St> = host
             .borrow()
             .parts
             .iter()
             .map(|(_, p)| p.clone())
-            .filter(locked)
+            .filter(|p| own_lock_holds(p))
             .collect();
         for part in parts {
             self.note_part_not_editable(&part);

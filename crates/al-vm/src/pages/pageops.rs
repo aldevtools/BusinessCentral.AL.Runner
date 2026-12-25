@@ -1037,7 +1037,8 @@ impl Session {
                     }
                     // After `CurrPage.Editable(false)` in an action, page code in the same action reads No
                     // (corpus:page:"LT TC Curr List", corpus:"LT TC Bare Page Methods"/SetEditableFalse_BareMatchesCurrPage); the next
-                    // action reads the page's own value (corpus:"LT P82 CurrPage"/Editable_ReadInTrigger). What `Editable(true)` there reads back is not pinned: on an editable page it reads Yes as before, on a read-only page it is refused.
+                    // action reads the page's own value (corpus:"LT P82 CurrPage"/Editable_ReadInTrigger). What
+                    // `Editable(true)` there reads back is not pinned: Yes on an editable page as before, refused on a read-only one.
                     None if st.borrow().editable_set_later == Some(false) => Ok(Value::Boolean(false)),
                     None if st.borrow().editable_set_later == Some(true) && !self.editable_to_own_code(st) => {
                         unsupported(
