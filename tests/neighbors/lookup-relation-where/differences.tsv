@@ -15,3 +15,4 @@ LWN Tests Two::RelatedListIsCaption	ASSUMED lookup-list-where-relation,ran-after
 LWN Tests Two::RelatedListIsHiddenColumn	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2625)
 LWN Tests Two::RelatedListIsParts	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2625)
 LWN Tests Two::RelatedListIsSystemPart	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2625)
+LWN Tests Two::RelatedListIsShowCaption	ASSUMED lookup-list-where-relation,ran-after-refused-step (corpus PR 2760)
