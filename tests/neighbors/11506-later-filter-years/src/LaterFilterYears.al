@@ -441,8 +441,33 @@ report 50104 "NB LFY Page None"
     }
 }
 
-// Code in a report and on its request page. Every test has the answer of main: the years 2039 to 2049 refuse. The expected
-// texts are assumed, not measured, for code on a request page and in a report procedure without a run.
+report 50105 "NB LFY Quiet"
+{
+    UseRequestPage = false;
+    dataset
+    {
+        dataitem(Item; "NB LFY Row")
+        {
+            column(Id; Id) { }
+        }
+    }
+}
+
+codeunit 50105 "NB LFY Report Events"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Reporting Triggers", 'SubstituteReport', '', false, false)]
+    local procedure ReadInEvent(ReportId: Integer; RunMode: Option Normal,ParametersOnly,Execute,Print,SaveAs,RunModal; RequestPageXml: Text; RecordRef: RecordRef; var NewReportId: Integer)
+    var
+        Log: Codeunit "NB LFY Log";
+    begin
+        if Log.GetRegion() = 'substitute' then
+            Log.Read();
+    end;
+}
+
+// Code in a report, on its request page and in what a report call raises. Every test has the answer of main: the years 2039 to
+// 2049 refuse. The expected texts are assumed, not measured, for code on a request page, in a handler or an event of the call,
+// and in a report procedure without a run.
 codeunit 50103 "NB LFY Report Tests"
 {
     Subtype = Test;
@@ -582,6 +607,42 @@ codeunit 50103 "NB LFY Report Tests"
         Parameters := PageNone.RunRequestPage();
         if not Parameters.Contains('=1(2039-03-05)') then
             Error('got <%1>', Parameters);
+    end;
+
+    [Test]
+    [HandlerFunctions('DeReportHandler')]
+    procedure RunRequestPage_De_ReportHandler_2039()
+    begin
+        Log.Start('', 20390305D);
+        if Report.RunRequestPage(Report::"NB LFY Page De") <> '' then;
+        CheckResult('05.03.39');
+    end;
+
+    [Test]
+    procedure Run_Subscriber_2039()
+    begin
+        Log.Start('substitute', 20390305D);
+        Report.Run(Report::"NB LFY Quiet");
+        CheckResult('03/05/39');
+    end;
+
+    [Test]
+    procedure SetTableView_SaveAs_2039()
+    var
+        Row: Record "NB LFY Row";
+        Quiet: Report "NB LFY Quiet";
+        OutStr: OutStream;
+    begin
+        Row.SetRange(Day, 20390305D);
+        Quiet.SetTableView(Row);
+        Row.Output.CreateOutStream(OutStr);
+        Quiet.SaveAs('', ReportFormat::Xml, OutStr);
+    end;
+
+    [ReportHandler]
+    procedure DeReportHandler(var PageDe: Report "NB LFY Page De")
+    begin
+        Log.Read();
     end;
 
     [RequestPageHandler]

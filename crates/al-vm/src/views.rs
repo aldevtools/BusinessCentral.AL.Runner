@@ -250,14 +250,17 @@ impl Session {
         Ok(text)
     }
 
-    /// A report was started (its OnInitReport and its request page count), or a procedure of a report is on the call stack.
+    /// A call of a report builtin runs (with all it raises: events, handlers, the request page), a report was started another
+    /// way, or a procedure of a report is on the call stack.
     fn report_code_runs(&self) -> bool {
         use al_ir::ObjKind::{Report, ReportExtension};
         let of_report = |&f: &usize| {
             let o = &self.engine.program.objects[f];
             o.is_kind(Report) || o.is_kind(ReportExtension)
         };
-        !self.report.report_preview_pinned.is_empty() || self.frames.iter().any(of_report)
+        self.report.report_calls > 0
+            || !self.report.report_preview_pinned.is_empty()
+            || self.frames.iter().any(of_report)
     }
 
     pub(crate) fn filter_text(&self, e: &FilterExpr) -> Result<String, Signal> {
