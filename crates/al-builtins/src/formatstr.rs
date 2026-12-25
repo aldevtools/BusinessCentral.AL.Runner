@@ -1787,7 +1787,7 @@ mod tests {
         );
     }
 
-    // Only Length 0 is pinned (corpus:"LT FCM Tests" Format_SignIntegerDecimalsWidth3Comma_*); a nonzero Length is refused.
+    // corpus:"LT FCM Tests" Format_SignIntegerDecimalsWidth3Comma_* pin Length 0; another Length fits that text (assumed).
     #[test]
     fn decimal_sign_integer_decimals_width_three_comma_dot_with_length_is_fitted() {
         struct Context;

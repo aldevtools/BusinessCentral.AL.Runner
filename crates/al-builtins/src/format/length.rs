@@ -212,7 +212,8 @@ pub(crate) fn with_format_string(
 
 /// `Format(v, length, template)` of an Integer, a BigInteger or a Decimal whose text without a length is `bare`: that
 /// text `fitted` to the length (the one rule of every format string: corpus PR 2711, format-evaluate/format-length/
-/// FormatLengthNumberString.al, not yet pinned: assumption format-length-number-string). The cells the pinned corpus
+/// FormatLengthNumberString.al, FormatLengthNumberRegion.al and FormatLengthNumberSeparators.al, not yet pinned:
+/// assumption format-length-number-string). The cells the pinned corpus
 /// measures run unmarked: `PINNED_NUMBER_STRING_CELLS`, a lone `<Standard Format,N>` by `lone_standard_format`, and a
 /// Decimal in a positive length under a string without `<1000Character` and `<Decimals,3><Comma,.>`, where a `<Comma` string
 /// does not cut (corpus:"LT P86 Format Decimal"/Len_WithFormatString; a cut one is pinned by
@@ -426,7 +427,7 @@ const DATE_STRING_CELLS: &[(Temporal, &str, bool, Ordering)] = {
     ]
 };
 
-/// Whether a value of `kind` under `template`, by the sign of the length and the fit, is one of `cells` (`INTEGER_STRING_CELLS`
+/// Whether a value of `kind` under `template`, by the sign of the length and the fit, is one of `cells` (`PINNED_NUMBER_STRING_CELLS`
 /// with `integer_kind`, `DATE_STRING_CELLS` with `temporal_kind`).
 fn string_cell<'a, K: PartialEq>(
     kind: Option<K>,
@@ -1037,7 +1038,7 @@ mod tests {
 
     /// Issue 8652: the cells of corpus:"FLF Integer" (FormatLengthIntegerString.al) give its text unmarked.
     #[test]
-    fn the_integer_string_cells_run_flagged() {
+    fn the_integer_string_cells_run_unmarked() {
         let int = Value::Integer;
         let big = Value::BigInteger;
         for (v, length, template, want) in [

@@ -155,11 +155,115 @@ codeunit 78650 "Neighbors FmtLen Number Tests"
     [Test]
     procedure BigInteger_RegionDeDE_Fitted()
     var
+        B: BigInteger;
+    begin
+        B := 1234567;
+        ExpectRegion('1.234', B, 5, '<Integer Thousand>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S1()
+    begin
+        ExpectRegion('     1.234.567', 1234567.5, 14, '<Integer Thousand>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S2()
+    begin
+        ExpectRegion('     1234567,5', 1234567.5, 14, '<Integer><Decimals>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S3()
+    begin
+        ExpectRegion('   1.234.567,5', 1234567.5, 14, '<Integer Thousand><Decimals>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S4()
+    begin
+        ExpectRegion('     1234567.5', 1234567.5, 14, '<Sign><Integer><Decimals><Comma,.>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S5()
+    begin
+        ExpectRegion('     1234567,5', 1234567.5, 14, '<Sign><Integer><Decimals><Comma,,>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S6()
+    begin
+        ExpectRegion('     1.234.567', 1234567.5, 14, '<Integer><1000Character,.>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S7()
+    begin
+        ExpectRegion('   1.234.567,5', 1234567.5, 14, '<Integer><1000Character,.><Decimals><Comma,,>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S8()
+    begin
+        ExpectRegion('a.b,c 1234567 ', 1234567.5, 14, 'a.b,c <Integer> d.e,f');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S9()
+    begin
+        ExpectRegion('    1234567,50', 1234567.5, 14, '<Sign><Integer><Decimals,3>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S10()
+    begin
+        ExpectRegion('  1.234.567,50', 1234567.5, 14, '<Precision,2:2><Standard Format,0>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S11()
+    begin
+        ExpectRegion('     1,234,567', 1234567.5, 14, '<Integer Thousand><1000Character,,>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S12()
+    begin
+        ExpectRegion('   1.234.567.5', 1234567.5, 14, '<Sign><Integer Thousand><Decimals><Comma,.>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S13()
+    begin
+        ExpectRegion('   1.234.567,5', 1234567.5, 14, '<Precision,1:1><Standard Format,0><Comma,,>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S14()
+    begin
+        ExpectRegion('    1234567.50', 1234567.5, 14, '<Sign><Integer><Decimals,3><Comma,.>');
+    end;
+
+    [Test]
+    procedure RegionDeDE_S15()
+    begin
+        ExpectRegion('   1.234.567,5', 1234567.5, 14, '<Standard Format,0>');
+    end;
+
+    [Test]
+    procedure ThousandAndSeparator_WithoutRegion()
+    begin
+        Expect('1,234,567', Format(1234567, 0, '<Integer Thousand><1000Character,,>'));
+    end;
+
+    local procedure ExpectRegion(Want: Text; Value: Variant; Length: Integer; FormatText: Text)
+    var
         Rep: Report "Neighbors FmtLen Region";
     begin
-        Rep.SetRegion('de-DE');
+        Rep.SetCall('de-DE', Value, Length, FormatText);
         Rep.RunModal();
-        Expect('1.234', Rep.Got());
+        Expect(Want, Rep.Got());
     end;
 }
 
@@ -169,21 +273,24 @@ report 78651 "Neighbors FmtLen Region"
     UseRequestPage = false;
 
     trigger OnPreReport()
-    var
-        B: BigInteger;
     begin
         CurrReport.FormatRegion := Region;
-        B := 1234567;
-        Result := Format(B, 5, '<Integer Thousand>');
+        Result := Format(Value, Length, FormatText);
     end;
 
     var
         Region: Text;
+        FormatText: Text;
         Result: Text;
+        Value: Variant;
+        Length: Integer;
 
-    procedure SetRegion(NewRegion: Text)
+    procedure SetCall(NewRegion: Text; NewValue: Variant; NewLength: Integer; NewFormat: Text)
     begin
         Region := NewRegion;
+        Value := NewValue;
+        Length := NewLength;
+        FormatText := NewFormat;
     end;
 
     procedure Got(): Text
