@@ -57,9 +57,10 @@ impl HeldLogins {
 }
 
 /// BC asks the subscribers for a table's setup once per session, and every codeunit on the hub runs in one, while each has
-/// a session of its own here that takes only the login's answers. A later codeunit's ask of a table an earlier one asked is
+/// a session of its own here that takes only the login's answers (corpus PR 2755, LgnHeldLoginAfterChange.al:572, :627,
+/// :682). A later codeunit's ask of a table an earlier one asked is
 /// an ask BC does not make: it runs for what the subscribers set in this session's SingleInstance codeunits, which start
-/// fresh, but the first answer stands (corpus PR 2755, LgnHeldLoginAfterChange.al LGH_Codeunit_InsertUnasked).
+/// fresh, but the first answer stands (LgnHeldLoginAfterChange.al:586, :641, :696).
 impl Session {
     /// The held logins as the later codeunits take them, with the setups this session holds an answer of.
     pub(crate) fn held_logins_left(&self) -> HeldLogins {
