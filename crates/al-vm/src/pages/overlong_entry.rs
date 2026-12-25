@@ -354,6 +354,10 @@ impl Session {
             || (Self::holds_unsaved(st) && (self.is_confirmation_dialog(st) || self.is_standard_dialog(st)))
     }
 
+    fn is_navigate_page(&self, st: &St) -> bool {
+        self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::NavigatePage)
+    }
+
     fn is_standard_dialog(&self, st: &St) -> bool {
         self.engine().object_facts[st.borrow().object as usize].page_type_lower() == "standarddialog"
     }
@@ -414,8 +418,13 @@ impl Session {
         };
         assume(Assumption::OverlongEntryHeldForSave);
         // The parts take no new line any more, New() on them is refused: Next() on a part's last row answers No
-        // (corpus-pr2633:"LT OVN Own Row Tests", "LT OVN Part Call Tests").
-        for part in Self::parts_that_are_open(st) {
+        // (corpus-pr2633:"LT OVN Own Row Tests", "LT OVN Part Call Tests"). Those of a NavigatePage keep it.
+        let parts = if self.is_navigate_page(st) {
+            Vec::new()
+        } else {
+            Self::parts_that_are_open(st)
+        };
+        for part in parts {
             let mut p = part.borrow_mut();
             if p.cursor == Cursor::Row && !p.draft {
                 p.new_line = false;
@@ -493,6 +502,18 @@ impl Session {
         }
         if failed.is_none() && !Self::holds_unsaved(st) {
             return None;
+        }
+        // New() where the page denies it saves nothing: it raises that denial, and the entry stays as it was, held or failed, on
+        // every page type and on a part (standalone-r9-new-on-closed-lists-11383: NiLC, NiOth, PartOwn).
+        if name == PageMethod::New {
+            match self.insert_denied(st) {
+                Ok(false) => {}
+                Ok(true) => {
+                    assume(Assumption::OverlongEntryHeldForSave);
+                    return None;
+                }
+                Err(e) => return Some(Err(e)),
+            }
         }
         let answer = self.failed_page_answer(st, name)?;
         if failed.is_none() && self.is_confirmation_dialog(st) {
@@ -751,12 +772,10 @@ impl Session {
         let failed = host.borrow().held_entries.failed()?;
         match name {
             PageMethod::Value | PageMethod::ValidationErrorCount => None,
-            // The part of a NavigatePage still takes a new line (standalone-r8-row-triggers-and-part-hosts-11383: FldNP_New).
-            PageMethod::New
-                if failed == FailedBy::Step
-                    && self.engine.object_facts[host.borrow().object as usize].page_type
-                        != Some(al_ir::PageType::NavigatePage) =>
-            {
+            // The part of a NavigatePage goes on as before: New(), Next() to its new line, Editable()
+            // (standalone-r9-new-on-closed-lists-11383: Np FldNP_*, NoLNP_*).
+            _ if failed == FailedBy::Step && self.is_navigate_page(&host) => None,
+            PageMethod::New if failed == FailedBy::Step => {
                 assume(Assumption::OverlongEntryHeldForSave);
                 Some(Err(self.new_denied_error(st).unwrap_or_else(|refused| refused)))
             }

@@ -77,13 +77,7 @@ impl Session {
     /// corpus:"ONG Tests" New_OnAnOpenCard_RunsOnAfterGetCurrRecordForTheNewRecord).
     fn new_record(&mut self, st: &St) -> Result<Value, Signal> {
         self.refuse_read_only_part(st, "New()")?;
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        // A request page without a SourceTable denies New() as InsertAllowed = false does
-        // (corpus:"LT P105 RpNav Tests"/P105_New).
-        let insert_denied = flag_denied(&engine, object, "InsertAllowed")?
-            || (self.is_request_page(st) && !self.has_source(st))
-            || self.no_source_new_denied(st);
+        let insert_denied = self.insert_denied(st)?;
         // A request page is pinned only where InsertAllowed is false: the error names the report and `Id = 0`
         // (corpus:"LT Y Request Page Tests"/DeleteAllowedModifyAllowed_False_Refuse). Which row a new line gets and whether the request page writes the
         // row it leaves are not pinned (the AutoSplitKey cases of the same file go by rules the corpus does not settle).
@@ -133,6 +127,15 @@ impl Session {
                 }
             }
         }
+    }
+
+    /// Whether page `st` denies `New()` by itself: InsertAllowed = false, or a request page without a SourceTable
+    /// (corpus:"LT P105 RpNav Tests"/P105_New).
+    pub(super) fn insert_denied(&self, st: &St) -> Result<bool, Signal> {
+        let object = st.borrow().object as usize;
+        Ok(flag_denied(&self.engine(), object, "InsertAllowed")?
+            || (self.is_request_page(st) && !self.has_source(st))
+            || self.no_source_new_denied(st))
     }
 
     /// The error of a `New()` the page denies: the text names the page (`new_denied_page_name`) and its id, the code is
