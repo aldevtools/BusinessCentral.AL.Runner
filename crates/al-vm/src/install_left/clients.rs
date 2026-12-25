@@ -213,6 +213,9 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         next_bound_fields,
         publisher_bound_fields,
         next_option_hops,
+        next_option_shown,
+        publisher_captions,
+        captions_shown,
         next_hand_on_origins,
         next_option_carried,
         publisher_option_carried,
@@ -283,6 +286,9 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         reads::as_new(next_bound_fields.is_none(), "events.next_bound_fields"),
         reads::as_new(publisher_bound_fields.is_none(), "events.publisher_bound_fields"),
         reads::as_new(next_option_hops.is_empty(), "events.next_option_hops"),
+        reads::as_new(next_option_shown.is_empty(), "events.next_option_shown"),
+        reads::as_new(publisher_captions.is_none(), "events.publisher_captions"),
+        reads::as_new(captions_shown.is_empty(), "events.captions_shown"),
         reads::as_new(next_hand_on_origins.is_empty(), "events.next_hand_on_origins"),
         reads::as_new(next_option_carried.is_empty(), "events.next_option_carried"),
         reads::as_new(publisher_option_carried.is_empty(), "events.publisher_option_carried"),
@@ -408,7 +414,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         // With `print_only_if_detail`: held to false by [`report_as_new`], compared by value by [`report_stop`].
         zero_date_view_failed: _,
         // Set and taken inside one request page handler call.
-        page_save_cancel: _,
+        page_save_raised: _,
         report_executed,
         execute_parameters,
         report_run_modal_done,

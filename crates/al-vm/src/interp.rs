@@ -100,21 +100,19 @@ impl Session {
         f: &mut Frame,
     ) -> Result<Value, Signal> {
         self.ret_used = ret_used;
-        // The variable a KeyRef method is called on, for `keyref_unassigned_measured`; cleared once the native returns.
-        let keyref_call = matches!(
-            recv,
-            Some(Value::Library(al_builtins::library_kind::LibraryKind::KeyRef, _))
-        );
-        if keyref_call {
-            self.keyref_receiver_local = self.keyref_receiver_measured(receiver, f);
+        // The variable a method of a KeyRef or of a FieldRef never assigned is called on, for `keyref_unassigned_measured` and
+        // `fieldref_never_assigned_filter`; cleared once the native returns.
+        let ref_call = crate::unopened_refs::reads_receiver_local(recv.as_ref());
+        if ref_call {
+            self.ref_receiver_local = self.ref_receiver_measured(receiver, f);
         }
         // A background task this call enqueued runs once the call wrote its arguments back; one that a call further out
         // enqueued waits for that call.
         let drain_pending = self.pages.bg_drain_after_call.is_some();
         let before = crate::var_decimal_field::field_receiver_before(receiver, recv.as_ref());
         let ret = al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
-        if keyref_call {
-            self.keyref_receiver_local = false;
+        if ref_call {
+            self.ref_receiver_local = false;
         }
         let ret = match ret {
             Err(e @ Signal::Error(_)) if al_builtins::moduleinfo::writes_var_on_error(id) => {
@@ -202,6 +200,7 @@ impl Session {
             f.locals[*i] = v;
             return Ok(());
         }
+        let v = crate::unopened_refs::fieldref_handed_out(v);
         let v = self.rendered_into_place(p, v, f)?;
         let v = if class == al_builtins::builtin_id::Class::InStreamRead {
             self.fit_stream_read(p, v, f)?
@@ -615,6 +614,7 @@ impl Session {
     /// A binary operator on two evaluated operands.
     #[inline(always)]
     pub(crate) fn binary_op(op: ir::BinOp, l: &Value, r: &Value) -> Result<Value, Signal> {
+        use al_builtins::sqlcount::Cmp;
         use ir::BinOp as B;
         if matches!(l, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
             || matches!(r, Value::SqlCount(_) | Value::TextConst(..) | Value::CaptionedOption(_))
@@ -633,10 +633,10 @@ impl Session {
             B::Xor => Value::Boolean(ops::truthy(l)? ^ ops::truthy(r)?),
             B::Eq => Value::Boolean(ops::equal_operator(l, r)?),
             B::Ne => Value::Boolean(ops::compare_operator(l, r, false)? != Ordering::Equal),
-            B::Lt => Value::Boolean(ops::compare_operator(l, r, true)? == Ordering::Less),
-            B::Le => Value::Boolean(ops::compare_operator_or_equal(l, r)? != Ordering::Greater),
-            B::Gt => Value::Boolean(ops::compare_operator(l, r, true)? == Ordering::Greater),
-            B::Ge => Value::Boolean(ops::compare_operator_or_equal(l, r)? != Ordering::Less),
+            B::Lt => Value::Boolean(ops::ordered_operator(Cmp::Lt, l, r)?),
+            B::Le => Value::Boolean(ops::ordered_operator(Cmp::Le, l, r)?),
+            B::Gt => Value::Boolean(ops::ordered_operator(Cmp::Gt, l, r)?),
+            B::Ge => Value::Boolean(ops::ordered_operator(Cmp::Ge, l, r)?),
             B::DotNetEq => Value::Boolean(dotnet::dotnet_equal(l, r)?),
             B::DotNetNe => Value::Boolean(!dotnet::dotnet_equal(l, r)?),
             B::DotNetLt => Value::Boolean(dotnet::dotnet_order(l, r)? == Ordering::Less),
@@ -964,6 +964,7 @@ impl Session {
         let mut heard = Vec::new();
         if facts.publisher {
             (kept, heard) = self.var_option_publisher_args(object, routine, args, &values, f)?;
+            self.events.publisher_captions = crate::var_option::captions_shown(&heard);
             self.events.raise_args = self.raise_args((object, routine), &values, (f.object, f.routine), &f.locals);
             let by_var = &self.engine.program.objects[object].routines[routine].by_var;
             self.events.var_origins = args
@@ -993,9 +994,9 @@ impl Session {
         // Only a routine that reads MaxStrLen of a `var` parameter, or hands one on, gets them (known at lowering), so other
         // calls pay nothing. An event's subscribers get the lengths of the publisher's arguments (`publish`).
         // A procedure's `var` Option parameter with members learns whether its caller's variable is one the probes measure
-        // handing on to an event publisher (`var_option::option_hops_of`); not through an interface.
+        // handing on to an event publisher (`var_option::option_shown_of`); not through an interface.
         if facts.option_hops && !self.next_interface_call {
-            self.events.next_option_hops = self.option_hops_of(object, routine, args, &values, f);
+            self.events.next_option_shown = self.option_shown_of(object, routine, args, &values, f);
             self.events.next_hand_on_origins = self.hand_on_origins_of(object, routine, args, f);
         }
         // Taken by the callee's binding (`lib.rs`).
@@ -1062,7 +1063,7 @@ impl Session {
             self.events.next_aliases.clear();
         }
         if facts.option_hops {
-            self.events.next_option_hops.clear();
+            self.events.next_option_shown.clear();
             self.events.next_hand_on_origins.clear();
             self.events.next_carried_kept.clear();
         }
@@ -1085,6 +1086,7 @@ impl Session {
             // A publisher call refused before `publish` took them leaves them behind; the next event must not alias this
             // caller's globals (al-runner issue 7615).
             self.events.var_origins.clear();
+            self.events.publisher_captions = None;
             self.events.raise_args = Default::default();
             self.events.by_value_copies = Default::default();
         }
@@ -1096,11 +1098,9 @@ impl Session {
             self.set_alias_live(f, true);
         }
         if let Err(Signal::Error(_)) = &result {
-            if !heard.is_empty() {
-                self.error_finals = None;
-                return Err(crate::var_option::heard_publisher_error());
-            }
+            crate::var_option::heard_publisher_error(&heard)?;
             if let Some(finals) = self.error_finals.take() {
+                crate::var_option::flag_past_pins(&heard, &finals);
                 if facts.dotnet_refs {
                     self.mock_assigned_then_failed(mock_assigns);
                 }
@@ -2020,15 +2020,8 @@ impl Session {
                 al_builtins::library_kind::LibraryKind::FilterPageBuilder,
                 filterpage::copy_for_assignment(&cell),
             ),
-            // `:=` from a KeyRef cleared after it held a key (`recordref_closed::keyref_assigned_copy`); a builtin's write-back
-            // (`Clear` itself) keeps the handle.
-            Value::Library(al_builtins::library_kind::LibraryKind::KeyRef, cell) if assign => {
-                let copy = al_builtins::recordref_closed::keyref_assigned_copy(&cell.borrow());
-                Value::Library(
-                    al_builtins::library_kind::LibraryKind::KeyRef,
-                    copy.map_or(cell, |c| Rc::new(std::cell::RefCell::new(c))),
-                )
-            }
+            // `:=` only: a builtin's write-back (`Clear` itself) keeps the handle.
+            v if assign => crate::unopened_refs::ref_assigned(v),
             v => v,
         };
         // `:=` between records copies the fields into the target record (ADR-010); the target keeps its own SecurityFiltering
@@ -2822,7 +2815,7 @@ pub(crate) fn date_of_key(k: i64) -> Value {
 
 /// A value whose store into a local [`Session::write_as_general`] makes as it is, through `option_param_store` only: a
 /// scalar that owns nothing, and an InStream or OutStream handle. Every check of that function is on another kind of value
-/// (Unknown, SqlCount, a FilterPageBuilder, KeyRef or RecordRef handle, a Record, a Blob) or on another place (a field, a
+/// (Unknown, SqlCount, a FilterPageBuilder, KeyRef, FieldRef or RecordRef handle, a Record, a Blob) or on another place (a field, a
 /// global, an array element).
 #[inline(always)]
 fn stored_as_is(v: &Value) -> bool {
