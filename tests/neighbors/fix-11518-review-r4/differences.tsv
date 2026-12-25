@@ -228,3 +228,13 @@ R5 W Tests::RepFilt_VL_2	ASSUMED modal-builtin-ok-cancel-shapes
 R5 W Tests::Rep_S_0	ASSUMED modal-builtin-ok-cancel-shapes
 R5 W Tests::Rep_VL_0	ASSUMED modal-builtin-ok-cancel-shapes
 R5 W Tests::Rep_Z0_0	ASSUMED modal-builtin-ok-cancel-shapes
+R8 Card Rep Tests::Rep_S_2	PINNED corpus:"PGA BA Builtin Action Enabled"
+R8 Card Rep Tests::Rep_VL_2	PINNED corpus:"PGA BA Builtin Action Enabled"
+R8 Card Rep Tests::Rep_S_0	ASSUMED modal-builtin-ok-cancel-shapes
+R8 Card Rep Tests::Rep_VL_0	ASSUMED modal-builtin-ok-cancel-shapes
+R8 Card Rep Tests::Rep_Z0_0	ASSUMED modal-builtin-ok-cancel-shapes
+R8 Doc Rep Tests::Rep_S_2	ASSUMED modal-builtin-ok-cancel-shapes
+R8 Doc Rep Tests::Rep_S_0	ASSUMED modal-builtin-ok-cancel-shapes
+R8 Doc Rep Tests::Rep_VL_2	ASSUMED modal-builtin-ok-cancel-shapes
+R8 Doc Rep Tests::Rep_VL_0	ASSUMED modal-builtin-ok-cancel-shapes
+R8 Doc Rep Tests::Rep_Z0_0	ASSUMED modal-builtin-ok-cancel-shapes

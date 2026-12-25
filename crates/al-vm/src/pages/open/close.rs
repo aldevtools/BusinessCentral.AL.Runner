@@ -627,12 +627,12 @@ impl Session {
         Ok(self.shows_new_line(st, page_type)?.map(|shows| !shows))
     }
 
-    /// Whether a page that shows no record shows an empty new line: a Worksheet, ListPlus or no-PageType page with a
-    /// repeater, wherever the layout holds it, unless its Editable or InsertAllowed property is false or the variable set
-    /// Editable(false). `ModifyAllowed`, `DeleteAllowed` and `CurrPage.Editable(false)` keep it. `None`: a repeater with
-    /// a property (not measured).
+    /// Whether a page that shows no record shows an empty new line: a page with a repeater, wherever the layout holds it,
+    /// that is not a List, unless its Editable or InsertAllowed property is false or the variable set Editable(false).
+    /// On a Worksheet, ListPlus or no-PageType page `ModifyAllowed`, `DeleteAllowed` and `CurrPage.Editable(false)` keep
+    /// it. `None` (not measured): a repeater with a property, and a Card or Document with any of those switches.
     fn shows_new_line(&self, st: &St, page_type: &str) -> Result<Option<bool>, Signal> {
-        if !matches!(page_type, "listplus" | "worksheet" | "") || !self.is_list(st) {
+        if page_type == "list" || !self.is_list(st) {
             return Ok(Some(false));
         }
         let engine = self.engine();
@@ -644,11 +644,15 @@ impl Session {
             return Ok(None);
         }
         let object = st.borrow().object as usize;
-        Ok(Some(
-            st.borrow().editable_preset != Some(false)
-                && !super::super::flag_denied(&engine, object, "Editable")?
-                && !super::super::flag_denied(&engine, object, "InsertAllowed")?,
-        ))
+        let denied = |name| super::super::flag_denied(&engine, object, name);
+        let off = st.borrow().editable_preset == Some(false) || denied("Editable")? || denied("InsertAllowed")?;
+        // Cards and Documents were measured with no switch set.
+        if matches!(page_type, "card" | "document")
+            && (off || st.borrow().editable_off || denied("ModifyAllowed")? || denied("DeleteAllowed")?)
+        {
+            return Ok(None);
+        }
+        Ok(Some(!off))
     }
 
     /// The pinned answers. Pinned for a list page variable with LookupMode(true) over a view filtered to no row
