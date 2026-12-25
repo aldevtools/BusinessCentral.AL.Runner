@@ -1957,7 +1957,7 @@ impl Session {
         if method == R::Find && exact {
             return if self.row_exists(rec)? {
                 Err(self.read_denial(method, args, access, indirect, by))
-            } else if self.key_is_blank(rec, &t)? {
+            } else if Self::key_is_blank(rec, &t)? {
                 // A blank key finds no row and raises nothing (corpus:"LT AE Dependency Reads" `Customer_find_eq`).
                 Ok(())
             } else {
@@ -2003,7 +2003,7 @@ impl Session {
         }
         match method {
             // Next on a fresh record: no filter and a blank key (`Customer_next`).
-            R::Next if !filters.is_empty() || !self.key_is_blank(rec, &t)? => {
+            R::Next if !filters.is_empty() || !Self::key_is_blank(rec, &t)? => {
                 refuse("Next on a record with a filter or a position")
             }
             R::Next => Err(self.read_denial(method, args, access, indirect, by)),
@@ -2046,7 +2046,7 @@ impl Session {
     }
 
     /// Whether every field of `rec`'s primary key holds its blank value.
-    fn key_is_blank(&mut self, rec: &crate::records::Rec, t: &al_data::TableDef) -> Result<bool, Signal> {
+    pub(crate) fn key_is_blank(rec: &crate::records::Rec, t: &al_data::TableDef) -> Result<bool, Signal> {
         let r = rec.borrow();
         for &i in &t.keys[0] {
             if !crate::recmeta::is_blank(&r.fields[i])? {

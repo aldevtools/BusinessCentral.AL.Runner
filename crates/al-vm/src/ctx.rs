@@ -666,22 +666,44 @@ impl al_builtins::native::Ctx for Session {
         let Some(o) = self.engine.compiled_codeunit(Some(id)).filter(|&o| o == any) else {
             return CodeunitShape::Other("a codeunit of a dependency app that was not compiled");
         };
-        // Corpus PR 1601 (EnTErrorInfoRunAction.al) measures a codeunit of no Subtype with neither OnRun nor TableNo
-        // (73027) and with both (75840); no other shape (assumption errorinfo-add-action-run).
         let obj = &self.engine.program.objects[o];
         let on_run = obj
             .routines
             .iter()
             .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
-        let table_no = obj.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("TableNo"));
-        match (
-            crate::transactions::declared_subtype(&obj.properties),
-            on_run == table_no,
-        ) {
-            (None, true) => CodeunitShape::Normal { on_run },
-            (None, false) => CodeunitShape::Other("a codeunit with only one of an OnRun trigger and TableNo"),
-            (Some(_), _) => CodeunitShape::Other("a codeunit that declares a Subtype"),
+        let sets = |p: &str| obj.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(p));
+        // Codeunit Math declares `Access = Public` (corpus:"LT EnT ErrorInfo Run Action"/RunCell_SystemApplicationCodeunit).
+        let internal =
+            |(k, v): &(String, String)| k.eq_ignore_ascii_case("Access") && !v.trim().eq_ignore_ascii_case("Public");
+        let other_property =
+            sets("SingleInstance") || sets("EventSubscriberInstance") || obj.properties.iter().any(internal);
+        match crate::transactions::declared_subtype(&obj.properties) {
+            None if other_property => CodeunitShape::Other(
+                "a codeunit that sets SingleInstance, EventSubscriberInstance or Access = Internal",
+            ),
+            None if on_run == sets("TableNo") => CodeunitShape::Normal { on_run },
+            None => CodeunitShape::OnRunOrTableNo,
+            Some(s) if s.eq_ignore_ascii_case("Test") => CodeunitShape::Test,
+            Some(_) => CodeunitShape::Other("a codeunit that declares a Subtype"),
         }
+    }
+    fn procedures_named(
+        &self,
+        id: u32,
+        named: &dyn Fn(&str) -> bool,
+    ) -> Option<Vec<al_builtins::native::DeclaredProcedure>> {
+        let o = self.engine.compiled_codeunit(Some(id))?;
+        let routines = self.engine.program.objects[o].routines.iter();
+        let declared = |r: &al_ir::Routine| al_builtins::native::DeclaredProcedure {
+            name: r.name.clone(),
+            signature: r.signature.clone(),
+        };
+        Some(
+            routines
+                .filter(|r| !r.is_trigger && named(&r.name))
+                .map(declared)
+                .collect(),
+        )
     }
     fn codeunit_procedure(&self, id: u32, name: &str) -> al_builtins::native::ProcedureLookup {
         use al_builtins::native::ProcedureLookup;

@@ -43,15 +43,16 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `collation.rs`: Text order for `<`, `>`, `<=` and `>=`. Entry: `compare`.
 - `collections.rs`: List and Dictionary methods.
 - `describe.rs`: How a value or type reads in a refusal reason… Entry: `Describe`.
-- `refusal.rs`: Typed refusals: `Refusal` (a key and a text. Entry: `Refusal`.
+- `refusal.rs`: Refusals as key and text. Entry: `Refusal`.
 - `datatransfer.rs`: DataTransfer (install and upgrade code only). Entry: `native_for`.
 - `datefns.rs`: Date, Time and DateTime builtins. Entry: `formula_text`.
 - `datefns/brackets.rs`: Angle brackets inside a term of a date formula. Entry: `open`.
 - `datefns/numbers.rs`: Formula that is only a number above 9999. Entry: `too_large`.
 - `datefns/range.rs`: CalcDate at the ends of the date range. Entry: `low_base`.
 - `autoformat11.rs`: `Format` in code of an AutoFormatType 11 field… Entry: `format`.
-- `errorinfo.rs`: ErrorInfo: the property bag, Error, collected errors. Entry: `raise`.
-- `features.rs`: `catalog/alc-features.txt` (what the AL compiler… Entry: `feature`.
+- `errorinfo.rs`: ErrorInfo, collected errors. Entry: `raise`.
+- `errorinfo/add_action.rs`: AddAction (`add_action/types.rs`). Entry: `check`.
+- `features.rs`: `catalog/alc-features.txt`. Entry: `feature`.
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`.
 - `evaluate/short_us_date.rs`: `Evaluate` of a short US date. Entry: `measured`.
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field. Entry: `blank_text`.
@@ -203,7 +204,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `callstack.rs`: AL call stacks: an error's and the live one. Entry: `add_frame`.
 - `caught_errors.rs`: Count of errors AL code caught: asserterror. Entry: `catch_error`.
 - `clear_shared_codeunit.rs`: Clear/ClearAll of a shared codeunit variable.
-- `clear_shared_codeunit/` (5 files): parts, by what the variable holds. Files: `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`
+- `clear_shared_codeunit/` (5 files): by what the variable holds. Files: `uncalled_tree.rs`, `self_tree.rs`, `temp_rows.rs`, `tableno_temp_store.rs`, `walk.rs`
 - `crm.rs`: `TableType = CRM` table through the `@@test@@`… Entry: `connection_check`.
 - `companies.rs`: Company a record works in, ChangeCompany. Entry: `find_company`.
 - `dataset.rs`: Dataset XML `Report.SaveAs` writes: header. Entry: `dataset_name`.
