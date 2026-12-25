@@ -1214,7 +1214,7 @@ impl Merges {
                 &mut table.fields,
                 &captions,
                 |f| &f.name,
-                |f| (&mut f.properties, &mut f.caption_assumed),
+                |f| (&mut f.properties, &mut f.caption_merge),
             );
             for (_, c) in &adds {
                 for m in &c.modifies {

@@ -38,6 +38,8 @@ pub(super) struct ValidationFrame<'c> {
     pub language: i32,
     pub draft_key: bool,
     pub caption: &'c str,
+    /// `caption` is served under the assumption field-caption-ml, marked when the error names it.
+    pub caption_assumed: bool,
     pub error_kind: ValidationErrorKind,
 }
 
@@ -60,6 +62,9 @@ pub(super) fn validation_signal(
     code: &str,
     frame: ValidationFrame<'_>,
 ) -> Signal {
+    if frame.caption_assumed && msg.contains(frame.caption) {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FieldCaptionMl);
+    }
     let integer_entry = msg.ends_with(" can't be evaluated into type Integer.");
     let suffix = if frame.draft_key && integer_entry { "" } else { suffix };
     let name = &page_of(engine, st).controls[idx].name;
@@ -89,6 +94,7 @@ impl Session {
             language: al_builtins::format::FormatCtx::language(self),
             draft_key: self.draft_integer_key(st, idx),
             caption,
+            caption_assumed: self.source_caption_assumed(st, idx),
             error_kind: ValidationErrorKind::Ordinary,
         }
     }

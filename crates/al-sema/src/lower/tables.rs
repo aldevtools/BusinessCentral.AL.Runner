@@ -985,7 +985,7 @@ impl Lowerer<'_> {
                     calc_refusal: refusal,
                     declared_in: f.declared_in.map(|o| o as u32),
                     caption_modified: f.caption_modified,
-                    caption_assumed: f.caption_assumed,
+                    caption_merge: f.caption_merge,
                 }
             })
             .collect();

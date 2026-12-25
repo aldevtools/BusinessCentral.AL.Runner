@@ -660,8 +660,8 @@ fn field_caption_ml(engine: &Engine, object: usize, pos: usize) -> Option<&str> 
 /// Whether field `pos` of table object `object` has a `CaptionML`, or had one before an extension's caption was merged into it.
 fn field_has_caption_ml(engine: &Engine, object: usize, pos: usize) -> bool {
     let table = engine.program.objects[object].table.as_ref();
-    let merged = table.and_then(|t| t.fields.get(pos)).is_some_and(|f| f.caption_assumed);
-    merged || field_caption_ml(engine, object, pos).is_some()
+    let merge = table.and_then(|t| t.fields.get(pos)).map(|f| f.caption_merge);
+    merge == Some(ir::CaptionMerge::WithCaptionMl) || field_caption_ml(engine, object, pos).is_some()
 }
 
 /// The text of a key value.

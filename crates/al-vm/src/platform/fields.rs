@@ -625,7 +625,7 @@ fn field_row(
     // A caption that is no literal, or a CaptionML without an ENU entry, leaves this column refused: corpus
     // TranslatedCaptionsDa.al:307-323 pins the name only for FieldCaption and Field(n).Caption of such a field, not the Field
     // table's Caption column.
-    if f.caption_assumed {
+    if f.caption_merge.assumed() {
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FieldCaptionMl);
     }
     r[pos(t, 20)] = match super::objects::declared_caption(fprop("Caption"), fprop("CaptionML"), &f.name) {

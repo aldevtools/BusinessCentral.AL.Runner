@@ -26,8 +26,8 @@ pub struct FieldInfo {
     pub modified: bool,
     /// A `modify` block of a table extension sets `Caption` or `CaptionML` of the field.
     pub caption_modified: bool,
-    /// See `al_ir::Field::caption_assumed`.
-    pub caption_assumed: bool,
+    /// See `al_ir::Field::caption_merge`.
+    pub caption_merge: al_ir::CaptionMerge,
     /// A `modify` block of a table extension sets `OptionCaption` or `OptionCaptionML` of the field.
     pub option_caption_modified: bool,
     /// The `InitValue` property as written.
@@ -312,7 +312,7 @@ fn merge_captions(ws: &Workspace, i: usize, target: &mut Members) {
         &mut target.fields,
         &changes,
         |f| &f.name,
-        |f| (&mut f.properties, &mut f.caption_assumed),
+        |f| (&mut f.properties, &mut f.caption_merge),
     );
 }
 
@@ -513,7 +513,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     properties: f.properties().map(|p| (p.name(), p.value_text())).collect(),
                     relations: prop("TableRelation").map(|v| vec![(v, None)]).unwrap_or_default(),
                     caption_modified: false,
-                    caption_assumed: false,
+                    caption_merge: al_ir::CaptionMerge::Plain,
                     option_caption_modified: false,
                     modified: false,
                 });
@@ -581,7 +581,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                 },
                 relations: Vec::new(),
                 caption_modified: false,
-                caption_assumed: false,
+                caption_merge: al_ir::CaptionMerge::Plain,
                 option_caption_modified: false,
                 modified: false,
             });
@@ -608,7 +608,7 @@ fn own_members(ws: &Workspace, i: usize) -> Members {
                     ],
                     relations: Vec::new(),
                     caption_modified: false,
-                    caption_assumed: false,
+                    caption_merge: al_ir::CaptionMerge::Plain,
                     option_caption_modified: false,
                     modified: false,
                 });

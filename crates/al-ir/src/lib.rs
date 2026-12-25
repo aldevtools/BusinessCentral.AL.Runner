@@ -20,7 +20,7 @@ pub mod types;
 pub mod walk;
 pub use body::{Body, BodyFixup};
 pub use facts::{FieldClass, FieldFacts, ObjectFacts, PageType, TableType};
-pub use field_modify::{CaptionChange, apply_caption_changes, is_caption_property, sort_for_captions};
+pub use field_modify::{CaptionChange, CaptionMerge, apply_caption_changes, is_caption_property, sort_for_captions};
 pub use head::{EventRoutine, ObjectHead, ObjectInfo, is_event_attribute};
 pub use objects::{ObjectSource, Objects};
 pub use objkind::{ObjKind, UnknownKind};
@@ -2014,9 +2014,9 @@ pub struct Field {
     /// A `modify` block of a table extension sets the field's `Caption` or `CaptionML`.
     #[serde(default)]
     pub caption_modified: bool,
-    /// The captions extensions set were merged beyond the pinned case (`field_modify.rs`, assumption `field-caption-ml`).
+    /// How the captions extensions set were merged (`field_modify.rs`).
     #[serde(default)]
-    pub caption_assumed: bool,
+    pub caption_merge: CaptionMerge,
 }
 
 impl Field {

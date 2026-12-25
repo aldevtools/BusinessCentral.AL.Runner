@@ -59,7 +59,7 @@ pub(crate) fn field(s: &Session, t: &TableDef, pos: usize) -> (Result<WrittenCap
     if let Some(c) = deu.then(|| entry(s, &s.field_property(t, pos, "CaptionML")?)).flatten() {
         if (s.engine.program.objects[t.object as usize].table.as_ref())
             .and_then(|table| table.fields.get(pos))
-            .is_some_and(|f| f.caption_assumed)
+            .is_some_and(|f| f.caption_merge.assumed())
         {
             al_builtins::assumptions::assume(Assumption::FieldCaptionMl);
         }

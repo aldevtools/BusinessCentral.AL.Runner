@@ -34,6 +34,10 @@ table 50100 "NB Dots Row"
         field(30; OnlyDeu; Code[20]) { CaptionML = DEU = 'Vorher 30'; }
         field(31; CaptThenDeu; Code[20]) { Caption = 'Before 31'; }
         field(32; OnlyMl; Code[20]) { CaptionML = ENU = 'Shown 32'; }
+        field(33; Added33; Code[20]) { }
+        field(34; OnlyDeu34; Code[20]) { CaptionML = DEU = 'Vorher 34'; }
+        field(35; KeyRef; Code[20]) { TableRelation = "NB Dots Key"; }
+        field(36; MlNumber; Integer) { CaptionML = ENU = 'Shown 36'; }
     }
 
     keys
@@ -52,6 +56,10 @@ tableextension 50100 "NB Dots Row Ext" extends "NB Dots Row"
     fields
     {
         field(50100; Ext; Code[20]) { }
+        field(50101; ExtDeu; Code[20]) { CaptionML = DEU = 'Nur Deutsch'; }
+        field(50102; ExtMl; Code[20]) { CaptionML = ENU = 'Shown Ext'; }
+        modify(Added33) { CaptionML = DEU = 'Neu 33'; }
+        modify(OnlyDeu34) { CaptionML = DEU = 'Neu 34'; }
         modify(Changed) { Caption = 'Shown After'; }
         modify(Twice) { Caption = 'Shown First'; }
         modify(CaptThenMl) { CaptionML = ENU = 'After 27'; }
@@ -66,6 +74,57 @@ tableextension 50101 "NB Dots Row Ext Two" extends "NB Dots Row"
     fields
     {
         modify(Twice) { Caption = 'Shown Second'; }
+    }
+}
+
+// The key of a related table whose caption two extensions set, without a CaptionML: a page entry is still completed.
+table 50101 "NB Dots Key"
+{
+    fields
+    {
+        field(1; "Code"; Code[20]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+    }
+}
+
+tableextension 50102 "NB Dots Key Ext" extends "NB Dots Key"
+{
+    fields
+    {
+        modify("Code") { Caption = 'Key'; }
+    }
+}
+
+tableextension 50103 "NB Dots Key Ext Two" extends "NB Dots Key"
+{
+    fields
+    {
+        modify("Code") { Caption = 'Key Two'; }
+    }
+}
+
+page 50101 "NB Dots Card"
+{
+    PageType = Card;
+    SourceTable = "NB Dots Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field("Code"; Rec."Code") { ApplicationArea = All; }
+            field(KeyRef; Rec.KeyRef) { ApplicationArea = All; }
+            field(NumberCell; Rec.MlNumber) { ApplicationArea = All; }
+            field(ExtDeuCell; Rec.ExtDeu) { ApplicationArea = All; }
+            field(ExtMlCell; Rec.ExtMl) { ApplicationArea = All; }
+            field(AddedCell; Rec.Added33) { ApplicationArea = All; }
+            field(DeuDeuCell; Rec.OnlyDeu34) { ApplicationArea = All; }
+        }
     }
 }
 
@@ -228,6 +287,73 @@ codeunit 50100 "NB Dots Tests"
     begin
         Card.OpenView();
         if Card.DeuCell.Caption() <> 'DeuCell' then Error('got [%1]', Card.DeuCell.Caption());
+    end;
+
+    [Test]
+    procedure PageCaption_ExtensionFieldDeu()
+    var
+        Card: TestPage "NB Dots Card";
+    begin
+        Card.OpenView();
+        if Card.ExtDeuCell.Caption() <> 'ExtDeuCell' then Error('got [%1]', Card.ExtDeuCell.Caption());
+    end;
+
+    [Test]
+    procedure PageCaption_ExtensionFieldMl()
+    var
+        Card: TestPage "NB Dots Card";
+    begin
+        Card.OpenView();
+        if Card.ExtMlCell.Caption() <> 'Shown Ext' then Error('got [%1]', Card.ExtMlCell.Caption());
+    end;
+
+    [Test]
+    procedure PageCaption_NoneThenDeu()
+    var
+        Card: TestPage "NB Dots Card";
+    begin
+        Card.OpenView();
+        if Card.AddedCell.Caption() <> 'Added33' then Error('got [%1]', Card.AddedCell.Caption());
+    end;
+
+    [Test]
+    procedure PageCaption_DeuThenDeu()
+    var
+        Card: TestPage "NB Dots Card";
+    begin
+        Card.OpenView();
+        if Card.DeuDeuCell.Caption() <> 'DeuDeuCell' then Error('got [%1]', Card.DeuDeuCell.Caption());
+    end;
+
+    [Test]
+    procedure PageEntry_KeyCaptionOfTwoExtensions_IsCompleted()
+    var
+        KeyRow: Record "NB Dots Key";
+        Row: Record "NB Dots Row";
+        Card: TestPage "NB Dots Card";
+    begin
+        KeyRow."Code" := 'ABC';
+        KeyRow.Insert();
+        Row."Code" := 'R1';
+        Row.Insert();
+        Card.OpenEdit();
+        Card.GoToRecord(Row);
+        Card.KeyRef.SetValue('AB');
+        if Card.KeyRef.Value() <> 'ABC' then Error('got [%1]', Card.KeyRef.Value());
+    end;
+
+    [Test]
+    procedure PageEntry_CaptionML_ValueTaken()
+    var
+        Row: Record "NB Dots Row";
+        Card: TestPage "NB Dots Card";
+    begin
+        Row."Code" := 'R2';
+        Row.Insert();
+        Card.OpenEdit();
+        Card.GoToRecord(Row);
+        Card.NumberCell.SetValue(7);
+        if Card.NumberCell.Value() <> '7' then Error('got [%1]', Card.NumberCell.Value());
     end;
 
     [Test]
