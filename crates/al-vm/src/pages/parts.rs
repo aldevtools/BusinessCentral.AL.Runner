@@ -50,8 +50,7 @@ pub(super) enum Sync {
 impl Sync {
     /// A read at a row the host came to, and not with First, Last, Next or Previous.
     fn at_host_row(self) -> bool {
-        use Sync::*;
-        matches!(self, Plain | PlainPassedRow | HostRows | PassedRow | GoToKeyMoved)
+        matches!(self, Self::Plain | Self::PlainPassedRow | Self::HostRows | Self::PassedRow | Self::GoToKeyMoved)
     }
 }
 
