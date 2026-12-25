@@ -83,7 +83,7 @@ codeunit 50105 "KP Object Readers"
     begin
         Keys.OpenView();
         Keys.Filter.SetFilter(TableNo, Format(Database::"KP Spell"));
-        Keys.Filter.SetFilter(SqlIdx, '''City,Name''');
+        Keys.Filter.SetFilter(SQLIndex, '''City,Name''');
         Keys.First();
         Assert.AreEqual('2', Keys."No.".Value(), 'row of the filter');
         Keys.Close();
