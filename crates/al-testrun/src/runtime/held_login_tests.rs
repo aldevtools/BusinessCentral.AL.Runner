@@ -355,7 +355,7 @@ fn the_last_error_of_the_held_login_marks_only_a_codeunit_with_an_onrun() {
     for has_onrun in [true, false] {
         let mut session = with_login_row(&l, &engine);
         session.hold_login(Err("none".into()), Box::new(login_opened(&l)));
-        session.last_error = al_builtins::native::error::AlError {
+        session.last_error = al_builtins::native::AlError {
             message: "left by the login".into(),
             ..Default::default()
         };

@@ -23,6 +23,9 @@ fn after(change: impl FnOnce(&mut MemStore, &TableDef)) -> (MemStore, MemStore) 
     (s, b)
 }
 
+/// No table: what [`modified`] answers for a change that modified no row.
+const NONE: [u32; 0] = [];
+
 /// The tables with a modified row after `change` ran on [`base`].
 fn modified(change: impl FnOnce(&mut MemStore, &TableDef)) -> Vec<u32> {
     let (s, b) = after(change);
@@ -34,21 +37,30 @@ fn modified(change: impl FnOnce(&mut MemStore, &TableDef)) -> Vec<u32> {
 
 #[test]
 fn new_rows_gone_rows_and_no_change_are_not_modified_rows() {
-    assert_eq!(modified(|_, _| {}), []);
-    assert_eq!(modified(|s, t| drop(s.insert(&cx("C"), t, row("Z", 1, 1)).unwrap())), []);
-    let gone = |s: &mut MemStore, t: &TableDef| drop(s.delete(&cx("C"), t, &[Value::Code("A".into())]).unwrap());
-    assert_eq!(modified(gone), []);
+    assert_eq!(modified(|_, _| {}), NONE);
+    assert_eq!(
+        modified(|s, t| {
+            s.insert(&cx("C"), t, row("Z", 1, 1)).unwrap();
+        }),
+        NONE
+    );
+    let gone = |s: &mut MemStore, t: &TableDef| {
+        s.delete(&cx("C"), t, &[Value::Code("A".into())]).unwrap();
+    };
+    assert_eq!(modified(gone), NONE);
     // A Rename: one key goes, another comes.
     let renamed = |s: &mut MemStore, t: &TableDef| {
         gone(s, t);
         s.insert(&cx("C"), t, row("Z", 1, 1)).unwrap();
     };
-    assert_eq!(modified(renamed), []);
+    assert_eq!(modified(renamed), NONE);
 }
 
 #[test]
 fn a_modified_row_names_its_table_also_beside_new_and_gone_rows() {
-    let modify = |s: &mut MemStore, t: &TableDef| drop(s.modify(&cx("C"), t, row("A", 2, 1)).unwrap());
+    let modify = |s: &mut MemStore, t: &TableDef| {
+        s.modify(&cx("C"), t, row("A", 2, 1)).unwrap();
+    };
     assert_eq!(modified(modify), [7]);
     let beside = |s: &mut MemStore, t: &TableDef| {
         modify(s, t);

@@ -79,7 +79,7 @@ table 52806 "NB Session Row"
         field(3; "Kind"; Text[20]) { }
         field(4; "Note"; Text[20]) { }
     }
-    keys { key(PK; "Entry No.") { Clustered = true; } }
+    keys { key(PK; "Entry No.", "Kind") { Clustered = true; } }
 }
 
 codeunit 52803 "NB Assert"

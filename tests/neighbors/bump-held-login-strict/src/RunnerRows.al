@@ -15,7 +15,7 @@ codeunit 52830 "NB S Rows Delete Rename"
         Row.DeleteAll();
         Row.SetRange(Kind, 'RENAME');
         Row.FindFirst();
-        Row.Rename(-Row."Entry No.");
+        Row.Rename(Row."Entry No.", 'MOVED');
     end;
 
     [Test]
@@ -24,7 +24,7 @@ codeunit 52830 "NB S Rows Delete Rename"
         Assert: Codeunit "NB Assert";
         Reader: Codeunit "NB Session Rows";
     begin
-        Assert.Equal('MODIFY LOGIN;RENAME LOGIN moved;', Reader.List(), 'login rows in the test of the codeunit that changed them');
+        Assert.Equal('MODIFY LOGIN;MOVED LOGIN;', Reader.List(), 'login rows in the test of the codeunit that changed them');
     end;
 }
 
@@ -139,7 +139,7 @@ codeunit 52835 "NB X Rows After Mixed"
     end;
 }
 
-// The rows the login of this session wrote: kind, note, and whether the key moved.
+// The rows the login of this session wrote: kind and note.
 codeunit 52836 "NB Session Rows"
 {
     procedure List() Out: Text
@@ -150,10 +150,7 @@ codeunit 52836 "NB Session Rows"
         Row.SetCurrentKey(Kind);
         if Row.FindSet() then
             repeat
-                Out += Row.Kind + ' ' + Row.Note;
-                if Row."Entry No." < 0 then
-                    Out += ' moved';
-                Out += ';';
+                Out += Row.Kind + ' ' + Row.Note + ';';
             until Row.Next() = 0;
     end;
 }

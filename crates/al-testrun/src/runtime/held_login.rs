@@ -169,9 +169,7 @@ pub(super) fn before_onrun(
     let changed = match (hub_leg, isolation) {
         (false, _) => own_login && session.set_back_login_language(before_login),
         (true, TestIsolation::Disabled | TestIsolation::Codeunit) => {
-            session.login_held().is_some()
-                && std::mem::take(&mut session.last_error) != Default::default()
-                && has_onrun
+            session.login_held().is_some() && std::mem::take(&mut session.last_error) != Default::default() && has_onrun
         }
         (true, TestIsolation::Function) => false,
     };
