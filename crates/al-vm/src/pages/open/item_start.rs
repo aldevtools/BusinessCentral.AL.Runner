@@ -32,8 +32,13 @@ impl View {
         }
     }
 
-    /// Whether a run on this view and one on `other` show the same.
+    /// Whether a run on this view and one on `other` show the same: `selects_as`, with the same filter group active.
     fn runs_as(&self, other: &Self, t: &TableDef) -> bool {
+        self.filter_group == other.filter_group && self.selects_as(other, t)
+    }
+
+    /// Whether this view and `other` have the same filters, sorting and marks. The active filter group does not count.
+    fn selects_as(&self, other: &Self, t: &TableDef) -> bool {
         crate::records::same_filters(&user_filters(&self.filters), &user_filters(&other.filters))
             && same_order(&self.filters, &other.filters)
             && (self.key, &self.adhoc, self.descends(t)) == (other.key, &other.adhoc, other.descends(t))
@@ -251,7 +256,7 @@ impl Session {
         };
         let (s, r) = (on.stored.borrow(), rec.borrow());
         let as_stored = (s.ascending, r.ascending) == (false, false) && (s.key, &s.adhoc) == (r.key, &r.adhoc);
-        let untouched = on.first.runs_as(&View::first(), t);
+        let untouched = on.first.selects_as(&View::first(), t);
         let not_started = self.item_view_key(rec).is_none();
         not_started && as_stored && untouched && self.item_view_sorts(on.inst.borrow().object as usize, on.slot)
     }
