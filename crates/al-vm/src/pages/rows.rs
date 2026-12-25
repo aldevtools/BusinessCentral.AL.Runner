@@ -2363,7 +2363,7 @@ impl Session {
         // corpus:"LT PnC TestPage Validation"/FindField_MissWithUnusedResult `previous`).
         let searched = matches!(at, Value::Boolean(true));
         while matches!(at, Value::Boolean(true)) {
-            self.note_locked_parts(st);
+            self.look_at_parts(st, part_field_rule::PartsLook::Step);
             let here = self.control_value(st, idx)?;
             if Self::variant_matches(&here, &wanted) {
                 return Ok(Value::Boolean(true));

@@ -670,9 +670,8 @@ pub struct PageState {
     /// Page code assigned `CurrPage.Editable` after the page opened (a row trigger, an action, a procedure another page
     /// called). Set again at each open.
     pub editable_set_after_open: bool,
-    /// This part page locked itself in OnOpenPage (`CurrPage.Editable(false)`), and at that time or since then its part control
-    /// or a group of the host around it was not editable (`part_field_rule`).
-    pub control_was_not_editable: bool,
+    /// What is left of the lock this part page set on itself in OnOpenPage (`Session::look_at_parts`).
+    pub own_lock: super::part_field_rule::OwnLock,
     /// A step of the test on this page that the part rule knows raised an error since the page opened (`host_step_ended`).
     pub host_step_failed: bool,
     /// The platform opens this page for view (`Session::opens_for_view`).
@@ -1855,7 +1854,7 @@ impl PageState {
         self.filter_reading = Default::default();
         self.open_editable = OpenEditable::Unset;
         self.editable_set_after_open = false;
-        self.control_was_not_editable = false;
+        self.own_lock = Default::default();
         self.host_step_failed = false;
         self.empty_selection_given = false;
         self.temp_ws_edit = None;

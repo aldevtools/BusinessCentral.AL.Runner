@@ -1,4 +1,5 @@
 use super::*;
+use crate::pages::part_field_rule::PartsLook;
 use al_builtins::record_op::RecordOp;
 
 /// Key index, ascending, filters (as text) and primary key of a temporary page's Rec (`temp_rec_position`).
@@ -283,6 +284,7 @@ impl Session {
         let handed = self.data_caption_handed(st, record.as_ref());
         let handed_record = record.as_ref().map(|r| r.borrow().clone());
         let handler = self.open_page_as(st, mode, record, bind, false)?;
+        self.look_at_parts(st, PartsLook::FirstRow);
         self.note_open_end(st, handed_record);
         self.note_open_new_line_landings(st);
         // A view the open left filtered or ordered on the Field table's RelationFieldNo is not measured.
@@ -727,9 +729,11 @@ impl Session {
             if as_part {
                 return Ok(());
             }
+            let handed = record.is_some();
+            self.look_at_parts(st, PartsLook::Opened { handed });
             let waiting = self.parts_waiting_refresh(st);
             st.borrow_mut().open_read = true;
-            let (loaded, origin) = self.traced(st, |s| s.load_first_row_at_open(st, mode, record.is_some()));
+            let (loaded, origin) = self.traced(st, |s| s.load_first_row_at_open(st, mode, handed));
             st.borrow_mut().open_read = false;
             st.borrow_mut().test_opened_new = false;
             st.borrow_mut().field_captions_settled = true;

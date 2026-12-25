@@ -1021,8 +1021,6 @@ impl Session {
                                     s.editable_off_in_open = true;
                                 }
                                 s.editable_off = true;
-                                drop(s);
-                                self.note_part_not_editable(st);
                             }
                         } else {
                             let mut s = st.borrow_mut();
