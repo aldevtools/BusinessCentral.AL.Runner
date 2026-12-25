@@ -5,6 +5,94 @@ codeunit 50112 "NB Xml Content Measured"
 
     // These run first: main answers them, and a refused test before them would flag main's result.
     [Test]
+    procedure DeclarationSibling()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        Cm: XmlComment;
+        Pi: XmlProcessingInstruction;
+        Decl: XmlDeclaration;
+        Doc: XmlDocument;
+        V: Variant;
+        D1: Date;
+        Lbl: Label 'La <b>';
+    begin
+        D1 := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r'); E.Add(XmlText.Create('x')); C := XmlElement.Create('c'); E.Add(C); Decl := XmlDeclaration.Create('1.0', 'utf-8', 'yes');
+        C.ReplaceWith('s', Decl);
+        Check(Nodes(E), 'T[x]T[s]T[<?xml version="1.0" encoding="utf-8" standalone="yes"?>]');
+    end;
+
+    [Test]
+    procedure BeforeSelfStringBehindText()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        Cm: XmlComment;
+        Pi: XmlProcessingInstruction;
+        Decl: XmlDeclaration;
+        Doc: XmlDocument;
+        V: Variant;
+        D1: Date;
+        Lbl: Label 'La <b>';
+    begin
+        D1 := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r'); E.Add(XmlText.Create('x')); C := XmlElement.Create('c'); E.Add(C);
+        C.AddBeforeSelf('s');
+        Check(Nodes(E), 'T[x]T[s]E[c]');
+    end;
+
+    [Test]
+    procedure AfterSelfStringOnText()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        Cm: XmlComment;
+        Pi: XmlProcessingInstruction;
+        Decl: XmlDeclaration;
+        Doc: XmlDocument;
+        V: Variant;
+        D1: Date;
+        Lbl: Label 'La <b>';
+    begin
+        D1 := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r'); X := XmlText.Create('x'); E.Add(X);
+        X.AddAfterSelf('s');
+        Check(Nodes(E), 'T[x]T[s]');
+    end;
+
+    [Test]
+    procedure AfterSelfIntegerOnText()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        Cm: XmlComment;
+        Pi: XmlProcessingInstruction;
+        Decl: XmlDeclaration;
+        Doc: XmlDocument;
+        V: Variant;
+        D1: Date;
+        Lbl: Label 'La <b>';
+    begin
+        D1 := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r'); X := XmlText.Create('x'); E.Add(X);
+        X.AddAfterSelf(5);
+        Check(Nodes(E), 'T[x]T[5]');
+    end;
+
+    [Test]
     procedure DeclarationStringOnTextReceiver()
     var
         E: XmlElement;
@@ -612,94 +700,6 @@ codeunit 50112 "NB Xml Content Measured"
         E := XmlElement.Create('r'); E.Add(XmlText.Create('x')); Decl := XmlDeclaration.Create('1.0', 'utf-8', 'yes');
         E.ReplaceNodes(D1, Decl);
         Check(Nodes(E), 'T[2026-03-05<?xml version="1.0" encoding="utf-8" standalone="yes"?>]');
-    end;
-
-    [Test]
-    procedure DeclarationSibling()
-    var
-        E: XmlElement;
-        C: XmlElement;
-        X: XmlText;
-        Z: XmlText;
-        CD: XmlCData;
-        Cm: XmlComment;
-        Pi: XmlProcessingInstruction;
-        Decl: XmlDeclaration;
-        Doc: XmlDocument;
-        V: Variant;
-        D1: Date;
-        Lbl: Label 'La <b>';
-    begin
-        D1 := DMY2Date(5, 3, 2026);
-        E := XmlElement.Create('r'); E.Add(XmlText.Create('x')); C := XmlElement.Create('c'); E.Add(C); Decl := XmlDeclaration.Create('1.0', 'utf-8', 'yes');
-        C.ReplaceWith('s', Decl);
-        Check(Nodes(E), 'T[x]T[s]T[<?xml version="1.0" encoding="utf-8" standalone="yes"?>]');
-    end;
-
-    [Test]
-    procedure BeforeSelfStringBehindText()
-    var
-        E: XmlElement;
-        C: XmlElement;
-        X: XmlText;
-        Z: XmlText;
-        CD: XmlCData;
-        Cm: XmlComment;
-        Pi: XmlProcessingInstruction;
-        Decl: XmlDeclaration;
-        Doc: XmlDocument;
-        V: Variant;
-        D1: Date;
-        Lbl: Label 'La <b>';
-    begin
-        D1 := DMY2Date(5, 3, 2026);
-        E := XmlElement.Create('r'); E.Add(XmlText.Create('x')); C := XmlElement.Create('c'); E.Add(C);
-        C.AddBeforeSelf('s');
-        Check(Nodes(E), 'T[x]T[s]E[c]');
-    end;
-
-    [Test]
-    procedure AfterSelfStringOnText()
-    var
-        E: XmlElement;
-        C: XmlElement;
-        X: XmlText;
-        Z: XmlText;
-        CD: XmlCData;
-        Cm: XmlComment;
-        Pi: XmlProcessingInstruction;
-        Decl: XmlDeclaration;
-        Doc: XmlDocument;
-        V: Variant;
-        D1: Date;
-        Lbl: Label 'La <b>';
-    begin
-        D1 := DMY2Date(5, 3, 2026);
-        E := XmlElement.Create('r'); X := XmlText.Create('x'); E.Add(X);
-        X.AddAfterSelf('s');
-        Check(Nodes(E), 'T[x]T[s]');
-    end;
-
-    [Test]
-    procedure AfterSelfIntegerOnText()
-    var
-        E: XmlElement;
-        C: XmlElement;
-        X: XmlText;
-        Z: XmlText;
-        CD: XmlCData;
-        Cm: XmlComment;
-        Pi: XmlProcessingInstruction;
-        Decl: XmlDeclaration;
-        Doc: XmlDocument;
-        V: Variant;
-        D1: Date;
-        Lbl: Label 'La <b>';
-    begin
-        D1 := DMY2Date(5, 3, 2026);
-        E := XmlElement.Create('r'); X := XmlText.Create('x'); E.Add(X);
-        X.AddAfterSelf(5);
-        Check(Nodes(E), 'T[x]T[5]');
     end;
 
     [Test]
