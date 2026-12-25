@@ -45,7 +45,7 @@ const OPEN_EDIT_END: PinnedEnd = PinnedEnd {
 
 const HIST_END_REASON: &str = "a call of the test on a temporary Worksheet it opened with OpenEdit, after the '=0' or '=1' \
                                filter, other than GetFilter, First, Next, GoToKey, a control's value read, Close or SetFilter \
-                               with '=' or '<>' and a value caption on an Enum field (not measured; al-runner issue 6924)";
+                               with a measured text on an Enum field (not measured; al-runner issue 6924)";
 
 /// The calls after the filter in the `Hist*` walks of corpus:"WOE Tests" (WorksheetOpenEditTemp.al:881-915): those of
 /// `OPEN_EDIT_END` without the action, and the next `SetFilter` (corpus:"WOE Tests"/HistPlain_EqText_OpenEdit).
@@ -272,12 +272,12 @@ impl Session {
         EqCell::Pinned
     }
 
-    /// The next `SetFilter` of a `Hist*` walk is one of the two the walk sends, `=C` or `<>C` on an Enum field
-    /// (corpus:"WOE Tests"/HistPlain_EqText_OpenEdit): every other one refuses.
+    /// The next `SetFilter` of a `Hist*` walk is one of the measured ones (`enum_text_after_hist`;
+    /// corpus:"WOE Tests"/HistPlain_EqText_OpenEdit sends `=C`, then `<>C`): every other one refuses.
     pub(super) fn eq_text_hist_next_filter(&self, st: &St, ty: &RtType, text: &str) -> Result<(), Signal> {
         let end = st.borrow().pinned_end.filter(|e| e.set_filter);
         match end {
-            Some(end) if !self.enum_eq_or_ne_caption(ty, text) => Err(Signal::unsupported(format!(
+            Some(end) if !self.enum_text_after_hist(ty, text) => Err(Signal::unsupported(format!(
                 "TestPage.Filter.SetFilter: {}",
                 end.reason
             ))),
@@ -419,23 +419,28 @@ impl Session {
     /// trigger, and none has an extension or an event subscriber (corpus:"WOE Tests"/HistPlain_EqText_OpenEdit; with a FactBox
     /// without a trigger, corpus:"WOE Tests"/HistCtls_EqText_OpenEdit).
     pub(super) fn rereads_unseen(&self, st: &St) -> bool {
+        let engine = self.engine();
+        if !self.unextended_unsubscribed(st) || !Self::reads_no_trigger(page_of(&engine, st)) {
+            return false;
+        }
+        let mut parts = page_of(&engine, st).controls.iter().filter_map(|c| c.part_page);
+        parts.all(|p| {
+            !engine.events.any_subscriber_of(p)
+                && engine.program.objects[p].page.as_ref().is_some_and(|page| {
+                    page.extensions.is_empty() && Self::reads_no_trigger(page)
+                })
+        })
+    }
+
+    /// Whether `page` declares no record-read trigger of its own.
+    pub(super) fn reads_no_trigger(page: &ir::Page) -> bool {
         const READS: [&str; 4] = [
             "onfindrecord",
             "onnextrecord",
             "onaftergetrecord",
             "onaftergetcurrrecord",
         ];
-        if !self.unextended_unsubscribed(st) || READS.iter().any(|t| self.declares(st, t)) {
-            return false;
-        }
-        let engine = self.engine();
-        let mut parts = page_of(&engine, st).controls.iter().filter_map(|c| c.part_page);
-        parts.all(|p| {
-            !engine.events.any_subscriber_of(p)
-                && engine.program.objects[p].page.as_ref().is_some_and(|page| {
-                    page.extensions.is_empty() && page.triggers.iter().all(|(n, _)| !READS.contains(&n.as_str()))
-                })
-        })
+        page.triggers.iter().all(|(n, _)| !READS.contains(&n.as_str()))
     }
 
     /// The measured cells of a text `kind` on a List (`list`) or Worksheet over a temporary or database table, with no earlier
