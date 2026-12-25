@@ -122,6 +122,8 @@ impl Session {
     /// The client's save of the row at a close (`close_with`): an AL Error of the save is noted for `page_close` and
     /// `close_modal_left_open`. A page that saves nothing at Close keeps the stored row.
     pub(super) fn close_save_row(&mut self, st: &St, route: Route) -> Result<(), Signal> {
+        // Before `measured_state` below asks for the stored row: that is no look at the early store.
+        self.early_store_ends(st);
         if self.saves_nothing_at_close(st, route).is_some() {
             st.borrow_mut().dirty = false;
             return Ok(());

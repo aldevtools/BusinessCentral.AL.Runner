@@ -69,6 +69,20 @@ page 50872 "ESH Traced Document"
     }
 }
 
+page 50873 "ESH Card"
+{
+    PageType = Card;
+    SourceTable = "ESH Host";
+    layout
+    {
+        area(Content)
+        {
+            field(Name; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "ESH Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
 codeunit 50871 C
 {
     local procedure Seed()
@@ -203,7 +217,7 @@ codeunit 50871 C
     end;
 
     procedure FieldReadStores(): Text
-    var P: TestPage "ESH Document";
+    var P: TestPage "ESH Card";
     begin
         Seed();
         P.OpenEdit(); P.Name.SetValue('new');
