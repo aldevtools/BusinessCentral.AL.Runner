@@ -2790,7 +2790,7 @@ impl Session {
             (Some(t), None, None) => Value::default_for(t),
             (None, _, _) => Value::Null,
         };
-        let value = self.returned_value(value, &frame.locals, r);
+        let value = self.returned_value(value, &frame.locals, object, r);
         frame.locals.truncate(r.params);
         Ok((value, frame.locals))
     }

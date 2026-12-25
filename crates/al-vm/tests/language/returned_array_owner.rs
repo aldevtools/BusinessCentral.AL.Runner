@@ -101,7 +101,7 @@ fn an_array_the_returning_procedure_owns_is_dead() {
 }
 
 /// Holders of an array that only the returning frame has. The cells of assumption `returned-array-element` measure a codeunit
-/// variable, a record, page or report variable, a List and a Dictionary. Any other holder is not measured: the element read refuses, as main refuses it, and
+/// variable, a record variable, a List and a Dictionary. Any other holder refuses the element read, as main refuses it, and
 /// `CopyArray` keeps main's values.
 const HOLDERS: &str = r#"
 interface "X IHold" { procedure Seed(); procedure Boxes(): array[3] of Codeunit "X Box"; }
@@ -131,6 +131,24 @@ page 50100 "X Page" {
     procedure Seed() begin B[2].SetVal('b'); end;
     procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
 }
+page 50101 "X Page Two" {
+    var B: array[3] of Codeunit "X Box"; H: Codeunit "X Hold"; S: Codeunit "X Single";
+    procedure Seed() begin B[2].SetVal('b'); end;
+    procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
+    procedure GetHold(): Codeunit "X Hold" begin H.Seed(); exit(H); end;
+    procedure UseSingle() begin S.Seed(); end;
+}
+pageextension 50101 "X Page Ext" extends "X Page Two" {
+    var E: array[3] of Codeunit "X Box";
+    procedure SeedE() begin E[2].SetVal('b'); end;
+    procedure BoxesE(): array[3] of Codeunit "X Box" begin exit(E); end;
+}
+codeunit 50105 "X Single" {
+    SingleInstance = true;
+    var B: array[3] of Codeunit "X Box";
+    procedure Seed() begin B[2].SetVal('b'); end;
+    procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
+}
 report 50100 "X Report" {
     ProcessingOnly = true;
     var B: array[3] of Codeunit "X Box";
@@ -138,7 +156,15 @@ report 50100 "X Report" {
     procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
 }
 codeunit 50101 Prov {
-    var GR: Record "X Rec";
+    var GR: Record "X Rec"; GP: Page "X Page Two"; GRep: Report "X Report";
+    procedure OfPageTwo(): array[3] of Codeunit "X Box" var P: Page "X Page Two"; begin P.Seed(); exit(P.Boxes()); end;
+    procedure OfPageExtension(): array[3] of Codeunit "X Box" var P: Page "X Page Two"; begin P.SeedE(); exit(P.BoxesE()); end;
+    procedure OfPageHold(): array[3] of Codeunit "X Box" var P: Page "X Page Two"; H: Codeunit "X Hold"; begin H := P.GetHold(); exit(H.Boxes()); end;
+    procedure OfPageForwarded(): array[3] of Codeunit "X Box" begin exit(OfPage()); end;
+    procedure OfGlobalPage(): array[3] of Codeunit "X Box" begin GP.Seed(); exit(GP.Boxes()); end;
+    procedure OfGlobalReport(): array[3] of Codeunit "X Box" begin GRep.Seed(); exit(GRep.Boxes()); end;
+    procedure OfSingle(): array[3] of Codeunit "X Box" var S: Codeunit "X Single"; begin GP.UseSingle(); exit(S.Boxes()); end;
+    procedure OfGlobalExtension(): array[3] of Codeunit "X Box" begin GR.SeedE(); exit(GR.BoxesE()); end;
     procedure OfRecord(): array[3] of Codeunit "X Box" var R: Record "X Rec"; begin R.Seed(); exit(R.Boxes()); end;
     procedure OfTemporary(): array[3] of Codeunit "X Box" var R: Record "X Rec" temporary; begin R.Seed(); exit(R.Boxes()); end;
     procedure OfRecords(): array[3] of Codeunit "X Box" var R: array[2] of Record "X Rec"; begin R[1].Seed(); exit(R[1].Boxes()); end;
@@ -203,6 +229,31 @@ fn an_array_whose_holder_is_not_measured_and_gone_refuses_the_element_read_only(
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// A page and a report keep main's refusal, and the refusal names the kind: the runner's own references keep such an instance
+/// alive, with a page extension or after `RunRequestPage` (al-test-cli suite `returned_array_report.rs`) also past the frame that BC
+/// ends it with. An array a codeunit holds refuses too when a page holds the codeunit.
+#[test]
+fn an_array_of_a_page_or_report_refuses_the_element_read_only() {
+    let calls = [
+        ("OfPage()", "page"),
+        ("OfPageTwo()", "page"),
+        ("OfPageExtension()", "pageextension"),
+        ("OfPageHold()", "page"),
+        ("OfPageForwarded()", "page"),
+        ("OfGlobalPage()", "page"),
+        ("OfReport()", "report"),
+        ("OfGlobalReport()", "report"),
+    ];
+    let mut wrong = Vec::new();
+    for (call, kind) in calls {
+        let (read, copied) = (holder(call, "Read"), holder(call, "Copied"));
+        if !read.ends_with(&format!("whose holder is not served: {kind}")) || copied != "b" {
+            wrong.push(format!("{call}: read {read}, copied {copied}"));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
 /// The controls: the caller, a global or the named result holds the array, or codeunits that hold each other in a circle
 /// (BC keeps their elements); and the measured holders of the frame that die.
 #[test]
@@ -212,6 +263,9 @@ fn an_array_a_live_record_holds_reads() {
         ("OfGlobal()", "Copied"),
         ("OfGlobal()", "ReadVar"),
         ("OfGlobal()", "ReadDirect"),
+        ("OfGlobalExtension()", "Read"),
+        ("OfGlobalExtension()", "Copied"),
+        ("OfSingle()", "Read"),
         ("ReadNamed()", "Read"),
     ] {
         assert_eq!(holder(call, routine), "b", "{call} {routine}");
@@ -222,8 +276,6 @@ fn an_array_a_live_record_holds_reads() {
         "OfTemporary()",
         "OfByValue(GR)",
         "OfExtension()",
-        "OfPage()",
-        "OfReport()",
         "OfNested()",
         "Forwarded()",
     ];

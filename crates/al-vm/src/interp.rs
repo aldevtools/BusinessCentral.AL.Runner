@@ -2525,11 +2525,11 @@ impl Session {
         let Value::Array(a) = array else {
             return Err(Signal::unsupported(format!("indexing {}", array.describe())));
         };
+        self.returned_array_held(a)?;
         let mut flat = 0usize;
         for (d, i) in dims.iter().zip(ints) {
             flat = Self::flat_step(flat, *d, *i, dims.len(), false)?;
         }
-        self.array_origins.held(a)?;
         let cells = a.borrow();
         Self::cell_in_range(flat, cells.len(), dims)?;
         self.array_origins.unchanged(a, flat, &cells[flat])?;
