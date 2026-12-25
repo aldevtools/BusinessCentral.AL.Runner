@@ -223,4 +223,14 @@ codeunit 50103 "KVT Unmarked"
         Ref.CurrentKeyIndex(2);
         Assert.AreEqual(2, Ref.CurrentKeyIndex(), 'CurrentKeyIndex');
     end;
+
+    [Test]
+    procedure CountOfATableWithoutSuchNames()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.SetRange(TableNo, Database::"KVT Copy");
+        Assert.AreEqual(2, KeyRow.Count(), 'rows');
+    end;
+
 }

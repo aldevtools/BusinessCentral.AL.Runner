@@ -758,8 +758,10 @@ fn key_row(
     r[pos(t, 2)] = Value::Integer(no);
     // The fields, comma-separated in declaration order (corpus:"Test Key Virtual Table"/Record_Key_OnTheProbeTable_ReturnsOneRowPerDeclaredKey).
     let listed = field_list(&schema.fields, key.iter().map(|&f| schema.fields[f].name.as_str()));
+    // A column that quotes a name rests on the assumption: the mark sits on its row, as `quoted` collects it.
+    let mut quoted = Vec::new();
     if listed.contains('"') {
-        assume(Assumption::KeyTableDeclaredKeyProperties);
+        quoted.push(pos(t, 4));
     }
     r[pos(t, 4)] = Value::Text(listed.into());
     // SumIndexFields: the names of the property
@@ -769,7 +771,11 @@ fn key_row(
         kprop("SumIndexFields"),
     ) {
         let names = al_ir::listed_names(sum);
-        r[col] = Value::Text(field_list(&schema.fields, names.iter().map(String::as_str)).into());
+        let sums = field_list(&schema.fields, names.iter().map(String::as_str));
+        if sums.contains('"') {
+            quoted.push(col);
+        }
+        r[col] = Value::Text(sums.into());
     }
     let enabled = kprop("Enabled").is_none_or(truthy);
     r[pos(t, 7)] = Value::Boolean(enabled);
@@ -816,12 +822,17 @@ fn key_row(
     // A primary key that does not say `Clustered = true` (it says nothing, or false) and is not clustered because another
     // key is: an earlier answer of this table was the opposite, so the value is flagged.
     let unclustered_primary = measured_type && primary && !default_clustered && !kprop("Clustered").is_some_and(truthy);
-    let row = match unclustered_primary {
-        true => Entry::ok(r).assuming_in(Assumption::KeyTableDeclaredKeyProperties, vec![pos(t, 10)]),
+    let mut assumed = quoted;
+    if unclustered_primary {
+        assumed.push(pos(t, 10));
+    }
+    let marked = !assumed.is_empty();
+    let row = match marked {
+        true => Entry::ok(r).assuming_in(Assumption::KeyTableDeclaredKeyProperties, assumed),
         false => Entry::ok(r),
     };
     let row = match disabled_sift {
-        true if unclustered_primary => row.and_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
+        true if marked => row.and_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
         true => row.assuming_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
         false => row,
     };

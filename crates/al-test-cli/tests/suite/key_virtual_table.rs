@@ -85,5 +85,5 @@ fn key_rows_of_the_cells() {
 /// A read whose answer does not depend on the missing key stays a clean pass.
 #[test]
 fn a_declared_key_of_a_temporary_type_is_not_flagged() {
-    check("KVT Unmarked", 1, false);
+    check("KVT Unmarked", 2, false);
 }
