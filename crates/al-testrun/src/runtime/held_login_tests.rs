@@ -801,6 +801,10 @@ const HAND_ON_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Int
     table 50104 \"By Setup\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     table 50105 Setup { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     table 50109 \"By Sequence\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    table 50110 \"By Memo\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
+    codeunit 50111 Memo { SingleInstance = true; var Row: Record Setup temporary;
+        procedure Load() begin if Row.IsEmpty() then Add(1); end;
+        procedure Add(No: Integer) begin Row.No := No; Row.Insert(); end; }
     codeunit 50106 Flag { SingleInstance = true; var On: Boolean; Asks: Integer; Kept: Boolean;
         procedure SetOn() begin On := true; end; procedure IsOn(): Boolean begin exit(On); end;
         procedure Count() begin Asks += 1; end;
@@ -808,7 +812,7 @@ const HAND_ON_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Int
     codeunit 50107 Subs {
         [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
         local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
-        var F: Codeunit Flag; S: Record Setup;
+        var F: Codeunit Flag; M: Codeunit Memo; S: Record Setup;
         begin
             case TableId of
                 Database::Counted: F.Count();
@@ -816,6 +820,7 @@ const HAND_ON_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Int
                 Database::\"By Kept\": begin F.Count(); OnDatabaseInsert := F.IsKept(); end;
                 Database::\"By Setup\": begin F.Count(); OnDatabaseInsert := F.IsOn() or S.IsEmpty(); end;
                 Database::\"By Sequence\": begin F.Count(); OnDatabaseInsert := NumberSequence.Exists('Drawn'); end;
+                Database::\"By Memo\": begin F.Count(); M.Load(); end;
             end;
         end; }
     codeunit 50108 Calls { var N: Integer;
@@ -826,6 +831,9 @@ const HAND_ON_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Int
         procedure WritesCounted() var R: Record Counted; begin R.No += 1; if R.Insert() then; end;
         procedure DrawsAndWrites() var R: Record Counted; begin NumberSequence.Insert('Drawn'); if NumberSequence.Next('Drawn') = 0 then R.Insert(); end;
         procedure WritesBySequence() var R: Record \"By Sequence\"; begin if R.Insert() then; end;
+        procedure LoginLoads() var M: Codeunit Memo; begin LoginAsks(); M.Load(); end;
+        procedure WritesByMemo() var R: Record \"By Memo\"; begin if R.Insert() then; end;
+        procedure FillsTheMemo() var M: Codeunit Memo; begin M.Add(7); end;
         procedure WritesByFlag() var R: Record \"By Flag\"; begin R.No := 7; if R.Insert() then; end;
         procedure KeepsAndWrites() var F: Codeunit Flag; R: Record \"By Kept\"; begin F.Keep(); if R.Insert() then; end;
         procedure SetsUpAndWrites() var S: Record Setup; R: Record \"By Setup\"; begin if S.Insert() then; if R.Insert() then; end; }";
@@ -913,6 +921,17 @@ fn a_setup_asked_after_a_number_sequence_was_drawn_marks_only_the_test_that_asks
         flagged(&held, &["LoginAsks"], &tests),
         ["DrawsAndWrites", "WritesBySequence"]
     );
+}
+
+// A temporary record a login filled holds the same after the Commit of a test, unless a test wrote it.
+#[test]
+fn a_setup_that_reads_a_temporary_record_of_the_login_marks_only_the_test_that_asks() {
+    let held = ["LoginLoads", "LoginLoads"];
+    let tests = ["UsesWhatItKept", "WritesByMemo", "UsesWhatItKept"];
+    assert_eq!(flagged(&held, &["LoginLoads"], &tests), ["WritesByMemo"]);
+    let tests = ["FillsTheMemo", "WritesByMemo", "UsesWhatItKept"];
+    let marked = flagged(&held, &["LoginLoads"], &tests);
+    assert_eq!(marked[marked.len() - 2..], ["WritesByMemo", "UsesWhatItKept"]);
 }
 
 #[test]

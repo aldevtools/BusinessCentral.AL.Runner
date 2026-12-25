@@ -37,6 +37,8 @@ pub struct BeforeAsk {
     ended: String,
     /// The event subscribers running (`EventsState::subscriber_stack`).
     subscribers: Vec<Option<(usize, usize, usize)>>,
+    /// The queued write whose statement is running (`TxState::queue_pending`).
+    queue_pending: Option<usize>,
 }
 
 impl BeforeAsk {
@@ -52,6 +54,7 @@ impl BeforeAsk {
             ui: session.handlers_line(),
             ended: session.tx_ends_line(),
             subscribers: session.events.subscriber_stack.clone(),
+            queue_pending: session.tx.queue_pending,
         }
     }
 
@@ -101,11 +104,12 @@ impl BeforeAsk {
     /// The SingleInstance codeunits (object index) the code run since `self` changed, when it left nothing else, reads apart: like
     /// [`BeforeAsk::left_nothing`], inside a test method without handler functions, whose session always holds the rows of
     /// [`HELD_IN_A_TEST`] and the bindings the login left (`only_login_bindings`). `None` when it left anything else, also in a
-    /// global of a codeunit that is not SingleInstance, or when it ran inside an event subscriber (not measured).
+    /// global of a codeunit that is not SingleInstance, or when it ran inside an event subscriber or a queued write (not
+    /// measured).
     pub(crate) fn changed_singles(&self, session: &mut Session, uses: &MarkedUses) -> Option<BTreeSet<usize>> {
         // With no handler function bound, code that shows a dialog or runs a page raises.
         let (singles, more) = self.left_apart(session, uses, |s| s.no_handler_bound());
-        (!more && self.subscribers.is_empty()).then_some(singles)
+        (!more && self.subscribers.is_empty() && self.queue_pending.is_none()).then_some(singles)
     }
 
     /// The SingleInstance codeunits (object index) the code run since `self` changed, and whether it left anything else that
@@ -122,6 +126,7 @@ impl BeforeAsk {
             "tx.open" => s.open_tx_line_but_any_read() == self.tx_but_any_read,
             "ui_state" | "pages" => ui(s) && s.handlers_line() == self.ui,
             "events.subscriber_stack" => s.events.subscriber_stack == self.subscribers,
+            "tx.queue_pending" => s.tx.queue_pending == self.queue_pending,
             _ if HELD_IN_A_TEST.contains(&field) => true,
             _ => self.own_effect(s, field),
         };

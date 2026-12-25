@@ -63,9 +63,20 @@ fn since(now: u64, then: u64) -> i128 {
     i128::from(now) - i128::from(then)
 }
 
+/// How a [`Render`] writes the counts of the session a record buffer is stamped with: its row origin, held version, own read
+/// and probed source.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Stamps {
+    /// As their relation to the session's counts now: for texts of two sessions, whose counts differ.
+    AsRead,
+    /// As the numbers the buffer holds: for two texts of one session, whose counts move without the buffer (a Commit).
+    AsHeld,
+}
+
 /// The renderer of one [`Session::state_lines`] call: what it numbered, and the lines it wrote for them.
 pub(crate) struct Render<'a> {
     session: &'a Session,
+    stamps: Stamps,
     /// The temporary tables seen, by id: records that share one (`Copy(x, true)`, `RecordRef.GetTable`) name one table.
     temp_tables: Vec<u64>,
     /// The codeunit instances seen, by address (never written out): two globals that hold one instance name one number,
@@ -82,8 +93,13 @@ pub(crate) struct Render<'a> {
 
 impl<'a> Render<'a> {
     pub(crate) fn new(session: &'a Session) -> Render<'a> {
+        Render::stamped(session, Stamps::AsRead)
+    }
+
+    pub(crate) fn stamped(session: &'a Session, stamps: Stamps) -> Render<'a> {
         Render {
             session,
+            stamps,
             temp_tables: Vec::new(),
             instances: Vec::new(),
             handles: Vec::new(),
@@ -338,15 +354,20 @@ impl<'a> Render<'a> {
         view.version_entry = Default::default();
         // The IsDirty base is the record's own; a clone blanks it (`DirtyBase`'s `Clone`).
         view.is_dirty_base = r.is_dirty_base.copy();
-        let origin = r.row_origin.as_ref().map(|o| self.origin(o, temp));
-        let mut text = format!(
-            "{table}: {} origin version {} held version {} own read {} probed {}",
-            content(&view),
-            origin.unwrap_or_else(|| "none".into()),
-            self.held_version(&r, temp),
-            self.own_read(&r, temp),
-            crate::blob_transfer::probed_reading(&r, self.session.commits)
-        );
+        let stamps = match self.stamps {
+            Stamps::AsHeld => content(&(&r.row_origin, &r.version_entry, &r.own_read, &r.probed_source)),
+            Stamps::AsRead => {
+                let origin = r.row_origin.as_ref().map(|o| self.origin(o, temp));
+                format!(
+                    "origin version {} held version {} own read {} probed {}",
+                    origin.unwrap_or_else(|| "none".into()),
+                    self.held_version(&r, temp),
+                    self.own_read(&r, temp),
+                    crate::blob_transfer::probed_reading(&r, self.session.commits)
+                )
+            }
+        };
+        let mut text = format!("{table}: {} {stamps}", content(&view));
         text.push_str(&self.table_globals(&r.globals, depth)?);
         Ok(text)
     }
