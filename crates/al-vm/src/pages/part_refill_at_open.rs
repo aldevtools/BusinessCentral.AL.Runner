@@ -166,9 +166,9 @@ impl Session {
         let Some((part_idx, part)) = Self::only_part_asked(&st.borrow(), &asks) else {
             return Ok(());
         };
-        // A part's own Update in its OnOpenPage leaves it waiting; BC reads it twice all the same (probe PR 2838
-        // `OpenView_Card_UpdateRec_Close`).
-        let own_ask_only = part.borrow().onopenpage_left_a_row && waiting.iter().all(|(i, _)| *i == part_idx);
+        // A part whose OnOpenPage asked its own Update(false) once is still waiting; BC reads it twice all the same
+        // (probe PR 2838 `OpenView_Card_UpdateRec_Close`; no other ask of the part's own was measured).
+        let own_ask_only = part.borrow().onopenpage_asked_one_update && waiting.iter().all(|(i, _)| *i == part_idx);
         if !(waiting.is_empty() || own_ask_only) || !part.borrow().refresh.asked() {
             return Ok(());
         }
@@ -638,7 +638,8 @@ impl Session {
                     && moves.host_value_changes == 0
                     && measured.without_no_writes_or_ok()
             }
-            // The part's moves and the host's OK (probe PR 2838); no host move, write or other call.
+            // The part's moves and the host's OK (probe PR 2838; its First and Last as probe PR 2747 `*_PartFirst_Close`,
+            // `*_PartLast_Close`); after a host move, write or other call the close reads nothing, without a refusal.
             RefillFrom::OpenPartMoves => {
                 let measured = Moves {
                     host_ok: false,

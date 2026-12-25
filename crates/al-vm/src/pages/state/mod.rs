@@ -653,6 +653,9 @@ pub struct PageState {
     /// The page is a part over a temporary source with OnOpenPage and OnFindRecord whose Rec named a stored row when its
     /// OnOpenPage ended (`part_open_pins.rs` `open_cell_first_read_forward`).
     pub onopenpage_left_a_row: bool,
+    /// Such a part whose OnOpenPage asked its own `CurrPage.Update(false)` once (`part_refill_at_open.rs`
+    /// `refill_part_asked_at_open`).
+    pub onopenpage_asked_one_update: bool,
     /// A record was handed to the page (Page.Run(Id, Rec)) and its OnOpenPage left Rec on a primary key other than the handed one
     /// (`handed_moved.rs`).
     pub handed_rec_moved_by_onopenpage: bool,

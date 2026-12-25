@@ -5,7 +5,7 @@
 //! trigger names served parts whose OnOpenPage set another key or filter, procedures that replaced the rows before the ask,
 //! three host rows, a SubPageView without a link and combinations of a route and asks no cell made. The one line left out
 //! of the comparison is the OnOpenPage of a cell with `own_open_page`: there, where it left Rec decides, not its body
-//! (probe PR 2747).
+//! (probe PRs 2747 and 2838).
 //!
 //! The cells: corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, pinned) `OpenEdit_Open_PartReadsTwice`;
 //! probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al, pinned) and probe PR 2071
@@ -245,7 +245,7 @@ const CELLS: &[Cell] = &[
         part: FIND_PART,
         own_open_page: true,
         callees: FIND_CALLEES,
-        opens: ASKS_THE_TEST_SET,
+        opens: CARD_ASKS_THE_TEST_SET,
         read: OpenRead::ForwardPartMoves,
     },
     Cell {
@@ -253,7 +253,7 @@ const CELLS: &[Cell] = &[
         part: FIND_PART,
         own_open_page: true,
         callees: FIND_CALLEES,
-        opens: ASKS_THE_TEST_SET,
+        opens: PLUS_ASKS_THE_TEST_SET,
         read: OpenRead::ForwardPartMoves,
     },
 ];
@@ -266,30 +266,29 @@ const fn any_rows(route: Route) -> Open {
     }
 }
 
-const ASKS_THE_TEST_SET: &[Open] = &[
+/// The asks of the procedure the test sets, on a Card: `Update(true)` and two Updates were measured by OpenView alone.
+const CARD_ASKS_THE_TEST_SET: &[Open] = &[
     any_rows(Route::OpenEdit),
     any_rows(Route::OpenView),
-    Open {
-        route: Route::OpenEdit,
-        asks: &[true],
-        rows: None,
-    },
-    Open {
-        route: Route::OpenView,
-        asks: &[true],
-        rows: None,
-    },
-    Open {
-        route: Route::OpenEdit,
-        asks: &[false, false],
-        rows: None,
-    },
-    Open {
-        route: Route::OpenView,
-        asks: &[false, false],
-        rows: None,
-    },
+    asking(Route::OpenView, &[true]),
+    asking(Route::OpenView, &[false, false]),
 ];
+
+/// The same on a ListPlus, where they were measured by OpenEdit alone.
+const PLUS_ASKS_THE_TEST_SET: &[Open] = &[
+    any_rows(Route::OpenEdit),
+    any_rows(Route::OpenView),
+    asking(Route::OpenEdit, &[true]),
+    asking(Route::OpenEdit, &[false, false]),
+];
+
+const fn asking(route: Route, asks: &'static [bool]) -> Open {
+    Open {
+        route,
+        asks,
+        rows: None,
+    }
+}
 
 impl Session {
     /// The cell top-level host `host` and its part `part` are, opened on the route and asked `asks` at the open read, with
@@ -349,7 +348,9 @@ impl Session {
             return Ok(());
         }
         let left = self.rec_on_a_stored_row(child)?;
-        child.borrow_mut().onopenpage_left_a_row = left;
+        let mut c = child.borrow_mut();
+        c.onopenpage_left_a_row = left;
+        c.onopenpage_asked_one_update = left && c.updates_asked == 1 && c.refresh.asked_by_update_false();
         Ok(())
     }
 
@@ -369,7 +370,8 @@ impl Session {
 
     /// The cell of `host` and `part` whatever the part has read. The host is unextended and unsubscribed, still as the test
     /// opened it, on a stored row in its plain view it holds no edit of; the part is open and holds no edit. Names are free
-    /// through the slots; every line of the pages, the tables and the procedures is compared with equality.
+    /// through the slots; every line of the pages (but the OnOpenPage of an `own_open_page` cell, `part_is`), the tables and the procedures is
+    /// compared with equality.
     fn cell_opened(
         &mut self,
         host: &St,
@@ -429,7 +431,8 @@ fn part_is(engine: &crate::Engine, object: usize, cell: &Cell, callees: &mut Cal
         return false;
     };
     let all = lines.len();
-    lines.retain(|l| !l.starts_with("trigger onopenpage:"));
+    // No cell's OnOpenPage sets the page's position variable, which OnFindRecord reads.
+    lines.retain(|l| !l.starts_with("trigger onopenpage:") || l.contains("Pos :="));
     lines.len() < all && !engine.events.any_subscriber_of(object) && names.lines_are(&lines, cell.part)
 }
 

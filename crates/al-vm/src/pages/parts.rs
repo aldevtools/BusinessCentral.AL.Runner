@@ -68,6 +68,7 @@ impl Session {
         st.borrow_mut().part_kept_view = Default::default();
         st.borrow_mut().part_open_row = None;
         st.borrow_mut().onopenpage_left_a_row = false;
+        st.borrow_mut().onopenpage_asked_one_update = false;
         st.borrow_mut().part_first_fill = None;
         st.borrow_mut().open_read_asks.clear();
         st.borrow_mut().test_writes = Vec::new();

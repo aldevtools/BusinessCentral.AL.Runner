@@ -97,6 +97,7 @@ closed_check! {
     part_on_host_row: !*part_on_host_row,
     onopenpage_kept_rec: !*onopenpage_kept_rec,
     onopenpage_left_a_row: !*onopenpage_left_a_row,
+    onopenpage_asked_one_update: !*onopenpage_asked_one_update,
     handed_rec_moved_by_onopenpage: !*handed_rec_moved_by_onopenpage,
     data_caption_value: data_caption_value.is_none(),
     data_caption_pending: data_caption_pending.is_empty(),
