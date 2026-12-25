@@ -81,7 +81,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `collation.rs`: Text order for `<`, `>`, `<=` and `>=`. Entry: `compare`.
 - `collections.rs`: List and Dictionary methods.
 - `describe.rs`: How a value or type reads in a refusal reason… Entry: `Describe`.
-- `refusal.rs`: Typed refusals: `Refusal` (a key and a text. Entry: `Refusal`.
+- `refusal.rs`: Refusals as key and text. Entry: `Refusal`.
 - `datatransfer.rs`: DataTransfer (install and upgrade code only). Entry: `native_for`.
 - `datefns.rs`: Date, Time and DateTime builtins. Entry: `formula_text`.
 - `datefns/brackets.rs`: Angle brackets inside a term of a date formula. Entry: `open`.
@@ -90,7 +90,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `autoformat11.rs`: `Format` in code of an AutoFormatType 11 field… Entry: `format`.
 - `errorinfo.rs`: ErrorInfo, collected errors. Entry: `raise`.
 - `errorinfo/add_action.rs`: AddAction. Entry: `check`.
-- `features.rs`: `catalog/alc-features.txt` (what the AL compiler… Entry: `feature`.
+- `features.rs`: `catalog/alc-features.txt`. Entry: `feature`.
 - `evaluate.rs`: `Evaluate(var Variable, String [, Number])`.
 - `evaluate/short_us_date.rs`: `Evaluate` into a Date or DateTime local or parameter. Entry: `measured`.
 - `evaluate/option_blank.rs`: `Evaluate` of a blank text into an Option field. Entry: `blank_text`.
