@@ -66,3 +66,16 @@ page 52134 "TUT Two Cap Card"
 
     layout { area(Content) { field("Entry No."; Rec."Entry No.") { ApplicationArea = All; } } }
 }
+
+page 52138 "TUT Close Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Base Row";
+
+    layout { area(Content) { field("Entry No."; Rec."Entry No.") { ApplicationArea = All; } } }
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        Error('next failed');
+    end;
+}

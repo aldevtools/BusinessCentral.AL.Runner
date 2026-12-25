@@ -1356,7 +1356,7 @@ impl Session {
         let object = st.borrow().object as usize;
         let extended = extensions.then(|| self.extension_page_caption(object)).flatten();
         let assigned = st.borrow().caption.is_some();
-        let mut base = match &extended {
+        let base = match &extended {
             Some(c) if !assigned => c.clone(),
             _ => self.page_caption(st),
         };

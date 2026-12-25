@@ -247,6 +247,10 @@ impl Session {
         let Some(o) = p.objects.get(object) else {
             return true;
         };
+        // Asked first: without a file of the language no unit exists, and the search below reads every object.
+        if !p.apps.iter().any(|a| translates_into(a, language)) {
+            return false;
+        }
         let Some(kind) = al_ir::xliff_object_kind(o.kind) else {
             return self.app_translates_into(object, language);
         };

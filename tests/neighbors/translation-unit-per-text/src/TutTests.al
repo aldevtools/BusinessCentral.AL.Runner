@@ -586,4 +586,21 @@ codeunit 52101 "TUT Refused"
         if A = '' then
             Error('empty');
     end;
+
+    [Test]
+    procedure PageCaption_CloseTextOfOnNextRecord()
+    var
+        Row: Record "TUT Base Row";
+        P: TestPage "TUT Close Card";
+        A: Text;
+    begin
+        GlobalLanguage(1033);
+        Row.DeleteAll();
+        Row."Entry No." := 1;
+        Row.Insert();
+        P.OpenEdit();
+        asserterror P.Next();
+        A := GetLastErrorText();
+        Same('Page TUT Close Card - 1 has to close.', A);
+    end;
 }

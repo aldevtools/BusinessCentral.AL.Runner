@@ -19,3 +19,8 @@ page 52152 "TUT Page Unit Card"
     SourceTable = "TUT Base Row";
     Caption = 'Page unit caption';
 }
+
+pageextension 52153 "TUT Close Card Ext" extends "TUT Close Card"
+{
+    Caption = 'Close card ext caption';
+}
