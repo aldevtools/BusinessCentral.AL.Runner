@@ -172,6 +172,73 @@ page 78710 "NLR RecNew"
                         Log.Add('v');
                     end;
                 }
+                field(ModOtherCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        if Other.FindFirst() then
+                            Other.Modify();
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(DelOtherCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        if Other.FindFirst() then
+                            Other.Delete();
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(StoreOwnCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        AddRow('B9');
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(SameCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(ClearCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Rec.FilterGroup(2);
+                        Rec.SetRange(Batch);
+                        Rec.FilterGroup(0);
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
                 field(SaveCtl; BatchFilter)
                 {
                     ApplicationArea = All;
@@ -446,6 +513,73 @@ page 78711 "NLR Both"
                         Log.Add('v');
                     end;
                 }
+                field(ModOtherCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        if Other.FindFirst() then
+                            Other.Modify();
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(DelOtherCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        if Other.FindFirst() then
+                            Other.Delete();
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(StoreOwnCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        AddRow('B9');
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(SameCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(ClearCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Rec.FilterGroup(2);
+                        Rec.SetRange(Batch);
+                        Rec.FilterGroup(0);
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
                 field(SaveCtl; BatchFilter)
                 {
                     ApplicationArea = All;
@@ -661,6 +795,162 @@ page 78712 "NLR Curr"
                         Log.Add('v');
                     end;
                 }
+                field(RangeCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Rec.SetRange(Batch, BatchFilter, BatchFilter + 1);
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(KeyCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Rec.SetRange(Batch);
+                        Rec.SetRange("No.", 'B2');
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(MoveCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        if Rec.FindFirst() then;
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(AssignCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        Rec.Note := 'x';
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(StoreCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        Other.Insert();
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(ModOtherCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        if Other.FindFirst() then
+                            Other.Modify();
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(DelOtherCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        if Other.FindFirst() then
+                            Other.Delete();
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(StoreOwnCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        AddRow('B9');
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(SameCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(ClearCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        Rec.FilterGroup(2);
+                        Rec.SetRange(Batch);
+                        Rec.FilterGroup(0);
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(SaveCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        CurrPage.SaveRecord();
+                        CurrPage.Update(false);
+                        Log.Add('v');
+                    end;
+                }
+                field(TrueCtl; BatchFilter)
+                {
+                    ApplicationArea = All;
+
+                    trigger OnValidate()
+                    begin
+                        Log.Add('V');
+                        FilterRows();
+                        CurrPage.Update(true);
+                        Log.Add('v');
+                    end;
+                }
             }
             repeater(Rows)
             {
@@ -792,6 +1082,7 @@ page 78712 "NLR Curr"
     end;
 
     var
+        Other: Record "NLR Other";
         Log: Codeunit "NLR Log";
         BatchFilter: Integer;
 

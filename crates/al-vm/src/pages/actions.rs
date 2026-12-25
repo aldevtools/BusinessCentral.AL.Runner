@@ -2076,6 +2076,9 @@ impl Session {
         {
             return Ok(true);
         }
+        if self.filter_line_change_unmeasured(st)? {
+            return Ok(false);
+        }
         let shape = {
             let s = st.borrow();
             s.open && !s.dirty && (!s.draft || s.cursor == Cursor::NewLine) && s.host.is_none()
@@ -2522,7 +2525,7 @@ impl Session {
             && self.has_source(st)
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord")
-            && self.view_row_count(st)? > 0
+            && (self.view_row_count(st)? > 0 || self.filter_line_change_unmeasured(st)?)
         {
             return unsupported(
                 "CurrPage.Update on a page that shows no row (empty view or new line) while its view has rows (which row it shows then is not pinned)",

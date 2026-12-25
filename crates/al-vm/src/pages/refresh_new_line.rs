@@ -45,6 +45,10 @@ pub(super) enum MoreCalls {
     OtherTableDeleted,
     /// That gap, and `GoToKey` among the earlier calls: the left-row cells (`validate_left_row.rs`).
     OtherTableDeletedAndGoToKey,
+    /// That gap, on the line of `filter_new_line.rs`, with the earlier calls that leave the page on it: a SetValue of the
+    /// running call's control, an action (`filter_line_after_action` keeps the line only after a measured one), and a Next or
+    /// First that answered No (corpus pull request 2830, the cells RecNew, Both and Curr `_Edit_FromNewLine_ThreeRowsThen*`).
+    FromFilterLine,
 }
 
 /// The page call that saves the row page code moved Rec onto from the new-row line (`save_found_row_from_new_line`).
@@ -507,10 +511,12 @@ impl Session {
         let Some((running, earlier)) = s.tree_calls.split_last() else {
             return false;
         };
-        let reads = earlier.iter().filter(|c| !c.failed).all(|c| {
-            (c.call == TestCall::Read
-                || (more == MoreCalls::OtherTableDeletedAndGoToKey && c.call == TestCall::Page(al_builtins::page_op::PageMethod::GoToKey)))
-                && !c.no
+        use al_builtins::page_op::PageMethod::{First, GoToKey, Invoke, Next};
+        let reads = earlier.iter().filter(|c| !c.failed).all(|c| match (more, c.call) {
+            (_, TestCall::Read) | (MoreCalls::OtherTableDeletedAndGoToKey, TestCall::Page(GoToKey)) => !c.no,
+            (MoreCalls::FromFilterLine, TestCall::Page(Next | First)) => c.no,
+            (MoreCalls::FromFilterLine, call) => call == running.call || call == TestCall::Other(Invoke),
+            _ => false,
         });
         let failed: Vec<(usize, TestCall)> = earlier
             .iter()
