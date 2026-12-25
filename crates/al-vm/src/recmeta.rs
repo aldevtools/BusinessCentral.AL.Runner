@@ -1726,14 +1726,7 @@ impl Session {
             r.take_buffer_marks(&src.borrow());
             r.row_id = row_id;
         }
-        crate::platform::relation_field_no_readers::transferred(
-            &engine,
-            t.object as usize,
-            &mut r.fields,
-            &updates,
-            &src_fields,
-            same_table,
-        );
+        crate::platform::relation_field_no_readers::transferred(&mut r.fields, &updates, &src_fields, same_table);
         for (dp, v) in updates {
             r.fields[dp] = v;
         }

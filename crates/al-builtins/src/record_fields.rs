@@ -8,9 +8,10 @@
 //! interior state (a Blob buffer, a RecordId, a List, ...). Al-vm `Session::initial_fields` is the only maker. So a Blob's
 //! holder count (`RecordState::blob_copies_of`, the `Arc::strong_count` rules) sees the same holders as with a copy.
 //!
-//! One value of the buffer may carry a mark ([`ValueMark`]): the assumption that value rests on. Its one owner is al-vm
+//! Values of the buffer may carry a mark ([`ValueMark`]): the assumption they rest on. Its one owner is al-vm
 //! `platform/relation_field_no_readers.rs` (the Field table's RelationFieldNo of a relation that names no field, issue
-//! 10396), which sets it, clears it on a write of that value and reads it. The mark goes with the values: a clone copies
+//! 10396, and the values of a Key row, `platform/fields.rs` `key_row_mark`), which sets it, clears it on a write of such a
+//! value and reads it. The mark goes with the values: a clone copies
 //! it, and a buffer made from values (`Default`, `From<Vec<Value>>`, [`Fields::shared`]) has none. It is no part of
 //! the values: `Debug`, `into_vec` and the iterators give the values alone.
 
@@ -19,14 +20,42 @@ use crate::value::Value;
 use std::ops::{Deref, DerefMut};
 use std::rc::Rc;
 
-/// A value of the buffer that rests on an assumption: its position, and the assumption a read of it marks.
-pub type ValueMark = (u32, Assumption);
+/// The values of the buffer that rest on an assumption: their positions (a bit each), and the assumption a read of one of
+/// them marks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ValueMark {
+    cols: u32,
+    pub assumption: Assumption,
+}
+
+impl ValueMark {
+    /// The mark of the values at `cols`, or none when there is no such value.
+    pub fn on(cols: impl IntoIterator<Item = usize>, assumption: Assumption) -> Option<ValueMark> {
+        let bit = |at: usize| {
+            1u32.checked_shl(at as u32)
+                .expect("a marked column is one of the first 32")
+        };
+        let cols = cols.into_iter().fold(0, |all, at| all | bit(at));
+        (cols != 0).then_some(ValueMark { cols, assumption })
+    }
+
+    /// Whether the value at `at` rests on the assumption.
+    #[inline]
+    pub fn covers(self, at: usize) -> bool {
+        at < 32 && self.cols >> at & 1 == 1
+    }
+
+    /// The mark without the value at `at`.
+    pub fn without(self, at: usize) -> Option<ValueMark> {
+        ValueMark::on((0..32).filter(|&c| c != at && self.covers(c)), self.assumption)
+    }
+}
 
 /// The field values of a record, in the table's field order.
 #[derive(Clone)]
 pub struct Fields {
     values: Values,
-    /// The one value that rests on an assumption, if any (see the module text).
+    /// The values that rest on an assumption, if any (see the module text).
     mark: Option<ValueMark>,
 }
 
@@ -60,7 +89,7 @@ impl Fields {
         }
     }
 
-    /// The value of the buffer that rests on an assumption, if any.
+    /// The values of the buffer that rest on an assumption, if any.
     #[inline]
     pub fn value_mark(&self) -> Option<ValueMark> {
         self.mark

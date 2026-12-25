@@ -1855,7 +1855,7 @@ impl Session {
                 if let Some(why) = row[field].unknown() {
                     return unsupported(why.to_string());
                 }
-                crate::platform::value_read::column_read(&engine, item.table, field);
+                crate::platform::value_read::database_row_value_read(&engine, item.table, row, field);
                 row[field].clone()
             } else if joined[c.item].is_empty() {
                 // A FlowField of a left-outer-joined dataitem with no matching row is the field's default: 0 for a Sum and a

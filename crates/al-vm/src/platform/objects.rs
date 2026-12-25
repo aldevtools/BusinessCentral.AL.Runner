@@ -310,7 +310,12 @@ impl<'a> Catalog<'a> {
 
     /// The first table object with this id.
     pub(super) fn table_by_id(&self, id: u32) -> Option<&'a ObjectHead> {
-        self.maps().tables.get(&id).map(|&i| &self.objects[i])
+        self.table_index(id).map(|i| &self.objects[i])
+    }
+
+    /// The place of [`Catalog::table_by_id`] among the program's objects.
+    pub(super) fn table_index(&self, id: u32) -> Option<usize> {
+        self.maps().tables.get(&id).copied()
     }
 
     /// The manifest id of the app that owns `o`; empty for the platform's own objects, which no

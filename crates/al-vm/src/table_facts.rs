@@ -31,6 +31,8 @@ pub(crate) struct TableFacts {
     /// In the Field table the position of RelationFieldNo, whose value may carry the mark of an assumption
     /// (`platform::relation_field_no_readers::marks`). `None` in every other table.
     pub(crate) relation_field_no: Option<usize>,
+    /// The platform's Key table, whose rows tell which of their values carry a mark (`platform/fields.rs` `key_row_mark`).
+    pub(crate) key_table: bool,
     /// The positions of a platform table's columns that await their corpus pin, each with the assumption a read of its value
     /// marks (`platform::value_read`). Empty in every other table.
     pub(crate) awaiting_columns: Box<[(usize, al_builtins::assumptions::Assumption)]>,
@@ -63,6 +65,7 @@ pub(crate) fn of_heads(heads: &[ir::ObjectHead]) -> Vec<TableFacts> {
         .map(|(i, o)| TableFacts {
             blob_fields: blob_fields(heads, i),
             relation_field_no: crate::platform::relation_field_no_readers::relation_field_no_of(o),
+            key_table: o.table.is_some() && o.id == Some(crate::platform::value_read::KEY_TABLE),
             awaiting_columns: awaiting_columns(o),
             xrec_named: Default::default(),
             own_xrec_uses: Default::default(),

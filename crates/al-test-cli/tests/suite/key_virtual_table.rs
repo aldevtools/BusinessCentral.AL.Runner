@@ -85,5 +85,12 @@ fn key_rows_of_the_cells() {
 /// A read whose answer does not depend on the missing key stays a clean pass.
 #[test]
 fn a_declared_key_of_a_temporary_type_is_not_flagged() {
-    check("KVT Unmarked", 3, false);
+    check("KVT Unmarked", 7, false);
+}
+
+/// Only a read of the value itself is flagged: a primary key that is not clustered because another key is, by each carrier of
+/// the value, and a list that quotes a name. A count or another column of such a row is not (`KVT Unmarked`).
+#[test]
+fn a_value_that_rests_on_the_entry_is_flagged_where_it_is_read() {
+    check("KVT Clustered", 6, true);
 }

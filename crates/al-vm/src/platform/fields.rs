@@ -13,6 +13,7 @@ use super::objects::{Catalog, ident, prop, string_lit, truthy};
 use super::{Blank, Providers, blank, pos};
 use crate::table_keys::{KeyRow, TableKeys};
 use al_builtins::assumptions::Assumption;
+use al_builtins::record_fields::ValueMark;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use al_ir::{Field, ObjectHead as Object};
@@ -759,11 +760,6 @@ fn key_row(
     r[pos(t, 2)] = Value::Integer(no);
     // The fields, comma-separated in declaration order (corpus:"Test Key Virtual Table"/Record_Key_OnTheProbeTable_ReturnsOneRowPerDeclaredKey).
     let listed = field_list(&schema.fields, key.iter().map(|&f| schema.fields[f].name.as_str()));
-    // A column that quotes a name rests on the assumption: the mark sits on its row, as `quoted` collects it.
-    let mut quoted = Vec::new();
-    if listed.contains('"') {
-        quoted.push(pos(t, 4));
-    }
     r[pos(t, 4)] = Value::Text(listed.into());
     // SumIndexFields: the names of the property
     // (corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_OwnTable, corpus:"LT PM Values Tests"/KeyTable_SumIndexFields_BaseApp).
@@ -773,9 +769,6 @@ fn key_row(
     ) {
         let names = al_ir::listed_names(sum);
         let sums = field_list(&schema.fields, names.iter().map(String::as_str));
-        if sums.contains('"') {
-            quoted.push(col);
-        }
         r[col] = Value::Text(sums.into());
     }
     let enabled = kprop("Enabled").is_none_or(truthy);
@@ -820,33 +813,58 @@ fn key_row(
     };
     r[pos(t, 11)] = blank.option(t, 11, state);
     r[pos(t, 13)] = Value::Boolean(unique);
-    // A primary key that does not say `Clustered = true` (it says nothing, or false) and is not clustered because another
-    // key is: an earlier answer of this table was the opposite, so the value is flagged.
-    let unclustered_primary = measured_type && primary && !default_clustered && !kprop("Clustered").is_some_and(truthy);
-    let mut assumed = quoted;
-    if unclustered_primary {
-        assumed.push(pos(t, 10));
-    }
-    let marked = !assumed.is_empty();
-    let row = match marked {
-        true => Entry::ok(r).assuming_in(Assumption::KeyTableDeclaredKeyProperties, assumed),
+    let resting = resting_columns(t, &r, || primary);
+    let row = match disabled_sift {
+        true => Entry::ok(r).assuming_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
         false => Entry::ok(r),
     };
-    let row = match disabled_sift {
-        true if marked => row.and_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
-        true => row.assuming_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
-        false => row,
-    };
-    with_sql_columns(row, t, measured_type)
+    with_assumed_columns(row, t, measured_type, resting)
 }
 
-/// SQLIndex and MaintainSQLIndex of a row rest on the assumption: a filter or an order on them marks it, and a read of one
-/// of their values marks it where it is read (`platform::value_read`, the lowering).
-fn with_sql_columns(row: Entry, t: &TableDef, measured_type: bool) -> Entry {
-    match measured_type {
-        true => row.and_in(Assumption::KeyTableDeclaredKeyProperties, vec![pos(t, 6), pos(t, 8)]),
-        false => row,
+/// SQLIndex, MaintainSQLIndex and the columns `resting` ([`resting_columns`]) of a row rest on the assumption: a filter or an
+/// order on them marks it, and a read of one of their values marks it where it is read (`platform::value_read`, the
+/// lowering, [`key_row_mark`]). A count, or a read of another column, does not.
+fn with_assumed_columns(row: Entry, t: &TableDef, measured_type: bool, resting: Vec<usize>) -> Entry {
+    let mut cols = resting;
+    if measured_type {
+        cols.extend([pos(t, 6), pos(t, 8)]);
     }
+    match cols.is_empty() {
+        true => row,
+        false => row.and_in(Assumption::KeyTableDeclaredKeyProperties, cols),
+    }
+}
+
+/// The columns of `row`, a row of the Key table, whose values were others before the entry: a list of fields (Key,
+/// SumIndexFields) that quotes a name, and the `Clustered` of a primary key that is not the clustered one because another key
+/// is. `primary` tells whether the row is the primary key's.
+fn resting_columns(t: &TableDef, row: &[Value], primary: impl FnOnce() -> bool) -> Vec<usize> {
+    let quotes = |v: &Value| matches!(v, Value::Text(s) if s.starts_with('"') || s.contains(",\""));
+    let lists = t.fields.iter().enumerate().filter(|(_, f)| [4, 5].contains(&f.id));
+    let mut cols: Vec<usize> = lists.map(|(p, _)| p).filter(|&p| quotes(&row[p])).collect();
+    if matches!(row[pos(t, 10)], Value::Boolean(false)) && primary() {
+        cols.push(pos(t, 10));
+    }
+    cols
+}
+
+/// The mark of the values of `row`, a row of the Key table as the database holds it or a copy of one: the key it describes
+/// (TableNo, No.) and its values tell it.
+pub(crate) fn key_row_mark(engine: &crate::Engine, t: &TableDef, row: &[Value]) -> Option<ValueMark> {
+    let primary = || {
+        let (Value::Integer(table), Value::Integer(no)) = (&row[pos(t, 1)], &row[pos(t, 2)]) else {
+            return false;
+        };
+        let object = u32::try_from(*table)
+            .ok()
+            .and_then(|id| Catalog::new(engine).table_index(id));
+        let described = object.and_then(|i| engine.tables[i].as_ref());
+        described.is_some_and(|d| TableKeys::of(engine, d).number(0) == *no)
+    };
+    ValueMark::on(
+        resting_columns(t, row, primary),
+        Assumption::KeyTableDeclaredKeyProperties,
+    )
 }
 
 /// The names of a column that lists fields (`Key`, `SumIndexFields`, `SQLIndex`), comma-joined, each as the table declares it
@@ -969,5 +987,5 @@ fn system_key_row(blank: &Blank, t: &TableDef, table: u32, no: i32, measured_typ
             r[pos(t, col)] = super::unknown(t, col, "a table of this TableType");
         }
     }
-    with_sql_columns(Entry::ok(r), t, measured_type)
+    with_assumed_columns(Entry::ok(r), t, measured_type, Vec::new())
 }

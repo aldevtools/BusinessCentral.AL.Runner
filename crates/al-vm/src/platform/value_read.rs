@@ -14,6 +14,9 @@ use al_builtins::value::{RecordState, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
 
+/// The platform's Key table, whose rows tell which of their values carry a mark (`fields::key_row_mark`).
+pub(crate) const KEY_TABLE: u32 = 2_000_000_063;
+
 impl Session {
     /// `reader` reads the field at `pos` of the row of `rec`, or every field of it (`None`).
     pub(crate) fn row_value_read(
@@ -35,6 +38,11 @@ impl Session {
 pub(crate) fn database_row_value_read(engine: &Engine, object: usize, row: &[Value], at: usize) {
     column_read(engine, object, at);
     relation_field_no_database_row_read(engine, object, row, at);
+    if let (true, Some(t)) = (engine.table_facts[object].key_table, &engine.tables[object])
+        && let Some(m) = super::fields::key_row_mark(engine, t, row).filter(|m| m.covers(at))
+    {
+        assume(m.assumption);
+    }
 }
 
 /// The value of the field at position `at` of the table of program object `object` is read: marks the assumption its column

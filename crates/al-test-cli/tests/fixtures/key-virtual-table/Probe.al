@@ -231,4 +231,135 @@ codeunit 50103 "KVT Unmarked"
         asserterror Ref.CurrentKeyIndex(4);
         Assert.AreEqual('The KVT T table does not have an active key at index 4.', GetLastErrorText(), 'CurrentKeyIndex');
     end;
+
+    [Test]
+    procedure CountWithAnotherClusteredKey()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.SetRange(TableNo, Database::"KVT Other");
+        Assert.AreEqual(3, KeyRow.Count(), 'rows');
+    end;
+
+    [Test]
+    procedure OtherColumnsOfThePrimaryKey()
+    var
+        KeyRow: Record "Key";
+        Names: Text;
+    begin
+        KeyRow.SetRange(TableNo, Database::"KVT Other");
+        KeyRow.FindSet();
+        repeat
+            Names += KeyRow."Key" + '|';
+        until KeyRow.Next() = 0;
+        Assert.AreEqual('Id|Name|$systemId|', Names, 'Key');
+    end;
+
+    [Test]
+    procedure ClusteredOfTheOtherKeys()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.Get(Database::"KVT Other", 2);
+        Assert.IsTrue(KeyRow.Clustered, 'the key that says true');
+        KeyRow.Get(Database::"KVT Copy", 1);
+        Assert.IsTrue(KeyRow.Clustered, 'the primary key of a table where no key says true');
+    end;
+
+    [Test]
+    procedure CountWithAQuotedName()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.SetRange(TableNo, Database::"KVT S");
+        Assert.AreEqual(4, KeyRow.Count(), 'rows');
+    end;
+}
+
+codeunit 50104 "KVT Clustered"
+{
+    Subtype = Test;
+
+    var
+        Assert: Codeunit Assert;
+
+    [Test]
+    procedure Named()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.Get(Database::"KVT Crm", 1);
+        Assert.IsFalse(KeyRow.Clustered, 'Clustered');
+    end;
+
+    [Test]
+    procedure ByFieldRef()
+    var
+        KeyRow: Record "Key";
+        Ref: RecordRef;
+        Shown: Text;
+    begin
+        KeyRow.Get(Database::"KVT Crm", 1);
+        Ref.GetTable(KeyRow);
+        Shown := Format(Ref.Field(KeyRow.FieldNo(Clustered)).Value, 0, 9);
+        Assert.AreEqual('false', Shown, 'Clustered');
+    end;
+
+    [Test]
+    procedure OfATemporaryCopy()
+    var
+        KeyRow: Record "Key";
+        TempKey: Record "Key" temporary;
+    begin
+        KeyRow.Get(Database::"KVT Crm", 1);
+        TempKey := KeyRow;
+        TempKey.Insert();
+        Clear(TempKey);
+        TempKey.FindFirst();
+        Assert.IsFalse(TempKey.Clustered, 'Clustered');
+    end;
+
+    [Test]
+    procedure AfterTransferFields()
+    var
+        KeyRow: Record "Key";
+        TempKey: Record "Key" temporary;
+    begin
+        KeyRow.Get(Database::"KVT Crm", 1);
+        TempKey.TransferFields(KeyRow, false);
+        Assert.IsFalse(TempKey.Clustered, 'Clustered');
+    end;
+
+    [Test]
+    procedure ByAFilter()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.SetRange(TableNo, Database::"KVT Crm");
+        KeyRow.SetRange(Clustered, true);
+        Assert.AreEqual(1, KeyRow.Count(), 'rows');
+    end;
+
+    [Test]
+    procedure QuotedName()
+    var
+        KeyRow: Record "Key";
+    begin
+        KeyRow.Get(Database::"KVT S", 3);
+        Assert.AreEqual('"Amount, LCY"', KeyRow."Key", 'Key');
+    end;
+}
+
+table 50104 "KVT Other"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Name; Code[20]) { }
+    }
+    keys
+    {
+        key(PK; Id) { }
+        key(K2; Name) { Clustered = true; }
+    }
 }

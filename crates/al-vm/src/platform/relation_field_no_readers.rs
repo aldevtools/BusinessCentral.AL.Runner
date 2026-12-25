@@ -525,10 +525,10 @@ impl Session {
                 .filter(|f| f.field != p && f.group != al_builtins::filter::OR_GROUP)
                 .all(|f| f.expr.matches_checked(&row[f.field]));
             if kept
-                && let Some((at, a)) = self.relation_field_no_stored.get(id, &t.primary_key(row))
-                && at as usize == p
+                && let Some(m) = self.relation_field_no_stored.get(id, &t.primary_key(row))
+                && m.covers(p)
             {
-                assume(a);
+                assume(m.assumption);
             }
         }
         Ok(())
