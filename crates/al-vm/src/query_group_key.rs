@@ -2,9 +2,10 @@
 //! `query-text-trailing-blanks`, al-runner issue 11650). A group key that spans dataitems or holds a FlowField is known
 //! only after the scan: there the scan drops rows by their filtered columns alone (`Session::admit_passing_values`).
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use al_builtins::collation::without_trailing_blanks;
+use al_builtins::filter::key_cmp;
 use al_builtins::value::{RtType, Value};
 use al_ir as ir;
 
@@ -22,7 +23,8 @@ pub(crate) fn group_columns(def: &ir::Query) -> Vec<usize> {
 pub(crate) struct ScanKeys {
     item: usize,
     fields: Vec<usize>,
-    passing: HashSet<Vec<String>>,
+    /// By the Text and Code parts, without their trailing blanks: the other parts, in key order.
+    passing: HashMap<Vec<String>, Vec<Vec<Value>>>,
 }
 
 impl ScanKeys {
@@ -39,28 +41,35 @@ impl ScanKeys {
             .map(|c| {
                 let column = &def.columns[c];
                 let field = column.field.filter(|_| column.item == item)?;
-                types(field).is_some_and(compared_by_key_part).then_some(field)
+                types(field).is_some_and(compared_at_the_scan).then_some(field)
             })
             .collect::<Option<Vec<_>>>()?;
-        let passing = rows
-            .iter()
-            .filter(|j| !j[item].is_empty())
-            .map(|j| fields.iter().map(|&f| key_part(&j[item][f])).collect())
-            .collect();
+        let mut passing: HashMap<_, Vec<Vec<Value>>> = HashMap::new();
+        for j in rows.iter().filter(|j| !j[item].is_empty()) {
+            let (texts, others) = split(&fields, &j[item]);
+            let held = passing.entry(texts).or_default();
+            if let Err(at) = held.binary_search_by(|k| key_cmp(k, &others)) {
+                held.insert(at, others);
+            }
+        }
         Some(ScanKeys { item, fields, passing })
     }
 
     /// Whether the scan of dataitem `item` keeps `row`. A value a platform row leaves unknown is kept, for the column
     /// to refuse.
     pub(crate) fn admits(&self, item: usize, row: &[Value]) -> bool {
-        item != self.item
-            || self.fields.iter().any(|&f| row[f].unknown().is_some())
-            || self.passing.contains(&self.fields.iter().map(|&f| key_part(&row[f])).collect::<Vec<_>>())
+        if item != self.item || self.fields.iter().any(|&f| row[f].unknown().is_some()) {
+            return true;
+        }
+        let (texts, others) = split(&self.fields, row);
+        self.passing
+            .get(&texts)
+            .is_some_and(|held| held.binary_search_by(|k| key_cmp(k, &others)).is_ok())
     }
 }
 
-/// The types for which equal [`key_part`]s are the values one group holds.
-fn compared_by_key_part(ty: &RtType) -> bool {
+/// The group column types the scan compares: a Text or Code as text, every other by its key order.
+fn compared_at_the_scan(ty: &RtType) -> bool {
     matches!(
         ty,
         RtType::Boolean
@@ -79,11 +88,14 @@ fn compared_by_key_part(ty: &RtType) -> bool {
     )
 }
 
-/// A group column's value as a key compares it: a Text without its trailing blanks, a Decimal without its scale.
-fn key_part(v: &Value) -> String {
-    match v {
-        Value::Text(s) | Value::Code(s) => without_trailing_blanks(s).to_string(),
-        Value::Decimal(d) => d.normalize().to_string(),
-        other => format!("{other:?}"),
+/// The key of `row`: its Text and Code values without their trailing blanks, and its other values.
+fn split(fields: &[usize], row: &[Value]) -> (Vec<String>, Vec<Value>) {
+    let (mut texts, mut others) = (Vec::new(), Vec::new());
+    for &f in fields {
+        match &row[f] {
+            Value::Text(s) | Value::Code(s) => texts.push(without_trailing_blanks(s).to_string()),
+            other => others.push(other.clone()),
+        }
     }
+    (texts, others)
 }
