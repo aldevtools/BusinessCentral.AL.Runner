@@ -43,8 +43,7 @@
 //! shape `measured_auto_calc` names is not handed on: the copy keeps the field values and drops it
 //! (al-runner issue 8538, assumption `by-value-record-no-auto-calc`, corpus PR 1473); a temporary
 //! record handed to a stored parameter of a codeunit procedure called by name loses its group-0
-//! filters, and from a test codeunit its ad hoc key (`temporary_into_stored_param`, assumption
-//! `by-value-temporary-adhoc-key`, al-runner issue 9662). The others are pinned by
+//! filters (`temporary_into_stored_param`). The others are pinned by
 //! corpus:"BVV By Value View Tests" (`Evidence::Pinned`); a copy of `by-value-table-proc-other-
 //! table` holds that assumption in `RecordState::view_assumptions`, marked on a read of its view. An
 //! event subscriber's parameter gets what `subscriber_view` says for its `EventArg`;
@@ -830,28 +829,6 @@ const ROW_PROC_CELLS: &[PageCell] = &[
 fn normal_field(table: Option<&ir::Table>, field: usize) -> bool {
     table.and_then(|t| t.fields.get(field)).is_some_and(|f| f.stored)
 }
-
-/// The field of the one filter of a temporary record in a cell of the ad hoc key arm ([`ADHOC_FILTERS`]).
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum AdhocFilter {
-    /// The ad hoc key's own field.
-    AdhocField,
-    /// The primary key field at this position.
-    PrimaryKey(usize),
-}
-
-/// The filters of the cells of the ad hoc key arm (corpus PR 1691, record/filters/ByValuePageProcedureView.al at corpus
-/// commit 535d9a0d, open; [`Session::temporary_adhoc_key_cell`]), one row per cell, each in filter group 0: no filter
-/// (`ByValue_TemporaryAdHocKey_ToStoredParameter` :784), `"Line No."`, the second primary key field
-/// (`ByValue_TemporaryAdHocKeyFiltered_ToStoredParameter` :845, `SetRange("Line No.", 2, 3)`), and the ad hoc key's
-/// field (`ByValue_TemporaryAdHocKeyNonKeyFilter_ToStoredParameter` :868, `SetRange(Note, 'a')`), and `"Head No."`, the first
-/// primary key field (`ByValue_TemporaryAdHocKeyHeadNoFilter_ToStoredParameter` :923, `SetRange("Head No.", 'T')`).
-const ADHOC_FILTERS: &[Option<AdhocFilter>] = &[
-    None,
-    Some(AdhocFilter::PrimaryKey(1)),
-    Some(AdhocFilter::AdhocField),
-    Some(AdhocFilter::PrimaryKey(0)),
-];
 
 /// The value of property `name` of object `object`, trimmed and in lower case; `None` when it states none.
 fn page_property(o: &ir::Object, name: &str) -> Option<String> {
@@ -1664,6 +1641,12 @@ impl Session {
             Some(FLOWFIELD_KEY) => c.unpinned_buffer = Some(BY_VALUE_VIEW),
             Some(_) => {}
         }
+        // The SetLoadFields request stays with the caller, whichever rule above gave the view: the copy keeps the fields the
+        // caller's row loaded, and its own Get or Find loads every field (`tests/neighbors/by-value-record-copy`, tests `Load_*`).
+        if copy_measured && c.load.list.request().is_some() {
+            c.load.list.replace(None);
+            c.view_assumptions.insert(Assumption::ByValueRecordCopy);
+        }
     }
 
     /// Whether `s` is the caller's record of the one-parameter subscriber cell
@@ -1755,9 +1738,8 @@ impl Session {
     /// (corpus:"BVV By Value View Tests"/ByValue_TemporaryToPlainParameter `ByValue_TemporaryToPlainParameter`: `temp=No f={}`): a codeunit's procedure
     /// called by name, the caller with at least one filter and the view [`group0_view`] names. That copy has no filters. The same
     /// shape through an interface call is marked [`BY_VALUE_VIEW`]. An event subscriber's copy takes [`subscriber_view`].
-    /// A copy with the facts [`Session::temporary_adhoc_key_cell`] names gets the view of a fresh
-    /// record, marked `by-value-temporary-adhoc-key`, and so does Rec handed on from an OnValidate a `Record.Validate`
-    /// statement started ([`RowOrigin::ValidateStatement`]), marked `by-value-validate-hand-on` when its view differs from the
+    /// Rec handed on from an OnValidate a `Record.Validate` statement started gets the view of a fresh record
+    /// ([`RowOrigin::ValidateStatement`]), marked `by-value-validate-hand-on` when its view differs from the
     /// caller (an unmarked fresh view is main's). A copy [`Session::record_copy_measured`] names gets the view of a fresh
     /// record, marked `by-value-record-copy` when its view differs from the caller. Every other copy keeps the
     /// caller's view (main; not pinned).
@@ -1779,11 +1761,6 @@ impl Session {
             && st.company.is_none()
             && st.run_page_link.is_none()
             && unmarked;
-        if call.dispatch == Dispatch::Direct && unmarked && self.temporary_adhoc_key_cell(&st, call) {
-            primary_view(&mut st);
-            st.view_assumptions = [Assumption::ByValueTemporaryAdhocKey].into();
-            return Value::Record(Rc::new(RefCell::new(st)));
-        }
         // Rec handed on from an OnValidate a Validate statement started, by `Proc(Rec)` or `Proc(xRec)` (`Rec.Proc(Rec)` has no
         // cell on a temporary Rec): BC hands the view of a fresh record over the stored table, with the record's fields
         // (corpus PR 2060 at c8127ce14, record/filters/ByValueHandOnView.al, open: `A_Validate_Proc_HelperCodeunit_TempGroup0FindFirst`
@@ -1828,65 +1805,6 @@ impl Session {
         }
         self.ref_source_step(&rc.borrow(), &mut st, RefStep::TemporaryParam { call, index });
         Value::Record(Rc::new(RefCell::new(st)))
-    }
-
-    /// Whether `st`, the copy of a temporary record for a stored parameter of the procedure of `call`, called by name, has
-    /// the facts of a cell of corpus PR 1691 (record/filters/ByValuePageProcedureView.al at corpus commit 535d9a0d, open;
-    /// al-runner issue 9662), every fact by equality: a procedure of a codeunit of Subtype Normal called from a test codeunit
-    /// (another object); an ad hoc key on one Normal field that is in no key of the table, which `st` stands on
-    /// (`SetCurrentKey(Note)`); no filter or the one filter of a row of [`ADHOC_FILTERS`]; the caller standing
-    /// in group 0, ascending, no field sorted descending, no marks, MarkedOnly off, no SetLoadFields, the state
-    /// [`plain_state`] names, of the session company and with no link filter. BC gives the parameter the primary key and
-    /// the view of a fresh record (`temp=No key=Head No.,Line No. filters={} view=VERSION(1) SORTING(Head No.,Line No.)`),
-    /// where main kept the ad hoc key and the filter.
-    fn temporary_adhoc_key_cell(&self, st: &RecordState, call: &ByValueCall) -> bool {
-        let objects = &self.engine.program.objects;
-        let table = objects[st.table as usize].table.as_ref();
-        let Some((key, &[adhoc_field])) = st.adhoc.as_ref().map(|(k, fields)| (*k, fields.as_slice())) else {
-            return false;
-        };
-        let filter = match st.filters.as_slice() {
-            [] => None,
-            [f] if f.group == 0 && normal_field(table, f.field) && f.field == adhoc_field => {
-                Some(AdhocFilter::AdhocField)
-            }
-            [f] if f.group == 0 && normal_field(table, f.field) => {
-                let position = table
-                    .and_then(|t| t.keys.first())
-                    .and_then(|k| k.iter().position(|&p| p == f.field));
-                let Some(position) = position else {
-                    return false;
-                };
-                Some(AdhocFilter::PrimaryKey(position))
-            }
-            _ => return false,
-        };
-        // The cells' callee, `REC BVPage Callee`, states no Subtype: a codeunit of Subtype Normal, so another object than
-        // the test codeunit that calls it.
-        let normal_codeunit = |o: &ir::Object| {
-            o.kind == ObjKind::Codeunit
-                && o.properties
-                    .iter()
-                    .filter(|(k, _)| k.eq_ignore_ascii_case("Subtype"))
-                    .all(|(_, v)| v.trim().eq_ignore_ascii_case("Normal"))
-        };
-        // Every cell's ad hoc key is on Note, a field in no key of the table.
-        let in_no_key = |field: usize| table.is_some_and(|t| t.keys.iter().all(|k| !k.contains(&field)));
-        normal_codeunit(&objects[call.callee])
-            && self.frames.last().is_some_and(|&o| Self::is_test_codeunit(&objects[o]))
-            && ADHOC_FILTERS.contains(&filter)
-            && key == st.key
-            && normal_field(table, adhoc_field)
-            && in_no_key(adhoc_field)
-            && st.filter_group == 0
-            && st.ascending
-            && st.field_descending == 0
-            && st.marks.is_empty()
-            && !st.marked_only
-            && st.load.list.request().is_none()
-            && plain_state(st)
-            && st.company.is_none()
-            && st.run_page_link.is_none()
     }
 
     /// A record method `method` on `rec`, which holds `RecordState::view_assumptions` `assumed`: a method that reads the view

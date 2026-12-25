@@ -161,8 +161,8 @@ impl Session {
     /// `*_TemporaryToStored`; receivers `own`, `oth`, `tab`, `rep`, `pag`): Business Central gives it [`fresh_copy`]. Each
     /// fact by equality: a procedure of a codeunit, a table, a report or a page; a record of an application table in the
     /// session company with no page link; every filter on a Normal field in filter group 0, 2 or 4, the caller standing in one of
-    /// them; the primary or a declared key. Its order, marks, MarkedOnly, SetAutoCalcFields, SetLoadFields and ReadIsolation are
-    /// no facts: a cell has each.
+    /// them. Its key (the primary, a declared or an ad hoc one), order, marks, MarkedOnly, SetAutoCalcFields, SetLoadFields and
+    /// ReadIsolation are no facts: cells have each (`Load_*` and `Key*` of the same app for SetLoadFields and an ad hoc key).
     pub(super) fn record_copy_measured(&self, callee: usize, s: &RecordState) -> bool {
         let objects = &self.engine.program.objects;
         let table = objects[s.table as usize].table.as_ref();
@@ -176,7 +176,6 @@ impl Session {
                 .iter()
                 .all(|f| matches!(f.group, 0 | 2 | 4) && normal_field(table, f.field))
             && matches!(s.filter_group, 0 | 2 | 4)
-            && s.adhoc.is_none()
     }
 
     /// Whether `st`, the copy of a temporary record for a stored parameter, holds the view of the measured cell

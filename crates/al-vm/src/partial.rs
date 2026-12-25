@@ -28,7 +28,7 @@ use al_builtins::describe::Describe;
 use al_builtins::load_write_mark::WriteMark;
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{Buffer, FieldSet, RowCacheRequest, Value};
+use al_builtins::value::{Buffer, FieldSet, LoadState, RowCacheRequest, Value};
 use al_data::{Store, TableDef};
 
 fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
@@ -159,6 +159,14 @@ pub(crate) fn holds_field(r: &al_builtins::value::RecordState, p: usize) -> bool
         }
         _ => true,
     }
+}
+
+/// Whether two buffers hold the same loaded fields: both none, both every field, or both the same ones of a partial row.
+pub(crate) fn same_loaded_fields(a: &LoadState, b: &LoadState) -> bool {
+    fn loaded(l: &LoadState) -> Option<Option<&FieldSet>> {
+        l.buffer.as_ref().map(|b| l.partial.then_some(&b.have))
+    }
+    loaded(a) == loaded(b)
 }
 
 /// A Blob, Media or MediaSet field.
