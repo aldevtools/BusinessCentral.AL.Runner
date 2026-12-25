@@ -225,7 +225,7 @@ fn load_part_read_measured(
 
 /// Corpus PR 2661's chart CardParts (78839 to 78843, 78846 to 78851), which a page extension of the host adds: a CardPart over a normal table or
 /// one declared `TableType = Temporary`, with no property that changes its records but `Editable = false` (the copy without it
-/// reads the same), no page trigger or extension, hidden fields over page variables and usercontrols in any number (0, 1, 2, 5
+/// answers `Visible()` the same), no page trigger or extension, hidden fields over page variables and usercontrols in any number (0, 1, 2, 5
 /// and 0, 1, 2, 3 measured, not both none) and no other
 /// layout member; its actions, if any, have an `OnAction` and no other trigger (the copy without actions answers `Visible()`
 /// the same; its `Editable()` is not measured). A read of it runs no
