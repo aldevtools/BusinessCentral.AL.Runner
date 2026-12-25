@@ -1509,12 +1509,9 @@ pub(crate) struct CompanyOpenWrites {
     /// What a test may not read in a session that starts from the run's one login a Disabled codeunit on the hub held
     /// (al-testrun runtime/held_login.rs `held_reads`).
     pub held: Option<HeldReads>,
-    /// The marks of that login, and of the login of the session runner 130450 runs its codeunits in after it, that a
-    /// test carries only when it can see what the login did (al-testrun runtime/held_login.rs `held_marks`).
-    pub held_marks: Option<HeldMarks>,
     /// The marks of install facts the company-open step read (`company_open_marks`): a test carries them only when it sees
     /// what the step wrote, a table or a SingleInstance codeunit's global.
-    pub company_open_marks: Option<HeldMarks>,
+    pub company_open_marks: Option<StepMarks>,
     /// The marks of those that a read of the manual event bindings carries too (`company_open_marks`).
     pub company_open_bindings: al_builtins::assumptions::HitBits,
     /// The apps under test's own login subscribers ran where what BC's login does is not known (`login::Login::Own`):
@@ -1569,20 +1566,23 @@ impl CompanyOpenWrites {
         let mut out = self.tables.clone();
         out.extend(self.watched_login.iter().flat_map(|(t, _)| t.iter().copied()));
         out.extend(self.own_login.iter().copied());
-        out.extend(self.held_sources().flat_map(|m| m.tables.iter().copied()));
+        out.extend(self.company_open_marks.iter().flat_map(|m| m.tables.iter().copied()));
         out.extend(self.partner_login.watched());
         out
     }
 
-    /// The sets of marks a test carries only when it sees what a step wrote: the held login's ([`HeldMarks`]) and the
-    /// company-open step's (`company_open_marks`).
-    pub fn held_sources(&self) -> impl Iterator<Item = &HeldMarks> {
-        self.held_marks.iter().chain(&self.company_open_marks)
+    /// Marks what the company-open step left in `session` for its readers, before the codeunit's code runs: a global of a
+    /// SingleInstance codeunit the step wrote (al-vm `Session::mark_singles_held`), and the manual event bindings. Where
+    /// one of the codeunits already carries another mark every test carries the step's: they come back.
+    pub fn mark_step_state(&self, session: &mut Session) -> al_builtins::assumptions::HitBits {
+        session.mark_binding_reads(self.company_open_bindings);
+        let sources = self.company_open_marks.iter().map(|m| (m.marks, &m.singles));
+        session.mark_singles_held(&sources.collect::<Vec<_>>())
     }
 
     /// After a test that `began`, of the watched tables it touched (`hits`; `read`: those of them it touched other than by
-    /// an append, al-data `append_watch.rs`; `again`: those an answer it took again was made from, read for the held
-    /// login's marks only, [`Self::held_hit`]): the one that decides its outcome ([`CompanyOpenWrites::touched`]), if any. A
+    /// an append, al-data `append_watch.rs`; `again`: those an answer it took again was made from, read for the
+    /// company-open step's marks only, [`Self::step_hit`]): the one that decides its outcome ([`CompanyOpenWrites::touched`]), if any. A
     /// test that touched a table of `own_login` marks `login-own-registration-reads-alone`. The other watched tables (an
     /// earlier Disabled codeunit's, `run.rs`) are the caller's to judge on the whole of `hits`: the first table touched can
     /// be one of `own_login`.
@@ -1599,7 +1599,7 @@ impl CompanyOpenWrites {
         if !self.own_login.is_disjoint(hits) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LoginOwnRegistrationReadsAlone);
         }
-        self.held_hit(hits, again);
+        self.step_hit(hits, again);
         let partner = self.partner_login.test_hit(read);
         (hits.iter())
             .find(|t| self.tables.contains(t) || self.watched_login.as_ref().is_some_and(|(w, _)| w.contains(t)))
@@ -1608,28 +1608,28 @@ impl CompanyOpenWrites {
     }
 
     /// Puts the OnRun's watch on `store`: the tables `also`, what the partner dependency apps' login subscribers left
-    /// (`partner_login.rs`; their appends watched as such) and what the held login marks ([`HeldMarks::tables`]).
+    /// (`partner_login.rs`; their appends watched as such) and what the company-open step marks ([`StepMarks::tables`]).
     pub fn watch_on_run(&self, store: &mut al_data::memory::MemStore, mut also: BTreeSet<u32>) {
         also.extend(self.partner_login.watched());
-        also.extend(self.held_sources().flat_map(|m| m.tables.iter()));
+        also.extend(self.company_open_marks.iter().flat_map(|m| m.tables.iter()));
         store.watch(also);
         store.watch_appends(self.partner_login.tables.clone());
     }
 
     /// After the OnRun touched the watched tables `hits`: refused where it touched what the partner dependency apps' login
-    /// subscribers left (`PartnerLogin::after_on_run`), else marked where it touched what the held login wrote, or took
-    /// again an answer made from it (`again`, [`Self::held_hit`]).
+    /// subscribers left (`PartnerLogin::after_on_run`), else marked where it touched what the company-open step
+    /// wrote, or took again an answer made from it (`again`, [`Self::step_hit`]).
     pub fn after_on_run(&self, hits: &BTreeSet<u32>, again: &BTreeSet<u32>, lowered: &Lowered) -> Result<(), String> {
         self.partner_login.after_on_run(hits, lowered)?;
-        self.held_hit(hits, again);
+        self.step_hit(hits, again);
         Ok(())
     }
 
     /// Code that touched the watched tables `hits` (a test, or OnRun for every test), or took again an answer code made
     /// from the watched tables `again` (al-data `MemStore::watch_again`: a cached Global Triggers setup), carries the marks
-    /// of the held login ([`HeldMarks`]) when one of them is a table that login wrote.
-    pub fn held_hit(&self, hits: &BTreeSet<u32>, again: &BTreeSet<u32>) {
-        for m in self.held_sources() {
+    /// of the company-open step ([`StepMarks`]) when one of them is a table that step wrote.
+    pub fn step_hit(&self, hits: &BTreeSet<u32>, again: &BTreeSet<u32>) {
+        if let Some(m) = &self.company_open_marks {
             if !m.tables.is_disjoint(hits) || !m.tables.is_disjoint(again) {
                 al_builtins::assumptions::add_hit_bits(m.marks);
             }
@@ -1682,26 +1682,15 @@ impl HeldReads {
     }
 }
 
-/// The marks of a held login a test carries only when it sees what that login did while it runs (al-testrun
-/// runtime/held_login.rs `held_marks`): it touched one of `tables` ([`CompanyOpenWrites::held_hit`]) or read a global of a
-/// SingleInstance codeunit of `singles` the session held after it opened the company (al-vm `SingleMark::Held`,
-/// runtime/held_login.rs `mark_held_singles`), took a Global Triggers setup of `setups`, or, in the session runner 130450 runs its codeunits in (`session`), read
-/// the session's identity (al-vm `Session::mark_identity_reads`, runtime/held_login.rs `carried_marks`).
+/// The marks a test carries only when it sees what the company-open step wrote (`company_open_marks.rs`): it touched one of
+/// `tables` ([`CompanyOpenWrites::step_hit`]) or read a global of a SingleInstance codeunit of `singles` (al-vm
+/// `SingleMark::Held`, [`CompanyOpenWrites::mark_step_state`]).
 #[derive(Debug, Clone)]
-pub(crate) struct HeldMarks {
-    /// The tables whose touch marks a test: those whose rows a login of the codeunit's own leaves otherwise
-    /// (runtime/held_login.rs `AgainstFresh::Differs`); where the two were not compared, every table the logins wrote.
+pub(crate) struct StepMarks {
+    /// The tables whose touch marks a test.
     pub tables: BTreeSet<u32>,
-    /// The session is the one runner 130450 runs its codeunits in after the held login: its id is its own.
-    pub session: bool,
-    /// The SingleInstance codeunits (object index) whose globals mark a read; `None`: every one the session holds.
-    pub singles: Option<BTreeSet<usize>>,
-    /// The tables (object index) whose Global Triggers setup the session took from the held login's image and a login
-    /// of its own answers otherwise (runtime/held_login.rs `AgainstFresh::Differs`): a take of one marks.
-    pub setups: BTreeSet<usize>,
-    /// What an ask of a setup an earlier codeunit of the hub's session asked left marks its reader (al-vm
-    /// `Session::mark_second_asks`).
-    pub asked: bool,
+    /// The SingleInstance codeunits (object index) whose globals mark a read.
+    pub singles: BTreeSet<usize>,
     pub marks: al_builtins::assumptions::HitBits,
 }
 

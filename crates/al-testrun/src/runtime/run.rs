@@ -5,8 +5,7 @@
 use super::after_refused;
 use super::al_runner::run_unit;
 use super::held_login::{
-    self, LoginPlan, carried_company_open, held_reads, in_own_session, later_runner_marks, login_once_on_hub,
-    own_session_id, thaw_held,
+    self, LoginPlan, carried_company_open, held_reads, in_own_session, login_once_on_hub, own_session_id, thaw_held,
 };
 use super::written::{ReachIndex, test_reach_facts};
 use super::*;
@@ -258,20 +257,12 @@ fn open_company(
         return Ok(Default::default());
     }
     // Which login the session holds, and whether what it writes is undone (`held_login::LoginPlan`).
-    let held = session.login_held();
     let own_login = steps.own_session.is_some();
     let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, after_refusal);
-    // What the session took of the held login against a login of its own, and the mark of the rest of its state.
-    let (mut against, mut rest) = (held_login::AgainstFresh::NotCompared, Default::default());
-    let (wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
+    let (mut wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
         LoginPlan::Shared { held: shared, runner } => {
-            let mut thawed = thaw_held(session, &shared);
+            let thawed = thaw_held(session, &shared);
             let thaws = thawed.is_some();
-            if let Some((wrote, hits)) = &mut thawed {
-                (against, rest) =
-                    against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal);
-                *hits = held_login::held_hits(held_login::later_runner(scratch.hub_leg, isolation), *hits, &against);
-            }
             let (mut wrote, hits) = match thawed {
                 Some(opened) => opened,
                 None => {
@@ -283,10 +274,7 @@ fn open_company(
                     }
                     let (wrote, hits) = login(session)?;
                     session.undo_login_writes(&before);
-                    (
-                        wrote,
-                        hits.with(al_builtins::assumptions::Assumption::HubDisabledLoginOnce),
-                    )
+                    (wrote, hits)
                 }
             };
             wrote.held = held_reads(&shared, runner, thaws);
@@ -296,12 +284,12 @@ fn open_company(
             let base = session.login_base();
             let (wrote, hits) = login(session)?;
             let runner = matches!(plan, LoginPlan::HoldRunner);
-            if runner {
-                against = held_login::AgainstFresh::OwnLogin;
-            }
             if runner || login_once_on_hub(scratch.hub, isolation, false, &wrote) {
                 let image = session.held_login_image(&base);
-                let opened = Box::new(held_login::HeldOpened::of(session, wrote.clone(), hits));
+                let opened = Box::new(held_login::HeldOpened {
+                    wrote: wrote.clone(),
+                    hits,
+                });
                 match runner {
                     true => session.hold_runner_login(image, opened, &base),
                     false => session.hold_login(image, opened),
@@ -312,9 +300,6 @@ fn open_company(
         LoginPlan::Run => login(session)?,
     };
     session.note_login_end();
-    let mut wrote = wrote;
-    let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
-    let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against) | rest;
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
     if let Some(shift) = perturb.work_date {
@@ -322,56 +307,6 @@ fn open_company(
         session.set_work_date(shift.apply_day(day));
     }
     Ok((wrote, hits))
-}
-
-/// `held_login::against_fresh` of `session`, which took the held login `held` from its image and noted `wrote` of it, and
-/// a login of its own on the data it holds now ([`fresh_login`]). The marks of this thread and the thread-locals the
-/// session keeps in step with its state (al-vm `ThreadFollows`) are as before: none of the work is the session's.
-fn against_fresh_login(
-    start: &Start,
-    session: &mut Session,
-    held: &al_vm::HeldLogin,
-    wrote: &crate::install::CompanyOpenWrites,
-    skipped_installs: &[al_vm::SkippedInstall],
-    scratch: &Scratch,
-    after_refusal: bool,
-) -> (held_login::AgainstFresh, al_builtins::assumptions::HitBits) {
-    let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
-    let data = session.capture_baseline();
-    let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);
-    let route = (scratch.hub_leg, start.steps.isolation);
-    let against = held_login::against_fresh(session, held, wrote, fresh, route);
-    al_builtins::assumptions::clear_hits();
-    al_builtins::assumptions::add_hit_bits(marks);
-    follows.put_back();
-    against
-}
-
-/// A new session on `data`, the data a session that took the held login's session state from its image starts from,
-/// that runs the login of the codeunit's session itself (`held_login::against_fresh`), and what it noted; `None`: the
-/// login did not end. Nothing of it reaches the run: no profile, coverage or trace, no kept login start ([`against_fresh_login`]
-/// puts back the marks and the thread-locals). The instance registry of the thread (al-builtins `instance_cycles`) notes
-/// the new session's instances: they are freed with it, and the thread frees its cycles at its end.
-fn fresh_login(
-    start: &Start,
-    data: &al_vm::Baseline,
-    skipped_installs: &[al_vm::SkippedInstall],
-    scratch: &Scratch,
-    after_refusal: bool,
-) -> Option<(Session, crate::install::CompanyOpenWrites)> {
-    let steps = &start.steps;
-    let mut fresh = session_on(steps.engine, session_host(scratch), steps.own_session, Some(data), None);
-    scratch.flags.apply(&mut fresh);
-    enter_test_codeunit(&mut fresh, scratch, steps.object, steps.isolation);
-    let disabled = steps.isolation == TestIsolation::Disabled;
-    let wrote = crate::install::login_work_date(steps.engine, steps.lowered, &mut fresh)
-        .ok()
-        .and_then(|()| {
-            let open = crate::install::test_session_company_open;
-            open(steps.lowered, &mut fresh, disabled, skipped_installs, after_refusal).ok()
-        });
-    fresh.commit_transaction();
-    wrote.map(|wrote| (fresh, wrote))
 }
 
 /// The login of the test session (see [`open_company`]): replayed from a kept start, or run.
@@ -826,8 +761,8 @@ fn run_codeunit_inner(
     // meet the ones carried over is not pinned, except for the run's one login on the hub (`login_once_on_hub`).
     let carries = isolation == TestIsolation::Disabled && !execute;
     let held = session.login_held().is_some();
-    let (company_open, marks) = match carried_company_open(held, scratch.hub, isolation, execute, &company_open) {
-        Ok(()) => held_login::carried_marks(&mut session, company_open, company_open_marks),
+    let marks = match carried_company_open(held, scratch.hub, isolation, execute, &company_open) {
+        Ok(()) => company_open_marks | company_open.mark_step_state(&mut session),
         Err(why) => return all(Outcome::NotRun(why.into())),
     };
     let company_open_marks = marks | app_install_marks(engine, lowered, object, scratch.perturb.install_order);
@@ -1496,7 +1431,6 @@ fn run_codeunit_inner(
                     .note(lowered, &name, session.refusal_site().unwrap_or_default(), refused_in);
             }
             let marks = al_builtins::assumptions::take_hits();
-            on_run_marks = on_run_marks | held_login::handed_on(&company_open, &marks, lowered, engine, (object, r));
             if !marks.is_empty() {
                 hits.push((name.clone(), marks.clone()));
             }
