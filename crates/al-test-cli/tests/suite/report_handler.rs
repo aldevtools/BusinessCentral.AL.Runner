@@ -69,16 +69,15 @@ fn the_handler_answers_a_run_with_the_request_page_and_the_report_runs_only_when
     }
 }
 
+/// A report with a dataset and a request page is handed over too (corpus:"LT RHK Tests"/RHK_DatasetReportWithRequestPage).
 #[test]
-fn a_report_handler_for_a_report_with_a_layout_is_refused() {
+fn a_report_handler_for_a_report_with_a_dataset_is_called() {
     let got = outcomes(
-        "[ReportHandler] procedure LayoutHandler(var R: Report \"RH Layout\") begin end;
-        [Test] [HandlerFunctions('LayoutHandler')] procedure Layout() begin Seed(); Report.Run(Report::\"RH Layout\"); end;",
+        "[ReportHandler] procedure LayoutHandler(var R: Report \"RH Layout\") begin L.Add('layout-handler'); end;
+        [Test] [HandlerFunctions('LayoutHandler')] procedure Layout() begin Seed(); Report.Run(Report::\"RH Layout\");
+            Check('layout-handler;', L.Take()); end;",
     );
-    match &got[0].1 {
-        Outcome::NotRun(why) => assert!(why.contains("processing-only"), "{why}"),
-        other => panic!("{other:?}"),
-    }
+    assert_eq!(got[0].1, Outcome::Pass, "{got:?}");
 }
 
 /// A run without the request page of a report that renders output calls the handler bound for it (Run: reports/layouts-saveas/
