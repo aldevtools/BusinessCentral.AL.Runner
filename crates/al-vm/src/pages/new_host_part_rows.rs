@@ -122,9 +122,9 @@ impl Session {
     }
 }
 
-/// The properties of the part control, and of a group around it, that decide no row: the cells' part control has
-/// ApplicationArea alone.
-const PLAIN_CONTROL_PROPERTIES: [&str; 3] = ["applicationarea", "caption", "tooltip"];
+/// The properties the part control, or a group around it, may have. The cells' part control has ApplicationArea and
+/// SubPageLink (`open_new_cell` compares the entries); a caption or a tooltip decides no row.
+const PLAIN_CONTROL_PROPERTIES: [&str; 4] = ["applicationarea", "subpagelink", "caption", "tooltip"];
 
 /// The properties the read-only part pages of the cells set to false.
 const READ_ONLY_PROPERTIES: [&str; 4] = ["editable", "insertallowed", "modifyallowed", "deleteallowed"];
