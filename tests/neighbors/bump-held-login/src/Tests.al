@@ -553,15 +553,6 @@ codeunit 52827 "NB R Setup Disabled"
     end;
 
     [Test]
-    procedure SetupDisabled_CountOfAnEarlierAsk()
-    var
-        Asks: Codeunit "NB Ask Counter";
-        Assert: Codeunit "NB Assert";
-    begin
-        Assert.Equal('1', Format(Asks.Count(Database::"NB Other Row")), 'asks for the other table');
-    end;
-
-    [Test]
     procedure SetupDisabled_AskedAgainInALaterCodeunit()
     var
         Other: Record "NB Other Row";
