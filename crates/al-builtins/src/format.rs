@@ -766,6 +766,11 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
             .into());
         }
     };
+    with_length(v, length, standard, s, ctx.language())
+}
+
+/// `s`, the text of `v` in the standard format, cut or padded to the length of the `Format` call.
+fn with_length(v: &Value, length: i32, standard: i32, s: String, language: i32) -> Result<String, FormatFail> {
     // A Boolean pads on the right and cuts at the length (corpus:"PA Scalar Contracts"/FormatBoolean_Numbers:
     // `Format(true, 10)` is `Yes       `, `Format(true, 2)` is `Ye`).
     if matches!(
@@ -828,7 +833,33 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
     {
         return Ok(s.chars().take(length as usize).collect());
     }
-    length::rest(v, standard, s, length, ctx.language())
+    length::rest(v, standard, s, length, language)
+}
+
+/// `Format(B, Length, Standard)` of a Boolean under 1044 and 1053: the word of the language
+/// (corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053)
+/// in standard format 0, with the length rule of every Boolean, and in standard format 1 without a length. `None` leaves the
+/// call to [`format_value`]. Only the `Format` builtin asks: the other callers of [`format_value`] are not measured for a false.
+pub(crate) fn boolean_call_text(
+    b: bool,
+    length: i32,
+    standard: i32,
+    ctx: &dyn FormatCtx,
+) -> Option<Result<String, FormatFail>> {
+    if !(standard == 0 || standard == 1 && length == 0)
+        || ctx.region_unpinned().is_some()
+        || region_in_force(ctx).is_some()
+    {
+        return None;
+    }
+    let word = crate::format_boolean::own_word(b, ctx.language())?;
+    Some(with_length(
+        &Value::Boolean(b),
+        length,
+        standard,
+        word.into(),
+        ctx.language(),
+    ))
 }
 
 /// The value's type in a refusal text: a name, never the value's contents (a Record holds its

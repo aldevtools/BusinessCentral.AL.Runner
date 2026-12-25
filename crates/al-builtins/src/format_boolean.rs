@@ -27,11 +27,12 @@ pub(crate) fn boolean_text(b: bool, standard: i32, language: i32) -> Result<Stri
             ));
         }
         // Norwegian and Swedish true in standard format 0 is `Ja` (corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044,
-        // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053); false and the other standard formats are pinned there too but not answered here.
+        // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053); false and standard format 1 are pinned for the Format call
+        // (`format::boolean_call_text`) and for GetFilter ([`own_word`]) only.
         (0, true) if matches!(language, 1044 | 1053) => "Ja".into(),
         (_, _) if matches!(language, 1044 | 1053) => {
             return Err(FormatFail::Unsupported(format!(
-                "Format of {b} with standard format {standard} under GlobalLanguage {language} (only Format(true) with standard format 0 is measured)"
+                "Format of {b} with standard format {standard} under GlobalLanguage {language} (measured for a Format call and GetFilter)"
             )));
         }
         (_, true) if language == 1036 => "Oui".into(),
@@ -41,9 +42,29 @@ pub(crate) fn boolean_text(b: bool, standard: i32, language: i32) -> Result<Stri
     })
 }
 
+/// The word of Norwegian (1044) or Swedish (1053) for `b`, `None` for another language. Only a caller whose shape the corpus
+/// measures asks for it; every other one goes through [`boolean_text`].
+pub fn own_word(b: bool, language: i32) -> Option<&'static str> {
+    match (language, b) {
+        (1044 | 1053, true) => Some("Ja"),
+        (1044, false) => Some("Nei"),
+        (1053, false) => Some("Nej"),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::boolean_text;
+
+    // The shared text keeps refusing a false: only the callers the corpus measures ask for `own_word`.
+    #[test]
+    fn norwegian_and_swedish_false_is_refused_for_every_other_caller() {
+        for language in [1044, 1053] {
+            assert!(boolean_text(false, 0, language).is_err());
+            assert_eq!(boolean_text(true, 0, language).unwrap(), "Ja");
+        }
+    }
 
     // corpus:"LT EL Evaluate Language"/WA_BlankEnum1_ES_1034 WA_BlankEnum1_ES_1034: true is `Sí` under 1034; false is not pinned.
     #[test]

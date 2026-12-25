@@ -472,6 +472,11 @@ pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
             return Ok(Value::Text(crate::text::Txt::from_unit(*c)));
         }
     }
+    if let Value::Boolean(b) = args[0]
+        && let Some(text) = crate::format::boolean_call_text(b, len, std, ctx)
+    {
+        return text.map(|s| Value::Text(s.into())).map_err(format_fail);
+    }
     format_value(&args[0], len, std, ctx)
         .map(|s| Value::Text(s.into()))
         .map_err(format_fail)
