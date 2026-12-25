@@ -31,8 +31,41 @@ report 50300 "X Report" {
     procedure Seed() begin B[2].SetVal('b'); end;
     procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
 }
+page 50301 "X Page Two" {
+    var B: array[3] of Codeunit "X Box"; H: Codeunit "X Hold"; S: Codeunit "X Single";
+    procedure Seed() begin B[2].SetVal('b'); end;
+    procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
+    procedure GetHold(): Codeunit "X Hold" begin H.Seed(); exit(H); end;
+    procedure UseSingle() begin S.Seed(); end;
+}
+pageextension 50300 "X Page Ext" extends "X Page Two" {
+    var E: array[3] of Codeunit "X Box";
+    procedure SeedE() begin E[2].SetVal('b'); end;
+    procedure BoxesE(): array[3] of Codeunit "X Box" begin exit(E); end;
+}
+codeunit 50305 "X Single" {
+    SingleInstance = true;
+    var B: array[3] of Codeunit "X Box";
+    procedure Seed() begin B[2].SetVal('b'); end;
+    procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
+}
+report 50301 "X Req Report" {
+    ProcessingOnly = true;
+    requestpage { layout { area(Content) { field(N; N) { ApplicationArea = All; } } } }
+    var N: Integer; B: array[3] of Codeunit "X Box";
+    procedure Seed() begin B[2].SetVal('b'); end;
+    procedure Boxes(): array[3] of Codeunit "X Box" begin exit(B); end;
+}
 codeunit 50301 Prov {
-    var GR: Record "X Rec";
+    var GR: Record "X Rec"; GP: Page "X Page Two"; GRep: Report "X Report";
+    procedure OfPageTwo(): array[3] of Codeunit "X Box" var P: Page "X Page Two"; begin P.Seed(); exit(P.Boxes()); end;
+    procedure OfPageExtension(): array[3] of Codeunit "X Box" var P: Page "X Page Two"; begin P.SeedE(); exit(P.BoxesE()); end;
+    procedure OfPageHold(): array[3] of Codeunit "X Box" var P: Page "X Page Two"; H: Codeunit "X Hold"; begin H := P.GetHold(); exit(H.Boxes()); end;
+    procedure OfGlobalPage(): array[3] of Codeunit "X Box" begin GP.Seed(); exit(GP.Boxes()); end;
+    procedure OfGlobalReport(): array[3] of Codeunit "X Box" begin GRep.Seed(); exit(GRep.Boxes()); end;
+    procedure OfRequested(): array[3] of Codeunit "X Box" var R: Report "X Req Report"; begin R.Seed(); R.RunRequestPage(); exit(R.Boxes()); end;
+    procedure OfSingle(): array[3] of Codeunit "X Box" var S: Codeunit "X Single"; begin GP.UseSingle(); exit(S.Boxes()); end;
+    procedure OfGlobalExtension(): array[3] of Codeunit "X Box" begin GR.SeedE(); exit(GR.BoxesE()); end;
     procedure OfRecord(): array[3] of Codeunit "X Box" var R: Record "X Rec"; begin R.Seed(); exit(R.Boxes()); end;
     procedure OfTemporary(): array[3] of Codeunit "X Box" var R: Record "X Rec" temporary; begin R.Seed(); exit(R.Boxes()); end;
     procedure OfRecords(): array[3] of Codeunit "X Box" var R: array[2] of Record "X Rec"; begin R[1].Seed(); exit(R[1].Boxes()); end;
@@ -87,4 +120,13 @@ codeunit 50301 Prov {
     procedure Copy_OfGlobal(): Text var L: array[3] of Codeunit "X Box"; begin CopyArray(L, OfGlobal(), 1); exit(L[2].GetVal()); end;
     procedure Read_OfCodeunit(): Text begin exit(OfCodeunit()[2].GetVal()); end;
     procedure Copy_OfCodeunit(): Text var L: array[3] of Codeunit "X Box"; begin CopyArray(L, OfCodeunit(), 1); exit(L[2].GetVal()); end;
+    procedure Read_OfPageTwo(): Text begin exit(OfPageTwo()[2].GetVal()); end;
+    procedure Read_OfPageExtension(): Text begin exit(OfPageExtension()[2].GetVal()); end;
+    procedure Read_OfPageHold(): Text begin exit(OfPageHold()[2].GetVal()); end;
+    procedure Read_OfGlobalPage(): Text begin exit(OfGlobalPage()[2].GetVal()); end;
+    procedure Read_OfGlobalReport(): Text begin exit(OfGlobalReport()[2].GetVal()); end;
+    procedure Read_OfRequested(): Text begin exit(OfRequested()[2].GetVal()); end;
+    procedure Read_OfSingle(): Text begin exit(OfSingle()[2].GetVal()); end;
+    procedure Read_OfGlobalExtension(): Text begin exit(OfGlobalExtension()[2].GetVal()); end;
+    procedure Copy_OfGlobalExtension(): Text var L: array[3] of Codeunit "X Box"; begin CopyArray(L, OfGlobalExtension(), 1); exit(L[2].GetVal()); end;
 }

@@ -155,6 +155,67 @@ codeunit 50310 "X Holder Tests"
         Check(P.Ring3());
     end;
 
+    [Test]
+    procedure OfPageTwo_Read()
+    begin
+        Check(P.Read_OfPageTwo());
+    end;
+
+    [Test]
+    procedure OfPageExtension_Read()
+    begin
+        Check(P.Read_OfPageExtension());
+    end;
+
+    [Test]
+    procedure OfPageHold_Read()
+    begin
+        Check(P.Read_OfPageHold());
+    end;
+
+    [Test]
+    procedure OfGlobalPage_Read()
+    begin
+        Check(P.Read_OfGlobalPage());
+    end;
+
+    [Test]
+    procedure OfGlobalReport_Read()
+    begin
+        Check(P.Read_OfGlobalReport());
+    end;
+
+    [Test]
+    [HandlerFunctions('Request')]
+    procedure OfRequested_Read()
+    begin
+        Check(P.Read_OfRequested());
+    end;
+
+    [Test]
+    procedure OfSingle_Read()
+    begin
+        Check(P.Read_OfSingle());
+    end;
+
+    [Test]
+    procedure OfGlobalExtension_Read()
+    begin
+        Check(P.Read_OfGlobalExtension());
+    end;
+
+    [Test]
+    procedure OfGlobalExtension_Copy()
+    begin
+        Check(P.Copy_OfGlobalExtension());
+    end;
+
+    [RequestPageHandler]
+    procedure Request(var R: TestRequestPage "X Req Report")
+    begin
+        R.OK().Invoke();
+    end;
+
     local procedure Check(T: Text)
     begin
         if T <> 'b' then
