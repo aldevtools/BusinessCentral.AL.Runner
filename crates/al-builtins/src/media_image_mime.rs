@@ -12,8 +12,8 @@
 //!
 //! Entry point: `check`.
 
-use crate::assumptions::{Assumption, assume};
-use crate::native::{Ctx, Signal, raise};
+use crate::assumptions::{Assumption, HitBits, assume};
+use crate::native::{AlError, Ctx, ErrorOrigin, Signal, raise};
 
 /// The text and code BC gives (MediaImportMimeValidation.al `NotAnImage`; corpus:"LT Y48 Tenant Media Rows"/Suspect_TM_RowOfOwnImport_ImageMimeOnText).
 const NOT_AN_IMAGE: &str =
@@ -64,10 +64,26 @@ fn has_picture_extension(file_name: &str) -> bool {
 
 /// The bytes BC did not load as a picture: none of [`PICTURE_SIGNATURES`] starts them, or they are one of
 /// [`SIGNATURE_ONLY_NOT_A_PICTURE`]. The start of a longer signature raises too, alone or followed by other bytes
-/// (MediaImportMimeSignatures.al `ImportStream_ImagePng_PartialSignature_Raises`). An empty stream stays with `import_object`.
+/// (MediaImportMimeSignatures.al `ImportStream_ImagePng_PartialSignature_Raises`). No bytes are none too: the source without bytes is answered
+/// before (`media::empty_import`), so here it is one with nothing left (corpus PR 2771, assumption `media-import-nothing-left`).
 fn measured_not_a_picture(bytes: &[u8]) -> bool {
     let signed = PICTURE_SIGNATURES.iter().any(|s| bytes.starts_with(s));
-    !bytes.is_empty() && (SIGNATURE_ONLY_NOT_A_PICTURE.contains(&bytes) || !signed)
+    SIGNATURE_ONLY_NOT_A_PICTURE.contains(&bytes) || !signed
+}
+
+/// Leaves the picture load error as the last error of an import without a MIME type that succeeds with content that is no
+/// picture, also no content at all (corpus PR 2771, assumption `media-import-not-a-picture-error`). The flag counts for a reader of the error.
+pub(crate) fn note_not_a_picture(c: &mut dyn Ctx, bytes: &[u8]) {
+    if measured_not_a_picture(bytes) && c.media_image_mime_validated() {
+        let mut error = AlError {
+            message: NOT_AN_IMAGE.into(),
+            code: NOT_AN_IMAGE_CODE.into(),
+            origin: ErrorOrigin::SameText,
+            ..Default::default()
+        };
+        error.read_hits = HitBits::EMPTY.with(Assumption::MediaImportNotAPictureError);
+        c.set_last_error(error);
+    }
 }
 
 /// Whether the import goes on: `false` for bytes that are no picture under a picture MIME type, on a major that validates
@@ -77,13 +93,19 @@ pub(crate) fn check(c: &mut dyn Ctx, bytes: &[u8], mime: &str, file_name: &str) 
     let picture = MEASURED_PICTURE_MIMES.contains(&mime) || (mime.is_empty() && has_picture_extension(file_name));
     if picture && measured_not_a_picture(bytes) && c.media_image_mime_validated() {
         assume(Assumption::MediaImageMimeValidated);
-        return match raise(NOT_AN_IMAGE, NOT_AN_IMAGE_CODE) {
-            Err(Signal::Error(e)) if c.ret_used() => {
-                c.set_last_error(*e);
-                Ok(false)
-            }
-            other => other,
-        };
+        return fail_load(c, NOT_AN_IMAGE, NOT_AN_IMAGE_CODE);
     }
     Ok(true)
+}
+
+/// An import whose content BC fails to load: a statement raises; a call whose result is used raises nothing, keeps the error
+/// as the last one and goes no further (`false`).
+pub(crate) fn fail_load(c: &mut dyn Ctx, message: &str, code: &str) -> Result<bool, Signal> {
+    match raise(message, code) {
+        Err(Signal::Error(e)) if c.ret_used() => {
+            c.set_last_error(*e);
+            Ok(false)
+        }
+        other => other,
+    }
 }

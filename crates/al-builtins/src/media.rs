@@ -398,6 +398,10 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
                 .ok_or_else(|| Signal::Unsupported("ImportStream without a stream".into()))?,
         )?,
     };
+    // [`empty_import`] answered a source without bytes, so this one has some and nothing left: BC imports 0 bytes.
+    if pending.is_none() && bytes.is_empty() {
+        crate::assumptions::assume(crate::assumptions::Assumption::MediaImportNothingLeft);
+    }
     let description = text_arg(a, 1)?;
     let mime = match a.get(2) {
         None | Some(Value::Null) => String::new(),
@@ -407,6 +411,8 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         None | Some(Value::Null) => String::new(),
         Some(_) => text_arg(a, 3)?,
     };
+    // No MIME type: the argument is left out or ''. With four arguments that is not measured for the load error below.
+    let mime_omitted = mime.is_empty() && given_args(a) <= 3;
     crate::media_word_package::office_header_check(&bytes, &description, &mime, &file_name)?;
     if pending.is_none() && !crate::media_image_mime::check(c, &bytes, &mime, &file_name)? {
         return Ok(None);
@@ -420,8 +426,15 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         None => crate::media_word_package::stream_import(&bytes, &mime, file_name_given, empty_media)?,
         Some(_) => None,
     };
+    // A rendered output and a zip have their own handling: neither is measured for the error below.
+    let plain = pending.is_none() && word.is_none() && !bytes.starts_with(b"PK\x03\x04");
     let pending = match word {
         Some(crate::media_word_package::StreamImport::Nothing) => return Ok(None),
+        Some(crate::media_word_package::StreamImport::Corrupt) => {
+            let message = crate::media_word_package::corrupt_header(&mime);
+            crate::media_image_mime::fail_load(c, &message, crate::media_word_package::UNSUPPORTED_FORMAT)?;
+            return Ok(None);
+        }
         Some(crate::media_word_package::StreamImport::Rezipped) => Some(crate::stream::MEDIA_DOCX_REZIPPED.into()),
         None => pending,
     };
@@ -442,6 +455,9 @@ fn import_object(c: &mut dyn Ctx, a: &[Value], empty_media: bool) -> Result<Opti
         Some(logo) => (windows_stored_icon_bytes(bytes), "image/jpeg".to_string(), logo.size()),
         None => (bytes, mime, size.unwrap_or((0, 0))),
     };
+    if plain && mime_omitted {
+        crate::media_image_mime::note_not_a_picture(c, &bytes);
+    }
     store(c)?.objects.borrow_mut().insert(
         id,
         MediaObject {
@@ -530,14 +546,6 @@ fn media_import(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> Out 
     let empty = id_of(&r)? == [0; 16];
     if let Some(answer) = empty_import(c, a, empty)? {
         return Ok(answer);
-    }
-    // A stream with bytes and nothing left to read imports nothing here, unlike on BC, which imports it; what it imports there
-    // is not measured.
-    if source_is(a, |s| s.rest().is_empty())? {
-        if let Some(slot) = r {
-            *slot = Value::Guid([0; 16]);
-        }
-        return Ok(Value::Guid([0; 16]));
     }
     let Some(id) = import_object(c, a, empty)? else {
         return Ok(Value::Guid([0; 16]));

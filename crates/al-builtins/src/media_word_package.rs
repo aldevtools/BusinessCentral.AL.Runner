@@ -42,6 +42,15 @@ pub(crate) enum StreamImport {
     Rezipped,
     /// No media: the call returns the null Guid and the field keeps no value.
     Nothing,
+    /// The load fails with [`corrupt_header`]: no media, the field stays as it is.
+    Corrupt,
+}
+
+pub(crate) const UNSUPPORTED_FORMAT: &str = "MediaUnsupportedFormat";
+
+/// BC's text for content that is no Office document under an Office MIME type (corpus:"LT Y48 Tenant Media Rows"/TM_RowOfFourArgImport_MoreNames).
+pub(crate) fn corrupt_header(mime: &str) -> String {
+    format!("Microsoft Office document cannot be imported. File header is corrupt (MIME type: {mime}.")
 }
 
 /// The measured package, byte for byte (`MEASURED`).
@@ -73,10 +82,7 @@ pub(crate) fn office_header_check(bytes: &[u8], description: &str, mime: &str, f
     {
         return Ok(());
     }
-    crate::native::raise(
-        format!("Microsoft Office document cannot be imported. File header is corrupt (MIME type: {office}."),
-        "MediaUnsupportedFormat",
-    )
+    crate::native::raise(corrupt_header(office), UNSUPPORTED_FORMAT)
 }
 
 /// Printable ASCII and not empty: the measured content that is no package is the text `hello docx` (MediaDocxRezip.al:800, :971).
@@ -148,6 +154,11 @@ pub(crate) fn stream_import(
         // MediaDocxRezip.al:959 Docx_MediaImportStream_NotAPackageDocxMime.
         assume(Assumption::MediaWordImportNotAPackage);
         return Ok(Some(StreamImport::Nothing));
+    }
+    // No bytes left in a source that has some (`media::empty_import` answers one without): the load fails (corpus PR 2771,
+    // assumption `media-import-nothing-left`, its Docx cells).
+    if mime == DOCX_MIME && !file_name_given && bytes.is_empty() {
+        return Ok(Some(StreamImport::Corrupt));
     }
     Err(Signal::Unsupported(
         "ImportStream of content that is no zip package with a Word MIME type: only plain text with the lower-case Word document \

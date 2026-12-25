@@ -1,0 +1,10 @@
+{
+  "id": "77770000-0000-4000-8000-000000010779",
+  "name": "NB10779 Media Import End",
+  "publisher": "Neighbor",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "idRanges": [{ "from": 60021, "to": 60021 }, { "from": 97700, "to": 97799 }]
+}
