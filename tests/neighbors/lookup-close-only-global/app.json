@@ -1,0 +1,15 @@
+{
+  "id": "5f0a2b7e-91c4-4b38-a1d6-7c2e0f94ab13",
+  "name": "Neighbors lookup close only with database triggers",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 53600,
+      "to": 53699
+    }
+  ]
+}

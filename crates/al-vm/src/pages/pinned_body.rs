@@ -683,40 +683,59 @@ pub(super) fn callees_with_calls_are(
     want: &[&str],
     names: &mut Names,
 ) -> bool {
+    with_calls(engine, None, callees, want, names)
+}
+
+/// `callees_with_calls_are`; with `trace` (the tables the rule's pages read) a callee of either level may also be the shared
+/// trace's Add.
+fn with_calls(
+    engine: &crate::Engine,
+    trace: Option<&[usize]>,
+    callees: &Callees,
+    want: &[&str],
+    names: &mut Names,
+) -> bool {
     callees.iter().all(|&(o, r)| {
+        if is_trace(engine, o, r, trace) {
+            return true;
+        }
         let mut inner = Vec::new();
         callee_text(engine, o, r, &mut inner)
             .is_some_and(|text| !engine.events.any_subscriber_of(o) && want.iter().any(|w| names.line_is(&text, w)))
-            && callees_are(engine, &inner, want, names)
+            && inner
+                .iter()
+                .all(|&(o, r)| is_trace(engine, o, r, trace) || callees_are(engine, &vec![(o, r)], want, names))
     })
+}
+
+fn is_trace(engine: &crate::Engine, object: usize, routine: usize, trace: Option<&[usize]>) -> bool {
+    trace.is_some_and(|tables| trace_log_routine(engine, object, routine, tables))
 }
 
 /// As `callees_are`, and a callee may also be the shared trace's Add (`trace_log_routine`; `page_tables` are the tables the
 /// rule's pages read).
 pub(super) fn callees_are_or_trace(
-    sess: &crate::Session,
+    engine: &crate::Engine,
     page_tables: &[usize],
     callees: &Callees,
     want: &[&str],
     names: &mut Names,
 ) -> bool {
-    callees.iter().all(|c| {
-        trace_log_routine(&sess.engine, c.0, c.1, page_tables) || callees_are(&sess.engine, &vec![*c], want, names)
-    })
+    callees
+        .iter()
+        .all(|c| trace_log_routine(engine, c.0, c.1, page_tables) || callees_are(engine, &vec![*c], want, names))
 }
 
-/// As `callees_with_calls_are`, and a callee may also be the shared trace's Add (`trace_log_routine`; `page_tables` as there).
+/// As `callees_with_calls_are`, and a callee of either level may also be the shared trace's Add (`trace_log_routine`;
+/// `page_tables` as there).
 pub(super) fn callees_with_calls_or_trace_are(
-    sess: &crate::Session,
+    engine: &crate::Engine,
     page_tables: &[usize],
     callees: &Callees,
     want: &[&str],
     names: &mut Names,
 ) -> bool {
-    callees.iter().all(|c| {
-        trace_log_routine(&sess.engine, c.0, c.1, page_tables)
-            || callees_with_calls_are(&sess.engine, &vec![*c], want, names)
-    })
+    with_calls(engine, Some(page_tables), callees, want, names)
 }
 
 /// As `callees_are`, and the procedures they call, at any depth, each once: every one reads as one of `want` and its object
@@ -745,10 +764,13 @@ pub(super) fn callees_deep_are(engine: &crate::Engine, callees: &Callees, want: 
 /// one of `objects` (`declaration_lines`). The body alone does not tell what a procedure does: the types of its parameters
 /// and of the globals it reads decide it too (a `Text[1024]` log raises where a `Text` one appends; review of al-runner PR
 /// 10507, round 3). The lines name objects by name alone, so each name must stand for one object among `caller`, those
-/// procedures' objects and every object their declarations name (`one_object_per_name`).
+/// procedures' objects and every object their declarations name (`one_object_per_name`). With `trace`
+/// (`callees_with_calls_or_trace_are`) the shared trace's Add needs no line here: `trace_log_routine` compares its
+/// declarations itself.
 pub(super) fn callee_declarations_are(
     engine: &crate::Engine,
     caller: usize,
+    trace: Option<&[usize]>,
     callees: &Callees,
     signatures: &[&str],
     objects: &[&[&str]],
@@ -769,11 +791,12 @@ pub(super) fn callee_declarations_are(
     };
     callees.iter().all(|&(o, r)| {
         let mut inner = Vec::new();
-        declared(o, r, &mut inner, &mut named)
-            && inner.iter().all(|&(o, r)| {
-                let mut deeper = Vec::new();
-                declared(o, r, &mut deeper, &mut named) && deeper.is_empty()
-            })
+        is_trace(engine, o, r, trace)
+            || declared(o, r, &mut inner, &mut named)
+                && inner.iter().all(|&(o, r)| {
+                    let mut deeper = Vec::new();
+                    is_trace(engine, o, r, trace) || declared(o, r, &mut deeper, &mut named) && deeper.is_empty()
+                })
     }) && one_object_per_name(program, &named)
 }
 
@@ -1052,6 +1075,14 @@ impl Writer<'_> {
                 format!("{on}{name}({})", self.args(args, callees)?)
             }
             ir::Expr::Builtin { id, receiver, args, .. } => {
+                // The raising `Variant.Into#1` of a guard reads as the `fail(..)` it is.
+                if let [_, ir::Arg::Value(ir::Expr::Const(ir::Const::Integer(c)))] = args.as_slice()
+                    && id.written_base().method() == "Into"
+                    && let Some(code) = al_builtins::conv::raises_into(*c)
+                    && let Some(message) = al_builtins::conv::text_conversion_text(1033, code)
+                {
+                    return Some(format!("fail('{message}', 'TypeConversion')"));
+                }
                 let on = match receiver {
                     None => String::new(),
                     Some(r) => format!("{}.", self.arg(r, callees)?),

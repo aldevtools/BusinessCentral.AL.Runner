@@ -314,6 +314,7 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         has_with: _,
         local: _,
         internal: _,
+        signature: _,
     } = r;
     field_opt(v, field, TableOf::Trigger);
     for a in attributes {
@@ -716,6 +717,7 @@ fn walk_field<V: RefVisitor>(f: &mut Field, v: &mut V) {
         caption_class,
         caption_class_refusal: _,
         caption_modified: _,
+        option_caption_modified_by: _,
         auto_format_expression,
         auto_format_refusal: _,
         properties: _,

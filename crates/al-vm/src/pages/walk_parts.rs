@@ -1,9 +1,10 @@
 //! What the parts of a host read while a GoToKey or GoToRecord walks the host's rows from the first one to the row it finds
 //! (`Session::page_go_to_key` in `rows.rs`, `go_to_key_current_only` in `gotokey_find.rs`): for each row the walk passes whose lines they do not already show, the parts read
-//! their rows again in two shapes. Every other host keeps the reads it had: its parts read only at the row the walk finds.
+//! their rows again in three shapes. Every other host keeps the reads it had: its parts read only at the row the walk finds.
 //!
 //! what a host's parts read at each row a GoToKey or GoToRecord walk passes: a Document host's parts
-//! (corpus:"LT QJ Part Propagation Tests"), and the empty part of a List host in a cell of corpus pull request 1378
+//! (corpus:"LT QJ Part Propagation Tests"), the empty part of a List host in a cell of corpus pull request 1378,
+//! and the part of a Card host at a GoToRecord to a later row and at its repeat (corpus:"PG PRC Tests")
 //! (`WalkParts`, the passed row as `HostMove::passing`). Entry points: `walk_reads_parts`,
 //! `sync_parts_passed` (by `rows.rs` `page_go_to_key`), `sync_parts_stepped` (by `gotokey_find.rs`
 //! `go_to_key_current_only`).
@@ -20,11 +21,21 @@ pub(super) enum WalkParts {
     /// A top-level List host whose ListPart showed no row and landed in a cell of a host with the page triggers of probe 1378, at
     /// a GoToRecord that is the test's first call since the open (`Session::passed_row_cell`).
     TriggerCellList,
+    /// The logging cells' cards at a second GoToRecord onto a later host row, where the host stands then
+    /// (`part_kept_view.rs` `goto_walk_reads_parts`): their part follows each row the walk passes.
+    GoToRecordAgain,
+    /// The same cards at the GoToRecord that first walks from the first row to that row.
+    GoToRecordForward,
 }
 
 impl Session {
     /// Whether the parts of `st` read again at each row the walk passes, and in which shape (see the module).
-    pub(super) fn walk_reads_parts(&self, st: &St) -> Option<WalkParts> {
+    pub(super) fn walk_reads_parts(
+        &mut self,
+        st: &St,
+        stood_on: &[Value],
+        want: &[Value],
+    ) -> Result<Option<WalkParts>, Signal> {
         let document = {
             let object = st.borrow().object as usize;
             self.engine.object_facts[object].page_type == Some(al_ir::PageType::Document)
@@ -32,9 +43,12 @@ impl Session {
             && st.borrow().host.is_none()
             && !st.borrow().parts.is_empty();
         if document {
-            return Some(WalkParts::DocumentHost);
+            return Ok(Some(WalkParts::DocumentHost));
         }
-        self.trigger_cell_walk(st).then_some(WalkParts::TriggerCellList)
+        if self.trigger_cell_walk(st) {
+            return Ok(Some(WalkParts::TriggerCellList));
+        }
+        self.goto_walk_reads_parts(st, stood_on, want)
     }
 
     /// The walk of `st` passes a row whose lines its parts do not show: in the shape `walk`, they read their rows there. On the
@@ -42,12 +56,18 @@ impl Session {
     /// reads nothing, as before. Sets `walk_synced_parts` when the parts read.
     pub(super) fn sync_parts_passed(&mut self, st: &St, walk: Option<WalkParts>) -> Result<(), Signal> {
         let synced = match walk {
-            Some(WalkParts::DocumentHost) => self.sync_parts(st).map(|()| true)?,
+            Some(WalkParts::DocumentHost) => self.sync_parts_of_host_rows(st).map(|()| true)?,
+            // The kept view comes back at each passed row, as at the row found
+            // (`GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_LogsRowTriggersAgain`, corpus:"PG PRC Tests").
+            Some(WalkParts::GoToRecordAgain | WalkParts::GoToRecordForward) => self
+                .during_host_move(HostMove::moved(PageMethod::GoToRecord), |s| {
+                    s.sync_parts(st).map(|()| true)
+                })?,
             Some(WalkParts::TriggerCellList) => {
                 self.during_host_move(HostMove::passing(PageMethod::GoToRecord), |s| {
                     let cell = s.passed_row_cell(st)?;
                     if cell {
-                        s.sync_parts(st)?;
+                        s.sync_parts_of_host_rows(st)?;
                     }
                     Ok(cell)
                 })?
