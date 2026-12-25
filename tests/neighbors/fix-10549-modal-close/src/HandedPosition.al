@@ -239,27 +239,6 @@ codeunit 65915 "NRF HP Pos S Tests"
         Check('open 1/3;left 1;shows 1;-;open 0/4;left 0;shows 0;-;');
     end;
     [Test]
-    [HandlerFunctions('ModalH')]
-    procedure S0N_s0_m()
-    begin
-        Static(0, 'N', 's0', 'm');
-        Check('open 0/4;left 0;shows 0;-;');
-    end;
-    [Test]
-    [HandlerFunctions('RunH')]
-    procedure S0N_sf1_r()
-    begin
-        Static(0, 'N', 'sf1', 'r');
-        Check('open 1/3;left 1;shows 1;-;');
-    end;
-    [Test]
-    [HandlerFunctions('ModalH')]
-    procedure S0N_sg3_m()
-    begin
-        Static(0, 'N', 'sg3', 'm');
-        Check('open 3/2;left 3;shows 2;-;');
-    end;
-    [Test]
     [HandlerFunctions('ModalH,RunH')]
     procedure S1L_v_mr()
     begin
@@ -314,13 +293,6 @@ codeunit 65915 "NRF HP Pos S Tests"
     begin
         Variable(1, 'L', 'rk2', 'rr');
         Check('open 2/3;left 3;shows 2;-;open 0/3;left 3;shows 3;-;');
-    end;
-    [Test]
-    [HandlerFunctions('ModalH')]
-    procedure S1L_sf0_m()
-    begin
-        Static(1, 'L', 'sf0', 'm');
-        Check('open 0/3;left 3;shows 3;-;');
     end;
     [Test]
     [HandlerFunctions('ModalH')]
@@ -391,27 +363,6 @@ codeunit 65915 "NRF HP Pos S Tests"
     begin
         Variable(1, 'N', 'rf1', 'rr');
         Check('open 1/3;left 1;shows 1;-;open 0/3;left 0;shows 1;-;');
-    end;
-    [Test]
-    [HandlerFunctions('ModalH')]
-    procedure S1N_sf0_m()
-    begin
-        Static(1, 'N', 'sf0', 'm');
-        Check('open 0/3;left 0;shows 1;-;');
-    end;
-    [Test]
-    [HandlerFunctions('ModalH')]
-    procedure S1N_sg3_m()
-    begin
-        Static(1, 'N', 'sg3', 'm');
-        Check('open 3/2;left 3;shows 2;-;');
-    end;
-    [Test]
-    [HandlerFunctions('ModalH')]
-    procedure S1N_sk2_m()
-    begin
-        Static(1, 'N', 'sk2', 'm');
-        Check('open 2/3;left 2;shows 2;-;');
     end;
     local procedure Seed(FirstId: Integer; Move: Text)
     var

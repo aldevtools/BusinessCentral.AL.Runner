@@ -61,7 +61,7 @@ fn a_card_given_a_record_opens_on_its_row_where_measured() {
     assert_eq!(all.len(), 4);
     for (name, outcome, marks) in &all {
         // Business Central opens that Run on the row the RunModal left (ST0N_v_mr, corpus PR 2701), which the runner does not
-        // serve: it refuses, as before (al-runner issue @@ISSUE@@).
+        // serve: it refuses, as before (al-runner issue 11749).
         if name == "TempRunAfterRunModal" {
             assert!(matches!(outcome, Outcome::NotRun(_)), "{outcome:?}");
             continue;
