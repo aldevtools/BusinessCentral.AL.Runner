@@ -25,7 +25,8 @@
 //! After a landing every call runs main's own code on the landed row and filter: the 64 cells `Calls_*` (HandedFilterCardLanding.al,
 //! corpus PR 2058, rounds at d993559723 and 259c15ffd5; two views, the bodies SetRange alone, Modify, Get and Next, start rows 1 and 4)
 //! show the runner's landed state equals BC's for the moves, reads, properties, filters, a second Invoke and the readers. What
-//! `Filter.GetFilter` reads there is the rule of every page (`filter_reading.rs`; `Calls_Flag_Filter_*` :1990-:2024).
+//! `Filter.GetFilter` reads there is the rule of every page (`filter_reading.rs`; `Calls_Flag_Filter_*` :1990-:2024); its
+//! `reads_under` names the one read that runs under this file's assumption.
 //! The Card arrives on the found row as a client move does (`arrive`); that this equals a GoToKey's is by the shared code, not measured
 //! (no cell has a table trigger or page code reading xRec; a table with a FlowField, a FlowFilter, a CaptionClass or an AutoFormatExpression keeps main's row). A Card a landing moved, or one the test ran `Filter.SetFilter` on, starts no
 //! landing (`card_action_start` is `None`): a second action, also after the user filter was cleared, runs as main's code on the landed state.

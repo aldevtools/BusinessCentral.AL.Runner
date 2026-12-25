@@ -17,6 +17,8 @@
 //!   subscriber or an extension trigger (`foreign_code`) and on a Card an action left without a row
 //!   (`filter_reading_card_without_a_row`).
 //!
+//! A read runs under its assumption only where it differs from what the plain read gives (`plain_filter_text`, filter.rs).
+//!
 //! The state is `PageState::filter_reading`. Entry points: `filter_reading_opened` (page_open.rs), `filter_reading_text`,
 //! `filter_reading_bool_text`, `filter_reading_option_text` and `filter_reading_test_set` (filter.rs),
 //! `filter_reading_action_started`, `filter_reading_action_ended` and `filter_reading_card_without_a_row` (action_body.rs).
@@ -39,11 +41,12 @@ pub enum FilterReading {
     PageSources { held: Vec<FieldFilter>, generation: u32 },
     /// The test set filters since; `rec_text`: the single values it set on a field without a filter, which read as
     /// `Record.GetFilter` until the next re-read. `held`: the filters of `PageSources` with the test's
-    /// steps and the later actions applied.
+    /// steps and the later actions applied. `under`: the assumption these reads run under (`reads_under`).
     TestSet {
         rec_text: Vec<(usize, FilterExpr)>,
         held: Vec<FieldFilter>,
         generation: u32,
+        under: Assumption,
     },
 }
 
@@ -51,8 +54,21 @@ pub enum FilterReading {
 pub(super) enum TestSetStep<'a> {
     /// An empty text took the field's filter off.
     Clear,
-    /// `expr` is the field's group-0 filter now; `replaced`: the field had one before.
-    Set { replaced: bool, expr: &'a FilterExpr },
+    /// `text` made `expr` the field's group-0 filter; `replaced`: the field had one before.
+    Set {
+        replaced: bool,
+        text: &'a str,
+        expr: &'a FilterExpr,
+    },
+}
+
+/// What a page's filters were when an action started (`filter_reading_action_started`).
+#[derive(Default)]
+pub(super) struct ActionStart {
+    /// Rec's filters; none on a page that keeps main's text.
+    filters: Vec<FieldFilter>,
+    /// A Card whose filters left it a row.
+    card_with_a_row: bool,
 }
 
 /// What a `TestFilter.SetFilter` on an Option field with an OptionCaption does (`filter_reading_option_text`).
@@ -172,10 +188,10 @@ impl Session {
 
     /// The body of an action ended with no subscriber or extension trigger around it (any action that ran without an error):
     /// the filters Rec holds now are the ones the action left (HFS:1423, :1562, :1644), and a reading serves them. `before`:
-    /// Rec's filters at the action's start (`filter_reading_action_started`). After TestPage SetFilter steps the page reads
+    /// `filter_reading_action_started` at the action's start. After TestPage SetFilter steps the page reads
     /// its filters again when the action changed them, and does not when it wrote the identical ones
     /// (corpus-pr2568:"LT SQZ Trap Tests"/SQZ_trap_step_action and the same cell of the other two routes).
-    pub(super) fn filter_reading_action_ended(&self, st: &St, before: &[FieldFilter]) {
+    pub(super) fn filter_reading_action_ended(&self, st: &St, before: &ActionStart) {
         let Some(generation_now) = self.rec_generation(st) else {
             return;
         };
@@ -188,10 +204,12 @@ impl Session {
                 rec_text,
                 held,
                 generation,
+                under,
             } => {
-                if !identical_filters(before, &now) {
+                if !identical_filters(&before.filters, &now) {
                     rec_text.clear();
                 }
+                *under = Assumption::TestFilterTestSetFilterReread;
                 (held, generation)
             }
         };
@@ -199,17 +217,20 @@ impl Session {
         *generation = generation_now;
     }
 
-    /// The action filtered a Card down to no row: BC closes the page there and every later call raises "The TestPage is not
+    /// The action filtered a Card that had a row down to no row: BC closes the page there and every later call raises "The TestPage is not
     /// open." (corpus-pr2568:"LT SQZ Entry Card Tests"/SQZ_entry_landed_three_action_open_set_0). Which Card actions close the page
     /// is another rule, which the runner has only for the measured landings (`card_action_landing.rs`, al-runner issue 11858):
-    /// on a Card it leaves open, the reads after BC's close keep main's text. `before`: as in `filter_reading_action_ended`.
-    pub(super) fn filter_reading_card_without_a_row(&mut self, st: &St, before: &[FieldFilter]) {
-        let object = st.borrow().object as usize;
-        let card = matches!(self.engine.object_facts[object].page_type, Some(al_ir::PageType::Card));
-        if !card || matches!(st.borrow().filter_reading, FilterReading::Main) || self.rec_generation(st).is_none() {
+    /// on a Card it leaves open, the reads after BC's close keep main's text. A Card without a row before the action, as one the
+    /// test filtered to none, stays open and reads on (corpus-pr2568:"LT SQZ Trap Tests"/SQZ_trap_card_step_action). `before`: as in
+    /// `filter_reading_action_ended`.
+    pub(super) fn filter_reading_card_without_a_row(&mut self, st: &St, before: &ActionStart) {
+        if !before.card_with_a_row
+            || matches!(st.borrow().filter_reading, FilterReading::Main)
+            || self.rec_generation(st).is_none()
+        {
             return;
         }
-        let same = identical_filters(before, &self.page_rec(st).borrow().filters);
+        let same = identical_filters(&before.filters, &self.page_rec(st).borrow().filters);
         if !same && !self.page_view_has_rows(st) {
             st.borrow_mut().filter_reading = FilterReading::Main;
         }
@@ -223,8 +244,9 @@ impl Session {
 
     /// An action is about to run: when any writer but a measured one wrote Rec's filters since the last measured point (a table
     /// trigger, a subscriber, a page trigger, CopyFilter into Rec, a RecordRef), the page keeps main's text from here on.
-    /// Rec's filters now, for `filter_reading_action_ended`; none on a page that keeps main's text.
-    pub(super) fn filter_reading_action_started(&self, st: &St) -> Vec<FieldFilter> {
+    /// What `filter_reading_action_ended` and `filter_reading_card_without_a_row` compare with; empty on a page that keeps
+    /// main's text.
+    pub(super) fn filter_reading_action_started(&mut self, st: &St) -> ActionStart {
         let current = self.rec_generation(st);
         let mut s = st.borrow_mut();
         let stale = match &s.filter_reading {
@@ -239,9 +261,14 @@ impl Session {
         let main = matches!(s.filter_reading, FilterReading::Main);
         drop(s);
         if main {
-            return Vec::new();
+            return ActionStart::default();
         }
-        self.page_rec(st).borrow().filters.to_vec()
+        let object = st.borrow().object as usize;
+        let card = matches!(self.engine.object_facts[object].page_type, Some(al_ir::PageType::Card));
+        ActionStart {
+            filters: self.page_rec(st).borrow().filters.to_vec(),
+            card_with_a_row: card && self.page_view_has_rows(st),
+        }
     }
 
     /// How the page opened, for the rule: by AL code's `Page.Run(Id, Rec)`, `Page.Run(Id)` or a Page variable's one
@@ -295,8 +322,14 @@ impl Session {
         }
     }
 
-    /// The number text `TestFilter.GetFilter` reads for `first`, the first filter on its field, or `None` for main's text.
-    pub(super) fn filter_reading_text(&self, st: &St, table: &TableDef, first: &FieldFilter) -> Option<String> {
+    /// What `TestFilter.GetFilter` reads for `first`, the first filter on its field, and the assumption it runs under where it
+    /// differs from main's text (`TestFilter.GetFilter`, filter.rs); `None` for main's text.
+    pub(super) fn filter_reading_text(
+        &self,
+        st: &St,
+        table: &TableDef,
+        first: &FieldFilter,
+    ) -> Option<(String, Assumption)> {
         if !st.borrow().still_as_opened() {
             return None;
         }
@@ -333,23 +366,24 @@ impl Session {
                     }
                     _ => None,
                 }?;
-                assume(Assumption::TestFilterViewFilterNumber);
-                Some(text)
+                Some((text, Assumption::TestFilterViewFilterNumber))
             }
-            FilterReading::TestSet { rec_text, held, .. } => {
+            FilterReading::TestSet {
+                rec_text, held, under, ..
+            } => {
                 if !matches!(kind, Kind::Boolean | Kind::Option | Kind::Enum)
                     || !held.iter().any(|h| h.identical(first))
                 {
                     return None;
                 }
-                assume(Assumption::TestFilterTestSetFilterReread);
                 let as_record = first.group == 0
                     && rec_text
                         .iter()
                         .any(|(f, e)| *f == first.field && e.identical(&first.expr));
                 let number = (!as_record).then(|| filter_number_text(first)).flatten();
                 // What reads as Record.GetFilter shows an OptionCaption's captions (HPF:2784 `Beta`, :2787 `Alpha|Beta`).
-                number.or_else(|| self.caption_text(table, first))
+                let text = number.or_else(|| self.caption_text(table, first))?;
+                Some((text, *under))
             }
         }
     }
@@ -467,6 +501,7 @@ impl Session {
         let english = al_builtins::filter::filter_language() == 1033;
         let current = Some(generation_now);
         let mut s = st.borrow_mut();
+        let under = reads_under(&s, kind, &step);
         let (rec_text, mut held, generation) = match std::mem::take(&mut s.filter_reading) {
             FilterReading::PageSources { held, generation } if english && current == Some(generation) => {
                 (Vec::new(), held, generation)
@@ -475,6 +510,7 @@ impl Session {
                 rec_text,
                 held,
                 generation,
+                ..
             } if english && current == Some(generation) => (rec_text, held, generation),
             _ => return,
         };
@@ -488,9 +524,31 @@ impl Session {
                 rec_text,
                 held,
                 generation,
+                under,
             },
             None => FilterReading::Main,
         };
+    }
+}
+
+/// The assumption the reads after `step` run under on page `s`, as it was before the step: the first SetFilter on a Card an
+/// action moved to another row, `0` or `1` over the Boolean filter of the landing, is a cell of that landing
+/// (HandedFilterCardLanding.al:1999, :2000, :2016, :2017; `card_action_landing.rs`).
+fn reads_under(s: &PageState, kind: Kind, step: &TestSetStep) -> Assumption {
+    let landing_cell = s.card_landed
+        && kind == Kind::Boolean
+        && matches!(s.filter_reading, FilterReading::PageSources { .. })
+        && matches!(
+            step,
+            TestSetStep::Set {
+                replaced: true,
+                text: "0" | "1",
+                ..
+            }
+        );
+    match landing_cell {
+        true => Assumption::CardActionFilteredRowLands,
+        false => Assumption::TestFilterTestSetFilterReread,
     }
 }
 
@@ -515,7 +573,9 @@ fn next_rec_text(
         TestSetStep::Set { replaced: true, .. } => {
             (quiet || matches!(kind, Boolean | Option | Enum | Integer | Text)).then(Vec::new)
         }
-        TestSetStep::Set { replaced: false, expr } => match (kind, expr) {
+        TestSetStep::Set {
+            replaced: false, expr, ..
+        } => match (kind, expr) {
             // A single value on a Boolean, Option or Enum field reads as Rec.GetFilter (HFS:1260, :1757, :1955, :1986;
             // HPF:1179, :2784).
             (Boolean | Option | Enum, FilterExpr::Eq(_)) => {
