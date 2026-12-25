@@ -36,12 +36,14 @@ codeunit 50910 "NB SIS State"
 
     var
         AtInit: Text;
+        AtOpenPage: Text;
         AtPreReport: Text;
         Rows: Text;
 
     procedure SetCode(NewAtInit: Text; NewAtPreReport: Text)
     begin
         AtInit := NewAtInit;
+        AtOpenPage := '';
         AtPreReport := NewAtPreReport;
         Rows := '';
     end;
@@ -49,6 +51,16 @@ codeunit 50910 "NB SIS State"
     procedure InitCode(): Text
     begin
         exit(AtInit);
+    end;
+
+    procedure SetOpenPageCode(NewAtOpenPage: Text)
+    begin
+        AtOpenPage := NewAtOpenPage;
+    end;
+
+    procedure OpenPageCode(): Text
+    begin
+        exit(AtOpenPage);
     end;
 
     procedure PreReportCode(): Text
@@ -115,6 +127,11 @@ report 50910 "NB SIS Report"
                 field(Qty; Qty) { ApplicationArea = All; }
             }
         }
+
+        trigger OnOpenPage()
+        begin
+            SetItems(State.OpenPageCode());
+        end;
     }
 
     trigger OnInitReport()
@@ -366,6 +383,20 @@ codeunit 50912 "NB Dependency Items Item Start"
             Error('the page shows %1', Shown);
     end;
 
+    // Cell Init_G2_GF_P: the stored view holds a group 2 filter too, so only the order of the filters tells the two runs apart.
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Page_ShowsTheDataItemTableView_AfterAGroup2Filter_StoredGroup2()
+    var
+        Saved: Report "NB SIS Report";
+    begin
+        Store('FilterGroup2');
+        State.SetCode('Group2', '');
+        Shows(Saved, true, '|35|3');
+        if Shown <> '3..5/<>5' then
+            Error('the page shows %1', Shown);
+    end;
+
     // Cell Proc_SP_D_U.
     [Test]
     [HandlerFunctions('PageHandler')]
@@ -501,10 +532,12 @@ codeunit 50912 "NB Dependency Items Item Start"
                     PlainRow.Ascending(false);
                     SortedRow.Ascending(false);
                 end;
-            'Filter':
+            'Filter', 'FilterGroup2':
                 begin
                     PlainRow.SetRange("No.", 3, 5);
                     SortedRow.SetRange("No.", 3, 5);
+                    if What = 'FilterGroup2' then
+                        State.SetOpenPageCode('Group2');
                 end;
         end;
         if What <> 'Default' then begin

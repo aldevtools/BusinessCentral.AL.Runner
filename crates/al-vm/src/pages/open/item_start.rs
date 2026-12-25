@@ -35,6 +35,7 @@ impl View {
     /// Whether a run on this view and one on `other` show the same.
     fn runs_as(&self, other: &Self, t: &TableDef) -> bool {
         crate::records::same_filters(&user_filters(&self.filters), &user_filters(&other.filters))
+            && same_order(&self.filters, &other.filters)
             && (self.key, &self.adhoc, self.descends(t)) == (other.key, &other.adhoc, other.descends(t))
             && self.marked_only == other.marked_only
             && self.marks.len() == other.marks.len()
@@ -56,6 +57,15 @@ impl View {
             all
         }
     }
+}
+
+/// Whether the filters of each field stand in the same order, that of its `DataItemTableView` included: the request page shows the
+/// first one of a field (Init_G2_GF_P).
+fn same_order(a: &[FieldFilter], b: &[FieldFilter]) -> bool {
+    let groups = |of: &[FieldFilter], field: usize| -> Vec<i32> {
+        (of.iter().filter(|f| f.field == field)).map(|f| f.group).collect()
+    };
+    a.iter().all(|f| groups(a, f.field) == groups(b, f.field))
 }
 
 /// The view of `r`, a record that took the stored view `stored` over `first`, without what it took: a filter list, a sort key or a
