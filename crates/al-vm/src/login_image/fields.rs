@@ -126,8 +126,6 @@ macro_rules! runner_line {
 
 crate::session_fields::session_fields!(plain_fields);
 
-impl Session {}
-
 // `LoginImage` holds the plain fields and is `Send + Sync`: a field that holds an `Rc` cannot be put in this class.
 const _: fn() = || {
     fn both<T: Send + Sync>() {}

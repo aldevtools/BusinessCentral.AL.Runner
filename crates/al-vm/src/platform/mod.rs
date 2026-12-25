@@ -103,7 +103,7 @@ pub(crate) struct EventStats {
     pub no_client_test_session: std::cell::Cell<bool>,
     /// The session runner 130450 runs its codeunits in after the held login (`Session::set_own_login`, its one writer).
     pub own_login: std::cell::Cell<Option<crate::OwnLogin>>,
-    /// The marks a read of the manual event bindings adds (`Session::mark_binding_reads`, its one writer; held_login.rs).
+    /// The marks a read of the manual event bindings adds (`Session::mark_binding_reads`, its one writer; company_open_marks.rs).
     pub binding_marks: std::cell::Cell<al_builtins::assumptions::HitBits>,
 }
 
@@ -711,7 +711,6 @@ impl Providers {
     /// A read of a table of `kind` (every read of the Session and Active Session tables comes here): of those two, refused
     /// under `--no-client` ([`Self::no_client_session_read`]).
     fn session_table_read(&self, kind: Virtual) -> Result<(), StoreError> {
-        if matches!(kind, Virtual::Session | Virtual::ActiveSession) {}
         self.no_client_session_read(kind)
     }
 
