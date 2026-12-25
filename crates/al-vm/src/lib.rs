@@ -235,6 +235,7 @@ mod testdata;
 mod transaction_type;
 mod transactions;
 mod translations;
+mod typed_boolean;
 mod ui;
 mod unopened_refs;
 mod used_try_name;
@@ -1470,34 +1471,6 @@ fn backed_companies(engine: &Engine) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The number sequences of the restored database, as a new session starts with them: the company's own under its
-/// name, the others under none. A sequence that is not known to have handed out a value (its current value is its
-/// start) hands out the start first.
-fn restored_sequences(
-    engine: &Engine,
-    company: &str,
-) -> std::collections::HashMap<(String, String), sessionops::Sequence> {
-    let mut out = std::collections::HashMap::new();
-    if let Some(td) = &engine.test_data {
-        for s in td.provider.sequences() {
-            let scope = if s.company_specific {
-                company.to_string()
-            } else {
-                String::new()
-            };
-            out.insert(
-                (scope, s.name),
-                sessionops::Sequence {
-                    increment: s.increment,
-                    seed: s.start,
-                    last: (s.current != s.start).then_some(s.current),
-                },
-            );
-        }
-    }
-    out
-}
-
 /// The platform identity of a session on `host`, its companies resolved: those `host` declares, or with a restored database
 /// that declares all of them, the companies the database knows.
 fn session_ident(engine: &Engine, host: &al_host::Host, company: &str) -> platform::Ident {
@@ -1567,7 +1540,7 @@ impl Session {
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
         let store = testdata::session_store(&engine, &ident, &event_stats, &media);
-        let sequences = restored_sequences(&engine, &company);
+        let sequences = testdata::restored_sequences(&engine, &company);
         let restored_row_version = testdata::restored_row_version(&engine);
         let mut session = Session {
             global_language: session_language::SessionLanguage::unset(),
