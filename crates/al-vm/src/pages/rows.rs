@@ -2205,8 +2205,7 @@ impl Session {
         // The last block this scan read: whether it was full and the key of its last row.
         let mut block: Option<(bool, Vec<Value>)> = None;
         // The parts read their rows for each host row the walk passes (`walk_parts.rs`).
-        let stood_on = table.primary_key(&before_fields);
-        let walk = self.walk_reads_parts(st, &stood_on, &want)?;
+        let walk = self.walk_reads_parts(st, &table.primary_key(&before_fields), &want)?;
         let mut read_first_twice = walk == Some(WalkParts::GoToRecordAgain);
         let mut parts_show = (walk.is_some() && before_cursor == Cursor::Row && !before_draft)
             .then(|| table.primary_key(&before_fields));
