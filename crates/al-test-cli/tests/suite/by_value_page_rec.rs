@@ -6,7 +6,7 @@
 //! neighbor app's (byvalue-page-callee of runner PR 9683), one copy: objects after the probe's, a log table in place of its
 //! SingleInstance log.
 
-use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
+use crate::record_copy_reports::{PASS, check, run};
 
 const SRC: &str = include_str!("../fixtures/byvalue-page-callee/ByValuePageRec.al");
 

@@ -3,7 +3,7 @@
 //! `A_Validate_HopRead_*` :4394-5168 and `A_Validate_HopPage_*` :3897-4374). A read or a page route no cell of that probe measures
 //! runs through `by-value-record-copy`, with the result Business Central of the 27 and 28 series showed.
 
-use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
+use crate::record_copy_reports::{PASS, check, run};
 
 const SRC: &str = r##"
 table 50310 "HR Row"

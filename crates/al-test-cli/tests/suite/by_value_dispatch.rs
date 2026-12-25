@@ -5,7 +5,7 @@
 //! the shape of `by_value_auto_calc.rs`, and a SetLoadFields after a read handed to a codeunit's procedure, run flagged). Each
 //! neighbor that main answered keeps main's result.
 
-use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
+use crate::record_copy_reports::{PASS, check, run};
 
 const DISPATCH: &str = r##"
 table 50160 "BD Row"
