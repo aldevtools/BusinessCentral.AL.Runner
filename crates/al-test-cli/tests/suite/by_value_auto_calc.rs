@@ -4,7 +4,7 @@
 //!
 //! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
-use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
+use crate::record_copy_reports::{PASS, check, run};
 
 const AUTO_CALC: &str = r##"
 table 50180 "BA Head"
@@ -466,7 +466,11 @@ fn a_by_value_copy_drops_the_callers_set_auto_calc_fields_in_the_measured_shapes
         ("Codeunit_NoFilter_NoRead_Flagged", PASS, true),
         ("TableProcOtherTable_SecondaryKey_NoFilter_Flagged", PASS, true),
         ("TableProcOwnRec_Filter_Flagged", PASS, true),
-        ("AdHocKey_Refused", VIEW_REFUSED, false),
+        (
+            "AdHocKey_Refused",
+            r#"Fail("no= total=0 f={} n=3 last=H3 lastTotal=0")"#,
+            true,
+        ),
         (
             "MarkedOnly_Refused",
             r#"Fail("no=H1 total=0 f={} n=3 last=H3 lastTotal=0")"#,
