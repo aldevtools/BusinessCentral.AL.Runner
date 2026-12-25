@@ -1,11 +1,14 @@
 //! A part whose link value fails its validation as a Card or ListPlus host opens (al-runner issue 7392).
 //!
-//! On the four measured shapes BC swallows the error as it does on a Document host (`part_open_link_validate_failed`): a Card
-//! whose part sets AutoSplitKey, DelayedInsert or both, and a ListPlus whose part sets both (corpus:"PGA LV Link Validate
-//! Hosts"/CardSplit_EmptyLines_LinkValidateFails, /CardDelayed_EmptyLines_LinkValidateFails, /CardBoth_EmptyLines_LinkValidateFails,
-//! /ListPlusBoth_EmptyLines_LinkValidateFails). `measured_failed_link_host` reads every fact of those cells by equality;
-//! any other shape stays refused. Until the page closes only the calls the cells make run: GoToKey of the row the host stands
-//! on, Last() and SetValue on the part, each in a TryFunction whose result the test uses, and a plain Close.
+//! On the four measured shapes BC swallows the error as it does on a Document host (`part_open_link_validate_failed`):
+//! - a Card whose part sets AutoSplitKey (corpus:"PGA LV Link Validate Hosts"/CardSplit_EmptyLines_LinkValidateFails),
+//!   DelayedInsert (corpus:"PGA LV Link Validate Hosts"/CardDelayed_EmptyLines_LinkValidateFails) or both
+//!   (corpus:"PGA LV Link Validate Hosts"/CardBoth_EmptyLines_LinkValidateFails);
+//! - a ListPlus whose part sets both (corpus:"PGA LV Link Validate Hosts"/ListPlusBoth_EmptyLines_LinkValidateFails).
+//!
+//! `measured_failed_link_host` reads every fact of those cells by equality; any other shape stays refused. Until the page
+//! closes only the calls the cells make run: GoToKey of the row the host stands on, Last() and SetValue on the part, each in
+//! a TryFunction whose result the test uses, and a plain Close.
 
 use super::*;
 use al_builtins::builtin_id::BuiltinId;
