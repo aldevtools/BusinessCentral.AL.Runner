@@ -243,32 +243,33 @@ fn issue_8343_neighbor_row_stays_in_view() {
     );
 }
 
-/// Issue 8344: New() after an action that stored rows into an empty AutoSplitKey Worksheet and put Rec on a stored row: refused.
+/// Issue 8344: New() after an action that stored rows into an empty AutoSplitKey Worksheet and put Rec on a stored row numbers
+/// the line 15000. BC 28.5 passes this fixture (standalone app, codeunit 50223); the reporter measured 29.1.
 #[test]
-fn issue_8344_new_after_action_positioned_rec_is_refused() {
+fn issue_8344_new_after_action_positioned_rec_takes_the_number_below_it() {
     let o = outcomes(
         include_str!("../fixtures/outside-id/Issue8344.al"),
         "ALR P AutoSplitKeyAfterFindSet",
     );
-    refused(&o, "NewLineAfterActionPositionedOnFirstRow", "left Rec on a stored row");
+    assert_eq!(outcome_of(&o, "NewLineAfterActionPositionedOnFirstRow"), Outcome::Pass);
 }
 
-/// Neighbor of issue 8344: the same action without the FindSet keeps main's refusal.
+/// Neighbor of issue 8344: without the FindSet BC 28.5 numbers the line 40000, not 15000 (standalone app, the fixture
+/// without the FindSet: "Expected:<15000> Actual:<40000>").
 #[test]
-fn issue_8344_neighbor_without_find_set_keeps_mains_refusal() {
+fn issue_8344_neighbor_without_find_set_appends_the_line() {
     let src = with(
         include_str!("../fixtures/outside-id/Issue8344.al"),
-        &[(
-            "                    if not Rec.IsEmpty() then\n                        Rec.FindSet();\n",
-            "",
-        )],
+        &[
+            (
+                "                    if not Rec.IsEmpty() then\n                        Rec.FindSet();\n",
+                "",
+            ),
+            ("Assert.AreEqual(15000,", "Assert.AreEqual(40000,"),
+        ],
     );
     let o = outcomes(&src, "ALR P AutoSplitKeyAfterFindSet");
-    refused(
-        &o,
-        "NewLineAfterActionPositionedOnFirstRow",
-        "TestPage.New after an action stored a row behind the new-row line",
-    );
+    assert_eq!(outcome_of(&o, "NewLineAfterActionPositionedOnFirstRow"), Outcome::Pass);
 }
 
 /// Issue 8343 with OnAfterGetCurrRecord in place of OnAfterGetRecord (the issue says it fails the same way): refused.
@@ -335,15 +336,15 @@ fn issue_8343_neighbor_without_row_trigger_keeps_mains_result() {
     );
 }
 
-/// Issue 8344 on a List page: New() takes a stored key there too: refused.
+/// Issue 8344 on a List page: the line is numbered 15000 there too. BC 28.5 passes this fixture as a List (standalone app).
 #[test]
-fn issue_8344_on_a_list_is_refused() {
+fn issue_8344_on_a_list_takes_the_number_below_the_row() {
     let src = with(
         include_str!("../fixtures/outside-id/Issue8344.al"),
         &[("PageType = Worksheet;", "PageType = List;")],
     );
     let o = outcomes(&src, "ALR P AutoSplitKeyAfterFindSet");
-    refused(&o, "NewLineAfterActionPositionedOnFirstRow", "left Rec on a stored row");
+    assert_eq!(outcome_of(&o, "NewLineAfterActionPositionedOnFirstRow"), Outcome::Pass);
 }
 
 /// Issue 8339: a page extension field bound to the base page's protected Text variable (the old refusal), and SetValue of an

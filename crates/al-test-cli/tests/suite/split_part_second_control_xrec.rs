@@ -294,7 +294,8 @@ codeunit 69986 C
         P.Close();
     end;
 
-    // Not measured: a field OnValidate that deletes the row the line was started below (main's outcome).
+    // A field OnValidate that deletes the row the line was started below. BC 28.5 (standalone app of this source):
+    // 'T-V del;INS 40000 x=40000;'. The number is BC's; xRec keeps main's blank one.
     [Test]
     procedure T_ValidateDeletesAnchor()
     var P: TestPage "XS Card D";
@@ -302,7 +303,7 @@ codeunit 69986 C
         Seed();
         P.OpenEdit(); P.GoToKey('H1'); P.Lines.Last(); P.Lines.New();
         P.Lines.Descr.SetValue('a'); P.Lines.Qty.SetValue(3);
-        Check('T-V del;INS 50000 x=0;');
+        Check('T-V del;INS 40000 x=0;');
         P.Close();
     end;
 
