@@ -418,7 +418,7 @@ impl Session {
     /// `Target.CopyFilters(Source)`: the target loses every filter, stands in the source's current filter group and gets the
     /// source's filters of every group, so a record copied to itself has none left. It forgets the row it holds, so the next
     /// Find tests it against them like after SetRange (corpus:"LT R6807 View Find", Rec_copyStored, Rec_copyFlowZero; the groups
-    /// and the self copy: corpus-prNNNN:"LT CFG Copy Filters Groups").
+    /// and the self copy: corpus-pr2778:"LT CFG Copy Filters Groups").
     pub(crate) fn copy_filters(rec: &Rec, args: &[Value]) -> Result<Value, Signal> {
         let Some(Value::Record(src)) = args.first() else {
             return unsupported(format!("CopyFilters from {}", args.first().describe()));

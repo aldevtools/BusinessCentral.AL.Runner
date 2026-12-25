@@ -3,7 +3,7 @@
 //! `true` (enabled), as before.
 //! - `KeyRef.Active()` (al-runner issue 10789, corpus PR 2224): a disabled key is not active, on stored and temporary records.
 //! - `RecordRef.CurrentKeyIndex` (al-runner issue 10800, corpus PR 2224): a disabled key cannot be selected and reads -1.
-//! - The unique check of a write (al-runner issues 10796 and 11353, corpus PR 2226 and prNNNN): a disabled unique key
+//! - The unique check of a write (al-runner issues 10796 and 11353, corpus PRs 2226 and 2778): a disabled unique key
 //!   refuses nothing on stored rows and still refuses on temporary rows.
 
 use al_builtins::assumptions::{Assumption, assume};
@@ -59,7 +59,7 @@ impl Session {
     ///   CurrentKeyIndex_DisabledKey and SetCurrentKey_DisabledKey; the other shapes were measured with a standalone app on a local
     ///   BC (assumption entries keyref-active-disabled-key and disabled-key-current-key-index).
     /// - `UniqueCheck`: every such key of a stored record, whatever its fields, the table's other fields, the value and the
-    ///   writing method (corpus-prNNNN:"LT DKS Disabled Unique Shapes"; assumption entry disabled-unique-key-write). A
+    ///   writing method (corpus-pr2778:"LT DKS Disabled Unique Shapes"; assumption entry disabled-unique-key-write). A
     ///   temporary record still refuses (corpus-pr2226:"LT DKU Disabled Unique Key", `DisabledKey_Insert_Temporary`).
     pub(crate) fn key_enabled(&self, t: &TableDef, k: usize, temporary: bool, who: &KeyUse) -> bool {
         let object = &self.engine.program.objects[t.object as usize];
