@@ -325,7 +325,8 @@ codeunit 82729 "TBL QXP Mark Tests"
         Initialize();
         Host.OpenEdit();
         Host.GoToKey('H2');
-        ReadAt.Run(3);
+        // The walk to H3 lands on the blank line of H2 first, three runs: xRec is the line of H1 there, not assumed.
+        ReadAt.Run(6);
         Host.GoToKey('H3');
         VerifyRead('7');
     end;
