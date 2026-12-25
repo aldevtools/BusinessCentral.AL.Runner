@@ -188,6 +188,17 @@ impl Session {
             && (s.auto_calc.is_empty() || self.measured_auto_calc(s))
     }
 
+    /// The facts [`Session::record_copy_measured`] and [`Session::other_event_measured`] share: a record of an application
+    /// table with no unpinned buffer mark, every filter on a Normal field in filter group 0, 2 or 4.
+    fn measured_table_and_filters(&self, s: &RecordState) -> bool {
+        let table = self.engine.program.objects[s.table as usize].table.as_ref();
+        self.application_table(s.table as usize)
+            && s.unpinned_buffer.is_none()
+            && s.filters
+                .iter()
+                .all(|f| matches!(f.group, 0 | 2 | 4) && normal_field(table, f.field))
+    }
+
     /// Whether a copy of `s` for a procedure called by name or through an interface is one the cells of assumption
     /// `by-value-record-copy` measure (`tests/neighbors/by-value-record-copy`, tests `*_StoredToStored` and
     /// `*_TemporaryToStored`): Business Central gives it [`fresh_copy`]. The object of the procedure is no fact: the cells
@@ -198,14 +209,7 @@ impl Session {
     /// them. Its key (the primary, a declared or an ad hoc one), order, marks, MarkedOnly, SetAutoCalcFields, SetLoadFields and
     /// ReadIsolation are no facts: cells have each (`Load_*` and `Key*` of the same app for SetLoadFields and an ad hoc key).
     pub(super) fn record_copy_measured(&self, s: &RecordState) -> bool {
-        let table = self.engine.program.objects[s.table as usize].table.as_ref();
-        self.application_table(s.table as usize)
-            && session_table_view(s)
-            && s.unpinned_buffer.is_none()
-            && s.filters
-                .iter()
-                .all(|f| matches!(f.group, 0 | 2 | 4) && normal_field(table, f.field))
-            && matches!(s.filter_group, 0 | 2 | 4)
+        self.measured_table_and_filters(s) && session_table_view(s) && matches!(s.filter_group, 0 | 2 | 4)
     }
 
     /// Whether `s`, handed to a by-value Record parameter of an event of a page, a report, their extensions, an XmlPort or a
@@ -216,15 +220,10 @@ impl Session {
     /// filter group 0, 2 or 4, the caller standing in group 0; the primary or a declared key; ReadIsolation Default. Its
     /// order, marks, MarkedOnly, SetAutoCalcFields and SetLoadFields are no facts.
     pub(super) fn other_event_measured(&self, s: &RecordState) -> bool {
-        let table = self.engine.program.objects[s.table as usize].table.as_ref();
-        self.application_table(s.table as usize)
+        self.measured_table_and_filters(s)
             && !s.temporary
             && !s.crm
             && s.run_page_link.is_none()
-            && s.unpinned_buffer.is_none()
-            && s.filters
-                .iter()
-                .all(|f| matches!(f.group, 0 | 2 | 4) && normal_field(table, f.field))
             && s.filter_group == 0
             && s.adhoc.is_none()
             && s.read_isolation.assigned() == 0

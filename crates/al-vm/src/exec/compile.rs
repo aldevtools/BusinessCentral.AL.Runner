@@ -1995,9 +1995,6 @@ fn plain_builtin(
 }
 
 mod discarded_operand;
-#[cfg(test)]
-#[path = "stream_local_tests.rs"]
-mod stream_local_tests;
 
 /// The by-value arguments of a call that are a Record variable (`CallSite::record_variables`): the lowering hands one into its
 /// parameter's type as `Convert(Record, Load(variable))`.
@@ -2010,3 +2007,7 @@ fn record_variables(args: &[ir::Arg]) -> Box<[u16]> {
         .filter_map(|(i, _)| u16::try_from(i).ok())
         .collect()
 }
+
+#[cfg(test)]
+#[path = "stream_local_tests.rs"]
+mod stream_local_tests;
