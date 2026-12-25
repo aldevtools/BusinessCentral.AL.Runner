@@ -107,7 +107,8 @@ impl Session {
                 }
                 let mut v = self.slot_default(slot);
                 self.reset_held(&slot.ty, &old, &mut v, seen)?;
-                // Measured for a table with such an array (`ClearRecord_OwnTemporaryRows`); in another table the rows go, as before.
+                // Measured for a table with such an array (`ClearRecord_OwnTemporaryRows`), or with one
+                // in a codeunit it holds (`ClearRecord_OwnTemporaryRows_ArrayInHeldCodeunit`); in another table the rows go, as before.
                 if keeps_rows && matches!(old, Value::Record(_)) && self.temp_rows_now(&old) {
                     assume(Assumption::ArrayElementsShareOneObject);
                     crate::interp::keep_temp_table(&old, &v);
@@ -121,6 +122,8 @@ impl Session {
     /// What `v` holds, copied: new instances, arrays and records that hold the objects of the old ones and the rows of their
     /// temporary tables (`PageSetValue_SourceTableHoldsCodeunit_SecondVariableWrites`: a write through the old codeunit shows
     /// in the array and the table of the new one, its Integer global does not). The caller resets the copy.
+    /// Each global has copies of its own: two globals of the table that hold one codeunit hold two afterwards, as before (not
+    /// measured).
     fn copy_held(&mut self, v: &Value, copies: &mut Copies) -> Value {
         match v {
             Value::Codeunit(rc) if rc.borrow().initialized && self.plain_codeunit(rc.borrow().object as usize) => {
