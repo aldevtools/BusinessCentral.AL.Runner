@@ -79,8 +79,9 @@ impl Session {
             .contains(&Assumption::CardOpensOnHandedRecord)
     }
 
-    /// A TestPage's filter call reads the view of its page: it marks a Card's Rec that did not take the whole view of the record it
-    /// was handed ([`Self::card_record_without_its_view`]).
+    /// A TestPage's filter call and the filter values of a new row (`filter_stamps`) read Rec's filters without a record
+    /// method: they mark a Card's Rec that did not take the whole view of the record it was handed
+    /// ([`Self::card_record_without_its_view`]).
     pub(in crate::pages) fn mark_handed_view_read(rec: &Rec) {
         if Self::took_no_view(rec) {
             assume(Assumption::CardOpensOnHandedRecord);

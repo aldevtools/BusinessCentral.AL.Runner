@@ -150,6 +150,12 @@ codeunit 61959 "HCV Tests" {
     [Test] [HandlerFunctions('Orders')] procedure Clean_ADescendingFieldStays()
     var P: Page "HCV Order"; Row: Record "HCV Row";
     begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); Row.SetAscending(Grp, false); P.SetRecord(Row); P.RunModal(); Is('2 Grp true 1;'); end;
+    [Test] [HandlerFunctions('Adds')] procedure Marked_TheNewRowTakesNoFilterValue()
+    var P: Page "HCV Card"; Row: Record "HCV Row";
+    begin Handed(Row, 2, 2, 2); P.SetRecord(Row); P.RunModal(); Is('2 0;'); end;
+    [Test] [HandlerFunctions('Adds')] procedure Clean_TheNewRowWithoutAView()
+    var P: Page "HCV Card"; Row: Record "HCV Row";
+    begin Handed(Row, 2, 2, 2); Row.Reset(); P.SetRecord(Row); P.RunModal(); Is('2 0;'); end;
     [ModalPageHandler] procedure Shows(var P: TestPage "HCV Card") begin Seen += P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure ReadsFilter(var P: TestPage "HCV Card")
     begin Seen += P.IdCtl.Value() + ' [' + P.Filter.GetFilter(Id) + '];'; end;
@@ -159,18 +165,20 @@ codeunit 61959 "HCV Tests" {
     begin Seen += P.IdCtl.Value() + ' of ' + P.RowsCtl.Value() + ';'; end;
     [ModalPageHandler] procedure Orders(var P: TestPage "HCV Order")
     begin Seen += P.IdCtl.Value() + ' ' + P.OrderCtl.Value() + ';'; end;
+    [ModalPageHandler] procedure Adds(var P: TestPage "HCV Card")
+    begin Seen += P.IdCtl.Value(); P.New(); Seen += ' ' + P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure Looks(var P: TestPage "HCV Sorted")
     begin Seen += P.IdCtl.Value() + ' ' + P.Filter.CurrentKey() + ';'; P.OK().Invoke(); end;
 }
 "#;
 
 /// SetRecord hands a Card neither the filters of its record nor its SetCurrentKey on a declared key (cells {S,ST,TT}*_rf1_* and
-/// *_rk2_* of corpus PR 2701). The pass is flagged only where the test sees that: a read of the view, or a row
-/// the record's own filter hides. Another sorting is not measured and stays.
+/// *_rk2_* of corpus PR 2701). The pass is flagged only where the test sees that: a read of the view, the values
+/// a new row takes from it, or a row the record's own filter hides. Another sorting is not measured and stays.
 #[test]
 fn a_card_given_a_filtered_record_is_flagged_only_when_its_view_shows() {
     let all = al_testkit::outcomes_and_marks_alone_in(VIEW_SRC, "HCV Tests");
-    assert_eq!(all.len(), 11);
+    assert_eq!(all.len(), 13);
     let mut wrong = Vec::new();
     for (name, outcome, marks) in &all {
         let flagged = marks.contains(&Assumption::CardOpensOnHandedRecord);
