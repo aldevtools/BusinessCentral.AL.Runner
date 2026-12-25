@@ -28,6 +28,8 @@ pub struct NsScopes {
     copied: bool,
     /// Whether it was put into a List or a Dictionary, which its table shares (`name_table::mark_collected`).
     collected: bool,
+    /// Whether it is a variable that was only handed over so far: never assigned, and no method ran on it.
+    untouched: bool,
 }
 
 /// The declarations and scopes a manager lost by taking a table, and who measures reading it since.
@@ -53,7 +55,13 @@ impl NsScopes {
             dropped: Dropped::Nothing,
             copied: false,
             collected: false,
+            untouched: false,
         }
+    }
+
+    /// See [`NsScopes::untouched`].
+    pub(super) fn is_untouched(&self) -> bool {
+        self.untouched
     }
 
     /// The manager is read or changed in a way the pinned corpus does not after it lost declarations.
@@ -159,7 +167,10 @@ pub(super) fn manager_cell(r: Option<&mut Value>) -> Result<Handle, Signal> {
 pub(super) fn mark_copied(h: &Handle) {
     let mut b = h.borrow_mut();
     if matches!(&*b, LibraryValue::Empty) {
-        *b = LibraryValue::XmlNamespaces(NsScopes::on(managers_own()));
+        *b = LibraryValue::XmlNamespaces(NsScopes {
+            untouched: true,
+            ..NsScopes::on(managers_own())
+        });
     }
     if let LibraryValue::XmlNamespaces(m) = &mut *b {
         m.copied = true;
@@ -182,7 +193,10 @@ pub(super) fn with_manager<R>(
     let h = manager_cell(r)?;
     let mut b = h.borrow_mut();
     match &mut *b {
-        LibraryValue::XmlNamespaces(m) => f(m),
+        LibraryValue::XmlNamespaces(m) => {
+            m.untouched = false;
+            f(m)
+        }
         _ => unsupported("an XmlNamespaceManager method on something else"),
     }
 }

@@ -41,6 +41,7 @@ impl Manager {
         match a.get(i) {
             Some(Value::Library(_, h)) => match &*h.borrow() {
                 LibraryValue::Empty => Manager::Unassigned,
+                LibraryValue::XmlNamespaces(v) if v.is_untouched() => Manager::Unassigned,
                 LibraryValue::XmlNamespaces(v)
                     if v.base_scope_pairs()
                         .is_some_and(|p| p == [("m".to_string(), "urn:n".to_string())]) =>
@@ -395,6 +396,23 @@ mod tests {
         ] {
             assert_eq!(state(other), Manager::Other, "{other:?}");
         }
+    }
+
+    /// Select_WithNamespaceManager passes `Empty` through a `var` parameter before the call reads it.
+    #[test]
+    fn a_never_assigned_manager_stays_unassigned_when_it_is_handed_over() {
+        let handed = || {
+            let mgr = Value::Library("XmlNamespaceManager".into(), Default::default());
+            name_table::note_handed(&mgr);
+            mgr
+        };
+        assert_eq!(Manager::of_arg(&[handed()], 0), Manager::Unassigned);
+        let mut used = handed();
+        let mut ctx = TestCtx::default();
+        ctx.result_ignored = true;
+        manager::manager_push_scope(&mut ctx, Some(&mut used), &mut []).unwrap();
+        manager::manager_pop_scope(&mut ctx, Some(&mut used), &mut []).unwrap();
+        assert_eq!(Manager::of_arg(&[used], 0), Manager::Other);
     }
 
     #[test]
