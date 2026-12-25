@@ -2080,8 +2080,6 @@
 74806 Uninitialised_Document
 74808 WriteTo_OutStreamOptions_Variants
 74808 WriteTo_OutStream_Variants
-74810 GetValues_Array_Limits
-74810 GetValues_List_Overload
 74811 Secret_Content_Basics
 74811 Secret_Content_OnRequest
 74811 Secret_EmptyValue
