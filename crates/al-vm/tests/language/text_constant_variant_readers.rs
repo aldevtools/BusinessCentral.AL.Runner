@@ -228,13 +228,15 @@ fn a_label_in_a_table_procedure_is_a_text_constant() {
 /// the TextConstant.
 #[test]
 fn a_label_raises_the_errors_of_a_text() {
+    // The `(true)` text is asked only where BC measured it (`I := V`); elsewhere the runner refuses it.
     let error_of = |label: bool, text: &str, body: &str| {
+        let detailed = if body == "I := V;" { " + '|' + GetLastErrorText(true)" } else { "" };
         let src = format!(
             "table 50300 \"TC Row\" {{ fields {{ field(1; Name; Text[50]) {{ }} }} keys {{ key(PK; Name) {{ }} }} }}
             codeunit 50301 T {{ Subtype = Test; var Src: Label '{text}';
             [Test] procedure F() var V: Variant; T: Text; I: Integer; Row: Record \"TC Row\"; Ref: RecordRef; Id: RecordId;
             begin T := '{text}'; if {label} then V := Src else V := T; asserterror {body}
-            Error('R=' + GetLastErrorText() + '|' + GetLastErrorCode() + '|' + GetLastErrorText(true)); end; }}"
+            Error('R=' + GetLastErrorText() + '|' + GetLastErrorCode(){detailed}); end; }}"
         );
         out(al_testkit::run_in(&src, "T", "F"))
     };
@@ -251,7 +253,7 @@ fn a_label_raises_the_errors_of_a_text() {
     let nav = "Microsoft.Dynamics.Nav.Runtime";
     for (label, kind) in [(true, "NavTextConstant"), (false, "NavText")] {
         let r = error_of(label, "abc", "Row := V;");
-        let want = format!("R=Unable to convert from {nav}.{kind} to {nav}.INavRecordHandle.|Conversion|");
+        let want = format!("R=Unable to convert from {nav}.{kind} to {nav}.INavRecordHandle.|Conversion");
         assert!(r.starts_with(&want), "{r}");
     }
 }

@@ -112,6 +112,26 @@ codeunit 50108 "LVF Readers"
     end;
 
     [Test]
+    procedure Alias_EmptyParameterWritten()
+    var
+        T: Text;
+    begin
+        T := 'new';
+        Clear(GlobalV);
+        WriteParameter(GlobalV, T, 'Text|new');
+    end;
+
+    [Test]
+    procedure Alias_EmptyGlobalWritten()
+    var
+        T: Text;
+    begin
+        T := 'new';
+        Clear(GlobalV);
+        WriteGlobal(GlobalV, T, 'Text|new');
+    end;
+
+    [Test]
     procedure Alias_ParameterGetsLabel()
     begin
         GlobalV := 1;

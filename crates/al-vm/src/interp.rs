@@ -1157,7 +1157,7 @@ impl Session {
             // `dotnet/mock_param.rs` `mock_argument`. One variable handed to two of them is not measured: reaching the
             // global by its name is refused, as for another instance.
             let mock = crate::dotnet::mock_param::is_mock_ref_param(program, r, i);
-            if !mock && !values.get(i).is_some_and(is_alias_scalar) {
+            if !mock && !values.get(i).is_some_and(|v| is_alias_scalar(v, &r.locals[i].ty)) {
                 continue;
             }
             let same = own && !(mock && crate::dotnet::mock_param::handed_twice(args, i, caller, f));
@@ -2727,8 +2727,9 @@ fn own_alias_of_global(f: &Frame, g: usize) -> Option<usize> {
 
 /// The values whose `var` passing is a copy in the runtime: a record, codeunit, list and the other handle kinds are shared
 /// objects, so their parameter already is the caller's variable.
-fn is_alias_scalar(v: &Value) -> bool {
-    matches!(
+fn is_alias_scalar(v: &Value, param: &RtType) -> bool {
+    // An unassigned Variant only: other types hold `Null` too and share it (corpus pull request 2825, Alias_OwnProcedure).
+    matches!((v, param), (Value::Null, RtType::Variant)) || matches!(
         v,
         Value::Boolean(_)
             | Value::Integer(_)
