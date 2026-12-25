@@ -253,18 +253,6 @@ codeunit 50882 "SVD Taken Tests"
 
     [Test]
     [HandlerFunctions('Handler')]
-    procedure UseOff_ExecuteNoQty()
-    var
-        Rep: Report "SVD Taken";
-    begin
-        Store();
-        Rep.UseRequestPage(false);
-        Rep.Execute('<?xml version="1.0" standalone="yes"?><ReportParameters id="50881"><Options><Field name="Note">y</Field></Options></ReportParameters>');
-        Show(Rep, 'pre 7/y;', '7/y');
-    end;
-
-    [Test]
-    [HandlerFunctions('Handler')]
     procedure UseOff_Execute()
     var
         Rep: Report "SVD Taken";
@@ -273,5 +261,17 @@ codeunit 50882 "SVD Taken Tests"
         Rep.UseRequestPage(false);
         Rep.Execute('');
         Show(Rep, 'pre 7/old;', '7/old');
+    end;
+
+    [Test]
+    [HandlerFunctions('Handler')]
+    procedure UseOff_ExecuteNoQty()
+    var
+        Rep: Report "SVD Taken";
+    begin
+        Store();
+        Rep.UseRequestPage(false);
+        Rep.Execute('<?xml version="1.0" standalone="yes"?><ReportParameters id="50881"><Options><Field name="Note">y</Field></Options></ReportParameters>');
+        Show(Rep, 'pre 7/y;', '7/y');
     end;
 }

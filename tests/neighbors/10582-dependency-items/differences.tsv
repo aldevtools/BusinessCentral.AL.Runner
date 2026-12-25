@@ -70,3 +70,19 @@ SVX Tests::VarArgumentThatWrites_WinsOverTheStoredValue	ASSUMED ran-after-refuse
 SVX Tests::VarArgumentWithoutAWrite_StoredValueWins	ASSUMED ran-after-refused-step,report-ext-save-values (corpus PR 2736)
 SVD DeleteAll Tests::DeleteAll_AllRows_NextRunIsBlank	PINNED corpus:"OBO Object Options Tests"/DeleteRows_NextRunShowsBlank
 SVD DeleteAll Tests::DeleteAll_OwnRows_NextRunIsBlank	PINNED corpus:"OBO Object Options Tests"/DeleteRows_NextRunShowsBlank
+SVD Taken Tests::Getter_DeleteAll_NoPage	ASSUMED report-ext-save-values (corpus PR 2736)
+SVD Taken Tests::Getter_DeleteAll_Page	ASSUMED report-ext-save-values (corpus PR 2736)
+SVD Taken Tests::Getter_NoDelete_NoPage	ASSUMED report-ext-save-values (corpus PR 2736)
+SVD Taken Tests::Getter_NoDelete_Page	ASSUMED report-ext-save-values (corpus PR 2736)
+SVD Taken Tests::Setter_DeleteAll_NoPage	ASSUMED report-ext-save-values (corpus PR 2736)
+SVD Taken Tests::Setter_DeleteAll_Page	ASSUMED report-ext-save-values (corpus PR 2736)
+SVD Taken Tests::UseOff_DeleteAll_NoPage	ASSUMED report-ext-save-values (corpus PR 2736)
+SVD Taken Tests::UseOff_DeleteAll_Page	ASSUMED report-ext-save-values (corpus PR 2736)
+SVD Taken Tests::UseOff_Execute	ASSUMED report-ext-save-values (corpus PR 2736)
+SVD Taken Tests::Use_DeleteAll_NoPage	ASSUMED report-ext-save-values (corpus PR 2736)
+SVD Taken Tests::Use_DeleteAll_Page	ASSUMED report-ext-save-values (corpus PR 2736)
+SVD Taken Tests::UseOff_ExecuteNoQty	REFUSED a parameters string this runtime did not produce for this report
+SVS Dataset Tests::SaveAs_AfterSetTableView	ASSUMED report-ext-save-values (corpus PR 2736)
+SVS Dataset Tests::SaveAs_AfterSetTableViewUnfiltered	ASSUMED report-ext-save-values (corpus PR 2736)
+SVS Dataset Tests::SaveAs_FreshVariable	ASSUMED report-ext-save-values (corpus PR 2736)
+SVS Dataset Tests::StaticSaveAs	ASSUMED report-ext-save-values (corpus PR 2736)

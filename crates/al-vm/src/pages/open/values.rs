@@ -644,9 +644,12 @@ impl Session {
             // filters stored from an earlier run. The view wins on the page and an OK stores it (corpus:"LT Y86 Filter Tests" Y86_StoredFilter_*;
             // corpus:"LT P147 SaveValues Filter"/P147_Filter_SetTableViewVsStored).
             // Microsoft's "Suggest Fin. Charge Memo Lines" (SaveValues) is run once per memo with that memo as the record.
+            // Without a shown page an empty view wins too (corpus PR 2736 "RPT SVX Dataset Tests"/SaveAs_AfterSetTableViewUnfiltered);
+            // the request page route is not measured for an empty view.
             if owner.is_none() && reader != Reader::Page && filters {
                 if let Value::Record(cur) = &inst.borrow().globals[slot] {
-                    if !cur.borrow().filters.is_empty() && self.report.view_filters_of(cur).is_some() {
+                    let narrowed = !cur.borrow().filters.is_empty();
+                    if (narrowed || reader == Reader::Unshown) && self.report.view_filters_of(cur).is_some() {
                         continue;
                     }
                 }
