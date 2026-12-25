@@ -7,6 +7,7 @@
 // Media.ImportStream and MediaSet.ImportStream of a source with nothing left to read (AL Runner pull request 10779).
 // Empty: a Blob that was never written. ReadToEnd: ten bytes, all read. AtCutEnd: four of ten bytes read, then a whole
 // CopyStream of four bytes into the same Blob, so the stream stands at the new end. Unread and PartlyRead are controls.
+// The Mime_ tests name a MIME type: picture types, application/pdf, application/octet-stream, three Word types and ''.
 table 97700 "REC MediaEos Row"
 {
     DataClassification = CustomerContent;
@@ -2208,6 +2209,872 @@ codeunit 97760 "REC MediaEos Tests"
             'ret=dropped err=/ | field count=2 id=old member1 (size=14,text=old-content-12,mime=text/plain,d'
             + 'esc=old) member2 (size=6,text=456789,mime=text/plain,desc=new) | stream before pos=5,len=10,eos'
             + '=0 after pos=5,len=10,eos=0 rest=6:456789', Obs, 'Result, error, field and stream after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_Png()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'image/png');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_Png()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', 'image/png');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field count=1 id=old member1 (size=14,text=old-co'
+            + 'ntent-12,mime=text/plain,desc=old)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_Jpeg()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'image/jpeg');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_Jpeg()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', 'image/jpeg');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field count=1 id=old member1 (size=14,text=old-co'
+            + 'ntent-12,mime=text/plain,desc=old)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_Gif()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'image/gif');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_Gif()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', 'image/gif');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field count=1 id=old member1 (size=14,text=old-co'
+            + 'ntent-12,mime=text/plain,desc=old)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_Webp()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'image/webp');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_Webp()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', 'image/webp');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field count=1 id=old member1 (size=14,text=old-co'
+            + 'ntent-12,mime=text/plain,desc=old)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_Tiff()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'image/tiff');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_Tiff()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', 'image/tiff');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field count=1 id=old member1 (size=14,text=old-co'
+            + 'ntent-12,mime=text/plain,desc=old)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_Bmp()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'image/bmp');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_Bmp()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', 'image/bmp');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field count=1 id=old member1 (size=14,text=old-co'
+            + 'ntent-12,mime=text/plain,desc=old)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_Icon()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'image/x-icon');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_Icon()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', 'image/x-icon');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field count=1 id=old member1 (size=14,text=old-co'
+            + 'ntent-12,mime=text/plain,desc=old)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_UpperPng()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'IMAGE/PNG');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_UpperPng()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', 'IMAGE/PNG');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a v'
+            + 'alid image type, such as JPEG, GIF, or PNG. | field count=1 id=old member1 (size=14,text=old-co'
+            + 'ntent-12,mime=text/plain,desc=old)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_Pdf()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'application/pdf');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=field-id err=/ | field hasvalue=1 id=field-id (size=0,text=,mime=application/pdf,desc=new)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_Pdf()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', 'application/pdf');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=old err=/ | field count=2 id=old member1 (size=14,text=old-content-12,mime=text/plain,desc='
+            + 'old) member2 (size=0,text=,mime=application/pdf,desc=new)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_Octet()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'application/octet-stream');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=field-id err=/ | field hasvalue=1 id=field-id (size=0,text=,mime=application/octet-stream,d'
+            + 'esc=new)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_Octet()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', 'application/octet-stream');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=old err=/ | field count=2 id=old member1 (size=14,text=old-content-12,mime=text/plain,desc='
+            + 'old) member2 (size=0,text=,mime=application/octet-stream,desc=new)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_Docx()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=MediaUnsupportedFormat/Microsoft Office document cannot be imported. File header i'
+            + 's corrupt (MIME type: application/vnd.openxmlformats-officedocument.wordprocessingml.document. '
+            + '| field hasvalue=0 id=null',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_Docx()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=MediaUnsupportedFormat/Microsoft Office document cannot be imported. File header i'
+            + 's corrupt (MIME type: application/vnd.openxmlformats-officedocument.wordprocessingml.document. '
+            + '| field count=1 id=old member1 (size=14,text=old-content-12,mime=text/plain,desc=old)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_Dotx()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'application/vnd.openxmlformats-officedocument.wordprocessingml.template');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=MediaUnsupportedFormat/Microsoft Office document cannot be imported. File header i'
+            + 's corrupt (MIME type: application/vnd.openxmlformats-officedocument.wordprocessingml.template. '
+            + '| field hasvalue=0 id=null',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_Dotx()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', 'application/vnd.openxmlformats-officedocument.wordprocessingml.template');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=MediaUnsupportedFormat/Microsoft Office document cannot be imported. File header i'
+            + 's corrupt (MIME type: application/vnd.openxmlformats-officedocument.wordprocessingml.template. '
+            + '| field count=1 id=old member1 (size=14,text=old-content-12,mime=text/plain,desc=old)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_Docm()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'application/vnd.ms-word.document.macroEnabled.12');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=MediaUnsupportedFormat/Microsoft Office document cannot be imported. File header i'
+            + 's corrupt (MIME type: application/vnd.ms-word.document.macroEnabled.12. | field hasvalue=0 id=n'
+            + 'ull',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_Docm()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', 'application/vnd.ms-word.document.macroEnabled.12');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=MediaUnsupportedFormat/Microsoft Office document cannot be imported. File header i'
+            + 's corrupt (MIME type: application/vnd.ms-word.document.macroEnabled.12. | field count=1 id=old '
+            + 'member1 (size=14,text=old-content-12,mime=text/plain,desc=old)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Empty_NoMime()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', '');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=field-id err=ImageLoadError:Argument/The media object could not be loaded because it is not'
+            + ' a valid image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=0,text=,mi'
+            + 'me=application/octet-stream,desc=new)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_MediaSet_Filled_NoMime()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', '');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=old err=ImageLoadError:Argument/The media object could not be loaded because it is not a va'
+            + 'lid image type, such as JPEG, GIF, or PNG. | field count=2 id=old member1 (size=14,text=old-con'
+            + 'tent-12,mime=text/plain,desc=old) member2 (size=0,text=,mime=application/octet-stream,desc=new)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Filled_PngDropped()
+    // CLAIM: a statement of this MIME type raises this error when the source is read to its end.
+    var
+        InS: InStream;
+        OldId: Guid;
+    begin
+        Initialize();
+        Row.Pic.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pic.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        asserterror Row.Pic.ImportStream(InS, 'new', 'image/png');
+
+        Assert.AreEqual(
+            'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, o'
+            + 'r PNG.',
+            GetLastErrorText(), 'Error of ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Filled_DocxDropped()
+    // CLAIM: a statement of this MIME type raises this error when the source is read to its end.
+    var
+        InS: InStream;
+        OldId: Guid;
+    begin
+        Initialize();
+        Row.Pic.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pic.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        asserterror Row.Pic.ImportStream(InS, 'new', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+
+        Assert.AreEqual(
+            'Microsoft Office document cannot be imported. File header is corrupt (MIME type: application/vn'
+            + 'd.openxmlformats-officedocument.wordprocessingml.document.',
+            GetLastErrorText(), 'Error of ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Filled_DotxDropped()
+    // CLAIM: a statement of this MIME type raises this error when the source is read to its end.
+    var
+        InS: InStream;
+        OldId: Guid;
+    begin
+        Initialize();
+        Row.Pic.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pic.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        asserterror Row.Pic.ImportStream(InS, 'new', 'application/vnd.openxmlformats-officedocument.wordprocessingml.template');
+
+        Assert.AreEqual(
+            'Microsoft Office document cannot be imported. File header is corrupt (MIME type: application/vn'
+            + 'd.openxmlformats-officedocument.wordprocessingml.template.',
+            GetLastErrorText(), 'Error of ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Filled_DocmDropped()
+    // CLAIM: a statement of this MIME type raises this error when the source is read to its end.
+    var
+        InS: InStream;
+        OldId: Guid;
+    begin
+        Initialize();
+        Row.Pic.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pic.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        asserterror Row.Pic.ImportStream(InS, 'new', 'application/vnd.ms-word.document.macroEnabled.12');
+
+        Assert.AreEqual(
+            'Microsoft Office document cannot be imported. File header is corrupt (MIME type: application/vn'
+            + 'd.ms-word.document.macroEnabled.12.',
+            GetLastErrorText(), 'Error of ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_End_Media_Filled_NoMimeDropped()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pic.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pic.MediaId();
+        PrepareReadToEnd(InS);
+        ClearLastError();
+        Row.Pic.ImportStream(InS, 'new', '');
+        Obs := 'ret=dropped';
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=dropped err=ImageLoadError:Argument/The media object could not be loaded because it is not '
+            + 'a valid image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=0,text=,mim'
+            + 'e=application/octet-stream,desc=new)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_Unread_Media_Empty_NoMime()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareUnread(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', '');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=field-id err=ImageLoadError:Argument/The media object could not be loaded because it is not'
+            + ' a valid image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=10,text=01'
+            + '23456789,mime=application/octet-stream,desc=new)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_Unread_MediaSet_Filled_NoMime()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        Row.Pics.ImportStream(OldStream(), 'old', 'text/plain');
+        OldId := Row.Pics.MediaId();
+        PrepareUnread(InS);
+        ClearLastError();
+        Result := Row.Pics.ImportStream(InS, 'new', '');
+        Obs := 'ret=' + IdKind(Result, Row.Pics.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaSetState(OldId);
+
+        Assert.AreEqual(
+            'ret=old err=ImageLoadError:Argument/The media object could not be loaded because it is not a va'
+            + 'lid image type, such as JPEG, GIF, or PNG. | field count=2 id=old member1 (size=14,text=old-con'
+            + 'tent-12,mime=text/plain,desc=old) member2 (size=10,text=0123456789,mime=application/octet-strea'
+            + 'm,desc=new)',
+            Obs, 'Result, error and field after ImportStream');
+    end;
+
+    [Test]
+    procedure Mime_Empty_Media_Empty_Png()
+    // CLAIM: what the call returns, the last error and the field after ImportStream with this MIME type.
+    var
+        InS: InStream;
+        OldId: Guid;
+        Result: Guid;
+        Obs: Text;
+    begin
+        Initialize();
+        PrepareEmpty(InS);
+        ClearLastError();
+        Result := Row.Pic.ImportStream(InS, 'new', 'image/png');
+        Obs := 'ret=' + IdKind(Result, Row.Pic.MediaId(), OldId);
+        Obs += ' err=' + GetLastErrorCode() + '/' + GetLastErrorText();
+        Obs += ' | field ' + MediaState(OldId);
+
+        Assert.AreEqual(
+            'ret=null err=EmptyMediaStream/Media object cannot be imported because the InStream object is em'
+            + 'pty. | field hasvalue=0 id=null',
+            Obs, 'Result, error and field after ImportStream');
     end;
 
     local procedure Initialize()
