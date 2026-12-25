@@ -298,8 +298,15 @@ pub(super) fn read_from_yaml(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut
         return read_from(c, r, &mut [Value::Text(json.into())], Some("object"));
     }
     // A document that is no mapping: ReadFrom's error, read into a new object so that the receiver stays as it was.
-    let mut scratch = Value::Library("JsonObject".into(), new_handle(JsonNode::Object(Vec::new())));
-    match read_text_into(false, Some(&mut scratch), &json, Some("object"), Reader::ReadFromText) {
+    let mut scratch = super::object_on("JsonObject", new_handle(JsonNode::Object(Vec::new())));
+    match read_text_into(
+        false,
+        Some(&mut scratch),
+        &json,
+        Some("object"),
+        Reader::ReadFromText,
+        2,
+    ) {
         Err(e @ Signal::Error(_)) => failed(c, r, e, true),
         _ => unsupported("ReadFromYaml of a document that is no mapping and reads (not measured)"),
     }
@@ -369,7 +376,7 @@ fn failed(c: &mut dyn Ctx, r: Option<&mut Value>, e: Signal, statement: bool) ->
 
 #[cfg(test)]
 mod tests {
-    use super::super::{JsonNode, new_handle, parse, tagged};
+    use super::super::{JsonNode, new_handle, object_on, parse};
     use super::*;
     use crate::native::tests::TestCtx;
 
@@ -381,7 +388,7 @@ mod tests {
 
     /// One read into a fresh object with the assumptions it went through.
     fn read_hits(text: &str, used: bool) -> (Result<Value, Signal>, String, String, Vec<Assumption>) {
-        let mut obj = tagged("JsonObject", new_handle(JsonNode::Object(Vec::new())));
+        let mut obj = object_on("JsonObject", new_handle(JsonNode::Object(Vec::new())));
         let mut ctx = TestCtx::default();
         ctx.result_ignored = !used;
         crate::assumptions::clear_hits();
@@ -607,7 +614,7 @@ mod tests {
             ),
             (Vec::new(), false),
         ] {
-            let mut obj = tagged("JsonObject", new_handle(JsonNode::Object(members)));
+            let mut obj = object_on("JsonObject", new_handle(JsonNode::Object(members)));
             let mut ctx = TestCtx::default();
             crate::assumptions::clear_hits();
             let answer = read_from_yaml(&mut ctx, Some(&mut obj), &mut [Value::Text("q: 1".into())]);
@@ -764,7 +771,7 @@ mod tests {
     }
 
     fn yaml(json: &str) -> Result<String, Signal> {
-        let mut obj = tagged("JsonObject", parse(json)?.expect("json"));
+        let mut obj = object_on("JsonObject", parse(json)?.expect("json"));
         let mut out = [Value::Text("".into())];
         write_to_yaml(&mut TestCtx::default(), Some(&mut obj), &mut out)?;
         Ok(crate::native::text_of(&out[0]).expect("text").to_string())

@@ -589,7 +589,7 @@ impl Session {
 
     /// Notes that another record's fields went into the record `rec` (its state `d`, borrowed), which keeps its row version:
     /// on every running Validate of `rec` (`ValidateRun::whole_write`), on the buffer's row version
-    /// (`HeldVersion::fields_replaced`) and on the buffer (`RecordState::fields_from_other`, until a `Clear`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
+    /// (`HeldVersion::fields_replaced`) and on the buffer (`RecordState::fields_from_other`, until a `Clear`), and ends its note of an import (`uncreated_import.rs`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
     /// (`recmeta.rs`), which keeps the version unless it takes the key from a record of the same table.
     pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState, writer: WholeWriter) {
         let write = self.touch_here(None, None);
@@ -603,6 +603,7 @@ impl Session {
             h.fields_replaced = true;
         }
         d.fields_from_other = true;
+        d.uncreated_import.end();
     }
 
     /// The depth of the call stack the trigger of the one Validate of the record at `handle` runs at, when that Validate is a
