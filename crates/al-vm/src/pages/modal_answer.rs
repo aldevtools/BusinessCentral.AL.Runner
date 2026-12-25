@@ -4,7 +4,7 @@
 //! the caller gets back (`note_left_record`, `hand_back_selection`).
 
 use super::*;
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// The built-in action name `close_with` is asked for, as the `Action` the page reports. A
@@ -102,9 +102,7 @@ impl Session {
                 .controls
                 .iter()
                 .any(|c| c.kind == ir::ControlKind::SystemAction && c.name.eq_ignore_ascii_case("OK")),
-            (_, "Cancel") => {
-                st.borrow().modal && self.opened_in_lookup(st) && !self.lookup_part_without_cancel(st)
-            }
+            (_, "Cancel") => st.borrow().modal && self.opened_in_lookup(st) && !self.lookup_part_without_cancel(st),
             _ => true,
         }
     }
@@ -128,7 +126,11 @@ impl Session {
             return Ok(true);
         }
         let pinned = self.lookup_ok_pinned(st, page_type);
-        let measured = if rule { self.shows_record_or_new_line(st, page_type)? } else { None };
+        let measured = if rule {
+            self.shows_record_or_new_line(st, page_type)?
+        } else {
+            None
+        };
         if measured.is_some() && measured != pinned {
             assume(Assumption::ModalBuiltinOkCancelShapes);
         }
@@ -202,7 +204,9 @@ impl Session {
     /// `Enabled` of a built-in action the page has (`modal_builtin_found` answered when the handler named it): true.
     pub(in crate::pages) fn builtin_enabled(&self, st: &St, which: &str) -> Result<Value, Signal> {
         if !self.modal_rule(st) {
-            return unsupported(format!("Enabled of the built-in action {which} on this page (not measured)"));
+            return unsupported(format!(
+                "Enabled of the built-in action {which} on this page (not measured)"
+            ));
         }
         assume(Assumption::ModalBuiltinOkCancelShapes);
         Ok(Value::Boolean(true))
@@ -213,6 +217,8 @@ impl Session {
     /// used `Rec` gets the row the page shows (corpus:"LT Page RunModal Rec Close"/P174_NonTemp_StartA_HandlerGoToKeyCThenOk and
     /// siblings), blank for a line New() started or no row. Cancel of a lookup whose row left the view hands back a blank
     /// record, `Rec` and `GetRecord` alike.
+    /// A row changed or deleted while the page shows it comes back as the page read it
+    /// (corpus:"LT Y68 Pg Tests"/Q6_LookupRunModal_RowChangedOutOfView, corpus:"LT Y68 Pg Tests"/Q6_LookupRunModal_RowDeleted).
     pub(in crate::pages) fn note_left_record(&mut self, st: &St, action: &str, via_action: bool) -> Result<(), Signal> {
         if !self.has_source(st) || st.borrow().statement_run {
             return Ok(());
@@ -223,7 +229,13 @@ impl Session {
             let pinned = action == "LookupOK" || (action == "LookupCancel" && (via_action || s.field_run));
             let on_row = s.cursor == Cursor::Row && !s.draft;
             let used = s.modal_run == ModalRun::Static && s.lookup_kind == LookupKind::StaticRunModal;
-            (on_row, s.draft && s.new_by_call, s.cursor == Cursor::NewLine, pinned, used)
+            (
+                on_row,
+                s.draft && s.new_by_call,
+                s.cursor == Cursor::NewLine,
+                pinned,
+                used,
+            )
         };
         let row = rec.borrow().fields.clone();
         if !self.modal_record_rule(st) || st.borrow().lookup_kind == LookupKind::Relation {
@@ -249,9 +261,13 @@ impl Session {
                 return Ok(());
             }
             // A page that shows one record and no line to type in reads it by its key.
-            let by_key = matches!(page_type, "" | "card" | "document" | "listplus")
-                && self.typable_repeater(st)? == Some(false);
-            let stored = if by_key && (dropped || nothing_shown) { self.stored_row(&rec)? } else { None };
+            let by_key =
+                matches!(page_type, "" | "card" | "document" | "listplus") && self.typable_repeater(st)? == Some(false);
+            let stored = if by_key && (dropped || nothing_shown) {
+                self.stored_row(&rec)?
+            } else {
+                None
+            };
             match (on_row, dropped) {
                 (true, true) => (stored.map_or(blank, |_| row), true),
                 (true, false) => (row, !pinned),
@@ -268,19 +284,60 @@ impl Session {
         Ok(())
     }
 
+    /// Whether a TableRelation lookup writes the row its page `related` shows into the field: on LookupOK; from a plain field of a
+    /// Card (`from_card`) also when the handler invoked nothing, while that row is still stored, although the page then reports
+    /// LookupCancel.
+    pub(super) fn relation_row_written(
+        &mut self,
+        related: &St,
+        from_card: bool,
+        outcome: &Value,
+    ) -> Result<bool, Signal> {
+        if Self::answered(outcome, "LookupOK") {
+            return Ok(true);
+        }
+        let left_alone = {
+            let s = related.borrow();
+            s.relation_close == Some(relation_lookup_close::RelationClose::Platform)
+                && !s.open
+                && s.cursor == Cursor::Row
+                && !s.draft
+        };
+        if !from_card || !left_alone || !Self::answered(outcome, "LookupCancel") || !self.modal_record_rule(related) {
+            return Ok(false);
+        }
+        let row = self.page_rec(related);
+        let stored = self.stored_row(&row)?.is_some();
+        if stored {
+            assume(Assumption::ModalBuiltinOkCancelShapes);
+        }
+        Ok(stored)
+    }
+
+    /// The `Action` a page answered is `name`.
+    fn answered(answer: &Value, name: &str) -> bool {
+        matches!(answer, Value::Option(n, members) if members.get(*n as usize).is_some_and(|m| m == name))
+    }
+
     /// Writes what `note_left_record` noted into the record `Page.RunModal(Id, Rec)` was given.
     pub(in crate::pages) fn hand_back_selection(&mut self, st: &St, handed: &Option<Rec>, answer: &Value) {
         let Some(r) = handed.as_ref().filter(|_| !st.borrow().statement_run) else {
             return;
         };
         let picked = st.borrow_mut().selection.take();
-        let answered = |a: &str| matches!(answer, Value::Option(n, m) if m.get(*n as usize).is_some_and(|x| x == a));
-        let (lookup_ok, lookup_cancel) = (answered("LookupOK"), answered("LookupCancel"));
+        let (lookup_ok, lookup_cancel) = (
+            Self::answered(answer, "LookupOK"),
+            Self::answered(answer, "LookupCancel"),
+        );
         if (lookup_ok || lookup_cancel) && Self::empty_open_line_rec_unpinned(st, handed) {
             return;
         }
         // The test's Cancel of `Page.RunModal(0, Rec)` over a served empty view hands back the page's Rec (`empty_view_open.rs`).
-        let left = || (lookup_ok || lookup_cancel).then(|| self.empty_open_hand_back(st)).flatten();
+        let left = || {
+            (lookup_ok || lookup_cancel)
+                .then(|| self.empty_open_hand_back(st))
+                .flatten()
+        };
         let Some(fields) = picked.or_else(left) else {
             if lookup_ok && self.has_source(st) && !self.page_view_has_rows(st) {
                 r.borrow_mut().unpinned_buffer = Some(

@@ -107,6 +107,21 @@ impl Session {
             && ctl.ext_triggers.is_empty()
     }
 
+    /// The table field `field` of page `st` has no OnValidate or OnLookup trigger, and its table no extension and no subscriber.
+    pub(super) fn relation_field_plain(&self, st: &St, field: &ir::Field) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let table_object = self.table(&self.page_rec(st))?.object as usize;
+        Ok(field.on_validate.is_none()
+            && field.on_lookup.is_none()
+            && field.ext_before_validate.is_empty()
+            && field.ext_after_validate.is_empty()
+            && engine.program.objects[table_object]
+                .table
+                .as_ref()
+                .is_some_and(|x| x.extensions.is_empty())
+            && !engine.events.any_subscriber_of(table_object))
+    }
+
     /// The page `related` declares `Editable = false`.
     pub(super) fn relation_page_editable_false(engine: &Engine, related: &St) -> bool {
         engine.program.objects[related.borrow().object as usize]
@@ -141,17 +156,7 @@ impl Session {
             return Ok(None);
         }
         let engine = self.engine();
-        let table = self.table(&self.page_rec(st))?;
-        let table_object = table.object as usize;
-        let field_ok = field.on_validate.is_none()
-            && field.on_lookup.is_none()
-            && field.ext_before_validate.is_empty()
-            && field.ext_after_validate.is_empty()
-            && engine.program.objects[table_object]
-                .table
-                .as_ref()
-                .is_some_and(|x| x.extensions.is_empty())
-            && !engine.events.any_subscriber_of(table_object);
+        let field_ok = self.relation_field_plain(st, field)?;
         let lookup_page = engine.object_facts[related.borrow().object as usize].page_type == Some(ir::PageType::List)
             && Self::relation_page_editable_false(&engine, related)
             && self.page_code_is(
@@ -211,10 +216,10 @@ impl Session {
         Ok(())
     }
 
-    /// `close_with` asks the relation's list page `st` to close: notes what asked (`via_action`: an action the handler
+    /// `close_with` asks the lookup page `st` of a relation to close: notes what asked (`via_action`: an action the handler
     /// invoked, `test_close`: `TestPage.Close()`, else the platform after the handler returned).
     pub(super) fn note_relation_close(&self, st: &St, requested: &str, test_close: bool, via_action: bool) {
-        if Self::pinned_origin(st).is_none() {
+        if st.borrow().lookup_kind != LookupKind::Relation {
             return;
         }
         st.borrow_mut().relation_close = Some(match (via_action, test_close) {
@@ -241,7 +246,7 @@ impl Session {
     }
 
     /// Whether the lookup writes the row the relation's list page stands on into the control, for a page from a pinned place;
-    /// `None` for every other page (the caller writes on LookupOK only, as before). The page must have closed cleanly.
+    /// `None` for every other page (`relation_row_written` answers). The page must have closed cleanly.
     /// - From a Card field: every close but Cancel writes, also Close() and the platform's close after the handler returned,
     ///   although the page reports LookupCancel (corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerReturns_NoError HandlerReturns `value=C1`, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerClose_NoError HandlerClose `value=C1`,
     ///   corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerPicksC2Returns_NoError HandlerPicksC2Returns `value=C2`, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerPicksC2Close_NoError HandlerPicksC2Close `value=C2`, corpus:"CEM Lookup Tests"/CardField_Lookup_HandlerCancel_NoError HandlerCancel `value=`).

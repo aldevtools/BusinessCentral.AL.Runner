@@ -1785,7 +1785,7 @@ impl PageState {
     }
 
     /// The lookup mode a modal page was opened in. `CurrPage.LookupMode` in OnOpenPage does not change it
-    /// (`modal_builtins`); a call in any other trigger is not measured and still counts.
+    /// (`modal_answer`); a call in any other trigger is not measured and still counts.
     pub(crate) fn opened_as_lookup(&self) -> bool {
         self.lookup_before_open_trigger.unwrap_or(self.lookup)
     }

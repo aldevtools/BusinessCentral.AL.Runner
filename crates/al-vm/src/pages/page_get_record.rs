@@ -7,7 +7,7 @@
 
 use super::*;
 use crate::records::WholeWriter;
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// `Page.GetRecord(Rec)`: the page's Rec, or for a page that closed on no row the record the cases below pin.
@@ -38,7 +38,9 @@ impl Session {
         // A lookup the test cancelled after its row had left the view (`note_left_record`).
         let left = {
             let s = st.borrow();
-            s.selection.clone().filter(|_| s.selection_assumed && s.set_record.is_none())
+            s.selection
+                .clone()
+                .filter(|_| s.selection_assumed && s.set_record.is_none())
         };
         if let Some(fields) = left {
             assume(Assumption::ModalBuiltinOkCancelShapes);

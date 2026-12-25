@@ -214,6 +214,9 @@ impl Session {
             self.relation_origin(st, idx, field, &related)?
         };
         related.borrow_mut().relation_origin = origin;
+        let from_card = self.relation_host(st) == Some(RelationOrigin::Card)
+            && self.relation_control_plain(st, idx)
+            && self.relation_field_plain(st, field)?;
         let before = close_only.then(|| self.relation_footprint(st));
         let ran = self.run_page_ui(&related, Some(blank), true);
         if let Some(before) = before {
@@ -223,10 +226,10 @@ impl Session {
             Ok(v) => v,
             Err(e) => return self.relation_lookup_error(&related, e),
         };
-        let confirmed = self.relation_pick_written(&related, &outcome).unwrap_or_else(|| {
-            matches!(&outcome, Value::Option(n, members)
-                if members.get(*n as usize).is_some_and(|m| m == "LookupOK"))
-        });
+        let confirmed = match self.relation_pick_written(&related, &outcome) {
+            Some(written) => written,
+            None => self.relation_row_written(&related, from_card, &outcome)?,
+        };
         if !confirmed {
             return Ok(Value::Null);
         }
