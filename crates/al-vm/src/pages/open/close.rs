@@ -599,7 +599,7 @@ impl Session {
             let s = st.borrow();
             (
                 s.cursor == Cursor::Row || (s.draft && s.new_by_call),
-                s.find_trigger_hid_rows && s.cursor == Cursor::None,
+                s.find_trigger_hid_rows,
             )
         };
         if shows_record {
