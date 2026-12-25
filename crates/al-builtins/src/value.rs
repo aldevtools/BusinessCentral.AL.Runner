@@ -356,6 +356,10 @@ pub struct QueryState {
     pub security_filtering: Option<i32>,
     /// The result set between `Open` and `Close`.
     pub run: Option<crate::query_run::QueryRun>,
+    /// A SetRange, SetFilter or TopNumberOfRows came while the query was open, from AL code or from OnBeforeOpen at a save:
+    /// `Read` raises until `Open` (corpus:"LT PnA Q OpenRead"/SetRangeBetweenOpenAndFirstRead,
+    /// SetRangeBeforeOpen_ThenChangedBeforeFirstRead). `Close` keeps the mark (assumption `query-change-outlives-close`).
+    pub changed_while_open: bool,
     /// The instance of a query with code: its variables live as long as the query variable
     /// (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables). Made on first use.
     pub instance: Option<Rc<RefCell<Instance>>>,
@@ -382,11 +386,17 @@ impl QueryState {
             top: None,
             security_filtering: None,
             run: None,
+            changed_while_open: false,
             instance: None,
             in_before_open: false,
             closed: false,
             plain_variable: false,
         }
+    }
+
+    /// Notes a change of the filters or the row cap: only an open query is marked.
+    pub fn metadata_changed(&mut self) {
+        self.changed_while_open |= self.run.is_some();
     }
 }
 

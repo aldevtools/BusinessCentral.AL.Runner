@@ -180,6 +180,10 @@ impl al_builtins::native::Ctx for Session {
     fn http_handler_response_measured(&self) -> bool {
         al_version::http_handler_response_measured(self.engine.target.as_ref())
     }
+    fn media_image_mime_validated(&self) -> bool {
+        let target = self.engine.target.as_ref();
+        al_builtins::assumptions::inherited_in(target, al_version::media_image_mime_validated(target))
+    }
     fn measured_jpeg_logo(&self, bytes: &[u8]) -> Option<al_builtins::media::MeasuredJpegLogo> {
         let target = self.engine.target.as_ref();
         al_builtins::media::measured_jpeg_logo(bytes, target).map(|r| al_builtins::assumptions::inherited_in(target, r))
@@ -887,7 +891,7 @@ impl al_builtins::native::Ctx for Session {
             .collect();
         let (caption, caption_assumed) = match crate::table_filter_captions::table(self, &def) {
             Some(caption) => (caption, true),
-            None => (self.caption(&def), false),
+            None => (self.read_caption(&def), false),
         };
         Some(Ok(TableFilterLookup::Table(TableFilterTable {
             name: def.name.clone(),
@@ -947,6 +951,12 @@ impl al_builtins::native::Ctx for Session {
     fn enum_source_captions(&self, id: u32) -> Option<Vec<(i32, String)>> {
         matches!(self.enum_captions_translated(id), Ok(Some(_)))
             .then(|| self.engine.program.objects[id as usize].enum_captions.clone())
+    }
+    fn enum_caption_file(&self, id: u32) -> al_builtins::native::EnumCaptionFile {
+        self.enum_caption_file_of(id)
+    }
+    fn enum_caption_of_language(&self, id: u32, ordinal: i32) -> Option<String> {
+        self.enum_caption_unit_of_language(id, ordinal)
     }
     fn commit(&mut self) -> Result<(), Signal> {
         self.commit_builtin()
