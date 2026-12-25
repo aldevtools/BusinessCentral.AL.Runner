@@ -45,7 +45,7 @@ pub use open_read_asks::OpenReadAsks;
 pub use part_kept_view::{KeptPartView, PartKeptView};
 pub use part_pass::PartPass;
 pub use refresh::{RefreshRequest, TakenRefresh};
-pub use row_block::RowBlock;
+pub use row_block::{AroundRow, NotHeldRow, RowBlock};
 pub use row_keyed::{RowKeyed, same_key};
 pub use stages::{ActionSaveCaptions, ChainRefill, HeldAbove, ModalRun, PreviousOnTopRow, ReadUpFromLast, UnreadEdges};
 pub use tree_call_set::TreeCallSet;
@@ -375,6 +375,18 @@ pub enum ReadBackwards {
     AfterMove,
 }
 
+/// What a `Last` that walked a list with function columns (`last_walks_to_end`, assumption `last-long-list-code`) leaves on the
+/// page, owned by `PageState::last_walk` together with the values the walk noted (`row_exprs`). The rules that follow it apply to
+/// the columns the walk ran only: every other control and call keeps the answer of the page without a walk.
+#[derive(Clone, Debug, Default)]
+pub struct LastWalk {
+    /// The function columns the walk ran and noted; empty on a page with parts, whose row triggers run them (`fn_controls.rs`).
+    pub columns: Vec<usize>,
+    /// The walk went past main's one block of 20 rows (main refuses that `Last`: `read_block_past_the_window`): a read of a walked
+    /// column whose value was not noted waits for what the cells do not measure.
+    pub past_main_block: bool,
+}
+
 /// What the repeater's page-variable controls show for a row: (control index, value) (`PageState::row_vars`).
 pub type RowVars = Vec<(usize, Value)>;
 
@@ -568,6 +580,9 @@ pub struct PageState {
     pub field_captions_action_save: ActionSaveCaptions,
     /// The rows a repeater page has populated (its window), by primary key, and what their loads showed about the view.
     pub window: RowBlock,
+    /// What the `Last` of this open left when it walked a list with function columns (`LastWalk`); dropped wherever `row_exprs` is
+    /// cleared (`reset_row_exprs`: a new open and a refill of the window), so it never outlives the window it describes.
+    pub last_walk: Option<LastWalk>,
     /// The page opened as a temporary Worksheet whose rows a procedure set before the open (`open_temp_ws_preloaded`).
     pub temp_ws_preloaded: bool,
     /// The control validation that runs is an edit of that page the corpus pins, noted with the number of moves and writes
@@ -933,7 +948,7 @@ pub struct PageState {
     /// An action put a list that showed stored rows on a row the client did not hold before it (an insert through Rec): what a
     /// move reads next is not pinned (corpus:"LT PnG Show Row"/NonEmptyListInsertViaRec `first-after` reads
     /// nothing, the Next after it reads the row it lands on twice); a move is refused.
-    pub action_landed_on_new_row: bool,
+    pub action_landed_on_new_row: NotHeldRow,
     /// An action's filter landed the Card on another row: no landing starts after it (`card_action_start`). Cleared when the page
     /// opens again (`forget_flags_at_reopen`) and when it closes (`mark_closed`): a reopened variable is a fresh page.
     pub(in crate::pages) card_landed: bool,
@@ -989,7 +1004,7 @@ pub struct PageState {
     pub tree_gap: crate::pages::tree_gap::TreeGap,
     /// Each distinct call the test client made since the open, for any number of calls (`state/tree_call_set.rs`).
     pub tree_call_set: TreeCallSet,
-    /// Whether since then a call answered No or raised, a call was made on a part,
+    /// Whether since then a call answered No or raised, a call other than a value read was made on a part,
     /// or the test wrote to the store between two calls (`pinned_shape.rs`, `Session::test_calls_since_open_only`).
     pub tree_calls_eventful: bool,
     /// A ListPart that shows no row on a top-level List host landed in a cell BC was measured at: Rec holds the link values
@@ -1492,6 +1507,13 @@ impl std::fmt::Debug for PageState {
 }
 
 impl PageState {
+    /// Drops what the list noted per row and the walk that noted it (`last_walk`); `live`: the list notes again from now on.
+    pub fn reset_row_exprs(&mut self, live: bool) {
+        self.row_exprs = Default::default();
+        self.row_exprs_live = live;
+        self.last_walk = None;
+    }
+
     /// The marks of a part's open on the row its OnOpenPage left Rec on (`open/part_rec_row.rs`), cleared as the page
     /// opens.
     pub fn forget_moved_rec_open(&mut self) {

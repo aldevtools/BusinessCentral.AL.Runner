@@ -138,7 +138,9 @@ impl Session {
                 (Ok(_), None) => self.shown_effect(method, st, target, &root, p, &notes, &tree),
                 (Err(_), _) => Effect::Doubt,
             };
-            if p.borrow().row_exprs_live && !row_exprs_kept(method, target, r.is_ok() && notes.is_empty()) {
+            if p.borrow().row_exprs_live
+                && !(notes.is_empty() && row_exprs_kept(method, target, &r, p.borrow().last_walk.is_some()))
+            {
                 p.borrow_mut().row_exprs_live = false;
             }
             if effect == Effect::Refresh {
@@ -628,6 +630,26 @@ impl Session {
         true
     }
 
+    /// The expression columns of the repeater, but those the page keeps across its refreshes (`kept_controls`) and elements of a
+    /// page array: the page's own controls, and with `extensions` those of its page extensions too. The one filter of
+    /// `row_expr_controls` (the open's rows, own controls) and of `long_view.rs` (the walk's rows, probe cells walk steps 1a and
+    /// LastOnLongListFnColumnCounts.al: a column of a page extension runs as the page's own does).
+    pub(super) fn expression_columns(&mut self, st: &St, extensions: bool) -> Vec<usize> {
+        let kept = self.kept_controls(st);
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        (0..page.controls.len())
+            .filter(|&i| {
+                let c = &page.controls[i];
+                matches!(c.binding, ir::Binding::Expr(_))
+                    && (extensions || c.owner.is_none())
+                    && c.array_element.is_none()
+                    && !kept.contains(&i)
+                    && self.in_repeater(st, i)
+            })
+            .collect()
+    }
+
     /// The controls whose value list `st` keeps per row as it reads its rows (module comment), when the page's shape is pinned:
     /// the page's own controls of the repeater whose source is an expression, but those the page keeps across its refreshes
     /// (`kept_controls`) and elements of a page array.
@@ -646,19 +668,7 @@ impl Session {
         {
             return None;
         }
-        let kept = self.kept_controls(st);
-        let engine = self.engine();
-        let page = page_of(&engine, st);
-        let controls: Vec<usize> = (0..page.controls.len())
-            .filter(|&i| {
-                let c = &page.controls[i];
-                matches!(c.binding, ir::Binding::Expr(_))
-                    && c.owner.is_none()
-                    && c.array_element.is_none()
-                    && !kept.contains(&i)
-                    && self.in_repeater(st, i)
-            })
-            .collect();
+        let controls = self.expression_columns(st, false);
         (!controls.is_empty()).then(|| Rc::new(controls))
     }
 
@@ -667,41 +677,86 @@ impl Session {
         if st.borrow().cursor != Cursor::Row || st.borrow().draft {
             return Ok(());
         }
+        let values = self.run_row_exprs(st, controls);
+        st.borrow_mut().row_exprs.insert(key, values);
+        Ok(())
+    }
+
+    /// Runs the expression controls `controls` on Rec as it is and gives their values (`None`: the expression failed; what BC
+    /// shows for an expression that fails when the row is read is not pinned: its reads are refused).
+    pub(super) fn run_row_exprs(&mut self, st: &St, controls: &[usize]) -> Vec<(usize, Option<Value>)> {
         let mut values = Vec::with_capacity(controls.len());
         for &idx in controls {
             let ir::Binding::Expr(r) = page_of(&self.engine(), st).controls[idx].binding else {
                 continue;
             };
-            // What BC shows for an expression that fails when the row is read is not pinned: its reads are refused.
             values.push((idx, self.control_routine(st, idx, r).ok()));
         }
-        let mut s = st.borrow_mut();
-        s.row_exprs.insert(key, values);
-        Ok(())
+        values
+    }
+
+    /// The value the list noted for control `idx` in the row with `key` (`Some(None)`: the expression failed there).
+    pub(super) fn noted_row_value(st: &St, key: &[Value], idx: usize) -> Option<Option<Value>> {
+        let s = st.borrow();
+        let noted = s.row_exprs.get(key)?;
+        noted.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone())
     }
 
     /// The value control `idx` of `st` showed when the list read the row the cursor stands on (module comment); `None` when the
     /// page keeps no such value for it.
     pub(super) fn row_expr_value(&mut self, st: &St, idx: usize) -> Result<Option<Value>, Signal> {
+        // A column the walk ran and noted, of a `Last` that went past main's block: the one control the walk's rules cover. Every
+        // other control, and every walk within main's block, keeps main's answer.
+        let walked_past_block = {
+            let s = st.borrow();
+            s.last_walk
+                .as_ref()
+                .is_some_and(|w| w.past_main_block && w.columns.contains(&idx))
+        };
         {
             let s = st.borrow();
+            if !s.row_exprs_live && walked_past_block {
+                return unsupported(
+                    "a read of a function column on a list whose Last walked it (the calls of the read are not pinned)",
+                );
+            }
             if !s.row_exprs_live || s.row_exprs.is_empty() || s.cursor != Cursor::Row || s.draft {
                 return Ok(None);
             }
         }
         let key = self.row_key(&self.page_rec(st))?;
-        let held = st
-            .borrow()
-            .row_exprs
-            .get(&key)
-            .and_then(|v| v.iter().find(|(c, _)| *c == idx).map(|(_, v)| v.clone()));
-        match held {
-            None => Ok(None),
-            Some(Some(v)) => Ok(Some(v)),
-            Some(None) => unsupported(format!(
-                "control {} shows an expression that failed when the list read the row (what BC shows then is not pinned)",
+        match Self::noted_row_value(st, &key, idx) {
+            // A walked list ran no function of its own for a row it did not read (the open reads the rows of its first window
+            // only when the page keeps their values): what BC shows there is not pinned.
+            None if walked_past_block => unsupported(format!(
+                "control {} on a list whose Last walked it, for a row whose value the list did not note (not pinned)",
                 page_of(&self.engine(), st).controls[idx].name
             )),
+            None => Ok(None),
+            Some(Some(v)) => Ok(Some(v)),
+            Some(None) => self.failed_row_expr(st, idx),
+        }
+    }
+
+    fn failed_row_expr<T>(&self, st: &St, idx: usize) -> Result<T, Signal> {
+        unsupported(format!(
+            "control {} shows an expression that failed when the list read the row (what BC shows then is not pinned)",
+            page_of(&self.engine(), st).controls[idx].name
+        ))
+    }
+
+    /// Whether `noted`, the value the client noted for function column `idx`, is `wanted`.
+    pub(super) fn noted_matches(
+        &self,
+        st: &St,
+        idx: usize,
+        noted: Option<Option<Value>>,
+        wanted: &Value,
+    ) -> Result<bool, Signal> {
+        match noted {
+            Some(None) => self.failed_row_expr(st, idx),
+            Some(Some(v)) => Ok(Self::variant_matches(&v, wanted)),
+            None => Ok(false),
         }
     }
 
@@ -810,15 +865,30 @@ fn pure_expr(program: &ir::Program, object: usize, routine: &ir::Routine, e: &ir
     }
 }
 
-/// A TestPage call (`ok`: it succeeded and the page's code called no `CurrPage` method) pinned to leave the values a list
-/// noted per row as they are (module comment): a control's Value, FindFirstField, FindNextField and Next; an open reads the
-/// rows again and a close ends the page.
-fn row_exprs_kept(method: PageOp, target: Option<&ControlTarget>, ok: bool) -> bool {
+/// A TestPage call with result `r`, whose page code called no `CurrPage` method, pinned to leave the values a list noted per
+/// row as they are (module comment): a control's Value, FindFirstField, FindNextField and Next; an open reads the
+/// rows again and a close ends the page. On a list whose `Last` left a walk (`walked`: `PageState::last_walk`) the moves after it
+/// note the row they go to and keep the rest, and `Editable` reads nothing (`held_view_steps.rs`); a move there that found no row
+/// and raises TestRowNotFound reads what one that answers No reads (corpus LastOnLongListStepsAfterLast.al
+/// `Fn_21Rows_AfterLast_GoToRecord_Missing`).
+fn row_exprs_kept(method: PageOp, target: Option<&ControlTarget>, r: &Result<Value, Signal>, walked: bool) -> bool {
     let on_control = matches!(target, Some(ControlTarget::Control(_)));
+    let client_move = target.is_none() && method.recv() == PageRecv::TestPage;
+    let ok = match r {
+        Ok(_) => true,
+        Err(Signal::Error(e)) => walked && client_move && e.code == "TestRowNotFound",
+        Err(_) => false,
+    };
     ok && match method.method() {
         PageMethod::Value => on_control,
         PageMethod::FindFirstField | PageMethod::FindNextField => method.recv() == PageRecv::TestPage,
-        PageMethod::Next => target.is_none() && method.recv() == PageRecv::TestPage,
+        PageMethod::Next => client_move,
+        PageMethod::First
+        | PageMethod::Previous
+        | PageMethod::Last
+        | PageMethod::GoToKey
+        | PageMethod::GoToRecord
+        | PageMethod::Editable => walked && client_move,
         PageMethod::OpenView | PageMethod::OpenEdit | PageMethod::Close => target.is_none(),
         _ => false,
     }

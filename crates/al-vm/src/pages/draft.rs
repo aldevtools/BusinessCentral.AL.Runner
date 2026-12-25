@@ -537,7 +537,7 @@ impl Session {
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord");
         if reads_on {
-            self.read_block_past_the_window(st, None)?;
+            self.read_block_past_the_window(st, None, false)?;
         }
         let last_held = block_last.or_else(|| {
             let s = st.borrow();

@@ -19,15 +19,35 @@
 //!     NPick2Pin_T); a later call of the test is refused (NPick2After_T). `SetValue` on the key is another route
 //!     (`stored_key_write.rs`), which ignores it before any save.
 //!
-//! Everything else keeps main's outcome: a filter, a descending view, a part, an action, a function source, another property,
-//! a table with triggers, a page extension, a subscriber, other row counts, a Rec OnOpenPage moved, three tree levels, a
-//! non-modal Page.Run, a blank key, another typing order.
+//! `Last` past a full window on any list that starts from the state of `long_view.rs` `last_walks_to_end` (assumption
+//! `last-long-list-code`, corpus PR 2357: the walk does not read the row count, the page's code, parts, extensions,
+//! actions, subscribers or properties) also runs: View40_T, ExtPage45View_T, SubPage45View_T, View101_T, NSub45_T, NMan45_T,
+//! NPart45_T, NView101_T, Act45View_T, Cap45View_T, LookupVar101_T, LookupVarEditable45_T, StaticModal45_T.
+//! An action since the open and a table the platform computes (a virtual table) run, as the walk reads only the state it
+//! starts from (neighbor rows `Part_OpenView_41Rows_ActionThenLast`, `Virtual_OpenView_Last` in
+//! tests/neighbors/6924-long-list-last).
+//! GoToKey past the first window and then `Last` reads on from the row moved to (NGoToKey45_T, assumption
+//! `last-long-list-code`; this case measured on BC 28.5, corpus PR 2632).
+//!
+//! A function column on a page without parts runs in the walk of `Last`:
+//! - with OnAfterGetCurrRecord: NFnC41_T, NFnFind41_T, NFnCLookup41_T; NFnCPrevious41_T runs the Previous after it, read from
+//!   the values the walk noted;
+//! - with OnAfterGetRecord alone, after every row the walk reads but the first: NFn45_T, NFn25_T (corpus PR 2406,
+//!   LastOnLongListAfterLastMatrix.al: Shape_NoCurrFn_25Rows_View_LL `s1Log` = `R20;R21;F21;..;R25;F25`).
+//!
+//! `Last` keeps main's refusal after a row trigger that changes a row of the first window (it shows another value than
+//! stored), on a page with a control with StyleExpr, and after a move on a page with a function column or a part.
+//!
+//! Everything else keeps main's outcome: a filter, a descending view, a table with triggers, a Rec OnOpenPage moved, three
+//! tree levels, a non-modal Page.Run, a blank key, another typing order.
 
 use al_testrun::Outcome;
 use std::collections::BTreeMap;
 
 const SRC: &str = include_str!("pages_p4_allowlists.al");
 const MAIN: &str = include_str!("pages_p4_main.txt");
+// View20_T: `Last` over 20 rows reads nothing more (`last=Yes on 20 []`), measured on BC 28.5: cell GPl_View_20R_Open_LastR1
+// (`Last Yes @20 0:`, corpus PR 2632).
 const PINNED: &str = include_str!("pages_p4_pinned.txt");
 const CODEUNITS: [&str; 4] = ["RV Tests", "RV Tests 2", "RV Tests 3", "RV Tests 4"];
 

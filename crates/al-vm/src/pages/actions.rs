@@ -1139,6 +1139,10 @@ impl Session {
                 && !st.borrow().draft
                 && !st.borrow().window.is_empty())
             .then(|| st.borrow().window.iter().map(|w| w.key.clone()).collect::<Vec<_>>());
+            let stood_on = match held_before {
+                Some(_) => Some(self.row_key(&self.page_rec(st))?),
+                None => None,
+            };
             let new_line_start = self.new_line_post_start(st, held_before.as_deref())?;
             if let Some(shape) = empty {
                 self.empty_page_before_action(st, shape)?;
@@ -1203,28 +1207,7 @@ impl Session {
                 }
             }
             if let Some(held) = &held_before {
-                let rec = self.page_rec(st);
-                if st.borrow().cursor == Cursor::Row && !st.borrow().draft && self.stored_row(&rec)?.is_some() {
-                    let key = self.row_key(&rec)?;
-                    let tree_shows = self.tree_indentation(st).is_some()
-                        && st.borrow().tree_shown.iter().any(|k| Self::same_key(k, &key));
-                    if !held.iter().any(|k| Self::same_key(k, &key)) && tree_shows {
-                        // A tree whose action left Rec on a row it did not show shows that row with its parent expanded
-                        // (`apply_tree_cut`; corpus:"LT Y28 Collapsed Tree Tests"/Y28_ActionGetChildAndUpdate: current 2, walk 1,2,3,4).
-                        // A page with row triggers reads the rows again from that row in the refresh that follows
-                        // (`read_list_again_from_row_as`, `agr2;agr2;agr3;agr4;agr5;agr2;agr1;agr2;agr2;agcr2`); without a
-                        // refresh the page reads them again the same way (R7168_ActionGetChildWithoutRefresh, corpus:"LT Y28 Collapsed Tree Tests"/R7168_ActionGetChildWithoutRefresh:
-                        // the trigger log, current row and shown rows equal those of R7168_ActionGetChildAndRefresh, corpus:"LT Y28 Collapsed Tree Tests"/R7168_ActionGetChildAndRefresh).
-                        if self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord") {
-                            st.borrow_mut().refresh.ask();
-                        } else {
-                            st.borrow_mut().window.clear();
-                            self.arrive(st)?;
-                        }
-                    } else if !held.iter().any(|k| Self::same_key(k, &key)) {
-                        st.borrow_mut().action_landed_on_new_row = true;
-                    }
-                }
+                self.row_left_outside_held_rows(st, held, stood_on.as_deref())?;
             }
             // A new row of a card whose key the action set is stored right after the action, on fresh table globals: its
             // OnInsert and the next action see none of what the action set in them (pages/table-globals-page/
@@ -1378,11 +1361,15 @@ impl Session {
                     st.borrow_mut().refresh.read_without_curr();
                 }
                 st.borrow_mut().refresh.ask_after_action();
-            } else if read_after_goto && reads_rows && self.is_list(st) && !self.declares(st, "onaftergetcurrrecord") {
+            } else if (read_after_goto || self.list_page_reads_around(st)?)
+                && reads_rows
+                && self.is_list(st)
+                && !self.declares(st, "onaftergetcurrrecord")
+            {
                 // After such a GoToKey an action without CurrPage.Update on a list with OnFindRecord and OnNextRecord is followed by
                 // the same refresh as one with it (corpus:"LT QG GoToKey Next Call"/Nav_GoToKey_ThenActionWithoutUpdate_Twice
                 // `R:R1003;R:R1003;A:act=R1003;R:R1003;F:=>=Yes;R:R1003;N:1=1;...` against corpus:"LT QG GoToKey Next Call"/Nav_GoToKey_ThenValueRead_ThenUpdateAction).
-                // Without that GoToKey it is not pinned and stays as it was.
+                // Without that GoToKey only the lists of `held_around_row.rs` do so.
                 st.borrow_mut().refresh.ask_after_action();
             }
             if !find_pinned {
@@ -2161,9 +2148,8 @@ impl Session {
         key: &[Value],
         read_first: bool,
     ) -> Result<(), Signal> {
-        let walked_past = !st.borrow().window.from_start;
-        let ok = self.declares(st, "onaftergetrecord") && self.reads_again_from_row_held(st, rec, key)?;
-        if !ok {
+        let around = read_first && self.reads_around_row(st, key);
+        if !self.declares(st, "onaftergetrecord") || !(around || st.borrow().window.from_start) {
             // Other shapes are not pinned: the refresh alone stays (docs/probes-needed.md).
             return Ok(());
         }
@@ -2225,6 +2211,9 @@ impl Session {
             let mut at = pk.clone();
             self.ret_used = true;
             self.record_op(RecordOp::Get, rec, &mut at)?;
+        }
+        if around {
+            self.read_ahead_of_row_not_held(st, key)?;
         }
         if find {
             // The forward reads start with `=>` (pages/currpage/UpdateOnFindRecord.al:P168_List_UpdateFalse).
@@ -2291,6 +2280,9 @@ impl Session {
                     shown: rec.borrow().fields.to_vec(),
                 });
                 block += 1;
+                if around && is_a_load(block) {
+                    break;
+                }
                 if is_a_load(block) && !find {
                     let stop = rec.borrow().fields.clone();
                     let here = self.row_key(rec)?;
@@ -2374,7 +2366,9 @@ impl Session {
             s.window.set_rows(back);
             s.window.from_start = true;
             s.window.whole = true;
-        } else if read_first && (self.view_changed_by_action(st) || walked_past) {
+        } else if around {
+            self.hold_rows_around(st, back, rows)?;
+        } else if read_first && self.view_changed_by_action(st) {
             // An action that changed the filters or the key: the client holds the rows of the new view this refresh read, from
             // the row it settled on, and the rows before it; the rows of the old view are gone (
             // testpage/Y5GoToKeyAfterActionKeyAndTriggers.al:273-303 with OnAfterGetRecord,
@@ -2383,8 +2377,7 @@ impl Session {
             // than a window, a page that reads its rows from the table holds what the refresh read: the way back reached the
             // first row of the view, so the rows are the new view's from its start (al-runner issue 6469:
             // corpus:"LT Y15 WV Tests"/Y15_WV_FromLast25 `first` `true/A01 0:-`, `count` `25/A25`, `next`
-            // `true/A03`, `last after` `true/A25`). With OnFindRecord the rows are not pinned: the next move is refused. A list walked past
-            // its first window holds the first window of the view, as from inside it (`reads_again_from_row_held`).
+            // `true/A03`, `last after` `true/A25`). With OnFindRecord the rows are not pinned: the next move is refused.
             let held = exceeds_a_load(back.len() + rows.len());
             let mut s = st.borrow_mut();
             if held && find {
@@ -2394,7 +2387,6 @@ impl Session {
             } else {
                 back.reverse();
                 back.extend(rows);
-                back.truncate(if walked_past { load_size() } else { usize::MAX });
                 s.window.set_rows(back);
                 s.window.from_start = true;
             }
@@ -2636,6 +2628,11 @@ impl Session {
         let rec = self.page_rec(st);
         let view_left = st.borrow_mut().refresh.take_view_left();
         let with_current = self.declares(st, "onaftergetcurrrecord");
+        // A list longer than a load reads around its row (`held_around_row.rs`): the key of that row.
+        let around = match !after_validate && !view_left && self.list_page_reads_around(st)? {
+            true => Some(self.row_key(&rec)?),
+            false => None,
+        };
         if view_left {
             // The row the cursor stands on is stored but the view no longer holds it: the client asks OnNextRecord(1) for the
             // row to settle on and reads it, where it would read the row again (corpus:"LT F3 List Cursor"/Nav_ActionChangesViewThenUpdate
@@ -2664,12 +2661,15 @@ impl Session {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
         }
+        if let Some(key) = &around {
+            self.read_ahead_of_row_not_held(st, key)?;
+        }
         if !self.nav_find(st, "=>")? && !(after_validate && self.nav_find(st, "=><")?) {
             return unsupported("OnFindRecord finds no row after CurrPage.Update on a list (not pinned)");
         }
         let mut forward = Vec::new();
         loop {
-            if fills_a_load(forward.len() + 1) {
+            if fills_a_load(forward.len() + 1) && around.is_none() {
                 return unsupported("CurrPage.Update on a list whose view fills a window (not pinned)");
             }
             let key = self.row_key(&rec)?;
@@ -2680,7 +2680,7 @@ impl Session {
                 stored,
                 shown: rec.borrow().fields.to_vec(),
             });
-            if !self.nav_next(st, 1)? {
+            if around.is_some() && fills_a_load(forward.len()) || !self.nav_next(st, 1)? {
                 break;
             }
         }
@@ -2692,8 +2692,8 @@ impl Session {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
         let mut before = Vec::new();
-        while self.nav_next(st, -1)? {
-            if fills_a_load(before.len() + forward.len() + 1) {
+        while !(around.is_some() && fills_a_load(before.len())) && self.nav_next(st, -1)? {
+            if fills_a_load(before.len() + forward.len() + 1) && around.is_none() {
                 return unsupported("CurrPage.Update on a list whose view fills a window (not pinned)");
             }
             let key = self.row_key(&rec)?;
@@ -2704,6 +2704,12 @@ impl Session {
                 stored,
                 shown: rec.borrow().fields.to_vec(),
             });
+        }
+        if around.is_some() {
+            rec.borrow_mut().fields = first.stored.clone().into();
+            self.hold_rows_around(st, before, forward)?;
+            st.borrow_mut().refresh.cancel();
+            return self.sync_parts(st);
         }
         before.reverse();
         if view_left {

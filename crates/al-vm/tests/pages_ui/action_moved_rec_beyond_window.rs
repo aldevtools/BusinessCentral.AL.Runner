@@ -110,23 +110,33 @@ fn the_same_from_a_row_past_the_first_window() {
     assert_eq!(run("Get2", 30), row2_from(30));
 }
 
-/// The shapes the runtime does not build stay refused: a row near the end of the view, read back 20 rows only
-/// (corpus:"LT PnG Refresh" BW_GetRow24_FromRow25_RowAboveInWindow, BW_GetRow28_FromRow25_RowBelowInView), a row past the first window
-/// left from inside it, read twice (BW_GetRow28_FromRow3_RowPastFirstWindow: refused at the Next after it), and a row outside the
-/// filter (BW_Filtered_GetRow2_FromRow25_RowOutsideFilter).
+/// A row near the end of the view is read back 20 rows only, from a row the window holds or not, and a row past the first
+/// window left from inside it is read twice. The values are the corpus tests' own, measured on BC
+/// (corpus:"LT PnG Refresh" BW_GetRow24_FromRow25_RowAboveInWindow, BW_GetRow28_FromRow25_RowBelowInView,
+/// BW_GetRow28_FromRow3_RowPastFirstWindow).
 #[test]
-fn other_rows_left_by_the_action_stay_refused() {
-    for (routine, arg) in [("Get24", 25), ("Get28", 25), ("Get28", 3), ("Get2Filtered", 0)] {
-        let args = if arg == 0 {
-            vec![]
-        } else {
-            vec![al_builtins::value::Value::Integer(arg)]
-        };
-        let r = al_testkit::run_with(SRC, "BW Test", routine, args);
-        assert!(
-            matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))),
-            "{routine}({arg}): {:?}",
-            r.map(|(v, _)| v)
-        );
-    }
+fn a_row_near_the_end_left_by_the_action_is_read_around_it() {
+    assert_eq!(
+        run("Get24", 25),
+        "R25|G:R25;A:R24/x=R25;G:R24;G:R24;G:R25;G:R26;G:R27;G:R28;G:R29;G:R30;G:R24;G:R23;G:R22;G:R21;G:R20;G:R19;G:R18;G:R17;G:R16;G:R15;G:R14;G:R13;G:R12;G:R11;G:R10;G:R9;G:R8;G:R7;G:R6;G:R5;G:R4;G:R24;G:R24;C:R24/x=R25|R24,cell of R24|Yes|G:R25;G:R25;C:R25/x=R24|R25,cell of R25|Yes|G:R24;G:R24;C:R24/x=R25|R24,cell of R24|"
+    );
+    assert_eq!(
+        run("Get28", 25),
+        "R25|G:R25;A:R28/x=R25;G:R28;G:R28;G:R29;G:R30;G:R28;G:R27;G:R26;G:R25;G:R24;G:R23;G:R22;G:R21;G:R20;G:R19;G:R18;G:R17;G:R16;G:R15;G:R14;G:R13;G:R12;G:R11;G:R10;G:R9;G:R8;G:R28;G:R28;C:R28/x=R25|R28,cell of R28|Yes|G:R29;G:R29;C:R29/x=R28|R29,cell of R29|Yes|G:R28;G:R28;C:R28/x=R29|R28,cell of R28|"
+    );
+    assert_eq!(
+        run("Get28", 3),
+        "R3|G:R3;A:R28/x=R3;G:R28;G:R28;G:R29;G:R30;G:R28;G:R28;C:R28/x=R3;G:R28;G:R29;G:R30;G:R28;G:R27;G:R26;G:R25;G:R24;G:R23;G:R22;G:R21;G:R20;G:R19;G:R18;G:R17;G:R16;G:R15;G:R14;G:R13;G:R12;G:R11;G:R10;G:R9;G:R8;G:R28;G:R28;C:R28/x=R28|R28,cell of R28|Yes|G:R29;G:R29;C:R29/x=R28|R29,cell of R29|Yes|G:R28;G:R28;C:R28/x=R29|R28,cell of R28|"
+    );
+}
+
+/// A row outside the filter stays refused (corpus:"LT PnG Refresh" BW_Filtered_GetRow2_FromRow25_RowOutsideFilter).
+#[test]
+fn a_row_outside_the_filter_left_by_the_action_stays_refused() {
+    let r = al_testkit::run_with(SRC, "BW Test", "Get2Filtered", vec![]);
+    assert!(
+        matches!(&r, Err(al_builtins::native::Signal::Unsupported(_))),
+        "{:?}",
+        r.map(|(v, _)| v)
+    );
 }

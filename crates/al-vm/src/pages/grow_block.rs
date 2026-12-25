@@ -230,6 +230,18 @@ impl Session {
         self.load_past_last_held(st, rows)
     }
 
+    /// `load_after_last_held` on a page where nobody hears the current row: the load starts one row earlier, at the last row
+    /// but one (corpus:"LT TW Block Edge Tests"/GoToKeyLastRowOfFullBlockMoreRowsAfter `R39;R40;R41..`; corpus PR 2632, cell
+    /// Plain_45V_G20 `19 20 21..40`).
+    pub(super) fn load_over_the_last_two(&mut self, st: &St) -> Result<usize, Signal> {
+        let held = st.borrow().window.len();
+        for idx in held.saturating_sub(2)..held {
+            self.hold_row(st, idx)?;
+            self.populate_current(st)?;
+        }
+        self.load_past_last_held(st, LoadRows::ALoad)
+    }
+
     /// The rows of `load_after_last_held` without the read of the last row held, for one the table no longer has.
     pub(super) fn load_past_last_held(&mut self, st: &St, rows: LoadRows) -> Result<usize, Signal> {
         let rec = self.page_rec(st);

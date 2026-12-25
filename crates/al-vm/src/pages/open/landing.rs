@@ -1,6 +1,7 @@
 use super::super::blank_record::{Cause, NoRow};
 use super::first_row_which::Forward;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 /// How `land_on_new_line_staged` ended.
@@ -12,6 +13,20 @@ pub(in crate::pages) enum Landing {
     NewRecordFailed(Box<al_builtins::native::AlError>),
     /// An OnNewRecordEvent subscriber raised.
     NewRecordEventFailed(Box<al_builtins::native::AlError>),
+}
+
+/// Who hears a row become the current one (`Session::current_record_listener`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(in crate::pages) enum CurrentListener {
+    Nobody,
+    /// The page's own OnAfterGetCurrRecord.
+    Page,
+    /// Only a page extension's.
+    Extension,
+    /// Only a subscriber of OnAfterGetCurrRecordEvent, static or manual, bound or not.
+    Subscriber,
+    /// A page extension or a subscriber on a shape BC was not measured on.
+    Unmeasured,
 }
 
 impl Session {
@@ -105,6 +120,63 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         page.triggers.iter().any(|(n, _)| n == name) || page.ext_triggers.iter().any(|(n, _, _)| n == name)
+    }
+
+    /// Who runs when a row of page `st` becomes the current one: the one owner of this question for the open, the moves, GoToKey
+    /// and `Last`. An outside listener counts on the shape BC was measured on: a List page of its own, not a tree, that serves its
+    /// rows from the table in the primary key, ascending, not temporary, no marks, with OnAfterGetRecord. There the client reads as
+    /// for a declared trigger: with a page extension corpus:"PG6 XT Extension Triggers"/List_ExtensionOnly_MovesActionsClose
+    /// (`open`, `previous`, `gotokey-a`) and corpus:"PG6 XT Extension Triggers"/List_ExtensionOnly_OpenView_LastPreviousGoToKey
+    /// (`last`), with a subscriber the Sub and Man cells of corpus PR 2632 (`last-long-list-code`): the client reads the same for
+    /// a manual subscriber that nobody bound.
+    pub(in crate::pages) fn current_record_listener(&self, st: &St) -> CurrentListener {
+        if self.declares(st, "onaftergetcurrrecord") {
+            return CurrentListener::Page;
+        }
+        let extension = self.declares_or_ext_declares(st, "onaftergetcurrrecord");
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let subscribers = engine.events.subscribers_at(object, "onaftergetcurrrecordevent");
+        let subscribers = subscribers.map_or(&[][..], |s| &s[..]);
+        if !extension && subscribers.is_empty() {
+            return CurrentListener::Nobody;
+        }
+        let measured = st.borrow().host.is_none()
+            && self.is_list_page(st)
+            && self.tree_indentation(st).is_none()
+            && !self.declares(st, "onfindrecord")
+            && !self.declares(st, "onnextrecord")
+            && self.declares_or_ext_declares(st, "onaftergetrecord")
+            && Self::plain_order(&self.page_rec(st));
+        match (measured, extension) {
+            (true, true) => CurrentListener::Extension,
+            (true, false) => CurrentListener::Subscriber,
+            _ => CurrentListener::Unmeasured,
+        }
+    }
+
+    /// Whether the client reads the row that becomes the current one. An unmeasured listener keeps the answer of a page without one.
+    pub(in crate::pages) fn current_record_heard(&self, st: &St) -> bool {
+        !matches!(
+            self.current_record_listener(st),
+            CurrentListener::Nobody | CurrentListener::Unmeasured
+        )
+    }
+
+    /// Whether the client's row moves see OnAfterGetRecord: the page declares it, or only a page extension does and a listener
+    /// hears the current row (corpus:"PG6 XT Extension Triggers"/List_ExtensionOnly_MovesActionsClose and
+    /// corpus:"PG6 XT Extension Triggers"/List_ExtensionOnly_OpenView_LastPreviousGoToKey: both triggers only in the extension).
+    /// An extension's OnAfterGetRecord with no listener keeps the older answer.
+    pub(in crate::pages) fn row_read_heard(&self, st: &St) -> bool {
+        self.declares(st, "onaftergetrecord")
+            || (self.current_record_heard(st) && self.declares_or_ext_declares(st, "onaftergetrecord"))
+    }
+
+    /// Flags a read that only a subscriber causes: corpus PR 2632 measures it, no merged test does.
+    pub(in crate::pages) fn assume_subscriber_heard(&self, st: &St) {
+        if self.current_record_listener(st) == CurrentListener::Subscriber {
+            assume(Assumption::LastLongListCode);
+        }
     }
 
     /// The page has no page extension and no event subscriber: nothing outside its own code observes or changes its triggers.
@@ -536,6 +608,28 @@ impl Session {
         }
     }
 
+    /// The cursor is on the blank line, Rec is the empty record; nothing of the page runs.
+    pub(in crate::pages) fn stand_on_new_line(&mut self, st: &St) -> Result<(), Signal> {
+        // A new line is not a row `start_draft` started: no typed key is told from it (`PageState::draft_start`).
+        st.borrow_mut().draft_start = None;
+        st.borrow_mut().draft_from_open = false;
+        st.borrow_mut().draft_from_new = false;
+        st.borrow_mut().blank_after_empty_last = false;
+        let rec = self.page_rec(st);
+        let table = rec.borrow().table as usize;
+        self.note_lower_key(st)?;
+        let fresh = self.initial_fields(table);
+        rec.borrow_mut().fields = fresh;
+        let mut s = st.borrow_mut();
+        s.placeholder_line = true;
+        s.split_burned = false;
+        s.cursor = Cursor::NewLine;
+        s.draft = true;
+        s.new_line_entry = NewLineEntry::Moved;
+        s.typed_before_key = false;
+        Ok(())
+    }
+
     /// `land_on_new_line_as`, telling an error of OnNewRecord (or its event) from one of the stamped key values; an error
     /// of OnAfterGetCurrRecord comes out as `Err`.
     pub(in crate::pages) fn land_on_new_line_staged(
@@ -552,25 +646,8 @@ impl Session {
                 "the blank new-row line of a list whose repeater's Editable is an expression other than page variables (whether it shows is not pinned)",
             );
         }
-        // A new line is not a row `start_draft` started: no typed key is told from it (`PageState::draft_start`).
-        st.borrow_mut().draft_start = None;
-        st.borrow_mut().draft_from_open = false;
-        st.borrow_mut().draft_from_new = false;
-        st.borrow_mut().blank_after_empty_last = false;
-        let rec = self.page_rec(st);
-        let table = rec.borrow().table as usize;
-        self.note_lower_key(st)?;
-        let fresh = self.initial_fields(table);
-        rec.borrow_mut().fields = fresh;
-        {
-            let mut s = st.borrow_mut();
-            s.placeholder_line = true;
-            s.split_burned = false;
-            s.cursor = Cursor::NewLine;
-            s.draft = true;
-            s.new_line_entry = NewLineEntry::Moved;
-            s.typed_before_key = false;
-        }
+        self.stand_on_new_line(st)?;
+        let table = self.page_rec(st).borrow().table as usize;
         self.failed_step_arrives_on_new_line(st)?;
         let held = self.page_xrec_fields(st);
         let blank_held = if st.borrow().host.is_some() {
@@ -612,8 +689,14 @@ impl Session {
         // xRec is the new record itself there (corpus:"LT PnG New Record"/HandedRecordNoFilters `AGCR(,)`,
         // PnGHandedRecord `AGCR(FILTERED,FILTERED)`).
         self.set_xrec(st);
+        let columns = self.blank_line_columns(st);
+        self.run_row_exprs(st, &columns);
         self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
         self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
+        // Without OnAfterGetCurrRecord the blank line runs the columns once (`held_view_steps.rs`).
+        if self.declares(st, "onaftergetcurrrecord") {
+            self.run_row_exprs(st, &columns);
+        }
         Ok(Landing::Done)
     }
 }

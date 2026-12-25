@@ -489,8 +489,7 @@ impl Session {
             s.agr_xrec = None;
             s.agcr_xrec = None;
             s.row_vars = Default::default();
-            s.row_exprs = Default::default();
-            s.row_exprs_live = false;
+            s.reset_row_exprs(false);
             s.row_prop_vars = Default::default();
             s.agcr_after_new = false;
             reset_host_row_flags(&mut s);
