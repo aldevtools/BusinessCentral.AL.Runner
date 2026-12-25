@@ -937,6 +937,62 @@ codeunit 51320 "SDN Tests"
     end;
 
     [Test]
+    procedure DatabaseTriggersOthersOnlyDeleteFalse()
+    var
+        A: Record "SDN Db Others";
+        W: Record "SDN Db Others";
+        Log: Codeunit "SDN Log";
+    begin
+        A.DeleteAll();
+        Commit();
+        A.Init();
+        A."No." := 'X';
+        A.Insert();
+        A.Value := 1;
+        A.Modify();
+        W.Get('X');
+        W.Value := 2;
+        W.Modify();
+        Commit();
+        Log.Reset();
+        asserterror
+        begin
+            A.Delete(false);
+            Error('deleted');
+        end;
+        if (GetLastErrorCode() <> 'DB:RecordChanged') or (Log.Get() <> '') then
+            Error('code=%1 log=%2', GetLastErrorCode(), Log.Get());
+    end;
+
+    [Test]
+    procedure DatabaseTriggersSomeOthers()
+    var
+        A: Record "SDN Db Some";
+        W: Record "SDN Db Some";
+        Log: Codeunit "SDN Log";
+    begin
+        A.DeleteAll();
+        Commit();
+        A.Init();
+        A."No." := 'X';
+        A.Insert();
+        A.Value := 1;
+        A.Modify();
+        W.Get('X');
+        W.Value := 2;
+        W.Modify();
+        Commit();
+        Log.Reset();
+        asserterror
+        begin
+            A.Delete(true);
+            Error('deleted');
+        end;
+        if (GetLastErrorCode() <> 'DB:RecordChanged') or (Log.Get() <> '') then
+            Error('code=%1 log=%2', GetLastErrorCode(), Log.Get());
+    end;
+
+    [Test]
     procedure DatabaseSubscriberRaises()
     var
         A: Record "SDN Db Raises";

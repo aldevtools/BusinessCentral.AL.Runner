@@ -214,25 +214,21 @@ impl Session {
         Ok(())
     }
 
-    /// Whether the database triggers of `t` are the measured ones for this Delete: none; or OnDatabaseDelete on and
-    /// Delete(true) (corpus PR 2626, "SDD Stale Delete" DbDelete_Stale_OnDeleteRunsThrough). The insert, modify and rename
-    /// triggers raise nothing on a Delete: beside the delete one they are not read; without it they have no value
-    /// (DbOtherTriggersOnly_*), as Delete(false) with the delete one has none (DbDelete_Stale_DeleteFalse).
-    pub(super) fn stale_delete_database_triggers_measured(&mut self, t: &TableDef, run: bool) -> Result<bool, Signal> {
-        if self.global_enabled(t, GlobalOp::Delete)? {
-            return Ok(run);
-        }
-        for op in [GlobalOp::Insert, GlobalOp::Modify, GlobalOp::Rename] {
-            if self.global_enabled(t, op)? {
-                return Ok(false);
-            }
-        }
-        Ok(true)
+    /// Whether the database triggers of `t` are served for a stale Delete: OnDatabaseDelete on or off, with the insert,
+    /// modify and rename ones all off or all on, Delete(true) and Delete(false) alike (corpus PR 2626, "SDD Stale Delete"
+    /// DbDelete_*, DbDeleteNobodyActs_*, DbOtherTriggersOnly_*). All four on has no measured cell yet: a judgement, the
+    /// other three raise nothing on a Delete.
+    pub(super) fn stale_delete_database_triggers_measured(&mut self, t: &TableDef) -> Result<bool, Signal> {
+        let insert = self.global_enabled(t, GlobalOp::Insert)?;
+        Ok(
+            insert == self.global_enabled(t, GlobalOp::Modify)?
+                && insert == self.global_enabled(t, GlobalOp::Rename)?,
+        )
     }
 
     /// OnDatabaseDelete of a `stale_delete_one_commit` Delete: after the OnDelete trigger, with the deleting variable's
     /// buffer, before the raise (corpus PR 2626, "SDD Stale Delete" DbDelete_Stale_OnDeleteRunsThrough
-    /// `log=before(Yes);trigger;db(1);`; not after a trigger that raised, DbDelete_Stale_OnDeleteRaises). A subscriber
+    /// `log=before(Yes);trigger;db(1);`, Delete(false) `before(No);db(1);`; not after a trigger that raised, DbDelete_Stale_OnDeleteRaises). A subscriber
     /// that raises has no cell.
     pub(super) fn stale_delete_database_trigger(&mut self, t: &TableDef, rec: &Rec) -> Result<(), Signal> {
         match self.global_trigger(t, GlobalOp::Delete, rec, None) {

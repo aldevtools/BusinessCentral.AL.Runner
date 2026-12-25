@@ -288,7 +288,28 @@ table 51315 "SDN Db Raises"
     end;
 }
 
-// "SDN Db All": the four database triggers on, as Base Application sets them for many tables. "SDN Db Others": all but delete.
+table 51325 "SDN Db Some"
+{
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+    }
+
+    trigger OnDelete()
+    var
+        Log: Codeunit "SDN Log";
+    begin
+        Log.Add('trigger');
+    end;
+}
+
+// "SDN Db All": the four database triggers on, as Base Application sets them for many tables. "SDN Db Others": all but delete. "SDN Db Some": modify only.
 codeunit 51316 "SDN Database Triggers"
 {
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
@@ -301,6 +322,8 @@ codeunit 51316 "SDN Database Triggers"
         end;
         if (TableId = Database::"SDN Db All") or (TableId = Database::"SDN Db Raises") then
             OnDatabaseDelete := true;
+        if TableId = Database::"SDN Db Some" then
+            OnDatabaseModify := true;
     end;
 
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseDelete', '', false, false)]

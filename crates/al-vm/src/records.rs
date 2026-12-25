@@ -1163,7 +1163,7 @@ impl Session {
                         && statement
                         && hooks
                         && !ext
-                        && self.stale_delete_database_triggers_measured(t, run)?
+                        && self.stale_delete_database_triggers_measured(t)?
                         && self.stale_delete_one_commit(t, rec, i);
                     if one_commit || (refused_in_untouched_tx && y32) {
                         let commits = self.commits;
