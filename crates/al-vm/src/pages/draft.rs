@@ -833,9 +833,11 @@ impl Session {
         // record/PWTableGlobals.al:408-431: OnModify reads Counter 0 though the action set 7).
         self.reset_table_globals(&rec)?;
         self.pages.page_xrec = Some(self.page_xrec_fields(st));
+        self.pages.request_page_modify = st.borrow().close.request_edit;
         let changes_before = self.store.change_counter();
         let modified = self.record_op(RecordOp::Modify, &rec, &mut [Value::Boolean(true)]);
         self.pages.page_xrec = None;
+        self.pages.request_page_modify = false;
         // The page keeps the row it read; when code behind it has changed that row since, whether the client has read it again
         // first is not pinned (no corpus page test reaches DB:RecordChanged), so the page's own save refuses rather than fails.
         if let Err(Signal::Error(e)) = &modified {

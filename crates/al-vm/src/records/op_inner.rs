@@ -876,7 +876,7 @@ impl Session {
                     rec,
                     xrec.as_ref(),
                     stored_row.as_deref(),
-                    (run, ret_used),
+                    (caller == ModifyCaller::RequestPage, run, ret_used),
                     (&pk, entry_version.as_ref(), entry_counter),
                 )?;
                 self.sql_timestamp_before(&t, rec, stored_row.as_deref())?;
