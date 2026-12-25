@@ -123,3 +123,101 @@ codeunit 78662 "NCA Shape Tests"
     begin
     end;
 }
+
+codeunit 78663 "NCA Kind Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ReportArray_FirstUsed() begin Check(1); end;
+    [Test]
+    procedure PageArray_FirstUsed() begin Check(2); end;
+    [Test]
+    procedure Dialog_WithField() begin Check(3); end;
+    [Test]
+    procedure BooleanListAndDictionaries() begin Check(4); end;
+
+    local procedure Check(What: Integer)
+    var
+        Owner: Codeunit "NCA Kind Owner";
+        Actual: Text;
+    begin
+        Actual := Owner.Run(What);
+        if Actual <> 'rows=1 num=0 report=0 page=0 bools=0' then
+            Error(Actual);
+    end;
+}
+
+codeunit 78664 "NCA Message Handler Tests"
+{
+    Subtype = Test;
+
+    var
+        Store: Codeunit "NCA Setup Store";
+
+    [Test]
+    [HandlerFunctions('ClearsInMessage')]
+    procedure TestOwner_ClearAllInMessageHandler()
+    begin
+        Store.Save();
+        Message('clear');
+        if Store.State() <> 'rows=1 saved=0 num=0 setup' then
+            Error(Store.State());
+    end;
+
+    [MessageHandler]
+    procedure ClearsInMessage(Msg: Text[1024])
+    begin
+        ClearAll();
+    end;
+}
+
+codeunit 78665 "NCA StrMenu Handler Tests"
+{
+    Subtype = Test;
+
+    var
+        Store: Codeunit "NCA Setup Store";
+
+    [Test]
+    [HandlerFunctions('ClearsInMenu')]
+    procedure TestOwner_ClearAllInStrMenuHandler()
+    begin
+        Store.Save();
+        if StrMenu('a,b') = 1 then;
+        if Store.State() <> 'rows=1 saved=0 num=0 setup' then
+            Error(Store.State());
+    end;
+
+    [StrMenuHandler]
+    procedure ClearsInMenu(Options: Text[1024]; var Choice: Integer; Instruction: Text[1024])
+    begin
+        ClearAll();
+        Choice := 1;
+    end;
+}
+
+// The finding of the finish run: ClearAll() in a handler where the store holds no temporary rows is the call main ran.
+codeunit 78666 "NCA Handler No Rows Tests"
+{
+    Subtype = Test;
+
+    var
+        Store: Codeunit "NCA Setup Store";
+
+    [Test]
+    [HandlerFunctions('ClearsInConfirm')]
+    procedure HandlerClearAll_StoreWithoutRows()
+    begin
+        if Confirm('clear?') then;
+        if Store.State() <> 'rows=0 saved=0 num=0 setup' then
+            Error(Store.State());
+    end;
+
+    [ConfirmHandler]
+    procedure ClearsInConfirm(Question: Text[1024]; var Reply: Boolean)
+    begin
+        ClearAll();
+        Reply := true;
+    end;
+}

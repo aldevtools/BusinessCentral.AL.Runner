@@ -133,11 +133,9 @@ impl Session {
 
     /// Marks the assumptions a reset of store `object` in `owner` rests on: none for what 88037 and 88038 pin, a plain, TableNo or
     /// Test owner over a store with no TableNo whose globals are temporary records, Integer, Code and List of [Text]
-    /// (ClearAllTempStoreObjects.al :244-403), while no handler function runs.
+    /// (ClearAllTempStoreObjects.al :244-403), while no handler function runs; the one entry of the temp-text store under a
+    /// TableNo owner, in a handler function too.
     pub(super) fn assume_rows_store(&self, owner: usize, object: usize) {
-        if self.in_handler() {
-            assume(Assumption::ClearAllKeepsTempRows);
-        }
         let owner = self.owner_kind(owner);
         if owner == Some(Owner::TableNo) && self.temp_text_store(object) {
             return assume(Assumption::ClearAllUnsharedTempStore);
@@ -153,7 +151,8 @@ impl Session {
         };
         let pinned = matches!(owner, Some(Owner::Plain | Owner::TableNo | Owner::Test))
             && store.rec_slot.is_none()
-            && store.globals.iter().all(pinned);
+            && store.globals.iter().all(pinned)
+            && !self.in_handler();
         if !pinned {
             assume(Assumption::ClearAllKeepsTempRows);
         }

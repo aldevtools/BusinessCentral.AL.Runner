@@ -174,3 +174,61 @@ codeunit 78650 "NCA XmlPort Owner"
         ClearAll();
     end;
 }
+
+// Variables of kinds the store holds besides rows: report and page arrays, a data item report, a Dialog with a field, Boolean collections.
+codeunit 78651 "NCA Kind Store"
+{
+    var
+        TempRow: Record "NCA Row" temporary;
+        Rps: array[2] of Report "NCA Report";
+        Pgs: array[2] of Page "NCA Page";
+        Dlg: Dialog;
+        Bools: List of [Boolean];
+        ByInt: Dictionary of [Integer, Boolean];
+        ByText: Dictionary of [Text, Boolean];
+        ByCode: Dictionary of [Code[10], Boolean];
+        Fld: Integer;
+        Num: Integer;
+
+    procedure UseIt(What: Integer)
+    begin
+        TempRow.No := 1;
+        TempRow.Insert();
+        Num := 7;
+        case What of
+            1: Rps[1].Mark();
+            2: Pgs[1].Mark();
+            3:
+                begin
+                    Dlg.Open('#1##', Fld);
+                    Dlg.Close();
+                end;
+            4:
+                begin
+                    Bools.Add(true);
+                    ByInt.Add(1, true);
+                    ByText.Add('a', true);
+                    ByCode.Add('A', true);
+                end;
+        end;
+    end;
+
+    procedure State(): Text
+    begin
+        exit('rows=' + Format(TempRow.Count()) + ' num=' + Format(Num) + ' report=' + Format(Rps[1].Get()) + ' page=' + Format(Pgs[1].Get()) +
+          ' bools=' + Format(Bools.Count() + ByInt.Count() + ByText.Count() + ByCode.Count()));
+    end;
+}
+
+codeunit 78652 "NCA Kind Owner"
+{
+    var
+        S: Codeunit "NCA Kind Store";
+
+    procedure Run(What: Integer): Text
+    begin
+        S.UseIt(What);
+        ClearAll();
+        exit(S.State());
+    end;
+}
