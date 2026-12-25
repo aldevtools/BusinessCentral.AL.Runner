@@ -260,11 +260,17 @@ impl Session {
         if exceeds_a_load(rows as usize) || (rows == 0 && !stays) {
             return Ok(false);
         }
-        if rows == 0 || again {
-            assume(Assumption::ListHeaderFilterNewLine);
-        }
         let left = self.first_row_left_filter_line(st)?;
         let earlier = st.borrow_mut().filter_line.take();
+        // A view without rows on a line that never held any reads as it did before this refresh on a page with
+        // OnAfterGetRecord alone or with all three triggers (the `_NoRow*` tests of tests/neighbors/list-new-line-refresh
+        // give the same text on both binaries), so it takes no id there.
+        let unchanged = rows == 0
+            && matches!((curr, get, new), (false, true, false) | (true, true, true))
+            && !earlier.as_ref().is_some_and(|l| l.rows);
+        if (rows == 0 || again) && !unchanged {
+            assume(Assumption::ListHeaderFilterNewLine);
+        }
         self.read_view_then_new_line(st, stays)?;
         let both = curr && get;
         let only_measured = left || earlier.as_ref().is_some_and(|l| l.only_measured) || (!both && rows > 0);

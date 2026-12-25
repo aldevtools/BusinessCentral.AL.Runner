@@ -4021,6 +4021,28 @@ codeunit 78709 "NLR Rec Other"
         Log: Codeunit "NLR Log";
 
     [Test]
+    procedure Rec_NoRowThenNoRow()
+    var
+        P: TestPage "NLR Rec";
+        Obs: Text;
+    begin
+        Lib.Start(false);
+        P.OpenEdit();
+        Obs += 'open=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(5);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.BatchCtl.SetValue(6);
+        Obs += 'BatchCtl=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'Next=' + Format(P.Next(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        Obs += 'First=' + Format(P.First(), 0, 9) + ',';
+        Obs += '=' + P.NoCtl.Value() + '/' + P.RowBatchCtl.Value() + ':' + Log.Take() + '|';
+        P.Close();
+        Obs += 'close:' + Log.Take();
+        Lib.Check(Obs, '');
+    end;
+
+    [Test]
     procedure Rec_NoRow_None()
     var
         P: TestPage "NLR Rec";
