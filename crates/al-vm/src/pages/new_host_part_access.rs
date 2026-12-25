@@ -25,6 +25,7 @@
 use super::new_host_part_bodies::{
     HostTableRoute, unlinked_controls_plain, unlinked_host_table_is, unlinked_part_table_is,
 };
+use super::new_host_part_rows::refuse_uncelled_call;
 use super::pinned_shape::PinnedPart;
 use super::*;
 use al_builtins::native::AlError;
@@ -51,6 +52,10 @@ impl Session {
         field_read: bool,
         reached_before: bool,
     ) -> Result<bool, Signal> {
+        // On a host that opened as corpus PR 2840 opens it, the calls its cells make on the part and nothing else.
+        let on_part = target.is_none() && matches!(m, PageMethod::First | PageMethod::Visible);
+        let on_field = field_read && matches!(target, Some(ControlTarget::Control(_)));
+        refuse_uncelled_call(host, m, on_part || on_field)?;
         let new_host = {
             let h = host.borrow();
             h.open && h.host.is_none() && h.draft && !h.draft_stored && h.cursor != Cursor::None
@@ -89,7 +94,9 @@ impl Session {
         // R6920_*_OpenNew_* tests: `visible_log` / `editable_log` = `[H.OnInsert:]`).
         let pinned_call = field_read || matches!(m, PageMethod::First | PageMethod::Visible | PageMethod::Editable);
         let host_type = self.engine.object_facts[o].page_type.clone();
-        if !matches!(host_type, Some(al_ir::PageType::Document | al_ir::PageType::Card)) || !field_linked {
+        let cells = host.borrow().open_new_cells;
+        let pinned_host = matches!(host_type, Some(al_ir::PageType::Document | al_ir::PageType::Card));
+        if !(pinned_host || cells) || !field_linked {
             if shows_rows {
                 return unsupported(format!(
                     "{m} on a part while its new host shows rows of the blank key in another part (not pinned)"
@@ -103,6 +110,11 @@ impl Session {
         // which passes clean and does not observe the insert.
         let factbox =
             idx.is_some_and(|i| page_of(&engine, host).controls[i].factbox && !self.extension_chain_part(host, i));
+        // Under assumption `open-new-part-rows` no measured call on a part in the FactBoxes inserts, the first or a later one
+        // (corpus PR 2840 NewHost_{LPFactBox,LPFactBoxRO,ListFactBoxRO}_BlankRows_*: `hosts=0` after the call and after Close).
+        if factbox && cells {
+            return Ok(false);
+        }
         if factbox && pinned_call && !reached_before && !host.borrow().dirty {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FactboxPartCallNoInsert);
             // The host stays unsaved and takes its key next, also while the part shows rows of the blank key.
@@ -141,6 +153,12 @@ impl Session {
         let r = self.save_row(host);
         self.pages.insert_keeps_parts = false;
         self.ret_used = used;
+        // The cells of `open-new-part-rows` hold no insert that fails or is vetoed.
+        if host.borrow().open_new_cells && (matches!(r, Err(Signal::Error(_))) || host.borrow().draft) {
+            return unsupported(format!(
+                "a failed or vetoed insert of the new host that {m} on a part of a ListPlus or List page tried while the part shows rows of the blank key (not pinned)"
+            ));
+        }
         match r {
             // A failed insert that Visible() or Editable() of a field-linked part tried is swallowed (`part_save_swallowed.rs`;
             // corpus:"LT DL Tests" R7031_*).

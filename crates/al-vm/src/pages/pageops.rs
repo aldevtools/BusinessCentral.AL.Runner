@@ -430,7 +430,11 @@ impl Session {
         }
         if method.recv() == PageRecv::TestPart {
             self.first_part_access(st, name, None, false, &[])?;
-        } else if st.borrow().new_host_part_rows
+        } else {
+            super::new_host_part_rows::refuse_uncelled_call(st, name, name == PageMethod::Close)?;
+        }
+        if method.recv() != PageRecv::TestPart
+            && st.borrow().new_host_part_rows
             && st.borrow().host.is_none()
             && (!matches!(
                 name,

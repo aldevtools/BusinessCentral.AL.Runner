@@ -396,6 +396,7 @@ mod moved_rec_parts;
 mod moved_rec_walk;
 mod new_host_part_access;
 mod new_host_part_bodies;
+mod new_host_part_rows;
 mod new_row_focus;
 mod no_row_part_cells;
 mod no_row_part_served;

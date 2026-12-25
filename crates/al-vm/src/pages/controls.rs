@@ -1278,6 +1278,8 @@ impl Session {
 
     fn guard_blank_part_host_control(&self, c: &ControlRef, m: PageMethod, field_read: bool) -> Result<(), Signal> {
         let st = &c.page;
+        let celled = field_read && matches!(c.target, ControlTarget::Control(_));
+        super::new_host_part_rows::refuse_uncelled_call(st, m, celled)?;
         // A new host whose part shows rows of the blank key: a read of a host field and OK are pinned (PartLineBeforeHostKey.al:
         // 2116 QH_BlankRows_ReadHostControl, :1939 QH_BlankRows_OkInvoke), and Activate of a host field: of a non-key field it
         // inserts the host as without the rows, and the part then links to the new key; of the key field it does nothing
@@ -1286,7 +1288,6 @@ impl Session {
         if st.borrow().new_host_part_rows && st.borrow().host.is_none() {
             let ok = matches!(&c.target, ControlTarget::BuiltIn(n) if n == "OK") && m == PageMethod::Invoke;
             let activate = m == PageMethod::Activate && matches!(c.target, ControlTarget::Control(_));
-            let host_field_read = field_read && matches!(c.target, ControlTarget::Control(_));
             let trapped_card_edit = if m == PageMethod::SetValue
                 && let ControlTarget::Control(index) = c.target
             {
@@ -1296,7 +1297,7 @@ impl Session {
             };
             // A second edit may move focus and save the measured two-part draft. The single-part shape is read/Close only.
             let guarded_edit = st.borrow().trapped_blank_part_edit;
-            if !host_field_read && !trapped_card_edit && (guarded_edit || (!ok && !activate)) {
+            if !celled && !trapped_card_edit && (guarded_edit || (!ok && !activate)) {
                 return blank_part_host_refusal(m);
             }
         }
