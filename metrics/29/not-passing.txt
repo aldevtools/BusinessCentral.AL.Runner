@@ -1538,9 +1538,6 @@
 71877 P192_IndexOf_DateTime_Stored
 71878 P192_ArrayAdd_DateTime_Get0
 71878 P192_SetValue_DateTime_Then_Others
-71898 Cleared_Filter_Members
-71898 Unassigned_SetFilter_GetFilter_Range
-71898 Unassigned_SetRange_Forms
 71908 Integer_SubstitutedEmptyTerm
 71923 SaveAs_NoRows_RawBytes
 71944 Excel_ProcessingOnly

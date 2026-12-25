@@ -100,21 +100,19 @@ impl Session {
         f: &mut Frame,
     ) -> Result<Value, Signal> {
         self.ret_used = ret_used;
-        // The variable a KeyRef method is called on, for `keyref_unassigned_measured`; cleared once the native returns.
-        let keyref_call = matches!(
-            recv,
-            Some(Value::Library(al_builtins::library_kind::LibraryKind::KeyRef, _))
-        );
-        if keyref_call {
-            self.keyref_receiver_local = self.keyref_receiver_measured(receiver, f);
+        // The variable a method of a KeyRef or of a FieldRef never assigned is called on, for `keyref_unassigned_measured` and
+        // `fieldref_never_assigned_filter`; cleared once the native returns.
+        let ref_call = crate::unopened_refs::reads_receiver_local(recv.as_ref());
+        if ref_call {
+            self.ref_receiver_local = self.ref_receiver_measured(receiver, f);
         }
         // A background task this call enqueued runs once the call wrote its arguments back; one that a call further out
         // enqueued waits for that call.
         let drain_pending = self.pages.bg_drain_after_call.is_some();
         let before = crate::var_decimal_field::field_receiver_before(receiver, recv.as_ref());
         let ret = al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
-        if keyref_call {
-            self.keyref_receiver_local = false;
+        if ref_call {
+            self.ref_receiver_local = false;
         }
         let ret = match ret {
             Err(e @ Signal::Error(_)) if al_builtins::moduleinfo::writes_var_on_error(id) => {
@@ -202,6 +200,7 @@ impl Session {
             f.locals[*i] = v;
             return Ok(());
         }
+        let v = crate::unopened_refs::fieldref_handed_out(v);
         let v = self.rendered_into_place(p, v, f)?;
         let v = if class == al_builtins::builtin_id::Class::InStreamRead {
             self.fit_stream_read(p, v, f)?
@@ -2019,15 +2018,8 @@ impl Session {
                 al_builtins::library_kind::LibraryKind::FilterPageBuilder,
                 filterpage::copy_for_assignment(&cell),
             ),
-            // `:=` from a KeyRef cleared after it held a key (`recordref_closed::keyref_assigned_copy`); a builtin's write-back
-            // (`Clear` itself) keeps the handle.
-            Value::Library(al_builtins::library_kind::LibraryKind::KeyRef, cell) if assign => {
-                let copy = al_builtins::recordref_closed::keyref_assigned_copy(&cell.borrow());
-                Value::Library(
-                    al_builtins::library_kind::LibraryKind::KeyRef,
-                    copy.map_or(cell, |c| Rc::new(std::cell::RefCell::new(c))),
-                )
-            }
+            // `:=` only: a builtin's write-back (`Clear` itself) keeps the handle.
+            v if assign => crate::unopened_refs::ref_assigned(v),
             v => v,
         };
         // `:=` between records copies the fields into the target record (ADR-010); the target keeps its own SecurityFiltering
@@ -2821,7 +2813,7 @@ pub(crate) fn date_of_key(k: i64) -> Value {
 
 /// A value whose store into a local [`Session::write_as_general`] makes as it is, through `option_param_store` only: a
 /// scalar that owns nothing, and an InStream or OutStream handle. Every check of that function is on another kind of value
-/// (Unknown, SqlCount, a FilterPageBuilder, KeyRef or RecordRef handle, a Record, a Blob) or on another place (a field, a
+/// (Unknown, SqlCount, a FilterPageBuilder, KeyRef, FieldRef or RecordRef handle, a Record, a Blob) or on another place (a field, a
 /// global, an array element).
 #[inline(always)]
 fn stored_as_is(v: &Value) -> bool {
