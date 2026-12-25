@@ -6,7 +6,8 @@
 //! below it that rounds down, and one just above it that raises), the bound is the first whole number above the .NET
 //! maximum; for every other triple it is the smallest result a cell of that triple measures.
 
-use super::super::{Arith, keep_18_digits};
+use super::super::Arith;
+use super::super::quotient::kept_whole_number;
 use super::{digits_18, exact};
 use crate::value::Value;
 use rust_decimal::Decimal;
@@ -34,11 +35,7 @@ pub(super) fn measured_overflow(op: Arith, (l, a): (&Value, Decimal), (r, b): (&
     let Some(bound) = bound(op, l, r) else {
         return false;
     };
-    let kept = |v: &Value, d: Decimal| match v {
-        Value::BigInteger(_) | Value::Duration(_) => keep_18_digits(d),
-        _ => d,
-    };
-    let (a, b) = (kept(l, a), kept(r, b));
+    let (a, b) = (kept_whole_number(l, a), kept_whole_number(r, b));
     if !digits_18(a) || !digits_18(b) {
         return false;
     }
