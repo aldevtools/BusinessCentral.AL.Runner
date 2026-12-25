@@ -1235,22 +1235,6 @@ pub(super) fn log_call(
     })
 }
 
-/// As `log_call`, and the procedure may also be the shared trace's Add (`trace_log_routine`): the next corpus pin's trigger
-/// code of the parts of corpus:"PG SR Split Key RunModal" calls it (tests/al-language/objects/page/properties/autosplitkey/
-/// PGSRLog.Codeunit.al:42 at corpus ae228e042).
-pub(super) fn log_or_trace_call(
-    engine: &crate::Engine,
-    page_tables: &[usize],
-    routine: &ir::Routine,
-    s: &ir::Stmt,
-    formatted: &dyn Fn(&ir::Expr) -> bool,
-    leaf: &dyn Fn(&ir::Expr) -> bool,
-) -> bool {
-    log_call_to(routine, s, formatted, leaf, &|callee, r| {
-        text_log_routine(&engine.program, callee, r) || trace_log_routine(engine, callee, r, page_tables)
-    })
-}
-
 fn log_call_to(
     routine: &ir::Routine,
     s: &ir::Stmt,

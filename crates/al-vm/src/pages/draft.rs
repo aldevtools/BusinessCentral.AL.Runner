@@ -718,7 +718,6 @@ impl Session {
             return Ok(None);
         }
         if draft {
-            self.xrec_of_part_line_saved_on_leave(st)?;
             return self.insert_draft(st).map(|()| None);
         }
         let rec = self.page_rec(st);
@@ -1029,26 +1028,6 @@ impl Session {
         Ok(quiet)
     }
 
-    /// A line of an AutoSplitKey ListPart on a Card host, saved when it is left (Close, another New()), is inserted with the row
-    /// it was started below as xRec, the last row too, or on a part that showed no row with the row the part held before
-    /// (corpus:"PG SK Split Key Other Order"/PkAsc_NewAfterLast `INS 50000 x=40000`, corpus:"PG SK Split Key Other Order"/PkAsc_NewOnEmptyPart
-    /// `INS 20000 x=10000`, corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterLast, corpus:"PG SK Split Key Other Order"/SeqAsc_NewOnEmptyPart `x=30000`, and the other hosts of that file,
-    /// with and without DelayedInsert). A line inserted by a field edit keeps the rule of `insert_draft`.
-    fn xrec_of_part_line_saved_on_leave(&mut self, st: &St) -> Result<(), Signal> {
-        let rec = self.page_rec(st);
-        if !self.has_auto_split_key(st) || !self.is_list(st) || !self.auto_split_part_pinned(st, &rec)? {
-            return Ok(());
-        }
-        let held = {
-            let s = st.borrow();
-            s.after_new.clone().or_else(|| s.empty_part_xrec.clone())
-        };
-        if let Some(held) = held {
-            self.set_xrec_fields(st, held);
-        }
-        Ok(())
-    }
-
     /// For a part whose whole view the client holds (`part_view_held`): whether the line was started below the view's last row.
     /// `None` when the client does not hold the whole view or holds no row.
     pub(super) fn part_line_started_at_view_end(&self, st: &St, anchor: &[Value]) -> Result<Option<bool>, Signal> {
@@ -1319,7 +1298,7 @@ impl Session {
                 .is_none()
             && !self.insert_waits_for_close(st)
         {
-            self.insert_at_second_control(st, setting_value)?;
+            self.insert_draft(st)?;
             self.inserted_outside_view(st, idx)?;
         }
         Ok(())
