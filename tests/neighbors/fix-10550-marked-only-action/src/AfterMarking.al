@@ -1,6 +1,10 @@
 // A stored list of 6 rows whose action turns MarkedOnly on. Every call after it, for each cell of: OnAfterGetRecord alone (G) or
 // with OnAfterGetCurrRecord (C); the list on its first row (1u not marked, 1m marked) or a later one (2m, 3u); no Update (N),
 // Update(false) (F), Update(true) (T); SaveRecord before it (S); the row deleted (D); Rec moved to row 4 before the save (M).
+// The RF_ tests: OnAfterGetRecord unmarks row 2 or filters it out while the refresh runs, or the action takes a filter off so that
+// the marked rows fill a load. BC 28.5 gave their logs too, but not that of the two Range_21 tests: BC reads rows 21 and 22 once more
+// there, and the list keeps main's refresh.
+// Not that of RF_C_Unmark_1 and RF_C_Filter_1 either: BC runs OnAfterGetCurrRecord twice more on a blank Rec (`R2;C0;C0`).
 // Only the cells main answers. The expected log is BC's where BC 28.5 measured the cell (83 cells, corpus pull request 2675),
 // else main's.
 
@@ -137,22 +141,69 @@ codeunit 64714 "MA Cell"
     SingleInstance = true;
 
     procedure Start(NewPos: Text; NewUpd: Text; NewSave: Boolean; NewDelete: Boolean; NewMove: Boolean)
-    var
-        Row: Record "MA Row";
-        i: Integer;
     begin
         Pos := NewPos;
         UpdText := NewUpd;
         SaveFlag := NewSave;
         DeleteFlag := NewDelete;
         MoveFlag := NewMove;
+        InsertRows(6);
+    end;
+
+    procedure StartRefresh(NewShape: Text; RowCount: Integer; NewMarks: Integer)
+    begin
+        Shape := NewShape;
+        Marks := NewMarks;
+        InsertRows(RowCount);
+    end;
+
+    local procedure InsertRows(RowCount: Integer)
+    var
+        Row: Record "MA Row";
+        i: Integer;
+    begin
         LogText := '';
         Row.DeleteAll();
-        for i := 1 to 6 do begin
+        for i := 1 to RowCount do begin
             Row."No." := i;
             Row.Descr := 'r' + Format(i);
             Row.Insert();
         end;
+    end;
+
+    procedure OpenRefresh(var Rec: Record "MA Row")
+    var
+        i: Integer;
+    begin
+        for i := 1 to Marks do begin
+            if Shape = 'Range' then
+                Rec.Get(i + 1)
+            else
+                Rec.Get(2 * i);
+            Rec.Mark(true);
+        end;
+        if Shape = 'Range' then
+            Rec.SetRange("No.", 1, 5);
+        Rec.FindFirst();
+    end;
+
+    procedure ShowMarked(var Rec: Record "MA Row")
+    begin
+        LogText := '';
+        if Shape = 'Range' then
+            Rec.SetRange("No.");
+        Rec.MarkedOnly(true);
+    end;
+
+    procedure DropRow(var Rec: Record "MA Row")
+    begin
+        if Rec."No." = 2 then
+            case Shape of
+                'Unmark':
+                    Rec.Mark(false);
+                'Filter':
+                    Rec.SetFilter("No.", '<>2');
+            end;
     end;
 
     procedure MarkRows(var Rec: Record "MA Row")
@@ -205,6 +256,8 @@ codeunit 64714 "MA Cell"
     end;
 
     var
+        Shape: Text;
+        Marks: Integer;
         Pos: Text;
         UpdText: Text;
         LogText: Text;
@@ -2633,6 +2686,247 @@ codeunit 64716 "MA Get Curr Tests"
     local procedure RowOf(Pos: Text) RowNo: Integer
     begin
         Evaluate(RowNo, CopyStr(Pos, 1, 1));
+    end;
+
+    var
+        Cell: Codeunit "MA Cell";
+}
+page 64717 "MA Refresh"
+{
+    PageType = List;
+    SourceTable = "MA Row";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { }
+                field(Descr; Rec.Descr) { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ShowMarked)
+            {
+                trigger OnAction()
+                begin
+                    Armed := true;
+                    Cell.ShowMarked(Rec);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Cell.OpenRefresh(Rec);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Cell.Log('R' + Format(Rec."No."));
+        if Armed then
+            Cell.DropRow(Rec);
+    end;
+
+    var
+        Cell: Codeunit "MA Cell";
+        Armed: Boolean;
+}
+page 64718 "MA Refresh Curr"
+{
+    PageType = List;
+    SourceTable = "MA Row";
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { }
+                field(Descr; Rec.Descr) { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ShowMarked)
+            {
+                trigger OnAction()
+                begin
+                    Armed := true;
+                    Cell.ShowMarked(Rec);
+                end;
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Cell.OpenRefresh(Rec);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Cell.Log('R' + Format(Rec."No."));
+        if Armed then
+            Cell.DropRow(Rec);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Cell.Log('C' + Format(Rec."No."));
+    end;
+
+    var
+        Cell: Codeunit "MA Cell";
+        Armed: Boolean;
+}
+codeunit 64719 "MA Refresh Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure RF_G_Unmark_1_Close()
+    begin
+        Go('Unmark', 6, 1);
+        Cell.Check('R2;call;');
+    end;
+
+    [Test]
+    procedure RF_G_Unmark_3_Close()
+    begin
+        Go('Unmark', 6, 3);
+        Cell.Check('R2;R4;R6;R4;call;');
+    end;
+
+    [Test]
+    procedure RF_G_Filter_1_Close()
+    begin
+        Go('Filter', 6, 1);
+        Cell.Check('R2;call;');
+    end;
+
+    [Test]
+    procedure RF_G_Filter_3_Close()
+    begin
+        Go('Filter', 6, 3);
+        Cell.Check('R2;R4;R6;R4;call;');
+    end;
+
+    [Test]
+    procedure RF_G_Range_19_Close()
+    begin
+        Go('Range', 30, 19);
+        Cell.Check('R2;R2;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R2;call;');
+    end;
+
+    [Test]
+    procedure RF_G_Range_20_Close()
+    begin
+        Go('Range', 30, 20);
+        Cell.Check('R2;R2;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R21;R2;call;');
+    end;
+
+    [Test]
+    procedure RF_G_Range_21_Close()
+    begin
+        Go('Range', 30, 21);
+        Cell.Check('R2;R2;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R21;R21;R2;call;');
+    end;
+
+    local procedure Go(Shape: Text; RowCount: Integer; Marks: Integer)
+    var
+        P: TestPage "MA Refresh";
+    begin
+        Cell.StartRefresh(Shape, RowCount, Marks);
+        P.OpenEdit();
+        P.First();
+        P.Next();
+        P.ShowMarked.Invoke();
+        Cell.Log('call');
+        P.Close();
+    end;
+
+    var
+        Cell: Codeunit "MA Cell";
+}
+codeunit 64720 "MA Refresh Curr Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure RF_C_Unmark_1_Close()
+    begin
+        Go('Unmark', 6, 1);
+        Cell.Check('R2;call;');
+    end;
+
+    [Test]
+    procedure RF_C_Unmark_3_Close()
+    begin
+        Go('Unmark', 6, 3);
+        Cell.Check('R2;R4;R6;R4;R4;C4;call;');
+    end;
+
+    [Test]
+    procedure RF_C_Filter_1_Close()
+    begin
+        Go('Filter', 6, 1);
+        Cell.Check('R2;call;');
+    end;
+
+    [Test]
+    procedure RF_C_Filter_3_Close()
+    begin
+        Go('Filter', 6, 3);
+        Cell.Check('R2;R4;R6;R4;R4;C4;call;');
+    end;
+
+    [Test]
+    procedure RF_C_Range_19_Close()
+    begin
+        Go('Range', 30, 19);
+        Cell.Check('R2;R2;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R2;R2;C2;call;');
+    end;
+
+    [Test]
+    procedure RF_C_Range_20_Close()
+    begin
+        Go('Range', 30, 20);
+        Cell.Check('R2;R2;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R21;R2;R2;C2;call;');
+    end;
+
+    [Test]
+    procedure RF_C_Range_21_Close()
+    begin
+        Go('Range', 30, 21);
+        Cell.Check('R2;R2;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R21;R2;R2;C2;call;');
+    end;
+
+    local procedure Go(Shape: Text; RowCount: Integer; Marks: Integer)
+    var
+        P: TestPage "MA Refresh Curr";
+    begin
+        Cell.StartRefresh(Shape, RowCount, Marks);
+        P.OpenEdit();
+        P.First();
+        P.Next();
+        P.ShowMarked.Invoke();
+        Cell.Log('call');
+        P.Close();
     end;
 
     var

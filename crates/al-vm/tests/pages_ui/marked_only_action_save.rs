@@ -1,5 +1,6 @@
 //! A page action that saves, and the calls after it (issue 10550). A list that never had MarkedOnly on keeps no marked view:
-//! it is saved and refreshed as any list. The last test is the delete after SaveRecord on a list whose Rec has MarkedOnly.
+//! it is saved and refreshed as any list. The last tests close a list whose Rec has MarkedOnly: after a delete that follows
+//! SaveRecord, and where the refresh reads other rows than the one of any list.
 
 use al_builtins::assumptions::{Assumption, take_hits};
 
@@ -80,8 +81,86 @@ page 51524 "MS Bare List"
     }
     trigger OnOpenPage() begin Rec.Get(2); Rec.Mark(true); Rec.Get(3); Rec.Mark(true); Rec.FindFirst(); end;
 }
+page 51525 "MS Refresh"
+{
+    PageType = List;
+    SourceTable = "MS Row";
+    layout { area(Content) { repeater(R) { field(IdF; Rec.Id) { } } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(Show) { trigger OnAction() begin Rec.MarkedOnly(true); end; }
+            action(ShowWide) { trigger OnAction() begin Rec.SetRange(Id); Rec.MarkedOnly(true); end; }
+            action(ShowUnmark) { trigger OnAction() begin Unmark := true; Rec.MarkedOnly(true); end; }
+        }
+    }
+    trigger OnOpenPage()
+    var R: Record "MS Row"; i: Integer;
+    begin
+        for i := 2 to R.Count() do begin Rec.Get(i); Rec.Mark(true); end;
+        Rec.SetRange(Id, 1, 5);
+        Rec.FindFirst();
+    end;
+    trigger OnAfterGetRecord() begin if Unmark and (Rec.Id = 2) then Rec.Mark(false); end;
+    var Unmark: Boolean;
+}
 codeunit 51522 "MS Test"
 {
+    local procedure OnRowTwo(var P: TestPage "MS Refresh"; Rows: Integer)
+    var R: Record "MS Row"; i: Integer;
+    begin
+        for i := 1 to Rows do begin R.Id := i; R.Insert(); end;
+        P.OpenEdit();
+        P.First();
+        P.Next();
+    end;
+
+    procedure Marked19(): Text
+    var P: TestPage "MS Refresh";
+    begin
+        OnRowTwo(P, 20);
+        P.ShowWide.Invoke();
+        P.Close();
+        exit('closed');
+    end;
+
+    procedure Marked20(): Text
+    var P: TestPage "MS Refresh";
+    begin
+        OnRowTwo(P, 21);
+        P.ShowWide.Invoke();
+        P.Close();
+        exit('closed');
+    end;
+
+    procedure Marked3(): Text
+    var P: TestPage "MS Refresh";
+    begin
+        OnRowTwo(P, 4);
+        P.Show.Invoke();
+        P.Close();
+        exit('closed');
+    end;
+
+    procedure UnmarkedWhileRead(): Text
+    var P: TestPage "MS Refresh";
+    begin
+        OnRowTwo(P, 4);
+        P.ShowUnmark.Invoke();
+        P.Close();
+        exit('closed');
+    end;
+
+    procedure LastUnmarkedWhileRead(): Text
+    var P: TestPage "MS Refresh";
+    begin
+        OnRowTwo(P, 2);
+        P.ShowUnmark.Invoke();
+        P.Close();
+        exit('closed');
+    end;
+
     local procedure Open(var P: TestPage "MS List")
     var R: Record "MS Row"; i: Integer;
     begin
@@ -219,4 +298,22 @@ fn a_delete_after_save_record_on_a_list_that_held_every_row_takes_mains_refresh(
     let got = al_testkit::text(al_testkit::run_in(SRC, "MS Test", "Deleted"));
     assert_eq!(got, "closed");
     assert!(!take_hits().contains(&Assumption::MarkedOnlyActionRows));
+}
+
+/// A test that only closes the list carries the id where the refresh reads other rows than the one of any list: the marked rows
+/// fill a load, or OnAfterGetRecord unmarks the row it starts from (corpus pull request 2675, `G_Range_*` and `G_Unmark_*`).
+#[test]
+fn a_refresh_that_reads_other_rows_than_any_list_is_flagged_at_close() {
+    for (name, flagged) in [
+        ("Marked3", false),
+        ("Marked19", false),
+        ("Marked20", true),
+        ("UnmarkedWhileRead", true),
+        ("LastUnmarkedWhileRead", true),
+    ] {
+        take_hits();
+        let got = al_testkit::text(al_testkit::run_in(SRC, "MS Test", name));
+        assert_eq!(got, "closed", "{name}");
+        assert_eq!(take_hits().contains(&Assumption::MarkedOnlyActionRows), flagged, "{name}");
+    }
 }

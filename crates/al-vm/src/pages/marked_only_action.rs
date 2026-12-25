@@ -53,7 +53,22 @@ impl Session {
             let s = st.borrow();
             (s.marked_action.had_view, s.marked_action.on_before)
         };
-        Ok(had_view || marked_only && !on_before && !self.list_refresh_holds_marked_rows(st)?)
+        Ok(had_view
+            || marked_only
+                && !on_before
+                && !self.marked_rows_past_load_on_short_list(st)?
+                && !self.list_refresh_holds_marked_rows(st)?)
+    }
+
+    /// Whether a list that held all its rows in less than a load has more marked rows than one load now: the action also took a
+    /// filter off. BC reads on past the load there (corpus pull request 2675, `G_Range_21_Close` `...R21;R2;R21;R22;call;R2`),
+    /// which is not built.
+    fn marked_rows_past_load_on_short_list(&mut self, st: &St) -> Result<bool, Signal> {
+        if !st.borrow().window.short_from_start() {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        Ok(exceeds_a_load(self.view_rows(&rec, load_size() + 1)?.len()))
     }
 
     /// Whether the list refresh after CurrPage.Update(false) reads the marked rows and holds them
@@ -569,10 +584,14 @@ impl Session {
         if !was_empty {
             self.populate_current(st)?;
         }
-        // The read ran the page's OnAfterGetRecord, which can unmark the row or filter it out.
-        if !self.settle_in_view(&rec)? {
-            st.borrow_mut().marked_action.unbuilt = true;
-            return Ok(true);
+        // The read ran the page's OnAfterGetRecord, which can unmark the row or filter it out: the refresh of any list stays on
+        // that row.
+        if !matches!(self.settled_row(&rec)?, SettledRow::InView) {
+            assume(Assumption::MarkedOnlyActionRows);
+            if !self.settle_in_view(&rec)? {
+                st.borrow_mut().marked_action.unbuilt = true;
+                return Ok(true);
+            }
         }
         if rec.borrow().key != 0 {
             self.populate_current(st)?;
@@ -625,13 +644,15 @@ impl Session {
     /// Whether the refresh of any list after an action reads the same rows in the same order, so that a test that only closes the
     /// list sees nothing of this module: the first refresh with marked rows on the list of `save_measured_on`, Rec on the row the
     /// refresh starts from; with OnAfterGetRecord alone that row is not the first one held, which is read twice here and there in
-    /// another order. The calls on the marked rows are marked where they start (`marked_only_unshown_call`).
+    /// another order, and the marked rows do not fill a load, whose last row is read twice there (`read_start_after_full_window`).
+    /// The calls on the marked rows are marked where they start (`marked_only_unshown_call`).
     fn reads_as_any_list(&mut self, st: &St, rec: &Rec, with_current: bool) -> Result<bool, Signal> {
         if st.borrow().marked_action.had_view || !self.save_measured_on(st) {
             return Ok(false);
         }
         let key = self.row_key(rec)?;
-        Ok(with_current || !self.stands_on_first_of_view(st, rec, &key)?)
+        Ok(with_current
+            || !fills_a_load(self.view_rows(rec, load_size())?.len()) && !self.stands_on_first_of_view(st, rec, &key)?)
     }
 
     /// The action left the view without rows: the page shows no row and reads none; OnAfterGetCurrRecord runs once on the blank
