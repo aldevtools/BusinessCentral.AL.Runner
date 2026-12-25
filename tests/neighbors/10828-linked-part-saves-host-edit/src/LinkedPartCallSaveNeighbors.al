@@ -1014,6 +1014,240 @@ page 51794 "NB LPS Card NoRepeater"
     }
 }
 
+page 51795 "NB LPS Card SystemPart"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+        area(FactBoxes)
+        {
+            systempart(Links; Links) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 51796 "NB LPS Card PartNested"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+                part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+            }
+        }
+    }
+}
+
+page 51797 "NB LPS Card NameOnly"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+page 51798 "NB LPS Card TwoGroups"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+            group(More)
+            {
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+page 51799 "NB LPS Card NoGroup"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            field(Name; Rec.Name) { ApplicationArea = All; }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+page 51800 "NB LPS Card Grid"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            grid(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+page 51801 "NB LPS Card PartFirst"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+page 51802 "NB LPS Card EmptyActions"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+        }
+    }
+}
+
+page 51803 "NB LPS Lines PartSys"
+{
+    PageType = ListPart;
+    SourceTable = "NB LPS Line";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+            }
+            systempart(Links; Links) { ApplicationArea = All; }
+        }
+    }
+}
+
+page 51804 "NB LPS Card PartSys"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines PartSys") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
+page 51805 "NB LPS Lines PartBeside"
+{
+    PageType = ListPart;
+    SourceTable = "NB LPS Line";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+            }
+            field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+        }
+    }
+}
+
+page 51806 "NB LPS Card PartBeside"
+{
+    PageType = Card;
+    SourceTable = "NB LPS Host";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+            part(Lines; "NB LPS Lines PartBeside") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
 // The shapes main and the head both run; Kept_* keep main's answer.
 codeunit 51750 "NB LPS Trace"
 {
@@ -2652,6 +2886,176 @@ codeunit 51740 "NB LPS Tests"
         P.Name.SetValue('N1');
         Trace := 'typed ' + Log.Take() + Rows();
         Trace += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+    end;
+
+    [Test]
+    procedure Kept_Card_HostSystemPart()
+    var
+        P: TestPage "NB LPS Card SystemPart";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_HostPartNested()
+    var
+        P: TestPage "NB LPS Card PartNested";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_HostNameOnly()
+    var
+        P: TestPage "NB LPS Card NameOnly";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_HostTwoGroups()
+    var
+        P: TestPage "NB LPS Card TwoGroups";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_HostNoGroup()
+    var
+        P: TestPage "NB LPS Card NoGroup";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_HostGrid()
+    var
+        P: TestPage "NB LPS Card Grid";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_HostPartFirst()
+    var
+        P: TestPage "NB LPS Card PartFirst";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_HostEmptyActions()
+    var
+        P: TestPage "NB LPS Card EmptyActions";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_PartSys()
+    var
+        P: TestPage "NB LPS Card PartSys";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
+    end;
+
+    [Test]
+    procedure Kept_Card_PartBeside()
+    var
+        P: TestPage "NB LPS Card PartBeside";
+        R: Text;
+    begin
+        Initialize();
+        AddHost();
+        P.OpenEdit();
+        P.Name.SetValue('N1');
+        R := 'typed ' + Log.Take() + Rows();
+        R += ' read ' + Format(P.Lines.Visible()) + ' ' + Log.Take() + Rows();
+        P.Close();
+        R += ' close ' + Log.Take() + Rows();
+        Error('trace: %1', R);
     end;
 
     local procedure InsertOther()

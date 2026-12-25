@@ -17,9 +17,10 @@
 //! SetValue inserts no row for a host table without the OnRename of the cells that measured that focus (`new_row_focus.rs`),
 //! and a matching row after OpenNew, where main refuses a new unsaved host whose part shows rows of the blank key.
 //!
-//! A blank value typed, a part page that is not a repeater with the one column "Line No.", a property but ApplicationArea on a
-//! column of either page, a host table that does not hold exactly one row at the call, or a stored row with a blank key after
-//! OpenEdit is no cell and keeps main's path.
+//! A blank value typed, a property but ApplicationArea on a control of either page, a host page laid out otherwise than one
+//! group of No. and Name followed by the part (`host_layout_is`), a part page that is not a repeater with the one column
+//! "Line No." (`part_layout_is`), a host table that does not hold exactly one row at the call, or a stored row with a blank key
+//! after OpenEdit is no cell and keeps main's path.
 //!
 //! The part's area decides: the same part in the FactBoxes saves nothing at Visible() and Close saves the edit
 //! (FactBoxLinked_*: `read_log` = `[]`), which is main's path. Every other fact the cells hold fixed is required by equality
@@ -34,6 +35,7 @@
 
 use super::new_host_part_bodies::{LOG_ADD, fields_plain, unlinked_controls_plain};
 use super::part_call_save_pins::LOG;
+use super::part_call_saves_host_edit::NAME;
 use super::pinned_body::{Callees, Names, callee_declarations_are, callees_are_or_trace, table_is};
 use super::pinned_shape::{PartStep, PinnedPart, TestCall};
 use super::*;
@@ -51,13 +53,14 @@ impl Session {
     ///   to a value that is not blank (`one_text_field_edited`); its Rec has no filter and no marks; its table holds that one row
     ///   at the call (`source_table_holds`), with a non-blank key after OpenEdit;
     /// - the two tables: line for line those of the probe, the trigger bodies and field properties included (`tables_are`);
-    /// - the host page: no trigger, groups, fields of Rec without a trigger and this one part, no property but
-    ///   ApplicationArea on a control (`part_pages_are`, `unlinked_controls_plain`);
+    /// - the host page: no trigger, one group holding the fields No. and Name, then this one part outside it, no system part,
+    ///   control add-in or action, no property but ApplicationArea on a control (`part_pages_are`, `host_layout_is`,
+    ///   `unlinked_controls_plain`);
     /// - the part control: in the content area, no trigger, no property but ApplicationArea and SubPageLink; the link is one
     ///   entry `PartField = field(HostKey)` from the first field of the part's key to the host table's one key field, with no
     ///   SubPageView and no Provider (`key_link`);
     /// - the part: a ListPart over a stored table, with no trigger, page extension or subscriber (`part_pages_are`), its page a
-    ///   repeater with the one column "Line No." (`one_line_column`) and no property but ApplicationArea on a control
+    ///   repeater with the one column "Line No." and nothing else (`part_layout_is`), no property but ApplicationArea on a control
     ///   (`unlinked_controls_plain`); its rows as a row cell holds them (`measured_rows`).
     ///
     /// Two facts have no neighbor test because no test can build them: a Provider on the part names a second part, which
@@ -112,14 +115,15 @@ impl Session {
             let part_page = child.borrow().object as usize;
             if !unlinked_controls_plain(&engine, o)
                 || !unlinked_controls_plain(&engine, part_page)
-                || !one_line_column(&page_of(&engine, child).controls, line_field)
+                || !host_layout_is(page_of(&engine, host), host_key_field)
+                || !part_layout_is(page_of(&engine, child), line_field)
             {
                 return Ok(false);
             }
             let Some(idx) = child.borrow().host.as_ref().map(|(_, i)| *i) else {
                 return Ok(false);
             };
-            if !key_link(&page_of(&engine, host).controls[idx], host_key_field, Some(doc_field)) {
+            if !key_link(&page_of(&engine, host).controls[idx], host_key_field, doc_field) {
                 return Ok(false);
             }
         }
@@ -219,12 +223,12 @@ impl Session {
 /// SubPageLink, and links the part by one entry `PartField = field(HostField)` with no SubPageView, Provider or constant,
 /// from `part_key_first` (the first field of the part table's key) to `host_key` (the host table's one key field): the part
 /// control of every host page of corpus PR 2245 (`part(Lines; "LPS Lines") { SubPageLink = "Doc No." = field("No."); }`).
-fn key_link(c: &ir::Control, host_key: usize, part_key_first: Option<usize>) -> bool {
+fn key_link(c: &ir::Control, host_key: usize, part_key_first: usize) -> bool {
     let Some(link) = c.part_link.as_ref() else {
         return false;
     };
     let one_key_entry =
-        matches!(link.entries.as_slice(), [ir::LinkEntry::Field(p, h)] if Some(*p) == part_key_first && *h == host_key);
+        matches!(link.entries.as_slice(), [ir::LinkEntry::Field(p, h)] if *p == part_key_first && *h == host_key);
     let bare = ir::PartLink {
         entries: Vec::new(),
         ..link.clone()
@@ -239,13 +243,37 @@ fn key_link(c: &ir::Control, host_key: usize, part_key_first: Option<usize>) -> 
             .all(|(name, _)| name == "applicationarea" || name == "subpagelink")
 }
 
-/// Whether the controls of a part page are a repeater with one column, bound to `line_field` (the part table's second key
-/// field): the part page of every cell (`repeater(Rows) { field("Line No."; ..) }`), whose Value() read is that column.
-fn one_line_column(controls: &[ir::Control], line_field: usize) -> bool {
-    matches!(controls, [rows, column]
-        if rows.kind == al_ir::ControlKind::Repeater
-            && column.kind == al_ir::ControlKind::Field
-            && matches!(column.binding, ir::Binding::Field(f) if f == line_field))
+/// Whether `page` lays out as the host pages of the cells, control for control: a `group(General)` holding the fields of
+/// Rec `No.` (`key_field`) and `Name`, then the part directly in the content area, and nothing else (no system part,
+/// control add-in or action, which the test client lists as no control).
+fn host_layout_is(page: &ir::Page, key_field: usize) -> bool {
+    let shows = |c: &ir::Control, field: usize| {
+        c.kind == al_ir::ControlKind::Field
+            && c.parent == Some(0)
+            && matches!(c.binding, ir::Binding::Field(f) if f == field)
+    };
+    page.dropped_parts == 0
+        && page.action_areas.is_empty()
+        && matches!(page.controls.as_slice(), [group, key, name, part]
+            if group.kind == al_ir::ControlKind::Group
+                && group.parent.is_none()
+                && !group.fixed_or_grid
+                && shows(key, key_field)
+                && shows(name, NAME)
+                && part.kind == al_ir::ControlKind::Part
+                && part.parent.is_none())
+}
+
+/// Whether `page` lays out as the part page of every cell, `repeater(Rows) { field("Line No."; ..) }` and nothing else:
+/// the one column, bound to `line_field` (the part table's second key field), is the one a Value() read takes.
+fn part_layout_is(page: &ir::Page, line_field: usize) -> bool {
+    page.dropped_parts == 0
+        && page.action_areas.is_empty()
+        && matches!(page.controls.as_slice(), [rows, column]
+            if rows.kind == al_ir::ControlKind::Repeater
+                && column.kind == al_ir::ControlKind::Field
+                && column.parent == Some(0)
+                && matches!(column.binding, ir::Binding::Field(f) if f == line_field))
 }
 
 /// The host table of corpus PR 2245, table 62940 "LPS Host", line for line (`pinned_body::table_lines`): its two triggers

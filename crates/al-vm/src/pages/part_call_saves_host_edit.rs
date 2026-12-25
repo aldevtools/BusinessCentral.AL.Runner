@@ -58,6 +58,9 @@ const TRACE_ADD: &[&str] = &[
      Entry.Insert(); end; end",
 ];
 
+/// The position of the Name field in the probes' host tables.
+pub(super) const NAME: usize = 1;
+
 impl Session {
     /// The first call `m` on part `child` of `host` (on its control `target`, or on the part itself; `field_read`: a
     /// `Value()` read of that control), while `host` holds an unsaved edit of its stored row: on a measured cell it saves
@@ -411,7 +414,6 @@ impl Session {
         target: Option<&ControlTarget>,
     ) -> Result<Option<usize>, Signal> {
         // The Name field of every pinned host table (`part_call_save_pins.rs`): `field 2 "Name": Text[30]`.
-        const NAME: usize = 1;
         if target.is_some() || !matches!(m, PageMethod::Visible | PageMethod::Editable) {
             return Ok(None);
         }
