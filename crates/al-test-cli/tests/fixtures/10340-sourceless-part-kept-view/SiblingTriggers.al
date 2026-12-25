@@ -1,10 +1,27 @@
 // The shape of the Sib_* cells (al-runner issue 10372) under other names: a Document host with its own OnAfterGetRecord, a
 // linked subform with OnAfterGetRecord, a linked list factbox with OnAfterGetCurrRecord, and a page extension that adds a
 // sourceless part and hands it the row from OnAfterGetCurrRecord.
+table 79945 "NSP Line"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; "Line No."; Integer) { }
+        field(3; Message; Text[100]) { }
+    }
+
+    keys
+    {
+        key(PK; "No.", "Line No.") { Clustered = true; }
+    }
+}
+
 page 79940 "NSP Sib Lines"
 {
     PageType = ListPart;
-    SourceTable = "NSP Row";
+    SourceTable = "NSP Line";
     Editable = false;
 
     layout
@@ -129,11 +146,24 @@ codeunit 79944 "NSP Sib Triggers"
         Doc: TestPage "NSP Sib Doc";
     begin
         Check.SeedRows();
+        SeedLines();
         Doc.OpenEdit();
         Row.Get('R2');
         Doc.GoToRecord(Row);
         Doc.Noop.Invoke();
         Check.Expect(Doc.Added.MessageText.Value(), 'Hello from R2');
         Doc.Close();
+    end;
+
+    local procedure SeedLines()
+    var
+        Line: Record "NSP Line";
+    begin
+        Line.DeleteAll();
+        Line."No." := 'R1';
+        Line."Line No." := 1;
+        Line.Insert();
+        Line."No." := 'R2';
+        Line.Insert();
     end;
 }

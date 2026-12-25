@@ -473,16 +473,41 @@ fn unmeasured_actions_beside_row_triggers_are_refused() {
     let saving = changed("CurrPage.Update(false);", "CurrPage.Update(true);");
     let (outcome, marks) = only_test_in(&saving, &with_action(HAND_OVER), SIB);
     assert_refused_by_the_gate("Update(true) from an action", &outcome, &marks);
-    // The sibling's source holds no row although the part loaded one.
-    let deleted = changed_in(
-        &with_action(&format!(
-            "Lines.Get(Rec.\"No.\");\n                    Lines.Delete();\n                    {HAND_OVER}"
-        )),
-        "                trigger OnAction()\n                begin\n                    Lines.Get",
-        "                trigger OnAction()\n                var\n                    Lines: Record \"NSP Row\";\n                begin\n                    Lines.Get",
-    );
-    let (outcome, marks) = only_test_in(PAGES, &deleted, SIB);
-    assert_refused_by_the_gate("a sibling's line deleted before the ask", &outcome, &marks);
+    // The sibling's source holds another number of rows than one: deleted or inserted before the ask, in the action or
+    // before the host moved onto the row.
+    for (label, body) in [
+        (
+            "deleted",
+            "Line.Get(Rec.\"No.\", 1);\n                    Line.Delete();",
+        ),
+        (
+            "inserted",
+            "Line.\"No.\" := Rec.\"No.\";\n                    Line.\"Line No.\" := 2;\n                    Line.Insert();",
+        ),
+    ] {
+        let changed = changed_in(
+            &with_action(&format!("{body}\n                    {HAND_OVER}")),
+            "                trigger OnAction()\n                begin\n                    Line",
+            "                trigger OnAction()\n                var\n                    Line: Record \"NSP Line\";\n                begin\n                    Line",
+        );
+        let (outcome, marks) = only_test_in(PAGES, &changed, SIB);
+        assert_refused_by_the_gate(label, &outcome, &marks);
+    }
+    for (label, from, to) in [
+        (
+            "the row moved to has two lines",
+            "        Line.\"No.\" := 'R2';\n        Line.Insert();",
+            "        Line.\"No.\" := 'R2';\n        Line.Insert();\n        Line.\"Line No.\" := 2;\n        Line.Insert();",
+        ),
+        (
+            "the row moved to has no line",
+            "        Line.\"No.\" := 'R2';\n        Line.Insert();\n",
+            "",
+        ),
+    ] {
+        let (outcome, marks) = only_test_in(PAGES, &changed_in(SIBLINGS, from, to), SIB);
+        assert_refused_by_the_gate(label, &outcome, &marks);
+    }
     for (label, changed) in [
         ("host update after", host_update_after),
         ("host SaveRecord after", saved_after),

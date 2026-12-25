@@ -16,6 +16,7 @@ use al_ir::{self as ir, LinkEntry, PartLink};
 
 use super::code_close_veto::TriggerKind;
 use super::no_source_part_pins::{ROW_TRIGGERS, Route, parts_of};
+use super::parts::LINK_GROUP;
 use super::*;
 
 impl Session {
@@ -95,7 +96,7 @@ impl Session {
         }
         let mut kinds = Vec::new();
         for (idx, sibling) in &shown {
-            match self.measured_sibling(&host_page.controls[*idx], sibling) {
+            match self.measured_sibling(host, *idx, &host_page.controls[*idx], sibling) {
                 Some(kind) if !kinds.contains(&kind) => kinds.push(kind),
                 _ => return false,
             }
@@ -117,7 +118,7 @@ impl Session {
     /// - a ListPart, `Editable = false`, one row, linked by one `field()` alone, without parts, subscriber or
     ///   `SIBLING_PROPERTIES`: outside the FactBoxes with only OnAfterGetRecord, or in them with only
     ///   OnAfterGetCurrRecord.
-    fn measured_sibling(&mut self, control: &ir::Control, sibling: &St) -> Option<Sibling> {
+    fn measured_sibling(&mut self, host: &St, index: usize, control: &ir::Control, sibling: &St) -> Option<Sibling> {
         let engine = self.engine();
         let object = sibling.borrow().object as usize;
         let page_type = engine.object_facts[object].page_type_lower();
@@ -149,7 +150,7 @@ impl Session {
             || !control.part_link.as_ref().is_some_and(measured_link)
             || declares_property(&engine, object, &SIBLING_PROPERTIES)
             || sibling.borrow().window.len() != 1
-            || self.source_rows(sibling) != Some(1)
+            || self.source_rows(host, index, control, sibling) != Some(1)
         {
             return None;
         }
@@ -160,14 +161,18 @@ impl Session {
         }
     }
 
-    /// The rows the source of part `st` holds under its filters now (the window holds those loaded earlier), counted as no
-    /// read of the session. `None` when the runner cannot tell.
-    fn source_rows(&mut self, st: &St) -> Option<usize> {
+    /// The rows the source of part `st` holds now for the host's current row (the window holds those loaded earlier, and
+    /// the part's filters may still name an earlier row), counted as no read of the session. `None` when the runner cannot
+    /// tell.
+    fn source_rows(&mut self, host: &St, index: usize, control: &ir::Control, st: &St) -> Option<usize> {
+        let (link, fields) = self.link_filters(host, index, st, control.part_link.as_ref()?).ok()?;
         let rec = self.page_rec(st);
-        let (table, filters) = {
+        let (table, mut filters) = {
             let r = rec.borrow();
             (r.table, r.filters.clone())
         };
+        filters.retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
+        filters.extend(link);
         let t = self.engine.tables[table as usize].clone()?;
         let cx = self.cx_for(&rec, &t).ok()?;
         let store = self.store_for(&rec).ok()?;
