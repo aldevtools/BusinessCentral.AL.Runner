@@ -258,6 +258,7 @@ fn open_company(
     }
     // Which login the session holds, and whether what it writes is undone (`held_login::LoginPlan`).
     let own_login = steps.own_session.is_some();
+    let before_login = session.global_language();
     let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, after_refusal);
     let (wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
         LoginPlan::Shared { held: shared, runner } => {
@@ -300,7 +301,7 @@ fn open_company(
         LoginPlan::Run => login(session)?,
     };
     session.note_login_end();
-    let hits = hits | held_login::before_onrun(session, scratch.hub_leg);
+    let hits = hits | held_login::before_onrun(session, scratch.hub_leg, before_login);
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
     if let Some(shift) = perturb.work_date {
