@@ -163,3 +163,91 @@ codeunit 52836 "NB Session Rows"
             until Row.Next() = 0;
     end;
 }
+
+// OnRun changes no login table. On BC its row is gone in the codeunit after it, as every row an OnRun wrote there
+// (corpus:"LGN RF R After"/RF_ReadAfter_Rows, 'GLOB rows of this session' 0). The runner keeps it (issue 11837): a test that
+// can tell, one that reads the table and the session's id, carries the assumption.
+codeunit 52837 "NB Y Rows Kept"
+{
+    Subtype = Test;
+    TestPermissions = NonRestrictive;
+
+    trigger OnRun()
+    var
+        Kept: Record "NB Kept Row";
+    begin
+        Kept."Session Id" := SessionId();
+        Kept.Insert();
+    end;
+
+    [Test]
+    procedure Kept_ItsOwnTestSeesTheRow()
+    var
+        Kept: Record "NB Kept Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('1', Format(Kept.Count()), 'rows in the test of the codeunit that added one');
+    end;
+}
+
+codeunit 52838 "NB Z Rows After Kept"
+{
+    Subtype = Test;
+    TestPermissions = NonRestrictive;
+
+    // BC gives 0.
+    [Test]
+    procedure Kept_RowsOfThisSession()
+    var
+        Kept: Record "NB Kept Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Kept.SetRange("Session Id", SessionId());
+        Assert.Equal('1', Format(Kept.Count()), 'rows of this session after a codeunit added one in OnRun');
+    end;
+
+    // Reads the table and not the session's id.
+    [Test]
+    procedure Kept_AllRows()
+    var
+        Kept: Record "NB Kept Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('1', Format(Kept.Count()), 'rows after a codeunit added one in OnRun');
+    end;
+
+    // Reads the session's id and not the table.
+    [Test]
+    procedure Kept_SessionIdOnly()
+    var
+        Assert: Codeunit "NB Assert";
+    begin
+        Assert.Equal('Yes', Format(SessionId() > 0, 0, '<Text>'), 'the session has an id');
+    end;
+}
+
+// OnRun reads the session's id, the test reads the table.
+codeunit 52839 "NB ZA Rows After Kept OnRun"
+{
+    Subtype = Test;
+    TestPermissions = NonRestrictive;
+
+    var
+        OwnId: Integer;
+
+    trigger OnRun()
+    begin
+        OwnId := SessionId();
+    end;
+
+    // BC gives 0.
+    [Test]
+    procedure Kept_IdFromOnRun()
+    var
+        Kept: Record "NB Kept Row";
+        Assert: Codeunit "NB Assert";
+    begin
+        Kept.SetRange("Session Id", OwnId);
+        Assert.Equal('1', Format(Kept.Count()), 'rows of the session OnRun read the id of');
+    end;
+}

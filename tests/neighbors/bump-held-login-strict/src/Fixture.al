@@ -82,6 +82,18 @@ table 52806 "NB Session Row"
     keys { key(PK; "Entry No.", "Kind") { Clustered = true; } }
 }
 
+// No login writes it: a runner 130450 codeunit adds a row of its session in OnRun and changes nothing else.
+table 52807 "NB Kept Row"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Entry No."; Integer) { AutoIncrement = true; }
+        field(2; "Session Id"; Integer) { }
+    }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+}
+
 codeunit 52803 "NB Assert"
 {
     procedure Equal(Expected: Text; Actual: Text; What: Text)
