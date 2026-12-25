@@ -149,7 +149,7 @@ impl RowBlock {
             && !self.eof
             && self.dropped == 0
             && !self.rows.is_empty()
-            && self.rows.len().is_multiple_of(LOAD)
+            && self.rows.len() % LOAD == 0
     }
 
     /// The block holds more rows than one load reads.
