@@ -332,6 +332,7 @@ mod format_type11;
 mod get_field;
 mod get_field_cells;
 mod get_record_only_list;
+mod get_record_only_walk;
 mod gone_after_action;
 mod gone_new_line;
 mod gone_read_only_list;

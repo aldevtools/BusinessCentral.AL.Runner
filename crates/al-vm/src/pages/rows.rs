@@ -1533,6 +1533,9 @@ impl Session {
         {
             return Ok(None);
         }
+        if let Some(moved) = self.get_record_only_move(st, how)? {
+            return Ok(Some(moved));
+        }
         let by_last = std::mem::take(&mut st.borrow_mut().window.by_last);
         let grows = self.grows_one_block(st)?;
         let held_above = (st.borrow().window_held_above).filter(|h| h.rows == st.borrow().window.len());
