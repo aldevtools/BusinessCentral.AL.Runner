@@ -470,6 +470,39 @@ codeunit 50105 "HSC Language Text"
         Lib.Check(OutcomeIn(2060, 399), 'La valeur « 399 » est en dehors de la plage autorisée pour les codes de statut HTTP simulés. Les codes de statut de redirection (3**) ne sont pas autorisés.|InvalidValue');
     end;
 
+    local procedure SetLanguage(Language: Integer)
+    begin
+        GlobalLanguage(Language);
+    end;
+
+    // After the call that set the language has returned, BC writes the text in the old one: main's answer, without a mark.
+    [Test]
+    procedure PinnedCodeAfterAProcedureSetGerman()
+    var
+        Before: Integer;
+        Got: Text;
+    begin
+        Before := GlobalLanguage();
+        SetLanguage(1031);
+        Got := Format(GlobalLanguage(), 0, 9) + Lib.Outcome(418);
+        GlobalLanguage(Before);
+        Lib.Check(Got, '1031' + Lib.NotValid(418));
+    end;
+
+    [Test]
+    procedure PinnedCodeInGermanAfterAProcedureSetEnglish()
+    var
+        Before: Integer;
+        Got: Text;
+    begin
+        Before := GlobalLanguage();
+        GlobalLanguage(1031);
+        SetLanguage(1033);
+        Got := Lib.Outcome(418);
+        GlobalLanguage(Before);
+        Lib.Check(Got, 'Der Wert „418“ ist kein zulässiger HTTP-Statuscode.|InvalidValue');
+    end;
+
     [Test]
     procedure SpanishTextOfAPinnedCode()
     begin

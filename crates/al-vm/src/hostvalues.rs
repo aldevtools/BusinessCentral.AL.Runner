@@ -244,7 +244,7 @@ impl Session {
                     if self.global_language() != *n {
                         self.events.caption_context_revision += 1;
                     }
-                    self.set_language(*n);
+                    self.set_language_in_call(*n);
                     Ok(Value::Null)
                 }
                 other => unsupported(format!(

@@ -113,7 +113,8 @@ fn status_texts(language: i32) -> Option<StatusTexts> {
 /// the newest major for 99, 600, 301 and 304. The rest runs through the entry `http-mocked-status-refused`: a pinned raise with an
 /// unpinned text marks only the readers of the text.
 ///
-/// The text follows `GlobalLanguage`, also inside a report that sets `CurrReport.Language`, so `Ctx::language` is not asked.
+/// The text follows the `GlobalLanguage(n)` of the calls that still run (`Ctx::platform_text_language`), also inside a report that
+/// sets `CurrReport.Language`, so `Ctx::language` is not asked.
 fn status_refusal(c: &dyn Ctx, n: i32) -> Option<AlError> {
     if matches!(
         n,
@@ -121,15 +122,17 @@ fn status_refusal(c: &dyn Ctx, n: i32) -> Option<AlError> {
     ) {
         return None;
     }
-    let language = c.session_locale().map_or(1033, |(language, ..)| language);
+    let language = c.platform_text_language();
+    // The pins of the newest major ran in English throughout.
+    let english_session = language == 1033 && c.session_locale().is_none_or(|(global, ..)| global == 1033);
     let on_every_major = matches!(n, 299 | 418 | 599 | 0 | 999 | 1000 | -1);
     let newest_major = c.http_handler_response_measured();
     let texts = status_texts(language);
     // Under any other id with the English texts the first seven keep the answer they had, unmarked: it is the same text.
     let text_pinned = matches!(texts, Some(StatusTexts::English))
-        && (on_every_major || language == 1033 && newest_major && matches!(n, 99 | 600 | 301 | 304));
+        && (on_every_major || english_session && newest_major && matches!(n, 99 | 600 | 301 | 304));
     let raise_pinned =
-        on_every_major || matches!(n, 301 | 302 | 304) || newest_major && language == 1033 && matches!(n, 99 | 600);
+        on_every_major || matches!(n, 301 | 302 | 304) || newest_major && english_session && matches!(n, 99 | 600);
     let mut text_hits = HitBits::EMPTY;
     if !raise_pinned {
         assume(Assumption::HttpMockedStatusRefused);

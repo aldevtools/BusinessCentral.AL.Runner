@@ -27,3 +27,4 @@ HSC Report Tests::NewCodeInAGermanReport	ASSUMED http-mocked-status-refused (cor
 HSC Page Error::LastErrorTextOfSetValue	ASSUMED http-mocked-status-refused (corpus PR 2818)
 HSC Page Validation Error::ValidationErrorOfTheField	ASSUMED http-mocked-status-refused (corpus PR 2818)
 HSC Background Task::ErrorTextOfATask	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Language Text::PinnedCodeInGermanAfterAProcedureSetEnglish	ASSUMED http-mocked-status-refused (corpus PR 2818)

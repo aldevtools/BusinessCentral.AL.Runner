@@ -657,9 +657,9 @@ fn a_handler_setting_an_invalid_status_raises_invalid_value() {
         Check(Invalid(399), 'The value ''399'' is outside the allowed range for mocked HTTP status codes. Redirect (3**) status codes are not permitted.|InvalidValue');
         Check(Invalid(425), 'The value ''425'' is not a valid HTTP status code.|InvalidValue');
     end;
-    [Test] [HandlerFunctions('StatusHandler')] procedure FrenchText()
+    [Test] [HandlerFunctions('StatusHandler')] procedure SpanishText()
     begin
-        GlobalLanguage(1036);
+        GlobalLanguage(1034);
         if TryStatus(418) then Error('no error');
         Check(GetLastErrorCode(), 'InvalidValue');
         Check(GetLastErrorText(), 'x');

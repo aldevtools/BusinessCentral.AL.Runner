@@ -502,6 +502,11 @@ pub trait Ctx: FormatCtx {
     fn session_op(&mut self, id: crate::builtin_id::BuiltinId, _args: &mut [Value]) -> Result<Value, Signal> {
         Err(Signal::unsupported(format!("builtin {id} needs a session")))
     }
+    /// The language of the platform's own texts: the `GlobalLanguage(n)` of the calls that still run, which is not always
+    /// what `GlobalLanguage()` answers. English where the context has no session.
+    fn platform_text_language(&self) -> i32 {
+        1033
+    }
     /// The language id, locale id and Windows time zone name of the running session, which
     /// `SessionSettings.Init` reads. `None` where the context has no host.
     fn session_locale(&self) -> Option<(i32, i32, String)> {
