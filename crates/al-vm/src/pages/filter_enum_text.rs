@@ -229,8 +229,7 @@ impl Session {
     /// - every atom in a measured form;
     /// - no filter on the field, or only the test's own in a measured form;
     /// - for a text with a `=` atom, measured reads after the filter (`only_page_triggers_see_reads`, `extended_reads_measured`);
-    /// - a `=` before an ordinal only on a temporary Worksheet (corpus PR 2827 "WLE Tests" `n_ord_base`, `n_ord_ext`);
-    /// - a `=` atom after a filter on the field not on a Worksheet over a database table (no cell).
+    /// - a `=` before an ordinal only on a temporary Worksheet (corpus PR 2827 "WLE Tests" `n_ord_base`, `n_ord_ext`).
     ///
     /// A `=` cell that `filter_eq_text.rs` pins stays that module's (no assumption there). An empty text, and a blank one of
     /// which no atom stays, are the caller's: they take the filter off.
@@ -264,7 +263,6 @@ impl Session {
         let own_reads = !equals || self.only_page_triggers_see_reads(st);
         let reads = (own_reads || (temporary_worksheet && self.extended_reads_measured(st)))
             && (temporary_worksheet || !atoms.iter().any(equals_ordinal))
-            && (temporary_worksheet || list || !equals || filters == 0)
             && (!equals || !self.declares(st, "onfindrecord") || self.find_worksheet_lands_at_start(st));
         if !(filters == 0 || (filters == 1 && earlier)) || (equals && operator) || !reads {
             return EnumText::Unchanged;

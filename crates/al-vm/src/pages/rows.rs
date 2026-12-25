@@ -675,7 +675,11 @@ impl Session {
                 if let Some(first) = keys.first() {
                     rec.borrow_mut().fields = first.stored.clone().into();
                 }
-                self.nav_next(st, -1)?;
+                // Not after a landing with OnFindRecord(`-`): that window starts at the first row of the view (corpus PR 2713
+                // "EFK Tests" `Landing_*`: `F-;N1>1;N1>1;N1>0;`).
+                if !st.borrow().landed_from_view_start {
+                    self.nav_next(st, -1)?;
+                }
                 if ascending_find_list_ended {
                     st.borrow_mut().window.read_to_end = true;
                 }
