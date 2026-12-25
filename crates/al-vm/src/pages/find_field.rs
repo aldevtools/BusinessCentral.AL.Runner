@@ -58,8 +58,8 @@ impl Session {
         Ok(Value::Boolean(false))
     }
 
-    /// The row on screen, when the measured shape holds and the table no longer has it: a list with a repeater opened to view,
-    /// or a card without one opened to view or to edit, no page trigger, not a part, not a temporary source, standing on an unchanged row (assumption find-field-origin-deleted).
+    /// The row on screen, when the measured shape holds and the table no longer has it: a list with a repeater or a card without
+    /// one, opened to view or to edit, no page trigger, not a part, not a temporary source, standing on an unchanged row (assumption find-field-origin-deleted).
     fn find_origin_deleted(&mut self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
         let standing = {
             let s = st.borrow();
@@ -68,7 +68,7 @@ impl Session {
         };
         let kind = self.engine.object_facts[st.borrow().object as usize].page_type.as_ref();
         let shape = match kind {
-            Some(al_ir::PageType::List) => self.is_list(st) && st.borrow().mode == PageMode::View,
+            Some(al_ir::PageType::List) => self.is_list(st),
             Some(al_ir::PageType::Card) => !self.is_list(st),
             _ => false,
         };
@@ -83,8 +83,7 @@ impl Session {
         Ok(Some(held))
     }
 
-    /// What BC shows after a miss when the row the page stood on is deleted (assumption find-field-origin-deleted): a list shows
-    /// that row again, a card stands on the last row of its view. A search that looked at no row moves nothing.
+    /// What BC shows after a miss when the row the page stood on is deleted (assumption find-field-origin-deleted).
     fn find_miss_after_delete(
         &mut self,
         st: &St,
@@ -92,17 +91,27 @@ impl Session {
         held: Vec<Value>,
         searched: bool,
     ) -> Result<(), Signal> {
+        let list = self.is_list(st);
+        let view = st.borrow().mode == PageMode::View;
         if !searched {
+            // A list opened to view keeps the row on screen; a card and a list opened to edit show none.
             if how == PageMethod::FindFirstField {
                 assume(Assumption::FindFieldOriginDeleted);
+                if !(list && view) {
+                    st.borrow_mut().set_no_row(NoRow::Blank);
+                }
             }
             return Ok(());
         }
-        if self.is_list(st) {
-            assume(Assumption::FindFieldOriginDeleted);
-            self.page_rec(st).borrow_mut().fields = held.into();
-            st.borrow_mut().cursor = Cursor::Row;
-            return self.populate_current(st);
+        if list {
+            // A forward search of a list opened to edit ends on the new line, which shows no row.
+            if view || how == PageMethod::FindPreviousField {
+                assume(Assumption::FindFieldOriginDeleted);
+                self.page_rec(st).borrow_mut().fields = held.into();
+                st.borrow_mut().cursor = Cursor::Row;
+                return self.populate_current(st);
+            }
+            return Ok(());
         }
         // Forward searches already stop on the last row.
         if how == PageMethod::FindPreviousField {
