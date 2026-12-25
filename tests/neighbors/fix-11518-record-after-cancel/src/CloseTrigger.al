@@ -16,6 +16,7 @@ codeunit 61004 "RAC Close Trigger"
         Other: Record "RAC Row";
         Pg: Page "RAC Sets On Close";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);

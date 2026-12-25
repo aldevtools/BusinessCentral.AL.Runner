@@ -14,6 +14,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -27,6 +28,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -40,6 +42,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -53,6 +56,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -66,6 +70,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -80,6 +85,7 @@ codeunit 61001 "RAC Mark Readers"
         R: Record "RAC Row";
         RR: RecordRef;
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -95,6 +101,7 @@ codeunit 61001 "RAC Mark Readers"
         R: Record "RAC Row";
         Other: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -110,6 +117,7 @@ codeunit 61001 "RAC Mark Readers"
         R: Record "RAC Row";
         Other: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -125,6 +133,7 @@ codeunit 61001 "RAC Mark Readers"
         R: Record "RAC Row";
         Other: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -141,6 +150,7 @@ codeunit 61001 "RAC Mark Readers"
         Other: Record "RAC Row";
         V: Variant;
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -156,6 +166,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -169,6 +180,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -182,6 +194,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -195,6 +208,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -208,6 +222,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -221,6 +236,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -235,6 +251,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -249,6 +266,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -262,6 +280,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -275,6 +294,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -289,6 +309,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -304,6 +325,7 @@ codeunit 61001 "RAC Mark Readers"
         R: Record "RAC Row";
         Pg: Page "RAC List";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -319,6 +341,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -334,6 +357,7 @@ codeunit 61001 "RAC Mark Readers"
         R: Record "RAC Row";
         List: TestPage "RAC List";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -348,6 +372,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -361,6 +386,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -375,6 +401,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -389,6 +416,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -402,6 +430,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -416,6 +445,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -431,6 +461,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -447,6 +478,7 @@ codeunit 61001 "RAC Mark Readers"
         R: Record "RAC Row";
         Other: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -463,6 +495,7 @@ codeunit 61001 "RAC Mark Readers"
         R: Record "RAC Row";
         Other: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -478,6 +511,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -493,6 +527,7 @@ codeunit 61001 "RAC Mark Readers"
         R: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -507,6 +542,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -521,6 +557,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
@@ -535,6 +572,7 @@ codeunit 61001 "RAC Mark Readers"
     var
         R: Record "RAC Row";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then

@@ -114,8 +114,12 @@ impl Session {
 
     /// Whether `SetRecord` handed the Page variable a record; `SetTableView` alone keeps a blank one beside its view.
     pub(super) fn handed_by_set_record(&mut self, st: &St) -> bool {
-        let handed = st.borrow().set_record.clone();
-        handed.is_some_and(|r| !self.is_blank_row(&r))
+        let Some(handed) = st.borrow().set_record.clone() else {
+            return false;
+        };
+        // Not `is_blank_row`: it calls no record of a table with a Blob field blank.
+        let initial = self.initial_fields(handed.borrow().table as usize);
+        !Self::same_stored_images(&handed.borrow().fields, &initial)
     }
 
     /// The `RunModal` whose handler closed the page with `TestPage.Close()` leaves `Rec` blank and without filters. For a

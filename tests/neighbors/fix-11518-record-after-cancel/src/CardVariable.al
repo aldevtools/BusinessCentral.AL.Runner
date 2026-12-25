@@ -16,6 +16,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetRecord(R);
@@ -33,6 +34,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -50,6 +52,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetRecord(R);
@@ -68,6 +71,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -86,6 +90,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.LookupMode(true);
@@ -102,6 +107,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetRecord(R);
@@ -120,6 +126,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -139,6 +146,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -157,6 +165,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -177,6 +186,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -198,6 +208,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -219,6 +230,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -240,6 +252,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -262,6 +275,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -284,6 +298,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Step := 'ok';
@@ -304,6 +319,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -323,6 +339,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         R.Reset();
@@ -347,6 +364,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'AB');
         Which := 'A';
         Data.LeaveView('B');
@@ -368,6 +386,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -389,6 +408,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Step := 'cancel';
@@ -409,6 +429,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -429,6 +450,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'A');
         Which := 'A';
         Pg.SetTableView(R);
@@ -451,6 +473,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'AB');
         Which := 'A';
         Pg.SetRecord(R);
@@ -469,6 +492,7 @@ codeunit 61003 "RAC Card Variable"
         Other: Record "RAC Row";
         Pg: Page "RAC Card";
     begin
+        Step := '';
         Data.Rows(R, 'ABC');
         Which := 'B';
         R.Get('B');

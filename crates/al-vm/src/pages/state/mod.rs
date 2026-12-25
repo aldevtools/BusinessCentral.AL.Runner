@@ -795,9 +795,11 @@ pub struct PageState {
     /// The current run is a `RunModal` compiled in the method body of the innermost running `asserterror`
     /// (`Session::run_modal_asserted`, set by `page_var_run_modal` and by the static `Page.RunModal` at each run).
     pub run_asserted: bool,
-    /// The row the page was left on when it closed with LookupOK (`Page.RunModal(Id, Rec)` hands it back to `Rec`).
+    /// The record the closed page hands back (`modal_answer.rs` `note_left_record`): to the `Rec` of `Page.RunModal(Id, Rec)`, and
+    /// with `selection_assumed` to `GetRecord` of a Page variable too.
     pub selection: Option<Vec<Value>>,
-    /// `selection` comes from the measured rule of `modal_answer` where main left the caller's record alone.
+    /// `selection` rests on assumption `modal-builtin-ok-cancel-shapes`: the record it is written into carries the mark of
+    /// `records/handed_back.rs`, so a read of that record flags the test.
     pub selection_assumed: bool,
     /// The current `RunModal` of a Page variable began with the row its earlier run closed on in `Rec` (`page_var_run_modal`).
     pub run_on_held_row: bool,

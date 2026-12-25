@@ -1,7 +1,8 @@
 //! `Page.RunModal(Id, Rec)` whose handler answers OK on a lookup page that shows no row (an empty view of a list that has no
 //! new-row line, corpus:"Test Modal New Row Line"/NotEditable_RunModalById_HasNoNewRowLine NotEditable_RunModalById_HasNoNewRowLine), and a page variable
-//! in lookup mode on such a view.
+//! in lookup mode on such a view. Also the flag of the record a cancelled lookup hands back after its row left the view.
 
+use al_builtins::assumptions::Assumption::ModalBuiltinOkCancelShapes;
 use al_test_cli::report::Outcome;
 
 const OBJECTS: &str = r#"
@@ -167,4 +168,42 @@ fn ok_on_a_static_lookup_whose_row_left_the_view_answers_lookup_ok() {
              R.Get('A'); R.Grp := 'Y'; R.Modify(); P.OK().Invoke(); end;",
     );
     assert_eq!(o[0].1, Outcome::Pass, "{:?}", o[0]);
+}
+
+// The handler changes the shown row out of the view and cancels: the record holds the filtered value and no key (assumption
+// `modal-builtin-ok-cancel-shapes`, measured in a BC container). The read of the record flags the test, not the write of it.
+#[test]
+fn a_record_handed_back_by_a_cancelled_lookup_flags_at_its_read() {
+    let src = format!(
+        "{OBJECTS}\ncodeunit 62702 T {{ Subtype = Test;
+         local procedure Cancelled(var R: Record \"LNR Row\") begin
+             R.DeleteAll(); R.\"No.\" := 'A'; R.Grp := 'X'; R.Insert(); R.SetRange(Grp, 'X');
+             if Page.RunModal(Page::\"LNR Plain List\", R) <> Action::LookupCancel then Error('answer');
+         end;
+         [Test] [HandlerFunctions('LeaveThenCancel')] procedure Read() var R: Record \"LNR Row\"; begin
+             Cancelled(R);
+             if (R.\"No.\" <> '') or (R.Grp <> 'X') then Error('rec %1 %2', R.\"No.\", R.Grp);
+         end;
+         [Test] [HandlerFunctions('LeaveThenCancel')] procedure NeverRead() var R: Record \"LNR Row\"; begin
+             Cancelled(R);
+             R.Reset();
+             if R.Count() <> 1 then Error('count');
+         end;
+         [Test] [HandlerFunctions('LeaveThenCancel')] procedure ReadAfterGet() var R: Record \"LNR Row\"; begin
+             Cancelled(R);
+             R.Get('A');
+             if R.Grp <> 'Y' then Error('grp %1', R.Grp);
+         end;
+         [ModalPageHandler] procedure LeaveThenCancel(var P: TestPage \"LNR Plain List\") var R: Record \"LNR Row\"; begin
+             R.Get('A'); R.Grp := 'Y'; R.Modify(); P.Cancel().Invoke(); end; }}"
+    );
+    let flagged: Vec<(String, bool)> = al_testkit::outcomes_and_marks_alone_in(&src, "T")
+        .into_iter()
+        .map(|(name, outcome, marks)| {
+            assert_eq!(outcome, Outcome::Pass, "{name}");
+            (name, marks.contains(&ModalBuiltinOkCancelShapes))
+        })
+        .collect();
+    let expected = [("Read", true), ("NeverRead", false), ("ReadAfterGet", false)];
+    assert_eq!(flagged, expected.map(|(n, f)| (n.to_string(), f)));
 }

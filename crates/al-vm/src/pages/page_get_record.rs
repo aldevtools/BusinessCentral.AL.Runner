@@ -1,4 +1,7 @@
-//! `Page.GetRecord`, and the case of it after a TestPage handler cancelled a lookup list that showed no row of a table that has rows: the record
+//! `Page.GetRecord`. After a cancelled lookup whose row had left the view it hands back the noted record, under the mark of
+//! `records/handed_back.rs` (`modal_answer.rs` `note_left_record`).
+//!
+//! The case after a TestPage handler cancelled a lookup list that showed no row of a table that has rows: the record
 //! holds the values the page's view filters its primary key fields to (corpus:"LT Y68 Pg Tests"/Q3_TestPageHandler_Cancel_NoRow_NonEditableList
 //! Q3_TestPageHandler_Cancel_NoRow_NonEditableList: `SetRange("No.", 'ZZ')` gives `no=[ZZ] name=[] rank=0`, corpus master
 //! 0d01b0cc). A filter on another field is not carried (corpus:"LT P129 Page Misc"/TV_GetRecord_AfterLookupCancel_FilteredToNoRow
