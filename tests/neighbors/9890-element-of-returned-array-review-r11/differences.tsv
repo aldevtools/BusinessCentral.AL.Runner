@@ -1,1 +1,20 @@
-# Holders of a returned array: what no cell measures stays refused (read) or as on main (CopyArray).
+# Holders of a returned array. An unmeasured holder refuses the element read and keeps main for CopyArray;
+# a holder measured dead (record, page, report, codeunit) raises for both, as the standalone cells on BC 28.5 show.
+X Holder Tests::OfCall_Read	REFUSED an element of a returned array whose holder is gone
+X Holder Tests::OfCodeunit_Copy	REFUSED an element of an array whose owning procedure returned
+X Holder Tests::OfCodeunit_Read	REFUSED an element of an array whose owning procedure returned
+X Holder Tests::OfCodeunits_Read	REFUSED an element of a returned array whose holder is gone
+X Holder Tests::OfGlobal_Read	ASSUMED ran-after-refused-step,returned-array-element (corpus PR 2672)
+X Holder Tests::OfInterface_Read	REFUSED an element of a returned array whose holder is gone
+X Holder Tests::OfPage_Copy	REFUSED an element of an array whose owning procedure returned
+X Holder Tests::OfPage_Read	REFUSED an element of an array whose owning procedure returned
+X Holder Tests::OfRecord_Copy	REFUSED an element of an array whose owning procedure returned
+X Holder Tests::OfRecord_Read	REFUSED an element of an array whose owning procedure returned
+X Holder Tests::OfRecords_Read	REFUSED an element of a returned array whose holder is gone
+X Holder Tests::OfReport_Copy	REFUSED an element of an array whose owning procedure returned
+X Holder Tests::OfReport_Read	REFUSED an element of an array whose owning procedure returned
+X Holder Tests::OfRow_Read	REFUSED an element of a returned array whose holder is gone
+X Holder Tests::OfVariant_Read	REFUSED an element of a returned array whose holder is gone
+X Holder Tests::Ring1_Read	ASSUMED ran-after-refused-step,returned-array-element (corpus PR 2672)
+X Holder Tests::Ring2_Read	ASSUMED ran-after-refused-step,returned-array-element (corpus PR 2672)
+X Holder Tests::Ring3_Read	ASSUMED ran-after-refused-step,returned-array-element (corpus PR 2672)
