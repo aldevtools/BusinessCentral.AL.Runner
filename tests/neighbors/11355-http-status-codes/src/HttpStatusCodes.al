@@ -71,39 +71,7 @@ codeunit 50101 "HSC Kept"
             Lib.Check(Lib.Outcome(Status), Lib.NotValid(Status));
     end;
 
-    // The value types that BC turns into an Integer, with a code main already refuses.
-    [Test]
-    procedure BigInteger418()
-    var
-        Response: TestHttpResponseMessage;
-        Value: BigInteger;
-    begin
-        Value := 418;
-        asserterror Response.HttpStatusCode := Value;
-        Lib.Check(GetLastErrorText() + '|' + GetLastErrorCode(), Lib.NotValid(418));
-    end;
-
-    [Test]
-    procedure Decimal418()
-    var
-        Response: TestHttpResponseMessage;
-        Value: Decimal;
-    begin
-        Value := 418;
-        asserterror Response.HttpStatusCode := Value;
-        Lib.Check(GetLastErrorText() + '|' + GetLastErrorCode(), Lib.NotValid(418));
-    end;
-
-    [Test]
-    procedure Option0()
-    var
-        Response: TestHttpResponseMessage;
-        Value: Option A,B;
-    begin
-        asserterror Response.HttpStatusCode := Value;
-        Lib.Check(GetLastErrorText() + '|' + GetLastErrorCode(), Lib.NotValid(0));
-    end;
-
+    // A Variant that holds an Integer is one already.
     [Test]
     procedure Variant418()
     var
@@ -158,7 +126,7 @@ codeunit 50102 "HSC Refused"
         Codes: List of [Integer];
         Status: Integer;
     begin
-        Codes.AddRange(99, 104, 199, 209, 225, 227, 419, 420, 425, 427, 430, 432, 450, 452, 499, 509, 512, 600, 998);
+        Codes.AddRange(104, 199, 209, 225, 227, 419, 420, 425, 427, 430, 432, 450, 452, 499, 509, 512, 998);
         foreach Status in Codes do
             Lib.Check(Lib.Outcome(Status), Lib.NotValid(Status));
     end;
@@ -264,13 +232,160 @@ codeunit 50103 "HSC Text"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    [Test]
-    procedure FullTextOf301_302_304()
     var
         Lib: Codeunit "HSC Lib";
+
+    [Test]
+    procedure PinnedCode99()
+    begin
+        Lib.Check(Lib.Outcome(99), Lib.NotValid(99));
+    end;
+
+    [Test]
+    procedure PinnedCode600()
+    begin
+        Lib.Check(Lib.Outcome(600), Lib.NotValid(600));
+    end;
+
+    [Test]
+    procedure PinnedTextOf301()
     begin
         Lib.Check(Lib.Outcome(301), Lib.Redirect(301));
-        Lib.Check(Lib.Outcome(302), Lib.Redirect(302));
+    end;
+
+    [Test]
+    procedure PinnedTextOf304()
+    begin
         Lib.Check(Lib.Outcome(304), Lib.Redirect(304));
+    end;
+
+    [Test]
+    procedure TextOf302()
+    begin
+        Lib.Check(Lib.Outcome(302), Lib.Redirect(302));
+    end;
+}
+
+// The texts in another session language. BC translates them; the code stays.
+codeunit 50104 "HSC Language"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "HSC Lib";
+
+    local procedure OutcomeIn(Language: Integer; Status: Integer) Got: Text
+    var
+        Before: Integer;
+    begin
+        Before := GlobalLanguage();
+        GlobalLanguage(Language);
+        Got := Lib.Outcome(Status);
+        GlobalLanguage(Before);
+    end;
+
+    [Test]
+    procedure EnglishUnitedKingdom()
+    begin
+        Lib.Check(OutcomeIn(2057, 399), Lib.Redirect(399));
+        Lib.Check(OutcomeIn(2057, 425), Lib.NotValid(425));
+    end;
+
+    [Test]
+    procedure German()
+    begin
+        Lib.Check(OutcomeIn(1031, 425), 'Der Wert „425“ ist kein zulässiger HTTP-Statuscode.|InvalidValue');
+    end;
+
+    // Main gave the English text for a code it already refused.
+    [Test]
+    procedure GermanOfAPinnedCode()
+    begin
+        Lib.Check(OutcomeIn(1031, 418), 'Der Wert „418“ ist kein zulässiger HTTP-Statuscode.|InvalidValue');
+    end;
+
+    [Test]
+    procedure Danish()
+    begin
+        Lib.Check(OutcomeIn(1030, 425), 'Værdien "425" er ikke en gyldig HTTP-statuskode.|InvalidValue');
+    end;
+
+    [Test]
+    procedure FrenchCodeOnly()
+    var
+        Response: TestHttpResponseMessage;
+        Before: Integer;
+        Set: Boolean;
+    begin
+        Before := GlobalLanguage();
+        GlobalLanguage(1036);
+        Set := Lib.TrySet(Response, 399);
+        GlobalLanguage(Before);
+        Lib.Check(Format(Set) + GetLastErrorCode(), 'NoInvalidValue');
+    end;
+}
+
+// No text is served in French: reading it is refused. Last, since a refused test marks the later ones.
+codeunit 50105 "HSC Language Text"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure FrenchTextOfAPinnedCode()
+    var
+        Lib: Codeunit "HSC Lib";
+        Before: Integer;
+        Got: Text;
+    begin
+        Before := GlobalLanguage();
+        GlobalLanguage(1036);
+        Got := Lib.Outcome(418);
+        GlobalLanguage(Before);
+        if Got = '' then
+            Error('no text');
+    end;
+}
+
+codeunit 50106 "HSC Value Types"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "HSC Lib";
+
+    // The value types that BC turns into an Integer, with a code main already refuses.
+    [Test]
+    procedure BigInteger418()
+    var
+        Response: TestHttpResponseMessage;
+        Value: BigInteger;
+    begin
+        Value := 418;
+        asserterror Response.HttpStatusCode := Value;
+        Lib.Check(GetLastErrorText() + '|' + GetLastErrorCode(), Lib.NotValid(418));
+    end;
+
+    [Test]
+    procedure Decimal418()
+    var
+        Response: TestHttpResponseMessage;
+        Value: Decimal;
+    begin
+        Value := 418;
+        asserterror Response.HttpStatusCode := Value;
+        Lib.Check(GetLastErrorText() + '|' + GetLastErrorCode(), Lib.NotValid(418));
+    end;
+
+    [Test]
+    procedure Option0()
+    var
+        Response: TestHttpResponseMessage;
+        Value: Option A,B;
+    begin
+        asserterror Response.HttpStatusCode := Value;
+        Lib.Check(GetLastErrorText() + '|' + GetLastErrorCode(), Lib.NotValid(0));
     end;
 }

@@ -1,0 +1,22 @@
+# key	entry
+HSC Refused::Code399	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Refused::EveryOtherRedirectCode	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Refused::CodesBesideTheAcceptedOnes	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Refused::EndsOfTheScannedRange	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Refused::EndsOfInteger	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Refused::RefusedCodeKeepsStatusAndReason	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Refused::CallForm	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Refused::ArrayElement	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Refused::VariantValue	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Refused::InsideAHandler	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Text::PinnedCode99	PINNED corpus:"LT DA Http Handler Odd"/Handler_StatusCodes
+HSC Text::PinnedCode600	PINNED corpus:"LT DA Http Handler Odd"/Handler_StatusCodes
+HSC Text::PinnedTextOf301	PINNED corpus:"LT DA Http Handler Odd"/Handler_StatusCodes
+HSC Text::PinnedTextOf304	PINNED corpus:"LT DA Http Handler Odd"/Handler_StatusCodes
+HSC Text::TextOf302	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Language::EnglishUnitedKingdom	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Language::German	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Language::GermanOfAPinnedCode	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Language::Danish	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Language::FrenchCodeOnly	ASSUMED http-mocked-status-refused (corpus PR 2818)
+HSC Language Text::FrenchTextOfAPinnedCode	REFUSED GetLastErrorText of an error whose text is not pinned
