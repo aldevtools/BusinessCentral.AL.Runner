@@ -1,4 +1,5 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
+use super::split_lines::SplitLines;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -1183,6 +1184,7 @@ impl Session {
             if self.update_on_untouched_draft_row(st)? || self.read_refilled_temp_list(st)? {
                 return Ok(Value::Null);
             }
+            self.split_lines_after_action(st)?;
             if let Some(shape) = empty {
                 if self.empty_page_after_action(st, shape, tally.as_ref())? {
                     return Ok(Value::Null);
@@ -1715,7 +1717,6 @@ impl Session {
             // registered assumption `empty-worksheet-filled-by-action`; a view longer than a window is refused.
             let worksheet =
                 self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Worksheet);
-            self.refuse_rows_stored_with_rec_on_one(st, &rec, shape == EmptyShape::EditList)?;
             if shape != EmptyShape::EditList || !worksheet || self.stored_row(&rec)?.is_some() {
                 return Ok(false);
             }
@@ -2904,9 +2905,9 @@ impl Session {
                 // inserted at Close with the first Line No. of AutoSplitKey (corpus:"LT PnG Refresh"/QL_Jnl_SheetFG2_DeleteNoUpdate_OnlyRow `shown-after-action` T1/B1/0:, `log-close` P.INSR(T1/B1/10000,typed);T.INS(T1/B1/10000,typed)).
                 if filtered {
                     let mut s = st.borrow_mut();
-                    (s.placeholder_line, s.split_burned, s.cursor, s.draft) = (true, false, Cursor::NewLine, true);
+                    (s.placeholder_line, s.cursor, s.draft) = (true, Cursor::NewLine, true);
                     s.left_opened_shape = true;
-                    (s.typed_before_key, s.lower_key, s.split_starts_low) = (false, None, true);
+                    (s.typed_before_key, s.split) = (false, SplitLines::blank_of_empty_list(true));
                     drop(s);
                     self.failed_step_arrives_on_new_line(st)?;
                 }

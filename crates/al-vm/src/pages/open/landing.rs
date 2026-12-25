@@ -559,13 +559,12 @@ impl Session {
         st.borrow_mut().blank_after_empty_last = false;
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
-        self.note_lower_key(st)?;
+        self.split_lines_at_landing(st)?;
         let fresh = self.initial_fields(table);
         rec.borrow_mut().fields = fresh;
         {
             let mut s = st.borrow_mut();
             s.placeholder_line = true;
-            s.split_burned = false;
             s.cursor = Cursor::NewLine;
             s.draft = true;
             s.left_opened_shape = true;

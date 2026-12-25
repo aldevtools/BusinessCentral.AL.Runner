@@ -275,6 +275,9 @@ impl Session {
     ) -> Result<(), Signal> {
         let (rec_bound, own_onvalidate, empty_view) = flags;
         self.validated_row_typed(st, rec_bound, discard)?;
+        if rec_bound {
+            self.fix_split_number(st)?;
+        }
         clear_refused_entries(st, idx);
         self.refresh_after_validate(st, idx, rec_bound, own_onvalidate, empty_view, start)
     }

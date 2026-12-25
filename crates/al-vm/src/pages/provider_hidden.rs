@@ -291,9 +291,8 @@ impl Session {
             let s = child.borrow();
             (
                 s.placeholder_line,
-                s.split_burned,
                 s.typed_before_key,
-                s.split_starts_low,
+                s.split.clone(),
                 s.empty_part_xrec.clone(),
             )
         };
@@ -306,9 +305,8 @@ impl Session {
         s.window.clear();
         (
             s.placeholder_line,
-            s.split_burned,
             s.typed_before_key,
-            s.split_starts_low,
+            s.split,
             s.empty_part_xrec,
         ) = saved;
         drop(s);

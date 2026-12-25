@@ -202,27 +202,6 @@ impl Session {
         Ok(())
     }
 
-    /// An action stored more than one row into an empty top-level AutoSplitKey list (a Worksheet or a List) over a table that is
-    /// not temporary, standing on its new-row line (`edit_list`: the `EmptyShape::EditList` shape), and also put Rec on a stored
-    /// row (`Rec.FindSet()`): BC's next New() takes the key between that row and the next one (the reporter's repro of al-runner
-    /// issue 8344 on BC 29.1, a Worksheet, 15000 between 10000 and 20000), where the runtime went on as after any action and New()
-    /// took a key that is stored, on a List too. What the list holds then is not pinned: refused. A temporary table and a part
-    /// keep their paths.
-    pub(super) fn refuse_rows_stored_with_rec_on_one(
-        &mut self,
-        st: &St,
-        rec: &Rec,
-        edit_list: bool,
-    ) -> Result<(), Signal> {
-        let shape = edit_list && st.borrow().host.is_none() && self.has_auto_split_key(st);
-        if shape && !rec.borrow().temporary && self.stored_row(rec)?.is_some() {
-            return unsupported(
-                "an action that stored rows into an empty list standing on its new-row line and left Rec on a stored row (not pinned)",
-            );
-        }
-        Ok(())
-    }
-
     /// Whether the view of `rec` holds a row before the row it stands on (asked of the table; Rec is put back).
     pub(super) fn has_row_before(&mut self, rec: &Rec) -> Result<bool, Signal> {
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));

@@ -18,6 +18,7 @@
 //! `split_in_view_number` (by `auto_split_key`), `split_view_last_row` (by `part_new_xrec`).
 
 use super::pinned_shape::{PartStep, PinnedPart, TestCall};
+use super::split_lines::{key_number, split_filter};
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -126,7 +127,7 @@ impl Session {
         if !Self::reads_in_view_order(&rec) || !self.has_auto_split_key(st) || !self.auto_split_part_pinned(st, &rec)? {
             return Ok(());
         }
-        let Some(lower) = st.borrow().lower_key.clone() else {
+        let Some(lower) = st.borrow().split.lower().cloned() else {
             return Ok(());
         };
         let table = self.table(&rec)?;
@@ -218,11 +219,9 @@ impl Session {
         ty: &RtType,
         lower: Option<D>,
         upper: Option<D>,
-        from_placeholder: bool,
     ) -> Result<(), Signal> {
         let step = D::from(10000);
         let number = match (lower, upper) {
-            _ if from_placeholder => None,
             (None, _) => Some(self.split_view_free(rec, D::from(20000))?),
             (Some(l), None) if l >= D::ZERO => Some(self.split_view_free(rec, l + step)?),
             (Some(l), Some(u)) if l >= D::ZERO && u > l => {
@@ -270,44 +269,21 @@ impl Session {
 
     /// The number of the first stored row of the part's leading key at `from` (`at_or_after`) or after it, in primary key order.
     /// `Ok(None)` when the key holds no number field; `Ok(Some(None))` when no such row exists.
-    fn split_stored_after(&mut self, rec: &Rec, from: D, at_or_after: bool) -> Result<Option<Option<D>>, Signal> {
+    pub(in crate::pages) fn split_stored_after(&mut self, rec: &Rec, from: D, at_or_after: bool) -> Result<Option<Option<D>>, Signal> {
         let table = self.table(rec)?;
-        let Some((&last, leading)) = table.keys[0].split_last() else {
+        let Some(&last) = table.keys[0].last() else {
             return Ok(None);
         };
-        let ty = table.fields[last].ty.clone();
-        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        {
-            let fields = rec.borrow().fields.clone();
-            let mut p = probe.borrow_mut();
-            p.key = 0;
-            p.ascending = true;
-            p.filters.clear();
-            let mut range = |field: usize, expr| {
-                p.filters.push(al_builtins::filter::FieldFilter {
-                    equal_ends: None,
-                    lang: al_builtins::filter::filter_language(),
-                    field,
-                    expr,
-                    group: 99,
-                })
-            };
-            for &k in leading {
-                range(
-                    k,
-                    al_builtins::filter::FilterExpr::Range(Some(fields[k].clone()), Some(fields[k].clone())),
-                );
-            }
-            let v = ops::convert(Value::Decimal(from), &ty)?;
-            range(
-                last,
-                if at_or_after {
-                    al_builtins::filter::FilterExpr::Range(Some(v), None)
-                } else {
-                    al_builtins::filter::FilterExpr::Gt(v)
-                },
-            );
-        }
+        let v = ops::convert(Value::Decimal(from), &table.fields[last].ty)?;
+        let probe = self.split_leading_probe(rec, true)?;
+        probe.borrow_mut().filters.push(split_filter(
+            last,
+            if at_or_after {
+                al_builtins::filter::FilterExpr::Range(Some(v), None)
+            } else {
+                al_builtins::filter::FilterExpr::Gt(v)
+            },
+        ));
         self.ret_used = true;
         if matches!(
             self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
@@ -317,14 +293,5 @@ impl Session {
         } else {
             Ok(Some(None))
         }
-    }
-}
-
-fn key_number(v: &Value) -> Option<D> {
-    match v {
-        Value::Integer(i) => Some(D::from(*i)),
-        Value::BigInteger(i) => Some(D::from(*i)),
-        Value::Decimal(d) => Some(*d),
-        _ => None,
     }
 }
