@@ -95,6 +95,7 @@ pub(crate) fn note_full_fetch(r: &mut al_builtins::value::RecordState) {
     });
     r.load.partial = false;
     r.load.loaded_without = None;
+    r.load.row_otherwise = false;
 }
 
 /// An `Insert` stored the row of the partial record `r`: the row it holds is the inserted one, so a read of a field that
@@ -386,6 +387,7 @@ impl Session {
         r.load.partial = !matches!(buffer.have, FieldSet::All);
         r.load.buffer = Some(buffer);
         r.load.set_loaded_without(without, t.fields.len());
+        r.load.row_otherwise = false;
         Ok(())
     }
 

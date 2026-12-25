@@ -82,7 +82,7 @@ mod codeunit_read;
 pub(crate) mod row_source;
 pub(crate) use by_value_view::{
     ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, buffer_without, by_value_mark, default_read_isolation,
-    drop_auto_calc, keep_first_view, keep_loaded_without, note_dirty_without, primary_view,
+    drop_auto_calc, keep_first_copy, note_dirty_without, note_row_read, note_row_use, primary_view,
 };
 pub(crate) mod appended_key;
 mod no_company;

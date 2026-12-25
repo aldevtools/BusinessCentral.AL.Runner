@@ -2,7 +2,9 @@
 //! what such a copy holds), and the copy that moves into the session company after ChangeCompany
 //! (`Session::by_value_session_company`).
 
-use super::{Rec, default_read_isolation, normal_field, primary_view, session_table_view, view_mark};
+use super::{
+    Rec, default_read_isolation, keep_loaded_without, normal_field, primary_view, session_table_view, view_mark,
+};
 use crate::Session;
 use crate::records::View;
 use al_builtins::assumptions::{Assumption, assume};
@@ -50,7 +52,10 @@ pub(super) fn drop_load_request(st: &mut RecordState) {
 /// `first`, the copy of the subscriber before. What a subscriber does to the caller's record beside its field values and
 /// loaded fields is not in the next copy (`tests/neighbors/by-value-record-copy`, tests `Event_*_Filter`, `_FilterGroups`,
 /// `_Key`, `_Marks`, `_Company` and `Changed_*`), so the view of `later` rests on what the first copy's rests on.
-pub(crate) fn keep_first_view(first: &RecordState, later: &mut RecordState) {
+///
+/// Without assumption `by-value-record-copy` `later` is the first copy again: its other field values and loaded fields are
+/// marked for the uses that read them (`load_without.rs`).
+pub(crate) fn keep_first_copy(first: &RecordState, later: &mut RecordState) {
     View::of(first).put(later);
     later.company = first.company.clone();
     later.change_company_called = first.change_company_called;
@@ -66,6 +71,8 @@ pub(crate) fn keep_first_view(first: &RecordState, later: &mut RecordState) {
     if later.unpinned_buffer.is_none_or(view_mark) && first.unpinned_buffer.is_none_or(view_mark) {
         later.unpinned_buffer = first.unpinned_buffer;
     }
+    later.load.row_otherwise = !Session::same_stored_images(&first.fields, &later.fields);
+    keep_loaded_without(&first.load, later);
 }
 
 impl Session {

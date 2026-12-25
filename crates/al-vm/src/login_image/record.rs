@@ -126,6 +126,7 @@ struct LoadNode {
     partial: bool,
     write_mark: al_builtins::load_write_mark::WriteMark,
     loaded_without: Option<al_builtins::value::LoadedWithout>,
+    row_otherwise: bool,
 }
 
 #[derive(Debug)]
@@ -428,6 +429,7 @@ impl Walker<'_> {
             partial,
             write_mark,
             loaded_without,
+            row_otherwise,
         } = l;
         if buffer.as_ref().is_some_and(|b| b.row_cache.0.is_some()) {
             return Err(NotImaged::Value {
@@ -465,6 +467,7 @@ impl Walker<'_> {
             partial: *partial,
             write_mark: *write_mark,
             loaded_without: loaded_without.as_deref().cloned(),
+            row_otherwise: *row_otherwise,
         })
     }
 
@@ -697,7 +700,8 @@ impl Maker<'_> {
             }),
             partial: l.partial,
             write_mark: l.write_mark,
-            loaded_without: l.loaded_without.map(Rc::new),
+            loaded_without: l.loaded_without.clone().map(Rc::new),
+            row_otherwise: l.row_otherwise,
         }
     }
 

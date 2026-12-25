@@ -58,9 +58,8 @@ pub(crate) struct EventCall<'a> {
 pub(crate) struct EventCopies {
     /// The arguments that are variables, by position (`CallSite::record_variables`).
     variables: Vec<usize>,
-    /// The parameter, the caller's record and the loaded fields of the first subscriber's copy as handed to it (`None`
-    /// before that copy).
-    sources: Vec<(usize, crate::records::Rec, Option<al_builtins::value::LoadState>)>,
+    /// The parameter, the caller's record and the first subscriber's copy (`None` before it is made).
+    sources: Vec<(usize, crate::records::Rec, Option<crate::records::Rec>)>,
     /// The publisher is one `blob_transfer::measured_publisher` names.
     blob_publisher: bool,
 }
@@ -78,27 +77,16 @@ impl EventCopies {
         self.variables.is_empty() && self.sources.is_empty()
     }
 
-    /// Puts a copy for the next subscriber into `args`: the row the caller's record holds now, with the view of the first copy
-    /// (`keep_first_view`). A copy whose field values are not the ones the subscriber before
-    /// got rests on `by-value-record-copy`; one with other loaded fields than the first copy only does so where they are
-    /// read (`LoadState::loaded_without`).
+    /// Puts a copy for the next subscriber into `args`: the row the caller's record holds now, with everything else of the
+    /// first copy (`keep_first_copy`). The call binds a copy of it, so the first copy stays as it was made.
     fn renew(&mut self, session: &mut Session, args: &mut [Value]) {
-        for (i, source, first_load) in &mut self.sources {
+        for (i, source, first) in &mut self.sources {
             let copy = session.record_by_value_unmeasured(source);
             crate::blob_transfer::publisher_copy(self.blob_publisher, source, &copy);
             if let Value::Record(now) = &copy {
-                let mut now = now.borrow_mut();
-                match (&*first_load, &args[*i]) {
-                    (Some(first), Value::Record(before)) => {
-                        let before = before.borrow();
-                        crate::records::keep_first_view(&before, &mut now);
-                        if !Session::same_stored_images(&before.fields, &now.fields) {
-                            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordCopy);
-                        }
-                        // The copy without the assumption holds the first copy's loaded fields as they were without it.
-                        crate::records::keep_loaded_without(first, &mut now);
-                    }
-                    _ => *first_load = Some(now.load.clone()),
+                match first {
+                    Some(first) => crate::records::keep_first_copy(&first.borrow(), &mut now.borrow_mut()),
+                    None => *first = Some(now.clone()),
                 }
             }
             args[*i] = copy;

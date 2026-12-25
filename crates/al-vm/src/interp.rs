@@ -1768,6 +1768,7 @@ impl Session {
                 self.note_insert_value_read(&rc, &r, *pos);
                 self.failed_insert_id_read(&r, *pos);
                 assumed_value_read(&r.fields, *pos);
+                crate::records::note_row_read(&r);
                 if r.load.tracks_fields() {
                     // A Blob counts as loaded (partial.rs `AreFieldsLoaded`), and a FlowField is no column of the row: their
                     // reads load nothing else (corpus:"LT P81 LoadFields"/CalcFields_OnNotLoadedFlowAndBlob `loaded_qty` No).

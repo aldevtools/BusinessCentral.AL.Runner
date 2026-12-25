@@ -87,9 +87,10 @@ mod fresh_copy;
 mod hand_on;
 mod load_without;
 mod ref_source;
-pub(crate) use fresh_copy::{drop_auto_calc, fresh_copy, keep_first_view};
+pub(crate) use fresh_copy::{drop_auto_calc, fresh_copy, keep_first_copy};
 use fresh_copy::{drop_load_request, fresh_but_request};
-pub(crate) use load_without::{buffer_without, keep_loaded_without, note_dirty_without};
+pub(crate) use load_without::{buffer_without, note_dirty_without, note_row_read, note_row_use};
+use load_without::{keep_loaded_without, with_left_request};
 pub(crate) use ref_source::RefStep;
 
 /// The `RecordState::unpinned_buffer` reason of a by-value copy whose view [`Session::by_value_view`] does not decide.
@@ -531,8 +532,7 @@ fn subscriber_view(s: &RecordState, c: &mut RecordState, arg: EventArg, pinned: 
     }
     // `s` is itself a copy whose fresh view `by-value-record-copy` gives. The subscriber's copy is fresh whatever view `s`
     // has, so it rests on the rule of this function and not on that one.
-    let assumed_source =
-        s.view_assumptions.contains(&Assumption::ByValueRecordCopy) || s.load.list.left_request().is_some();
+    let assumed_source = s.view_assumptions.contains(&Assumption::ByValueRecordCopy);
     // A mark taken off the copy is a change too: main refused the reads it now answers.
     let changed = !holds_fresh_view(s) || s.unpinned_buffer.is_some() || assumed_source;
     let session_filters: Vec<_> = s.filters.iter().filter(|f| f.group == 1).cloned().collect();
@@ -1499,7 +1499,8 @@ impl Session {
     /// - Last, whichever case gave the view: a copy [`Session::record_copy_measured`] names holds no SetLoadFields request.
     ///   `AreFieldsLoaded` of one that drops it here rests on `by-value-record-copy` (`LoadState::loaded_without`).
     pub(crate) fn by_value_view(&self, source: &Rec, copy: &Rec, param: &RtType, call: &ByValueCall, index: usize) {
-        let s = source.borrow();
+        let taken = with_left_request(source);
+        let s = taken.as_ref().unwrap_or(source).borrow();
         let stored_table = matches!(param, RtType::Record(t, false) if *t == s.table
                 && !self.engine.object_facts[*t as usize].temporary())
             && !s.temporary;
@@ -1905,6 +1906,7 @@ impl Session {
         self.pull_xrec_view(rec);
         serve_event_reads(rec);
         self.note_session_company_handed(rec);
+        note_row_read(&rec.borrow());
         self.mark_view_assumptions(&rec.borrow().view_assumptions);
     }
 

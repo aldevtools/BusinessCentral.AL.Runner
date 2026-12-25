@@ -1,9 +1,9 @@
 //! The assumption id of the loaded fields and the SetLoadFields request of a by-value record copy
 //! (`by-value-record-copy`): every route of a copy, times the state of the caller's record, times what the callee does.
-//! An id is due exactly where the answer is not the one the runner gives without the assumption. Those answers ([`BEFORE`])
-//! are the ones of the runner at main 28754db74836, on the same source.
+//! An id is due exactly where the answer is not the one the runner gives without the assumption ([`ANSWERS`]).
 
 use super::record_copy_reports::run;
+use std::collections::HashMap;
 use std::fmt::Write;
 
 const OBJECTS: &str = r##"
@@ -407,7 +407,7 @@ codeunit 50102 "BLM Sub"
 }
 "##;
 
-/// What the callee does with its copy (`BLM Log`.Use), in the order of the columns of [`BEFORE`].
+/// What the callee does with its copy (`BLM Log`.Use), in the order of the cells of [`ANSWERS`].
 const ACTS: [&str; 31] = [
     "Ask",
     "Read",
@@ -478,6 +478,76 @@ const STATES: [(&str, &str); 5] = [
     ),
 ];
 
+/// Per route and state the answer to each of [`ACTS`], `Y` and `N` for Yes and No, `-` for a refusal and `!` for an error: the
+/// one of the runner without the assumption (main 09b4f41c0f, each test alone; `*` where it marked an id of its own), then
+/// after `>` the one of Business Central (28.5 in a container, each test with its own record variable) where it is another
+/// one. State `None` was not measured there: the answers stay.
+const ANSWERS: [(&str, &str); 11] = [
+    (
+        "Codeunit_None Interface_None Page_None Report_None XmlPort_None Query_None CodeunitEvent1_None \
+         CodeunitEvent2_None CodeunitEvent2Read_None Event1_None Event2_None Event2Read_None Event3Full_None \
+         CopyEvent1_None CopyEvent2Read_None CopyEvent2NoArgs_None CopyEvent3Full_None",
+        "YYY YYY YYY YYY YYY YYY YYY YYY NNY YYY YYY YYY YYY YYY YYY YYY YYY YYY YYY Y Y N N N 0 0 x 0 0 renamed N",
+    ),
+    (
+        "Codeunit_Pending",
+        "NNN NNN YYY YYY NNN YYY YYY YYY NNY YYY YYY YYY YYY YYY YYY YYY YYY YYY YYY Y Y N N N 0 0 x 0 0 renamed N",
+    ),
+    (
+        "Codeunit_Load Codeunit_LoadFilter Interface_LoadFilter CodeunitEvent1_Load CodeunitEvent1_LoadFilter \
+         CodeunitEvent1_LoadGroup4 CodeunitEvent2_Load CodeunitEvent2_LoadFilter CodeunitEvent2_LoadGroup4",
+        "YNN* YYY* YYY YYY YNN* YYY* YYY* YYY* NNY* YYY YYY YYY* YYY* YYY* YYY* YYY* YYY* YYY* YYY* Y Y N N N* 0 0 \
+         x 0 0 renamed N*",
+    ),
+    (
+        "Codeunit_LoadGroup4 Interface_LoadGroup4 Page_LoadFilter Page_LoadGroup4 Report_LoadFilter \
+         Report_LoadGroup4 XmlPort_LoadFilter XmlPort_LoadGroup4 Query_LoadFilter Query_LoadGroup4 Event1_Load \
+         Event1_LoadFilter Event1_LoadGroup4 Event2_Load Event2_LoadFilter Event2_LoadGroup4 CopyEvent1_Load \
+         CopyEvent1_LoadFilter CopyEvent1_LoadGroup4 CopyEvent2NoArgs_Load CopyEvent2NoArgs_LoadFilter \
+         CopyEvent2NoArgs_LoadGroup4",
+        "->YNN ->YYY YNN>YYY YYY ->YNN ->YYY ->YYY ->YYY ->NNY ->YYY YNN>YYY ->YYY ->YYY ->YYY ->YYY ->YYY ->YYY \
+         ->YYY ->YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed ->N",
+    ),
+    (
+        "Interface_Pending Page_Pending XmlPort_Pending Query_Pending",
+        "NNN NNN YNN>YYY YYY NNN YYY YNN>YYY YNY>YYY NNY NNY>YYY YNN>YYY YYY YNN>YYY YNN>YYY YNN*>YYY YYY YNN>YYY \
+         YNN>YYY YNN*>YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed Y>N",
+    ),
+    (
+        "Interface_Load Page_Load Report_Load XmlPort_Load Query_Load",
+        "YNN YYY YNN>YYY YYY YNN YYY YNN>YYY YNY>YYY NNY NNY>YYY YNN>YYY YYY YNN>YYY YNN>YYY YNN*>YYY YYY* YNN>YYY \
+         YNN>YYY YNN*>YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed Y>N",
+    ),
+    (
+        "Report_Pending CodeunitEvent1_Pending CodeunitEvent2_Pending CodeunitEvent2Read_Pending",
+        "NNN* NNN* YYY YYY NNN* YYY* YYY* YYY* NNY* YYY YYY YYY* YYY* YYY* YYY* YYY* YYY* YYY* YYY* Y Y N N N* 0 0 \
+         x 0 0 renamed N*",
+    ),
+    (
+        "CodeunitEvent2Read_Load CodeunitEvent2Read_LoadFilter CodeunitEvent2Read_LoadGroup4",
+        "YNN*>YYY YYY* YYY YYY YNN*>YYY YYY* YYY* YYY* NNY* YYY YYY YYY* YYY* YYY* YYY* YYY* YYY* YYY* YYY* Y Y N \
+         N N* 0 0 x 0 0 renamed N*",
+    ),
+    (
+        "Event1_Pending Event2_Pending Event2Read_Pending CopyEvent1_Pending CopyEvent2Read_Pending \
+         CopyEvent2NoArgs_Pending",
+        "->NNN ->NNN YNN>YYY YYY ->NNN ->YYY ->YYY ->YYY ->NNY ->YYY YNN>YYY ->YYY ->YYY ->YYY ->YYY ->YYY ->YYY \
+         ->YYY ->YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed ->N",
+    ),
+    (
+        "Event2Read_Load Event2Read_LoadFilter Event2Read_LoadGroup4 Event3Full_Load Event3Full_LoadFilter \
+         Event3Full_LoadGroup4 CopyEvent2Read_Load CopyEvent2Read_LoadFilter CopyEvent2Read_LoadGroup4 \
+         CopyEvent3Full_Load CopyEvent3Full_LoadFilter CopyEvent3Full_LoadGroup4",
+        "->YYY ->YYY YNN>YYY YYY ->YYY ->YYY ->YYY ->YYY ->NNY ->YYY YNN>YYY ->YYY ->YYY ->YYY ->YYY ->YYY ->YYY \
+         ->YYY ->YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed ->N",
+    ),
+    (
+        "Event3Full_Pending CopyEvent3Full_Pending",
+        "->YYY ->YYY YYY* YYY ->YYY ->YYY ->YYY ->YYY ->NNY ->YYY YNN>YYY ->YYY ->YYY ->YYY ->YYY ->YYY ->YYY \
+         ->YYY ->YYY N>Y Y N Y>N ->N 9>0 9>0 x 0 !>0 !>renamed ->N",
+    ),
+];
+
 fn source() -> String {
     let mut src = String::from(OBJECTS);
     src += "codeunit 50103 \"BLM Tests\"\n{\n    Subtype = Test;\n\n    var\n        Row: Record \"BLM Row\";\n        \
@@ -501,14 +571,36 @@ fn source() -> String {
     src + "}\n"
 }
 
+/// The answer in a test's outcome, as [`ANSWERS`] writes it.
+fn answer(outcome: &str) -> String {
+    match outcome.split_once('<').and_then(|(_, rest)| rest.split_once('>')) {
+        Some((answer, _)) => answer.replace("Yes", "Y").replace("No", "N"),
+        None if outcome.starts_with("NotRun") => "-".into(),
+        None => "!".into(),
+    }
+}
+
 #[test]
-fn an_id_where_the_answer_is_another_one_than_before() {
-    let src = source();
-    if let Ok(p) = std::env::var("BLM_DUMP") {
-        std::fs::write(p, &src).unwrap();
+fn an_id_where_the_answer_is_another_one_than_without_the_assumption() {
+    let got: HashMap<_, _> = (run(&source(), "BLM Tests").into_iter())
+        .map(|(name, outcome, id)| (name, (answer(&outcome), id)))
+        .collect();
+    let mut wrong = Vec::new();
+    let mut cells = 0;
+    for (records, answers) in ANSWERS {
+        for record in records.split_whitespace() {
+            for (act, cell) in ACTS.iter().zip(answers.split_whitespace()) {
+                let (without, now) = cell.split_once('>').unwrap_or((cell, cell));
+                let due = without != now || without.ends_with('*');
+                let expected = (now.trim_end_matches('*').to_string(), due);
+                let name = format!("{record}_{act}");
+                if got[&name] != expected {
+                    wrong.push(format!("{name}: {:?}, expected {expected:?}", got[&name]));
+                }
+                cells += 1;
+            }
+        }
     }
-    let got = run(&src, "BLM Tests");
-    for (n, o, f) in &got {
-        println!("CELL {n} {f} {o}");
-    }
+    assert_eq!(cells, got.len());
+    assert!(wrong.is_empty(), "{} cells:\n{}", wrong.len(), wrong.join("\n"));
 }

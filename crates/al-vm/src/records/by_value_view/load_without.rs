@@ -10,8 +10,10 @@ use crate::Session;
 use crate::partial::{blob_or_media, in_hand, note_full_fetch, partial_buffer, row_id};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
+use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Buffer, FetchedRow, FieldSet, LoadState, LoadedWithout, RecordState, Value};
 use al_data::{Store, TableDef};
+use std::cell::RefCell;
 use std::rc::Rc;
 
 const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
@@ -26,7 +28,7 @@ pub(crate) fn buffer_without(load: &LoadState) -> Option<Buffer> {
 }
 
 /// `now`, a later subscriber's copy, has other loaded fields than the first copy had (`first`, without the assumption).
-pub(crate) fn keep_loaded_without(first: &LoadState, now: &mut RecordState) {
+pub(super) fn keep_loaded_without(first: &LoadState, now: &mut RecordState) {
     let without = LoadedWithout {
         have: buffer_without(first).map_or(FieldSet::Of(Vec::new()), |b| b.have),
         assigned: Vec::new(),
@@ -51,6 +53,53 @@ pub(crate) fn note_dirty_without(r: &RecordState, changed: Option<usize>) {
     };
     if !same {
         assume(Assumption::ByValueRecordCopy);
+    }
+}
+
+/// `source`, a by-value copy that left its caller's SetLoadFields request behind, as it would be without the assumption:
+/// with that request and the fields it would have loaded. What it hands on goes by that state, so a rule that drops such a
+/// request drops this one too and gives the ids it gives there. `None` where its view rests on an assumption or is marked:
+/// without the assumption the copy refused, and what it hands on keeps the left request.
+pub(super) fn with_left_request(source: &Rec) -> Option<Rec> {
+    let s = source.borrow();
+    if s.load.list.left_request().is_none() || !s.view_assumptions.is_empty() || s.unpinned_buffer.is_some() {
+        return None;
+    }
+    let mut st = s.clone();
+    st.load.buffer = buffer_without(&st.load);
+    st.load.partial = st
+        .load
+        .buffer
+        .as_ref()
+        .is_some_and(|b| !matches!(b.have, FieldSet::All));
+    st.load.loaded_without = None;
+    st.load.list = st.load.list.with_left_request();
+    Some(Rc::new(RefCell::new(st)))
+}
+
+/// A field value of `r` is read, or handed to something that reads it.
+#[inline]
+pub(crate) fn note_row_read(r: &RecordState) {
+    if r.load.row_otherwise {
+        assume(Assumption::ByValueRecordCopy);
+    }
+}
+
+/// Record method `method` of `rec` reads the field values `rec` holds, or those of the record it takes them from: every
+/// method but those that replace the values or read the view, the request and the loaded fields alone. `Copy` takes the
+/// mark with the values (`LoadState::take_loaded`).
+pub(crate) fn note_row_use(method: RecordOp, rec: &Rec, args: &[Value]) {
+    use RecordOp::*;
+    if !matches!(
+        method,
+        Get | Reset | SetLoadFields | AddLoadFields | SetBaseLoadFields | AreFieldsLoaded | Copy
+    ) {
+        note_row_read(&rec.borrow());
+    }
+    if method == TransferFields
+        && let Some(Value::Record(source)) = args.first()
+    {
+        note_row_read(&source.borrow());
     }
 }
 

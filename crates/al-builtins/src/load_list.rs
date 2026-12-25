@@ -70,6 +70,12 @@ impl LoadList {
         }
     }
 
+    /// This list with the request it left with its caller taken: what the copy would hold without the assumption.
+    pub fn with_left_request(mut self) -> LoadList {
+        self.left_with_caller = false;
+        self
+    }
+
     /// See the field: an empty request a Get after a full Get of the row serves fully loaded.
     pub fn empty_served(&self) -> bool {
         self.mark();
