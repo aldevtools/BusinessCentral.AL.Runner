@@ -542,6 +542,9 @@ impl al_builtins::native::Ctx for Session {
     fn session_profile(&self) -> Option<(String, [u8; 16], String)> {
         self.personalization_of_session_user()
     }
+    fn platform_text_language(&self) -> Option<i32> {
+        Session::platform_text_language(self)
+    }
     fn session_locale(&self) -> Option<(i32, i32, String)> {
         Some((
             self.global_language(),
