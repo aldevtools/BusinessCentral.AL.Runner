@@ -1010,7 +1010,7 @@ impl Session {
                 .get_filters(rec, t, crate::views::FiltersOf::Record)
                 .map(|s| Value::Text(s.into())),
             RecordOp::GetFilter => self
-                .field_filter_text(rec, arg_pos(args, 0)?)
+                .record_filter_text(rec, arg_pos(args, 0)?)
                 .map(|s| Value::Text(s.into())),
             RecordOp::GetView => {
                 let use_names = match args.first() {
