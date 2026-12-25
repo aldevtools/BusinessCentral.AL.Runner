@@ -134,12 +134,15 @@ impl Session {
         let language = al_builtins::format::FormatCtx::language(self);
         let p = &self.engine.program;
         let page = &p.objects[object];
-        if !matches!(language, 1031 | 1033) || page.kind != ir::ObjKind::Page || has_property(&page.properties, "CaptionML")
+        if !matches!(language, 1031 | 1033)
+            || page.kind != ir::ObjKind::Page
+            || has_property(&page.properties, "CaptionML")
         {
             return None;
         }
-        let setters: Vec<&al_ir::Object> =
-            extensions_of(p, page).filter(|e| extension_declares_caption(e)).collect();
+        let setters: Vec<&al_ir::Object> = extensions_of(p, page)
+            .filter(|e| extension_declares_caption(e))
+            .collect();
         if setters.is_empty() || setters.iter().any(|e| literal_caption_only(e).is_none()) {
             return None;
         }
@@ -154,7 +157,9 @@ impl Session {
         let mut entries = Vec::new();
         for &e in &setters {
             let entry = unit(e, "PageExtension").ok()?;
-            let source = (language == 1033).then(|| literal_caption_only(e).map(unquote)).flatten();
+            let source = (language == 1033)
+                .then(|| literal_caption_only(e).map(unquote))
+                .flatten();
             if let Some(text) = entry.or(source) {
                 entries.push((e, text));
             }
