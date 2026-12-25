@@ -873,6 +873,112 @@ codeunit 50107 "NB LFY View Tests"
     end;
 }
 
+report 50107 "NB LFY View Pl"
+{
+    FormatRegion = 'pl-PL';
+    ProcessingOnly = true;
+    dataset
+    {
+        dataitem(Item; "NB LFY Row") { RequestFilterFields = Day; }
+    }
+}
+
+// The request page of a report with a region, opened by RunRequestPage: main's texts that stay. They are not BC's.
+codeunit 50109 "NB LFY Page Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        PageText: Text;
+        GiveBack: Boolean;
+
+    local procedure ShowPl(Day: Date)
+    var
+        Row: Record "NB LFY Row";
+        ViewPl: Report "NB LFY View Pl";
+    begin
+        Commit();
+        Row.SetRange(Day, Day);
+        ViewPl.SetTableView(Row);
+        if ViewPl.RunRequestPage() <> '' then;
+    end;
+
+    local procedure ShowFr(FirstDay: Date; LastDay: Date): Text
+    var
+        Row: Record "NB LFY Row";
+        ViewFr: Report "NB LFY View Fr";
+    begin
+        Commit();
+        Row.SetRange(Day, FirstDay, LastDay);
+        ViewFr.SetTableView(Row);
+        exit(ViewFr.RunRequestPage());
+    end;
+
+    local procedure CheckText(Expected: Text)
+    begin
+        if PageText <> Expected then
+            Error('expected <%1>, got <%2>', Expected, PageText);
+    end;
+
+    [Test]
+    [HandlerFunctions('PlPageHandler')]
+    procedure UnpinnedRegion_Page_2026()
+    begin
+        ShowPl(20260305D);
+        CheckText('05.03.26');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlPageHandler')]
+    procedure UnpinnedRegion_Page_2031()
+    begin
+        ShowPl(20310305D);
+        CheckText('05.03.31');
+    end;
+
+    [Test]
+    [HandlerFunctions('FrPageHandler')]
+    procedure ClosingDate_Page_Fr_2026()
+    begin
+        ShowFr(ClosingDate(20260305D), ClosingDate(20260305D));
+        CheckText('C05/03/26');
+    end;
+
+    [Test]
+    [HandlerFunctions('FrPageHandler')]
+    procedure GivenBack_Page_Fr_Range()
+    begin
+        GiveBack := true;
+        if not ShowFr(20310305D, 20310415D).Contains('=1(2031-03-05..2031-04-15)') then
+            Error('another range');
+    end;
+
+    [Test]
+    [HandlerFunctions('PlPageHandler')]
+    procedure UnpinnedRegion_Page_2039()
+    begin
+        ShowPl(20390305D);
+        CheckText('05.03.39');
+    end;
+
+    [RequestPageHandler]
+    procedure PlPageHandler(var ViewPage: TestRequestPage "NB LFY View Pl")
+    begin
+        PageText := ViewPage.Item.GetFilter(Day);
+        ViewPage.OK().Invoke();
+    end;
+
+    [RequestPageHandler]
+    procedure FrPageHandler(var ViewPage: TestRequestPage "NB LFY View Fr")
+    begin
+        PageText := ViewPage.Item.GetFilter(Day);
+        if GiveBack then
+            ViewPage.Item.SetFilter(Day, PageText);
+        ViewPage.OK().Invoke();
+    end;
+}
+
 report 50106 "NB LFY Reader"
 {
     ProcessingOnly = true;

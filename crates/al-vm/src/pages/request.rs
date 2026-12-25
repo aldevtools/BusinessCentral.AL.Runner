@@ -801,8 +801,9 @@ impl Session {
                          report runs unfiltered; this runtime keeps one filter for both)",
                     );
                 }
+                let object = st.borrow().object as usize;
                 let expr = self
-                    .parse_filter_text(&text, &ty)
+                    .parse_request_page_filter(object, &text, &ty)
                     .map_err(|e| Signal::unsupported(format!("TestFilter.SetFilter: {e}")))?;
                 let mut r = rec.borrow_mut();
                 match r.filters.iter().position(|f| f.field == pos && f.group == 0) {

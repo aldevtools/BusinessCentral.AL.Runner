@@ -79,7 +79,7 @@ impl Session {
     ) -> Result<bool, Signal> {
         let key = self.view_filter_key(f)?;
         let found = from_view.contains(&key);
-        if found && self.report.format_region.is_some() && self.filter_text(&f.expr).ok().as_ref() != Some(&key.2) {
+        if found && self.filter_text(&f.expr).ok().as_ref() != Some(&key.2) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportRegionKeepsTableView);
         }
         Ok(found)
@@ -94,21 +94,62 @@ impl Session {
         ty: &al_builtins::value::RtType,
         f: &al_builtins::filter::FieldFilter,
     ) -> Result<String, Signal> {
-        let engine = self.engine.clone();
-        let property = engine.program.objects[object]
-            .report
-            .as_ref()
-            .and_then(|r| r.format_region.as_ref());
-        let Some(region) =
-            property.filter(|_| self.report.format_region.is_none() && matches!(ty, al_builtins::value::RtType::Date))
-        else {
+        let Some(region) = self.request_page_region(object, ty) else {
             return self.filter_text(&f.expr);
         };
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FilterDateTextFormatRegion);
-        self.report.format_region = Some(region.clone());
-        let text = self.filter_text(&f.expr);
-        self.report.format_region = None;
-        text
+        if al_builtins::format::Region::parse(&region).is_some() {
+            self.report.format_region = Some(region.clone());
+            let text = self.filter_text(&f.expr);
+            self.report.format_region = None;
+            if text.is_ok() {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::FilterDateTextFormatRegion);
+                return text;
+            }
+        }
+        // A closing date and a region without a pin keep the session's text; it is not the region's, so the years that had no text
+        // before stay refused.
+        let days = self.filter_text_with(&f.expr, true)?;
+        if (2039..=2049).any(|y| days.contains(&format!("{y}-"))) {
+            return unsupported(format!(
+                "the text of a date filter in the years 2039 to 2049 on the request page of a report with FormatRegion = '{region}' (not pinned)"
+            ));
+        }
+        self.filter_text(&f.expr)
+    }
+
+    /// The `FormatRegion` property that the date filters of the request page of the report `object` follow while no run has set
+    /// its region.
+    fn request_page_region(&self, object: usize, ty: &al_builtins::value::RtType) -> Option<String> {
+        let property = self.engine.program.objects[object]
+            .report
+            .as_ref()?
+            .format_region
+            .clone()?;
+        (self.report.format_region.is_none() && matches!(ty, al_builtins::value::RtType::Date)).then_some(property)
+    }
+
+    /// The filter a request page handler sets with `text`. A date written as the region of the report writes it, alone or as the
+    /// end of a range, is read in the order of the region (corpus PR 2756, open: "RPT FilterText Region Tests"/
+    /// Report_FormatRegionPropertyFrFR_RequestPageFilterTextGivenBack_SameDay).
+    pub(crate) fn parse_request_page_filter(
+        &self,
+        object: usize,
+        text: &str,
+        ty: &al_builtins::value::RtType,
+    ) -> Result<al_builtins::filter::FilterExpr, String> {
+        let mut date_ctx = self.query_date_context();
+        if let Some(property) = self.request_page_region(object, ty) {
+            date_ctx.region = al_builtins::format::Region::parse(&property);
+        }
+        let region_text = matches!(ty, al_builtins::value::RtType::Date)
+            && date_ctx.region.is_some_and(|r| {
+                let mut ends = text.split("..").filter(|end| !end.is_empty()).peekable();
+                ends.peek().is_some() && ends.all(|end| r.day_of_text(end).is_some())
+            });
+        if region_text {
+            return al_builtins::filter::with_date_context(date_ctx, || self.parse_filter_text(text, ty));
+        }
+        self.parse_filter_text(text, ty)
     }
 
     /// The getter and the setter of `FormatRegion` on the running report. Each arm cites the corpus test that pins it.
