@@ -8,6 +8,7 @@ mod date_forms;
 mod datetime_forms;
 mod duration;
 mod enum_text;
+mod filter_text;
 mod guid_hex_groups;
 use duration::duration;
 mod option_blank;
@@ -1542,6 +1543,17 @@ pub fn evaluate_enum_field(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Valu
     evaluate_with_max(c, a, false, None, false, Place::Field)
 }
 
+/// `Evaluate` without a format number into a number target the pinned corpus measures: `filter_text` reads the texts measured there.
+pub fn evaluate_number(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
+    evaluate_with_max(c, a, false, None, false, Place::Number)
+}
+
+/// `Evaluate` without a format number into a number target only corpus PR 2740 measures, or into a FieldRef: `filter_text` reads
+/// the texts measured there.
+pub fn evaluate_other_number(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Result<Value, Signal> {
+    evaluate_with_max(c, a, false, None, false, Place::OtherNumber)
+}
+
 /// The place the lowering chose an `Evaluate` id for, where a reader needs it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Place {
@@ -1551,6 +1563,12 @@ pub(super) enum Place {
     Variable,
     /// `System.EvaluateEnumField#1`: an Enum record field named directly.
     Field,
+    /// `System.EvaluateNumber#1`: a number target the pinned corpus measures the filter texts on, without a format number
+    /// (al-sema `pinned_number_target`).
+    Number,
+    /// `System.EvaluateOtherNumber#1`: a number target or a FieldRef only corpus PR 2740 measures them on (al-sema
+    /// `probed_number_target`).
+    OtherNumber,
     /// Any other target, and every caller that is no `Evaluate` statement of AL code.
     Other,
 }
@@ -1995,7 +2013,7 @@ fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64, pla
     } else {
         let read = match place {
             Place::Variable => c.evaluate_record_id_variable(text, number),
-            Place::Field | Place::Other => c.evaluate_record_id(text, number),
+            Place::Field | Place::Number | Place::OtherNumber | Place::Other => c.evaluate_record_id(text, number),
         };
         match read {
             Some(Ok(Some(v))) => v,
@@ -2026,7 +2044,7 @@ fn into_record_id(c: &mut dyn Ctx, a: &mut [Value], text: &str, number: i64, pla
 /// corpus:"LT P128 Eval FieldRef": a Text, Code, Integer, Decimal, Boolean, Date and Option field, with the result used). A failure
 /// with the result unused is pinned for an Integer field only (it raises the error of the type), and an Option field with an
 /// OptionCaption is not pinned and stays refused.
-fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value, Signal> {
+fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64, place: Place) -> Result<Value, Signal> {
     let target = match c.evaluate_field_target(&a[0]) {
         Some(t) => t?,
         None => return unsupported("Evaluate into a FieldRef that is not assigned (not pinned)"),
@@ -2094,7 +2112,12 @@ fn into_field_ref(c: &mut dyn Ctx, a: &mut [Value], number: i64) -> Result<Value
     }
     let mut tmp = vec![current, a[1].clone(), Value::Integer(number as i32)];
     // A Date field names any text in the date error, letters too (corpus:"LT N582 Eval FieldRef"/N582_Evaluate_FieldRef_Statement_BadText, `abc`).
-    let ok = evaluate_with_max(c, &mut tmp, !target.option_caption, max, true, Place::Other)?;
+    // The lowering knows only the FieldRef: a field that is no number is read as at any other place (an Enum gate asks for it).
+    let place = match tmp[0] {
+        Value::Decimal(_) | Value::Integer(_) | Value::BigInteger(_) => place,
+        _ => Place::Other,
+    };
+    let ok = evaluate_with_max(c, &mut tmp, !target.option_caption, max, true, place)?;
     if matches!(ok, Value::Boolean(true)) {
         let v = crate::ops::convert(tmp.swap_remove(0), &target.ty)?;
         target.rec.borrow_mut().fields[target.pos] = v;
@@ -2197,7 +2220,7 @@ fn evaluate_with_max(
         ));
     };
     if matches!(&a[0], Value::Library(crate::library_kind::LibraryKind::FieldRef, _)) {
-        return into_field_ref(c, a, number);
+        return into_field_ref(c, a, number, place);
     }
     if matches!(&a[0], Value::Library(crate::library_kind::LibraryKind::RecordId, _)) {
         return into_record_id(c, a, &text, number, place);
@@ -2232,9 +2255,9 @@ fn evaluate_with_max(
             short_us_date::read(c, matches!(a[0], Value::DateTime(_)), &text)?
         }
         Value::Text(_) | Value::Code(_) => text_or_code(c, &a[0], &text, number, max)?,
-        Value::Integer(_) => integer(&text, number)?,
-        Value::BigInteger(_) => big_integer(&text, number)?,
-        Value::Decimal(_) => decimal(&text, number)?,
+        Value::Integer(_) => filter_text::or_rejected(c, place, &text, integer(&text, number))?,
+        Value::BigInteger(_) => filter_text::or_rejected(c, place, &text, big_integer(&text, number))?,
+        Value::Decimal(_) => filter_text::or_rejected(c, place, &text, decimal(&text, number))?,
         Value::Duration(_) => duration(&text, number, c.language())?,
         Value::Boolean(_) => boolean_in_language(c.session_locale().map(|l| l.0), &text, number, c.ret_used())?,
         Value::Guid(_) => guid(&text)?,

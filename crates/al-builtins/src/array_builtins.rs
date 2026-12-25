@@ -1,6 +1,7 @@
 //! `CompressArray` and `CopyArray`.
 //!
-//! Entry points: `compress_array`, `copy_array` (dispatched by `stream::native_for`).
+//! Entry points: `compress_array`, `copy_array` (dispatched by `stream::native_for`), `copy_json_array` (the VM calls it for
+//! an array of a Json type).
 
 use crate::describe::Describe;
 use crate::native::{Ctx, Signal, raise, unsupported};
@@ -42,6 +43,16 @@ pub(crate) fn compress_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Va
 
 /// `CopyArray(NewArray, Array, Position [, Length])` (1-based Position).
 pub(crate) fn copy_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    copy_elements(a, Value::clone)
+}
+
+/// `CopyArray` of an array of a Json type: each element is a new object on the same node (`json/var.rs`).
+pub fn copy_json_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    copy_elements(a, crate::json::array_element_copy)
+}
+
+/// The copy of `CopyArray`, where `copy` gives the copy of one element.
+fn copy_elements(a: &[Value], copy: fn(&Value) -> Value) -> NResult {
     let (dst, src) = (array_of(&a[0])?, array_of(&a[1])?);
     let Value::Integer(pos) = a[2] else {
         return unsupported("CopyArray position that is not an Integer");
@@ -74,7 +85,8 @@ pub(crate) fn copy_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]
         return unsupported("CopyArray range outside the source (not pinned)");
     }
     for i in 0..len {
-        dst[i] = src[pos + i].clone();
+        crate::xml::note_collected(&src[pos + i]);
+        dst[i] = copy(&src[pos + i]);
     }
     Ok(Value::Null)
 }
