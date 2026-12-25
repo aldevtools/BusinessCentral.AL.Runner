@@ -30,10 +30,17 @@ impl KeptState {
 }
 
 /// Adds the marks `from` holds of each [`KeptState`] to `into`: a baseline that takes its rows from elsewhere keeps the
-/// states it holds itself.
+/// states, and so their marks.
 pub fn add_kept_marks(into: &mut RowMarks, from: &RowMarks) {
-    for (&key, &marks) in from.range(KeptState::IsolatedStorage.key()..) {
-        let of = into.entry(key).or_insert(HitBits::EMPTY);
+    for state in [KeptState::IsolatedStorage, KeptState::NumberSequences] {
+        add_state_marks(state, into, from);
+    }
+}
+
+/// [`add_kept_marks`] for one state: a baseline that takes only that state's values from elsewhere.
+pub fn add_state_marks(state: KeptState, into: &mut RowMarks, from: &RowMarks) {
+    if let Some(&marks) = from.get(&state.key()) {
+        let of = into.entry(state.key()).or_insert(HitBits::EMPTY);
         *of = *of | marks;
     }
 }

@@ -1526,3 +1526,270 @@ codeunit 50669 "NB Single Table Reader"
     ];
     assert_marks(&run_marks(apps), "moved-table-stub-of-dependency", 2);
 }
+
+/// A manual binding an earlier install routine left runs in a later one with no other use of the instance that keeps it:
+/// a bound single instance, a bound instance a single instance holds, and a value an event argument handed that one.
+#[test]
+fn a_table_install_code_wrote_from_a_bound_subscriber_carries_the_marks_of_the_earlier_routines() {
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let tables = &LEFT_PLAIN[..LEFT_PLAIN.find("codeunit").expect("a test codeunit")];
+    let installer = r#"
+table 50635 "NB Mark From Held" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+table 50636 "NB Mark Unused" { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { Clustered = true; } } }
+codeunit 50642 "NB Publisher"
+{
+    procedure Fill() begin OnFill(); end;
+    [IntegrationEvent(false, false)] local procedure OnFill() begin end;
+}
+codeunit 50643 "NB Bound Single"
+{
+    SingleInstance = true;
+    EventSubscriberInstance = Manual;
+    var Kept: Integer;
+    procedure Keep(V: Integer) begin Kept := V; end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB Publisher", 'OnFill', '', false, false)]
+    local procedure Fill()
+    var Plain: Record "NB Mark Plain";
+    begin
+        if Kept = 0 then exit;
+        Plain.Id := 1;
+        Plain.Insert();
+    end;
+}
+codeunit 50644 "NB Bound Held"
+{
+    EventSubscriberInstance = Manual;
+    var Kept: Integer;
+    procedure Keep(V: Integer) begin Kept := V; end;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB Publisher", 'OnFill', '', false, false)]
+    local procedure Fill()
+    var FromHeld: Record "NB Mark From Held";
+    begin
+        if Kept = 0 then exit;
+        FromHeld.Id := Kept;
+        FromHeld.Insert();
+    end;
+}
+codeunit 50645 "NB Holder"
+{
+    SingleInstance = true;
+    var Held: Codeunit "NB Bound Held";
+    procedure Bind(V: Integer) begin Held.Keep(V); BindSubscription(Held); end;
+}
+codeunit 50646 "NB Bind Them"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var O: Record AllObj; Single: Codeunit "NB Bound Single"; Holder: Codeunit "NB Holder";
+    begin
+        O.SetRange("Object Type", O."Object Type"::Table);
+        O.SetRange("Object ID", 50600);
+        O.FindFirst();
+        Single.Keep(O."Object ID");
+        BindSubscription(Single);
+        Holder.Bind(1);
+    end;
+}
+codeunit 50647 "NB Raise Fill"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var Publisher: Codeunit "NB Publisher";
+    begin
+        Publisher.Fill();
+    end;
+}
+"#;
+    let readers = r#"
+codeunit 50669 "NB Bound Table Reader"
+{
+    Subtype = Test;
+    [Test]
+    procedure CleanTableNoRoutineWrote()
+    var Unused: Record "NB Mark Unused";
+    begin
+        if not Unused.IsEmpty() then Error('rows');
+    end;
+    [Test]
+    procedure ReadsTheRowOfTheBoundSingle()
+    var Plain: Record "NB Mark Plain";
+    begin
+        if not Plain.Get(1) then Error('no row');
+    end;
+    [Test]
+    procedure ReadsTheRowOfTheHeldInstance()
+    var FromHeld: Record "NB Mark From Held";
+    begin
+        if not FromHeld.Get(1) then Error('no row');
+    end;
+}
+"#;
+    let apps = vec![
+        app("live", &[], MARK_LIVE),
+        app("stub", &["live"], MARK_STUB),
+        app(
+            "main",
+            &["live", "stub", platform],
+            &format!("{installer}{tables}{readers}"),
+        ),
+    ];
+    assert_marks(&run_marks(apps), "moved-table-stub-of-dependency", 3);
+}
+
+/// A later routine hands a bound instance a value through an event; the routine after it reads the value through the
+/// single instance that holds the instance, which the handing routine did not use.
+#[test]
+fn a_value_an_event_handed_a_bound_subscriber_carries_the_marks_through_the_instance_that_holds_it() {
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let tables = &LEFT_PLAIN[..LEFT_PLAIN.find("codeunit").expect("a test codeunit")];
+    let installer = r#"
+codeunit 50642 "NB Publisher"
+{
+    procedure Hand(V: Integer) begin OnHand(V); end;
+    [IntegrationEvent(false, false)] local procedure OnHand(V: Integer) begin end;
+}
+codeunit 50644 "NB Bound Held"
+{
+    EventSubscriberInstance = Manual;
+    var Kept: Integer;
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NB Publisher", 'OnHand', '', false, false)]
+    local procedure Keep(V: Integer) begin Kept := V; end;
+    procedure Get(): Integer begin exit(Kept); end;
+}
+codeunit 50645 "NB Holder"
+{
+    SingleInstance = true;
+    var Held: Codeunit "NB Bound Held";
+    procedure Bind() begin BindSubscription(Held); end;
+    procedure Get(): Integer begin exit(Held.Get()); end;
+}
+codeunit 50646 "NB Bind It"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var Holder: Codeunit "NB Holder";
+    begin
+        Holder.Bind();
+    end;
+}
+codeunit 50647 "NB Hand Over"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var O: Record AllObj; Publisher: Codeunit "NB Publisher";
+    begin
+        O.SetRange("Object Type", O."Object Type"::Table);
+        O.SetRange("Object ID", 50600);
+        O.FindFirst();
+        Publisher.Hand(O."Object ID");
+    end;
+}
+codeunit 50648 "NB Write Held"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var Plain: Record "NB Mark Plain"; Holder: Codeunit "NB Holder";
+    begin
+        Plain.Id := Holder.Get();
+        Plain.Insert();
+    end;
+}
+"#;
+    let readers = r#"
+codeunit 50669 "NB Held Value Reader"
+{
+    Subtype = Test;
+    [Test]
+    procedure CleanTableNoRoutineWrote()
+    var Other: Record "NB Mark Other";
+    begin
+        if not Other.IsEmpty() then Error('rows');
+    end;
+    [Test]
+    procedure ReadsTheRow()
+    var Plain: Record "NB Mark Plain";
+    begin
+        if not Plain.Get(50600) then Error('no row');
+    end;
+}
+"#;
+    let apps = vec![
+        app("live", &[], MARK_LIVE),
+        app("stub", &["live"], MARK_STUB),
+        app(
+            "main",
+            &["live", "stub", platform],
+            &format!("{installer}{tables}{readers}"),
+        ),
+    ];
+    assert_marks(&run_marks(apps), "moved-table-stub-of-dependency", 2);
+}
+
+/// Runner 130450 gives a codeunit's numbers to the later ones and drops its isolated storage writes: only the mark of the
+/// numbers goes with them, not the one of the dropped writes.
+#[test]
+fn numbers_a_rolled_back_codeunit_took_carry_no_mark_of_its_isolated_storage_writes() {
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let main = r#"
+codeunit 50664 "NB Numbers Setup"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    begin
+        IsolatedStorage.Set('plain', 'kept');
+        NumberSequence.Insert('NBS', 1);
+    end;
+}
+codeunit 50665 "NB Numbers Writer"
+{
+    Subtype = Test;
+    [Test]
+    procedure WritesBoth()
+    var O: Record AllObj; N: BigInteger;
+    begin
+        O.SetRange("Object Type", O."Object Type"::Table);
+        O.SetRange("Object ID", 50600);
+        O.FindFirst();
+        IsolatedStorage.Set('dropped', O."Object Name");
+        N := NumberSequence.Next('NBS');
+        N := NumberSequence.Next('NBS');
+    end;
+}
+codeunit 50666 "NB Numbers Reader"
+{
+    Subtype = Test;
+    [Test]
+    procedure CleanReadsWhatInstallStored()
+    var Kept: Text;
+    begin
+        if not IsolatedStorage.Get('plain', Kept) then Error('no value');
+    end;
+    [Test]
+    procedure ReadsTheNumber()
+    begin
+        if NumberSequence.Current('NBS') <> 2 then Error('number %1', NumberSequence.Current('NBS'));
+    end;
+}
+"#;
+    let apps = vec![
+        app("live", &[], MARK_LIVE),
+        app("stub", &["live"], MARK_STUB),
+        app("main", &["live", "stub", platform], main),
+    ];
+    let opts = RunOptions {
+        required_isolation: true,
+        strict_order: true,
+        ..Default::default()
+    };
+    // `WritesBoth` itself carries it.
+    let rt = run_marks_with(apps, None, &opts);
+    let flagged: Vec<_> = (rt.results().into_iter())
+        .map(|r| (r.test.clone(), matches!(r.outcome, Outcome::Pass), !r.assumptions.is_empty()))
+        .collect();
+    let want = [
+        ("WritesBoth", true, true),
+        ("CleanReadsWhatInstallStored", true, false),
+        ("ReadsTheNumber", true, true),
+    ];
+    assert_eq!(flagged, want.map(|(t, p, f)| (t.into(), p, f)));
+}

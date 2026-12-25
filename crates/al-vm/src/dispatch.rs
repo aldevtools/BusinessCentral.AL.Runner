@@ -635,6 +635,7 @@ impl Session {
             if s.manual {
                 for inst in self.bound_instances(s.object) {
                     self.refuse_unpinned_page_binding(&inst)?;
+                    self.claim_carried_binding(&inst);
                     targets.push((s.clone(), inst));
                 }
             } else {

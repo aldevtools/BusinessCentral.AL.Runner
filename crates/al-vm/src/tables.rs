@@ -10,16 +10,20 @@
 //! What install code, a Disabled codeunit, OnRun and the login leave are rows: there the marks stay with the tables that were
 //! written (`RowMarks`, raised by the store at every access), and a test that touches one carries them. Isolated storage and
 //! the number sequences carry marks the same way (`Session::use_kept_state`), and a table an install routine wrote from a
-//! single instance carries the instance's (`Session::claim_install_single_marks`).
+//! single instance carries the instance's (`Session::claim_install_single_marks`), or from a subscriber an earlier routine
+//! left bound those of every single instance used so far (`Session::claim_carried_binding`).
 //! Entry points: `Index`, `Tables::get`, `Session::mark_record_of`, `Session::take_kept_hit_bits`,
 //! `Session::take_marks_for_later`, `Session::mark_tables_written_by`,
 //! `Session::use_kept_state`.
 
 use crate::Session;
+use al_builtins::value::Instance;
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, hit_bits, take_hit_bits};
 use al_data::TableDef;
 use al_data::memory::KeptState;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// Per object of the program: its definition when it is a table.
@@ -104,6 +108,10 @@ pub(crate) struct SessionMarks {
     install_singles: BTreeMap<usize, HitBits>,
     /// An install routine runs: a single instance it first uses is one of an earlier routine.
     pub(crate) in_install_routine: bool,
+    /// While an install routine runs: the instances an earlier routine left bound ([`Session::bound_subscriptions`]).
+    carried_bindings: Vec<usize>,
+    /// The routine that runs took one of them for an event.
+    ran_carried_binding: bool,
 }
 
 fn add_marks(on: &mut RowMarks, tables: BTreeSet<u32>, marks: HitBits) {
@@ -123,11 +131,15 @@ impl Session {
         // Every instance an earlier routine left counts as unused until this one uses it.
         self.singles_unclaimed.extend(self.singletons.keys().copied());
         self.marks.in_install_routine = true;
+        self.marks.carried_bindings = self.bound_subscriptions();
         let out = routine(self);
         self.marks.in_install_routine = false;
+        self.marks.carried_bindings.clear();
+        // An event argument may have reached state that any single instance holds.
+        let ran_bound = std::mem::take(&mut self.marks.ran_carried_binding);
         let marks = self.engine.tables.own(hit_bits());
         for &o in self.singletons.keys() {
-            if marks != HitBits::EMPTY && !self.singles_unclaimed.contains(&o) {
+            if marks != HitBits::EMPTY && (ran_bound || !self.singles_unclaimed.contains(&o)) {
                 let of = self.marks.install_singles.entry(o).or_insert(HitBits::EMPTY);
                 *of = *of | marks;
             }
@@ -222,6 +234,16 @@ impl Session {
                 .copied()
                 .unwrap_or(HitBits::EMPTY),
         );
+    }
+
+    /// An event takes `instance` as a bound manual subscriber. One an earlier install routine left bound holds what that
+    /// routine, or one after it, put there, and only a single instance can have kept it alive: the running routine carries
+    /// the marks of every single instance an earlier routine used.
+    pub(crate) fn claim_carried_binding(&mut self, instance: &Rc<RefCell<Instance>>) {
+        if self.marks.carried_bindings.contains(&(Rc::as_ptr(instance) as usize)) {
+            add_hit_bits((self.marks.install_singles.values()).fold(HitBits::EMPTY, |all, &m| all | m));
+            self.marks.ran_carried_binding = true;
+        }
     }
 
     /// Code calls isolated storage or a number sequence (`state`): it reads the state, and with `writes` it may change it.

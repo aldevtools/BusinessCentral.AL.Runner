@@ -737,7 +737,8 @@ impl Session {
             return None;
         }
         b.sequences.extend(taken);
-        al_data::memory::add_kept_marks(&mut b.marked_tables, &self.store.row_marks());
+        let numbers = al_data::memory::KeptState::NumberSequences;
+        al_data::memory::add_state_marks(numbers, &mut b.marked_tables, &self.store.row_marks());
         Some(Ok(()))
     }
 
