@@ -32,9 +32,13 @@
 //! `Update(false)` too, BC reads the part's row again with `OnFindRecord('=')`, runs the host's OnAfterGetRecord again and then
 //! reads the part a second time without reading its row first (probe PR 2071 `OpenEdit_HostOwnUpdateAfterPart`,
 //! `OpenEdit_HostOwnUpdateBeforePart`). After the second read, the host's close reads the row the part stands on and, on the
-//! cell probe PR 2118 measured the moves of, the host's read of a move refills the part, only after the calls the cells made
+//! cells whose host moves were measured (probe PRs 2118 and 2768), the host's read of a move refills the part, only after
+//! the calls the cells made
 //! (`after_open_calls_measured`); a close after any other call is refused. Every other shape keeps main's path (one read). A find part whose OnOpenPage ends with FindFirst
-//! or Get is no cell: BC's first read asks `=>` there, main's `=><`.
+//! or Get asks `=>` at its open read too (probe PR 2071 `OpenView_CardHost_PartFindFirst`,
+//! `OpenEdit_ListPlus_PartFindFirst`, `OpenView_CardHost_PartGetDay29`; with no earlier open of the host, probe PR 2694);
+//! after it the calls are those of the cells above, the host's moves, OK and a value typed again among them (probe PRs 2747
+//! and 2768, `after_open_calls_measured`).
 //!
 //! A part that opened on the row its OnOpenPage left Rec on (`open/part_rec_row.rs` `open_part_on_moved_rec`, al-runner
 //! issue 10534) reads again from that row after one ask of its host's read, measured by probe PRs 2071 and 2119 on any
@@ -51,7 +55,7 @@ use super::moved_rec_parts::ask_flags;
 use super::part_open_pins::OpenRead;
 use super::part_refill_from_host::{AsksInHostCall, HostRefill, RefillFrom};
 use super::pinned_shape::TestCall;
-use super::state::AfterOpenCall;
+use super::state::{AfterOpenCall, Moves};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -158,15 +162,9 @@ impl Session {
         let Some((asks, host_own)) = st.borrow_mut().open_read_asks.take_from_host_read() else {
             return Ok(());
         };
-        let part_idx = asks[0].0;
         let saves: Vec<bool> = asks.iter().map(|(_, save)| *save).collect();
-        // One part, the host's only one (a second part is not measured at the open).
-        let part = {
-            let h = st.borrow();
-            match (&h.parts[..], h.hidden_parts.is_empty()) {
-                ([(i, p)], true) if *i == part_idx && asks.iter().all(|(a, _)| *a == part_idx) => p.clone(),
-                _ => return Ok(()),
-            }
+        let Some((part_idx, part)) = Self::only_part_asked(&st.borrow(), &asks) else {
+            return Ok(());
         };
         if !waiting.is_empty() || !part.borrow().refresh.asked() {
             return Ok(());
@@ -180,6 +178,9 @@ impl Session {
             // its Next refills it (probe PR 2050 `OpenEdit_Open_PartReadsTwice` `close` `R30;`, `OpenEdit_PartNext_ReadsNothing`
             // `R31;`, `OpenEdit_TwoHostRows_HostNextRefillsThePart` `U(G);R30;F(=>)=Y:30;...`).
             OpenRead::Second => self.refill_part(&part, RefillFrom::Open),
+            // The `=>` cells of an OnOpenPage with FindFirst or Get go on as these after the part's calls (probe PR 2747
+            // `OpenView_CardFindFirst_PartNext_Close` `R31;`, `OpenEdit_PlusFindFirst_PartFirst_Close` nothing).
+            OpenRead::ForwardSecond => self.refill_part(&part, RefillFrom::OpenForward),
             OpenRead::SecondHostMoves => self.refill_part(&part, RefillFrom::OpenHostMoves),
             // A part without OnFindRecord reads again as it opened, from its first row
             // (`OpenEdit_PlainPart_ReadsAgainFromFirstRow` `U(G);P1;...;P20;P1;P1;...;P20;P1;`, the close reads nothing).
@@ -188,6 +189,15 @@ impl Session {
                 self.sync_part(st, part_idx, &part)
             }
             OpenRead::HostOwn => self.refill_part_after_host_own_update(st, &part),
+        }
+    }
+
+    /// The host's only part, its control index and page, when every ask of `asks` is for it (a second part is not measured
+    /// at the open).
+    pub(super) fn only_part_asked(host: &PageState, asks: &[(usize, bool)]) -> Option<(usize, St)> {
+        match (&host.parts[..], host.hidden_parts.is_empty()) {
+            ([(i, p)], true) if asks.iter().all(|(a, _)| a == i) => Some((*i, p.clone())),
+            _ => None,
         }
     }
 
@@ -595,7 +605,9 @@ impl Session {
     /// (`part_refill_from_host.rs` `read_refilled_parts_on_close`): every cell's `close`. Not measured, so refused: any
     /// other write or action, a move that failed, a part's GoToKey that answered No; on the cells above but the
     /// moved-Rec part, a part move or a GoToKey of the host that answered No, a value typed into the host or a part and
-    /// its OK.
+    /// its OK. A `=>` cell (`RefillFrom::OpenForward`) goes on as the cell whose host's moves were measured, and also with
+    /// the value a host field holds typed into it again and the host's OK, but not after another value typed, a part's
+    /// GoToKey, or a host First, Last, GoToRecord or GoToKey that answered No (probe PRs 2747 and 2768).
     pub(super) fn after_open_calls_measured(host: &St, from: RefillFrom) -> bool {
         let Some(moves) = host.borrow().calls_after_open.moves() else {
             return false;
@@ -603,6 +615,25 @@ impl Session {
         match from {
             RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning => moves.without_no_writes_or_ok(),
             RefillFrom::Open => moves.host == 0 && moves.part_keys == 0 && moves.without_no_writes_or_ok(),
+            // Probe PR 2768, each cell's host with its one row: the host's First, GoToRecord and GoToKey refill the part
+            // (`*_HostFirst_Close`), its Previous and Next that answer No read nothing (`*_HostPrevious_Close`,
+            // `*_HostNextTwice_Close`), and so do a typed value (`*_HostTypeCode_Close`), the OK after a part move
+            // (`*_PartNextThenOK`) and host moves mixed with part moves (`*_PartNextThenHostNext_Close`,
+            // `*_HostNextThenPartNext_Close`), and the host's First after the part's Next refills the part from the row it left
+            // it on (probe PR 2790 `*_PartNextThenHostFirst_RefillsFromRow31`). Another value typed into the host is left
+            // refused: BC ignores it there (`*_HostTypeOtherCode_KeepsTheRow`), which the runner does not serve. A
+            // GoToRecord or GoToKey that answers No is refused at the move (`refuse_missed_forward_move`).
+            RefillFrom::OpenForward | RefillFrom::ForwardMoveRunning => {
+                let measured = Moves {
+                    host_ok: false,
+                    host_writes: 0,
+                    ..moves
+                };
+                moves.part_keys == 0
+                    && moves.host_move_no == 0
+                    && moves.host_value_changes == 0
+                    && measured.without_no_writes_or_ok()
+            }
             RefillFrom::MovedRec | RefillFrom::MovedRecHostMove => true,
             RefillFrom::Validate => false,
         }
@@ -715,7 +746,8 @@ impl Session {
             (true, TestCall::Page(First | Last)) => AfterOpenCall::PartMove,
             (true, TestCall::Page(Next | Previous)) => AfterOpenCall::PartStep,
             (true, TestCall::Page(GoToKey)) => AfterOpenCall::PartGoToKey,
-            (false, TestCall::Page(First | Last | Next | GoToRecord)) => AfterOpenCall::HostMove,
+            (false, TestCall::Page(First | Last | GoToRecord)) => AfterOpenCall::HostMove,
+            (false, TestCall::Page(Next)) => AfterOpenCall::HostNext,
             (false, TestCall::Page(Previous)) => AfterOpenCall::HostPrevious,
             (false, TestCall::Page(GoToKey)) => AfterOpenCall::HostGoToKey,
             (false, TestCall::Page(Close)) => AfterOpenCall::Close,
