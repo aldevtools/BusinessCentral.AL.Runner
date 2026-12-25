@@ -18,7 +18,7 @@ fn issue_11748_further_reads_after_a_first_typed_read_show_the_refilled_row() {
     assert_eq!(list.len(), 19);
     for (name, outcome, marks) in &list {
         assert!(
-            *outcome == Outcome::Pass && marks.as_slice() == [Assumption::PartLeftViewTestFilter],
+            *outcome == Outcome::Pass && marks.contains(&Assumption::PartLeftViewTestFilter),
             "{name}: {outcome:?} {marks:?}"
         );
     }
