@@ -96,7 +96,7 @@ fn a_program_without_a_marked_install_table_follows_nothing() {
 fn a_step_that_read_a_marked_table_marks_what_it_wrote() {
     let (l, mut session, wrote, global) = after_step("ReadMarkedWritesTableAndSingle");
     assert_eq!(global, HitBits::EMPTY, "no test carries it for the step's own read");
-    let m = wrote.company_open_marks.clone().expect("marks to follow");
+    let m = wrote.company_open_marks.first().cloned().expect("marks to follow");
     assert_eq!(m.tables, [object(&l, "Written") as u32].into());
     assert_eq!(m.singles, [object(&l, "Memo")].into());
     assert_eq!(m.marks, HitBits::EMPTY.with(MARK));
@@ -119,7 +119,7 @@ fn a_step_that_read_a_marked_table_marks_what_it_wrote() {
 fn a_step_that_read_no_marked_table_marks_nothing() {
     let (_, _, wrote, global) = after_step("WritesWithoutReadingMarked");
     assert_eq!(global, HitBits::EMPTY);
-    assert!(wrote.company_open_marks.is_none());
+    assert!(wrote.company_open_marks.is_empty());
     assert_eq!(wrote.company_open_bindings, HitBits::EMPTY);
 }
 
@@ -140,7 +140,7 @@ fn a_changed_manual_binding_marks_the_events_raised_to_manual_subscribers() {
 fn state_a_read_cannot_be_followed_to_marks_every_test() {
     let (_, _, wrote, global) = after_step("ReadMarkedSetsLanguage");
     assert_eq!(global, HitBits::EMPTY.with(MARK));
-    assert!(wrote.company_open_marks.is_none());
+    assert!(wrote.company_open_marks.is_empty());
 }
 
 /// The install session's subscribers of other apps (`OtherOpens`): a session whose installing app is `installing` (the

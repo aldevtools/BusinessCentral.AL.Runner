@@ -181,10 +181,18 @@ impl Session {
             // No session is started in a test run, so no id but the running session's is a session: StopSession answers false for
             // 0, a negative id, a huge id and the id a refused StartSession left (metadata/session-system/
             // P94Session.al:Stop_*). The running session's own id is never stopped there and is not pinned: refused. In the
-            // session runner 130450 runs its codeunits in after the held login the hub session's id answers false too
-            // (corpus HeldStateCellTests.al HLSC_RunFirst_Stop, HLSC_RunReaderTwo_Stop).
+            // session runner 130450 runs its codeunits in after the held login the hub session's id answers false too: not
+            // pinned yet (`StopSessionOfTheHubSession`: corpus PR 2801, HeldStateCellTests.al HLSC_RunFirst_Stop,
+            // HLSC_RunReaderTwo_Stop).
             ids::SESSION_STOPSESSION_1 => match args.first() {
-                Some(Value::Integer(n)) if *n != self.session_id() => Ok(Value::Boolean(false)),
+                Some(Value::Integer(n)) if *n != self.session_id() => {
+                    if self.own_login().is_some_and(|own| own.hub == *n) {
+                        al_builtins::assumptions::assume(
+                            al_builtins::assumptions::Assumption::StopSessionOfTheHubSession,
+                        );
+                    }
+                    Ok(Value::Boolean(false))
+                }
                 other => unsupported(format!(
                     "Session.StopSession({other}): only an id other than the running session's is pinned",
                     other = other.describe()

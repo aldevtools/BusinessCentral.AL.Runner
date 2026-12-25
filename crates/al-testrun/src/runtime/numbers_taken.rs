@@ -58,6 +58,11 @@ pub(super) fn carry_left(
     }
 }
 
+/// Whether the test codeunit `obj` has an OnRun trigger.
+pub(super) fn has_onrun(obj: &al_ir::Object) -> bool {
+    (obj.routines.iter()).any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"))
+}
+
 /// What the codeunit leaves: `onrun_left`, or for a codeunit without an OnRun trigger the state it started from (`start`),
 /// with the numbers its tests took. `None`: it leaves nothing known (its OnRun did not run to its end).
 fn left_after_tests(
@@ -67,14 +72,10 @@ fn left_after_tests(
     start: Option<al_vm::Baseline>,
     skipped_installs: &[al_vm::SkippedInstall],
 ) -> Option<Carried> {
-    let has_onrun = obj
-        .routines
-        .iter()
-        .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
     let onrun_left_was_none = onrun_left.is_none();
     let mut left = match onrun_left {
         Some(left) => left,
-        None if !has_onrun => {
+        None if !has_onrun(obj) => {
             // The install code already ran for this state, as for what an OnRun left (`run.rs`).
             let mut baseline = start.clone()?;
             baseline.workspace_installs = Some(skipped_installs.to_vec());

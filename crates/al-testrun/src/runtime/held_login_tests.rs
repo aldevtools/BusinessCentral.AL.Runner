@@ -2,11 +2,13 @@
 //! starts from what another codeunit left keeps, and what a test of a held session may not read (`held_reads`), and how each session logs in (`login_plan`). The
 //! neighbor apps `disabled-login-writes*` of runner PR 9334 run the same shapes end to end.
 use super::held_login::{
-    HeldOpened, LoginPlan, carried_company_open, first_login, held_reads, login_plan, own_session_id,
-    runner_login_data, runs_own_login,
+    HeldOpened, LoginPlan, before_onrun, carried_company_open, first_login, held_reads, login_plan,
+    onrun_rows_rolled_back, own_session_id, runner_login_data, runner_login_marks, runs_own_login,
 };
+use super::run::Carried;
 use super::*;
 use crate::install::CompanyOpenWrites;
+use al_builtins::assumptions::Assumption;
 
 const SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
     table 50101 Other { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
@@ -251,6 +253,117 @@ fn only_the_runner_login_without_an_image_keeps_its_data() {
     let session = with_login_row(&l, &engine);
     let image = session.login_image(&session.login_base()).expect("an image");
     assert!(runner_login_data(&held_runner(Ok(image)), true).is_none());
+}
+
+/// What an OnRun of runner 130450 after the held login leaves that ran `change` on a session with one row of `Login Row`,
+/// next to the state before it.
+fn onrun_leaves(change: impl FnOnce(&al_sema::lower::Lowered, &mut Session)) -> (Carried, al_vm::Baseline, u32) {
+    let (l, engine) = super::tests::engine_for(SRC);
+    let mut session = with_login_row(&l, &engine);
+    let start = session.capture_baseline();
+    let from = session.store_mut().change_counter();
+    change(&l, &mut session);
+    session.commit_transaction();
+    let left = super::numbers_taken::onrun_left(&mut session, &start, None, &[], from);
+    let left = onrun_rows_rolled_back(Some(&held(&l)), false, TestIsolation::Codeunit, left, &start);
+    (left, start, object(&l, "Login Row") as u32)
+}
+
+/// Inserts a row of default values into the table `name`, or deletes the one `with_login_row` inserted.
+fn write_row(l: &al_sema::lower::Lowered, session: &mut Session, name: &str, delete: bool) {
+    use al_data::Store;
+    let table = session.engine.tables[object(l, name)].clone().expect("a table");
+    let cx = al_data::AccessContext {
+        company: session.access_company().into(),
+        user: session.user_id().into(),
+    };
+    let row: Vec<_> = (table.fields.iter())
+        .map(|f| al_builtins::value::Value::default_for(&f.ty))
+        .collect();
+    match delete {
+        true => assert!(session.store_mut().delete(&cx, &table, &row[..1]).is_ok()),
+        false => assert!(session.store_mut().insert(&cx, &table, row).is_ok()),
+    }
+}
+
+// A Delete is rolled back as an Insert is, without a mark (corpus:"LGN RF R After"/RF_ReadAfter_Rows); a row that holds
+// other values under its key is rolled back and its table noted for the readers (`runner-onrun-login-rows`).
+#[test]
+fn an_onrun_change_of_login_rows_is_rolled_back_and_only_a_modify_is_noted() {
+    let (left, start, _) = onrun_leaves(|l, s| write_row(l, s, "Login Row", true));
+    let b = left.baseline.expect("a baseline");
+    assert!(left.tables.is_empty());
+    assert_eq!(b.nonempty_tables(), start.nonempty_tables(), "the deleted row is back");
+    assert!(b.held_logins.onrun_changed.is_empty());
+    // The same key with another entry counts as a Modify.
+    let (left, _, login_row) = onrun_leaves(|l, s| {
+        write_row(l, s, "Login Row", true);
+        write_row(l, s, "Login Row", false);
+    });
+    assert!(left.tables.is_empty());
+    let changed = left.baseline.expect("a baseline").held_logins.onrun_changed;
+    assert_eq!(*changed, [login_row].into());
+}
+
+// An OnRun that changed another table too leaves its rows as they are, main's answer, and notes the login table for the
+// readers; one that changed no login table notes nothing.
+#[test]
+fn an_onrun_change_beside_another_table_stays_and_notes_the_login_table() {
+    let (left, _, login_row) = onrun_leaves(|l, s| {
+        write_row(l, s, "Login Row", true);
+        write_row(l, s, "Other", false);
+    });
+    assert!(left.tables.contains(&login_row));
+    let b = left.baseline.expect("a baseline");
+    assert!(!b.nonempty_tables().contains(&login_row));
+    assert_eq!(*b.held_logins.onrun_changed, [login_row].into());
+    let (left, _, _) = onrun_leaves(|l, s| write_row(l, s, "Other", false));
+    assert!(left.baseline.expect("a baseline").held_logins.onrun_changed.is_empty());
+}
+
+// Without an image and without the data the login ran on, the readers of what the login set carry
+// `runner-login-data-not-kept`; with the image, or with that data kept, none does. The tables an OnRun changed are marked
+// either way.
+#[test]
+fn only_a_runner_login_without_its_data_marks_its_readers() {
+    let (l, engine) = super::tests::engine_for(SRC);
+    let mut session = with_login_row(&l, &engine);
+    let wrote = login_wrote(&l);
+    let marks = runner_login_marks(&session, &held(&l), false, &wrote);
+    assert_eq!(marks.len(), 1);
+    assert!(marks[0].tables.contains(&(object(&l, "Login Row") as u32)));
+    assert_eq!(marks[0].singles, [object(&l, "Memo")].into());
+    assert!(marks[0].marks.has(Assumption::RunnerLoginDataNotKept));
+    assert!(runner_login_marks(&session, &held(&l), true, &wrote).is_empty());
+    let kept = al_vm::HeldLogin {
+        ran_on: Some(session.capture_baseline().freeze().expect("a bytes form")),
+        ..held(&l)
+    };
+    assert!(runner_login_marks(&session, &kept, false, &wrote).is_empty());
+    let mut left = session.capture_baseline();
+    left.held_logins.onrun_changed = std::sync::Arc::new([7].into());
+    session.restore_baseline(&left);
+    let marks = runner_login_marks(&session, &kept, false, &wrote);
+    assert_eq!((marks.len(), &marks[0].tables), (1, &[7].into()));
+    assert!(marks[0].marks.has(Assumption::RunnerOnRunLoginRows));
+}
+
+// The last error the login left is taken back on the hub either way; only a codeunit with an OnRun trigger can read it.
+#[test]
+fn the_last_error_of_the_held_login_marks_only_a_codeunit_with_an_onrun() {
+    let (l, engine) = super::tests::engine_for(SRC);
+    for has_onrun in [true, false] {
+        let mut session = with_login_row(&l, &engine);
+        session.hold_login(Err("none".into()), Box::new(login_opened(&l)));
+        session.last_error = al_builtins::native::error::AlError {
+            message: "left by the login".into(),
+            ..Default::default()
+        };
+        let language = session.global_language();
+        let hits = before_onrun(&mut session, true, TestIsolation::Disabled, false, language, has_onrun);
+        assert_eq!(hits.has(Assumption::LoginStateBeforeOnRun), has_onrun);
+        assert!(session.last_error == Default::default());
+    }
 }
 
 const SECOND_ASK_SRC: &str = "table 50100 A { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }

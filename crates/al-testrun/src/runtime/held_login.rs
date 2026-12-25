@@ -153,8 +153,9 @@ fn shared_login(session: &Session, own_login: bool) -> Option<std::sync::Arc<al_
 ///   login (install code's, `before_login`) is not measured and stays. The WorkDate stays the login's.
 /// - Last error: on the hub, when the run's one login is held, OnRun reads none, although the login left one, under
 ///   Disabled (HLSM_HubAnchor_First, HLSM_AreaNext_First) and Codeunit isolation (HLSM_HubAfterSetCodeunit_First). No cell
-///   reads it in the OnRun of a Function codeunit, which keeps main's answer. Under runner 130450 OnRun reads the login's
-///   (HLSM_RunAnchor_First). Each test starts with no last error either way (run.rs).
+///   reads it in the OnRun of a Function codeunit, which keeps main's answer. Under runner 130450 the first codeunit's OnRun
+///   reads the login's (HLSM_RunAnchor_First). Each test starts with no last error either way (run.rs), so without an OnRun
+///   trigger (`has_onrun`) no code can read it and nothing is marked.
 ///
 /// The mark of the assumption `login-state-before-onrun` when the login had changed what is set back.
 pub(super) fn before_onrun(
@@ -163,11 +164,14 @@ pub(super) fn before_onrun(
     isolation: TestIsolation,
     own_login: bool,
     before_login: i32,
+    has_onrun: bool,
 ) -> HitBits {
     let changed = match (hub_leg, isolation) {
         (false, _) => own_login && session.set_back_login_language(before_login),
         (true, TestIsolation::Disabled | TestIsolation::Codeunit) => {
-            session.login_held().is_some() && std::mem::take(&mut session.last_error) != Default::default()
+            session.login_held().is_some()
+                && std::mem::take(&mut session.last_error) != Default::default()
+                && has_onrun
         }
         (true, TestIsolation::Function) => false,
     };
@@ -188,7 +192,8 @@ pub(super) fn before_onrun(
 /// there is rolled back, `onrun_rows_rolled_back`), and without the image the SingleInstance codeunits as the login,
 /// run again on the data the session's one login ran on, filled them ([`runner_login_data`], :789-:791); where that data
 /// was not kept (that login left an image this codeunit cannot thaw, or a row with no bytes form), main's answer: the
-/// login runs again on the current data, undone (not measured). `None`: nothing.
+/// login runs again on the current data, undone, and the tests that see what it wrote are marked ([`runner_login_marks`]).
+/// `None`: nothing.
 pub(super) fn held_reads(held: &al_vm::HeldLogin, own_login: bool, thawed: bool) -> Option<crate::install::HeldReads> {
     (!own_login && !thawed && !held.singles.is_empty()).then(|| crate::install::HeldReads {
         singles: held.singles.iter().copied().collect(),
@@ -196,6 +201,39 @@ pub(super) fn held_reads(held: &al_vm::HeldLogin, own_login: bool, thawed: bool)
                       one login wrote, and the session state that login set could not be kept for this codeunit: what \
                       its SingleInstance codeunits hold is not pinned",
     })
+}
+
+/// The marks of a later codeunit of the session runner 130450 runs its codeunits in after the held login, which takes that
+/// session's one login `held` (`wrote`: what the login wrote; `thawed`: from its image), each with its readers:
+///
+/// - `runner-login-data-not-kept`: with no image to thaw and without the data that login ran on ([`runner_login_data`]) the
+///   login runs again on the current data. A test that touches a table the login wrote or reads one of its SingleInstance
+///   codeunits rests on it.
+/// - `runner-onrun-login-rows`: a test that touches a login table the OnRun of an earlier codeunit of the session changed
+///   ([`onrun_rows_rolled_back`]).
+pub(super) fn runner_login_marks(
+    session: &Session,
+    held: &al_vm::HeldLogin,
+    thawed: bool,
+    wrote: &crate::install::CompanyOpenWrites,
+) -> Vec<crate::install::StepMarks> {
+    let mut out = Vec::new();
+    if !thawed && runner_login_data(held, true).is_none() {
+        out.push(crate::install::StepMarks {
+            tables: written(wrote),
+            singles: held.singles.iter().copied().collect(),
+            marks: HitBits::EMPTY.with(Assumption::RunnerLoginDataNotKept),
+        });
+    }
+    let changed = session.login_tables_onrun_changed();
+    if !changed.is_empty() {
+        out.push(crate::install::StepMarks {
+            tables: changed.clone(),
+            singles: Default::default(),
+            marks: HitBits::EMPTY.with(Assumption::RunnerOnRunLoginRows),
+        });
+    }
+    out
 }
 
 /// Whether what the session wrote when it opened the company meets what a Disabled codeunit carries as measured: `Ok` when
@@ -252,7 +290,7 @@ pub(super) fn own_session_id(
 
 /// `host` with the session id of [`own_session_id`]: `SessionId()`, the Session and Active Session rows and the ids of
 /// the background sessions it starts all follow it. `None`: `host` as it is. The session made on it is told too
-/// (run.rs `session_from`, al-vm `Session::set_own_login`), so `Session.StopSession` of the hub session refuses.
+/// (run.rs `session_from`, al-vm `Session::set_own_login`), so `Session.StopSession` of the hub session answers false.
 pub(super) fn in_own_session(host: al_host::Host, own: Option<al_vm::OwnLogin>) -> al_host::Host {
     match own {
         Some(own) => host.with_identity_overrides(al_host::IdentityOverrides {
@@ -265,11 +303,16 @@ pub(super) fn in_own_session(host: al_host::Host, own: Option<al_vm::OwnLogin>) 
 
 /// What the OnRun trigger of a codeunit that runs its own login on the run's one login (`held`, `runs_own_login`, runner
 /// 130450) leaves for the later codeunits (`left`, as `numbers_taken::onrun_left` made it; `start` is the state before
-/// OnRun): the rows it wrote into the tables that login wrote are rolled back when the codeunit ends, with or without a
-/// Commit() in OnRun, so the next runner codeunit starts from `start`'s rows (LgnRunnerSessions.al:839, :877, :917: the INSERT row 0 in 87456, 87457, 87458; :839 with the Commit()
-/// of 87456 the same). The counters, isolated storage and number sequences stay as `left` has them: not measured here
+/// OnRun): what it did to rows of the tables that login wrote is rolled back when the codeunit ends, with or without a
+/// Commit() in OnRun, so the next runner codeunit starts from `start`'s rows. An Insert: LgnRunnerSessions.al:839, :877,
+/// :917 (the INSERT row 0 in 87456, 87457, 87458; :839 with the Commit() of 87456 the same). A Delete and a Rename:
+/// corpus:"LGN RF R After"/RF_ReadAfter_Rows ('Delete table: rows of this session' 1, 'Rename table: rows with the renamed
+/// key' 0). A Modify rests on the assumption `runner-onrun-login-rows`: its table is noted for the marks of the later
+/// codeunits (al-vm `HeldLogins::onrun_changed`, [`runner_login_marks`]). The counters, isolated storage and number sequences
+/// stay as `left` has them: not measured here
 /// (corpus:"LT Y35 B1 Reads OnRun"/C301_B1_OnRunCommittedStorage carries them under runner 130450 without a held login).
-/// `left` as it is, main's answer, when OnRun changed a table the login did not write: not measured.
+/// Where OnRun changed a table the login did not write too, `left` stays as it is, main's answer, and the login tables it
+/// changed are noted the same way.
 pub(super) fn onrun_rows_rolled_back(
     held: Option<&al_vm::HeldLogin>,
     hub_leg: bool,
@@ -281,17 +324,27 @@ pub(super) fn onrun_rows_rolled_back(
         .filter(|_| runs_own_login(hub_leg, isolation))
         .and_then(held_opened)
         .map(|opened| written(&opened.wrote));
-    let (Some(login_tables), Some(baseline)) = (login_tables, left.baseline.as_ref()) else {
+    let (Some(login_tables), Some(baseline)) = (login_tables, left.baseline.as_mut()) else {
         return left;
     };
-    // Only Inserts are measured (LgnRunnerSessions.al:848, :887, :930 INSERT row 0; :888, :931 COMMIT row 0; an Insert of several
-    // rows is that step again): a Modify or a Delete keeps main's answer.
-    if left.tables.is_empty() || !left.tables.is_subset(&login_tables) || !baseline.only_adds_rows_to(start) {
+    let changed: std::collections::BTreeSet<u32> = left.tables.intersection(&login_tables).copied().collect();
+    if changed.is_empty() {
         return left;
     }
-    left.baseline = Some(baseline.with_rows_of(start));
-    left.tables.clear();
-    left.unknown.clear();
-    left.as_started = false;
+    let only_login_tables = changed.len() == left.tables.len();
+    let assumed = match only_login_tables {
+        // Stores that do not compare: any of the tables can hold a modified row.
+        true => baseline.tables_with_modified_rows(start).unwrap_or(changed),
+        false => changed,
+    };
+    if !assumed.is_empty() {
+        std::sync::Arc::make_mut(&mut baseline.held_logins.onrun_changed).extend(assumed);
+    }
+    if only_login_tables {
+        *baseline = baseline.with_rows_of(start);
+        left.tables.clear();
+        left.unknown.clear();
+        left.as_started = false;
+    }
     left
 }

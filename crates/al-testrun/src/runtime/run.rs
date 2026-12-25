@@ -279,6 +279,10 @@ fn open_company(
                 }
             };
             wrote.held = held_reads(&shared, runner, thaws);
+            if runner {
+                let marks = held_login::runner_login_marks(session, &shared, thaws, &wrote);
+                wrote.company_open_marks.extend(marks);
+            }
             (wrote, hits)
         }
         plan @ (LoginPlan::HoldRunner | LoginPlan::HoldHub) => {
@@ -301,7 +305,14 @@ fn open_company(
         LoginPlan::Run => login(session)?,
     };
     session.note_login_end();
-    let hits = hits | held_login::before_onrun(session, scratch.hub_leg, isolation, own_login, before_login);
+    let hits = hits | held_login::before_onrun(
+        session,
+        scratch.hub_leg,
+        isolation,
+        own_login,
+        before_login,
+        super::numbers_taken::has_onrun(&steps.lowered.program.objects[steps.object]),
+    );
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
     if let Some(shift) = perturb.work_date {

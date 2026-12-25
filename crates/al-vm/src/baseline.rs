@@ -450,10 +450,9 @@ impl Baseline {
         }
     }
 
-    /// Whether the rows of this baseline are those of `start` plus new rows in each table that differs (Inserts; a Modify, a
-    /// Delete or a new table is `false`).
-    pub fn only_adds_rows_to(&self, start: &Baseline) -> bool {
-        self.store.only_rows_added_from(&start.store) == Some(true)
+    /// The table objects of which a row of `start` holds other values here (a Modify). `None`: the stores do not compare.
+    pub fn tables_with_modified_rows(&self, start: &Baseline) -> Option<std::collections::BTreeSet<u32>> {
+        self.store.tables_with_modified_rows(&start.store)
     }
 
     /// The table objects that hold a row in the baseline.

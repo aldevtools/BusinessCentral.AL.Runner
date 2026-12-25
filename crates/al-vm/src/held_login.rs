@@ -39,6 +39,9 @@ pub struct HeldLogins {
     pub runner: Option<Arc<HeldLogin>>,
     /// The Global Triggers setups the codeunits asked that ran in the hub's session before ([`Session::held_logins_left`]).
     pub(crate) asked: FirstAnswers,
+    /// The tables whose login rows the OnRun of an earlier codeunit of the session of `runner` changed so that what the later
+    /// ones read rests on an assumption (al-testrun runtime/held_login.rs `onrun_rows_rolled_back`, their one writer).
+    pub onrun_changed: Arc<std::collections::BTreeSet<u32>>,
 }
 
 /// Per table (object index) of an asked Global Triggers setup what the first ask answered (`GlobalSetup::for_later_codeunits`).
@@ -171,6 +174,11 @@ impl Session {
         })
     }
 
+    /// See [`HeldLogins::onrun_changed`].
+    pub fn login_tables_onrun_changed(&self) -> &std::collections::BTreeSet<u32> {
+        &self.held_logins.onrun_changed
+    }
+
     /// See [`Session::hold_runner_login`].
     pub fn runner_login(&self) -> Option<Arc<HeldLogin>> {
         self.held_logins.runner.clone()
@@ -241,11 +249,13 @@ const OWN_SESSION_STRIDE: i32 = 1000;
 
 /// The session runner 130450 runs its codeunits in after the held login: one session for all of them, not the hub
 /// session (corpus PR 1657, LgnRunnerSessions.al:423 not the hub's; :436 every earlier such codeunit had the same id).
-/// Its `SessionId()`. Set by al-testrun ([`Session::set_own_login`]) on each session of such a
-/// codeunit.
+/// Set by al-testrun ([`Session::set_own_login`]) on each session of such a codeunit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OwnLogin {
+    /// Its `SessionId()`.
     pub id: i32,
+    /// The id of the hub session.
+    pub hub: i32,
 }
 
 impl OwnLogin {
@@ -253,6 +263,7 @@ impl OwnLogin {
     pub fn after(hub_id: i32) -> Self {
         OwnLogin {
             id: hub_id.saturating_add(OWN_SESSION_STRIDE),
+            hub: hub_id,
         }
     }
 }
@@ -270,6 +281,7 @@ impl std::fmt::Debug for HeldLogin {
 mod tests {
     use super::OwnLogin;
     use crate::{Engine, Session};
+    use al_builtins::assumptions::Assumption;
     use al_builtins::native::Signal;
     use al_builtins::value::Value::{self, Boolean, Integer};
 
@@ -326,14 +338,19 @@ codeunit 50100 Probe
             answer(in_own(true, "Active", vec![Integer(1001)])),
             answer(Ok(Boolean(true)))
         );
+        // The hub session's id rests on an assumption, another id is pinned (metadata/session-system/P94Session.al).
+        let marked = || al_builtins::assumptions::take_hit_bits().has(Assumption::StopSessionOfTheHubSession);
+        al_builtins::assumptions::clear_hits();
         assert_eq!(
             answer(in_own(true, "Stop", vec![Integer(1)])),
             answer(Ok(Boolean(false)))
         );
+        assert!(marked());
         assert_eq!(
             answer(in_own(true, "Stop", vec![Integer(99999)])),
             answer(Ok(Boolean(false)))
         );
+        assert!(!marked());
         // Main's answers outside that session: the host's own id is active, another is not.
         assert_eq!(
             answer(in_own(false, "Active", vec![Integer(1)])),

@@ -1510,8 +1510,9 @@ pub(crate) struct CompanyOpenWrites {
     /// (al-testrun runtime/held_login.rs `held_reads`).
     pub held: Option<HeldReads>,
     /// The marks of install facts the company-open step read (`company_open_marks`): a test carries them only when it sees
-    /// what the step wrote, a table or a SingleInstance codeunit's global.
-    pub company_open_marks: Option<StepMarks>,
+    /// what the step wrote, a table or a SingleInstance codeunit's global. And the marks of a session that takes the one
+    /// login of its runner session (al-testrun runtime/held_login.rs `runner_login_marks`), each with its own readers.
+    pub company_open_marks: Vec<StepMarks>,
     /// The marks of those that a read of the manual event bindings carries too (`company_open_marks`).
     pub company_open_bindings: al_builtins::assumptions::HitBits,
     /// The apps under test's own login subscribers ran where what BC's login does is not known (`login::Login::Own`):
@@ -1576,8 +1577,16 @@ impl CompanyOpenWrites {
     /// one of the codeunits already carries another mark every test carries the step's: they come back.
     pub fn mark_step_state(&self, session: &mut Session) -> al_builtins::assumptions::HitBits {
         session.mark_binding_reads(self.company_open_bindings);
-        (self.company_open_marks.as_ref())
-            .map_or(Default::default(), |m| session.mark_singles_held(m.marks, &m.singles))
+        let mut marks_of = std::collections::BTreeMap::<usize, al_builtins::assumptions::HitBits>::new();
+        for m in &self.company_open_marks {
+            for single in &m.singles {
+                let marks = marks_of.entry(*single).or_default();
+                *marks = *marks | m.marks;
+            }
+        }
+        (marks_of.into_iter()).fold(Default::default(), |every_test, (single, marks)| {
+            every_test | session.mark_singles_held(marks, &[single].into())
+        })
     }
 
     /// After a test that `began`, of the watched tables it touched (`hits`; `read`: those of them it touched other than by
@@ -1629,7 +1638,7 @@ impl CompanyOpenWrites {
     /// from the watched tables `again` (al-data `MemStore::watch_again`: a cached Global Triggers setup), carries the marks
     /// of the company-open step ([`StepMarks`]) when one of them is a table that step wrote.
     pub fn step_hit(&self, hits: &BTreeSet<u32>, again: &BTreeSet<u32>) {
-        if let Some(m) = &self.company_open_marks {
+        for m in &self.company_open_marks {
             if !m.tables.is_disjoint(hits) || !m.tables.is_disjoint(again) {
                 al_builtins::assumptions::add_hit_bits(m.marks);
             }

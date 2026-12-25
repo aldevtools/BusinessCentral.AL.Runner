@@ -85,7 +85,7 @@ impl Followed {
         if self.bindings {
             wrote.company_open_bindings = self.marks;
         }
-        wrote.company_open_marks = Some(StepMarks {
+        wrote.company_open_marks.push(StepMarks {
             tables: self.tables,
             singles: self.singles,
             marks: self.marks,

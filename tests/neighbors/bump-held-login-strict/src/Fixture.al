@@ -68,6 +68,20 @@ table 52805 "NB Other Row"
     keys { key(PK; "No.") { Clustered = true; } }
 }
 
+// The login adds three rows of its session on every run: runner 130450 codeunits change them in OnRun.
+table 52806 "NB Session Row"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "Entry No."; Integer) { AutoIncrement = true; }
+        field(2; "Session Id"; Integer) { }
+        field(3; "Kind"; Text[20]) { }
+        field(4; "Note"; Text[20]) { }
+    }
+    keys { key(PK; "Entry No.") { Clustered = true; } }
+}
+
 codeunit 52803 "NB Assert"
 {
     procedure Equal(Expected: Text; Actual: Text; What: Text)
@@ -231,7 +245,20 @@ codeunit 52808 "NB Login Subs"
         Pair."Entry No." := 0;
         Pair.Insert();
         Added.Insert();
+        AddSessionRow('DELETE');
+        AddSessionRow('RENAME');
+        AddSessionRow('MODIFY');
         Memo.Set(7);
         if BindSubscription(Bound) then;
+    end;
+
+    local procedure AddSessionRow(Kind: Text[20])
+    var
+        Row: Record "NB Session Row";
+    begin
+        Row."Session Id" := SessionId();
+        Row.Kind := Kind;
+        Row.Note := 'LOGIN';
+        Row.Insert();
     end;
 }

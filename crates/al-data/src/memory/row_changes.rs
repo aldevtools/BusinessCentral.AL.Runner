@@ -50,28 +50,19 @@ impl MemStore {
 }
 
 impl MemStore {
-    /// Whether this store's committed rows are `base`'s plus new rows in every table that differs (and one table at least differs): no row changed or
-    /// gone, no table gone, no table `base` holds no entry for. A row that is not the same entry in both stores counts as
-    /// changed (the rows are not compared by value), so `false` is the answer where that could matter. `None` as
-    /// [`MemStore::committed_row_changes_from`].
-    pub fn only_rows_added_from(&self, base: &MemStore) -> Option<bool> {
+    /// The table objects of which a committed row of `base` holds other values here under the same key (a Modify; a row that
+    /// came or went is none). A row that is not the same entry in both stores counts as modified (the rows are not compared
+    /// by value). `None` as [`MemStore::committed_row_changes_from`].
+    pub fn tables_with_modified_rows(&self, base: &MemStore) -> Option<std::collections::BTreeSet<u32>> {
         let changes = self.committed_row_changes_from(base, &mut |_, _| Some(false))?;
         let len = |s: &MemStore, t: &TableRows| {
             s.committed
                 .get(&(std::sync::Arc::<str>::from(t.company.as_str()), t.object))
-                .map(|rows| rows.len())
+                .map_or(0, |rows| rows.len())
         };
-        // Every row that differs is new: the table grew by as many rows as it holds that `base`'s does not (a Modify is a row that
-        // differs and does not grow the table).
-        Some(
-            changes.gone.is_empty()
-                && !changes.tables.is_empty()
-                && changes.tables.iter().all(|t| {
-                    t.gone.is_empty()
-                        && !t.put.is_empty()
-                        && len(base, t).is_some_and(|n| len(self, t) == Some(n + t.put.len()))
-                }),
-        )
+        // A row that is new grows the table and one that is gone shrinks it: what differs beyond that is modified.
+        let modified = |t: &&TableRows| len(base, t) + t.put.len() > len(self, t) + t.gone.len();
+        Some(changes.tables.iter().filter(modified).map(|t| t.object).collect())
     }
 }
 
