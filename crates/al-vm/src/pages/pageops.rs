@@ -422,8 +422,10 @@ impl Session {
         if let Some(v) = self.host_move_after_swallowed_part_save(st, name) {
             return Ok(v);
         }
-        if method.recv() == PageRecv::TestPart && st.borrow().link_failed_on.is_some() {
-            return super::open::part_call_after_link_validate_failed(name);
+        if method.recv() == PageRecv::TestPart
+            && let Some(answer) = self.call_on_part_beside_failed_link(st, name)?
+        {
+            return Ok(answer);
         }
         if name != PageMethod::Close || st.borrow().unpinned_close {
             self.refuse_unpinned_state(st)?;
@@ -1370,6 +1372,7 @@ impl Session {
                 self.require_open(st)?;
                 // CurrPage.Update() without an argument saves (the parameter defaults to true).
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
+                self.refuse_save_beside_failed_link(st)?;
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
                     self.shown_vars_unmeasured(st);

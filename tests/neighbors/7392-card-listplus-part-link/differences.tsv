@@ -1,16 +1,16 @@
 # key	entry
 NFL Served::Card	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_CardBoth_LinkFails)
-NFL Served::Document	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_DocumentBoth_LinkFails; the same result as on main)
 NFL Served::DocumentTriggerRaises	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_DocumentPartNewRaises)
 NFL Served::TwoKeyLinks	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_Document_TwoKeyLinks_SecondFails)
 NFL Served::HostRefreshed	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_Document_UpdateTrue, Shape_Document_UpdatePart)
-NFL Refused::TestFieldError	REFUSED a part's link value failed its validation as the host opened, with an error other than Error(...)
-NFL Refused::GetError	REFUSED a part's link value failed its validation as the host opened, with an error other than Error(...)
-NFL Refused::BesideAnotherPart	REFUSED a part's link value failed its validation as the host opened, beside another part
-NFL Refused::InFactBoxes	REFUSED a part's link value failed its validation as the host opened, in the FactBoxes area
-NFL Refused::HostForLookup	REFUSED a part's link value failed its validation as the host opened, on a host opened for lookup
+NFL Served::BesideAnotherPart	ASSUMED part-link-error-swallowed (corpus PR 2812 Document_LinkedPartAfter_Empty)
+NFL Served::InFactBoxes	ASSUMED part-link-error-swallowed (corpus PR 2812 Document_Factbox_Refused)
+NFL Served::HostFieldEditable	ASSUMED part-link-error-swallowed (corpus PR 2812 Document_HostEditable)
+NFL Served::HostForLookup	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_Document_RunLookupHandler)
+NFL Served::FieldErrorRaised	ASSUMED part-link-error-swallowed (corpus PR 2798 Shape_Document_Error_Fielderror)
+NFL Served::RelationMissing	ASSUMED part-link-error-swallowed (corpus PR 2812 Document_RelationMissing)
+NFL Served::HostChangesLinkValue	ASSUMED part-link-error-swallowed (corpus PR 2812 Document_LinkField_RefusedAgainTwice)
+NFL Refused::TestFieldError	REFUSED a part's link value failed its validation as the host opened, with an error other than Error(...) or FieldError
+NFL Refused::GetError	REFUSED a part's link value failed its validation as the host opened, with an error other than Error(...) or FieldError
 NFL Refused::OpenNew	REFUSED a part's link value failed its validation as the host opened, on a host that shows no stored row
 NFL Refused::TriggerChecks	REFUSED a trigger of a part failed with an error other than Error(...)
-NFL Refused::HostFieldEditable	REFUSED TestField.Editable on a host after the link value of its part failed
-NFL Refused::HostMovesToAnotherRow	REFUSED a part read again for another row of the host or another link value
-NFL Refused::HostChangesLinkValue	REFUSED a part read again for another row of the host or another link value

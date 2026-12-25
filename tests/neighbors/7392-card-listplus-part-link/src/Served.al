@@ -43,9 +43,112 @@ codeunit 78730 "NFL Served"
     end;
 
     [Test]
+    procedure PartBesideUntouched()
+    var
+        P: TestPage "NFL Two Parts Plain";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        Assert(Format(P.Lines.Last()), 'No');
+        P.Close();
+    end;
+
+    [Test]
+    procedure DocumentTriggerRaises()
+    var
+        P: TestPage "NFL Raising";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        Assert(Log.Take(), 'V NEW ');
+        Assert(Format(P.Lines.Last()), 'No');
+        asserterror P.Lines.Descr.SetValue('typed');
+        Assert(GetLastErrorCode(), 'TestRowNotFound');
+        P.Close();
+        Assert(Log.Take(), '');
+    end;
+
+    [Test]
     procedure TwoKeyLinks()
     var
         P: TestPage "NFL Two Keys";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        Assert(Log.Take(), 'V NEW AGCR ');
+        Assert(Format(P.Lines.Last()), 'No');
+        asserterror P.Lines.Descr.SetValue('typed');
+        Assert(GetLastErrorCode(), 'TestRowNotFound');
+        P.Close();
+        Assert(Log.Take(), '');
+    end;
+
+    [Test]
+    procedure BesideAnotherPart()
+    var
+        P: TestPage "NFL Two Parts";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        Assert(Log.Take(), 'V NEW AGCR NEW AGCR NEW AGCR ');
+        Assert(Format(P.Quiet.Last()), 'No');
+        Assert(Log.Take(), '');
+        asserterror P.Quiet.Descr.SetValue('typed');
+        Assert(GetLastErrorCode(), 'TestRowNotFound');
+        P.Close();
+    end;
+
+    [Test]
+    procedure InFactBoxes()
+    var
+        P: TestPage "NFL Factbox";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        Assert(Log.Take(), 'NEW AGCR ');
+        Assert(Format(P.Lines.Last()), 'No');
+        asserterror P.Lines.Descr.SetValue('typed');
+        Assert(GetLastErrorCode(), 'TestRowNotFound');
+        P.Close();
+        Assert(Log.Take(), '');
+    end;
+
+    [Test]
+    procedure HostFieldEditable()
+    var
+        P: TestPage "NFL Document";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        Assert(Format(P.Note.Editable()), 'No');
+        P.Close();
+    end;
+
+    [Test]
+    procedure FieldErrorRaised()
+    var
+        P: TestPage "NFL Document";
+    begin
+        Seed('fielderror');
+        asserterror P.OpenEdit();
+        Assert(GetLastErrorCode(), 'NCLCSRTS:TableErrorStr');
+    end;
+
+    [Test]
+    procedure RelationMissing()
+    var
+        P: TestPage "NFL Relation";
+    begin
+        Seed('');
+        asserterror P.OpenEdit();
+        Assert(GetLastErrorCode(), 'TestWrapped');
+        Assert(Log.Take(), 'NEW AGCR ');
+    end;
+
+    [Test]
+    procedure Card()
+    var
+        P: TestPage "NFL Card";
     begin
         Seed('error');
         P.OpenEdit();
@@ -74,13 +177,15 @@ codeunit 78730 "NFL Served"
     end;
 
     [Test]
-    procedure DocumentTriggerRaises()
+    procedure HostChangesLinkValue()
     var
-        P: TestPage "NFL Raising";
+        P: TestPage "NFL Note Link";
     begin
         Seed('error');
         P.OpenEdit();
-        Assert(Log.Take(), 'V NEW ');
+        Log.Take();
+        P.Note.SetValue('changed');
+        Assert(Log.Take(), 'V NEW AGCR ');
         Assert(Format(P.Lines.Last()), 'No');
         asserterror P.Lines.Descr.SetValue('typed');
         Assert(GetLastErrorCode(), 'TestRowNotFound');
@@ -89,18 +194,24 @@ codeunit 78730 "NFL Served"
     end;
 
     [Test]
-    procedure Card()
+    [HandlerFunctions('LookupHandler')]
+    procedure HostForLookup()
     var
-        P: TestPage "NFL Card";
+        Head: Record "NFL Head";
+        Host: Page "NFL Document";
     begin
         Seed('error');
-        P.OpenEdit();
-        Assert(Log.Take(), 'V NEW AGCR ');
-        Assert(Format(P.Lines.Last()), 'No');
-        asserterror P.Lines.Descr.SetValue('typed');
-        Assert(GetLastErrorCode(), 'TestRowNotFound');
-        P.Close();
-        Assert(Log.Take(), '');
+        Head.Get('H1');
+        Host.SetRecord(Head);
+        Host.LookupMode(true);
+        asserterror Host.RunModal();
+        Assert(GetLastErrorText(), 'The link value H1 is refused.');
+        Assert(GetLastErrorCode(), 'ClientPageAbort:FormAbort');
+    end;
+
+    [ModalPageHandler]
+    procedure LookupHandler(var P: TestPage "NFL Document")
+    begin
     end;
 
     local procedure Seed(Mode: Text)

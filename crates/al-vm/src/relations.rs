@@ -81,6 +81,17 @@ impl Session {
         out
     }
 
+    /// Whether the relation of field `pos` names a table alone: no `if (...)`, no where().
+    pub(crate) fn relation_is_plain(&self, t: &TableDef, pos: usize) -> bool {
+        let Some(schema) = self.engine.program.objects[t.object as usize].table.as_ref() else {
+            return false;
+        };
+        let field = &schema.fields[pos];
+        field.relation_runtime.is_empty()
+            && matches!(field.relation_arms.as_slice(), [arm]
+                if arm.conditions.is_empty() && arm.wheres.as_ref().is_some_and(Vec::is_empty))
+    }
+
     /// Whether the relation of field `pos` has an `if (...)` condition or more than one arm.
     fn relation_is_conditional(&self, t: &TableDef, pos: usize) -> bool {
         let Some(schema) = self.engine.program.objects[t.object as usize].table.as_ref() else {

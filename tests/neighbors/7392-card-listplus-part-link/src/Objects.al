@@ -25,6 +25,8 @@ table 78701 "NFL Line"
                         Error('The link value %1 is refused.', "Head Code");
                     'testfield':
                         TestField(Descr);
+                    'fielderror':
+                        FieldError("Head Code");
                     'get':
                         Head.Get('NONE');
                 end;
@@ -45,6 +47,26 @@ table 78702 "NFL Quiet Line"
         field(3; Descr; Text[30]) { }
     }
     keys { key(PK; "Head Code", "Line No.") { Clustered = true; } }
+}
+
+table 78705 "NFL Relation Line"
+{
+    fields
+    {
+        field(1; "Head Code"; Code[10]) { TableRelation = "NFL Known Code"; }
+        field(2; "Line No."; Integer) { }
+        field(3; Descr; Text[30]) { }
+    }
+    keys { key(PK; "Head Code", "Line No.") { Clustered = true; } }
+}
+
+table 78706 "NFL Known Code"
+{
+    fields
+    {
+        field(1; "Code"; Code[10]) { }
+    }
+    keys { key(PK; "Code") { Clustered = true; } }
 }
 
 table 78704 "NFL Order Line"
@@ -434,6 +456,61 @@ page 78714 "NFL Order Part"
     end;
 }
 
+page 78715 "NFL Relation Part"
+{
+    PageType = ListPart;
+    SourceTable = "NFL Relation Line";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Descr; Rec.Descr) { }
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('NEW');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('AGCR');
+    end;
+}
+
+page 78716 "NFL Relation"
+{
+    PageType = Document;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+            part(Lines; "NFL Relation Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+        }
+    }
+}
+
 page 78727 "NFL Two Keys"
 {
     PageType = Document;
@@ -509,6 +586,88 @@ page 78729 "NFL Refreshed"
                 begin
                     CurrPage.Update(true);
                     CurrPage.Lines.Page.Update(false);
+                end;
+            }
+        }
+    }
+}
+
+page 78717 "NFL Two Parts Plain"
+{
+    PageType = Document;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+            part(Lines; "NFL Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+            part(Quiet; "NFL Plain Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 78718 "NFL Plain Part"
+{
+    PageType = ListPart;
+    SourceTable = "NFL Quiet Line";
+    AutoSplitKey = true;
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(Descr; Rec.Descr) { }
+            }
+        }
+    }
+}
+
+page 78719 "NFL Code Change"
+{
+    PageType = Document;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Code"; Rec."Code") { }
+                field(Note; Rec.Note) { }
+            }
+            part(Lines; "NFL Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Change)
+            {
+                trigger OnAction()
+                begin
+                    Rec.Note := 'code';
+                    CurrPage.Update(true);
                 end;
             }
         }

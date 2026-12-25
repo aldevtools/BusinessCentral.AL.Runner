@@ -19,6 +19,7 @@ impl Session {
             return unsupported("SetValue on a request page after New() (only Close, OK and Cancel are pinned)");
         }
         self.refuse_line_typed_under_provider_without_row(st)?;
+        self.note_typing_beside_failed_link(st, idx);
         // A control with a TableRelation takes the related row's key, raises the related table's error or refuses
         // (`relation_text_entry.rs`).
         self.relation_text_entry(st, idx, args)?;
@@ -1331,7 +1332,10 @@ impl Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         self.require_open(&c.page)?;
-        super::open::control_call_after_link_validate_failed(&c.page, method.method())?;
+        if let Some(answer) = super::open::control_call_beside_failed_link(&c.page, method.method(), !args.is_empty())?
+        {
+            return Ok(answer);
+        }
         self.refuse_unpinned_control_state(c, method, !args.is_empty())?;
         let st = &c.page;
         let m = method.method();

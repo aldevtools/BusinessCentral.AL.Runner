@@ -1221,9 +1221,10 @@ impl Session {
         if self.unlinked_part_keeps_at_host_filter(host, child)? {
             return Ok(());
         }
-        if child.borrow().link_failed_on.is_some() {
-            return self.read_part_after_link_validate_failed(host, control, child);
+        if host.borrow().failed_link.is_some() && !self.part_open_running {
+            return self.read_part_after_failed_link(host, control, child);
         }
+        self.factbox_line_read_again(host, control, child)?;
         // What was typed into the row the part stands on is saved before it moves on.
         self.save_row(child)?;
         // The filter `SetSelectionFilter(Rec)` left on the part's own record is gone once the part refreshes with its host
@@ -1295,6 +1296,7 @@ impl Session {
             Some(rows) => self.load_moved_rec_linked_return(child, rows),
             None => self.load_first_row(child, mode, from_row),
         };
+        Self::deny_new_line_beside_failed_link(host, child);
         let no_row =
             self.part_is_provider(host, control) && self.provider_passes(host, control, child) != ProviderPass::Row;
         {
@@ -1323,6 +1325,10 @@ impl Session {
                         (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
                             Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
                                 && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
+                        }
+                        // A constant of the link.
+                        (FilterExpr::Eq(x), FilterExpr::Eq(y)) => {
+                            Self::same_values(std::slice::from_ref(x), std::slice::from_ref(y))
                         }
                         // Both name no row: the Provider still passes none.
                         (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),

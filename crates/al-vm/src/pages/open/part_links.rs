@@ -1,5 +1,4 @@
 use super::*;
-use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
@@ -47,6 +46,7 @@ impl Session {
     /// ...`, one `detail-row()`).
     pub(in crate::pages) fn land_on_part_open_line_runs(&mut self, st: &St, runs: usize) -> Result<(), Signal> {
         let runs = self.blank_line_runs(st, runs);
+        let runs = self.blank_line_beside_failed_link(st, runs)?;
         if self.part_takes_no_line(st) {
             return self.blank_runs_of_part(st, runs);
         }
@@ -154,6 +154,7 @@ impl Session {
                 h.borrow().no_row() != crate::pages::blank_record::NoRow::Off && h.borrow().host.is_none()
             })
             && !rec.borrow().temporary;
+        let unvalidated = host_blank_on_open || self.factbox_line_unvalidated(st);
         for (n, validate) in [true, false, true].into_iter().take(runs).enumerate() {
             let first = n == 0;
             if validate {
@@ -172,7 +173,7 @@ impl Session {
                 let fresh = self.initial_fields(table);
                 rec.borrow_mut().fields = fresh;
                 let stamped = match blank_held.clone() {
-                    _ if host_blank_on_open => self.stamp_from_filters(st, false),
+                    _ if unvalidated => self.stamp_from_filters(st, false),
                     Some(before) => self.stamp_from_filters_seen_as(st, before),
                     None => self.stamp_from_filters(st, true),
                 };
@@ -196,7 +197,8 @@ impl Session {
         &mut self,
         st: &St,
     ) -> Result<Option<Box<al_builtins::native::AlError>>, Signal> {
-        // Pinned for a const link (`SubPageLink = "Document No." = const(D9)`); a field link keeps the validation in its turn.
+        // Pinned for a const link (`SubPageLink = "Document No." = const(D9)`). A field link does the same as a Card or Document
+        // opens on a stored row (`Assumption::PartLinkErrorSwallowed`), elsewhere it keeps the validation in its turn.
         let Some((host, idx)) = st
             .borrow()
             .host
@@ -209,7 +211,8 @@ impl Session {
             .part_link
             .as_ref()
             .is_some_and(|l| !l.entries.is_empty() && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Filter(..))));
-        if !const_link || !self.has_source(st) {
+        let field_link = !const_link && self.opens_on_field_link(&host, idx);
+        if !(const_link || field_link) || !self.has_source(st) {
             return Ok(None);
         }
         let rec = self.page_rec(st);
@@ -218,12 +221,22 @@ impl Session {
         let stamped = rec.borrow().fields.clone();
         rec.borrow_mut().fields = before.clone();
         let table = self.table(&rec)?;
-        for (pos, (was, now)) in before.iter().zip(&stamped).enumerate() {
-            if Self::same_values(std::slice::from_ref(was), std::slice::from_ref(now)) {
-                continue;
-            }
-            match self.validate_relation(&rec, &table, pos, now.clone(), None) {
-                Err(Signal::Error(e)) => return Ok(Some(e)),
+        let changed: Vec<usize> = (0..stamped.len())
+            .filter(|&i| !Self::same_values(std::slice::from_ref(&before[i]), std::slice::from_ref(&stamped[i])))
+            .collect();
+        // Measured for one value and a relation without a condition or a where(); one with a where() reads the other values of the
+        // stamped line (corpus:"LT New Line Stamps Filters"/SF_TwoKeyValues_Relation_HeaderTypeB_NewLine).
+        if field_link && !matches!(changed.as_slice(), [pos] if self.relation_is_plain(&table, *pos)) {
+            return Ok(None);
+        }
+        for pos in changed {
+            match self.validate_relation(&rec, &table, pos, stamped[pos].clone(), None) {
+                Err(Signal::Error(e)) => {
+                    if field_link {
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartLinkErrorSwallowed);
+                    }
+                    return Ok(Some(e));
+                }
                 other => other?,
             }
         }
@@ -356,7 +369,9 @@ impl Session {
                 );
             }
         }
-        if order == StampOrder::PrimaryKey {
+        // The part of a page that opens validates in the order of the key, also where the field numbers or the SubPageLink name
+        // another one (the CodeFirstInKey_ cells of `Assumption::PartLinkErrorSwallowed`).
+        if order == StampOrder::PrimaryKey || (self.part_open_running && st.borrow().host.is_some()) {
             let key = &table.keys[0];
             stamped.sort_by_key(|(pos, _)| key.iter().position(|k| k == pos).unwrap_or(usize::MAX));
         }
@@ -385,143 +400,6 @@ impl Session {
             }
         }
         Ok(())
-    }
-
-    /// The first validation of a part's link value raised an error as the host opened. An `Error(...)` is swallowed: the line is put
-    /// back as stamped, OnNewRecord and OnAfterGetCurrRecord run once on it and the open goes on
-    /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors `open = ok`,
-    /// `log-open = T.Doc.V(H1 x= ln=0) V.NEW(H1 0 x= 0 below=Yes)
-    /// V.AGCR(H1 0 a=0 x=H1 0)`; corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors;
-    /// corpus:"PGA LV Link Validate Hosts"/CardBoth_EmptyLines_LinkValidateFails and the CardSplit_, CardDelayed_ and
-    /// ListPlusBoth_ tests beside it). The part then shows no row (`part_call_after_link_validate_failed`).
-    ///
-    /// Every answer is marked: the pins hold for a few hosts and calls, the other shapes are the cells of
-    /// `Assumption::PartLinkErrorSwallowed`. The shapes BC answers in another way, or that no cell measures, are refused; the
-    /// text names the fact.
-    pub(super) fn part_open_link_validate_failed(
-        &mut self,
-        st: &St,
-        e: Box<al_builtins::native::AlError>,
-        first: bool,
-    ) -> Result<(), Signal> {
-        if !first || !self.part_open_running {
-            return Err(Signal::Error(e));
-        }
-        let Some((host, control)) = st.borrow().host.as_ref().and_then(|(h, c)| Some((h.upgrade()?, *c))) else {
-            return Err(Signal::Error(e));
-        };
-        if let Some(fact) = self.unmeasured_link_error(&host, control, &e) {
-            return unsupported(format!(
-                "a part's link value failed its validation as the host opened, {fact} (not pinned)"
-            ));
-        }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartLinkErrorSwallowed);
-        // What an earlier link value's OnValidate assigned is gone too: only the stamp is left.
-        let rec = self.page_rec(st);
-        let table = rec.borrow().table as usize;
-        rec.borrow_mut().fields = self.initial_fields(table);
-        self.stamp_from_filters(st, false)?;
-        let went_on = self.part_trigger_and_event(st, "onnewrecord", "onnewrecordevent", Some(true))?;
-        if went_on {
-            self.set_xrec(st);
-            self.part_trigger_and_event(st, "onaftergetcurrrecord", "onaftergetcurrrecordevent", None)?;
-        }
-        // What GetLastErrorText reads after the swallowed error is not pinned.
-        self.last_error = al_builtins::native::unpinned_error();
-        st.borrow_mut().link_failed_on = Some(self.row_key(&self.page_rec(&host))?);
-        Ok(())
-    }
-
-    /// The fact of the open of `host` and of the link error `e` that keeps BC from swallowing the error, or that no cell measures
-    /// (`part_open_link_validate_failed`).
-    fn unmeasured_link_error(
-        &self,
-        host: &St,
-        control: usize,
-        e: &al_builtins::native::AlError,
-    ) -> Option<&'static str> {
-        use al_ir::PageType::{Card, Document, List, ListPlus, StandardDialog, Worksheet};
-        let engine = self.engine();
-        let controls = &page_of(&engine, host).controls;
-        let h = host.borrow();
-        let page_type = engine.object_facts[h.object as usize].page_type.as_ref();
-        if !matches!(
-            page_type,
-            Some(Card | Document | List | ListPlus | StandardDialog | Worksheet)
-        ) {
-            Some("on a host of a page type whose sequence differs or is not measured")
-        } else if h.lookup {
-            // BC raises the error to the caller of RunModal.
-            Some("on a host opened for lookup")
-        } else if controls[control].factbox {
-            // BC does not validate the link value of an empty part there.
-            Some("in the FactBoxes area")
-        } else if (controls.iter().enumerate()).any(|(i, c)| i != control && c.kind == ir::ControlKind::Part) {
-            // BC runs the new line of an empty part beside it less often, and that part takes no new line either.
-            Some("beside another part")
-        } else if h.cursor != Cursor::Row || h.draft {
-            Some("on a host that shows no stored row")
-        } else if !raised_by_error_statement(e) {
-            Some("with an error other than Error(...)")
-        } else {
-            None
-        }
-    }
-
-    /// Runs trigger `name` of a part whose link value failed and then its page event. `false`: one of them raised an `Error(...)`,
-    /// which BC swallows too; nothing runs after it.
-    fn part_trigger_and_event(
-        &mut self,
-        st: &St,
-        name: &str,
-        event: &str,
-        below: Option<bool>,
-    ) -> Result<bool, Signal> {
-        let args = below.map(Value::Boolean).into_iter().collect();
-        let ran = self.page_trigger(st, name, args);
-        if !Self::part_trigger_went_on(ran)? {
-            return Ok(false);
-        }
-        let heard = self.page_event(st, event, None, below);
-        Self::part_trigger_went_on(heard)
-    }
-
-    /// Reads part `child`, whose link value failed its validation as `host` opened, again. BC runs and reads nothing while the
-    /// host stays on its row and the link values stay the same, also for CurrPage.Update, CurrPage.SaveRecord and an update of
-    /// the part itself (`Assumption::PartLinkErrorSwallowed`, marked at the open); anything else is refused.
-    pub(in crate::pages) fn read_part_after_link_validate_failed(
-        &mut self,
-        host: &St,
-        control: usize,
-        child: &St,
-    ) -> Result<(), Signal> {
-        let on_row = host.borrow().cursor == Cursor::Row && !host.borrow().draft;
-        let key = self.row_key(&self.page_rec(host))?;
-        let same_row = (child.borrow().link_failed_on.as_deref()).is_some_and(|failed| Self::same_values(failed, &key));
-        if on_row && same_row {
-            let engine = self.engine();
-            if let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() {
-                let (fresh, fields) = self.link_filters(host, control, child, link)?;
-                if Self::holds_link_filters(&self.page_rec(child), &fresh, &fields) {
-                    return Ok(());
-                }
-            }
-        }
-        unsupported(
-            "a part read again for another row of the host or another link value after its link value failed its validation as the host opened (not pinned)",
-        )
-    }
-
-    /// Whether a trigger or a page event subscriber of a part whose link value failed ran to its end.
-    fn part_trigger_went_on<T>(ran: Result<T, Signal>) -> Result<bool, Signal> {
-        match ran {
-            Ok(_) => Ok(true),
-            Err(Signal::Error(e)) if raised_by_error_statement(&e) => Ok(false),
-            Err(Signal::Error(_)) => unsupported(
-                "a trigger of a part failed with an error other than Error(...) after the part's link value failed its validation as the host opened (not pinned)",
-            ),
-            Err(other) => Err(other),
-        }
     }
 
     /// `stamp_from_filters` with validation, the validate triggers seeing `before` as xRec: a part's blank line that held no row
@@ -738,53 +616,4 @@ pub(in crate::pages) enum StampOrder {
     /// EmptyLookupValidate.al:1432 RunModal0_Rev_Empty_DocTypeThenNoFg0, key "No.", "Doc Type": `T.RVNo` before `T.RVDT`;
     /// :1539 RunModal0_Rev_Empty_Both_NoFails: a failing "No." validates no later key field).
     PrimaryKey,
-}
-
-/// Whether `e` was raised by an `Error(...)` statement, in any of its forms and at any depth.
-fn raised_by_error_statement(e: &al_builtins::native::AlError) -> bool {
-    e.raised_by.call.is_some_and(|id| id.name().starts_with("Dialog.Error"))
-}
-
-/// A call `name` on a part whose link value failed its validation as the host opened (`part_open_link_validate_failed`):
-/// Last() answers No and runs nothing (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors
-/// `last = ok No`, `log-last` empty), and so do First, Next and Previous (`Assumption::PartLinkErrorSwallowed`, marked at the
-/// open); any other call is refused.
-pub(in crate::pages) fn part_call_after_link_validate_failed(name: PageMethod) -> Result<Value, Signal> {
-    if matches!(
-        name,
-        PageMethod::Last | PageMethod::First | PageMethod::Next | PageMethod::Previous
-    ) {
-        return Ok(Value::Boolean(false));
-    }
-    unsupported(format!(
-        "TestPart.{name} on a part whose link value failed its validation as the host opened (not pinned)"
-    ))
-}
-
-/// A test call `name` on a control of `page` while its link value, or the one of a part on it, failed its validation as the host
-/// opened. A write to the part raises TestRowNotFound (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last_KeyValidateErrors
-/// `type|text = The row does not exist on the TestPage.`, `type|code = TestRowNotFound`, nothing logged or stored;
-/// corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last_KeyValidateErrors); any other call on it is refused, and so is
-/// Editable of a field of the host, which BC answers with No (the probe of `Assumption::PartLinkErrorSwallowed`).
-pub(in crate::pages) fn control_call_after_link_validate_failed(page: &St, name: PageMethod) -> Result<(), Signal> {
-    let page = page.borrow();
-    if page.link_failed_on.is_some() {
-        if name == PageMethod::SetValue {
-            return Err(row_not_found());
-        }
-        return unsupported(format!(
-            "TestField.{name} on a part whose link value failed its validation as the host opened (not pinned)"
-        ));
-    }
-    if name == PageMethod::Editable
-        && page
-            .parts
-            .iter()
-            .any(|(_, part)| part.borrow().link_failed_on.is_some())
-    {
-        return unsupported(
-            "TestField.Editable on a host after the link value of its part failed its validation as the host opened (not pinned)",
-        );
-    }
-    Ok(())
 }
