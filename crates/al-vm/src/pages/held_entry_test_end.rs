@@ -18,12 +18,18 @@ pub(crate) struct HeldAtTestEnd {
 impl Session {
     /// `locals`: the declared locals, without the parameters, of a routine that is no test method and returns now.
     pub(super) fn held_entry_left_by_helper(&mut self, locals: &[Value]) {
-        if !self.pages.held_at_test_end.pages.is_empty()
-            && locals
-                .iter()
-                .any(|v| matches!(v, Value::TestPage(p) if Self::tree_holds_unsaved(st_of(p))))
-        {
-            self.pages.held_at_test_end.left_by_helper = true;
+        let held = &mut self.pages.held_at_test_end;
+        if held.pages.is_empty() {
+            return;
+        }
+        for v in locals {
+            if let Value::TestPage(p) = v
+                && let page = st_of(p)
+                && Self::tree_holds_unsaved(page)
+            {
+                held.left_by_helper = true;
+                held.pages.retain(|w| w.as_ptr() != Rc::as_ptr(page));
+            }
         }
     }
 
@@ -40,16 +46,17 @@ impl Session {
                 pages.push(page);
             }
         }
-        // A page in a variable of the codeunit goes on to the next test.
-        self.pages.held_at_test_end.pages = pages.iter().map(Rc::downgrade).collect();
-        let raised = outcome.as_ref().err().and_then(Signal::raised);
-        let Some(own) = raised.filter(|_| held.left_by_helper || !pages.is_empty()) else {
-            return outcome;
-        };
         let is_local = |page: &St| {
             locals
                 .iter()
                 .any(|v| matches!(v, Value::TestPage(p) if Rc::ptr_eq(st_of(p), page)))
+        };
+        // A page in a variable of the codeunit goes on to the next test; one in a local does not, though its own `CurrPage`
+        // keeps it alive.
+        self.pages.held_at_test_end.pages = pages.iter().filter(|p| !is_local(p)).map(Rc::downgrade).collect();
+        let raised = outcome.as_ref().err().and_then(Signal::raised);
+        let Some(own) = raised.filter(|_| held.left_by_helper || !pages.is_empty()) else {
+            return outcome;
         };
         if let (false, [page], Err(Signal::Error(_))) = (held.left_by_helper, pages.as_slice(), &outcome)
             && is_local(page)
