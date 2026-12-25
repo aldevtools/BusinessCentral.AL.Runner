@@ -24,5 +24,5 @@ QVT Tests::Save_Virtual_Xml_Dropped	ASSUMED query-over-virtual-table
 QVT Tests::Save_Virtual_Xml_Used	ASSUMED query-over-virtual-table
 QVT Tests::OpenSave_Plain_ReadAnswersNo	ASSUMED query-save-ends-open-rows
 QVT Tests::OpenSave_Plain_ColumnHasNoRow	ASSUMED query-save-ends-open-rows
-QVT Tests::OpenSave_Trigger_ReadRaisesChanged	ASSUMED query-save-ends-open-rows
+QVT Tests::OpenSave_Trigger_ReadRaisesChanged	ASSUMED query-save-ends-open-rows,query-save-runs-before-open
 QVT Tests::OpenSave_Plain_OpenAgainReads	ASSUMED query-save-ends-open-rows
