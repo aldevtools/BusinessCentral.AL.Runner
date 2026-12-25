@@ -23,8 +23,7 @@
 //! filter that leaves no row), `kept_row_window` (the row stays) and `window_at_settled_row` (the rows the client holds after
 //! each).
 
-use super::pinned_shape::{PLAIN_PROPERTIES, TestCall, tree_calls_all_kept};
-use super::tree_gap::TreeGap;
+use super::pinned_shape::{PLAIN_PROPERTIES, TestCall, tree_calls_known_past_deletes};
 use super::*;
 use crate::pages::state::{CurrPageSave, LookupKind, OpenEditable, ValidateStart};
 use crate::state::{TxWrite, WriteLogMark};
@@ -268,7 +267,7 @@ impl Session {
     fn calls_before_var_write(&self, st: &St) -> Option<bool> {
         let engine = self.engine();
         let s = st.borrow();
-        let known = !s.tree_calls_unknown || (s.tree_gap == TreeGap::DeletedOtherTable && tree_calls_all_kept(&s));
+        let known = tree_calls_known_past_deletes(&s);
         let (running, earlier) = s.tree_calls.split_last()?;
         let var_write = matches!(running.call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
         (known && var_write && s.host.is_none() && earlier.iter().all(|c| !c.failed)).then(|| {

@@ -40,10 +40,10 @@ const POSITIONING: [RecordOp; 16] = [
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum MoreCalls {
     None,
-    /// One gap of a DeleteAll of another table between two calls (`TreeGap::DeletedOtherTable`): the QV_Edit_* cells of
+    /// Gaps of a DeleteAll of another table between two calls (`TreeGap::DeletedOtherTable`): the QV_Edit_* cells of
     /// `filter_new_line.rs`.
     OtherTableDeleted,
-    /// That gap, on the line of `filter_new_line.rs`, with the earlier calls that leave the page on it: a SetValue of the
+    /// Those gaps, on the line of `filter_new_line.rs`, with the earlier calls that leave the page on it: a SetValue of the
     /// running call's control, an action (`filter_line_after_action` keeps the line only after a measured one), and a Next or
     /// First that answered No (corpus pull request 2830, the cells RecNew, Both and Curr `_Edit_FromNewLine_ThreeRowsThen*`).
     FromFilterLine,
@@ -499,10 +499,10 @@ impl Session {
         let engine = self.engine();
         let var_write = |call: TestCall| matches!(call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
         let s = st.borrow();
-        let known = !s.tree_calls_unknown
-            || (more != MoreCalls::None
-                && s.tree_gap == crate::pages::tree_gap::TreeGap::DeletedOtherTable
-                && crate::pages::pinned_shape::tree_calls_all_kept(&s));
+        let known = match more {
+            MoreCalls::None => !s.tree_calls_unknown,
+            _ => super::pinned_shape::tree_calls_known_past_deletes(&s),
+        };
         if s.host.is_some() || !known || s.tree_calls.iter().any(|c| c.part.is_some()) {
             return false;
         }

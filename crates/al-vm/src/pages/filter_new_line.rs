@@ -34,8 +34,6 @@ pub struct FilterLine {
     /// for one with OnAfterGetRecord and OnAfterGetCurrRecord only after a filter without its `first_row`.
     only_measured: bool,
     at: At,
-    /// Whether a further SetValue of the control and an action are measured on the page (corpus pull request 2830).
-    changes: bool,
     /// A SetValue or an action began under `only_measured` and is not served yet.
     running: bool,
     /// The write log when the last call ended.
@@ -111,7 +109,7 @@ impl Session {
             _ if line.running => false,
             _ if read => true,
             (_, TestCall::Page(Close)) | (At::Line | At::Saved, TestCall::Page(Next | First)) => true,
-            (At::Line, _) => change && line.changes && matches!(control, Some(ControlTarget::Control(_))),
+            (At::Line, _) => change && matches!(control, Some(ControlTarget::Control(_))),
             _ => false,
         };
         let rec = self.page_rec(st);
@@ -168,9 +166,9 @@ impl Session {
     /// - the page: a List with DelayedInsert, without AutoSplitKey (corpus:"LT Y50 NL Tests", with AutoSplitKey, leaves the
     ///   line), over a database table, opened by the test with OpenEdit, no part, no OnFindRecord or OnNextRecord;
     /// - the row triggers it declares (OnAfterGetCurrRecord, OnAfterGetRecord, OnNewRecord): one of the four pinned sets;
-    /// - the test's calls since the open: value reads and the running SetValue of a page variable's control, and at most one
-    ///   DeleteAll of another table between two of them (`Log.Clear()` in the cells); on the line of an earlier such refresh
-    ///   also the calls of `MoreCalls::FromFilterLine`;
+    /// - the test's calls since the open: value reads and the running SetValue of a page variable's control, each after no or
+    ///   one DeleteAll of another table (`Log.Clear()` before the SetValue and on the line after it, AiListOrderTests.al:1898,
+    ///   :1902); on the line of an earlier such refresh also the calls of `MoreCalls::FromFilterLine`;
     /// - that OnValidate changed the values of the filters and not their fields or groups, each a single value on a field
     ///   outside the primary key, moved Rec by no record call, assigned no field of Rec and wrote nothing to the store but
     ///   Inserts into other tables;
@@ -211,11 +209,9 @@ impl Session {
             "onnextrecord",
         ]
         .map(|t| self.declares(st, t));
-        // `in_2830`: corpus pull request 2830 measures the page with a view without rows and with an action.
-        let (stays, in_2830) = match (ran.saves.as_slice(), (curr, get, new)) {
-            ([Update(false)], (true, false, false) | (false, true, true) | (true, true, true)) => (true, true),
-            ([Update(false)], (false, true, false)) => (true, false),
-            ([SaveRecord, Update(false)] | [Update(true)], (false, true, true)) => (false, false),
+        let stays = match (ran.saves.as_slice(), (curr, get, new)) {
+            ([Update(false)], (true, false, false) | (false, true, false) | (false, true, true) | (true, true, true)) => true,
+            ([SaveRecord, Update(false)] | [Update(true)], (false, true, true)) => false,
             _ => return Ok(false),
         };
         let again = self.on_filter_line(st);
@@ -256,8 +252,9 @@ impl Session {
             return Ok(false);
         }
         let rows = self.view_row_count(st)?;
-        // A view longer than one load is not measured: the page keeps its refresh.
-        if exceeds_a_load(rows as usize) || (rows == 0 && !in_2830) {
+        // Not measured: a view longer than one load, and one without rows after SaveRecord or `Update(true)`. The page keeps
+        // its refresh.
+        if exceeds_a_load(rows as usize) || (rows == 0 && !stays) {
             return Ok(false);
         }
         if rows == 0 || again {
@@ -277,7 +274,6 @@ impl Session {
             first_row,
             only_measured,
             at: if stays { At::Line } else { At::Saved },
-            changes: in_2830,
             running: false,
             writes: self.tx.write_log_mark(),
             at_action: None,
