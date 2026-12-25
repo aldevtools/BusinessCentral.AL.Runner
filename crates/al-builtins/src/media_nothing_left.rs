@@ -12,22 +12,46 @@ use crate::native::{Ctx, Signal};
 /// also one that reads like an Office type (`application/vnd.ms-nothing`, `application/vnd.ms-officetheme`).
 const OFFICE: [(&str, &[&str]); 22] = [
     ("application/msword", &["doc", "dot"]),
-    ("application/vnd.openxmlformats-officedocument.wordprocessingml.document", &["docx"]),
-    ("application/vnd.openxmlformats-officedocument.wordprocessingml.template", &["dotx"]),
+    (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        &["docx"],
+    ),
+    (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.template",
+        &["dotx"],
+    ),
     ("application/vnd.ms-word.document.macroEnabled.12", &["docm"]),
     ("application/vnd.ms-word.template.macroEnabled.12", &["dotm"]),
     ("application/vnd.ms-excel", &["xls", "xlt", "xla"]),
-    ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", &["xlsx"]),
-    ("application/vnd.openxmlformats-officedocument.spreadsheetml.template", &["xltx"]),
+    (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        &["xlsx"],
+    ),
+    (
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.template",
+        &["xltx"],
+    ),
     ("application/vnd.ms-excel.sheet.macroEnabled.12", &["xlsm"]),
     ("application/vnd.ms-excel.sheet.binary.macroEnabled.12", &["xlsb"]),
     ("application/vnd.ms-excel.template.macroEnabled.12", &["xltm"]),
     ("application/vnd.ms-excel.addin.macroEnabled.12", &["xlam"]),
     ("application/vnd.ms-powerpoint", &["ppt", "pot", "pps"]),
-    ("application/vnd.openxmlformats-officedocument.presentationml.presentation", &["pptx"]),
-    ("application/vnd.openxmlformats-officedocument.presentationml.slideshow", &["ppsx"]),
-    ("application/vnd.openxmlformats-officedocument.presentationml.template", &["potx"]),
-    ("application/vnd.openxmlformats-officedocument.presentationml.slide", &["sldx"]),
+    (
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        &["pptx"],
+    ),
+    (
+        "application/vnd.openxmlformats-officedocument.presentationml.slideshow",
+        &["ppsx"],
+    ),
+    (
+        "application/vnd.openxmlformats-officedocument.presentationml.template",
+        &["potx"],
+    ),
+    (
+        "application/vnd.openxmlformats-officedocument.presentationml.slide",
+        &["sldx"],
+    ),
     ("application/vnd.ms-powerpoint.presentation.macroEnabled.12", &["pptm"]),
     ("application/vnd.ms-powerpoint.slideshow.macroEnabled.12", &["ppsm"]),
     ("application/vnd.ms-powerpoint.template.macroEnabled.12", &["potm"]),
