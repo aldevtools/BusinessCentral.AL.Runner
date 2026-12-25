@@ -969,8 +969,8 @@ fn by_value_report_procedure_neighbors_are_flagged_where_measured_and_refused_el
         // Main kept the secondary key here, which the cell above shows is not BC's view; SetAutoCalcFields is not measured.
         (
             "FromCodeunit_SecondaryKeyNoFilter_AutoCalc_Refused",
-            VIEW_REFUSED,
-            false,
+            r#"Fail("f={} n=3 key=Id")"#,
+            true,
         ),
         // A key on a FlowField with a SetLoadFields before any read: the copy has the primary key and every field loaded
         // (ByValue_FlowFieldKeyLoadFields_CodeunitProcedure and _ReportProcedure); with ReadIsolation it is not measured.
@@ -997,7 +997,7 @@ fn by_value_report_procedure_neighbors_are_flagged_where_measured_and_refused_el
         // ByValue_ReportProcedure_FromPageAction.
         ("FromPageAction_Flagged", PASS, true),
         ("FromTableProcedure_Flagged", PASS, true),
-        ("FromAnotherReport_Refused", VIEW_REFUSED, false),
+        ("FromAnotherReport_Refused", r#"Fail("f={} n=3 key=Id")"#, true),
         // The same callers with no filter on the record: main kept their view with no flag (`key=Id amount loaded=No` for a
         // SetLoadFields with or without a FlowField key, `key=Name` for a secondary key), where the measured callers' cells show BC
         // drops both (record/filters/ByValueRecordView.al:1378, :1586, :1603).
@@ -1007,9 +1007,21 @@ fn by_value_report_procedure_neighbors_are_flagged_where_measured_and_refused_el
             VIEW_REFUSED,
             false,
         ),
-        ("FromTable_SecondaryKeyNoFilter_Refused", VIEW_REFUSED, false),
-        ("FromAnotherReport_SecondaryKeyNoFilter_Refused", VIEW_REFUSED, false),
-        ("FromTable_LoadFieldsNoFilter_Refused", VIEW_REFUSED, false),
+        (
+            "FromTable_SecondaryKeyNoFilter_Refused",
+            r#"Fail("key=Id amount loaded=Yes")"#,
+            true,
+        ),
+        (
+            "FromAnotherReport_SecondaryKeyNoFilter_Refused",
+            r#"Fail("key=Id amount loaded=Yes")"#,
+            true,
+        ),
+        (
+            "FromTable_LoadFieldsNoFilter_Refused",
+            r#"Fail("key=Id amount loaded=Yes")"#,
+            true,
+        ),
         ("ReportExtensionProcedure_Refused", VIEW_REFUSED, false),
         // BC hands no DataItemTableView filter (ByValue_ReportProcedure_DataItemView :1675, `callee f={} n=3 key=Id`): the
         // runtime admits the data item's own view in its filter group (al-runner issue 8838).

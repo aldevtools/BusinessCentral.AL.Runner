@@ -915,7 +915,9 @@ const XREC_REFUSED: &str = "xRec in a table procedure called through other code"
 pub(crate) const VIEW_REFUSED: &str = "a record handed by value whose view the probe did not measure";
 
 /// Asserts each `(name, outcome, flagged)` of `want` on the outcomes `o` of `run`: [`PASS`] is a pass, a refusal reason is
-/// `NotRun` with a text that names it. Lists every test that differs.
+/// `NotRun` with a text that names it, `Fail("..")` is that failure exactly. Lists every test that differs. A test named
+/// `_Refused` or `_KeepsMain` that expects a result is named for the refusal it had before assumption `by-value-record-copy`;
+/// its expected result is what Business Central of the 27 and 28 series showed for it.
 pub(crate) fn check(o: &[(String, String, bool)], want: &[(&str, &str, bool)]) {
     let mut wrong = Vec::new();
     for &(name, outcome, flagged) in want {
@@ -925,6 +927,8 @@ pub(crate) fn check(o: &[(String, String, bool)], want: &[(&str, &str, bool)]) {
             .unwrap_or_else(|| panic!("no test {name}"));
         let ok = if outcome == PASS {
             got.1.starts_with(PASS)
+        } else if outcome.starts_with("Fail(") {
+            got.1 == outcome
         } else {
             got.1.starts_with("NotRun") && got.1.contains(outcome)
         };
@@ -2272,10 +2276,14 @@ fn by_value_views_of_the_probe_run_and_their_neighbors_refuse_or_keep_main() {
         // A caller in the session company, codeunit to codeunit: the fresh view of corpus PR 2591 (flagged).
         ("Group1_SessionCaller", PASS, true),
         ("Group3_Refused", VIEW_REFUSED, false),
-        ("CallerStandsInGroup4_Refused", VIEW_REFUSED, false),
+        (
+            "CallerStandsInGroup4_Refused",
+            r#"Fail("f={} n=2 key=Code asc=Yes grp=0 mo=No")"#,
+            true,
+        ),
         // A caller in the session company, codeunit to codeunit: the fresh view of corpus PR 2591 (flagged).
         ("FieldDescending_SessionCaller", PASS, true),
-        ("PageProcedure_Group0Filter_Refused", VIEW_REFUSED, false),
+        ("PageProcedure_Group0Filter_Refused", PASS, true),
         ("PageProcedure_NoFilter_KeepsMain", PASS, false),
         ("TableExtensionProcedure_Group0Filter_Refused", VIEW_REFUSED, false),
         ("TableProcedure_OtherTable_Flagged", PASS, true),

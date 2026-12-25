@@ -367,7 +367,11 @@ fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
         ("FromOtherTableTrigger_Flagged", PASS, true),
         ("NoFilter_KeepsMain", PASS, false),
         ("FlowFieldFilter_Flagged", PASS, true),
-        ("ReadIsolation_SecondaryKey_NoFilter_KeepsMain", PASS, false),
+        (
+            "ReadIsolation_SecondaryKey_NoFilter_KeepsMain",
+            r#"Fail("id=0 f={} n=4 key=Entry No. asc=Yes grp=0")"#,
+            true,
+        ),
         ("FromParameterTableCode_Flagged", PASS, true),
         // A local of another table handed within its own table: a fresh view (corpus PR 1604, open,
         // record/filters/ByValueHandOnView.al E_OwnProcedure_Proc_Group0Init; assumption by-value-hand-on-view).
@@ -376,7 +380,11 @@ fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
         ("TableExtensionProcedure_Refused", VIEW_REFUSED, false),
         ("Group1Filter_Refused", VIEW_REFUSED, false),
         ("Group3Filter_Refused", VIEW_REFUSED, false),
-        ("FieldDescending_Refused", VIEW_REFUSED, false),
+        (
+            "FieldDescending_Refused",
+            r#"Fail("id=0 f={} n=4 key=Entry No. asc=Yes grp=0")"#,
+            true,
+        ),
     ];
     check(&o, &want);
 }

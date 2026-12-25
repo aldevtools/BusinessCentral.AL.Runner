@@ -1,6 +1,7 @@
 //! The statement path of the by-value Validate hand-on (assumption `by-value-validate-hand-on`) per BC major
 //! (`al_version::by_value_validate_statement_served`): measured on BC 29 only (corpus PR 2060, open, the legs of the older majors
-//! have not run). BC 27 and 28 keep main's answer, BC 29 serves the fresh copy and marks the entry, a later major serves the
+//! have not run). BC 27 and 28 take no statement path: the table's local procedure gets its copy under
+//! `by-value-record-copy` (this source passes on Business Central of the 27 and 28 series). BC 29 serves the fresh copy and marks the entry, a later major serves the
 //! same answer and marks `version-inherits-nearest-measured` on the read of the copy's view as well (ADR-015 3.4).
 
 use al_builtins::assumptions::{Assumption, take_hits};
@@ -91,10 +92,11 @@ fn run(bc: &str) -> (Result<(), Signal>, Vec<Assumption>) {
 }
 
 #[test]
-fn bc_27_and_28_keep_main() {
+fn bc_27_and_28_serve_the_record_copy_and_not_the_statement_path() {
     for bc in ["27.5", "28.5"] {
         let (r, hits) = run(bc);
-        assert!(matches!(r, Err(Signal::Unsupported(_))), "BC {bc}: {r:?}");
+        assert!(r.is_ok(), "BC {bc}: {r:?}");
+        assert!(hits.contains(&Assumption::ByValueRecordCopy), "BC {bc}: {hits:?}");
         assert!(!hits.contains(&Assumption::ByValueValidateHandOn), "BC {bc}: {hits:?}");
     }
 }
