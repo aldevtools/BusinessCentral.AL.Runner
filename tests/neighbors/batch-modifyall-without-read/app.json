@@ -2,7 +2,6 @@
  "publisher": "AL Language",
  "version": "1.0.0.0",
  "platform": "27.0.0.0",
- "application": "27.0.0.0",
  "runtime": "16.0",
  "target": "Cloud",
  "id": "6c1b0f52-3d0a-4f43-9a58-111840000002",
@@ -17,12 +16,6 @@
   {
    "id": "63ca2fa4-4f03-4f2b-a480-172fef340d3f",
    "name": "System Application",
-   "publisher": "Microsoft",
-   "version": "27.0.0.0"
-  },
-  {
-   "id": "437dbf0e-84ff-417a-965d-ed2bb9650972",
-   "name": "Base Application",
    "publisher": "Microsoft",
    "version": "27.0.0.0"
   },
