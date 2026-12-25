@@ -210,6 +210,7 @@ mod run_page_link_open;
 mod session_fields;
 mod sessionops;
 mod setrange_convert;
+mod shared_elements;
 mod slot_default;
 mod sqlcount;
 mod sqltime;

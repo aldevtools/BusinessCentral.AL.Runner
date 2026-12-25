@@ -1691,9 +1691,7 @@ impl Session {
                     // A row of a two-dimensional array, as an argument.
                     Err(Signal::Unsupported(m)) if m.starts_with(ROW_REFUSAL) => {
                         return match self.row_range(base, idx, f)? {
-                            Some((arr, start, len)) => Ok(Value::Array(Rc::new(RefCell::new(
-                                arr.borrow()[start..start + len].to_vec(),
-                            )))),
+                            Some((arr, start, len)) => Ok(crate::shared_elements::row(&arr, start, len)),
                             None => Err(Signal::unsupported(m)),
                         };
                     }
@@ -1702,6 +1700,7 @@ impl Session {
                 let v = arr.borrow()[flat].clone();
                 // An OutStream read from an array element (`dotnet::note_element_stream`).
                 crate::dotnet::note_element_stream(&mut self.dotnet, &v);
+                self.note_shared_element_read(&v, base, f);
                 Ok(v)
             }
             ir::Place::Field(base, pos) => {
@@ -2012,6 +2011,9 @@ impl Session {
             return Err(al_builtins::sqlcount::refusal("storing in a record field"));
         }
         self.refuse_marked_field_store(p, &v)?;
+        if how == Store::Assign && self.assign_notification(p, &v, f)? {
+            return Ok(());
+        }
         // `:=` between FilterPageBuilders copies the control collection and shares the records
         // (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
         let v = match v {
@@ -2289,11 +2291,15 @@ impl Session {
                                 "a row of an array written from an array of another length (not pinned)".into(),
                             ));
                         }
+                        al_builtins::shared_elements::replacing(&arr);
                         arr.borrow_mut()[start..start + len].clone_from_slice(&row.borrow());
                         return Ok(());
                     }
                     Err(e) => return Err(e),
                 };
+                if self.store_into_shared_element(&arr, flat, &v, how, base, f)? {
+                    return Ok(());
+                }
                 let value = self.element_value(v, &el_ty, &arr.borrow()[flat], how, base, f)?;
                 arr.borrow_mut()[flat] = value;
             }

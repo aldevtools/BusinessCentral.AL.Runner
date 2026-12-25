@@ -77,10 +77,11 @@ impl Session {
     ) -> Result<(), Signal> {
         let engine = self.engine.clone();
         let object = target.0.borrow().object as usize;
-        let fresh = self.cleared_slot_defaults(&engine.program.objects[object].globals);
+        let o = &engine.program.objects[object];
+        let fresh = self.cleared_slot_defaults(&o.globals);
         let mut inst = target.0.borrow_mut();
         for (i, v) in fresh.into_iter().enumerate() {
-            if keep.contains(&i) {
+            if keep.contains(&i) || crate::shared_elements::clear_all_keeps(o, i, &inst.globals[i]) {
                 continue;
             }
             match temp {

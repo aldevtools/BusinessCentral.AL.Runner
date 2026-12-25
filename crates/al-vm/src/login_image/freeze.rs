@@ -192,6 +192,12 @@ impl<'a> Walker<'a> {
             }
             Holder::Array(a) => {
                 let a = a.clone();
+                if al_builtins::shared_elements::is_noted(&a) {
+                    return Err(NotImaged::Value {
+                        path,
+                        what: "array whose elements shared one object before one was replaced".into(),
+                    });
+                }
                 let a = borrowed(a.try_borrow(), &path, "array")?;
                 Ok(Node::Array(self.values(&a, &path)?))
             }
@@ -582,6 +588,7 @@ codeunit 50111 Kinds
     var
         L: List of [Text]; D: Dictionary of [Integer, Text]; A: array[2] of Integer; T: Record KRow temporary;
         R: Record KRow; RR: RecordRef; J: JsonObject; JA: JsonArray; X: XmlDocument; N: Notification; E: ErrorInfo;
+        TBA: array[2] of TextBuilder;
         TB: TextBuilder; Req: HttpRequestMessage; H: HttpHeaders; C: Codeunit Kinds2; I: InStream; V: Variant;
         FR: FieldRef; KR: KeyRef; RI: RecordId; FPB: FilterPageBuilder; HC: HttpContent; XL: XmlNodeList; Q: Query KQ;
     procedure FillFieldRef() begin RR.Open(50111); FR := RR.Field(1); end;
@@ -604,6 +611,8 @@ codeunit 50111 Kinds
     procedure FillNotification() begin N.Message('m'); end;
     procedure FillErrorInfo() begin E.Message('m'); end;
     procedure FillTextBuilder() begin TB.Append('t'); end;
+    procedure FillSharedArray() begin TBA[1].Append('t'); end;
+    procedure FillReplacedElement() begin TBA[1].Append('t'); TBA[2] := TB; end;
     procedure FillHttp() begin Req.Method('GET'); end;
     procedure FillHeaders() begin Req.GetHeaders(H); end;
     procedure FillCodeunit() begin C.Touch(); end;
@@ -626,6 +635,7 @@ query 50113 KQ { elements { dataitem(K; KRow) { column(Id; Id) { } } } }
         "DotNet enum System.DayOfWeek (deferred)",
         "DotNet X.Y (deferred)",
         "DotNet object of the .NET process (deferred)",
+        "array whose elements shared one object before one was replaced",
     ];
 
     // The image refuses only what the login replay check has no exact form for: for each kind of value a SingleInstance
@@ -651,6 +661,8 @@ query 50113 KQ { elements { dataitem(K; KRow) { column(Id; Id) { } } } }
             "FillNotification",
             "FillErrorInfo",
             "FillTextBuilder",
+            "FillSharedArray",
+            "FillReplacedElement",
             "FillHttp",
             "FillHeaders",
             "FillCodeunit",
@@ -761,6 +773,14 @@ query 50113 KQ { elements { dataitem(K; KRow) { column(Id; Id) { } } } }
             ));
         }
         assert!(wrong.is_empty(), "{wrong:#?}");
+        // An array whose elements are one object: the elements tell the object `Clear` gives back until one was replaced
+        // (al-builtins `shared_elements.rs`).
+        let refused = |fill: &str| seen.iter().find(|(f, _)| *f == fill).unwrap().1.clone();
+        assert_eq!(refused("FillSharedArray"), None);
+        assert_eq!(
+            refused("FillReplacedElement").as_deref(),
+            Some("array whose elements shared one object before one was replaced")
+        );
         assert!(seen.iter().filter(|(_, why)| why.is_none()).count() >= 10, "{seen:?}");
     }
 

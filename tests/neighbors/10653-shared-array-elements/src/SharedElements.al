@@ -1,0 +1,309 @@
+// Neighbors of the arrays whose elements are one object (al-runner issue 10653). The cells of corpus PR 2103 and of the open probe
+// are not repeated here: these are chains of measured steps, places the rule must not reach, and shapes that keep main's result.
+table 50100 "NSE Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+tableextension 50101 "NSE Row Ext" extends "NSE Row"
+{
+    var
+        G: array[2] of TextBuilder;
+
+    procedure FillExt()
+    begin
+        G[1].Append('a');
+    end;
+
+    procedure ReadExt(I: Integer): Text
+    begin
+        exit(G[I].ToText());
+    end;
+}
+
+interface "NSE Reads"
+{
+    procedure ReadSecond(var B: array[2] of TextBuilder): Text;
+}
+
+codeunit 50102 "NSE Publisher" implements "NSE Reads"
+{
+    procedure ReadSecond(var B: array[2] of TextBuilder): Text
+    begin
+        exit(B[2].ToText());
+    end;
+
+    procedure RaiseNotification(N: Notification)
+    begin
+        OnNotification(N);
+    end;
+
+    procedure RaiseArray(B: array[2] of TextBuilder)
+    begin
+        OnArray(B);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnNotification(N: Notification)
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnArray(B: array[2] of TextBuilder)
+    begin
+    end;
+}
+
+codeunit 50103 "NSE Subscriber"
+{
+    EventSubscriberInstance = Manual;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NSE Publisher", 'OnNotification', '', false, false)]
+    local procedure ReplacesTheNotification(N: Notification)
+    var
+        X: Notification;
+    begin
+        X.Message := 'x';
+        N := X;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"NSE Publisher", 'OnArray', '', false, false)]
+    local procedure ClearsAndWrites(B: array[2] of TextBuilder)
+    begin
+        Clear(B);
+        B[2].Append('b');
+    end;
+}
+
+codeunit 50104 "NSE Shared Tests"
+{
+    Subtype = Test;
+
+    var
+        Runs: Integer;
+
+    [Test]
+    procedure Interface_VarArray_ReadsTheSharedObject()
+    var
+        Publisher: Codeunit "NSE Publisher";
+        Reads: Interface "NSE Reads";
+        B: array[2] of TextBuilder;
+    begin
+        B[1].Append('a');
+        Reads := Publisher;
+        AreEqual('a', Reads.ReadSecond(B));
+    end;
+
+    [Test]
+    procedure Event_ByValueArray_SubscriberClearsAndWrites()
+    var
+        Publisher: Codeunit "NSE Publisher";
+        Subscriber: Codeunit "NSE Subscriber";
+        B: array[2] of TextBuilder;
+    begin
+        BindSubscription(Subscriber);
+        B[1].Append('a');
+        Publisher.RaiseArray(B);
+        AreEqual('ab', B[1].ToText());
+    end;
+
+    [Test]
+    procedure Event_ByValueNotification_SubscriberAssigns()
+    var
+        Publisher: Codeunit "NSE Publisher";
+        Subscriber: Codeunit "NSE Subscriber";
+        N: Notification;
+    begin
+        BindSubscription(Subscriber);
+        N.Message := 'a';
+        Publisher.RaiseNotification(N);
+        AreEqual('x', N.Message);
+    end;
+
+    [Test]
+    procedure ThreeDimensions_RowCleared()
+    var
+        M: array[2, 2, 2] of TextBuilder;
+        X: TextBuilder;
+    begin
+        M[1, 1, 1].Append('a');
+        X.Append('x');
+        M[2, 1, 2] := X;
+        M[1, 2, 1] := X;
+        Clear(M[2]);
+        AreEqual('a', M[2, 1, 2].ToText());
+        AreEqual('x', M[1, 2, 1].ToText());
+    end;
+
+    [Test]
+    procedure SelfAssignment_KeepsTheSharedObject()
+    var
+        B: array[2] of Notification;
+    begin
+        B[1].Message := 'a';
+        B[2] := B[1];
+        B[1] := B[1];
+        B[2].Message := 'b';
+        AreEqual('b', B[1].Message);
+    end;
+
+    [Test]
+    procedure VariantHoldsNotification_VariableCleared()
+    var
+        N: Notification;
+        Z: Notification;
+        V: Variant;
+    begin
+        N.Message := 'a';
+        V := N;
+        Clear(N);
+        Z := V;
+        AreEqual('', Z.Message);
+    end;
+
+    [Test]
+    [HandlerFunctions('OneNotification')]
+    procedure Send_ThroughTheOtherElement()
+    var
+        B: array[2] of Notification;
+    begin
+        B[1].Message := 'sent';
+        B[2].Send();
+    end;
+
+    [SendNotificationHandler]
+    procedure OneNotification(var N: Notification): Boolean
+    begin
+        AreEqual('sent', N.Message);
+        exit(true);
+    end;
+
+    [Test]
+    procedure Error_OfAnotherElement()
+    var
+        B: array[2] of ErrorInfo;
+    begin
+        B[1].Message := 'raised';
+        asserterror Error(B[2]);
+        AreEqual('raised', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure Clear_IndexCall_RunsOnce()
+    var
+        B: array[3] of TextBuilder;
+        M: array[3, 2] of TextBuilder;
+    begin
+        Runs := 0;
+        Clear(B[NextIndex()]);
+        Clear(M[NextIndex()]);
+        AreEqual('2', Format(Runs));
+    end;
+
+    local procedure NextIndex(): Integer
+    begin
+        Runs += 1;
+        exit(Runs);
+    end;
+
+    local procedure AreEqual(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('expected %1, got %2', Expected, Actual);
+    end;
+}
+
+codeunit 50105 "NSE Unchanged Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TwoVariables_AssignedTextBuilder_IsShared()
+    var
+        X: TextBuilder;
+        Y: TextBuilder;
+    begin
+        X.Append('a');
+        Y := X;
+        Y.Append('b');
+        AreEqual('ab', X.ToText());
+    end;
+
+    [Test]
+    procedure TwoVariables_AssignedNotification_IsACopy()
+    var
+        X: Notification;
+        Y: Notification;
+    begin
+        X.Message := 'a';
+        Y := X;
+        Y.Message := 'b';
+        AreEqual('a', X.Message);
+        Clear(X);
+        AreEqual('b', Y.Message);
+    end;
+
+    [Test]
+    procedure ArrayOfVariant_KeepsOneValueEach()
+    var
+        X: TextBuilder;
+        Y: TextBuilder;
+        V: array[2] of Variant;
+    begin
+        X.Append('a');
+        V[1] := X;
+        Clear(V[1]);
+        AreEqual('a', X.ToText());
+        V[1] := X;
+        Y := V[1];
+        AreEqual('a', Y.ToText());
+    end;
+
+    [Test]
+    procedure ArrayOfJsonObject_KeepsAnObjectEach()
+    var
+        J: array[2] of JsonObject;
+    begin
+        J[1].Add('k', 1);
+        AreEqual('No', Format(J[2].Contains('k')));
+    end;
+
+    [Test]
+    procedure ArrayOfXmlElement_AssignedElements()
+    var
+        E: array[2] of XmlElement;
+    begin
+        E[1] := XmlElement.Create('a');
+        E[2] := XmlElement.Create('b');
+        AreEqual('a', E[1].Name);
+        AreEqual('b', E[2].Name);
+    end;
+
+    local procedure AreEqual(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('expected %1, got %2', Expected, Actual);
+    end;
+}
+
+codeunit 50106 "NSE Extension Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TableExtension_SharesTheObject()
+    var
+        Row: Record "NSE Row";
+    begin
+        Row.FillExt();
+        if Row.ReadExt(2) <> 'a' then
+            Error('got %1', Row.ReadExt(2));
+    end;
+}
