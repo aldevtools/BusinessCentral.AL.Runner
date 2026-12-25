@@ -24,11 +24,11 @@ fn temporary_here(rec: &Rec) -> bool {
 }
 
 /// `asked` for `FieldRef.CalcField` on `rec`.
-pub(crate) fn temporary_field_ref_asked(rec: &Rec, asked: Asked) -> Asked {
+pub(crate) fn temporary_field_ref_asked(rec: &Rec) -> Asked {
     if temporary_here(rec) {
         Asked::TemporaryHolder
     } else {
-        asked
+        Asked::Other
     }
 }
 
