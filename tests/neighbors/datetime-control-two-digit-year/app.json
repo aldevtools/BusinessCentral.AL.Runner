@@ -1,0 +1,11 @@
+{
+  "id": "5b0b6f1d-5d0e-4c0a-9a52-26810a0b0c01",
+  "name": "Neighbors DateTime control two-digit year",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 70340, "to": 70359 }],
+  "dependencies": []
+}
