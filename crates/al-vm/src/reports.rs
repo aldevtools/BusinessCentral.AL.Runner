@@ -584,11 +584,7 @@ impl Session {
                     None => Self::report_shows_page(&inst, &schema)?,
                 };
                 if let Some(rec) = args.get(3) {
-                    if !quit && self.report_handler_drops_record(&schema, window, rec) {
-                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHandlerRecordArgument);
-                    } else {
-                        self.report_set_view(&inst, &schema, Some(rec))?;
-                    }
+                    self.report_static_record(&inst, &schema, rec, window, quit)?;
                 }
                 if quit {
                     return Ok(Value::Null);
@@ -1176,7 +1172,7 @@ impl Session {
     /// `SetTableView` and the record parameter of the static `Run`: the filters of the given record
     /// go to the one data item over its table
     /// (corpus:"STV Tests"/Report_SetTableView_FiltersDataItemToTheAppliedView, corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem, corpus:"RGF Tests"/Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem).
-    fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
+    pub(crate) fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
         // A RecordRef handed to `SaveAs` filters the data item over its table the way a view does
         // (corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord).
         let view = match view {

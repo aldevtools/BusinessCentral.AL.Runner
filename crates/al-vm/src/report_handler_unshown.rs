@@ -50,16 +50,27 @@ impl Session {
         self.has_page_handler(UiKind::Report, schema.object as u32) && (shows_page || !schema.report().processing_only)
     }
 
-    /// Whether the record argument of a static `Report.Run` or `RunModal` is dropped because the handler gets the run:
-    /// its filter does not reach the report, and a record of another table raises no error
-    /// (`report-handler-record-argument`). Any other value keeps its own answer (`report_set_view`).
-    pub(crate) fn report_handler_drops_record(&self, schema: &Schema, shows_page: bool, record: &Value) -> bool {
+    /// The record argument of a static `Report.Run` or `RunModal`. Where the handler gets the run (not after a Quit in
+    /// OnInitReport) a Record or RecordRef is dropped: its filter does not reach the report, and a record of another table
+    /// raises no error (`report-handler-record-argument`). Otherwise it filters the report (`report_set_view`).
+    pub(crate) fn report_static_record(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        record: &Value,
+        shows_page: bool,
+        quit: bool,
+    ) -> Result<(), Signal> {
         let is_record = match record {
             Value::Record(_) => true,
             Value::Library(_, held) => matches!(&*held.borrow(), LibraryValue::RecordRef(_)),
             _ => false,
         };
-        is_record && self.report_handler_gets_run(schema, shows_page)
+        if is_record && !quit && self.report_handler_gets_run(schema, shows_page) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHandlerRecordArgument);
+            return Ok(());
+        }
+        self.report_set_view(inst, schema, Some(record))
     }
 
     /// The request page's OnInit, then the handler gets the report, and the run ends there.
