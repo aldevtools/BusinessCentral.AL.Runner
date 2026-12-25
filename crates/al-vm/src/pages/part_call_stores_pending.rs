@@ -490,7 +490,7 @@ impl Session {
                  host saves is measured only for the pages, the edit and the steps of corpus PRs 2519 and 2646)",
             );
         }
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::SourcelessPartFirstCallNoSave);
+        assume(Assumption::SourcelessPartFirstCallNoSave);
         child.borrow_mut().served_unsaved = true;
         Ok(true)
     }
