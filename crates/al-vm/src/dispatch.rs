@@ -86,8 +86,7 @@ impl EventCopies {
         for (i, source) in &self.sources {
             let copy = session.record_by_value_unmeasured(source);
             crate::blob_transfer::publisher_copy(self.blob_publisher, source, &copy);
-            if let (true, Value::Record(before), Value::Record(now)) = (self.raised, &args[*i], &copy)
-            {
+            if let (true, Value::Record(before), Value::Record(now)) = (self.raised, &args[*i], &copy) {
                 let (before, mut now) = (before.borrow(), now.borrow_mut());
                 if !Session::same_stored_images(&before.fields, &now.fields) {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordCopy);
