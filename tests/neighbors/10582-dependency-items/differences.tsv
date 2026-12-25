@@ -117,3 +117,22 @@ NB Dependency Items Kept Order::Page_FreshVariable_Marks	ASSUMED report-ext-save
 NB Dependency Items Kept Order::Page_FreshVariable_SetAscending	ASSUMED report-ext-save-values (corpus PR 2736)
 NB Dependency Items Kept Order::Page_UsedBeforeADeleteAll_Descending	ASSUMED report-ext-save-values (corpus PR 2736)
 NB Dependency Items Kept Order::Page_UsedBeforeAnotherStore_Descending	ASSUMED report-ext-save-values (corpus PR 2736)
+# What a data item starts a run with (SaveValuesItemStart.al). In the two PINNED rows main does not see the DeleteAll of the test.
+NB Dependency Items Item Start::OnInitReport_AdHocKeyUnderAStoredOne	ASSUMED report-ext-save-values (corpus PR 2736)
+NB Dependency Items Item Start::OnInitReport_FilterUnderAStoredOne	ASSUMED report-ext-save-values (corpus PR 2736)
+NB Dependency Items Item Start::OnInitReport_Group2WithAStoredFilter	ASSUMED report-ext-save-values (corpus PR 2736)
+NB Dependency Items Item Start::OnInitReport_KeyUnderAStoredOne	ASSUMED report-ext-save-values (corpus PR 2736)
+NB Dependency Items Item Start::OnInitReport_SetAscending	ASSUMED report-ext-save-values (corpus PR 2736)
+NB Dependency Items Item Start::OnPreReport_Key	ASSUMED report-ext-save-values (corpus PR 2736)
+NB Dependency Items Item Start::OnPreReport_SetAscending_OverAStoredDescending	REFUSED SetAscending(No., false) on a primary key field that follows the key
+NB Dependency Items Item Start::Page_ShowsTheDataItemTableView_AfterAGroup2Filter	ASSUMED report-ext-save-values (corpus PR 2736)
+NB Dependency Items Item Start::Procedure_FilterOverAStoredDescending_Page	PINNED corpus:"OBO Object Options Tests"/DeleteRows_NextRunShowsBlank
+NB Dependency Items Item Start::Procedure_FilterOverAStoredOne	ASSUMED report-ext-save-values (corpus PR 2736)
+NB Dependency Items Item Start::Procedure_Key	ASSUMED report-ext-save-values (corpus PR 2736)
+NB Dependency Items Item Start::Procedure_ReadsAStoredDescending_Page	ASSUMED report-ext-save-values (corpus PR 2736)
+NB Dependency Items Item Start::Procedure_SetAscending_OverAStoredDescending	ASSUMED report-ext-save-values (corpus PR 2736)
+NB Dependency Items Item Start::Procedure_SetAscending_OverAStoredDescending_Page	PINNED corpus:"OBO Object Options Tests"/DeleteRows_NextRunShowsBlank
+NB Dependency Items Item Start::Procedure_SetAscending_OverAStoredSorting	ASSUMED report-ext-save-values (corpus PR 2736)
+NB Dependency Items Item Start::SetAscending_AfterRunRequestPage_StoredDescending	REFUSED SetAscending(No., false) on a primary key field that follows the key
+NB Dependency Items Item Start::SetAscending_OnInitReportDescending_StoredDescending	REFUSED SetAscending(No., false) on a primary key field that follows the key
+NB Dependency Items Kept Order::Page_CallersUnfilteredView_OverAStoredOrder	ASSUMED report-ext-save-values (corpus PR 2736)

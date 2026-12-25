@@ -7,7 +7,7 @@
 //! SaveValues (issue 11879) and the data items a reportextension adds are not measured and stay out.
 //! Entry points: `start_item_views` (by `values.rs`), `after_pre_report` (by `reports.rs`).
 
-use super::values::{Saved, Taken, user_filters};
+use super::values::{Saved, user_filters};
 use super::*;
 use crate::hostvalues::same_value;
 use crate::records::View;

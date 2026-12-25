@@ -133,7 +133,7 @@ codeunit 50900 "NB Dependency Items Kept Order"
     Subtype = Test;
     TestPermissions = Disabled;
 
-    // Not measured: the caller's unfiltered view over a stored order, on the request page. The answer is main's. It runs first: main does not see the DeleteAll of Store.
+    // The caller's unfiltered view wins over a stored order, on the request page (cell ViewE_N_D_P of corpus pull request 2736). It runs first: main does not see the DeleteAll of Store.
     [Test]
     [HandlerFunctions('PageHandler')]
     procedure Page_CallersUnfilteredView_OverAStoredOrder()
@@ -145,7 +145,7 @@ codeunit 50900 "NB Dependency Items Kept Order"
         Store(Row);
         Row.Reset();
         Saved.SetTableView(Row);
-        Shows(Saved, true, '321|1|2');
+        Shows(Saved, true, '123|1|2');
     end;
 
     [Test]
