@@ -6,6 +6,7 @@
 use crate::select::DepDecl;
 use crate::version::Version;
 use crate::zip::{Zip, ZipError, navx_payload};
+use al_builtins::module_links::ManifestLinks;
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +27,8 @@ pub struct Manifest {
     pub preprocessor_symbols: Vec<String>,
     /// `Description` of `NavxManifest.xml`, `description` of an `app.json`.
     pub description: String,
+    /// The links the manifest states, for `ModuleInfo` (al-builtins `module_links.rs`).
+    pub links: ManifestLinks,
     /// The modules `<InternalsVisibleTo>` of `NavxManifest.xml` names (`<Module Id=".." Publisher=".."/>`); of an `app.json`, its
     /// `internalsVisibleTo`.
     pub internals_visible_to: Vec<InternalsGrant>,
@@ -136,6 +139,12 @@ pub fn parse_manifest(xml: &str) -> Result<Manifest, PackageError> {
                         dependencies: Vec::new(),
                         preprocessor_symbols: Vec::new(),
                         description: get(&a, "Description").unwrap_or_default(),
+                        links: ManifestLinks {
+                            context_sensitive_help_url: get(&a, "ContextSensitiveHelpUrl").unwrap_or_default(),
+                            eula: get(&a, "EULA").unwrap_or_default(),
+                            help: get(&a, "Help").unwrap_or_default(),
+                            privacy_statement: get(&a, "PrivacyStatement").unwrap_or_default(),
+                        },
                         internals_visible_to: Vec::new(),
                     });
                 }
@@ -275,6 +284,9 @@ pub(crate) fn manifest_of_source_zip(app_json: &str, vars: &Vars) -> Result<Mani
         description: serde_json::from_str::<serde_json::Value>(text)
             .ok()
             .and_then(|v| v["description"].as_str().map(str::to_string))
+            .unwrap_or_default(),
+        links: serde_json::from_str::<serde_json::Value>(text)
+            .map(|v| crate::load::app_json_links(&v))
             .unwrap_or_default(),
         internals_visible_to: crate::load::app_json_internals_visible_to(text),
     })
@@ -547,6 +559,21 @@ mod tests {
             b = b.add(n, t.as_bytes(), true);
         }
         navx(&b.finish())
+    }
+
+    /// An app reads the same links from its `app.json` and from the package compiled from it, each text as stated.
+    #[test]
+    fn both_manifest_forms_give_the_same_links() {
+        let json = r#"{"id":"a","name":"N","publisher":"P","version":"1.0.0.0","EULA":"https://e/?linkid=1&x","help":"https://h/?LinkId=2",
+            "privacyStatement":null,"contextSensitiveHelpUrl":"https://c"}"#;
+        let xml = r#"<Package><App Id="a" Name="N" Publisher="P" Version="1.0.0.0" PrivacyStatement="" EULA="https://e/?linkid=1&amp;x"
+            Help="https://h/?LinkId=2" HelpBaseUrl="" ContextSensitiveHelpUrl="https://c" /></Package>"#;
+        let links = parse_manifest(xml).unwrap().links;
+        assert_eq!(links, manifest_of_source_zip(json, &Vars::default()).unwrap().links);
+        assert_eq!(links.eula, "https://e/?linkid=1&x");
+        assert_eq!(links.help, "https://h/?LinkId=2");
+        assert_eq!(links.privacy_statement, "");
+        assert_eq!(links.context_sensitive_help_url, "https://c");
     }
 
     #[test]

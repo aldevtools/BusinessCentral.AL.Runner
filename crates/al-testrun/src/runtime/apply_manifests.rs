@@ -33,6 +33,7 @@ pub(super) fn apply(
         app.web_services = m.web_services.clone();
         app.implied_dependencies = m.implied_dependencies.clone();
         app.listed_dependencies = m.listed_dependencies.clone();
+        app.links = m.links.clone();
     }
     for (i, app) in program.apps.iter_mut().enumerate() {
         app.list_position = list_position.and_then(|l| l.get(i)).copied().unwrap_or(0);

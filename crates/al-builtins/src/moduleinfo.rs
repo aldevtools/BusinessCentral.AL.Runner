@@ -249,7 +249,7 @@ fn callstack(c: &mut dyn Ctx, skip: usize) -> Out {
     Ok(Value::List(Rc::new(RefCell::new(items))))
 }
 
-fn state(r: Option<&mut Value>) -> Result<ModuleInfoState, Signal> {
+pub(crate) fn state(r: Option<&mut Value>) -> Result<ModuleInfoState, Signal> {
     state_of(r, false)
 }
 
@@ -271,6 +271,10 @@ fn state_of(r: Option<&mut Value>, _synthesized_ok: bool) -> Result<ModuleInfoSt
                 dependencies: Vec::new(),
                 synthesized: false,
                 dependencies_assume: None,
+                // Each of the four links reads '' too (corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_ContextHelp,
+                // corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Eula, corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Help,
+                // corpus:"LT AC ModuleInfo Help"/AC_ModuleInfo_Unknown_Privacy).
+                links: Some(Default::default()),
             }),
             other => unsupported(format!("a ModuleInfo nobody filled ({})", other.describe())),
         },
@@ -393,6 +397,7 @@ fn dependency_app(c: &mut dyn Ctx, r: Option<&mut Value>) -> Result<ModuleInfoSt
             dependencies: Vec::new(),
             synthesized: false,
             dependencies_assume: None,
+            links: None,
         });
     }
     match c.module_by_id(&id) {
@@ -450,7 +455,7 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         "DataVersion" => data_version,
         "PackageId" => package_id,
         "Dependencies" => dependencies,
-        _ => return None,
+        other => return crate::module_links::native_for(other),
     };
     Some(f)
 }

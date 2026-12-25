@@ -1,0 +1,19 @@
+{
+  "id": "7c1f0e52-3a4b-4d6c-8e9f-116310000003",
+  "name": "ModuleInfo Odd Links Dep",
+  "publisher": "alrunner",
+  "version": "1.0.0.0",
+  "platform": "29.0.0.0",
+  "runtime": "18.0",
+  "target": "Cloud",
+  "dependencies": [],
+  "idRanges": [
+    {
+      "from": 50630,
+      "to": 50639
+    }
+  ],
+  "EULA": "http://example.com/eula",
+  "help": "https://example.com/hélp",
+  "privacyStatement": "https://example.com/ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp"
+}

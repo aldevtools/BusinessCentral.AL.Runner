@@ -560,6 +560,7 @@ pub trait Ctx: FormatCtx {
             dependencies: Vec::new(),
             synthesized: true,
             dependencies_assume: None,
+            links: None,
         }
     }
     /// The installed app with this id.

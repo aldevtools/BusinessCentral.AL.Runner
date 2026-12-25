@@ -32,7 +32,6 @@
 27 0948-reportext-requestpage-onfindrecord
 27 0949-reportext-requestpage-onnextrecord
 27 0950-reportext-requestpage-rec-access
-27 0964-moduleinfo-help-texts
 27 0970-obsolete-removed-table
 27 0979-testpermissions-normal
 27 0990-httprequesttype-asinteger-and-integer-assign
@@ -47,7 +46,6 @@
 28 0948-reportext-requestpage-onfindrecord
 28 0949-reportext-requestpage-onnextrecord
 28 0950-reportext-requestpage-rec-access
-28 0964-moduleinfo-help-texts
 28 0970-obsolete-removed-table
 28 0979-testpermissions-normal
 28 0990-httprequesttype-asinteger-and-integer-assign
@@ -69,10 +67,12 @@
 29 1050-xmlport-fieldelement-occurrence
 29 1051-xmlport-textelement-occurrence
 29 1052-xmlport-tableelement-occurrence
-# Record.IsDirty is in the catalog from runtime 18.0 (catalog/overrides.txt): the front end refuses it on BC 27 and 28 with its own
-# runtime diagnostic (AR1005), not with the compiler's AL0132 that the case expects.
+# Record.IsDirty and the four links of ModuleInfo are in the catalog from runtime 18.0 (catalog/overrides.txt): the front end refuses
+# them on BC 27 and 28 with its own runtime diagnostic (AR1005), not with the compiler's AL0132 that the cases expect.
 27 0960-record-isdirty
 28 0960-record-isdirty
+27 0964-moduleinfo-help-texts
+28 0964-moduleinfo-help-texts
 # corpus bump 27: new cases the front end does not decide yet (Media/MediaSet file and HttpClient Windows
 # authentication members from a Cloud app, CurrPage.PromptMode = Lookup).
 27 1090-currpage-promptmode-lookup

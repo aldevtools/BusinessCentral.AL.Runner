@@ -102,6 +102,8 @@ pub struct Manifest {
     /// The declared dependencies and floors of the manifest, for `ModuleInfo.Dependencies` (`al_ir::AppInfo::listed_dependencies`);
     /// `None` when not read.
     pub listed_dependencies: Option<al_ir::ListedDependencies>,
+    /// The links the manifest states, for `ModuleInfo` (`al_ir::AppInfo::links`); `None` when not known.
+    pub links: Option<al_builtins::module_links::ManifestLinks>,
 }
 
 /// The components of `path` made absolute, with `.` and `..` resolved without touching the file system.
@@ -264,6 +266,7 @@ pub fn load_manifest_reading(dir: &std::path::Path) -> Result<(Manifest, Vec<std
         target: manifest["target"].as_str().unwrap_or("Cloud").to_string(),
         logo: al_deps::load::folder_logo(dir, manifest["logo"].as_str()),
         description: Some(s("description")),
+        links: Some(al_deps::load::app_json_links(&manifest)),
         symbols: manifest["preprocessorSymbols"]
             .as_array()
             .into_iter()
