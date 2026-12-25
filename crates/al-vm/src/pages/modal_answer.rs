@@ -433,7 +433,15 @@ impl Session {
 
     /// Writes what `note_left_record` noted into the record `Page.RunModal(Id, Rec)` was given.
     pub(in crate::pages) fn hand_back_selection(&mut self, st: &St, handed: &Option<Rec>, answer: &Value) {
-        let Some(r) = handed.as_ref().filter(|_| !st.borrow().statement_run) else {
+        // What a Page variable's run noted stays for its `GetRecord`; `handed` is then the variable's own copy.
+        let for_get_record = {
+            let s = st.borrow();
+            s.modal_run == ModalRun::Variable && s.selection_assumed
+        };
+        let Some(r) = handed
+            .as_ref()
+            .filter(|_| !st.borrow().statement_run && !for_get_record)
+        else {
             return;
         };
         let picked = st.borrow_mut().selection.take();
