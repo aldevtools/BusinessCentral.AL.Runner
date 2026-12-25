@@ -195,22 +195,6 @@ impl Session {
         st.borrow().close_measured.is_some() && Self::close_route_measured(st)
     }
 
-    /// The second query's `true` and `false` are measured on fewer pages than its error: a List on a table that is not
-    /// temporary, with OnAfterGetRecord and without OnAfterGetCurrRecord or OnClosePage, opened with OpenView
-    /// (corpus-pr2679:"TPG CAM More Tests"/Page_CloseInAction_OnceTrue_Walk_ClosedBySecondQuery, OnceFalse_Walk_PageStaysOpen).
-    pub(super) fn second_answer_measured(&mut self, st: &St) -> bool {
-        let (object, opened) = {
-            let s = st.borrow();
-            (s.object as usize, s.test_open_view() && !s.mode_switched_since_open)
-        };
-        opened
-            && matches!(self.engine.object_facts[object].page_type, Some(al_ir::PageType::List))
-            && !self.page_rec(st).borrow().temporary
-            && self.declares(st, "onaftergetrecord")
-            && !self.declares(st, "onaftergetcurrrecord")
-            && !self.declares(st, "onclosepage")
-    }
-
     /// An error in OnQueryClosePage whose second query is queued kept the page open: the client reads the shown row and asks
     /// to close again, without the refresh an action gets
     /// (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen).

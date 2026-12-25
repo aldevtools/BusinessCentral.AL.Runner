@@ -18,9 +18,8 @@
 //! action or from OnAfterGetCurrRecord at OpenView; corpus:"LT Y37 PC Tests"); other shapes are refused.
 //!
 //! An error instead of a refusal, for a close in an action of a list on a measured route (`close_error_measured`), is asked
-//! again too, under assumption `close-in-action-restores-row` (`note_close_error_in_action`, corpus PRs 2643 and 2679): the
-//! second answer `true` or `false` is served on `second_answer_measured` pages and refused elsewhere. The other routes keep the
-//! single query.
+//! again too, under assumption `close-in-action-restores-row` (`note_close_error_in_action`, corpus PRs 2643, 2679 and 2746):
+//! `true` of the second query closes the page and `false` leaves it open. The other routes keep the single query.
 //!
 //! Entry points: `in_page_trigger` (by
 //! `page_trigger` and an action's OnAction), `code_close_client_call` (by `page_op_inner`),
@@ -213,7 +212,8 @@ impl Session {
             // The Invoke leaves PageCloseRequest with no text as the last error, whatever the second query answers
             // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen `invoke|code`). An error
             // of it is shown and keeps the page open, as does `false`; `true` closes the page
-            // (corpus-pr2679:"TPG CAM More Tests"/Page_CloseInAction_OnceTrue_Walk_ClosedBySecondQuery, OnceFalse_Walk_PageStaysOpen).
+            // (corpus-pr2746:"TPG CAM Q Tests"/Page_CloseInAction_EdYes_CloseOnly_Edit_ClosedBySecondQuery, MdYes_Walk_Modal_ClosedBySecondQuery,
+            // TpNo_Walk_PageStaysOpen).
             answer if veto.error => {
                 match answer {
                     Err(Signal::Error(e)) => {
@@ -223,17 +223,9 @@ impl Session {
                         )?;
                         self.ui_message(e.message)?;
                     }
-                    // Unmeasured: a moved Rec was refused before; any other page stays open, as before it was asked again.
-                    Ok(_) if !self.second_answer_measured(page) => {
-                        if page.borrow().close_main_did == MainClose::Refused {
-                            return unsupported(
-                                "a second OnQueryClosePage that raises no error after the first one did, on this page (not pinned)",
-                            );
-                        }
-                    }
                     Ok(Some(false)) => {}
                     Ok(_) => {
-                        self.finish_close(page, &veto.action, true, false)?;
+                        self.run_close_page_code(page, &veto.action, true, false, None, &[])?;
                         page.borrow_mut().closed_by = Some(ClosedBy::PageCode);
                     }
                     Err(e) => return Err(e),
