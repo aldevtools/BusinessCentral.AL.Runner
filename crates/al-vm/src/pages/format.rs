@@ -1347,12 +1347,22 @@ impl Session {
     /// corpus:"LT P113 DataCaption" (P113_DC_CardCaption, _CardNewRecord, _PageLevelDataCaptionFields, _EmptyDataCaptionFields, _ListCaption,
     /// _EmptyTable). A `DataCaptionExpression` is refused: the expression is not evaluated here.
     pub(super) fn test_page_caption(&mut self, st: &St) -> Result<String, Signal> {
+        self.test_page_caption_from(st, true)
+    }
+
+    /// [`Self::test_page_caption`]; `extensions` false leaves out the caption the extensions of the page give it.
+    pub(super) fn test_page_caption_from(&mut self, st: &St, extensions: bool) -> Result<String, Signal> {
         self.refuse_kept_open_caption(st)?;
-        let mut base = self.shown_page_caption(st);
-        let engine = self.engine();
         let object = st.borrow().object as usize;
+        let extended = extensions.then(|| self.extension_page_caption(object)).flatten();
+        let assigned = st.borrow().caption.is_some();
+        let mut base = match &extended {
+            Some(c) if !assigned => c.clone(),
+            _ => self.page_caption(st),
+        };
+        let engine = self.engine();
         // A caption a translation file of the page's app could change in the language in force (ADR-053 step 1).
-        if st.borrow().caption.is_none() && self.extension_page_caption(object).is_none() {
+        if !assigned && extended.is_none() {
             if let Some(why) = self.page_caption_refusal(st) {
                 return unsupported(why);
             }
