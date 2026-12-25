@@ -120,6 +120,13 @@ codeunit 65915 "NRF HP Pos S Tests"
     var
         Log: Codeunit "NRF HP Pos Log";
     [Test]
+    [HandlerFunctions('RunH')]
+    procedure S0L_sg3_r()
+    begin
+        Static(0, 'L', 'sg3', 'r');
+        Check('open 3/2;left 2;shows 2;-;');
+    end;
+    [Test]
     [HandlerFunctions('ModalH')]
     procedure S0L_v_mm()
     begin
@@ -181,13 +188,6 @@ codeunit 65915 "NRF HP Pos S Tests"
     begin
         Static(0, 'L', 'sf0', 'm');
         Check('open 0/3;left 3;shows 1;-;');
-    end;
-    [Test]
-    [HandlerFunctions('RunH')]
-    procedure S0L_sg3_r()
-    begin
-        Static(0, 'L', 'sg3', 'r');
-        Check('open 3/2;left 2;shows 2;-;');
     end;
     [Test]
     [HandlerFunctions('ModalH,RunH')]

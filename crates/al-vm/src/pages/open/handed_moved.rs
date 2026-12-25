@@ -2,6 +2,7 @@
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// The record page `st` opens on, of the `record` it is handed: SetRecord hands a Card neither the filters of its record
@@ -183,15 +184,33 @@ impl Session {
         if !served {
             return al_builtins::native::unsupported(crate::pages::platform_close::OTHER_KIND_RUN);
         }
-        assume(Assumption::CardOpensOnHandedRecord);
         let own_values = !shown && !rec.borrow().temporary;
-        let mut r = rec.borrow_mut();
-        r.fields = from.borrow().fields.clone();
+        let mut fields = from.borrow().fields.clone();
         if !own_values {
             for (field, value) in row.into_iter().enumerate() {
-                r.fields[field] = value;
+                fields[field] = value;
             }
         }
+        if !shown && self.finds_row_of_rec(&rec, &fields)? {
+            return Ok(None);
+        }
+        assume(Assumption::CardOpensOnHandedRecord);
+        rec.borrow_mut().fields = fields;
         Ok(Some(!shown))
+    }
+
+    /// Whether `=><` from `fields` in the view of `rec` finds the row `rec` stands on. The open main had shows that row, so
+    /// [`Self::card_opens_from_row_before_open`] then keeps it, without the assumption: an OnOpenPage that filters the handed
+    /// row away and reads another one (corpus:"TPARPR Tests"/PageRunTargetMovingItsRecAndTheCallersRecord and
+    /// PageRunModalTargetMovingItsRecAndTheCallersRecord run it; they do not read the row shown).
+    fn finds_row_of_rec(&mut self, rec: &Rec, fields: &[Value]) -> Result<bool, Signal> {
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        {
+            let mut p = probe.borrow_mut();
+            p.fields.clone_from_slice(fields);
+            p.view_assumptions.remove(&Assumption::CardOpensOnHandedRecord);
+        }
+        let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=><".to_string().into())])?;
+        Ok(matches!(found, Value::Boolean(true)) && Self::same_key(&self.row_key(&probe)?, &self.row_key(rec)?))
     }
 }
