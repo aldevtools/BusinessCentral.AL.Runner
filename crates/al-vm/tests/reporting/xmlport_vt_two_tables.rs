@@ -139,16 +139,27 @@ fn a_document_that_breaks_the_second_table_leaves_nothing() {
     );
 }
 
-/// A FixedText port: a key field, a Reset or a filter written by OnAfterGetRecord on the element's own record leaves the rows as
-/// read before, as main did (`xmlport-text-once-element` covers these writes for VariableText only).
+/// A FixedText element reads its next record from its own record as OnAfterGetRecord left it, as a VariableText one does: BC 28.5, a
+/// standalone app with these XmlPorts and these three records (`xmlport-text-once-element`).
 #[test]
-fn a_fixed_text_element_ignores_a_write_to_its_own_record() {
-    for (write, expected) in [
-        ("R.Id := R.Id + 1000;", "101010201030"),
-        ("R.Id := 30;", "303030"),
-        ("R.Rename(R.Id + 1000);", "101010201030"),
-        ("R.SetAscending(Id, false);", "102030"),
-        ("R.SetRange(Id, 10);", "102030"),
+fn a_fixed_text_element_steps_from_its_own_record_as_the_trigger_left_it() {
+    for (write, width, expected) in [
+        ("R.Id := R.Id + 1000;", 4, "1010"),
+        ("R.Id := 30;", 2, "30"),
+        ("R.Rename(R.Id + 1000);", 4, "1010"),
+        ("R.SetAscending(Id, false);", 2, "10"),
+        ("R.SetRange(Id, 10);", 2, "10"),
+        (
+            "if R.Id = 10 then begin Other.Get(20); Other.Delete(); end; if R.Id = 30 then R.SetRange(Id, 30);",
+            2,
+            "1030",
+        ),
+        (
+            "if R.Id = 10 then begin Other.Id := 15; Other.Insert(); end; if R.Id = 15 then R.SetRange(Id, 15);",
+            2,
+            "1015",
+        ),
+        ("R.Mark(true); R.MarkedOnly(true);", 2, "10"),
     ] {
         let src = format!(
             r#"
@@ -157,8 +168,8 @@ xmlport 69996 "XF Port"
 {{
     Format = FixedText; Direction = Export; UseRequestPage = false; TextEncoding = UTF8; RecordSeparator = '<None>';
     schema {{ textelement(Root) {{ tableelement(R; "XF Row") {{
-        fieldelement(Id; R.Id) {{ Width = WIDTH; }}
-        trigger OnAfterGetRecord() begin {write} end;
+        fieldelement(Id; R.Id) {{ Width = {width}; }}
+        trigger OnAfterGetRecord() var Other: Record "XF Row"; begin {write} end;
     }} }} }}
 }}
 table 69997 "XF Blob" {{ fields {{ field(1; Code; Code[10]) {{ }} field(2; Data; Blob) {{ }} }} keys {{ key(PK; Code) {{ }} }} }}
@@ -176,8 +187,7 @@ codeunit 69998 C
     end;
 }}
 "#
-        )
-        .replace("WIDTH", &(expected.len() / 3).to_string());
+        );
         assert_eq!(al_testkit::text(run(&src, "Export")), expected, "{write}");
     }
 }
