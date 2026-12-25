@@ -32,7 +32,6 @@ NB PFR Tests::View_DrillDown_Document_ReadCount	ASSUMED page-opened-for-view-by-
 NB PFR Tests::View_Lookup_Card_ActionsEditReadActions	ASSUMED page-opened-for-view-by-lookup,ran-after-refused-step (corpus PR 2823)
 NB PFR Tests::View_Lookup_Card_NextRead	ASSUMED page-opened-for-view-by-lookup,ran-after-refused-step (corpus PR 2823)
 NB PFR Tests::View_Lookup_Card_Parts	ASSUMED page-opened-for-view-by-lookup,part-field-under-part-control-property,ran-after-refused-step (corpus PR 2823)
-NB PFR Tests::View_Lookup_Card_Parts	ASSUMED part-field-under-part-control-property,ran-after-refused-step (corpus PR 2823)
 NB PFR Tests::View_Lookup_Card_Read	ASSUMED page-opened-for-view-by-lookup,ran-after-refused-step (corpus PR 2823)
 NB PFR Tests::View_Lookup_Card_SetRec	ASSUMED page-opened-for-view-by-lookup (corpus PR 2823)
 NB PFR Tests::View_Lookup_Document_Read	ASSUMED page-opened-for-view-by-lookup,ran-after-refused-step (corpus PR 2823)
