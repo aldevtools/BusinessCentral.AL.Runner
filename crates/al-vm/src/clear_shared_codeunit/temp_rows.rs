@@ -3,7 +3,7 @@
 //! temporary records stay; a Label keeps its text; a nested SingleInstance codeunit is not touched; every other global goes
 //! back to its declared value, a RecordRef is closed; a BindSubscription binding stays. Pinned by ClearAllTempStoreOwnerTests.al
 //! (codeunit 88037, TableNo and plain owner) and ClearAllTempStoreInTest.al (88038, the test codeunit); the other kinds of
-//! globals and owners are assumption clear-all-keeps-temp-rows ([`Session::rows_store_assumption`]).
+//! globals and owners, and a handler function, are assumption clear-all-keeps-temp-rows ([`Session::assume_rows_store`]).
 //! [`Session::rows_store_unmeasured`] is the gate: what no cell measures keeps the refusal. The stores with a TableNo that
 //! `tableno_temp_store.rs` measures run there first. Which bound instances: [`Session::bound_temp_stores`].
 //! The refusal of every other instance with temporary rows names its shape ([`Session::temp_rows_refusal`], al-runner
@@ -39,8 +39,9 @@ impl Session {
     }
 
     /// The first global that no cell measures in the instances a reset of `rc` reaches: its kind ([`rows_store_kind`]), or
-    /// what it holds. A page and a report variable get a new instance (ClearAllVariableTests.al PageUsed :41, ReportUsed :71,
-    /// at any depth), so the kinds of their globals do not count, only what something outside shares or binds.
+    /// what it holds. A page and a report variable get a new instance (ClearAllVariableTests.al PageUsed :41, ReportUsed :71),
+    /// alone or in an array (ClearAllVariableKindTests.al ReportsFirstUsed :49, PagesFirstUsed :100), at any depth, so the
+    /// kinds of their globals do not count, only what something outside shares or binds.
     fn reset_unmeasured(&self, rc: &Rc<RefCell<Instance>>, depth: u8) -> Option<String> {
         let inst = rc.borrow();
         if !inst.initialized {
@@ -130,13 +131,16 @@ impl Session {
         }
     }
 
-    /// The assumption id a reset of store `object` in `owner` carries: none for what 88037 and 88038 pin, a plain, TableNo or
+    /// Marks the assumptions a reset of store `object` in `owner` rests on: none for what 88037 and 88038 pin, a plain, TableNo or
     /// Test owner over a store with no TableNo whose globals are temporary records, Integer, Code and List of [Text]
-    /// (ClearAllTempStoreObjects.al :244-403).
-    pub(super) fn rows_store_assumption(&self, owner: usize, object: usize) -> Option<Assumption> {
+    /// (ClearAllTempStoreObjects.al :244-403), while no handler function runs.
+    pub(super) fn assume_rows_store(&self, owner: usize, object: usize) {
+        if self.in_handler() {
+            assume(Assumption::ClearAllKeepsTempRows);
+        }
         let owner = self.owner_kind(owner);
         if owner == Some(Owner::TableNo) && self.temp_text_store(object) {
-            return Some(Assumption::ClearAllUnsharedTempStore);
+            return assume(Assumption::ClearAllUnsharedTempStore);
         }
         let store = &self.engine.program.objects[object];
         let pinned = |g: &al_ir::Slot| {
@@ -150,7 +154,9 @@ impl Session {
         let pinned = matches!(owner, Some(Owner::Plain | Owner::TableNo | Owner::Test))
             && store.rec_slot.is_none()
             && store.globals.iter().all(pinned);
-        (!pinned).then_some(Assumption::ClearAllKeepsTempRows)
+        if !pinned {
+            assume(Assumption::ClearAllKeepsTempRows);
+        }
     }
 
     /// Whether store codeunit `object` is "CTR Log Mgt" (ClearAllTempRowsRun.al:67-89), whose reset under an owner with a
@@ -292,13 +298,14 @@ fn rows_store_kind(g: &al_ir::Slot) -> bool {
                 element(e)
                     || matches!(
                         **e,
-                        RtType::Record(..) | RtType::Library(L::RecordRef) | RtType::Codeunit(_)
+                        RtType::Record(..) | RtType::Library(L::RecordRef) | RtType::Codeunit(_) | RtType::Page(_)
                     )
             }
             RtType::List(e) => element(e),
-            RtType::Dictionary(k, v) => match &**k {
-                RtType::Text(_) => matches!(**v, RtType::Text(_)),
-                RtType::Integer => texts(v),
+            RtType::Dictionary(k, v) => match (&**k, &**v) {
+                (RtType::Integer | RtType::Text(_) | RtType::Code(_), RtType::Boolean) => true,
+                (RtType::Text(_), RtType::Text(_)) => true,
+                (RtType::Integer, v) => texts(v),
                 _ => false,
             },
             _ => false,

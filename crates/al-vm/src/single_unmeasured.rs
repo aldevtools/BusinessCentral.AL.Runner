@@ -163,7 +163,7 @@ impl Session {
     }
 
     /// Whether a handler function (a routine with a handler attribute) is on the call stack.
-    fn in_handler(&self) -> bool {
+    pub(crate) fn in_handler(&self) -> bool {
         let objects = &self.engine.program.objects;
         let handler = |o: usize, r: usize| {
             (objects.get(o).and_then(|o| o.routines.get(r))).is_some_and(crate::ui::is_handler_routine)

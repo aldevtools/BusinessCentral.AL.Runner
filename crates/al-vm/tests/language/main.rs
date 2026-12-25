@@ -33,6 +33,7 @@ mod case_code_label_longer;
 mod clear_all_bound_subscriber;
 mod clear_all_table_extension;
 mod clear_all_temp_rows;
+mod clear_all_temp_rows_kinds;
 mod clear_all_temp_rows_why;
 mod clear_and_copy_returned_arrays;
 mod clear_dialog;

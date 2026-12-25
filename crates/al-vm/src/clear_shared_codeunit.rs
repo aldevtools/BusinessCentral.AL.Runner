@@ -159,9 +159,7 @@ impl Session {
                         // Any other store with rows that nothing else holds: one rule for every owner (`temp_rows.rs`).
                         let rows_store = holding == Holding::Written && hold == TempHold::Rows;
                         if rows_store && self.rows_store_unmeasured(owner, v).is_none() {
-                            if let Some(id) = self.rows_store_assumption(owner, rc.borrow().object as usize) {
-                                assume(id);
-                            }
+                            self.assume_rows_store(owner, rc.borrow().object as usize);
                             self.reset_keeping_rows(rc)?;
                             kept.push(i);
                             continue;
@@ -1111,12 +1109,16 @@ impl Session {
         let slots = &engine.program.objects[object].globals;
         let mut fresh = self.slot_defaults(slots);
         let old = rc.borrow().globals.clone();
+        let report = |t: &RtType| {
+            let t = if let RtType::Array(_, e) = t { e } else { t };
+            matches!(t, RtType::Codeunit(c) if engine.program.objects[*c as usize].kind == al_ir::ObjKind::Report)
+        };
         for ((old, new), slot) in old.iter().zip(fresh.iter_mut()).zip(slots) {
             match (old, &slot.ty) {
-                // A report variable gets a new instance, like a page variable: its globals and temporary rows are gone (open corpus
-                // pull request 2845, ClearAllVariableTests.al ReportUsed :71). Only `rows_store_unmeasured` lets one through.
-                (Value::Codeunit(n), _)
-                    if engine.program.objects[n.borrow().object as usize].kind == al_ir::ObjKind::Report => {}
+                // A report variable, alone or in an array, gets a new instance, like a page variable: its globals and temporary
+                // rows are gone (open corpus pull request 2845, ClearAllVariableTests.al ReportUsed :71,
+                // ClearAllVariableKindTests.al ReportsBothUsed :66). Only `rows_store_unmeasured` lets one through.
+                (_, t) if report(t) => {}
                 (Value::Codeunit(inner), RtType::Codeunit(_) | RtType::Interface(_)) => {
                     self.reset_once(inner, seen)?;
                     *new = old.clone();
