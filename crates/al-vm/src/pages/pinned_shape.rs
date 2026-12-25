@@ -490,7 +490,9 @@ impl Session {
         }
         if call != TestCall::Read {
             for (_, part) in &s.parts {
-                part.borrow_mut().window.new_line_below_first = false;
+                let mut part = part.borrow_mut();
+                part.window.new_line_below_first = false;
+                part.window.by_last = false;
             }
         }
         if s.test_calls.len() < KEPT_CALLS {

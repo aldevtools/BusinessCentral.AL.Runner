@@ -74,7 +74,8 @@ impl Session {
     /// The pages the held-row moves and the landing of a test filter are measured on: a Worksheet or List of its own, or the only
     /// part of a Card or Document, a ListPart linked by fields without a Provider; opened by the test with OpenEdit or OpenView;
     /// one of the row trigger sets of `HELD_TRIGGER_SETS` and no OnNewRecord, OnInsertRecord or OnDeleteRecord; no page
-    /// extension, no subscriber, no SourceTableView, no tree; the primary key, ascending. A stored source without OnOpenPage.
+    /// extension, no subscriber, no SourceTableView, no tree; the primary key, ascending. A stored source without OnOpenPage;
+    /// an OnFindRecord that answers what a find with its Which gives.
     pub(super) fn held_view_page(&self, st: &St) -> bool {
         if !matches!(
             Self::part_host_opened(st),
@@ -132,6 +133,31 @@ impl Session {
             && !facts(st).has_source_table_view
             && self.unextended_unsubscribed(st)
             && self.tree_indentation(st).is_none()
+            && (!triggers[0] || self.onfindrecord_is_a_plain_find(st, "-"))
+    }
+
+    /// The blank line as the walks have it on an open page of `held_view_page`: there with OpenEdit, not there with OpenView but
+    /// on a temporary Worksheet. A page opened for edit that allows no insert is not measured.
+    pub(super) fn held_line_measured(&self, st: &St) -> bool {
+        let s = st.borrow();
+        match (s.mode, s.new_line) {
+            (PageMode::Edit, true) | (PageMode::View, false) => true,
+            (PageMode::View, true) => {
+                let kind = &self.engine.object_facts[s.object as usize].page_type;
+                *kind == Some(ir::PageType::Worksheet) && self.page_rec(st).borrow().temporary
+            }
+            _ => false,
+        }
+    }
+
+    /// A move of the test client. On a page of `held_view_page` it notes whether `Last` put the cursor where it stands.
+    pub(super) fn test_move(&mut self, st: &St, how: PageMethod) -> Result<Value, Signal> {
+        let answer = self.page_move(st, how)?;
+        if self.held_view_page(st) {
+            let by_last = how == PageMethod::Last && matches!(answer, Value::Boolean(true));
+            st.borrow_mut().window.by_last = by_last;
+        }
+        Ok(answer)
     }
 
     /// Where the cursor stands when the rows the page holds are the rows of its view now, all inside one load; `None` when they
@@ -142,7 +168,7 @@ impl Session {
             let short = s.window.is_empty() || s.window.short_from_start();
             (s.cursor, s.draft, s.dirty, s.stale, short)
         };
-        if stale || !short {
+        if stale || !short || !self.held_line_measured(st) {
             return Ok(None);
         }
         let rec = self.page_rec(st);
@@ -187,15 +213,19 @@ impl Session {
         let Some(at) = self.held_at(st)? else {
             return Ok(None);
         };
-        let (rows, dirty) = {
+        let (rows, dirty, by_last) = {
             let s = st.borrow();
-            (s.window.len(), s.dirty)
+            (s.window.len(), s.dirty, s.window.by_last)
         };
         let asks_page = self.declares(st, "onfindrecord");
         let ends_here = match (how, at) {
-            // Without OnFindRecord a First on an unchanged first row is served by the pinned rules (`move_in_client_rows`).
-            (PageMethod::First, HeldAt::Row(0)) => asks_page || dirty,
-            (PageMethod::Last, HeldAt::Row(i)) => i + 1 == rows && !dirty && (asks_page || st.borrow().new_line),
+            // An unchanged first row has nothing to save: `held_move_after_save`, behind the pinned rules that read nothing.
+            (PageMethod::First, HeldAt::Row(0)) => dirty,
+            // Measured right after another Last only. The first Last on a view of one row runs the blank line once
+            // (QjPartPropagation.al:1552 QL_Both_NewPartRow_PartModifiesHost `log-new`).
+            (PageMethod::Last, HeldAt::Row(i)) => {
+                i + 1 == rows && !dirty && by_last && (asks_page || st.borrow().new_line)
+            }
             (_, HeldAt::FirstRowAboveNewLine) => true,
             // Off the blank line the pinned lists keep their own rule (`off_new_line_pinned`).
             (PageMethod::First, HeldAt::BlankLine) => asks_page || self.off_new_line_pinned(st, how)? != Some(true),
@@ -218,16 +248,16 @@ impl Session {
         let Some(at @ HeldAt::Row(i)) = self.held_at(st)? else {
             return Ok(None);
         };
-        let (rows, blank_line) = {
+        let (rows, blank_line, settled, read_to_end) = {
             let s = st.borrow();
-            (s.window.len(), s.new_line)
+            (s.window.len(), s.new_line, s.settled_first_row, s.window.read_to_end)
         };
         let row_triggers = self.declares(st, "onaftergetrecord");
         let asks_next = self.declares(st, "onnextrecord");
         let differs = match how {
-            PageMethod::First => i > 0 && !row_triggers,
+            PageMethod::First => (i == 0 && !settled) || (i > 0 && !row_triggers),
             PageMethod::Last => i + 1 < rows && (!row_triggers || blank_line),
-            PageMethod::Next => asks_next && (!row_triggers || i + 1 == rows),
+            PageMethod::Next => asks_next && (!row_triggers || (i + 1 == rows && (blank_line || !read_to_end))),
             PageMethod::Previous => asks_next && !row_triggers,
             _ => false,
         };
@@ -277,7 +307,10 @@ impl Session {
 
     /// Whether `st` is a part of `held_view_page` with OnFindRecord.
     fn held_find_part(&self, st: &St) -> bool {
-        st.borrow().host.is_some() && self.declares(st, "onfindrecord") && self.held_view_page(st)
+        st.borrow().host.is_some()
+            && self.declares(st, "onfindrecord")
+            && self.held_line_measured(st)
+            && self.held_view_page(st)
     }
 
     /// The host moves off a row whose part shows no row and no blank line: Rec is the blank record with the link value of the

@@ -830,7 +830,7 @@ impl Session {
             PageMethod::Close if method.recv() != PageRecv::Page => self.page_close(st),
             m @ (PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous) => {
                 self.require_open(st)?;
-                self.page_move(st, m)
+                self.test_move(st, m)
             }
             PageMethod::GoToKey => {
                 self.require_open(st)?;

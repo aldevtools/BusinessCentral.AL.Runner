@@ -162,6 +162,24 @@ impl Session {
         Ok(true)
     }
 
+    /// Whether OnFindRecord asked with `ask` answers, on every path, what a find on Rec with that Which gives.
+    pub(in crate::pages) fn onfindrecord_is_a_plain_find(&self, st: &St, ask: &str) -> bool {
+        use super::first_find_body::{Answer, Reads, first_find_outcomes};
+        let engine = self.engine();
+        let page = st.borrow().object as usize;
+        let triggers = &page_of(&engine, st).triggers;
+        let (Some(&(_, routine)), Some(rec_slot)) = (
+            triggers.iter().find(|(n, _)| n == "onfindrecord"),
+            engine.program.objects[page].rec_slot,
+        ) else {
+            return false;
+        };
+        first_find_outcomes(&engine.program, page, routine, rec_slot, ask).is_ok_and(|reading| {
+            let plain = |o: &super::first_find_body::Outcome| (o.answer, o.reads) == (Answer::Found, Reads::WHICH);
+            reading.outcomes.iter().all(plain)
+        })
+    }
+
     /// The client puts the first row of an open back into Rec to read it again: `stored`, without the count the first-row
     /// rule's landing blanks (`FirstRowLanding::blank_on_read_again`).
     pub(in crate::pages) fn put_first_row_back(&mut self, st: &St, rec: &Rec, stored: Vec<Value>) {
