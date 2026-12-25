@@ -181,8 +181,7 @@ impl Session {
         };
         let between = {
             let s = st.borrow();
-            matches!(s.split.rows.get(blank), Some(None))
-                && matches!(s.split.neighbors_of(blank), (Some(_), Some(_)))
+            matches!(s.split.rows.get(blank), Some(None)) && matches!(s.split.neighbors_of(blank), (Some(_), Some(_)))
         };
         let quiet = between && self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"]);
         Ok(to.filter(|_| quiet))
@@ -485,8 +484,12 @@ impl Session {
             if !(s.open && s.draft && s.dirty) || s.split.first_value || s.split.rows.is_empty() {
                 return Ok(());
             }
-            s.split.first_value = true;
-            s.split.drop_deleted();
+            let split = &mut s.split;
+            split.first_value = true;
+            let above = split.neighbors().0;
+            split.drop_deleted();
+            // The pins start a line below a row that is still stored; only the assumption's probe deletes that row.
+            split.pinned &= split.neighbors().0 == above;
         }
         let rec = self.page_rec(st);
         if !matches!(self.takes_split_number(&rec), Ok(true)) {
