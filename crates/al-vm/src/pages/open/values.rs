@@ -622,7 +622,10 @@ impl Session {
         };
         let is_filter = |(.., v): &(Option<usize>, usize, Value)| matches!(v, Value::Record(_));
         let then: Vec<_> = taken.stored.values.iter().filter(|e| is_filter(e)).cloned().collect();
-        let stored: Vec<_> = now.iter().flat_map(|n| n.values.iter().filter(|e| is_filter(e))).collect();
+        let stored: Vec<_> = now
+            .iter()
+            .flat_map(|n| n.values.iter().filter(|e| is_filter(e)))
+            .collect();
         if then.is_empty() && stored.is_empty() {
             return now;
         }
