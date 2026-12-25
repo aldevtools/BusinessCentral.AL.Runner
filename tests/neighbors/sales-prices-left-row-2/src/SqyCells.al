@@ -112,7 +112,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -130,7 +130,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -147,7 +147,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -165,7 +165,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -182,7 +182,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -200,7 +200,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -217,7 +217,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -235,7 +235,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -252,7 +252,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -270,7 +270,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -287,7 +287,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|2|4 flag=;no=1|2|4;set flag=0 no=1|2|4;');
         Np.Verify();
     end;
 
@@ -305,7 +305,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|2|4 flag=Yes;no=1|2|4;set flag=0 no=1|2|4;');
         Np.Verify();
     end;
 
@@ -324,7 +324,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -344,7 +344,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -363,7 +363,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -383,7 +383,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -402,7 +402,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -422,7 +422,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -441,7 +441,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -461,7 +461,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -480,7 +480,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -500,7 +500,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -519,7 +519,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -539,7 +539,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -556,7 +556,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -573,7 +573,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -590,7 +590,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -607,7 +607,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -624,7 +624,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -641,7 +641,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -658,7 +658,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|2|4 flag=;no=1|2|4;set flag=0 no=1|2|4;');
         Np.Verify();
     end;
 
@@ -675,7 +675,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|2|4 flag=Yes;no=1|2|4;set flag=0 no=1|2|4;');
         Np.Verify();
     end;
 
@@ -694,7 +694,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -714,7 +714,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -733,7 +733,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -753,7 +753,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -772,7 +772,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -792,7 +792,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -810,7 +810,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -829,7 +829,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -849,7 +849,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -870,7 +870,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -890,7 +890,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -911,7 +911,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -931,7 +931,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -952,7 +952,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -972,7 +972,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -993,7 +993,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1013,7 +1013,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -1034,7 +1034,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -1054,7 +1054,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1074,7 +1074,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1094,7 +1094,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1114,7 +1114,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1134,7 +1134,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -1154,7 +1154,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -1178,7 +1178,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1203,7 +1203,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1227,7 +1227,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1252,7 +1252,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1276,7 +1276,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -1301,7 +1301,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -1322,7 +1322,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1344,7 +1344,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1402,7 +1402,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1421,7 +1421,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=1 no=1..3;');
         Np.Verify();
     end;
 
@@ -1440,7 +1440,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1460,7 +1460,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=1 no=1..3;');
         Np.Verify();
     end;
 
@@ -1481,7 +1481,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1503,7 +1503,7 @@ codeunit 50993 "NB SQY Trap Tests"
         Read(P);
         P.Close();
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=1 no=1..3;');
         Np.Verify();
     end;
 }
@@ -1559,7 +1559,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange("No.", 2);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1574,7 +1574,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1588,7 +1588,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange("No.", 1, 3);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1603,7 +1603,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1617,7 +1617,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetFilter("No.", '2');
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1632,7 +1632,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1646,7 +1646,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetFilter("No.", '1..3');
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1661,7 +1661,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1675,7 +1675,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetFilter("No.", '1|3');
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -1690,7 +1690,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -1704,7 +1704,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetFilter("No.", '1|2|4');
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|2|4 flag=;no=1|2|4;set flag=0 no=1|2|4;');
         Np.Verify();
     end;
 
@@ -1719,7 +1719,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|2|4 flag=Yes;no=1|2|4;set flag=0 no=1|2|4;');
         Np.Verify();
     end;
 
@@ -1735,7 +1735,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Src.CopyFilter("No.", Row."No.");
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1752,7 +1752,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1768,7 +1768,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Src.CopyFilter("No.", Row."No.");
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1785,7 +1785,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1801,7 +1801,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Src.CopyFilter("No.", Row."No.");
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -1818,7 +1818,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -1834,7 +1834,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.CopyFilters(Src);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1851,7 +1851,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.CopyFilters(Src);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1867,7 +1867,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.CopyFilters(Src);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1884,7 +1884,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.CopyFilters(Src);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1900,7 +1900,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.CopyFilters(Src);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -1917,7 +1917,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.CopyFilters(Src);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -1931,7 +1931,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetView('WHERE(No.=FILTER(2))');
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1945,7 +1945,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetView('WHERE(No.=FILTER(2),Flag=CONST(true))');
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -1959,7 +1959,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetView('WHERE(No.=FILTER(1..3))');
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1973,7 +1973,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetView('WHERE(No.=FILTER(1..3),Flag=CONST(true))');
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -1987,7 +1987,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetView('WHERE(No.=FILTER(1|3))');
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -2001,7 +2001,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetView('WHERE(No.=FILTER(1|3),Flag=CONST(true))');
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -2015,7 +2015,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetView('WHERE(No.=FILTER(1|2|4))');
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|2|4 flag=;no=1|2|4;set flag=0 no=1|2|4;');
         Np.Verify();
     end;
 
@@ -2029,7 +2029,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetView('WHERE(No.=FILTER(1|2|4),Flag=CONST(true))');
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|2|4 flag=Yes;no=1|2|4;set flag=0 no=1|2|4;');
         Np.Verify();
     end;
 
@@ -2045,7 +2045,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.Copy(Src);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2062,7 +2062,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.Copy(Src);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2078,7 +2078,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.Copy(Src);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2095,7 +2095,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.Copy(Src);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2111,7 +2111,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.Copy(Src);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -2128,7 +2128,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.Copy(Src);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -2143,7 +2143,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRecFilter();
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2159,7 +2159,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2176,7 +2176,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2194,7 +2194,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2211,7 +2211,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2229,7 +2229,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2246,7 +2246,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2264,7 +2264,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2281,7 +2281,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2299,7 +2299,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2316,7 +2316,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -2334,7 +2334,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -2351,7 +2351,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2368,7 +2368,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2385,7 +2385,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2402,7 +2402,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2419,7 +2419,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -2436,7 +2436,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -2457,7 +2457,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2479,7 +2479,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2500,7 +2500,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2522,7 +2522,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2543,7 +2543,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -2565,7 +2565,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -2583,7 +2583,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         RR.SetTable(Row);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2602,7 +2602,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.SetRange(Flag, true);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2651,7 +2651,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.FilterGroup(0);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2667,7 +2667,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.FilterGroup(0);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=1 no=1..3;');
         Np.Verify();
     end;
 
@@ -2683,7 +2683,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.FilterGroup(0);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2700,7 +2700,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.FilterGroup(0);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=1 no=1..3;');
         Np.Verify();
     end;
 
@@ -2718,7 +2718,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.FilterGroup(0);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2737,7 +2737,7 @@ codeunit 50994 "NB SQY Page Handler Tests"
         Row.FilterGroup(0);
         Page.Run(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=1 no=1..3;');
         Np.Verify();
     end;
 }
@@ -2793,7 +2793,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange("No.", 2);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2808,7 +2808,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2822,7 +2822,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange("No.", 1, 3);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2837,7 +2837,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2851,7 +2851,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetFilter("No.", '2');
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2866,7 +2866,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2880,7 +2880,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetFilter("No.", '1..3');
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2895,7 +2895,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -2909,7 +2909,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetFilter("No.", '1|3');
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -2924,7 +2924,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -2938,7 +2938,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetFilter("No.", '1|2|4');
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|2|4 flag=;no=1|2|4;set flag=0 no=1|2|4;');
         Np.Verify();
     end;
 
@@ -2953,7 +2953,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|2|4 flag=Yes;no=1|2|4;set flag=0 no=1|2|4;');
         Np.Verify();
     end;
 
@@ -2969,7 +2969,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Src.CopyFilter("No.", Row."No.");
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -2986,7 +2986,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3002,7 +3002,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Src.CopyFilter("No.", Row."No.");
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3019,7 +3019,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3035,7 +3035,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Src.CopyFilter("No.", Row."No.");
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3052,7 +3052,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3068,7 +3068,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.CopyFilters(Src);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3085,7 +3085,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.CopyFilters(Src);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3101,7 +3101,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.CopyFilters(Src);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3118,7 +3118,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.CopyFilters(Src);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3134,7 +3134,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.CopyFilters(Src);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3151,7 +3151,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.CopyFilters(Src);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3165,7 +3165,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetView('WHERE(No.=FILTER(2))');
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3179,7 +3179,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetView('WHERE(No.=FILTER(2),Flag=CONST(true))');
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3193,7 +3193,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetView('WHERE(No.=FILTER(1..3))');
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3207,7 +3207,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetView('WHERE(No.=FILTER(1..3),Flag=CONST(true))');
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3221,7 +3221,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetView('WHERE(No.=FILTER(1|3))');
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3235,7 +3235,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetView('WHERE(No.=FILTER(1|3),Flag=CONST(true))');
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3249,7 +3249,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetView('WHERE(No.=FILTER(1|2|4))');
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|2|4 flag=;no=1|2|4;set flag=0 no=1|2|4;');
         Np.Verify();
     end;
 
@@ -3263,7 +3263,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetView('WHERE(No.=FILTER(1|2|4),Flag=CONST(true))');
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|2|4 flag=Yes;no=1|2|4;set flag=0 no=1|2|4;');
         Np.Verify();
     end;
 
@@ -3279,7 +3279,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.Copy(Src);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3296,7 +3296,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.Copy(Src);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3312,7 +3312,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.Copy(Src);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3329,7 +3329,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.Copy(Src);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3345,7 +3345,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.Copy(Src);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3362,7 +3362,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.Copy(Src);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3377,7 +3377,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRecFilter();
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3393,7 +3393,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3410,7 +3410,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3428,7 +3428,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3445,7 +3445,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3463,7 +3463,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3480,7 +3480,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3498,7 +3498,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3515,7 +3515,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3533,7 +3533,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3550,7 +3550,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3568,7 +3568,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3585,7 +3585,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3602,7 +3602,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3619,7 +3619,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3636,7 +3636,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3653,7 +3653,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3670,7 +3670,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3691,7 +3691,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3713,7 +3713,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3734,7 +3734,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3756,7 +3756,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1..3 flag=Yes;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3777,7 +3777,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3799,7 +3799,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=1|3 flag=Yes;no=1|3;set flag=0 no=1|3;');
         Np.Verify();
     end;
 
@@ -3817,7 +3817,7 @@ codeunit 50995 "NB SQY Modal Tests"
         RR.SetTable(Row);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3836,7 +3836,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.SetRange(Flag, true);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no=2 flag=Yes;no=2;set flag=0 no=2;');
         Np.Verify();
     end;
 
@@ -3885,7 +3885,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.FilterGroup(0);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3901,7 +3901,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.FilterGroup(0);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=1 no=1..3;');
         Np.Verify();
     end;
 
@@ -3917,7 +3917,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.FilterGroup(0);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3934,7 +3934,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.FilterGroup(0);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=1 no=1..3;');
         Np.Verify();
     end;
 
@@ -3952,7 +3952,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.FilterGroup(0);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=0 no=1..3;');
         Np.Verify();
     end;
 
@@ -3971,7 +3971,7 @@ codeunit 50995 "NB SQY Modal Tests"
         Row.FilterGroup(0);
         Page.RunModal(Page::"NB SQY List", Row);
         Np.Observe('at', Log.Take());
-        Np.Expect('at', '?');
+        Np.Expect('at', 'open g0 no= flag=;no=1..3;set flag=1 no=1..3;');
         Np.Verify();
     end;
 }
