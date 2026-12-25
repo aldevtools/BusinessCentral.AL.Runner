@@ -906,6 +906,7 @@ codeunit 50119 "HSC Platform Calls"
         Before: Integer;
         Got: Text;
     begin
+        HandlerLanguage := 0;
         Before := GlobalLanguage();
         GlobalLanguage(1031);
         ClearLastError();
