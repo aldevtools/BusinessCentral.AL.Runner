@@ -17,25 +17,22 @@ use al_builtins::filter::{FieldFilter, FilterExpr};
 /// The new-row line a header control's filter left the page on (`PageState::filter_line`).
 #[derive(Clone, Debug)]
 pub struct FilterLine {
-    /// The primary keys of the view's rows, as the page read them when it came to the line.
-    keys: Vec<Vec<Value>>,
-    /// Rec's fields and filters when the action's trigger began.
-    at_action: Option<(Vec<Value>, Vec<FieldFilter>)>,
+    /// Whether the page read rows of the view when it came to the line.
+    rows: bool,
+    /// The page when the trigger of an action on the line began.
+    at_action: Option<ActionStart>,
 }
 
-const ACTION_REASON: &str = "an action on the new-row line that a header control's filter left a list on, outside the measured shapes (what the client reads then is not pinned)";
+#[derive(Clone, Debug)]
+struct ActionStart {
+    /// The primary keys of the view's rows.
+    keys: Vec<Vec<Value>>,
+    /// Rec's fields and filters.
+    fields: Vec<Value>,
+    filters: Vec<FieldFilter>,
+}
 
 impl Session {
-    /// Whether two filter lists hold the same filters in the same order.
-    pub(super) fn same_filters(&self, a: &[FieldFilter], b: &[FieldFilter]) -> bool {
-        a.len() == b.len()
-            && a.iter().zip(b).all(|(a, b)| {
-                a.field == b.field
-                    && a.group == b.group
-                    && matches!((self.filter_text(&a.expr), self.filter_text(&b.expr)), (Ok(x), Ok(y)) if x == y)
-            })
-    }
-
     /// The refresh of the measured pages; `false` for every other page, state or call, which keeps its refresh.
     /// - the page: a List with DelayedInsert, without AutoSplitKey (corpus:"LT Y50 NL Tests", with AutoSplitKey, leaves the
     ///   line), over a database table, opened by the test with OpenEdit, no part, no OnFindRecord or OnNextRecord;
@@ -80,12 +77,11 @@ impl Session {
             "onnextrecord",
         ]
         .map(|t| self.declares(st, t));
-        let stays = match (ran.saves.as_slice(), (curr, get, new)) {
-            (
-                [Update(false)],
-                (true, false, false) | (false, true, false) | (false, true, true) | (true, true, true),
-            ) => true,
-            ([SaveRecord, Update(false)] | [Update(true)], (false, true, true)) => false,
+        // `in_2830`: corpus pull request 2830 measures the page with a view without rows and with an action.
+        let (stays, in_2830) = match (ran.saves.as_slice(), (curr, get, new)) {
+            ([Update(false)], (true, false, false) | (false, true, true) | (true, true, true)) => (true, true),
+            ([Update(false)], (false, true, false)) => (true, false),
+            ([SaveRecord, Update(false)] | [Update(true)], (false, true, true)) => (false, false),
             _ => return Ok(false),
         };
         if !page_ok || find || next || !self.only_var_control_written(st, false) {
@@ -104,27 +100,32 @@ impl Session {
             || self.store.change_counter() != ran.changes
             || !Self::same_values(&start.fields, &rec.borrow().fields)
             || !now.iter().all(|f| single(f) && !key.contains(&f.field))
-            || self.same_filters(&start.filters, &now)
+            || crate::records::same_filters(&start.filters, &now)
         {
             return Ok(false);
         }
         let rows = self.view_row_count(st)?;
         // A view longer than one load is not measured: the page keeps its refresh.
-        if exceeds_a_load(rows as usize) || (rows == 0 && !stays) {
+        if exceeds_a_load(rows as usize) || (rows == 0 && !in_2830) {
             return Ok(false);
         }
         if rows == 0 {
             assume(Assumption::ListHeaderFilterNewLine);
         }
         self.read_view_then_new_line(st, stays)?;
+        if in_2830 {
+            st.borrow_mut().filter_line = Some(FilterLine {
+                rows: rows > 0,
+                at_action: None,
+            });
+        }
         Ok(true)
     }
 
     /// Reads the view as when the page opens, then shows the new-row line once when the page `stays` on it. A view without
     /// rows shows the line twice (corpus pull request 2830, RecNew_Edit_FromNewLine_NoRow_None).
     fn read_view_then_new_line(&mut self, st: &St, stays: bool) -> Result<(), Signal> {
-        let keys = self.view_keys(st)?;
-        if keys.is_empty() {
+        if self.view_row_count(st)? == 0 {
             self.show_new_line_of_empty_view(st, true, false)?;
         } else {
             {
@@ -142,12 +143,11 @@ impl Session {
             self.torn_down_on_error(st, r)?;
             st.borrow_mut().refresh.cancel();
         }
-        st.borrow_mut().filter_line = stays.then_some(FilterLine { keys, at_action: None });
         Ok(())
     }
 
     /// The primary keys of the view's rows.
-    fn view_keys(&mut self, st: &St) -> Result<Vec<Vec<Value>>, Signal> {
+    fn filter_line_keys(&mut self, st: &St) -> Result<Vec<Vec<Value>>, Signal> {
         let rec = self.page_rec(st);
         let rows = self.view_rows(&rec, usize::MAX)?;
         let table = self.table(&rec)?;
@@ -160,38 +160,36 @@ impl Session {
         s.filter_line.is_some() && s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty
     }
 
-    /// Before the trigger of an action on the line: with rows in the view the client reads the blank Rec once
-    /// (corpus pull request 2830, RecNew_Edit_FromNewLine_ThreeRows_Nothing `R:;A:;a:;...`), without rows nothing.
-    pub(super) fn filter_line_before_action(&mut self, st: &St) -> Result<(), Signal> {
-        let Some(mut line) = st.borrow().filter_line.clone() else {
-            return Ok(());
-        };
-        if !Self::same_keys(&self.view_keys(st)?, &line.keys) {
-            return unsupported(ACTION_REASON);
-        }
-        if !line.keys.is_empty() {
+    /// Before the trigger of an action on the line: a page that read rows when it came to the line reads the blank Rec once
+    /// (corpus pull request 2830, RecNew_Edit_FromNewLine_ThreeRows_Nothing `R:;A:;a:;...`). `false` for a page that read
+    /// none: `empty_page_before_action` has that line.
+    pub(super) fn filter_line_before_action(&mut self, st: &St) -> Result<bool, Signal> {
+        let rows = st.borrow().filter_line.as_ref().is_some_and(|l| l.rows);
+        if rows {
             assume(Assumption::ListHeaderFilterNewLine);
             self.calc_row_flowfields(st)?;
             self.populate_expressions(st)?;
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
         let rec = self.page_rec(st);
-        line.at_action = Some((rec.borrow().fields.to_vec(), rec.borrow().filters.to_vec()));
-        st.borrow_mut().filter_line = Some(line);
-        Ok(())
+        let start = ActionStart {
+            keys: self.filter_line_keys(st)?,
+            fields: rec.borrow().fields.to_vec(),
+            filters: rec.borrow().filters.to_vec(),
+        };
+        if let Some(line) = &mut st.borrow_mut().filter_line {
+            line.at_action = Some(start);
+        }
+        Ok(rows)
     }
 
     /// After that trigger: the first row when the view held rows before the action, then the rows as when the page opens and
-    /// the line once. `false` when the view was empty and holds at most one row: `empty_page_after_action` pins that.
+    /// the line once. `false` for every action outside the measured ones, which goes on as an action on any new-row line.
     /// Measured: an action that left Rec and its filters alone and stored nothing or rows after the last one of the view, with
-    /// or without `CurrPage.Update(false)`. Another action is refused.
+    /// or without `CurrPage.Update(false)`; a view that was empty and holds at most one row is `empty_page_after_action`'s.
     pub(super) fn filter_line_after_action(&mut self, st: &St) -> Result<bool, Signal> {
         let line = st.borrow_mut().filter_line.take();
-        let Some(FilterLine {
-            keys,
-            at_action: Some((fields, filters)),
-        }) = line
-        else {
+        let Some(ActionStart { keys, fields, filters }) = line.and_then(|l| l.at_action) else {
             return Ok(false);
         };
         let rec = self.page_rec(st);
@@ -203,17 +201,15 @@ impl Session {
                 && !s.save_record_called
                 && (!s.refresh.asked() || s.refresh.asked_by_update_false())
         } && Self::same_values(&fields, &rec.borrow().fields)
-            && self.same_filters(&filters, &rec.borrow().filters);
-        let now = self.view_keys(st)?;
-        if keys.is_empty() && now.len() <= 1 {
-            return Ok(false);
-        }
+            && crate::records::same_filters(&filters, &rec.borrow().filters);
+        let now = self.filter_line_keys(st)?;
         if !untouched
+            || (keys.is_empty() && now.len() <= 1)
             || exceeds_a_load(now.len())
             || now.len() < keys.len()
             || !Self::same_keys(&now[..keys.len()], &keys)
         {
-            return unsupported(ACTION_REASON);
+            return Ok(false);
         }
         assume(Assumption::ListHeaderFilterNewLine);
         if !keys.is_empty() {
@@ -223,6 +219,10 @@ impl Session {
             self.torn_down_on_error(st, r)?;
         }
         self.read_view_then_new_line(st, true)?;
+        st.borrow_mut().filter_line = Some(FilterLine {
+            rows: true,
+            at_action: None,
+        });
         Ok(true)
     }
 

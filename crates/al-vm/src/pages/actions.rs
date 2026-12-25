@@ -1644,8 +1644,8 @@ impl Session {
     /// `List.AGR(,);ReadTable(,No);...`), and nothing when the view is still empty (corpus:"LT PnG Show Row"/QG_ViewEmptyList_InsertViaRec_StepLog).
     /// Rows stored before the action are pinned for no other shape.
     fn empty_page_before_action(&mut self, st: &St, shape: EmptyShape) -> Result<(), Signal> {
-        if shape == EmptyShape::FilterLine {
-            return self.filter_line_before_action(st);
+        if shape == EmptyShape::FilterLine && self.filter_line_before_action(st)? {
+            return Ok(());
         }
         let n = self.view_row_count(st)?;
         match (shape, n) {
@@ -1710,7 +1710,7 @@ impl Session {
         if shape == EmptyShape::FilterLine && self.filter_line_after_action(st)? {
             return Ok(true);
         }
-        // An empty view that holds at most one row after the action: the pins of any empty list.
+        // Any other action on that line is one on the new-row line of a list opened for edit.
         let shape = if shape == EmptyShape::FilterLine {
             EmptyShape::EditList
         } else {
@@ -2089,7 +2089,13 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let now = rec.borrow().filters.clone();
-        if self.same_filters(&start.filters, &now) {
+        let same = start.filters.len() == now.len()
+            && start.filters.iter().zip(&now).all(|(a, b)| {
+                a.field == b.field
+                    && a.group == b.group
+                    && matches!((self.filter_text(&a.expr), self.filter_text(&b.expr)), (Ok(x), Ok(y)) if x == y)
+            });
+        if same {
             return self.same_filters_on_empty_new_line(st, without_curr, without_parts);
         }
         match (self.declares(st, "onfindrecord"), self.declares(st, "onnextrecord")) {
