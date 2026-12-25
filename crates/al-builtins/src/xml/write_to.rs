@@ -1,10 +1,24 @@
 //! `WriteTo` natives.
 
+use super::declared_encoding::{DeclaredEncoding, utf16_with_mark, with_references, write_declared};
 use super::first_stops::{self, Target, preserves_whitespace};
 use super::write_to_position::{Placed, Receiver};
 use super::*;
 
+/// The refusal of a document [`outstream_declaration`] does not name, and of a stream or a character it was not measured with.
+const OTHER_DECLARATION: &str = "WriteTo(OutStream) of a document that does not declare encoding utf-8 (not pinned)";
+
+/// `WriteTo(Text)`.
 pub(super) fn write_to_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    write_to_text_as(Receiver::Own, c, r, a)
+}
+
+/// [`write_to_text`] through an XmlNode.
+pub(super) fn node_write_to_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    write_to_text_as(Receiver::Node, c, r, a)
+}
+
+fn write_to_text_as(recv: Receiver, c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     unassigned_element::write_to_text(&r, c.ret_used())?;
     // An unassigned XmlElement raises NotInitialized naming XmlNode (corpus:"LT XmT Element"/Default_Element_Uninitialized Default_Element_Uninitialized `writeto`).
     if unassigned(&r, "XmlElement") {
@@ -16,7 +30,7 @@ pub(super) fn write_to_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
     }
     // A character XML 1.0 does not allow raises and leaves the Text as it was (XmlWriteToErrors.al:672 State_Text_Variable).
     let written = serialize_checked(&h, true)?.map_err(|bad| unwritable(&h, &bad))?;
-    a[0] = Value::Text(written.into());
+    a[0] = Value::Text(with_references(recv, &h, written)?.into());
     Ok(Value::Boolean(true))
 }
 
@@ -241,7 +255,7 @@ fn write_node_to_outstream(
         None => match serialize_checked(&h, indent)? {
             Ok(text) => {
                 clean = true;
-                (text, None, Keep::Whole)
+                (with_references(recv, &h, text)?, None, Keep::Whole)
             }
             // Main writes a bad namespace whole, without an error.
             Err(bad) if matches!(bad.value_start, Some((_, Place::OwnNamespace))) => {
@@ -284,11 +298,18 @@ fn write_node_to_outstream(
                 utf16 = true;
                 text
             }
-            None => {
-                return unsupported(
-                    "WriteTo(OutStream) of a document that does not declare encoding utf-8 (not pinned)",
-                );
+            Some(OutDecl::Declared { enc, named }) if (clean, recv) == (true, Receiver::Own) => {
+                let text = if named {
+                    text
+                } else {
+                    super::write_to_position::says_utf8(&text)
+                };
+                if write_declared(&mut a[stream], enc, &text)? {
+                    return Ok(Value::Boolean(true));
+                }
+                return unsupported(OTHER_DECLARATION);
             }
+            Some(OutDecl::Declared { .. }) | None => return unsupported(OTHER_DECLARATION),
         }
     } else {
         text
@@ -347,15 +368,11 @@ fn write_node_to_outstream(
     }
     if pi_first || latin1 {
         // Main refuses both, with this text; `write_to_position` serves the measured streams.
-        return unsupported("WriteTo(OutStream) of a document that does not declare encoding utf-8 (not pinned)");
+        return unsupported(OTHER_DECLARATION);
     }
     super::write_to_position::before_main_write(&a[stream])?;
     let bytes = if utf16 {
-        let mut b = vec![0xFF, 0xFE];
-        for u in text.encode_utf16() {
-            b.extend_from_slice(&u.to_le_bytes());
-        }
-        b
+        utf16_with_mark(&text)
     } else if appends {
         text.as_bytes().to_vec()
     } else {
@@ -501,6 +518,10 @@ pub(super) enum OutDecl {
     /// `XmlDeclaration.Create('1.0', 'iso-8859-1', '')`, no options: ISO-8859-1 bytes without a byte order mark (assumed
     /// pinned, XmlWriteToStreamWriters.al:644-:665 `DeclarationLatin1_*`, `write_to_position`).
     Latin1,
+    /// Another encoding, or a line feed after the declaration, no options: the bytes of `enc` behind its byte order mark
+    /// (assumed `xml-write-declared-encoding`, `declared_encoding.rs`). Not `named`: the declaration names no encoding, and
+    /// says `utf-8` in the stream.
+    Declared { enc: DeclaredEncoding, named: bool },
 }
 
 /// The pinned shapes, all of a document with one root element and nothing else:
@@ -514,6 +535,10 @@ pub(super) enum OutDecl {
 ///   `no` is kept as written (`yes` also with those options), and `utf-16` with standalone empty or `yes`, and an empty
 ///   encoding with standalone empty, are written in UTF-16 LE with its byte order mark, the declaration as written.
 ///
+/// Next to them, assumed (`xml-write-declared-encoding`), without XmlWriteOptions, version 1.0, standalone empty: read from
+/// text, the root alone or after one line feed, any name [`DeclaredEncoding::named`] knows (2447 `P`, `L` and `RT` cells); built
+/// in code, the root alone, such a name (2447 `B` cells).
+///
 /// Anything else is not pinned.
 pub(super) fn outstream_declaration(h: &Handle, options: Option<&Value>) -> Option<OutDecl> {
     let kids = children_of(h);
@@ -522,8 +547,10 @@ pub(super) fn outstream_declaration(h: &Handle, options: Option<&Value>) -> Opti
     if (shape.as_slice(), no_decl, options.is_none()) == (&["XmlProcessingInstruction", "XmlElement"][..], true, true) {
         return Some(OutDecl::PiFirst);
     }
-    let ["XmlElement"] = shape.as_slice() else {
-        return None;
+    let after_line_feed = match shape.as_slice() {
+        ["XmlElement"] => false,
+        ["XmlText", "XmlElement"] if with(&kids[0], |d| matches!(d, XData::Text(t) if t == "\n")) => true,
+        _ => return None,
     };
     // Options: none, or a value that `PreserveWhitespace(true)` set (it writes unindented).
     let preserve = match options {
@@ -537,9 +564,10 @@ pub(super) fn outstream_declaration(h: &Handle, options: Option<&Value>) -> Opti
     });
     // No declaration, also with those options: xml/XmlDocReadWrite.al:442-459 WriteTo_OutStream_Options (read from text).
     let Some(decl) = decl else {
-        return Some(OutDecl::AddUtf8);
+        return (!after_line_feed).then_some(OutDecl::AddUtf8);
     };
-    with(&decl, |d| match d {
+    let pinned = with(&decl, |d| match d {
+        _ if after_line_feed => None,
         XData::Declaration {
             version,
             encoding,
@@ -569,7 +597,32 @@ pub(super) fn outstream_declaration(h: &Handle, options: Option<&Value>) -> Opti
             _ => None,
         },
         _ => None,
+    });
+    pinned.or_else(|| match options {
+        None => with(&decl, |d| declared(d, after_line_feed)),
+        Some(_) => None,
     })
+}
+
+/// The assumed shapes of [`outstream_declaration`], for the declaration `decl`.
+fn declared(decl: &XData, after_line_feed: bool) -> Option<OutDecl> {
+    match decl {
+        XData::Declaration {
+            version,
+            encoding,
+            standalone,
+            explicit,
+        } if (version.as_str(), standalone.as_str()) == ("1.0", "") && !(*explicit && after_line_feed) => {
+            let named = !encoding.is_empty();
+            let enc = if named {
+                DeclaredEncoding::named(encoding)?
+            } else {
+                DeclaredEncoding::Utf8
+            };
+            Some(OutDecl::Declared { enc, named })
+        }
+        _ => None,
+    }
 }
 
 /// `XmlWriteOptions.PreserveWhitespace(Value)` (corpus:"Probe XmlDoc WriteTo OutStream").

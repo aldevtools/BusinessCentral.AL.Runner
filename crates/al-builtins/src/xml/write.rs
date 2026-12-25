@@ -84,7 +84,7 @@ pub(super) struct Writer {
     scope: Scope,
     /// Line ends in text are written as CR LF (not in `InnerXml`).
     crlf: bool,
-    /// How a character XML 1.0 does not allow is written here (only `InnerXml` writes one).
+    /// Which characters are written as references.
     char_refs: CharRefs,
     /// Stop at a character XML 1.0 does not allow in a measured place ([`serialize_checked`]).
     check: bool,
@@ -689,6 +689,14 @@ pub(super) fn attribute_markup(h: &Handle) -> Option<Result<String, Signal>> {
 /// [`serialize`] with or without the indentation (`XmlWriteOptions.PreserveWhitespace` writes none).
 pub(super) fn serialize_with(h: &Handle, indent: bool) -> Result<String, Signal> {
     let mut w = Writer::new(indent);
+    write_tree(h, &mut w)?;
+    Ok(w.out)
+}
+
+/// [`serialize`], the characters of an element's text that `enc` has no byte for as references.
+pub(super) fn serialize_for(h: &Handle, enc: declared_encoding::DeclaredEncoding) -> Result<String, Signal> {
+    let mut w = Writer::new(true);
+    w.char_refs = CharRefs::Unheld(enc);
     write_tree(h, &mut w)?;
     Ok(w.out)
 }

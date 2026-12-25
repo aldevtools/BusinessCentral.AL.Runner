@@ -31,6 +31,7 @@ mod attrs;
 mod char_refs;
 mod create_names;
 mod cycles;
+mod declared_encoding;
 mod dom;
 mod edit;
 mod emptied;
@@ -284,6 +285,7 @@ pub fn native_for(sig: &Signature) -> Option<NativeFn> {
         ("XmlNamespaceManager", "PushScope", []) => manager_push_scope,
         ("XmlNamespaceManager", "PopScope", []) => manager_pop_scope,
         ("XmlNamespaceManager", "RemoveNamespace", ["Text", "Text"]) => manager_remove_namespace,
+        ("XmlNode", "WriteTo", ["Text"]) if first_by_var => node_write_to_text,
         (_, "WriteTo", ["Text"]) if is_node && first_by_var => write_to_text,
         ("XmlNode", "WriteTo", ["XmlWriteOptions", "Text"]) if sig.params.get(1).is_some_and(|p| p.by_var) => {
             node_write_to_text_options
