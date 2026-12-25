@@ -252,6 +252,6 @@ mod tests {
         let markup = r#"<xliff><file target-language="nl-BE"><trans-unit id="a"><target>x<g id="1">y</g></target></trans-unit></file></xliff>"#;
         assert!(parse(markup.as_bytes()).unwrap_err().contains("markup"));
         let twice = r#"<xliff><file target-language="nl-BE"><trans-unit id="a"><target>x</target></trans-unit><trans-unit id="a"><target>y</target></trans-unit></file></xliff>"#;
-        assert_eq!(parse(twice.as_bytes()).unwrap().unit("a").map(|u| u.0), Some("x"));
+        assert_eq!(parse(twice.as_bytes()).unwrap().units, [("a".to_string(), "x".to_string())]);
     }
 }
