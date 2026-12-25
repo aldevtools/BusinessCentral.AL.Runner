@@ -1942,7 +1942,7 @@ impl Session {
         let handle = Rc::as_ptr(rec) as usize;
         let calls = self.write_calls.borrow();
         let xrec_of: Vec<usize> = calls.iter().filter(|c| c.handed_out(rec)).map(|c| c.handle).collect();
-        let trigger_xrec = self.live_xrecs.iter().any(|w| w.as_ptr() == Rc::as_ptr(rec));
+        let trigger_xrec = self.is_live_xrec(rec);
         let xrec_table = table_of(rec);
         let filter_act = matches!(method, Some(RecordOp::SetRange | RecordOp::SetFilter));
         for call in calls.iter() {

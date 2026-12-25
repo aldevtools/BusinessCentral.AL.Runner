@@ -685,7 +685,7 @@ impl Session {
     }
 
     pub(crate) fn unseeded_read(&self, t: &TableDef, temporary: bool, what: &str) -> Result<(), Signal> {
-        self.note_row_code_read();
+        self.note_row_code_read_of(t.object);
         if !temporary {
             // Reads of a table's rows pass here, the indirect ones too (FlowField, list caption, a TableRelation check that
             // finds no row). A TableRelation check notes its read where it reads (`relation_read_cx`).
@@ -1944,7 +1944,9 @@ impl Session {
     /// the buffer already holds it (an in-memory write is kept:
     /// corpus:"Test Blob CalcFields Uncomm"); a temporary record's Blob is always loaded.
     pub(crate) fn load_blobs(&mut self, rec: &Rec, positions: &[usize]) -> Result<(), Signal> {
-        self.note_row_code_read();
+        if !positions.is_empty() {
+            self.note_row_code_read();
+        }
         let t = self.table(rec)?;
         let cx = self.cx_for(rec, &t)?;
         let mut stored: Option<Vec<Value>> = None;

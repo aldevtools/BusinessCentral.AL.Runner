@@ -19,7 +19,8 @@ use super::*;
 use crate::permission_trigger_setup::API_WEBHOOK_SUBSCRIPTION;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
-use std::rc::Rc;
+use al_builtins::value::RtType;
+use std::rc::{Rc, Weak};
 
 /// The running rows of descending DeleteAlls, innermost last (`Session::row_code_unmeasured`). Empty outside such a row.
 pub(crate) type RowCodeUnmeasured = RefCell<Vec<RunningRow>>;
@@ -37,8 +38,33 @@ pub(crate) struct RunningRow {
     probed_reads: Option<u32>,
     /// The `RunTrigger` of the running DeleteAll.
     run: bool,
-    /// The record whose `FindSet` was served: its `Next` belongs to that read.
-    find_set: Option<usize>,
+    /// The record of the running `Delete` (the Rec of its row code) and the record of the DeleteAll statement.
+    records: Vec<Weak<RefCell<RecordState>>>,
+    /// The measured read that is running.
+    reading: Option<RowRead>,
+    /// What the last served `FindSet`, or the last `Next` of it, found: the next `Next` of that record belongs to it.
+    found: Option<Found>,
+}
+
+/// The row a record stands on after its served `FindSet` or `Next`. The handle keeps its allocation, so no later record is
+/// taken for this one.
+struct Found {
+    rec: Weak<RefCell<RecordState>>,
+    key: Vec<Value>,
+}
+
+impl Found {
+    /// Whether `rec` is that record and still stands on the row: AL code moved neither its position nor its key fields.
+    fn stands(&self, rec: &Rec, t: &TableDef) -> bool {
+        let r = rec.borrow();
+        is(&self.rec, rec)
+            && (r.position.as_deref()).is_some_and(|p| crate::query_cache::same_rows(p, &self.key))
+            && crate::query_cache::same_rows(&t.primary_key(&r.fields), &self.key)
+    }
+}
+
+fn is(handle: &Weak<RefCell<RecordState>>, rec: &Rec) -> bool {
+    handle.as_ptr() == Rc::as_ptr(rec)
 }
 
 /// A step of one row's `Delete` at which a read of the row code is measured (corpus-pr2642:"DRO Probe", DeleteAllRowCodeReads.al).
@@ -50,13 +76,15 @@ pub(crate) enum RowPlace {
     AfterDeleteEvent,
 }
 
-/// A measured read that is running: the mark as it was before it, restored by [`Session::row_code_read_ends`].
-pub(crate) struct RowRead {
-    before: bool,
+/// A measured read that is running. It leaves no mark on the row; every other read made while it runs does.
+struct RowRead {
+    method: RecordOp,
+    rec: Weak<RefCell<RecordState>>,
+    /// The table whose rows it reads: for `CalcFields` the one the FlowField counts.
+    table: u32,
     /// The probe's read found its row (`Get`, `FindFirst`, `FindSet` of another table) or an empty table (the webhook
     /// `IsEmpty`).
     needs_true: bool,
-    find_set: Option<usize>,
 }
 
 /// Base App table "Change Log Setup (Table)".
@@ -65,6 +93,34 @@ const CHANGE_LOG_SETUP_TABLE: u32 = 403;
 /// Main's refusal, kept for every shape the probe did not measure.
 pub(super) const UNMEASURED: &str = "DeleteAll with delete events, database triggers or OnDelete over two or more rows of a record sorted \
                           descending: the order of the row code is not pinned";
+
+/// Whether the reads of `r` go as the probes' records read: no SetAutoCalcFields, no load list, and the ReadIsolation and
+/// the security filtering of a variable declared without them.
+fn reads_as_declared(r: &RecordState) -> bool {
+    r.auto_calc.is_empty()
+        && r.load.list == Default::default()
+        && r.read_isolation == Default::default()
+        && r.security_filtering == 0
+        && !r.security_filtering_unpinned
+}
+
+/// The primary key, ascending.
+fn in_default_order(r: &RecordState) -> bool {
+    r.adhoc.is_none() && r.key == 0 && r.ascending && r.field_descending == 0
+}
+
+/// The one field of the primary key, when it is an Integer.
+fn integer_key(t: &TableDef) -> Option<usize> {
+    let [field] = t.keys.first()?.as_slice() else {
+        return None;
+    };
+    (t.fields[*field].ty == RtType::Integer).then_some(*field)
+}
+
+/// Whether `args` of a `Get` are the one Integer of an Integer primary key.
+fn by_one_integer_key(t: &TableDef, args: &[Value]) -> bool {
+    integer_key(t).is_some() && matches!(args, [Value::Integer(_)])
+}
 
 impl Session {
     /// The record and table facts of corpus PR 1659 (tests/al-language/record/crud/DeleteAllRowCodeOrder.al), each by
@@ -150,6 +206,7 @@ impl Session {
         self.row_code_unmeasured.borrow_mut().push(RunningRow {
             probed_reads,
             run,
+            records: vec![Rc::downgrade(row), Rc::downgrade(rec)],
             ..RunningRow::default()
         });
         let deleted = self.delete_row(t, row, run, delete_all, set_rule);
@@ -179,57 +236,93 @@ impl Session {
             .for_each(|row| row.unmeasured = true);
     }
 
+    /// [`Self::note_row_code_read`] for a read of rows of `table`, unless it is the measured read that is running.
+    pub(crate) fn note_row_code_read_of(&self, table: u32) {
+        let measured = |r: &RunningRow| r.reading.as_ref().is_some_and(|read| read.table == table);
+        if !self.row_code_unmeasured.borrow().iter().any(measured) {
+            self.note_row_code_read();
+        }
+    }
+
+    /// Whether `method` on `rec` is the measured read that is running.
+    fn is_measured_row_read(&self, method: RecordOp, rec: &Rec) -> bool {
+        (self.row_code_unmeasured.borrow().iter())
+            .filter_map(|row| row.reading.as_ref())
+            .any(|read| read.method == method && is(&read.rec, rec))
+    }
+
     /// The read checks of a record method on `rec` (`record_op_checked`), after [`Self::note_row_code_read`] for one that
     /// reads stored rows, and the same mark for a write of a temporary table (it takes no entry in the write log
     /// `wrote_measured` reads).
     pub(super) fn read_checks_noted(&mut self, method: RecordOp, rec: &Rec, t: &TableDef) -> Result<(), Signal> {
         let read = Self::is_read_call(method) || matches!(method, RecordOp::CountApprox | RecordOp::LoadFields);
-        if read || (method.writes() && rec.borrow().temporary) {
+        if (read && !self.is_measured_row_read(method, rec)) || (method.writes() && rec.borrow().temporary) {
             self.note_row_code_read();
         }
         self.read_checks(method, rec, t)
     }
 
-    /// `Some` for a record method that is one of the reads row code of a descending DeleteAll may make (assumption
-    /// `delete-all-webhook-is-empty`), while the one DeleteAll that runs has one row running. The method still marks the
-    /// row as every read does; [`Self::row_code_read_ends`] takes that mark back.
-    pub(super) fn row_code_read_starts(
-        &self,
-        method: RecordOp,
-        rec: &Rec,
-        t: &TableDef,
-        args: &[Value],
-    ) -> Option<RowRead> {
-        let rows = self.row_code_unmeasured.borrow();
-        let [row] = rows.as_slice() else {
-            return None;
+    /// Starts a record method that is one of the reads row code of a descending DeleteAll may make (assumption
+    /// `delete-all-webhook-is-empty`), while the one DeleteAll that runs has one row running, and says whether it is one: then [`Self::row_code_read_ends`] ends it. Every other read marks the row, also
+    /// one made while the measured read runs ([`Self::note_row_code_read_of`]).
+    pub(super) fn row_code_read_starts(&self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> bool {
+        let mut rows = self.row_code_unmeasured.borrow_mut();
+        let [row] = rows.as_mut_slice() else {
+            return false;
         };
-        let place = row.place?;
+        let follows = row.found.as_ref().is_some_and(|f| f.stands(rec, t));
+        if method != RecordOp::Next && row.found.as_ref().is_some_and(|f| is(&f.rec, rec)) {
+            row.found = None;
+        }
+        let (Some(place), None) = (row.place, &row.reading) else {
+            return false;
+        };
         let webhook = self.webhook_is_empty(place, method, t, rec);
-        let measured =
-            webhook || self.change_log_setup_get(place, method, t, rec) || self.probed_read(row, method, t, rec, args);
-        measured.then(|| RowRead {
-            before: row.unmeasured,
+        let change_log = self.change_log_setup_get(place, method, t, rec, args);
+        let table = match webhook || change_log {
+            true => Some(t.object),
+            false => self.probed_read(row, method, t, rec, args, follows),
+        };
+        let Some(table) = table else {
+            return false;
+        };
+        row.reading = Some(RowRead {
+            method,
+            rec: Rc::downgrade(rec),
+            table,
             // A `FindSet` of the DeleteAll's own table finds nothing after the last row, which the probe measured.
             needs_true: webhook
                 || matches!(method, RecordOp::Get | RecordOp::FindFirst)
                 || (method == RecordOp::FindSet && row.probed_reads != Some(t.object)),
-            find_set: (method == RecordOp::FindSet).then_some(Rc::as_ptr(rec) as usize),
-        })
+        });
+        true
     }
 
-    pub(super) fn row_code_read_ends(&mut self, read: Option<RowRead>, done: &Result<Value, Signal>) {
-        let Some(read) = read else {
+    /// Ends the measured read `started` says is running, on `rec`. One that raised, or did not find what the probe's found, is
+    /// a read that is not measured.
+    pub(super) fn row_code_read_ends(&self, started: bool, rec: &Rec, t: &TableDef, done: &Result<Value, Signal>) {
+        if !started {
+            return;
+        }
+        let mut rows = self.row_code_unmeasured.borrow_mut();
+        let Some((row, read)) = rows
+            .last_mut()
+            .and_then(|row| row.reading.take().map(|read| (row, read)))
+        else {
             return;
         };
         let answered = match done {
             Ok(v) => !read.needs_true || matches!(v, Value::Boolean(true)),
             Err(_) => false,
         };
-        if let (true, Some(row)) = (answered, self.row_code_unmeasured.borrow_mut().last_mut()) {
-            row.unmeasured = read.before;
-            row.served = true;
-            row.find_set = read.find_set.or(row.find_set);
+        if !answered {
+            row.unmeasured = true;
+            return;
+        }
+        row.served = true;
+        if matches!(read.method, RecordOp::FindSet | RecordOp::Next) {
+            let key = t.primary_key(&rec.borrow().fields);
+            row.found = Some(Found { rec: read.rec, key });
         }
     }
 
@@ -245,15 +338,21 @@ impl Session {
             && Self::unfiltered_in_own_company(&rec.borrow())
     }
 
-    /// An OnDatabaseDelete subscriber calls `Get` on a temporary Record "Change Log Setup (Table)" that holds the row: Base
-    /// App's Change Log Management, once a codeunit that ran before turned the change log on. Evidence: codeunit 90667
+    /// An OnDatabaseDelete subscriber calls `Get` with one Integer on a temporary Record "Change Log Setup (Table)" that holds
+    /// the row: Base App's Change Log Management, once a codeunit that ran before turned the change log on. Evidence: codeunit 90667
     /// "DRO Probe" passes on real BC after codeunit 75887 in BC's order (corpus CI).
-    fn change_log_setup_get(&self, place: RowPlace, method: RecordOp, t: &TableDef, rec: &Rec) -> bool {
+    fn change_log_setup_get(&self, place: RowPlace, method: RecordOp, t: &TableDef, rec: &Rec, args: &[Value]) -> bool {
+        let r = rec.borrow();
         place == RowPlace::DatabaseDelete
             && method == RecordOp::Get
             && self.table_id(t) == Some(CHANGE_LOG_SETUP_TABLE)
             && self.is_al_record_call(RecordOp::Get, rec)
-            && rec.borrow().temporary
+            && by_one_integer_key(t, args)
+            && r.temporary
+            && r.filters.is_empty()
+            && Self::only_filters_in_own_company(&r)
+            && reads_as_declared(&r)
+            && in_default_order(&r)
     }
 
     /// The table of a DeleteAll whose statement is the read probe's: a Record variable's `DeleteAll` with `Ascending(false)`
@@ -264,78 +363,83 @@ impl Session {
         let descending_primary_key = !r.ascending && r.field_descending == 0 && r.key == 0;
         (descending_primary_key
             && Self::unfiltered_in_own_company(&r)
+            && reads_as_declared(&r)
             && self.is_al_record_call(RecordOp::DeleteAll, rec))
         .then_some(t.object)
     }
 
     /// The 11 reads of corpus-pr2642:"DRO Probe"/RowCodeReads_*_Order, in OnBeforeDeleteEvent, OnDelete, OnDatabaseDelete
     /// or OnAfterDeleteEvent (`DeleteAll(false)`: OnDatabaseDelete only), each of a database table of an app, of the normal
-    /// type, through a record in its default order in the session's company:
-    /// - another table: `IsEmpty` (also with a `SetRange` of one value on the one field of its primary key), `Count`, `Get` with that one
-    ///   key value, `FindFirst`, `FindSet` and its `Next`, `Count` of a RecordRef;
-    /// - the table of the DeleteAll: `IsEmpty`, `Count`, `FindSet` and its `Next`;
-    /// - `CalcFields` of one `count` FlowField without conditions over another table, on a record of the DeleteAll's table.
-    fn probed_read(&self, row: &RunningRow, method: RecordOp, t: &TableDef, rec: &Rec, args: &[Value]) -> bool {
-        let Some(deleting) = row.probed_reads else {
-            return false;
-        };
+    /// type, through a record in the state it was declared in; the table it reads when `method` is one of them:
+    /// - another table: `IsEmpty` (also with a `SetRange` of one value on the one Integer field of its primary key), `Count`,
+    ///   `Get` with that one key value, `FindFirst`, `FindSet` and its `Next` (`follows`), `Count` of a RecordRef;
+    /// - the table of the DeleteAll, through a variable of the row code's own: `IsEmpty`, `Count`, `FindSet` and its `Next`;
+    /// - `CalcFields` of one `count` FlowField without conditions over another table, on a record of the DeleteAll's table in
+    ///   any order.
+    fn probed_read(
+        &self,
+        row: &RunningRow,
+        method: RecordOp,
+        t: &TableDef,
+        rec: &Rec,
+        args: &[Value],
+        follows: bool,
+    ) -> Option<u32> {
+        let deleting = row.probed_reads?;
         let r = rec.borrow();
-        let own_company = !r.temporary && r.company.is_none() && !r.change_company_called;
         let placed = row.run || row.place == Some(RowPlace::DatabaseDelete);
-        if !(placed && own_company && self.normal_table_of_an_app(t)) {
-            return false;
+        if !(placed && self.normal_table_of_an_app(t) && reads_as_declared(&r)) {
+            return None;
         }
-        // A FlowField read asks nothing of the order of the record it is calculated on.
+        let variable = self.is_al_record_call(method, rec);
+        let unfiltered = Self::unfiltered_in_own_company(&r);
         if method == RecordOp::CalcFields {
-            return t.object == deleting && self.is_al_record_call(method, rec) && self.counts_another_table(t, args);
-        }
-        let default_order = r.adhoc.is_none()
-            && r.key == 0
-            && r.ascending
-            && r.field_descending == 0
-            && !r.marked_only
-            && r.run_page_link.is_none();
-        if !default_order {
-            return false;
+            let measured = t.object == deleting && variable && unfiltered;
+            return measured.then(|| self.counted_table(t, args)).flatten();
         }
         let other = t.object != deleting;
-        let variable = self.is_al_record_call(method, rec);
-        let unfiltered = r.filters.is_empty() && r.decimal_cut_filters.is_empty() && r.view_assumptions.is_empty();
-        let pk = t.keys.first().filter(|k| k.len() == 1).and_then(|k| k.first());
-        match method {
-            RecordOp::IsEmpty if variable && args.is_empty() => {
+        let own_variable = !row.records.iter().any(|w| is(w, rec)) && !self.is_live_xrec(rec);
+        if !(in_default_order(&r) && (other || own_variable)) {
+            return None;
+        }
+        let measured = match method {
+            RecordOp::IsEmpty => {
                 // The one filter probed is a `SetRange` of one value on the Integer primary key field.
                 let one_value = |f: &FieldFilter| {
-                    pk == Some(&f.field)
+                    integer_key(t) == Some(f.field)
                         && f.group == 0
                         && matches!(&f.expr, FilterExpr::Range(Some(Value::Integer(a)), Some(Value::Integer(b))) if a == b)
                 };
-                unfiltered || (other && r.filters.iter().all(one_value))
+                let one_row = || {
+                    other && !r.temporary && Self::only_filters_in_own_company(&r) && r.filters.iter().all(one_value)
+                };
+                variable && args.is_empty() && (unfiltered || one_row())
             }
-            RecordOp::Count if args.is_empty() => unfiltered && (variable || (other && self.through_recordref)),
-            RecordOp::Get => variable && other && unfiltered && pk.is_some() && args.len() == 1,
+            RecordOp::Count => unfiltered && args.is_empty() && (variable || (other && self.through_recordref)),
+            RecordOp::Get => variable && other && unfiltered && by_one_integer_key(t, args),
             RecordOp::FindFirst => variable && other && unfiltered && args.is_empty(),
             RecordOp::FindSet => variable && unfiltered && args.is_empty(),
-            RecordOp::Next => variable && args.is_empty() && row.find_set == Some(Rc::as_ptr(rec) as usize),
+            RecordOp::Next => variable && unfiltered && args.is_empty() && follows,
             _ => false,
-        }
+        };
+        measured.then_some(t.object)
     }
 
-    /// Whether `args` of a `CalcFields` on a record of `t` name one field, a `count` FlowField without conditions over another
-    /// database table of an app, of the normal type.
-    fn counts_another_table(&self, t: &TableDef, args: &[Value]) -> bool {
+    /// The table counted by the one field `args` of a `CalcFields` on a record of `t` name, when that is a `count` FlowField
+    /// without conditions over another database table of an app, of the normal type.
+    fn counted_table(&self, t: &TableDef, args: &[Value]) -> Option<u32> {
         let [Value::Integer(field)] = args else {
-            return false;
+            return None;
         };
-        let schema = self.engine.program.objects[t.object as usize].table.as_ref();
-        let calc = schema.and_then(|s| s.fields.get(*field as usize)?.calc.as_ref());
-        calc.is_some_and(|c| {
-            let source = self.engine.tables[c.table].as_ref();
-            c.method == al_ir::CalcMethod::Count
-                && !c.negate
-                && c.conds.is_empty()
-                && source.is_some_and(|src| src.object != t.object && self.normal_table_of_an_app(src))
-        })
+        let schema = self.engine.program.objects[t.object as usize].table.as_ref()?;
+        let c = schema.fields.get(*field as usize)?.calc.as_ref()?;
+        let source = self.engine.tables[c.table].as_ref()?;
+        let measured = c.method == al_ir::CalcMethod::Count
+            && !c.negate
+            && c.conds.is_empty()
+            && source.object != t.object
+            && self.normal_table_of_an_app(source);
+        measured.then_some(source.object)
     }
 
     /// Runs `raise`, the step `place` of the innermost running row of a descending DeleteAll, if any.
