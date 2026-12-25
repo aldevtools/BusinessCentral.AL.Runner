@@ -18,7 +18,7 @@ pub(crate) fn read(text: &str) -> Result<Option<Value>, Signal> {
     {
         return Ok(None);
     }
-    Ok(parse_read_from(text, Some("object"))?.map(|object| Value::Library("JsonObject".into(), object)))
+    Ok(parse_read_from(text, Some("object"))?.map(|object| super::object_on("JsonObject", object)))
 }
 
 /// Whether the pinned corpus measures the error for `text`: printable ASCII and the four blanks that are no JSON at all

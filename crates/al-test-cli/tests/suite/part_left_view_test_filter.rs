@@ -313,12 +313,11 @@ fn issue_10256_the_card_cells_find_the_filtered_row() {
         let (_, o, marks) = outcome_of(&controls, name);
         assert!(*o == Outcome::Pass && marks.is_empty(), "{name}: {o:?} {marks:?}");
     }
-    // The probe reads the part's fields after Invoke, before the test's filter: a read no Card cell admits, refused alike
-    // on main.
-    assert_refused(
+    // The probe reads the Round Card's fields at each step, also right after Invoke
+    // (corpus:"LT PFU Tests"/CardPartRefill_RoundsReadAtEachStep_RoundAfterInvokeFilterAndFirst).
+    assert_flagged_pass(
         &controls,
         "CardPartRefill_RoundsReadAtEachStep_RoundAfterInvokeFilterAndFirst",
-        "Value",
     );
 }
 
