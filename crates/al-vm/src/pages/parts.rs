@@ -53,8 +53,7 @@ impl Session {
     pub(super) fn mark_closed(&mut self, st: &St) {
         st.borrow_mut().open = false;
         st.borrow_mut().card_landed = false;
-        st.borrow_mut().card_landed_flag_field = None;
-        st.borrow_mut().card_set_filter_fields.clear();
+        st.borrow_mut().test_set_filter = false;
         st.borrow_mut().closed_by = Some(ClosedBy::Other);
         st.borrow_mut().page_run = None;
         st.borrow_mut().test_filters = Vec::new();
@@ -123,7 +122,7 @@ impl Session {
 
     fn init_one_part(&mut self, child: &St) -> Result<(), Signal> {
         if !std::mem::replace(&mut child.borrow_mut().inited, true) {
-            self.page_trigger(child, "oninit", vec![])?;
+            self.page_oninit(child)?;
         }
         Ok(())
     }
@@ -133,7 +132,7 @@ impl Session {
         let parts = st.borrow().parts.clone();
         for (_, child) in parts {
             if !std::mem::replace(&mut child.borrow_mut().inited, true) {
-                self.page_trigger(&child, "oninit", vec![])?;
+                self.page_oninit(&child)?;
             }
         }
         Ok(())
