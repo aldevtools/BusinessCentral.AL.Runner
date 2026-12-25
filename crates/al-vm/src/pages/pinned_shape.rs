@@ -275,6 +275,9 @@ impl Session {
         if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
             self.refuse_marked_since_open(&root)?;
         }
+        if self.writes_sourceless_view_blank_line(st, call) {
+            super::sourceless_host_filter::refuse_sourceless_host_filter()?;
+        }
         // A closed host opens again: the open starts the progress over.
         let served = root.borrow().open && root.borrow().sourceless_filter_served;
         if served && let Some(call) = call {

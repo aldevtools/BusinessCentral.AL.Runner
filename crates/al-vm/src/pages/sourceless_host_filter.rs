@@ -100,7 +100,7 @@ impl Session {
     /// Next found no row past the one part `st` stands on. On an OpenView host without a source table BC moves onto a
     /// blank line past the rows of the cells' filter, as on OpenEdit (corpus PR 2587, NoSrcHostPartFilter.al
     /// "LT NSPF Test"/ViewHost_KeyWithoutActionBefore_RefillShowsPrimaryKeyOrder; corpus PRs 2656 and 2726,
-    /// NoSrcHostPartFilterRows.al, the View cells). Answers whether it is that shape; the part then offers the line.
+    /// NoSrcHostPartFilterRows.al, the View cells). Answers whether it is that shape.
     pub(super) fn sourceless_view_blank_line(&mut self, st: &St) -> bool {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return false;
@@ -117,8 +117,20 @@ impl Session {
             return false;
         }
         assume(Assumption::SourcelessHostPartFilter);
-        st.borrow_mut().new_line = true;
         true
+    }
+
+    /// Whether the test writes on the blank line of part `st` on an OpenView host without a source table. No cell writes
+    /// there, and the runner would insert a row on a page opened to view.
+    pub(super) fn writes_sourceless_view_blank_line(&self, st: &St, call: Option<TestCall>) -> bool {
+        matches!(call, Some(TestCall::Write(_)))
+            && st.borrow().cursor == Cursor::NewLine
+            && st
+                .borrow()
+                .host
+                .as_ref()
+                .and_then(|(h, _)| h.upgrade())
+                .is_some_and(|host| host.borrow().test_open_view() && !self.has_source(&host))
     }
 
     /// The column the cells filter, sort and read: the part's one field control, on a stored Code field outside the
