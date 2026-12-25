@@ -851,9 +851,9 @@ REC MediaEos Type Tests::Nl_BlankAllWebp_A4_ME_Drop	ASSUMED media-import-nothing
 REC MediaEos Type Tests::Nl_BlankAllIco_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
 REC MediaEos Type Tests::Nl_BlankAllEmf_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
 REC MediaEos Type Tests::Nl_BlankAllWmf_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllSvg_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllSvg_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
 REC MediaEos Type Tests::Nl_BlankAllAvif_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllHeic_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllHeic_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
 REC MediaEos Type Tests::Nl_BlankAllXltx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllXltm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllPpsx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
@@ -861,19 +861,19 @@ REC MediaEos Type Tests::Nl_BlankAllPotx_A4_ME_Drop	ASSUMED media-import-nothing
 REC MediaEos Type Tests::Nl_BlankAllPptm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllDotm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllXlsb_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
-REC MediaEos Type Tests::Nl_BlankAllRtf_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllOdt_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllVsdx_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllOne_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllMp4_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllRtf_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllOdt_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllVsdx_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllOne_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllMp4_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
 REC MediaEos Type Tests::Nl_BlankAllJson_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllXml_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllCsv_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
-REC MediaEos Type Tests::Nl_BlankAllHtml_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllZip_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllMsg_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllEml_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllTrailingDot_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllHtml_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllZip_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllMsg_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllEml_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllTrailingDot_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
 REC MediaEos Type Tests::Nl_BlankAllBare_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllTwo_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_XlamLo_A3_ME	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
@@ -886,18 +886,18 @@ REC MediaEos Type Tests::Nl_BlankAllXlt_A4_ME_Drop	ASSUMED media-import-nothing-
 REC MediaEos Type Tests::Nl_BlankAllPot_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllPps_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllXla_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
-REC MediaEos Type Tests::Nl_BlankAllPpa_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllPpa_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
 REC MediaEos Type Tests::Nl_BlankAllPotm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllPpsm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllPpam_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllXlam_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllSldx_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
 REC MediaEos Type Tests::Nl_BlankAllSldm_A4_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step head gives the expected value	29
-REC MediaEos Type Tests::Nl_BlankAllThmx_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllVsd_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllPub_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllMpp_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllXps_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllDocb_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllWbk_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
-REC MediaEos Type Tests::Nl_BlankAllXll_A4_ME_Drop	ASSUMED media-import-nothing-left on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Type Tests::Nl_BlankAllThmx_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllVsd_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllPub_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllMpp_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllXps_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllDocb_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllWbk_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Type Tests::Nl_BlankAllXll_A4_ME_Drop	REFUSED Tenant Media: a Tenant Media row	29
