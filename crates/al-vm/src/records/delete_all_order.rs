@@ -18,6 +18,7 @@ use super::insert_delete_xrec::RowOf;
 use super::*;
 use crate::permission_trigger_setup::API_WEBHOOK_SUBSCRIPTION;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::{FieldFilter, FilterExpr};
 use std::rc::Rc;
 
 /// The running rows of descending DeleteAlls, innermost last (`Session::row_code_unmeasured`). Empty outside such a row.
@@ -270,7 +271,7 @@ impl Session {
     /// The 11 reads of corpus-pr2642:"DRO Probe"/RowCodeReads_*_Order, in OnBeforeDeleteEvent, OnDelete, OnDatabaseDelete
     /// or OnAfterDeleteEvent (`DeleteAll(false)`: OnDatabaseDelete only), each of a database table of an app, of the normal
     /// type, through a record in its default order in the session's company:
-    /// - another table: `IsEmpty` (also with a filter on the one field of its primary key), `Count`, `Get` with that one
+    /// - another table: `IsEmpty` (also with a `SetRange` of one value on the one field of its primary key), `Count`, `Get` with that one
     ///   key value, `FindFirst`, `FindSet` and its `Next`, `Count` of a RecordRef;
     /// - the table of the DeleteAll: `IsEmpty`, `Count`, `FindSet` and its `Next`;
     /// - `CalcFields` of one `count` FlowField without conditions over another table, on a record of the DeleteAll's table.
@@ -303,7 +304,13 @@ impl Session {
         let pk = t.keys.first().filter(|k| k.len() == 1).and_then(|k| k.first());
         match method {
             RecordOp::IsEmpty if variable && args.is_empty() => {
-                unfiltered || (other && pk.is_some_and(|pk| r.filters.iter().all(|f| f.field == *pk)))
+                // The one filter probed is a `SetRange` of one value on the Integer primary key field.
+                let one_value = |f: &FieldFilter| {
+                    pk == Some(&f.field)
+                        && f.group == 0
+                        && matches!(&f.expr, FilterExpr::Range(Some(Value::Integer(a)), Some(Value::Integer(b))) if a == b)
+                };
+                unfiltered || (other && r.filters.iter().all(one_value))
             }
             RecordOp::Count if args.is_empty() => unfiltered && (variable || (other && self.through_recordref)),
             RecordOp::Get => variable && other && unfiltered && pk.is_some() && args.len() == 1,

@@ -59,6 +59,7 @@ codeunit 69822 "RR Ctl"
             'own findset': begin if Own.FindSet() then repeat until Own.Next() = 0; end;
             'cached get': Cached.Get(1);
             'findlast': Other.FindLast();
+            'range isempty': begin Other.SetRange(Id, 1, 2); if Other.IsEmpty() then; end;
             'filtered count': begin Other.SetRange(Id, 1); if Other.Count() = 0 then; end;
             'get not found': if Other.Get(9) then;
             'descending findfirst': begin Other.Ascending(false); Other.FindFirst(); end;
@@ -159,6 +160,7 @@ fn the_measured_reads_keep_the_scan_order_at_the_four_places() {
 fn the_reads_next_to_the_measured_ones_stay_refused() {
     let mut cells: Vec<(&str, &str, bool)> = [
         "findlast",
+        "range isempty",
         "filtered count",
         "get not found",
         "descending findfirst",
