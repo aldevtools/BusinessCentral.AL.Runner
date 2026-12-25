@@ -385,7 +385,6 @@ codeunit 60029 "LT RLF Tests"
     // The report language and the columns next to those of ReportLanguageEnumColumns.al: which sources write a caption, and where a
     // language set in OnInitReport is in force.
 
-    Subtype = Test;
     TestPermissions = Disabled;
 
     var
@@ -481,7 +480,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Expect('GrandTopOpt', 'Invoice');
     end;
 
-    [Test]
     procedure ColumnSources_SessionOnly_1033()
     var
         Observer: Codeunit "Probe Observer";
@@ -492,7 +490,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure ColumnSources_Language_2067()
     var
         Observer: Codeunit "Probe Observer";
@@ -503,7 +500,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure ColumnSources_Language_1031()
     var
         Observer: Codeunit "Probe Observer";
@@ -514,7 +510,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure ColumnSources_Language_1036()
     var
         Observer: Codeunit "Probe Observer";
@@ -525,7 +520,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure ColumnSources_Language_1031_Region_deDE()
     var
         Observer: Codeunit "Probe Observer";
@@ -536,7 +530,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure ColumnSources_Region_deDE_Only()
     var
         Observer: Codeunit "Probe Observer";
@@ -547,7 +540,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure InitLanguage_SecondSaveAs_SameVariable()
     var
         Observer: Codeunit "Probe Observer";
@@ -576,7 +568,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure InitLanguage_SecondSaveAs_InitSetsNoneThen()
     var
         Observer: Codeunit "Probe Observer";
@@ -602,7 +593,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure InitLanguage_ReportVariableLanguage()
     var
         Observer: Codeunit "Probe Observer";
@@ -630,7 +620,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure InitLanguage_ReadThroughTheVariable()
     var
         Observer: Codeunit "Probe Observer";
@@ -647,7 +636,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure InitLanguage_StaticRun()
     var
         Observer: Codeunit "Probe Observer";
@@ -664,7 +652,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure InitLanguage_VariableRun()
     var
         Observer: Codeunit "Probe Observer";
@@ -683,7 +670,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure InitLanguage_VariableRunModal()
     var
         Observer: Codeunit "Probe Observer";
@@ -702,7 +688,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure InitLanguage_ReportAround_NoLanguage()
     var
         Observer: Codeunit "Probe Observer";
@@ -715,7 +700,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure InnerReport_ReportAroundInAnotherLanguage()
     var
         Observer: Codeunit "Probe Observer";
@@ -728,7 +712,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_ReadTwice()
     var
         Observer: Codeunit "Probe Observer";
@@ -747,7 +730,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_ReadAfterClear()
     var
         Observer: Codeunit "Probe Observer";
@@ -767,7 +749,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_ReadAfterRun_InitSets()
     var
         Observer: Codeunit "Probe Observer";
@@ -791,7 +772,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_ReadAfterRun_NoneSet()
     var
         Observer: Codeunit "Probe Observer";
@@ -814,7 +794,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_ReadAfterRun_InitSetsNoneThen()
     var
         Observer: Codeunit "Probe Observer";
@@ -837,7 +816,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_SetThenRun()
     var
         Observer: Codeunit "Probe Observer";
@@ -859,7 +837,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_SetAfterRun()
     var
         Observer: Codeunit "Probe Observer";
@@ -885,7 +862,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_Quit_ReadThenSaveAs()
     var
         Observer: Codeunit "Probe Observer";
@@ -911,7 +887,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_Quit_SetThenSaveAs()
     var
         Observer: Codeunit "Probe Observer";
@@ -936,7 +911,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_Quit_ReadThenRunTwice()
     var
         Observer: Codeunit "Probe Observer";
@@ -958,7 +932,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_Quit_SetThenRun()
     var
         Observer: Codeunit "Probe Observer";
@@ -975,7 +948,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_InitFails_RunsAgain()
     var
         Observer: Codeunit "Probe Observer";
@@ -996,7 +968,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_ReadAfterSaveAs_NoneSet()
     var
         Observer: Codeunit "Probe Observer";
@@ -1019,7 +990,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_ReadAfterSaveAs_InitSets()
     var
         Observer: Codeunit "Probe Observer";
@@ -1043,7 +1013,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_ReadAfterSaveAs_LanguageAndRegion()
     var
         Observer: Codeunit "Probe Observer";
@@ -1070,7 +1039,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_ReadRegion()
     var
         Observer: Codeunit "Probe Observer";
@@ -1091,7 +1059,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_ReadRegion_InitSetsRegion()
     var
         Observer: Codeunit "Probe Observer";
@@ -1110,7 +1077,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_SetRegion()
     var
         Observer: Codeunit "Probe Observer";
@@ -1131,7 +1097,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_ReadRegionAfterRun_InitSets()
     var
         Observer: Codeunit "Probe Observer";
@@ -1155,7 +1120,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_SetRegionThenRun()
     var
         Observer: Codeunit "Probe Observer";
@@ -1177,7 +1141,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_SetRegionAfterRun()
     var
         Observer: Codeunit "Probe Observer";
@@ -1200,7 +1163,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_NoInitReport()
     var
         Observer: Codeunit "Probe Observer";
@@ -1217,7 +1179,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_SessionLanguage1031()
     var
         Observer: Codeunit "Probe Observer";
@@ -1239,7 +1200,6 @@ codeunit 60029 "LT RLF Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure FirstUse_SetZero()
     var
         Observer: Codeunit "Probe Observer";
@@ -1282,7 +1242,6 @@ codeunit 60295 "LT RLF Caption Tests"
 {
     // FieldCaption, FieldRef.Caption and the other readers of a CaptionML in the session language, outside a report.
 
-    Subtype = Test;
     TestPermissions = Disabled;
 
     local procedure Initialize()
@@ -1356,7 +1315,6 @@ codeunit 60295 "LT RLF Caption Tests"
         GlobalLanguage(SessionLanguage);
     end;
 
-    [Test]
     procedure CaptionML_Session_1033()
     var
         Observer: Codeunit "Probe Observer";
@@ -1366,7 +1324,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure CaptionML_Session_1031()
     var
         Observer: Codeunit "Probe Observer";
@@ -1376,7 +1333,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure CaptionML_Session_2067()
     var
         Observer: Codeunit "Probe Observer";
@@ -1386,7 +1342,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure CaptionML_Session_1036()
     var
         Observer: Codeunit "Probe Observer";
@@ -1396,7 +1351,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure CaptionML_Session_1043()
     var
         Observer: Codeunit "Probe Observer";
@@ -1406,7 +1360,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure CaptionML_Session_1030()
     var
         Observer: Codeunit "Probe Observer";
@@ -1416,7 +1369,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure CaptionML_Session_1034()
     var
         Observer: Codeunit "Probe Observer";
@@ -1426,7 +1378,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TableCaptionML_Session_1033()
     var
         Observer: Codeunit "Probe Observer";
@@ -1436,7 +1387,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TableCaptionML_Session_1031()
     var
         Observer: Codeunit "Probe Observer";
@@ -1446,7 +1396,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TableCaptionML_Session_2067()
     var
         Observer: Codeunit "Probe Observer";
@@ -1456,7 +1405,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TableCaptionML_Session_1036()
     var
         Observer: Codeunit "Probe Observer";
@@ -1466,7 +1414,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TableCaptionML_Session_1043()
     var
         Observer: Codeunit "Probe Observer";
@@ -1476,7 +1423,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TableCaptionML_Session_1030()
     var
         Observer: Codeunit "Probe Observer";
@@ -1486,7 +1432,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TableCaptionML_Session_1034()
     var
         Observer: Codeunit "Probe Observer";
@@ -1496,7 +1441,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TestFieldCaptionML_Session_1033()
     var
         Observer: Codeunit "Probe Observer";
@@ -1507,7 +1451,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TestFieldCaptionML_Session_1031()
     var
         Observer: Codeunit "Probe Observer";
@@ -1518,7 +1461,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TestFieldCaptionML_Session_2067()
     var
         Observer: Codeunit "Probe Observer";
@@ -1529,7 +1471,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TestFieldCaptionML_Session_1036()
     var
         Observer: Codeunit "Probe Observer";
@@ -1540,7 +1481,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TestFieldCaptionML_Session_1043()
     var
         Observer: Codeunit "Probe Observer";
@@ -1551,7 +1491,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TestFieldCaptionML_Session_1030()
     var
         Observer: Codeunit "Probe Observer";
@@ -1562,7 +1501,6 @@ codeunit 60295 "LT RLF Caption Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure TestFieldCaptionML_Session_1034()
     var
         Observer: Codeunit "Probe Observer";

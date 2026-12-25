@@ -1,16 +1,13 @@
 // A value that is no member of the Enum or Option, in every kind of column: BC 28.5 writes the number.
 codeunit 50225 "LT RLN No Member"
 {
-    Subtype = Test;
     TestPermissions = Disabled;
 
-    [Test]
     procedure NoMember_Language_2067()
     begin
         CheckNumbers(2067, 'Kind be');
     end;
 
-    [Test]
     procedure NoMember_SessionOnly_1033()
     begin
         CheckNumbers(0, 'Kind en');

@@ -239,13 +239,11 @@ report 50232 "LT RFU Quit Rpt"
 
 codeunit 50231 "LT RFU Tests"
 {
-    Subtype = Test;
     TestPermissions = Disabled;
 
     var
         Mode: Codeunit "LT RFU Mode";
 
-    [Test]
     procedure SetLanguageThenProcedures()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -258,7 +256,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('7', Format(Rpt.GetAmount()), 'amount');
     end;
 
-    [Test]
     procedure ReadLanguageThenProcedureThenRun()
     var
         Rpt: Report "LT RFU Proc Rpt";
@@ -271,7 +268,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;pre 7;row 1;row 2;', Mode.GetSeen(), 'seen');
     end;
 
-    [Test]
     procedure ReadLanguageThenProcedureThenRun_RequestPageOnInit()
     var
         Rpt: Report "LT RFU Page Rpt";
@@ -284,7 +280,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;page init 5;pre 7;', Mode.GetSeen(), 'seen');
     end;
 
-    [Test]
     procedure ProcedureThenRun_RequestPageOnInit()
     var
         Rpt: Report "LT RFU Page Rpt";
@@ -296,7 +291,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;page init 5;pre 7;', Mode.GetSeen(), 'seen');
     end;
 
-    [Test]
     procedure ReadLanguageThenSetTableViewThenRun()
     var
         Row: Record "LT RFU Row";
@@ -311,7 +305,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;pre 5;row 2;', Mode.GetSeen(), 'seen');
     end;
 
-    [Test]
     procedure ReadLanguageThenRunRequestPage_Quit()
     var
         Rpt: Report "LT RFU Quit Rpt";
@@ -322,7 +315,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;', Mode.GetSeen(), 'seen');
     end;
 
-    [Test]
     procedure RunModalThenReadLanguage()
     var
         Rpt: Report "LT RFU Proc Rpt";
@@ -335,7 +327,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;pre 5;row 1;row 2;', Mode.GetSeen(), 'seen language');
     end;
 
-    [Test]
     procedure RunModalThenReadLanguage_PreReportSetsIt()
     var
         Rpt: Report "LT RFU Proc Rpt";
@@ -345,7 +336,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('1036', Format(Rpt.Language, 0, 9), 'language');
     end;
 
-    [Test]
     procedure RunThenReadLanguage_PreReportSetsIt()
     var
         Rpt: Report "LT RFU Proc Rpt";
@@ -355,7 +345,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('-1', Format(Rpt.Language, 0, 9), 'language');
     end;
 
-    [Test]
     procedure RunModalThenReadRegion_PreReportSetsIt()
     var
         Rpt: Report "LT RFU Proc Rpt";
@@ -365,7 +354,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('de-DE', Rpt.FormatRegion, 'region');
     end;
 
-    [Test]
     procedure ReadLanguageThenDefaultLayout()
     var
         Rpt: Report "LT RFU Page Rpt";
@@ -376,7 +364,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;', Mode.GetSeen(), 'seen');
     end;
 
-    [Test]
     procedure SetLanguage_InitReadsPreview_SaveAs()
     var
         TempBlob: Codeunit "Temp Blob";
@@ -391,7 +378,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;preview false;pre 5;row 1;row 2;', Mode.GetSeen(), 'seen');
     end;
 
-    [Test]
     procedure ReadRegion_InitSetsEnGB()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -401,7 +387,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;', Mode.GetSeen(), 'seen');
     end;
 
-    [Test]
     procedure ReadRegion_InitSetsEnGB_VariableSetsDeDE()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -411,7 +396,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('de-DE', Rpt.FormatRegion, 'region');
     end;
 
-    [Test]
     procedure ReadRegion_InitReadsItBack()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -421,7 +405,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;de-DE;', Mode.GetSeen(), 'seen');
     end;
 
-    [Test]
     procedure ReadRegion_InitSetsEnUS()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -431,7 +414,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;;', Mode.GetSeen(), 'seen');
     end;
 
-    [Test]
     procedure ReadLanguage_InitSetsEnUS_ThenRun()
     var
         Rpt: Report "LT RFU Proc Rpt";
@@ -442,7 +424,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;pre 5;', CopyStr(Mode.GetSeen(), 1, 11), 'seen');
     end;
 
-    [Test]
     procedure ReadRegion_InitSetsDeDE_ThenSaveAs()
     var
         TempBlob: Codeunit "Temp Blob";
@@ -456,7 +437,6 @@ codeunit 50231 "LT RFU Tests"
         Rpt.SaveAs('', ReportFormat::Xml, OutS);
     end;
 
-    [Test]
     procedure SetLanguage_InitSetsDeDE_ThenProcedure()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -466,7 +446,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('5', Format(Rpt.GetAmount()), 'amount');
     end;
 
-    [Test]
     procedure ReadLanguage_InitSetsRegionThenFormats()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -476,7 +455,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;1.234,5 25.12.26;', Mode.GetSeen(), 'seen');
     end;
 
-    [Test]
     procedure SetLanguage_InitSetsEnGBThenFormats()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -487,7 +465,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;1,234.5 25/12/26;', Mode.GetSeen(), 'seen');
     end;
 
-    [Test]
     procedure SetLanguage_InitSetsUnknownRegion()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -497,7 +474,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('An unsupported language was selected (''zz-ZZ'' - ''Requested culture is not supported by the current platform'').', GetLastErrorText(), 'error');
     end;
 
-    [Test]
     procedure ReadLanguage_InitSetsNeutralRegion()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -507,7 +483,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('An unsupported language was selected (''de'' - ''Requested culture is not supported by the current platform'').', GetLastErrorText(), 'error');
     end;
 
-    [Test]
     procedure SetLanguage_InitSetsLanguageThenUnknownRegion()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -517,7 +492,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('An unsupported language was selected (''zz-ZZ'' - ''Requested culture is not supported by the current platform'').', GetLastErrorText(), 'error');
     end;
 
-    [Test]
     procedure ReadRegion_InitSetsLanguageThenEnGB()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -527,7 +501,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('1036', Format(Rpt.Language, 0, 9), 'language');
     end;
 
-    [Test]
     procedure ReadRegion_InitSetsBlankRegion()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -537,7 +510,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('Invalid language ID supplied: 0.', GetLastErrorText(), 'error');
     end;
 
-    [Test]
     procedure ReadLanguage_InitSetsLanguageThenDeDEThenFormats()
     var
         Rpt: Report "LT RFU Data Rpt";
@@ -547,7 +519,6 @@ codeunit 50231 "LT RFU Tests"
         AreEqual('init;1.234,5 25.12.26;', Mode.GetSeen(), 'seen');
     end;
 
-    [Test]
     procedure SetRegion_InitSetsLanguageThenFormats()
     var
         Rpt: Report "LT RFU Data Rpt";

@@ -1,0 +1,58 @@
+# Head against main, BC 29. Ids are those of crates/al-builtins/src/assumptions/; the probe is corpus pull request 2829 (open).
+LT RFU T001::SetLanguageThenProcedures	ASSUMED report-variable-culture-first-use
+LT RFU T002::ReadLanguageThenProcedureThenRun	ASSUMED report-variable-culture-first-use
+LT RFU T003::ReadLanguageThenProcedureThenRun_RequestPageOnInit	ASSUMED report-variable-culture-first-use
+LT RFU T005::ReadLanguageThenSetTableViewThenRun	ASSUMED report-variable-culture-first-use
+LT RFU T006::ReadLanguageThenRunRequestPage_Quit	ASSUMED report-variable-culture-first-use
+LT RFU T007::RunModalThenReadLanguage	ASSUMED report-variable-culture-first-use
+LT RFU T008::RunModalThenReadLanguage_PreReportSetsIt	ASSUMED report-variable-culture-first-use
+LT RFU T009::RunThenReadLanguage_PreReportSetsIt	ASSUMED report-variable-culture-first-use
+LT RFU T010::RunModalThenReadRegion_PreReportSetsIt	ASSUMED report-variable-culture-first-use
+LT RFU T011::ReadLanguageThenDefaultLayout	ASSUMED report-variable-culture-first-use
+LT RFU T012::SetLanguage_InitReadsPreview_SaveAs	REFUSED Report.SaveAs in language 1031 with the company block in the header (the report caption an
+LT RFU T013::ReadRegion_InitSetsEnGB	ASSUMED report-variable-culture-first-use
+LT RFU T014::ReadRegion_InitSetsEnGB_VariableSetsDeDE	ASSUMED report-variable-culture-first-use
+LT RFU T015::ReadRegion_InitReadsItBack	ASSUMED report-variable-culture-first-use
+LT RFU T016::ReadRegion_InitSetsEnUS	ASSUMED report-variable-culture-first-use
+LT RFU T017::ReadLanguage_InitSetsEnUS_ThenRun	ASSUMED report-variable-culture-first-use
+LT RFU T018::ReadRegion_InitSetsDeDE_ThenSaveAs	REFUSED CurrReport.FormatRegion := 'de-DE' in a report not started by Run (its formats and dataset
+LT RFU T019::SetLanguage_InitSetsDeDE_ThenProcedure	REFUSED CurrReport.FormatRegion := 'de-DE' in a report not started by Run (its formats and dataset
+LT RFU T020::ReadLanguage_InitSetsRegionThenFormats	ASSUMED report-variable-culture-first-use
+LT RFU T021::SetLanguage_InitSetsEnGBThenFormats	ASSUMED report-variable-culture-first-use
+LT RFU T022::SetLanguage_InitSetsUnknownRegion	ASSUMED report-variable-culture-first-use
+LT RFU T023::ReadLanguage_InitSetsNeutralRegion	ASSUMED report-variable-culture-first-use
+LT RFU T024::SetLanguage_InitSetsLanguageThenUnknownRegion	ASSUMED report-variable-culture-first-use
+LT RFU T025::ReadRegion_InitSetsLanguageThenEnGB	ASSUMED report-variable-culture-first-use
+LT RFU T026::ReadRegion_InitSetsBlankRegion	ASSUMED report-variable-culture-first-use
+LT RFU T027::ReadLanguage_InitSetsLanguageThenDeDEThenFormats	ASSUMED report-variable-culture-first-use
+LT RFU T028::SetRegion_InitSetsLanguageThenFormats	ASSUMED report-variable-culture-first-use
+LT RFU T029::FirstUse_L0_deDE_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T030::FirstUse_L0_frFR_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T031::FirstUse_L0_enGB_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T032::FirstUse_L0_enUS_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T033::FirstUse_L1031_deDE_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T034::FirstUse_L1031_frFR_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T035::FirstUse_L1031_enGB_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T036::FirstUse_L1031_enUS_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T037::FirstUse_L1036_deDE_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T038::FirstUse_L1036_frFR_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T039::FirstUse_L1036_enGB_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T040::FirstUse_L1036_enUS_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T041::FirstUse_L2067_deDE_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T042::FirstUse_L2067_frFR_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T043::FirstUse_L2067_enGB_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T044::FirstUse_L2067_enUS_Words	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T045::FirstUse_L1031_Names	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T047::FirstUse_L1036_Names	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T049::FirstUse_L2067_Names	ASSUMED report-region-language-words,report-variable-culture-first-use
+LT RFU T051::Run_L0_deDE_Words	ASSUMED report-region-language-words
+LT RFU T052::Run_L0_frFR_Words	ASSUMED report-region-language-words
+LT RFU T053::Run_L0_enGB_Words	ASSUMED report-region-language-words
+LT RFU T055::Run_L1031_deDE_Words	ASSUMED report-region-language-words
+LT RFU T067::SaveAs_L0_deDE_Words	ASSUMED report-region-language-words
+LT RFU T068::SaveAs_L0_frFR_Words	ASSUMED report-region-language-words
+LT RFU T069::SaveAs_L0_enGB_Words	ASSUMED report-region-language-words
+LT RFU T071::SaveAs_L1031_deDE_Words	ASSUMED report-region-language-words
+LT RFU T074::SaveAs_L1031_enUS_Words	REFUSED Format of a value after CurrReport.Language := 1031 in a report not started by Run (the fo
+LT RFU T078::SaveAs_L1036_enUS_Words	REFUSED Format of a value after CurrReport.Language := 1036 in a report not started by Run (the fo
+LT RFU T082::SaveAs_L2067_enUS_Words	ASSUMED report-region-language-words

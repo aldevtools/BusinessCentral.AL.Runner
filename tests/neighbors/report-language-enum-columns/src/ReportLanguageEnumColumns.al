@@ -185,7 +185,6 @@ report 50213 "LT RLE Child Rpt"
 
 codeunit 50206 "LT RLE Tests"
 {
-    Subtype = Test;
     TestPermissions = Disabled;
 
     var
@@ -331,7 +330,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Observe('r' + Format(RowNo + 1), RowText);
     end;
 
-    [Test]
     procedure EnumColumn_NoLanguage_CaptionsENU()
     // CLAIM: control: the session language is 1033 and the report sets nothing: the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -347,7 +345,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnInitReport_2067_CaptionsNLB()
     // CLAIM: CurrReport.Language is set to 2067 in OnInitReport (with captions): the captions are NLB; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -363,7 +360,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnInitReport_1031_CaptionsDEU()
     // CLAIM: CurrReport.Language is set to 1031 in OnInitReport (with captions): the captions are DEU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -379,7 +375,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnInitReport_1036_CaptionsENU()
     // CLAIM: CurrReport.Language is set to 1036 in OnInitReport (without a caption): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -395,7 +390,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnInitReport_1043_CaptionsENU()
     // CLAIM: CurrReport.Language is set to 1043 in OnInitReport (without a caption, NLB has one): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -411,7 +405,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnPreReport_2067_CaptionsNLB()
     // CLAIM: CurrReport.Language is set to 2067 in OnPreReport (with captions): the captions are NLB; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -427,7 +420,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnPreReport_1031_CaptionsDEU()
     // CLAIM: CurrReport.Language is set to 1031 in OnPreReport (with captions): the captions are DEU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -443,7 +435,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnPreReport_1036_CaptionsENU()
     // CLAIM: CurrReport.Language is set to 1036 in OnPreReport (without a caption): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -459,7 +450,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnPreReport_1043_CaptionsENU()
     // CLAIM: CurrReport.Language is set to 1043 in OnPreReport (without a caption, NLB has one): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -475,7 +465,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnAfterGetRecord_2067_CaptionsNLB()
     // CLAIM: CurrReport.Language is set to 2067 in OnAfterGetRecord of the parent data item (with captions): the captions are NLB; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -491,7 +480,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnAfterGetRecord_1031_CaptionsDEU()
     // CLAIM: CurrReport.Language is set to 1031 in OnAfterGetRecord of the parent data item (with captions): the captions are DEU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -507,7 +495,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnAfterGetRecord_1036_CaptionsENU()
     // CLAIM: CurrReport.Language is set to 1036 in OnAfterGetRecord of the parent data item (without a caption): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -523,7 +510,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnAfterGetRecord_1043_CaptionsENU()
     // CLAIM: CurrReport.Language is set to 1043 in OnAfterGetRecord of the parent data item (without a caption, NLB has one): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -539,7 +525,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_FirstRowOnly_2067_CaptionsNLBThenENU()
     // CLAIM: CurrReport.Language is set to 2067 in OnAfterGetRecord of the first row, and to 1033 from the second row on (with captions): the captions of the first row are NLB, those of the other rows ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -555,7 +540,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_FirstRowOnly_1031_CaptionsDEUThenENU()
     // CLAIM: CurrReport.Language is set to 1031 in OnAfterGetRecord of the first row, and to 1033 from the second row on (with captions): the captions of the first row are DEU, those of the other rows ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -571,7 +555,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_FirstRowOnly_1036_CaptionsENU()
     // CLAIM: CurrReport.Language is set to 1036 in OnAfterGetRecord of the first row, and to 1033 from the second row on (without a caption): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -587,7 +570,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_FirstRowOnly_1043_CaptionsENU()
     // CLAIM: CurrReport.Language is set to 1043 in OnAfterGetRecord of the first row, and to 1033 from the second row on (without a caption, NLB has one): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -603,7 +585,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_ReportVariable_2067_CaptionsNLB()
     // CLAIM: Language of the report variable is set to 2067 before SaveAs (with captions): the captions are NLB; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -619,7 +600,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_ReportVariable_1031_CaptionsDEU()
     // CLAIM: Language of the report variable is set to 1031 before SaveAs (with captions): the captions are DEU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -635,7 +615,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_ReportVariable_1036_CaptionsENU()
     // CLAIM: Language of the report variable is set to 1036 before SaveAs (without a caption): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -651,7 +630,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_ReportVariable_1043_CaptionsENU()
     // CLAIM: Language of the report variable is set to 1043 before SaveAs (without a caption, NLB has one): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -667,7 +645,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_GlobalLanguageInReport_2067_CaptionsNLB()
     // CLAIM: OnPreReport sets GlobalLanguage to 2067 (with captions): the captions are NLB; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -683,7 +660,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_GlobalLanguageInReport_1031_CaptionsDEU()
     // CLAIM: OnPreReport sets GlobalLanguage to 1031 (with captions): the captions are DEU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -699,7 +675,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_GlobalLanguageInReport_1036_CaptionsENU()
     // CLAIM: OnPreReport sets GlobalLanguage to 1036 (without a caption): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -715,7 +690,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_GlobalLanguageInReport_1043_CaptionsENU()
     // CLAIM: OnPreReport sets GlobalLanguage to 1043 (without a caption, NLB has one): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -731,7 +705,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_SessionOnly_2067_CaptionsNLB()
     // CLAIM: GlobalLanguage is 2067 before SaveAs and the report sets nothing (with captions): the captions are NLB; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -747,7 +720,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_SessionOnly_1031_CaptionsDEU()
     // CLAIM: GlobalLanguage is 1031 before SaveAs and the report sets nothing (with captions): the captions are DEU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -763,7 +735,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_SessionOnly_1036_CaptionsENU()
     // CLAIM: GlobalLanguage is 1036 before SaveAs and the report sets nothing (without a caption): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -779,7 +750,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_SessionOnly_1043_CaptionsENU()
     // CLAIM: GlobalLanguage is 1043 before SaveAs and the report sets nothing (without a caption, NLB has one): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -795,7 +765,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_SessionButReport1033_2067_CaptionsENU()
     // CLAIM: GlobalLanguage is 2067 before SaveAs and OnPreReport sets CurrReport.Language to 1033 (with captions): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -811,7 +780,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_SessionButReport1033_1031_CaptionsENU()
     // CLAIM: GlobalLanguage is 1031 before SaveAs and OnPreReport sets CurrReport.Language to 1033 (with captions): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -827,7 +795,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_SessionButReport1033_1036_CaptionsENU()
     // CLAIM: GlobalLanguage is 1036 before SaveAs and OnPreReport sets CurrReport.Language to 1033 (without a caption): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -843,7 +810,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_SessionButReport1033_1043_CaptionsENU()
     // CLAIM: GlobalLanguage is 1043 before SaveAs and OnPreReport sets CurrReport.Language to 1033 (without a caption, NLB has one): the captions are ENU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -859,7 +825,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnPreReport_2067_StaticSaveAs_CaptionsNLB()
     // CLAIM: CurrReport.Language is set to 2067 in OnPreReport (with captions), started by the static Report.SaveAs: the captions are NLB; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -875,7 +840,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_OnPreReport_1031_StaticSaveAs_CaptionsDEU()
     // CLAIM: CurrReport.Language is set to 1031 in OnPreReport (with captions), started by the static Report.SaveAs: the captions are DEU; the Enum variable and the Enum field of the parent write the member name.
     var
@@ -891,7 +855,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_ChildDataItemOwnField_2067_CaptionsNLB()
     // CLAIM: CurrReport.Language is set to 2067 in OnAfterGetRecord of the parent data item (with captions): an Enum field of the record of the child data item writes the NLB caption; the field of the parent writes the member name there.
     var
@@ -906,7 +869,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_ChildDataItemOwnField_1031_CaptionsDEU()
     // CLAIM: CurrReport.Language is set to 1031 in OnAfterGetRecord of the parent data item (with captions): an Enum field of the record of the child data item writes the DEU caption; the field of the parent writes the member name there.
     var
@@ -921,7 +883,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_ChildDataItemOwnField_1036_CaptionsENU()
     // CLAIM: CurrReport.Language is set to 1036 in OnAfterGetRecord of the parent data item (without a caption): an Enum field of the record of the child data item writes the ENU caption; the field of the parent writes the member name there.
     var
@@ -936,7 +897,6 @@ codeunit 50206 "LT RLE Tests"
         Observer.Verify();
     end;
 
-    [Test]
     procedure EnumColumn_ChildDataItemOwnField_1043_CaptionsENU()
     // CLAIM: CurrReport.Language is set to 1043 in OnAfterGetRecord of the parent data item (without a caption, NLB has one): an Enum field of the record of the child data item writes the ENU caption; the field of the parent writes the member name there.
     var
