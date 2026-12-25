@@ -1,0 +1,10 @@
+# key	entry
+FPN Tests::GetTableMovesTheBuilder	ASSUMED filter-page-handler-record-ref
+FPN Tests::CopyOfTheBuilderSeesTheMove	ASSUMED filter-page-handler-record-ref
+FPN Tests::RecordRefOfTheCallerFollowsAfterRun	ASSUMED filter-page-handler-record-ref
+FPN Tests::AssignedAliasInHandlerThenGetTable	ASSUMED filter-page-handler-record-ref
+FPN Tests::CloseThenGetViewRaises	ASSUMED filter-page-handler-record-ref
+FPN Tests::CloseThenAddFieldNo	REFUSED a FilterPageBuilder control whose [FilterPageHandler] closed its RecordRef
+FPN Tests::CloseAnswerFalseThenRunAgain	REFUSED FilterPageBuilder.RunModal after a [FilterPageHandler] closed its RecordRef
+FPN Tests::MovedAnswerFalseThenRunAgain	REFUSED another FilterPageBuilder.RunModal after a [FilterPageHandler] moved its RecordRef
+FPN Tests::SetFilterThenRunAgainStartsAsAdded	ASSUMED filter-page-handler-record-ref

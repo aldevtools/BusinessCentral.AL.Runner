@@ -1,0 +1,16 @@
+{
+  "id": "3c1a7e52-9d0b-4f6a-b1c4-11504fe5e001",
+  "name": "Neighbors: FilterPage handler RecordRef",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 78630,
+      "to": 78639
+    }
+  ],
+  "dependencies": []
+}

@@ -1,14 +1,17 @@
 //! `FilterPageBuilder`: an ordered, keyed set of filter controls, each holding a record buffer.
 //! Everything up to `RunModal` is an object-graph operation (corpus
 //! corpus:"Test Filter Page Builder"); `RunModal` goes to a bound `[FilterPageHandler]`
-//! (`Session::ui_filter_page`).
+//! (`Session::ui_filter_page`), and the control keeps the RecordRef as the handler leaves it.
 //!
 //! Entry points: `filter_page_builder_op`.
 
 use crate::Session;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::builtin_id::ids;
 use al_builtins::describe::Describe;
 use al_builtins::filter::FieldFilter;
+use al_builtins::filter_page::LastRun;
+use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::{FilterControl, FilterPageState, LibraryValue, RtType, Value};
@@ -127,6 +130,7 @@ impl Session {
             | ids::FILTERPAGEBUILDER_ADDRECORD_1
             | ids::FILTERPAGEBUILDER_ADDRECORDREF_1 => {
                 let name = text(args, 0)?;
+                let mut caller = None;
                 let (table, record) = match id {
                     ids::FILTERPAGEBUILDER_ADDTABLE_1 => {
                         let Some(Value::Integer(no)) = args.get(1) else {
@@ -167,6 +171,7 @@ impl Session {
                                 self.by_value_view_handed(r, || {
                                     "FilterPageBuilder.AddRecordRef of a RecordRef".into()
                                 })?;
+                                caller = Some(l.clone());
                                 (r.borrow().table, r.clone())
                             }
                             other => {
@@ -195,11 +200,9 @@ impl Session {
                         )
                     }
                     None => {
-                        s.controls.push(FilterControl {
-                            name: name.clone(),
-                            table,
-                            record,
-                        });
+                        let by_record = id != ids::FILTERPAGEBUILDER_ADDTABLE_1;
+                        s.controls
+                            .push(FilterControl::new(name.clone(), table, record, caller, by_record));
                         Ok(Value::Text(name.into()))
                     }
                 }
@@ -215,7 +218,8 @@ impl Session {
                 let Some(Value::Integer(no)) = args.get(1) else {
                     return unsupported(format!("FilterPageBuilder.AddFieldNo with {}", args.get(1).describe()));
                 };
-                let t = self.table(&control.record)?;
+                let record = control_record(&control)?;
+                let t = self.table(&record)?;
                 let Some(pos) = t.fields.iter().position(|f| i64::from(f.id) == i64::from(*no)) else {
                     return unsupported(format!(
                         "FilterPageBuilder.AddFieldNo of field {no}, which the table lacks (not pinned)"
@@ -273,14 +277,19 @@ impl Session {
                     // :GetView_UnknownControl_ReturnsEmpty
                     None => Ok(Value::Text(String::new().into())),
                     Some(c) => {
-                        let t = self.table(&c.record)?;
+                        // A handler that closed or cleared its RecordRef (corpus PR 2773, codeunit "PAG FPH RecordRef
+                        // Tests"/Table_CloseOnly_Yes_GetViewRaises, assumption `filter-page-handler-record-ref`).
+                        let Some(record) = c.held.borrow().record.clone() else {
+                            return Err(crate::unopened_refs::record_not_open());
+                        };
+                        let t = self.table(&record)?;
                         // :GetView_CaptionsFlag_RendersAnOptionFilterDifferently
                         // The view starts with `VERSION(1) ` like a Record's (corpus:"W3 FilterPage Probe":
                         // AddRecord_CopiesTheFiltersOfTheRecord, BC 27.5 and 29.0).
                         // Without names the view takes the numeric form of a record's: `Field1=1(1..3)`, `ORDER(1)`
                         // (corpus:"LT PlT FilterPageBuilder"/GetSetView_RoundTrip, corpus:"LT PlT FilterPageBuilder"/AddRecord_WithFilters
                         // AddRecord_WithFilters; corpus:"LT AZ Handler Tests"/FilterPageBuilder_NoHandler).
-                        self.get_view_with(&c.record, &t, use_names, !use_names, true)
+                        self.get_view_with(&record, &t, use_names, !use_names, true)
                             .map(|v| Value::Text(format!("VERSION(1) {v}").into()))
                     }
                 }
@@ -300,10 +309,15 @@ impl Session {
                     // :SetView_EmptyView_ReturnsFalse pins the used result only.
                     return fail("The filter page view cannot be empty.".into(), Value::Boolean(false));
                 }
-                let t = self.table(&control.record)?;
-                self.set_view(&control.record, &t, &view)?;
+                let record = control_record(&control)?;
+                let t = self.table(&record)?;
+                self.set_view(&record, &t, &view)?;
+                let mut held = control.held.borrow_mut();
+                if held.by_record {
+                    held.added = None;
+                }
                 // No cell measures `@` alone or `<>@` alone on a Code field in a filter page's view (al-builtins `filter_at_sign`).
-                let named = al_builtins::filter::code_at_sign_alone_named(&control.record.borrow().filters);
+                let named = al_builtins::filter::code_at_sign_alone_named(&record.borrow().filters);
                 if let Some(named) = named {
                     return unsupported(format!(
                         "FilterPageBuilder.SetView with {named} on a Code field (not measured)"
@@ -320,7 +334,7 @@ impl Session {
                         controls.len()
                     ));
                 };
-                self.ui_filter_page(&control.record).map(Value::Boolean)
+                self.run_filter_control(control).map(Value::Boolean)
             }
             _ => unsupported(format!("FilterPageBuilder.{}", id.method())),
         }
@@ -333,12 +347,14 @@ impl Session {
         pos: usize,
         filter: &str,
     ) -> Result<(), Signal> {
-        let t = self.table(&control.record)?;
+        let record = control_record(control)?;
+        let t = self.table(&record)?;
         let ty = t.fields[pos].ty.clone();
         let expr = self
             .parse_filter_text(filter, &ty)
             .map_err(|e| Signal::unsupported(format!("FilterPageBuilder.AddField: {e}")))?;
-        let mut r = control.record.borrow_mut();
+        control.held.borrow_mut().added = None;
+        let mut r = record.borrow_mut();
         let group = r.filter_group;
         r.filters.retain(|f| !(f.field == pos && f.group == group));
         r.filters.push(FieldFilter {
@@ -354,4 +370,157 @@ impl Session {
     fn filter_control(&self, cell: &Lib, name: &str) -> Result<Option<FilterControl>, Signal> {
         Ok(state_of(cell)?.controls.iter().find(|c| c.name == name).cloned())
     }
+
+    /// `RunModal` of a builder's one control: the handler gets the control's RecordRef by var, and the control keeps what
+    /// the handler leaves in it, another record or table included, or nothing after `Close` or `Clear`, whatever the
+    /// handler answers. With `AddRecordRef` that is the caller's RecordRef (corpus PR 2773, codeunit "PAG FPH RecordRef
+    /// Tests", assumption `filter-page-handler-record-ref`).
+    fn run_filter_control(&mut self, control: &FilterControl) -> Result<bool, Signal> {
+        if !self.has_ui_handler(crate::ui::UiKind::FilterPage) {
+            self.ui_filter_page(Value::Null)?;
+            return Ok(false);
+        }
+        let Some(record) = self.restart_filter_control(control)? else {
+            return Ok(false);
+        };
+        // The caller's RecordRef is the handler's while it still is on the control's record.
+        let caller = control
+            .held
+            .borrow()
+            .caller
+            .clone()
+            .filter(|c| matches!(&*c.borrow(), LibraryValue::RecordRef(r) if Rc::ptr_eq(r, &record)));
+        let handed = match &caller {
+            Some(c) => Value::Library(LibraryKind::RecordRef, c.clone()),
+            None => crate::refs::record_ref_shared(&record),
+        };
+        let filters = record.borrow().filters.to_vec();
+        let sorting = sorting_of(&record);
+        self.variant_refs.note_filter_page_record(Some(&record));
+        let dispatched = self.ui_filter_page(handed);
+        self.variant_refs.note_filter_page_record(None);
+        let Some((answered, left)) = dispatched? else {
+            return Ok(false);
+        };
+        let Some(Value::Library(_, left)) = left else {
+            return unsupported("a [FilterPageHandler] without its RecordRef");
+        };
+        if let Some(c) = caller.filter(|c| !Rc::ptr_eq(c, &left)) {
+            let value = match &*left.borrow() {
+                LibraryValue::RecordRef(r) => LibraryValue::RecordRef(r.clone()),
+                LibraryValue::ClosedRecordRef(by) => LibraryValue::ClosedRecordRef(*by),
+                _ => LibraryValue::Empty,
+            };
+            *c.borrow_mut() = value;
+        }
+        let after = match &*left.borrow() {
+            LibraryValue::RecordRef(r) => Some(r.clone()),
+            _ => None,
+        };
+        let moved = !after.as_ref().is_some_and(|r| Rc::ptr_eq(r, &record));
+        if moved {
+            assume(Assumption::FilterPageHandlerRecordRef);
+        }
+        let changed = after
+            .as_ref()
+            .filter(|r| sorting_of(r) == sorting && (moved || !same_filters(&r.borrow().filters, &filters)));
+        let mut held = control.held.borrow_mut();
+        held.moved |= moved;
+        held.last_run = Some(LastRun {
+            answered,
+            left: changed.map(|r| r.borrow().filters.to_vec()),
+        });
+        held.record = after;
+        Ok(answered)
+    }
+
+    /// The record a `RunModal` hands out, `None` when it answers false without calling the handler.
+    ///
+    /// Measured for a second run after a handler that answered true (corpus PR 2773, the "RunAgain_" cells, assumption
+    /// `filter-page-handler-record-ref`): after `Close` it is false, and after a handler that changed the filters it starts
+    /// with those the control was added with, on the table the handler left.
+    fn restart_filter_control(&mut self, control: &FilterControl) -> Result<Option<crate::records::Rec>, Signal> {
+        let held = control.held.borrow();
+        let answered = held.last_run.as_ref().is_some_and(|l| l.answered);
+        let Some(record) = held.record.clone() else {
+            if answered {
+                assume(Assumption::FilterPageHandlerRecordRef);
+                return Ok(None);
+            }
+            return unsupported(
+                "FilterPageBuilder.RunModal after a [FilterPageHandler] closed its RecordRef and answered false (not pinned)",
+            );
+        };
+        let left = held
+            .last_run
+            .as_ref()
+            .and_then(|l| l.left.as_ref())
+            .filter(|_| answered);
+        let added = held
+            .added
+            .as_ref()
+            .filter(|_| left.is_some_and(|l| same_filters(&record.borrow().filters, l)));
+        if let Some(added) = added {
+            let filters = self.filters_on_table_of(&record, control.table, added)?;
+            assume(Assumption::FilterPageHandlerRecordRef);
+            record.borrow_mut().filters = filters.into();
+        } else if held.moved {
+            return unsupported(
+                "another FilterPageBuilder.RunModal after a [FilterPageHandler] moved its RecordRef, in a state no run \
+                 measured (not pinned)",
+            );
+        }
+        Ok(Some(record))
+    }
+
+    /// `filters` of table `from` on the fields of the same number of `record`'s table.
+    fn filters_on_table_of(
+        &mut self,
+        record: &crate::records::Rec,
+        from: u32,
+        filters: &[FieldFilter],
+    ) -> Result<Vec<FieldFilter>, Signal> {
+        if record.borrow().table == from {
+            return Ok(filters.to_vec());
+        }
+        let Value::Record(source) = self.default_value(&RtType::Record(from, false)) else {
+            return unsupported("a record buffer for a FilterPageBuilder control");
+        };
+        let (from, to) = (self.table(&source)?, self.table(record)?);
+        filters
+            .iter()
+            .map(|f| {
+                let field = &from.fields[f.field];
+                match to.fields.iter().position(|t| t.id == field.id && t.ty == field.ty) {
+                    Some(pos) => Ok(FieldFilter {
+                        field: pos,
+                        ..f.clone()
+                    }),
+                    None => unsupported(
+                        "another FilterPageBuilder.RunModal on a table that lacks a filtered field (not pinned)",
+                    ),
+                }
+            })
+            .collect()
+    }
+}
+
+/// The record of a control whose handler left its RecordRef open.
+fn control_record(control: &FilterControl) -> Result<crate::records::Rec, Signal> {
+    match &control.held.borrow().record {
+        Some(r) => Ok(r.clone()),
+        None => unsupported(
+            "a FilterPageBuilder control whose [FilterPageHandler] closed its RecordRef, used other than by GetView and \
+             RunModal (not pinned)",
+        ),
+    }
+}
+
+fn same_filters(a: &[FieldFilter], b: &[FieldFilter]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.identical(y))
+}
+
+fn sorting_of(record: &crate::records::Rec) -> (usize, Option<(usize, Vec<usize>)>, bool, u32) {
+    let r = record.borrow();
+    (r.key, r.adhoc.clone(), r.ascending, r.field_descending)
 }

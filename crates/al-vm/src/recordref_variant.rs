@@ -43,6 +43,9 @@ pub(crate) struct VariantRefs {
     /// RecordRef handles the write-back of a `var` parameter handed back (`note_handed_back`): a GetTable on a buffer one of
     /// them holds runs through an assumption (`install_get_table_buffer`).
     handed_back: Vec<HandedBack>,
+    /// The record a `FilterPageBuilder` control holds while its `[FilterPageHandler]` runs (filterpage.rs): the
+    /// builder's two holds on it are no other RecordRef, since the control takes what the handler's RecordRef ends on.
+    filter_page_record: Option<std::rc::Weak<RefCell<RecordState>>>,
 }
 
 /// A RecordRef handle the write-back of a `var` RecordRef parameter handed back (`VariantRefs::note_handed_back`).
@@ -165,8 +168,13 @@ impl VariantRefs {
             typed_aliases,
             variant_held,
             handed_back,
+            filter_page_record,
         } = self;
-        !get_table && typed_aliases.is_empty() && variant_held.is_empty() && handed_back.is_empty()
+        !get_table
+            && typed_aliases.is_empty()
+            && variant_held.is_empty()
+            && handed_back.is_empty()
+            && filter_page_record.is_none()
     }
 
     /// Holds what a new session holds as far as code can tell: no `GetTable` runs, every Variant-held handle is gone and
@@ -179,8 +187,10 @@ impl VariantRefs {
             typed_aliases,
             variant_held,
             handed_back,
+            filter_page_record,
         } = self;
         !get_table
+            && filter_page_record.is_none()
             && typed_aliases
                 .iter()
                 .all(|(a, b, _)| a.strong_count() == 0 || b.strong_count() == 0)
@@ -361,6 +371,11 @@ impl VariantRefs {
         Ok(Some(current.clone()))
     }
 
+    /// Notes the record a `FilterPageBuilder` hands to its handler, or with `None` that the handler returned.
+    pub(crate) fn note_filter_page_record(&mut self, record: Option<&crate::records::Rec>) {
+        self.filter_page_record = record.map(Rc::downgrade);
+    }
+
     /// GetTable on the copy of a typed alias pair (an assigned RecordRef or a by-value subscriber argument) with a Record of the
     /// same table replaces the row both handles share, in the pinned shape only (recordref-fieldref/recordref/
     /// corpus:"REC RecordRefGetTable Tests"/GetTableInByValueSubscriberChangesPublisherRow, corpus:"REC RecordRefGetTable Tests"/GetTableUpdatesAnAssignedAliasOfTheSameTable): the Record is not temporary, unfiltered and in its primary key, and the
@@ -394,12 +409,20 @@ impl VariantRefs {
                 if let Some(made) = self.typed_alias(lib, current) {
                     self.typed_pair_buffer(lib, current, made, &copy)?
                 } else if self.in_var_chain(lib) {
-                    if Rc::strong_count(current) >= 2 {
+                    let of_builder = self
+                        .filter_page_record
+                        .as_ref()
+                        .is_some_and(|r| r.as_ptr() == Rc::as_ptr(current));
+                    if of_builder && Rc::strong_count(current) <= 3 {
+                        // The handler's own hold and the builder's two (assumption `filter-page-handler-record-ref`).
+                    } else if Rc::strong_count(current) >= 2 {
                         return Err(Signal::Unsupported(
                             "GetTable on a RecordRef a var parameter handed back, while another handle shares its row (not pinned)".into(),
                         ));
                     }
-                    assumptions::assume(Assumption::VarRecordrefWritebackSameHandle);
+                    if !of_builder {
+                        assumptions::assume(Assumption::VarRecordrefWritebackSameHandle);
+                    }
                     None
                 } else {
                     None

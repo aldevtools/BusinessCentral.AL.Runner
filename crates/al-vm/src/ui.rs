@@ -511,17 +511,18 @@ impl Session {
         ))
     }
 
-    /// `FilterPageBuilder.RunModal` of a builder with one filter control whose record is `record`.
+    /// The handler part of `FilterPageBuilder.RunModal`: `None` when no `[FilterPageHandler]` is bound, else what the
+    /// handler answered and the value its `var` RecordRef parameter holds afterwards.
     ///
-    /// With a bound `[FilterPageHandler]`, the handler gets a RecordRef on the control's record: the view it sees is the
-    /// builder's, the filters it sets are the builder's view afterwards whatever it answers, and its answer is the result
-    /// (corpus:"W3 FilterPage Probe"/ConfirmHandler, corpus:"W3 FilterPage Probe"/RunModal_WithAFilterPageHandler_Confirmed, corpus:"W3 FilterPage Probe"/RunModal_WithAFilterPageHandler_Cancelled: FieldRef.SetFilter, answers true and false;
+    /// With a bound handler, it gets `handed`: the view it sees is the builder's, the filters it sets are the builder's
+    /// view afterwards whatever it answers, and its answer is the result
+    /// (corpus:"W3 FilterPage Probe"/ConfirmHandler, corpus:"W3 FilterPage Probe"/RunModal_WithAFilterPageHandler_Confirmed, corpus:"W3 FilterPage Probe"/RunModal_WithAFilterPageHandler_Cancelled
     /// corpus:"LT PlT FilterPageBuilder"/RunModal_Accept, corpus:"LT PlT FilterPageBuilder"/RunModal_CancelKeepsSetView, corpus:"LT PlT FilterPageBuilder"/RunModal_HandlerSetsView: the view handed over, SetView kept on cancel).
     ///
     /// Without one, in a test method, nothing is raised: the result is false and the last error is "Unhandled UI:
     /// FilterPage 9598" with code MissingUIHandler (corpus:"LT AZ Handler Tests"/FilterPageBuilder_NoHandler,
     /// corpus:"LT CB Handler Tests"/FilterPageBuilder_RunModal_NoHandler, both a TryFunction that answers true).
-    pub(crate) fn ui_filter_page(&mut self, record: &crate::records::Rec) -> Result<bool, Signal> {
+    pub(crate) fn ui_filter_page(&mut self, handed: Value) -> Result<Option<(bool, Option<Value>)>, Signal> {
         let Some(scope) = self.ui_state.scope.as_ref() else {
             return Err(Signal::Unsupported(
                 "FilterPageBuilder.RunModal outside a test method (what the runner does then is not pinned)".into(),
@@ -539,26 +540,11 @@ impl Session {
                 call_stack: String::new(),
                 ..Default::default()
             };
-            return Ok(false);
+            return Ok(None);
         }
-        let handed = crate::refs::record_ref_shared(record);
         let (answer, finals) = self.dispatch_ui_returning(UiKind::FilterPage, "9598", vec![handed])?;
-        // A handler that opens its RecordRef on another table or record leaves the builder's record behind: what the
-        // builder keeps then is not pinned.
-        let same = match finals.first() {
-            Some(Value::Library(_, lib)) => {
-                matches!(&*lib.borrow(), al_builtins::value::LibraryValue::RecordRef(r) if Rc::ptr_eq(r, record))
-            }
-            _ => false,
-        };
-        if !same {
-            return Err(Signal::Unsupported(
-                "a [FilterPageHandler] that points its RecordRef at another record (what the builder keeps is not pinned)"
-                    .into(),
-            ));
-        }
         match answer {
-            Value::Boolean(b) => Ok(b),
+            Value::Boolean(b) => Ok(Some((b, finals.into_iter().next()))),
             other => Err(Signal::unsupported(format!(
                 "a [FilterPageHandler] that answers {}",
                 other.describe()

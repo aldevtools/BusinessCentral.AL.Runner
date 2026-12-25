@@ -620,7 +620,10 @@ impl Render<'_> {
                 let mut controls = Vec::with_capacity(f.controls.len());
                 for c in &f.controls {
                     let id = self.session.engine.program.objects[c.table as usize].id.unwrap_or(0);
-                    let record = self.record_handle(&c.record, depth + 1)?;
+                    let record = match &c.held.borrow().record {
+                        Some(r) => self.record_handle(r, depth + 1)?,
+                        None => "not open".to_string(),
+                    };
                     controls.push(format!("{} table {id}: {record}", content(&c.name)));
                 }
                 Ok(format!(
