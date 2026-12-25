@@ -16,7 +16,11 @@ table 71001 "PFN Line"
         field(2; "Line No."; Integer) { }
         field(3; Name; Text[30]) { }
     }
-    keys { key(PK; "Head No.", "Line No.") { Clustered = true; } }
+    keys
+    {
+        key(PK; "Head No.", "Line No.") { Clustered = true; }
+        key(ByName; Name) { }
+    }
 }
 
 codeunit 71002 "PFN Log"
@@ -38,7 +42,27 @@ codeunit 71002 "PFN Log"
     end;
 }
 
-page 71011 "PFN WDF"
+codeunit 71003 "PFN Seed"
+{
+    procedure Lines(HeadNo: Code[10]; Count: Integer)
+    var
+        Head: Record "PFN Head";
+        Line: Record "PFN Line";
+        i: Integer;
+    begin
+        Head."No." := HeadNo;
+        Head.Insert();
+        for i := 1 to Count do begin
+            Line.Init();
+            Line."Head No." := HeadNo;
+            Line."Line No." := i;
+            Line.Name := HeadNo + Format(i);
+            Line.Insert();
+        end;
+    end;
+}
+
+page 71011 "PFN F"
 {
     PageType = Worksheet;
     SourceTable = "PFN Line";
@@ -70,12 +94,45 @@ page 71011 "PFN WDF"
         L: Codeunit "PFN Log";
 }
 
-page 71012 "PFN WDFN"
+page 71012 "PFN GC"
 {
     PageType = Worksheet;
     SourceTable = "PFN Line";
     ApplicationArea = All;
     UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        L.Add('G:' + Format(Rec."Line No."));
+    end;
+    trigger OnAfterGetCurrRecord()
+    begin
+        L.Add('C:' + Format(Rec."Line No."));
+    end;
+
+    var
+        L: Codeunit "PFN Log";
+}
+
+page 71013 "PFN Temp"
+{
+    PageType = Worksheet;
+    SourceTable = "PFN Line";
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTableTemporary = true;
 
     layout
     {
@@ -97,80 +154,39 @@ page 71012 "PFN WDFN"
         L.Add('F' + Which + ':' + Format(Rec."Line No."));
         exit(Found);
     end;
-
     trigger OnNextRecord(Steps: Integer): Integer
     var
-        Done: Integer;
+        Moved: Integer;
     begin
-        Done := Rec.Next(Steps);
-        L.Add('N' + Format(Steps) + '=' + Format(Done) + ':' + Format(Rec."Line No."));
-        exit(Done);
+        Moved := Rec.Next(Steps);
+        L.Add('N' + Format(Steps) + ':' + Format(Rec."Line No."));
+        exit(Moved);
     end;
-
-    var
-        L: Codeunit "PFN Log";
-}
-
-page 71013 "PFN WTFN"
-{
-    PageType = Worksheet;
-    SourceTable = "PFN Line";
-    ApplicationArea = All;
-    SourceTableTemporary = true;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
     trigger OnOpenPage()
     var
-        Db: Record "PFN Line";
+        i: Integer;
     begin
-        if Db.FindSet() then
-            repeat
-                Rec := Db;
-                Rec.Insert();
-            until Db.Next() = 0;
-        if Rec.FindFirst() then;
-    end;
-
-    trigger OnFindRecord(Which: Text): Boolean
-    var
-        Found: Boolean;
-    begin
-        Found := Rec.Find(Which);
-        L.Add('F' + Which + ':' + Format(Rec."Line No."));
-        exit(Found);
-    end;
-
-    trigger OnNextRecord(Steps: Integer): Integer
-    var
-        Done: Integer;
-    begin
-        Done := Rec.Next(Steps);
-        L.Add('N' + Format(Steps) + '=' + Format(Done) + ':' + Format(Rec."Line No."));
-        exit(Done);
+        for i := 1 to 3 do begin
+            Rec.Init();
+            Rec."Head No." := 'A';
+            Rec."Line No." := i;
+            Rec.Name := 'T' + Format(i);
+            Rec.Insert();
+        end;
+        Rec.FindFirst();
     end;
 
     var
         L: Codeunit "PFN Log";
 }
 
-page 71014 "PFN WDFGC"
+page 71014 "PFN No Insert"
 {
     PageType = Worksheet;
     SourceTable = "PFN Line";
     ApplicationArea = All;
     UsageCategory = None;
+    InsertAllowed = false;
 
     layout
     {
@@ -193,21 +209,11 @@ page 71014 "PFN WDFGC"
         exit(Found);
     end;
 
-    trigger OnAfterGetRecord()
-    begin
-        L.Add('G:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        L.Add('C:' + Format(Rec."Line No."));
-    end;
-
     var
         L: Codeunit "PFN Log";
 }
 
-page 71015 "PFN WDAll"
+page 71015 "PFN Skipping"
 {
     PageType = Worksheet;
     SourceTable = "PFN Line";
@@ -227,36 +233,12 @@ page 71015 "PFN WDAll"
     }
 
     trigger OnFindRecord(Which: Text): Boolean
-    var
-        Found: Boolean;
     begin
-        Found := Rec.Find(Which);
         L.Add('F' + Which + ':' + Format(Rec."Line No."));
-        exit(Found);
-    end;
-
-    trigger OnNextRecord(Steps: Integer): Integer
-    var
-        Done: Integer;
-    begin
-        Done := Rec.Next(Steps);
-        L.Add('N' + Format(Steps) + '=' + Format(Done) + ':' + Format(Rec."Line No."));
-        exit(Done);
-    end;
-
-    trigger OnAfterGetRecord()
-    begin
-        L.Add('G:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        L.Add('C:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnModifyRecord(): Boolean
-    begin
-        L.Add('M:' + Format(Rec."Line No."));
+        if not Rec.Find(Which) then
+            exit(false);
+        if Rec."Line No." = 2 then
+            exit(Rec.Next() <> 0);
         exit(true);
     end;
 
@@ -264,77 +246,7 @@ page 71015 "PFN WDAll"
         L: Codeunit "PFN Log";
 }
 
-page 71016 "PFN WTAll"
-{
-    PageType = Worksheet;
-    SourceTable = "PFN Line";
-    ApplicationArea = All;
-    SourceTableTemporary = true;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnOpenPage()
-    var
-        Db: Record "PFN Line";
-    begin
-        if Db.FindSet() then
-            repeat
-                Rec := Db;
-                Rec.Insert();
-            until Db.Next() = 0;
-        if Rec.FindFirst() then;
-    end;
-
-    trigger OnFindRecord(Which: Text): Boolean
-    var
-        Found: Boolean;
-    begin
-        Found := Rec.Find(Which);
-        L.Add('F' + Which + ':' + Format(Rec."Line No."));
-        exit(Found);
-    end;
-
-    trigger OnNextRecord(Steps: Integer): Integer
-    var
-        Done: Integer;
-    begin
-        Done := Rec.Next(Steps);
-        L.Add('N' + Format(Steps) + '=' + Format(Done) + ':' + Format(Rec."Line No."));
-        exit(Done);
-    end;
-
-    trigger OnAfterGetRecord()
-    begin
-        L.Add('G:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        L.Add('C:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnModifyRecord(): Boolean
-    begin
-        L.Add('M:' + Format(Rec."Line No."));
-        exit(true);
-    end;
-
-    var
-        L: Codeunit "PFN Log";
-}
-
-page 71017 "PFN WDGC"
+page 71016 "PFN Ext"
 {
     PageType = Worksheet;
     SourceTable = "PFN Line";
@@ -353,26 +265,24 @@ page 71017 "PFN WDGC"
         }
     }
 
-    trigger OnAfterGetRecord()
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Found: Boolean;
     begin
-        L.Add('G:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        L.Add('C:' + Format(Rec."Line No."));
+        Found := Rec.Find(Which);
+        L.Add('F' + Which + ':' + Format(Rec."Line No."));
+        exit(Found);
     end;
 
     var
         L: Codeunit "PFN Log";
 }
 
-page 71018 "PFN WTGC"
+page 71017 "PFN Sub"
 {
     PageType = Worksheet;
     SourceTable = "PFN Line";
     ApplicationArea = All;
-    SourceTableTemporary = true;
     UsageCategory = None;
 
     layout
@@ -387,35 +297,155 @@ page 71018 "PFN WTGC"
         }
     }
 
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Found: Boolean;
+    begin
+        Found := Rec.Find(Which);
+        L.Add('F' + Which + ':' + Format(Rec."Line No."));
+        exit(Found);
+    end;
+
+    var
+        L: Codeunit "PFN Log";
+}
+
+page 71018 "PFN Viewed"
+{
+    PageType = Worksheet;
+    SourceTable = "PFN Line";
+    ApplicationArea = All;
+    UsageCategory = None;
+    SourceTableView = where("Line No." = filter(> 0));
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Found: Boolean;
+    begin
+        Found := Rec.Find(Which);
+        L.Add('F' + Which + ':' + Format(Rec."Line No."));
+        exit(Found);
+    end;
+
+    var
+        L: Codeunit "PFN Log";
+}
+
+page 71019 "PFN NewRec"
+{
+    PageType = Worksheet;
+    SourceTable = "PFN Line";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Found: Boolean;
+    begin
+        Found := Rec.Find(Which);
+        L.Add('F' + Which + ':' + Format(Rec."Line No."));
+        exit(Found);
+    end;
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        L.Add('NEW');
+    end;
+
+    var
+        L: Codeunit "PFN Log";
+}
+
+page 71020 "PFN OpenStored"
+{
+    PageType = Worksheet;
+    SourceTable = "PFN Line";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnFindRecord(Which: Text): Boolean
+    var
+        Found: Boolean;
+    begin
+        Found := Rec.Find(Which);
+        L.Add('F' + Which + ':' + Format(Rec."Line No."));
+        exit(Found);
+    end;
     trigger OnOpenPage()
-    var
-        Db: Record "PFN Line";
     begin
-        if Db.FindSet() then
-            repeat
-                Rec := Db;
-                Rec.Insert();
-            until Db.Next() = 0;
-        if Rec.FindFirst() then;
+        L.Add('O');
     end;
+
+    var
+        L: Codeunit "PFN Log";
+}
+
+page 71021 "PFN G Only"
+{
+    PageType = Worksheet;
+    SourceTable = "PFN Line";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Name; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
 
     trigger OnAfterGetRecord()
     begin
         L.Add('G:' + Format(Rec."Line No."));
     end;
 
-    trigger OnAfterGetCurrRecord()
-    begin
-        L.Add('C:' + Format(Rec."Line No."));
-    end;
-
     var
         L: Codeunit "PFN Log";
 }
 
-page 71019 "PFN LDF"
+page 71022 "PFN N Only"
 {
-    PageType = List;
+    PageType = Worksheet;
     SourceTable = "PFN Line";
     ApplicationArea = All;
     UsageCategory = None;
@@ -431,264 +461,21 @@ page 71019 "PFN LDF"
             }
         }
     }
-
-    trigger OnFindRecord(Which: Text): Boolean
-    var
-        Found: Boolean;
-    begin
-        Found := Rec.Find(Which);
-        L.Add('F' + Which + ':' + Format(Rec."Line No."));
-        exit(Found);
-    end;
-
-    var
-        L: Codeunit "PFN Log";
-}
-
-page 71020 "PFN LDFN"
-{
-    PageType = List;
-    SourceTable = "PFN Line";
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnFindRecord(Which: Text): Boolean
-    var
-        Found: Boolean;
-    begin
-        Found := Rec.Find(Which);
-        L.Add('F' + Which + ':' + Format(Rec."Line No."));
-        exit(Found);
-    end;
 
     trigger OnNextRecord(Steps: Integer): Integer
     var
-        Done: Integer;
+        Moved: Integer;
     begin
-        Done := Rec.Next(Steps);
-        L.Add('N' + Format(Steps) + '=' + Format(Done) + ':' + Format(Rec."Line No."));
-        exit(Done);
+        Moved := Rec.Next(Steps);
+        L.Add('N' + Format(Steps) + ':' + Format(Rec."Line No."));
+        exit(Moved);
     end;
 
     var
         L: Codeunit "PFN Log";
 }
 
-page 71021 "PFN LDFGC"
-{
-    PageType = List;
-    SourceTable = "PFN Line";
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnFindRecord(Which: Text): Boolean
-    var
-        Found: Boolean;
-    begin
-        Found := Rec.Find(Which);
-        L.Add('F' + Which + ':' + Format(Rec."Line No."));
-        exit(Found);
-    end;
-
-    trigger OnAfterGetRecord()
-    begin
-        L.Add('G:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        L.Add('C:' + Format(Rec."Line No."));
-    end;
-
-    var
-        L: Codeunit "PFN Log";
-}
-
-page 71022 "PFN LDAll"
-{
-    PageType = List;
-    SourceTable = "PFN Line";
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnFindRecord(Which: Text): Boolean
-    var
-        Found: Boolean;
-    begin
-        Found := Rec.Find(Which);
-        L.Add('F' + Which + ':' + Format(Rec."Line No."));
-        exit(Found);
-    end;
-
-    trigger OnNextRecord(Steps: Integer): Integer
-    var
-        Done: Integer;
-    begin
-        Done := Rec.Next(Steps);
-        L.Add('N' + Format(Steps) + '=' + Format(Done) + ':' + Format(Rec."Line No."));
-        exit(Done);
-    end;
-
-    trigger OnAfterGetRecord()
-    begin
-        L.Add('G:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        L.Add('C:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnModifyRecord(): Boolean
-    begin
-        L.Add('M:' + Format(Rec."Line No."));
-        exit(true);
-    end;
-
-    var
-        L: Codeunit "PFN Log";
-}
-
-page 71023 "PFN LTAll"
-{
-    PageType = List;
-    SourceTable = "PFN Line";
-    ApplicationArea = All;
-    SourceTableTemporary = true;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnOpenPage()
-    var
-        Db: Record "PFN Line";
-    begin
-        if Db.FindSet() then
-            repeat
-                Rec := Db;
-                Rec.Insert();
-            until Db.Next() = 0;
-        if Rec.FindFirst() then;
-    end;
-
-    trigger OnFindRecord(Which: Text): Boolean
-    var
-        Found: Boolean;
-    begin
-        Found := Rec.Find(Which);
-        L.Add('F' + Which + ':' + Format(Rec."Line No."));
-        exit(Found);
-    end;
-
-    trigger OnNextRecord(Steps: Integer): Integer
-    var
-        Done: Integer;
-    begin
-        Done := Rec.Next(Steps);
-        L.Add('N' + Format(Steps) + '=' + Format(Done) + ':' + Format(Rec."Line No."));
-        exit(Done);
-    end;
-
-    trigger OnAfterGetRecord()
-    begin
-        L.Add('G:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        L.Add('C:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnModifyRecord(): Boolean
-    begin
-        L.Add('M:' + Format(Rec."Line No."));
-        exit(true);
-    end;
-
-    var
-        L: Codeunit "PFN Log";
-}
-
-page 71024 "PFN LDGC"
-{
-    PageType = List;
-    SourceTable = "PFN Line";
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnAfterGetRecord()
-    begin
-        L.Add('G:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        L.Add('C:' + Format(Rec."Line No."));
-    end;
-
-    var
-        L: Codeunit "PFN Log";
-}
-
-page 71025 "PFN Part F"
+page 71023 "PFN Part F"
 {
     PageType = ListPart;
     SourceTable = "PFN Line";
@@ -719,7 +506,7 @@ page 71025 "PFN Part F"
         L: Codeunit "PFN Log";
 }
 
-page 71026 "PFN CPF"
+page 71024 "PFN Card"
 {
     PageType = Card;
     SourceTable = "PFN Head";
@@ -743,425 +530,21 @@ page 71026 "PFN CPF"
     }
 }
 
-page 71027 "PFN Part FN"
+pageextension 71030 "PFN Ext Ext" extends "PFN Ext"
 {
-    PageType = ListPart;
-    SourceTable = "PFN Line";
-    ApplicationArea = All;
-
     layout
     {
-        area(Content)
+        addlast(Rows)
         {
-            repeater(Rows)
-            {
-                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnFindRecord(Which: Text): Boolean
-    var
-        Found: Boolean;
-    begin
-        Found := Rec.Find(Which);
-        L.Add('F' + Which + ':' + Format(Rec."Line No."));
-        exit(Found);
-    end;
-
-    trigger OnNextRecord(Steps: Integer): Integer
-    var
-        Done: Integer;
-    begin
-        Done := Rec.Next(Steps);
-        L.Add('N' + Format(Steps) + '=' + Format(Done) + ':' + Format(Rec."Line No."));
-        exit(Done);
-    end;
-
-    var
-        L: Codeunit "PFN Log";
-}
-
-page 71028 "PFN CPFN"
-{
-    PageType = Card;
-    SourceTable = "PFN Head";
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            group(General)
-            {
-                field("No."; Rec."No.") { ApplicationArea = All; }
-            }
-            part(Lines; "PFN Part FN")
-            {
-                ApplicationArea = All;
-                SubPageLink = "Head No." = field("No.");
-            }
+            field("Head No."; Rec."Head No.") { ApplicationArea = All; }
         }
     }
 }
 
-page 71029 "PFN Part FGC"
+codeunit 71004 "PFN Subscriber"
 {
-    PageType = ListPart;
-    SourceTable = "PFN Line";
-    ApplicationArea = All;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnFindRecord(Which: Text): Boolean
-    var
-        Found: Boolean;
+    [EventSubscriber(ObjectType::Page, Page::"PFN Sub", 'OnOpenPageEvent', '', false, false)]
+    local procedure OnOpenSub(var Rec: Record "PFN Line")
     begin
-        Found := Rec.Find(Which);
-        L.Add('F' + Which + ':' + Format(Rec."Line No."));
-        exit(Found);
     end;
-
-    trigger OnAfterGetRecord()
-    begin
-        L.Add('G:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        L.Add('C:' + Format(Rec."Line No."));
-    end;
-
-    var
-        L: Codeunit "PFN Log";
-}
-
-page 71030 "PFN CPFGC"
-{
-    PageType = Card;
-    SourceTable = "PFN Head";
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            group(General)
-            {
-                field("No."; Rec."No.") { ApplicationArea = All; }
-            }
-            part(Lines; "PFN Part FGC")
-            {
-                ApplicationArea = All;
-                SubPageLink = "Head No." = field("No.");
-            }
-        }
-    }
-}
-
-page 71031 "PFN DPFGC"
-{
-    PageType = Document;
-    SourceTable = "PFN Head";
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            group(General)
-            {
-                field("No."; Rec."No.") { ApplicationArea = All; }
-            }
-            part(Lines; "PFN Part FGC")
-            {
-                ApplicationArea = All;
-                SubPageLink = "Head No." = field("No.");
-            }
-        }
-    }
-}
-
-page 71032 "PFN Part All"
-{
-    PageType = ListPart;
-    SourceTable = "PFN Line";
-    ApplicationArea = All;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnFindRecord(Which: Text): Boolean
-    var
-        Found: Boolean;
-    begin
-        Found := Rec.Find(Which);
-        L.Add('F' + Which + ':' + Format(Rec."Line No."));
-        exit(Found);
-    end;
-
-    trigger OnNextRecord(Steps: Integer): Integer
-    var
-        Done: Integer;
-    begin
-        Done := Rec.Next(Steps);
-        L.Add('N' + Format(Steps) + '=' + Format(Done) + ':' + Format(Rec."Line No."));
-        exit(Done);
-    end;
-
-    trigger OnAfterGetRecord()
-    begin
-        L.Add('G:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        L.Add('C:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnModifyRecord(): Boolean
-    begin
-        L.Add('M:' + Format(Rec."Line No."));
-        exit(true);
-    end;
-
-    var
-        L: Codeunit "PFN Log";
-}
-
-page 71033 "PFN CPAll"
-{
-    PageType = Card;
-    SourceTable = "PFN Head";
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            group(General)
-            {
-                field("No."; Rec."No.") { ApplicationArea = All; }
-            }
-            part(Lines; "PFN Part All")
-            {
-                ApplicationArea = All;
-                SubPageLink = "Head No." = field("No.");
-            }
-        }
-    }
-}
-
-page 71034 "PFN DPAll"
-{
-    PageType = Document;
-    SourceTable = "PFN Head";
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            group(General)
-            {
-                field("No."; Rec."No.") { ApplicationArea = All; }
-            }
-            part(Lines; "PFN Part All")
-            {
-                ApplicationArea = All;
-                SubPageLink = "Head No." = field("No.");
-            }
-        }
-    }
-}
-
-page 71035 "PFN Part GC"
-{
-    PageType = ListPart;
-    SourceTable = "PFN Line";
-    ApplicationArea = All;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnAfterGetRecord()
-    begin
-        L.Add('G:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        L.Add('C:' + Format(Rec."Line No."));
-    end;
-
-    var
-        L: Codeunit "PFN Log";
-}
-
-page 71036 "PFN CPGC"
-{
-    PageType = Card;
-    SourceTable = "PFN Head";
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            group(General)
-            {
-                field("No."; Rec."No.") { ApplicationArea = All; }
-            }
-            part(Lines; "PFN Part GC")
-            {
-                ApplicationArea = All;
-                SubPageLink = "Head No." = field("No.");
-            }
-        }
-    }
-}
-
-page 71037 "PFN DPGC"
-{
-    PageType = Document;
-    SourceTable = "PFN Head";
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            group(General)
-            {
-                field("No."; Rec."No.") { ApplicationArea = All; }
-            }
-            part(Lines; "PFN Part GC")
-            {
-                ApplicationArea = All;
-                SubPageLink = "Head No." = field("No.");
-            }
-        }
-    }
-}
-
-page 71038 "PFN Detail"
-{
-    PageType = ListPart;
-    SourceTable = "PFN Line";
-    ApplicationArea = All;
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
-                field(Name; Rec.Name) { ApplicationArea = All; }
-            }
-        }
-    }
-
-    trigger OnFindRecord(Which: Text): Boolean
-    var
-        Found: Boolean;
-    begin
-        Found := Rec.Find(Which);
-        L.Add('dF' + Which + ':' + Format(Rec."Line No."));
-        exit(Found);
-    end;
-
-    trigger OnNextRecord(Steps: Integer): Integer
-    var
-        Done: Integer;
-    begin
-        Done := Rec.Next(Steps);
-        L.Add('dN' + Format(Steps) + '=' + Format(Done) + ':' + Format(Rec."Line No."));
-        exit(Done);
-    end;
-
-    trigger OnAfterGetRecord()
-    begin
-        L.Add('dG:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    begin
-        L.Add('dC:' + Format(Rec."Line No."));
-    end;
-
-    trigger OnModifyRecord(): Boolean
-    begin
-        L.Add('dM:' + Format(Rec."Line No."));
-        exit(true);
-    end;
-
-    var
-        L: Codeunit "PFN Log";
-}
-
-page 71039 "PFN CV"
-{
-    PageType = Card;
-    SourceTable = "PFN Head";
-    ApplicationArea = All;
-    UsageCategory = None;
-
-    layout
-    {
-        area(Content)
-        {
-            group(General)
-            {
-                field("No."; Rec."No.") { ApplicationArea = All; }
-            }
-            part(Lines; "PFN Part All")
-            {
-                ApplicationArea = All;
-                SubPageLink = "Head No." = field("No.");
-            }
-            part(Details; "PFN Detail")
-            {
-                ApplicationArea = All;
-                Provider = Lines;
-                SubPageLink = "Head No." = field("Head No."), "Line No." = field("Line No.");
-            }
-        }
-    }
 }

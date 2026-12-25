@@ -162,19 +162,23 @@ impl Session {
         Ok(true)
     }
 
-    /// Whether OnFindRecord asked with `ask` answers, on every path, what a find on Rec with that Which gives.
-    pub(in crate::pages) fn onfindrecord_is_a_plain_find(&self, st: &St, ask: &str) -> bool {
-        use super::first_find_body::{Answer, Reads, first_find_outcomes};
+    /// What OnFindRecord's code can do when asked with `ask`; `None` when the page declares none or it cannot be read.
+    fn onfindrecord_reading(&self, st: &St, ask: &str) -> Option<super::first_find_body::Reading> {
+        use super::first_find_body::first_find_outcomes;
         let engine = self.engine();
         let page = st.borrow().object as usize;
-        let triggers = &page_of(&engine, st).triggers;
-        let (Some(&(_, routine)), Some(rec_slot)) = (
-            triggers.iter().find(|(n, _)| n == "onfindrecord"),
-            engine.program.objects[page].rec_slot,
-        ) else {
-            return false;
-        };
-        first_find_outcomes(&engine.program, page, routine, rec_slot, ask).is_ok_and(|reading| {
+        let &(_, routine) = page_of(&engine, st)
+            .triggers
+            .iter()
+            .find(|(n, _)| n == "onfindrecord")?;
+        let rec_slot = engine.program.objects[page].rec_slot?;
+        first_find_outcomes(&engine.program, page, routine, rec_slot, ask).ok()
+    }
+
+    /// Whether OnFindRecord asked with `ask` answers, on every path, what a find on Rec with that Which gives.
+    pub(in crate::pages) fn onfindrecord_is_a_plain_find(&self, st: &St, ask: &str) -> bool {
+        use super::first_find_body::{Answer, Reads};
+        self.onfindrecord_reading(st, ask).is_some_and(|reading| {
             let plain = |o: &super::first_find_body::Outcome| (o.answer, o.reads) == (Answer::Found, Reads::WHICH);
             reading.outcomes.iter().all(plain)
         })
@@ -518,17 +522,7 @@ impl Session {
     ///
     /// Any other code keeps main's `=><`: once it ran with `=>`, main's path cannot be taken up again (review rounds 17 to 19).
     fn first_find_measured(&self, st: &St, held: Held, other: bool) -> Option<Served> {
-        use super::first_find_body::{Answer, Outcome, Reads, first_find_outcomes};
-        let engine = self.engine();
-        let page = st.borrow().object as usize;
-        let routine = page_of(&engine, st)
-            .triggers
-            .iter()
-            .find(|(n, _)| n == "onfindrecord")
-            .map(|&(_, r)| r);
-        let (Some(routine), Some(rec_slot)) = (routine, engine.program.objects[page].rec_slot) else {
-            return None;
-        };
+        use super::first_find_body::{Answer, Outcome, Reads};
         // Answers as 2249 measures them alone: a changed buffer on a database List, and an assigned count over the key.
         let of_2249_only = (!self.page_rec(st).borrow().temporary && held != Held::Exactly)
             || matches!(held, Held::Field(_, Changed::AssignedCountOverKey));
@@ -537,15 +531,14 @@ impl Session {
         let no_find_false = |o: &Outcome| (o.answer, o.reads) == (Answer::False, Reads::NONE);
         let found_last = |o: &Outcome| (o.answer, o.reads) == (Answer::Found, Reads::FIND_LAST);
         let true_no_find = |o: &Outcome| (o.answer, o.reads) == (Answer::True, Reads::NONE);
-        let read = |ask| first_find_outcomes(&engine.program, page, routine, rec_slot, ask).ok();
-        let mut reading = read("=>")?;
+        let mut reading = self.onfindrecord_reading(st, "=>")?;
         let mut second_moves = false;
         if reading
             .outcomes
             .iter()
             .any(|o| matches!(o.answer, Answer::False | Answer::Unknown))
         {
-            let second = read("=><")?;
+            let second = self.onfindrecord_reading(st, "=><")?;
             let moves = |o: &Outcome| found_last(o) || (o.answer, o.reads) == (Answer::True, Reads::GET);
             let measured = second
                 .outcomes

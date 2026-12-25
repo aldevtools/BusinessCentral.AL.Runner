@@ -25,9 +25,11 @@ const HELD_TRIGGER_SETS: [[bool; 4]; 5] = [
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum HeldAt {
     Row(usize),
-    /// The untouched blank line below the rows.
-    BlankLine,
-    /// The first row, with the line `New()` started below it still there (`RowBlock::new_line_below_first`).
+    /// The untouched blank line below the rows, or the untouched line `New()` started below the first row.
+    BlankLine {
+        below_first_row: bool,
+    },
+    /// The first row, reached from the line `New()` started below it, which is still there (`RowBlock::new_line_below_first`).
     FirstRowAboveNewLine,
     /// The view holds no row.
     NoRow,
@@ -55,16 +57,17 @@ fn held_step(how: PageMethod, at: HeldAt, rows: usize, blank_line: bool) -> Opti
     let line = u8::from(blank_line);
     match (how, at) {
         (PageMethod::First, HeldAt::Row(0)) => step(0, None, true),
-        (PageMethod::First, HeldAt::Row(_) | HeldAt::BlankLine) => step(0, Some(0), true),
+        (PageMethod::First, HeldAt::Row(_) | HeldAt::BlankLine { .. }) => step(0, Some(0), true),
         (PageMethod::Last, HeldAt::Row(i)) if i + 1 == rows && !blank_line => step(0, None, true),
         (PageMethod::Last, HeldAt::Row(i)) if i + 1 == rows => step(2, Some(i), true),
         (PageMethod::Last, HeldAt::Row(_)) => step(line, Some(rows - 1), true),
-        (PageMethod::Last, HeldAt::BlankLine) => step(1, Some(rows - 1), true),
+        (PageMethod::Last, HeldAt::BlankLine { .. }) => step(1, Some(rows - 1), true),
         (PageMethod::Last, HeldAt::NoRow) => step(2 * line, None, false),
         (PageMethod::Next, HeldAt::FirstRowAboveNewLine) => step(1, None, true),
         (PageMethod::Next, HeldAt::Row(i)) if i + 1 < rows => step(0, Some(i + 1), true),
         (PageMethod::Next, HeldAt::Row(_)) => step(line, None, blank_line),
         (PageMethod::Previous, HeldAt::Row(i)) if i > 0 => step(0, Some(i - 1), true),
+        (PageMethod::Previous, HeldAt::BlankLine { below_first_row: true }) => step(0, Some(0), true),
         (PageMethod::First | PageMethod::Next, HeldAt::NoRow) => step(0, None, false),
         _ => None,
     }
@@ -190,7 +193,14 @@ impl Session {
             return Ok((cursor != Cursor::Row && !dirty).then_some(HeldAt::NoRow));
         }
         match cursor {
-            Cursor::NewLine => Ok((!dirty).then_some(HeldAt::BlankLine)),
+            Cursor::NewLine => {
+                let s = st.borrow();
+                let below_first_row = s.after_new.as_ref().is_some_and(|anchor| {
+                    let key = table.primary_key(anchor);
+                    s.window.first().is_some_and(|w| Self::same_key(&w.key, &key))
+                });
+                Ok((!dirty).then_some(HeldAt::BlankLine { below_first_row }))
+            }
             Cursor::Row if !draft => {
                 let key = self.row_key(&rec)?;
                 let s = st.borrow();
@@ -228,8 +238,10 @@ impl Session {
             }
             (_, HeldAt::FirstRowAboveNewLine) => true,
             // Off the blank line the pinned lists keep their own rule (`off_new_line_pinned`).
-            (PageMethod::First, HeldAt::BlankLine) => asks_page || self.off_new_line_pinned(st, how)? != Some(true),
-            (_, HeldAt::BlankLine) => asks_page || self.off_new_line_pinned(st, how)? == Some(false),
+            (PageMethod::First, HeldAt::BlankLine { .. }) => {
+                asks_page || self.off_new_line_pinned(st, how)? != Some(true)
+            }
+            (_, HeldAt::BlankLine { .. }) => asks_page || self.off_new_line_pinned(st, how)? == Some(false),
             (_, HeldAt::NoRow) => asks_page,
             _ => false,
         };
@@ -277,7 +289,7 @@ impl Session {
         };
         assume(Assumption::PageMovesInHeldRows);
         let anchor = match at {
-            HeldAt::BlankLine => st.borrow_mut().take_after_new(),
+            HeldAt::BlankLine { .. } => st.borrow_mut().take_after_new(),
             // Back on the line below the first row, as `New()` left it.
             HeldAt::FirstRowAboveNewLine => Some(self.page_rec(st).borrow().fields.to_vec()),
             _ => None,
@@ -295,12 +307,10 @@ impl Session {
         }
         if at == HeldAt::FirstRowAboveNewLine {
             st.borrow_mut().after_new = anchor;
-        } else if let (PageMethod::First, Some(anchor)) = (how, anchor) {
-            let rec = self.page_rec(st);
-            let key = self.table(&rec)?.primary_key(&anchor);
-            let mut s = st.borrow_mut();
-            let below_first = s.window.first().is_some_and(|w| Self::same_key(&w.key, &key));
-            s.window.new_line_below_first = below_first;
+        } else if matches!(how, PageMethod::First | PageMethod::Previous)
+            && at == (HeldAt::BlankLine { below_first_row: true })
+        {
+            st.borrow_mut().window.new_line_below_first = true;
         }
         Ok(Some(step.answer))
     }
@@ -594,5 +604,60 @@ impl Session {
             self.torn_down_on_error(st, r)?;
         }
         Ok(Some(false))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn step(blank_lines: u8, read: Option<usize>, answer: bool) -> Option<HeldStep> {
+        Some(HeldStep {
+            blank_lines,
+            read,
+            answer,
+        })
+    }
+
+    /// The corpus pins these once pull request 2821 lands (assumption `page-moves-in-held-rows`); until then this holds
+    /// the table of moves apart from the pages that reach it.
+    #[test]
+    fn a_held_move_reads_a_held_row_and_runs_the_blank_line_as_the_walks_count_it() {
+        use HeldAt::{FirstRowAboveNewLine, NoRow, Row};
+        let line = HeldAt::BlankLine { below_first_row: false };
+        let new_line = HeldAt::BlankLine { below_first_row: true };
+        use PageMethod::{First, Last, Next, Previous};
+        for (how, at, blank_line, want) in [
+            (First, Row(0), true, step(0, None, true)),
+            (First, Row(2), true, step(0, Some(0), true)),
+            (First, line, true, step(0, Some(0), true)),
+            (First, NoRow, true, step(0, None, false)),
+            (Last, Row(0), true, step(1, Some(2), true)),
+            (Last, Row(0), false, step(0, Some(2), true)),
+            (Last, Row(2), true, step(2, Some(2), true)),
+            (Last, Row(2), false, step(0, None, true)),
+            (Last, line, true, step(1, Some(2), true)),
+            (Last, NoRow, true, step(2, None, false)),
+            (Last, NoRow, false, step(0, None, false)),
+            (Next, Row(0), true, step(0, Some(1), true)),
+            (Next, Row(2), true, step(1, None, true)),
+            (Next, Row(2), false, step(0, None, false)),
+            (Next, FirstRowAboveNewLine, true, step(1, None, true)),
+            (Next, NoRow, true, step(0, None, false)),
+            (Previous, Row(2), true, step(0, Some(1), true)),
+            (Previous, Row(0), true, None),
+            (Previous, line, true, None),
+            (Previous, new_line, true, step(0, Some(0), true)),
+            (Previous, NoRow, true, None),
+            (Next, line, true, None),
+            (Last, FirstRowAboveNewLine, true, None),
+            (First, FirstRowAboveNewLine, true, None),
+        ] {
+            assert_eq!(
+                held_step(how, at, 3, blank_line),
+                want,
+                "{how:?} from {at:?}, blank line {blank_line}"
+            );
+        }
     }
 }
