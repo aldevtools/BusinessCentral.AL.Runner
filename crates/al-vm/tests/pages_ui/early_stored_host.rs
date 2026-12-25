@@ -120,6 +120,18 @@ codeunit 50871 C
         exit(Between + ' ' + Stored());
     end;
 
+    procedure CountBetween(): Text
+    var P: TestPage "ESH Document"; Host: Record "ESH Host"; Rows: Integer;
+    begin
+        Seed();
+        P.OpenEdit(); P.Name.SetValue('new');
+        P.Lines.GoToKey('H1', 20);
+        Host.SetRange(Name, 'new'); Rows := Host.Count();
+        P.Lines.Amount.SetValue(22);
+        P.Close();
+        exit(Format(Rows) + ' ' + Stored());
+    end;
+
     procedure OtherTableReadBetween(): Text
     var P: TestPage "ESH Document"; Traced: Record "ESH Traced Host";
     begin
@@ -239,6 +251,7 @@ fn an_early_store_that_nothing_sees_needs_no_assumption() {
 #[test]
 fn an_early_store_that_a_later_step_can_see_takes_the_assumption() {
     check("ReadBetween", "new new/22", true);
+    check("CountBetween", "1 new/22", true);
     check("HostCallBetween", "newer/0", true);
     check("RollbackBetween", "old/0", true);
     check("CommitBetween", "new/0", true);
