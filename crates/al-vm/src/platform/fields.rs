@@ -11,7 +11,7 @@
 use super::mat::Entry;
 use super::objects::{Catalog, ident, prop, string_lit, truthy};
 use super::{Blank, Providers, blank, pos};
-use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::assumptions::Assumption;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use al_ir::{Field, ObjectHead as Object};
@@ -840,7 +840,7 @@ fn key_row(
 }
 
 /// SQLIndex and MaintainSQLIndex of a row rest on the assumption: a filter or an order on them marks it, and a read of one
-/// of their values marks it where it is read (`Session::column_read`, the lowering).
+/// of their values marks it where it is read (`platform::value_read`, the lowering).
 fn with_sql_columns(row: Entry, t: &TableDef, measured_type: bool) -> Entry {
     match measured_type {
         true => row.and_in(Assumption::KeyTableDeclaredKeyProperties, vec![pos(t, 6), pos(t, 8)]),
@@ -864,17 +864,6 @@ fn field_list<'a>(declared: &[Field], names: impl Iterator<Item = &'a str>) -> S
         })
         .collect::<Vec<_>>()
         .join(",")
-}
-
-impl crate::Session {
-    /// A value of field `field` of a record of `t` is read by its number (FieldRef.Value, TransferFields into another table):
-    /// mark the assumption a platform column awaiting its pin rests on. A read in AL code marks it where it is lowered.
-    pub(crate) fn column_read(&self, t: &TableDef, field: u32) {
-        let id = self.engine.program.objects[t.object as usize].id;
-        if let Some(a) = id.and_then(|id| al_builtins::platform::assumption_of_column(id, field)) {
-            assume(a);
-        }
-    }
 }
 
 pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {

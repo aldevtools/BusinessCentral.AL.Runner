@@ -450,7 +450,7 @@ impl Session {
 
     /// Reader `reader` reads the field at `pos` of `rec`'s current row, or every field (`None`): decided by
     /// [`relation_field_no_read`] when that reads the no-field RelationFieldNo 0 of the database Field table.
-    pub(crate) fn relation_field_no_row_read(
+    pub(super) fn relation_field_no_row_read(
         &self,
         rec: &Rec,
         pos: Option<usize>,

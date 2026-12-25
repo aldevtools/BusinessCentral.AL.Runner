@@ -31,6 +31,9 @@ pub(crate) struct TableFacts {
     /// In the Field table the position of RelationFieldNo, whose value may carry the mark of an assumption
     /// (`platform::relation_field_no_readers::marks`). `None` in every other table.
     pub(crate) relation_field_no: Option<usize>,
+    /// The positions of a platform table's columns that await their corpus pin, each with the assumption a read of its value
+    /// marks (`platform::value_read`). Empty in every other table.
+    pub(crate) awaiting_columns: Box<[(usize, al_builtins::assumptions::Assumption)]>,
     /// Some routine of the table or of one of its table extensions names the table's xRec (`records/ext_trigger_xrec.rs`
     /// `table_code_names_xrec`). Worked out on first use: it reads routine bodies, which the heads do not hold.
     pub(crate) xrec_named: std::sync::OnceLock<bool>,
@@ -42,6 +45,16 @@ pub(crate) struct TableFacts {
     pub(crate) ext_order: crate::ext_validate_order::ExtOrder,
 }
 
+fn awaiting_columns(o: &ir::ObjectHead) -> Box<[(usize, al_builtins::assumptions::Assumption)]> {
+    let (Some(id), Some(t)) = (o.id, &o.table) else {
+        return Box::default();
+    };
+    let columns = t.fields.iter().enumerate();
+    columns
+        .filter_map(|(at, f)| Some((at, al_builtins::platform::assumption_of_column(id, f.id)?)))
+        .collect()
+}
+
 /// The facts of each object of `heads`, by object index; an object that is no table has the default ones.
 pub(crate) fn of_heads(heads: &[ir::ObjectHead]) -> Vec<TableFacts> {
     heads
@@ -50,6 +63,7 @@ pub(crate) fn of_heads(heads: &[ir::ObjectHead]) -> Vec<TableFacts> {
         .map(|(i, o)| TableFacts {
             blob_fields: blob_fields(heads, i),
             relation_field_no: crate::platform::relation_field_no_readers::relation_field_no_of(o),
+            awaiting_columns: awaiting_columns(o),
             xrec_named: Default::default(),
             own_xrec_uses: Default::default(),
             same_dep_cell: Default::default(),

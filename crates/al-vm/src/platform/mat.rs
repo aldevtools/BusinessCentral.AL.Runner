@@ -496,10 +496,11 @@ impl Mat {
         &self.assumed_rows[from..from + len]
     }
 
-    /// Marks the rows left out on an assumption's word that `reached` says this read would have got to.
+    /// Marks the rows left out on an assumption's word that `reached` says this read would have got to. A row whose
+    /// assumption the test already carries is not looked at again: a scan asks this on every step.
     fn reach_left_out(&self, reached: impl Fn(&Row) -> bool) {
         for (r, a) in &self.left_out {
-            if reached(r) {
+            if !al_builtins::assumptions::hit(*a) && reached(r) {
                 al_builtins::assumptions::assume(*a);
             }
         }
@@ -834,14 +835,18 @@ impl Mat {
         } else {
             Ordering::Greater
         };
+        let got = found
+            .as_ref()
+            .filter(|_| !self.left_out.is_empty())
+            .map(|row| position(t, scan.key, row));
         self.reach_left_out(|r| {
             passes(r, scan.filters)
                 && scan
                     .after
                     .is_none_or(|a| position_cmp(t, scan.key, r, a) == before.reverse())
-                && found
+                && got
                     .as_ref()
-                    .is_none_or(|got| position_cmp(t, scan.key, r, &position(t, scan.key, got)) == before)
+                    .is_none_or(|got| position_cmp(t, scan.key, r, got) == before)
         });
         Ok(found)
     }

@@ -189,9 +189,7 @@ impl Session {
             },
             _ => return None,
         };
-        if let Err(e) =
-            self.relation_field_no_row_read(&rec, only, crate::platform::relation_field_no_readers::Reader::Format)
-        {
+        if let Err(e) = self.row_value_read(&rec, only, crate::platform::relation_field_no_readers::Reader::Format) {
             return Some(Err(e));
         }
         Some(self.format_record_fields(&rec, only))
@@ -209,7 +207,7 @@ impl Session {
             }
             _ => return Ok(()),
         };
-        self.relation_field_no_row_read(
+        self.row_value_read(
             &rec,
             Some(pos),
             crate::platform::relation_field_no_readers::Reader::Format,
@@ -1243,7 +1241,7 @@ impl Session {
         args: &[Value],
     ) -> Result<Value, Signal> {
         use crate::platform::relation_field_no_readers::Reader;
-        self.relation_field_no_row_read(rec, Some(arg_pos(args, 0)?), Reader::TestFieldOrFieldError)?;
+        self.row_value_read(rec, Some(arg_pos(args, 0)?), Reader::TestFieldOrFieldError)?;
         if method == RecordOp::TestField {
             self.test_field(rec, t, args)
         } else {
@@ -1683,7 +1681,7 @@ impl Session {
                 // (`relation_field_no_readers::transferred`, below).
                 if src_table != t.object as usize {
                     crate::platform::relation_field_no_readers::relation_field_no_value_read(&src_fields, sp);
-                    self.column_read(&from, df.id);
+                    crate::platform::value_read::column_read(&self.engine, src_table, sp);
                 }
                 updates.push((dp, v));
             }

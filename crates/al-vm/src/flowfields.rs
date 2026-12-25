@@ -10,7 +10,7 @@
 //! the store (`tally_stored`) or through the condition FlowFields of source rows
 //! (`tally_source_rows`), then one `aggregate` and `finish_value` (the pinned value exceptions).
 
-use crate::platform::relation_field_no_readers::relation_field_no_database_row_read;
+use crate::platform::value_read::database_row_value_read;
 use crate::{Engine, Session};
 use al_builtins::describe::Describe;
 use al_builtins::filter::{
@@ -73,7 +73,7 @@ impl Tally {
         use ir::CalcMethod as M;
         self.n += 1;
         if let Some(at) = calc.field {
-            relation_field_no_database_row_read(engine, calc.table, row, at);
+            database_row_value_read(engine, calc.table, row, at);
             al_builtins::placeholder_output::size_read(&row[at], "a FlowField over a record field holding the value")?;
         }
         match calc.method {

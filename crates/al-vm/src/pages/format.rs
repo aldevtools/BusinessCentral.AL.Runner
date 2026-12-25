@@ -90,7 +90,7 @@ impl Session {
                 if let Some(why) = v.unknown() {
                     return unsupported(why.to_string());
                 }
-                self.relation_field_no_row_read(
+                self.row_value_read(
                     &rec,
                     Some(pos),
                     rfn::Reader::PageControl(self.field_page_open(st), read),

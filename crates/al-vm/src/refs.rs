@@ -1867,7 +1867,7 @@ impl Session {
         if let Value::Unknown(why) = &v {
             return unsupported(why.to_string());
         }
-        self.column_read(t, field.id);
+        crate::platform::value_read::column_read(&self.engine, t.object as usize, pos);
         self.relation_field_no_fieldref_value(rec, pos)?;
         self.note_fieldref_read_of_queue(rec, t, pos);
         // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
