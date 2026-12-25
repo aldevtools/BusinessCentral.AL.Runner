@@ -64,22 +64,21 @@ impl Session {
                 .as_ref()
                 .is_some_and(|read| !Self::same_key(read, &stands_on));
             if read_another_last && self.page_view_has_rows(&page) {
-                reading.push(page);
+                reading.push((page, stands_on));
             }
         }
-        let [page] = reading.as_slice() else {
+        let [(page, stands_on)] = reading.as_slice() else {
             return Ok(());
         };
         if !self.declares_or_ext_declares(page, "onaftergetrecord") {
             return Ok(());
         }
         let rec = self.page_rec(page);
-        let stands_on = self.row_key(&rec)?;
         let held = page
             .borrow()
             .window
             .iter()
-            .position(|row| Self::same_key(&row.key, &stands_on));
+            .position(|row| Self::same_key(&row.key, stands_on));
         let Some(at) = held else {
             return Ok(());
         };
@@ -91,9 +90,9 @@ impl Session {
         }
         assume(Assumption::ListCloseReadsRowAgain);
         match self.read_held_row(page, at) {
-            Err(Signal::Error(e)) if test_close && Rc::ptr_eq(page, st) => {
+            Err(e @ Signal::Error(_)) if test_close && Rc::ptr_eq(page, st) => {
                 self.pages.failed_trigger = Some((st.borrow().object, CLOSE_READ.to_string()));
-                Err(Signal::Error(e))
+                Err(e)
             }
             Err(Signal::Error(_)) => unsupported(
                 "an error of OnAfterGetRecord in the read of the current row while a page closes by an action or in a part (not pinned)",
