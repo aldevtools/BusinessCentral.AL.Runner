@@ -127,6 +127,28 @@ pub(crate) fn never_opened_with(handle: &PageHandle, holders: usize, notes: usiz
     st.is_closed().then_some(st.object)
 }
 
+/// The instances a page value holds, the page's and those of its extensions, when nothing used the value but calls of the
+/// page's own procedures: none for a page no call used. `None` when a page method was called on it or by its code
+/// (`SetRecord`, `SetTableView`, `CurrPage.Update`), when it ran, or when another value outside the page holds it.
+pub(crate) fn called_instances(handle: &PageHandle) -> Option<Vec<Rc<RefCell<Instance>>>> {
+    let rc = handle.get::<Rc<RefCell<PageState>>>()?;
+    let alone = crate::page_held_bindings::page_outside_refs(rc) == 1;
+    let st = rc.try_borrow().ok()?;
+    (alone && st.only_constructed()).then(|| instances(&st).cloned().collect())
+}
+
+/// Whether `rc` is an instance of the page `handle` stands for: `handle` is then the `CurrPage` of that instance.
+pub(crate) fn is_page_of(handle: &PageHandle, rc: &Rc<RefCell<Instance>>) -> bool {
+    (handle.get::<Rc<RefCell<PageState>>>()).is_some_and(|st| {
+        st.try_borrow()
+            .is_ok_and(|st| instances(&st).any(|i| Rc::ptr_eq(i, rc)))
+    })
+}
+
+fn instances(st: &PageState) -> impl Iterator<Item = &Rc<RefCell<Instance>>> {
+    st.instance.iter().chain(st.ext_instances.iter().map(|(_, i)| i))
+}
+
 /// Tells `Value::default_for` how a closed page is built (it has no `Ctx` to ask). Every engine does this before it
 /// makes a value, so no handle of a run holds anything but a `PageState`.
 pub(crate) fn register_closed_page() {

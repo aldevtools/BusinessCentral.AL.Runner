@@ -22,9 +22,6 @@ impl Session {
             unreachable!("a store global holds a codeunit")
         };
         match self.owner_kind(owner) {
-            Some(Owner::Test) if self.in_handler() => {
-                return Some("ClearAll of a test codeunit in a handler function is not measured".to_string());
-            }
             Some(Owner::Plain | Owner::TableNo | Owner::Test) => {}
             // "CTW M Tests" measure these two with a store that no BindSubscription binds.
             Some(Owner::Normal | Owner::SingleInstance) if !self.holds_bound_codeunit(v) => {}
@@ -42,15 +39,16 @@ impl Session {
     }
 
     /// The first global that no cell measures in the instances a reset of `rc` reaches: its kind ([`rows_store_kind`]), or
-    /// what it holds. "CTW H Tests" measure a Dialog that is not open and a page and a report variable no call used.
+    /// what it holds. A page and a report variable get a new instance (ClearAllVariableTests.al PageUsed :41, ReportUsed :71,
+    /// at any depth), so the kinds of their globals do not count, only what something outside shares or binds.
     fn reset_unmeasured(&self, rc: &Rc<RefCell<Instance>>, depth: u8) -> Option<String> {
-        use al_builtins::library_kind::LibraryKind as L;
         let inst = rc.borrow();
         if !inst.initialized {
             return None;
         }
         let objects = &self.engine.program.objects;
         let object = inst.object as usize;
+        let resets = objects[object].kind == al_ir::ObjKind::Codeunit;
         let shared = |slot: &al_ir::Slot, what: &str| {
             Some(format!(
                 "another variable shares {what} global \"{}\" of \"{}\" holds (depth {depth})",
@@ -63,6 +61,17 @@ impl Session {
                 slot.name, objects[object].name
             ))
         };
+        // The instances of a page or a report variable, which the reset drops.
+        let replaced = |slot: &al_ir::Slot, made: Vec<Rc<RefCell<Instance>>>| {
+            let mut walk = TempWalk::default();
+            for i in &made {
+                i.borrow().globals.iter().for_each(|g| self.walk_temp(g, &mut walk));
+            }
+            if walk.tables.values().any(|t| t.own < t.sharers) {
+                return shared(slot, "a temporary table");
+            }
+            (made.iter()).find_map(|i| self.reset_unmeasured(i, depth.saturating_add(1)))
+        };
         let value = |v: &Value, slot: &al_ir::Slot| match v {
             Value::Codeunit(n) => {
                 let held = n.borrow().object as usize;
@@ -73,20 +82,29 @@ impl Session {
                         Some("the store holds a codeunit bound by BindSubscription".to_string())
                     }
                     al_ir::ObjKind::Codeunit => self.reset_unmeasured(n, depth.saturating_add(1)),
-                    al_ir::ObjKind::Report if !n.borrow().initialized && n.borrow().exts.is_empty() => None,
-                    al_ir::ObjKind::Report => used(slot, "a report variable that a call used"),
+                    al_ir::ObjKind::Report if n.borrow().rerun || self.report_method_ran_on(n) => {
+                        used(slot, "a report variable a report method used")
+                    }
+                    al_ir::ObjKind::Report => {
+                        let exts: Vec<_> = n.borrow().exts.iter().map(|(_, e)| e.clone()).collect();
+                        replaced(slot, std::iter::once(n.clone()).chain(exts).collect())
+                    }
                     _ => used(slot, "a variable of an object the corpus does not measure"),
                 }
             }
-            Value::TestPage(p) if crate::pages::state::never_opened(p).is_none() => {
-                used(slot, "a page variable that a call used")
-            }
-            Value::Library(L::Dialog, l) if !matches!(*l.borrow(), LibraryValue::Empty) => used(slot, "an open Dialog"),
+            Value::TestPage(p) if crate::pages::state::is_page_of(p, rc) => None,
+            Value::TestPage(p) => match crate::pages::state::called_instances(p) {
+                Some(made) => replaced(slot, made),
+                None => used(
+                    slot,
+                    "a page variable that ran, that a page method used or that another variable shares",
+                ),
+            },
             _ if !self.reference_alone(rc, v) => shared(slot, "the value"),
             _ => None,
         };
         (inst.globals.iter().zip(&objects[object].globals).enumerate()).find_map(|(slot, (v, s))| {
-            if !rows_store_kind(s) || s.ty == RtType::Variant && !variant_scalar(v) {
+            if resets && (!rows_store_kind(s) || s.ty == RtType::Variant && !variant_scalar(v)) {
                 return Some(Unpinned::Global { object, slot, depth }.describe(objects));
             }
             match v {

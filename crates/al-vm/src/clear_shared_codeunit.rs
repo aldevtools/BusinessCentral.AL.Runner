@@ -1113,6 +1113,10 @@ impl Session {
         let old = rc.borrow().globals.clone();
         for ((old, new), slot) in old.iter().zip(fresh.iter_mut()).zip(slots) {
             match (old, &slot.ty) {
+                // A report variable gets a new instance, like a page variable: its globals and temporary rows are gone (open corpus
+                // pull request 2845, ClearAllVariableTests.al ReportUsed :71). Only `rows_store_unmeasured` lets one through.
+                (Value::Codeunit(n), _)
+                    if engine.program.objects[n.borrow().object as usize].kind == al_ir::ObjKind::Report => {}
                 (Value::Codeunit(inner), RtType::Codeunit(_) | RtType::Interface(_)) => {
                     self.reset_once(inner, seen)?;
                     *new = old.clone();

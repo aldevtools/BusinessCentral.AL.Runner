@@ -25,24 +25,34 @@ codeunit 51966 TwPlainOwner { var Store: Codeunit TwTwo;
     procedure Run() begin Store.Fill(); ClearAll(); end; }
 codeunit 51967 TwArrayOwner { var Stores: array[3] of Codeunit TwOnly;
     procedure Run() begin Stores[1].Fill(); Stores[3].Fill(); ClearAll(); end; }
-page 51969 TwPage { layout { area(Content) { } } procedure Mark() begin N := 1; end; var N: Integer; }
-report 51970 TwReport { ProcessingOnly = true; UseRequestPage = false; procedure Mark() begin N := 1; end; var N: Integer; }
+page 51969 TwPage { SourceTable = TwRow; layout { area(Content) { } } procedure Mark() begin N := 1; end; procedure Get(): Integer begin exit(N); end; var N: Integer; }
+report 51970 TwReport { ProcessingOnly = true; UseRequestPage = false;
+    procedure Mark() begin N := 1; end; procedure Get(): Integer begin exit(N); end; var N: Integer; }
 codeunit 51971 TwShown { var TempRow: Record TwRow temporary; Dlg: Dialog; Pg: Page TwPage; Rp: Report TwReport;
     procedure Fill() begin TempRow.No := 1; TempRow.Insert(); end;
     procedure OpenDialog() begin Dlg.Open('x'); end;
     procedure CloseDialog() begin Dlg.Close(); end;
     procedure MarkPage() begin Pg.Mark(); end;
     procedure MarkReport() begin Rp.Mark(); end;
+    procedure PageRecord() begin Pg.SetRecord(TempRow); end;
+    procedure ReportView() begin Rp.UseRequestPage(false); end;
+    procedure ReportRan() begin Rp.Run(); end;
+    procedure State(): Text begin exit(' page=' + Format(Pg.Get()) + ' report=' + Format(Rp.Get())); end;
     procedure Rows(): Integer begin exit(TempRow.Count()); end; }
 codeunit 51972 TwShownOwner { var S: Codeunit TwShown;
     procedure Run(What: Integer): Text begin S.Fill(); if What in [1, 2] then S.OpenDialog(); if What = 1 then S.CloseDialog();
-        if What = 3 then S.MarkPage(); if What = 4 then S.MarkReport(); ClearAll(); exit('rows=' + Format(S.Rows())); end; }
+        if What = 3 then S.MarkPage(); if What = 4 then S.MarkReport();
+        if What = 5 then S.PageRecord(); if What = 6 then S.ReportView(); if What = 7 then S.ReportRan();
+        ClearAll(); exit('rows=' + Format(S.Rows()) + S.State()); end; }
 codeunit 51968 T {
     procedure ShownUnused(): Text var O: Codeunit TwShownOwner; begin exit(O.Run(0)); end;
     procedure DialogClosed(): Text var O: Codeunit TwShownOwner; begin exit(O.Run(1)); end;
     procedure DialogOpen(): Text var O: Codeunit TwShownOwner; begin exit(O.Run(2)); end;
     procedure PageUsed(): Text var O: Codeunit TwShownOwner; begin exit(O.Run(3)); end;
     procedure ReportUsed(): Text var O: Codeunit TwShownOwner; begin exit(O.Run(4)); end;
+    procedure PageRecord(): Text var O: Codeunit TwShownOwner; begin exit(O.Run(5)); end;
+    procedure ReportView(): Text var O: Codeunit TwShownOwner; begin exit(O.Run(6)); end;
+    procedure ReportRan(): Text var O: Codeunit TwShownOwner; begin exit(O.Run(7)); end;
     procedure TableNoUnbound(): Text var O: Codeunit TwTableNoOwner; begin O.Unbound(); exit('ran'); end;
     procedure TableNoBound(): Text var O: Codeunit TwTableNoOwner; begin O.Bound(); exit('ran'); end;
     procedure PlainTwoTables(): Text var O: Codeunit TwPlainOwner; begin O.Run(); exit('ran'); end;
@@ -86,26 +96,27 @@ fn the_refusal_of_an_array_names_the_store_of_each_element_with_rows() {
     assert!(got.starts_with(&format!("{COMMON}{named}")), "{got}");
 }
 
-// A store that declares a Dialog, a page and a report variable keeps its rows while the Dialog is not open and no call used the
-// other two (corpus pull request 2845, "CTW H Tests"; assumption clear-all-keeps-temp-rows). What these hold otherwise no cell
-// measures: refused.
+// A store that declares a Dialog, a page and a report variable keeps its rows whether or not a call used them; the page and the report
+// get a new instance and an open Dialog is closed (open corpus pull request 2845, ClearAllVariableTests.al :26 to :116; assumption
+// clear-all-keeps-temp-rows). A page or a report variable that ran or got a record or a view keeps the refusal: no cell measures it.
 #[test]
-fn a_store_with_a_dialog_a_page_and_a_report_variable_refuses_only_when_they_hold_state() {
-    for cell in ["ShownUnused", "DialogClosed"] {
-        assert_eq!(refusal(cell), "rows=1", "{cell}");
+fn a_store_with_a_dialog_a_page_and_a_report_variable_refuses_only_a_run_or_a_view_of_them() {
+    for cell in ["ShownUnused", "DialogClosed", "DialogOpen", "PageUsed", "ReportUsed"] {
+        assert_eq!(refusal(cell), "rows=1 page=0 report=0", "{cell}");
     }
     for (cell, why) in [
         (
-            "DialogOpen",
-            "global \"Dlg\" of \"TwShown\" is an open Dialog (depth 0)",
+            "PageRecord",
+            "global \"Pg\" of \"TwShown\" is a page variable that ran, that a page method used or that another variable \
+             shares (depth 0)",
         ),
         (
-            "PageUsed",
-            "global \"Pg\" of \"TwShown\" is a page variable that a call used (depth 0)",
+            "ReportView",
+            "global \"Rp\" of \"TwShown\" is a report variable a report method used (depth 0)",
         ),
         (
-            "ReportUsed",
-            "global \"Rp\" of \"TwShown\" is a report variable that a call used (depth 0)",
+            "ReportRan",
+            "global \"Rp\" of \"TwShown\" is a report variable a report method used (depth 0)",
         ),
     ] {
         let got = refusal(cell);
