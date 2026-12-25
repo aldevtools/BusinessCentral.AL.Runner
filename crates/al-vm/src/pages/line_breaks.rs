@@ -2,8 +2,8 @@
 //! of adjacent CR (13) and LF (10) characters as one space; a MultiLine field shows the text unchanged. Every other control, value,
 //! place and reader keeps the text as it is (not measured).
 //!
-//! Assumption `page-control-line-breaks`, on every run. corpus:"HT Rendered Text Tests"/FieldValue_LongTextWithBreaksAndMarkup pins one
-//! CR LF between two characters.
+//! Assumption `page-control-line-breaks`, on every run. corpus:"HT Rendered Text Tests"/FieldValue_LongTextWithBreaksAndMarkup pins only
+//! that a field with one CR LF between two characters shows another text.
 
 use super::auto_format_writer_cell::ControlRead;
 use super::*;
