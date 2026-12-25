@@ -64,6 +64,20 @@ codeunit 78711 "Neighbors Dur Quot Refused"
         Check(V, 'Decimal 0');
     end;
 
+    [Test]
+    procedure IntDivDurZero()
+    var
+        Row: Record "Neighbors Dur Quot Row" temporary;
+        D, E: Duration;
+        B: BigInteger;
+        C: Char;
+        Y: Byte;
+        V: Variant;
+    begin
+        V := 1 div D;
+        Check(V, 'Decimal 0');
+    end;
+
     local procedure Check(V: Variant; Expected: Text)
     var
         Got: Text;

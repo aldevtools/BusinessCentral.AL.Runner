@@ -547,21 +547,6 @@ codeunit 78710 "Neighbors Dur Quot Tests"
     end;
 
     [Test]
-    procedure IntDivDurZero()
-    var
-        Row: Record "Neighbors Dur Quot Row" temporary;
-        D, E: Duration;
-        B: BigInteger;
-        C: Char;
-        Y: Byte;
-        V: Variant;
-    begin
-        
-        V := 1 div D;
-        Check(V, 'Decimal 0');
-    end;
-
-    [Test]
     procedure DurDivOptionField()
     var
         Row: Record "Neighbors Dur Quot Row" temporary;
