@@ -11,7 +11,8 @@
 //! corpus:"PG ST Insert Timing"): the measured shape only, every other shape keeps
 //! `insert_draft`'s xRec; xRec is put back when the insert does not happen. Entry points:
 //! `insert_at_second_control` (by `activate`), `split_view_last_row` (by `part_new_xrec`: the last row OnNewRecord sees on a part
-//! read in another order), `auto_split_part_pinned` (the pinned scenario both rest on).
+//! read in another order), `auto_split_part_pinned` (the pinned scenario both rest on),
+//! `split_order_known` (the pages in another order whose numbers are pinned or measured, for `split_lines.rs`).
 
 use super::pinned_shape::{PartStep, PinnedPart, TestCall, code_stmts, field_of, log_or_trace_call, table_code};
 use super::*;
@@ -212,6 +213,29 @@ impl Session {
             && self.part_pages_are(st, &PAGES)?
             && self.part_key_is_link_then_integer(st)?
             && Self::split_calls_pinned(st, by_test))
+    }
+
+    /// The pages read in another order whose numbers BC gave: `true` for the pinned scenario, `false` for the cells of corpus
+    /// branch probe-autosplitkey-numbering, "ASN Numbering Other Order": a List page or the part of a Card, the page the test
+    /// opened with OpenEdit, an Integer as the last key field, no filter but the link's. `None`, any other one: not measured
+    /// (issue 11998), so the insert refuses.
+    pub(in crate::pages) fn split_order_known(&mut self, st: &St, rec: &Rec) -> Result<Option<bool>, Signal> {
+        if self.auto_split_part_pinned(st, rec)? {
+            return Ok(Some(true));
+        }
+        let (host, part) = Self::tree_root(st);
+        let host_type = self.engine.object_facts[host.borrow().object as usize]
+            .page_type
+            .clone();
+        let measured_type = match part {
+            Some(_) => al_ir::PageType::Card,
+            None => al_ir::PageType::List,
+        };
+        let measured = host_type == Some(measured_type)
+            && Self::part_host_opened(st) == Some((true, PageMode::Edit, false, false))
+            && matches!(self.split_key_type(rec)?, RtType::Integer)
+            && rec.borrow().filters.iter().all(|f| f.group == super::parts::LINK_GROUP);
+        Ok(measured.then_some(false))
     }
 
     /// The calls of the pinned tests on the host and the part, the running one last (reads of the part's fields stand between

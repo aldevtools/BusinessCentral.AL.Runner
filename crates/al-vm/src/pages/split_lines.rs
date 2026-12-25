@@ -169,8 +169,8 @@ impl Session {
     }
 
     /// The place of the line `Previous()` goes to from an untouched blank line, or of the blank line `Next()` goes to from the
-    /// row right above it (corpus branch probe-autosplitkey-numbering, "ASN Numbering
-    /// List"/NewTwiceThenPreviousValue_FirstBlankLineNumber, NewPreviousNextThenValue_NewLineNumber). Measured between two
+    /// row right above it (corpus branch probe-autosplitkey-numbering,
+    /// "ASN Numbering List"/NewTwiceThenPreviousValue_FirstBlankLineNumber, NewPreviousNextThenValue_NewLineNumber). Measured between two
     /// listed rows, on a page whose reads no trigger sees; any other move reads the rows again.
     fn split_line_beside(&mut self, st: &St, method: PageMethod) -> Result<Option<usize>, Signal> {
         let from = {
@@ -199,7 +199,7 @@ impl Session {
             let s = st.borrow();
             matches!(s.split.rows.get(blank), Some(None)) && matches!(s.split.neighbors_of(blank), (Some(_), Some(_)))
         };
-        let quiet = between && self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"]);
+        let quiet = between && self.split_reads_unseen(st);
         Ok(to.filter(|_| quiet))
     }
 
@@ -292,16 +292,18 @@ impl Session {
         Ok(read)
     }
 
-    /// `New()` between two rows without a free number for the line raises before the line starts (corpus:"PG SK Split Key Other
-    /// Order"/SeqAsc_NewAfterFirst; the text and code:
+    /// `New()` between two rows without a free number for the line raises before the line starts
+    /// (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterFirst; the text and code:
     /// corpus:"Probe ASK More Shapes"/TestPage_New_BetweenAdjacentLines_ThrowsTheLineCannotBeSplit). The page then stands on the
     /// row below, without one on the line above. Measured on a page whose reads no trigger sees; another page in primary key
-    /// order raises at the insert, and one in another order stays where it is.
+    /// order raises at the insert, one in another order stays where it is, and one `split_order_known` does not know refuses there.
     pub(in crate::pages) fn split_room_at_new(&mut self, st: &St, read: bool) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let in_view = Self::reads_in_view_order(&rec);
-        let own = ["autosplitkey", "delayedinsert", "sourcetableview"];
-        let quiet = self.page_declares_within(st, &[], &own[..if in_view { 3 } else { 2 }]);
+        let quiet = match in_view {
+            true => self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert", "sourcetableview"]),
+            false => self.split_reads_unseen(st),
+        };
         {
             let s = st.borrow();
             if s.split.rows.is_empty() || s.split.next_to_negative() || !(quiet || in_view) {
@@ -313,14 +315,19 @@ impl Session {
         let Err(no_room @ Signal::Error(_)) = formula else {
             return Ok(());
         };
-        let mut lines = std::mem::take(&mut st.borrow_mut().split);
-        let pinned = match in_view {
-            true => self.auto_split_part_pinned(st, &rec)?,
-            false => read && lines.pinned && lines.between_adjacent_rows(&ty),
+        let pinned = if in_view {
+            let Some(pinned) = self.split_order_known(st, &rec)? else {
+                return Ok(());
+            };
+            pinned
+        } else {
+            let s = st.borrow();
+            read && s.split.pinned && s.split.between_adjacent_rows(&ty)
         };
         if !pinned {
             assume(Assumption::AutoSplitKeyListedLines);
         }
+        let mut lines = std::mem::take(&mut st.borrow_mut().split);
         lines.rows.remove(lines.cur);
         let below = match lines.rows.get(lines.cur) {
             Some(Some(key)) if quiet => self.split_stored_row(&rec, key)?,
@@ -344,8 +351,8 @@ impl Session {
         Err(no_room)
     }
 
-    /// After `Last()`: a list whose last row has no room below it raises, measured for an Integer key on a page whose reads no
-    /// trigger sees.
+    /// After `Last()`: a list whose last row has no room below it raises, measured for an Integer key in primary key order on a
+    /// page whose reads no trigger sees.
     pub(in crate::pages) fn split_room_at_last(&mut self, st: &St) -> Result<(), Signal> {
         if !self.has_auto_split_key(st) || !Self::on_listed_row(st) {
             return Ok(());
@@ -357,10 +364,10 @@ impl Session {
                 rows.pop();
             }
         }
-        if !self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"]) {
+        let rec = self.page_rec(st);
+        if !self.split_reads_unseen(st) || Self::reads_in_view_order(&rec) {
             return Ok(());
         }
-        let rec = self.page_rec(st);
         let last = self.row_key(&rec)?.last().and_then(key_number);
         match split_formula(last, None, (1, 1), &self.split_key_type(&rec)?) {
             Err(no_room @ Signal::Error(_)) => {
@@ -374,10 +381,7 @@ impl Session {
     /// An action ran: the client read the rows again. An untouched blank line is the one after the last of them.
     pub(in crate::pages) fn split_lines_after_action(&mut self, st: &St) -> Result<(), Signal> {
         SplitLines::rows_read_again(st);
-        let untouched = {
-            let s = st.borrow();
-            s.open && s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty && !s.split.rows.is_empty()
-        };
+        let untouched = Self::on_untouched_blank_line(st) && !st.borrow().split.rows.is_empty();
         if !untouched || !self.has_auto_split_key(st) || self.action_left_rec_on_row(st)? {
             return Ok(());
         }
@@ -393,18 +397,25 @@ impl Session {
     /// AutoSplitKey, on a page whose reads no trigger sees. The line goes below the blank one, which is below the stored rows.
     pub(in crate::pages) fn new_below_rows_behind_measured(&self, st: &St) -> bool {
         let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
-        let untouched = {
-            let s = st.borrow();
-            s.open && s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty
-        };
-        let measured = untouched
+        let measured = Self::on_untouched_blank_line(st)
             && page_type == Some(al_ir::PageType::Worksheet)
             && self.has_auto_split_key(st)
-            && self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"]);
+            && self.split_reads_unseen(st);
         if measured {
             assume(Assumption::AutoSplitKeyListedLines);
         }
         measured
+    }
+
+    /// No trigger of the page sees its reads: the page declares nothing but the two properties of the measured pages.
+    fn split_reads_unseen(&self, st: &St) -> bool {
+        self.page_declares_within(st, &[], &["autosplitkey", "delayedinsert"])
+    }
+
+    /// The page stands on the blank line it shows by itself, and nothing was typed into it.
+    fn on_untouched_blank_line(st: &St) -> bool {
+        let s = st.borrow();
+        s.open && s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty
     }
 
     fn on_listed_row(st: &St) -> bool {
@@ -596,7 +607,10 @@ impl Session {
     /// (or error) both give is a clean pass, every other one runs under the assumption. In another order: the pinned scenario.
     fn mark_listed_number(&mut self, st: &St, rec: &Rec, number: &Result<Value, Signal>) -> Result<(), Signal> {
         let clean = if Self::reads_in_view_order(rec) {
-            self.auto_split_part_pinned(st, rec)?
+            let Some(pinned) = self.split_order_known(st, rec)? else {
+                return unsupported("AutoSplitKey on a part that is not read in primary key order");
+            };
+            pinned
         } else {
             let ty = self.split_key_type(rec)?;
             let (pinned, lower, place) = {
@@ -625,10 +639,10 @@ impl Session {
 
     /// `number`, or when a stored row of its leading key has it, listed or not, the next free one: half way to the next
     /// stored row, at most 10000. In primary key order a line at the end of the list, or without room before that row, goes
-    /// 10000 below the last stored row (corpus branch probe-autosplitkey-numbering, "ASN Numbering
-    /// List"/HiddenRowsAtEndFarApart_NumberAfterTheLast 100000, TakenNumberWithoutRoom_NumberAfterLastRow 60000); in another
-    /// order the end is no exception (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterLast 35000, corpus:"PG SK Split Key
-    /// Other Order"/SeqDesc_NewAfterLast 50000), and no room there is not measured.
+    /// 10000 below the last stored row (corpus branch probe-autosplitkey-numbering,
+    /// "ASN Numbering List"/HiddenRowsAtEndFarApart_NumberAfterTheLast 100000, TakenNumberWithoutRoom_NumberAfterLastRow 60000); in another
+    /// order the end is no exception (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterLast 35000,
+    /// corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterLast 50000), and no room there is not measured.
     fn split_free_number(&mut self, rec: &Rec, number: D, at_end: bool, ty: &RtType) -> Result<D, Signal> {
         let taken = ops::convert(Value::Decimal(number), ty)?;
         let same = FilterExpr::Range(Some(taken.clone()), Some(taken.clone()));
