@@ -179,6 +179,11 @@ impl Session {
         (self.ui_state.scope.as_ref()).is_none_or(|s| s.handlers.is_empty())
     }
 
+    /// Whether a test method runs and has no handler function. [`Self::no_handler_bound`] also holds outside a test method.
+    pub(crate) fn in_test_without_handlers(&self) -> bool {
+        (self.ui_state.scope.as_ref()).is_some_and(|s| s.handlers.is_empty())
+    }
+
     /// The state of the running test method's handler functions, for a comparison around a run of code: which fired, whether one runs,
     /// the last dialog none took, and the page handlers running (al-vm `setup_ask_left.rs`).
     pub(crate) fn handlers_line(&self) -> String {
@@ -885,7 +890,7 @@ impl Session {
         }
         if modal {
             return Some(match self.in_write_transaction() {
-                Ok(true) => crate::transactions::transaction_stopped(),
+                Ok(true) => self.transaction_stopped(),
                 Ok(false) => Signal::Unsupported(
                     "Page.RunModal in install code with no write open: what BC raises then is not pinned".into(),
                 ),

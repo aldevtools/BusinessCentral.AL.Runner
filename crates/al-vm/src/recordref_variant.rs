@@ -36,10 +36,15 @@ pub(crate) fn variant_not_initialized() -> Signal {
 pub(crate) struct VariantRefs {
     /// The `RecordRef.GetTable` that runs was given a Variant (refs.rs `ref_op`).
     pub(crate) get_table: bool,
+    /// The `Page.Run` that starts was given its record as a variable of type Variant (`unopened_refs.rs`
+    /// `page_run_names_variant`), read once by the static run (`pages/pageops.rs`).
+    pub(crate) page_run_record: bool,
     /// Live typed RecordRef handles copied by assignment or by an event argument, with how the pair was made.
     typed_aliases: Vec<(WeakLib, WeakLib, PairMade)>,
     /// RecordRef handles a Variant holds (`variant_copy`): a RecordRef assigned from one makes no typed alias.
     variant_held: Vec<WeakLib>,
+    /// RecordRef handles that a call bound to a `var` Variant parameter (`note_bound_to_var`).
+    bound_to_var: Vec<WeakLib>,
     /// RecordRef handles the write-back of a `var` parameter handed back (`note_handed_back`): a GetTable on a buffer one of
     /// them holds runs through an assumption (`install_get_table_buffer`).
     handed_back: Vec<HandedBack>,
@@ -165,14 +170,18 @@ impl VariantRefs {
     pub(crate) fn as_new(&self) -> bool {
         let VariantRefs {
             get_table,
+            page_run_record,
             typed_aliases,
             variant_held,
+            bound_to_var,
             handed_back,
             filter_page_record,
         } = self;
         !get_table
+            && !page_run_record
             && typed_aliases.is_empty()
             && variant_held.is_empty()
+            && bound_to_var.is_empty()
             && handed_back.is_empty()
             && filter_page_record.is_none()
     }
@@ -184,17 +193,21 @@ impl VariantRefs {
     pub(crate) fn holds_no_live_handle(&self) -> bool {
         let VariantRefs {
             get_table,
+            page_run_record,
             typed_aliases,
             variant_held,
+            bound_to_var,
             handed_back,
             filter_page_record,
         } = self;
         !get_table
+            && !page_run_record
             && filter_page_record.is_none()
             && typed_aliases
                 .iter()
                 .all(|(a, b, _)| a.strong_count() == 0 || b.strong_count() == 0)
             && variant_held.iter().all(|h| h.strong_count() == 0)
+            && bound_to_var.iter().all(|h| h.strong_count() == 0)
             && handed_back.iter().all(|e| e.handle.strong_count() == 0)
     }
 
@@ -284,6 +297,22 @@ impl VariantRefs {
             .iter()
             .filter_map(|e| Some((e.handle.upgrade()?, e.into_var_parameter)))
             .filter(|(h, _)| holds_buffer(h, current))
+    }
+
+    /// Notes `handle`, the RecordRef of a RecordRef place that a call binds to a `var` Variant parameter
+    /// (`AuxSite::IntoVarVariant`). BC does not compile that call (AL0133, corpus PR 2757, must-not-compile 6216), the checker lets
+    /// it through: `Page.Run` of it refuses once it is not open (`unopened_refs.rs`). A Variant shares the handle of a RecordRef
+    /// that is not open (`own_copy`), so the note holds for every Variant that has it.
+    pub(crate) fn note_bound_to_var(&mut self, handle: &Lib) {
+        if !self.bound_to_var(handle) {
+            self.bound_to_var.retain(|h| h.strong_count() > 0);
+            self.bound_to_var.push(Rc::downgrade(handle));
+        }
+    }
+
+    /// Whether a call bound the RecordRef `handle` to a `var` Variant parameter (`note_bound_to_var`).
+    pub(crate) fn bound_to_var(&self, handle: &Lib) -> bool {
+        self.bound_to_var.iter().any(|h| h.as_ptr() == Rc::as_ptr(handle))
     }
 
     /// Notes `handle` as held by a Variant: a Variant's copy, or a RecordRef bound to a `var` Variant parameter.
