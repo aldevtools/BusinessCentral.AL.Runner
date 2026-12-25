@@ -1,4 +1,4 @@
-// Log, tables and reports of the cells in Views.al, Marks.al and MarkedOnly.al.
+// Log, tables and reports of the cells in Views.al, Marks.al, MarkedOnly.al and Orders.al.
 codeunit 95301 "RHV Log"
 {
     SingleInstance = true;
@@ -6,6 +6,7 @@ codeunit 95301 "RHV Log"
     var
         Text: TextBuilder;
         Calls: Integer;
+        Plan: Text;
 
     procedure Add(Entry: Text)
     begin
@@ -23,6 +24,16 @@ codeunit 95301 "RHV Log"
     begin
         Calls += 1;
         exit(Calls);
+    end;
+
+    procedure SetPlan(NewPlan: Text)
+    begin
+        Plan := NewPlan;
+    end;
+
+    procedure GetPlan(): Text
+    begin
+        exit(Plan);
     end;
 }
 

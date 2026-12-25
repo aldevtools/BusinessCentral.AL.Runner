@@ -1,6 +1,7 @@
 //! A Run or RunModal of a report instance that is running now, or of a report variable that already ran.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// A Run or RunModal (`id`) of report variable `inst` from the routine of instance `running`, refused when the variable
@@ -125,6 +126,22 @@ impl Session {
             && (self.pages.trigger_kinds.last()).is_some_and(|t| t.kind == crate::pages::TriggerKind::OpenPage)
             && !self.report.report_trigger.is_some_and(|(depth, _)| in_run(depth));
         (report_trigger || open_page).then_some(run.shows_page)
+    }
+
+    /// Whether a Run or RunModal (`id`) of report variable `inst` opens the request page: `report_shows_page`, except for
+    /// the RunModal a [ReportHandler] makes of the report it got from a static `RunModal(id, false)`, with the page left as
+    /// it was. That run has no request page (`report-handler-nested-run`); the getter stays refused there.
+    pub(super) fn variable_run_shows_page(&self, id: BuiltinId, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
+        let handed_without_page = self.report.handed_over.last() == Some(&(schema.object, false));
+        let flag_unread = matches!(
+            inst.borrow().globals[schema.report().request_flag_slot],
+            Value::Integer(REQUEST_PAGE_OFF_UNPINNED_GETTER)
+        );
+        if id == ids::REPORT_RUNMODAL_1 && handed_without_page && flag_unread {
+            assume(Assumption::ReportHandlerNestedRun);
+            return Ok(false);
+        }
+        Self::report_shows_page(inst, schema)
     }
 }
 
