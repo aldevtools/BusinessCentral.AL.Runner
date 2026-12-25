@@ -3,7 +3,7 @@
 use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal, unsupported};
-use crate::ops::keep_18_digits;
+use crate::ops::{digits_18, keep_18_digits};
 use crate::value::Value;
 use rust_decimal::{Decimal, RoundingStrategy};
 
@@ -157,48 +157,71 @@ fn power(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
 /// The last exponent BC multiplies out; from 2147483647 on it answers a double (Huge_1 of corpus pull request 2028).
 const LAST_WHOLE_EXPONENT: u32 = 2_147_483_646;
 
-/// The last exponent whose plain results the pinned corpus covers; past it every answer runs through the assumption.
-const LAST_PINNED_EXPONENT: u32 = 10_000;
+/// The last exponent of the loop this rule replaced. Past it that loop gave a double, so every answer runs through the
+/// assumption. The pinned corpus itself goes up to 1000 (`Power(1, 1000)`, `Power(10, 1000)`).
+const LAST_LOOP_EXPONENT: u32 = 10_000;
 
 /// `base` to the whole power `n`: square and multiply, the lowest bit of `n` first, no square after the last bit. The base
 /// is kept to 18 digits first, and every product as [`Products::times`] keeps it. `cut` says that the exponent was cut.
 ///
 /// The order and the rounding are measured by corpus pull request 2028 and the probe of the assumption
-/// `power-whole-exponent-products`. An answer that follows from exact products alone is pinned, and so is one whose
-/// last product alone is cut to 18 digits: `Power(2, 62)` into a BigInteger is 4611686018427387900
-/// (corpus:"LT SyT Round"/LT_BU_Power_LargeResultPrecision, corpus:"LT CQ Odd Leads"/Item40_PowerPrecision). Every other
-/// answer is marked, an overflow and a zero too.
-fn whole_power(base: Decimal, mut n: u32, cut: bool) -> Out {
+/// `power-whole-exponent-products`. Clean without it are the answers one rounding of the exact power to 18 digits gives, as
+/// `Power(2, 62)` into a BigInteger, 4611686018427387900 (corpus:"LT SyT Round"/LT_BU_Power_LargeResultPrecision,
+/// corpus:"LT CQ Odd Leads"/Item40_PowerPrecision), and `Power(1.1, 30)` (corpus:"LT PnB Format Round Power"/Power_ExactAndFractional),
+/// and the overflow of a power far past the range (corpus:"PA Scalar Contracts"/Round_PrecisionAndPower, `power_2_100`).
+fn whole_power(base: Decimal, n: u32, cut: bool) -> Out {
     let mut square = keep_18_digits(base).normalize();
+    let beyond = cut || n > LAST_LOOP_EXPONENT;
+    let base_cut = square != base;
     let mut products = Products {
-        assumed: cut || n > LAST_PINNED_EXPONENT || square != base,
-        cut: false,
+        assumed: beyond || (n != 0 && past_18(square)),
+        cut: base_cut,
     };
-    let mut result = Some(Decimal::ONE);
-    while let Some(r) = result {
-        if n & 1 == 1 {
-            result = products.times(r, square);
+    let mut result = None;
+    let mut bits = n;
+    while bits != 0 {
+        if bits & 1 == 1 {
+            // The first factor is the result as it is: no product with 1, which would count as a use of a cut factor.
+            result = match result {
+                None => Some(square),
+                Some(r) => match products.times(r, square) {
+                    None => return power_overflow(base, n, beyond || base_cut, &products),
+                    product => product,
+                },
+            };
         }
-        n >>= 1;
-        if n == 0 || result.is_none() {
-            break;
-        }
-        match products.times(square, square) {
-            Some(s) => square = s,
-            None => result = None,
+        bits >>= 1;
+        if bits != 0 {
+            square = match products.times(square, square) {
+                None => return power_overflow(base, n, beyond || base_cut, &products),
+                Some(s) => s,
+            };
         }
     }
     if products.assumed {
         assume(Assumption::PowerWholeExponentProducts);
     }
-    result.map_or_else(overflow, |r| Ok(Value::Decimal(r)))
+    Ok(Value::Decimal(result.unwrap_or(Decimal::ONE)))
+}
+
+/// The overflow of `base` to the whole power `n`. After a rounded factor it runs through the assumption, unless the true
+/// power is past twice the largest Decimal: then no rounding decides it. `beyond`: an argument was cut to 18 digits, or `n` is
+/// past [`LAST_LOOP_EXPONENT`]; then the answer is marked in any case.
+fn power_overflow(base: Decimal, n: u32, beyond: bool, products: &Products) -> Out {
+    use rust_decimal::prelude::ToPrimitive;
+    let ln = |d: Decimal| d.abs().to_f64().map_or(0.0, f64::ln);
+    let far = f64::from(n) * ln(base) > ln(Decimal::MAX) + std::f64::consts::LN_2;
+    if beyond || (products.assumed && !far) {
+        assume(Assumption::PowerWholeExponentProducts);
+    }
+    overflow()
 }
 
 /// The products of one [`whole_power`], and what is known of them.
 struct Products {
-    /// Whether the answer rests on a rounding no pinned test shows.
+    /// Whether the answer rests on a rounding, or on a number of decimals, that no pinned test shows.
     assumed: bool,
-    /// Whether the last product was cut to 18 digits.
+    /// Whether the last product was rounded.
     cut: bool,
 }
 
@@ -209,12 +232,35 @@ impl Products {
         // Every earlier product is a factor of this one or of a later one.
         self.assumed |= self.cut;
         let product = a.checked_mul(b)?;
-        let exact = product.scale() == a.scale() + b.scale() || a.is_zero() || b.is_zero();
-        self.assumed |= !exact;
         let kept = keep_18_digits(product).normalize();
-        self.cut = kept != product;
+        let exact = product.scale() == a.scale() + b.scale() || a.is_zero() || b.is_zero();
+        self.cut = !exact || kept != product;
+        // Marked: two roundings that differ from one; more than 18 decimals; and more than 18 digits, which `keep_18_digits`
+        // leaves where its round-up passes the largest Decimal. No cell measures that last one for `Power`; the owner of the
+        // limit is `ops/decimal_overflow.rs` (assumption `decimal-limit-rounds-down`).
+        self.assumed |= !(exact || is_rounded_once(a, b, kept)) || past_18(kept);
         Some(kept)
     }
+}
+
+/// Whether `d`, normalized, has more than 18 decimals or more than 18 significant digits.
+fn past_18(d: Decimal) -> bool {
+    d.scale() > 18 || !digits_18(d)
+}
+
+/// Whether `kept` is the exact product `a * b` rounded once to 18 significant digits, half away from zero.
+fn is_rounded_once(a: Decimal, b: Decimal, kept: Decimal) -> bool {
+    let digits = |d: Decimal| d.mantissa().unsigned_abs();
+    let Some(product) = digits(a).checked_mul(digits(b)) else {
+        return false;
+    };
+    let unit = 10u128.pow(product.checked_ilog10().map_or(0, |last| last.saturating_sub(17)));
+    let rounded = (product + unit / 2) / unit * unit;
+    // Both at the scale of the exact product; `kept` has fewer decimals.
+    10u128
+        .checked_pow((a.scale() + b.scale()).saturating_sub(kept.scale()))
+        .and_then(|shift| digits(kept).checked_mul(shift))
+        == Some(rounded)
 }
 
 #[cfg(test)]
@@ -448,7 +494,8 @@ mod tests {
             take_hits().contains(&Assumption::PowerWholeExponentProducts)
         };
         let int = Value::Integer;
-        // Exact, or cut to 18 digits by the last product alone, and an overflow of exact factors.
+        // Exact, or cut to 18 digits by the last product alone (2^64: a last square), and an overflow of exact factors.
+        // 1.1^30 has 30 decimals, and one rounding gives the same; 2^100 and up overflow whatever a rounded square holds.
         for (b, e) in [
             ("2", 10),
             ("1.50", 2),
@@ -460,29 +507,43 @@ mod tests {
             ("7", 25),
             ("10", 100),
             ("1", 10_000),
+            ("2", 64),
+            ("1.1", 30),
+            ("2", 100),
+            ("2", 200),
+            ("-2", 1000),
+            ("0.1", 18),
+            // One rounding of the base, as the result.
+            ("1.2345678901234567891", 1),
+            ("1.2345678901234567891", 0),
         ] {
             assert!(!marked(d(b), int(e)), "Power({b}, {e})");
         }
         // A negative or fractional exponent is not of this rule.
         assert!(!marked(d("3"), int(-1)));
         assert!(!marked(d("2"), d("0.5")));
-        // A rounded factor; a product past 28 decimals, also with fewer than 18 digits; a zero; an overflow; the exponent.
+        // A rounded factor; a product past 28 decimals, also with fewer than 18 digits; a zero; more than 18 decimals; two
+        // roundings; an overflow near the limit; the exponent.
         for (b, e) in [
             ("1.0001", 100),
             ("4", 33),
             ("0.0504", 10),
             ("0.125", 11),
             ("0.0001", 8),
-            ("2", 200),
+            ("0.1", 19),
+            ("0.0000000000000000001", 1),
+            ("1.00000047437854083", 2),
+            ("2", 96),
+            ("2", 97),
             ("1", 10_001),
             ("1.0001", 1_000_000),
         ] {
             assert!(marked(d(b), int(e)), "Power({b}, {e})");
         }
         // An argument of more than 18 digits.
-        assert!(marked(d("1.2345678901234567891"), int(1)));
+        assert!(marked(d("1.2345678901234567891"), int(2)));
         assert!(marked(d("2"), d("3.0000000000000000001")));
-        assert!(marked(Value::BigInteger(1_234_567_890_123_456_789), int(1)));
+        assert!(marked(Value::BigInteger(1_234_567_890_123_456_789), int(2)));
     }
 
     /// Cells of corpus pull request 2028 and of the assumption's probe, until the pinned corpus has them.

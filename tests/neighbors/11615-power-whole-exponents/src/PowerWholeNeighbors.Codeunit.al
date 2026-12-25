@@ -121,7 +121,7 @@ codeunit 50100 "Power Whole Neighbors"
     end;
 
     [Test]
-    procedure LongLiteralBase()
+    procedure Same_LongLiteralBase()
     begin
         Same(Power(1.2345678901234567891, 2), 1.52415787532388368);
     end;
@@ -165,11 +165,47 @@ codeunit 50100 "Power Whole Neighbors"
     end;
 
     [Test]
-    procedure OverflowInUsedTry()
+    procedure Same_OverflowFarPastTheRangeInUsedTry()
     begin
         if TryPower(2, 200) then
             Error('no error');
         ExpectOverflow();
+    end;
+
+    [Test]
+    procedure MoreThan18Decimals()
+    var
+        D: Decimal;
+    begin
+        D := 0.1;
+        Same(Power(D, 19) * 10000000000.0, 0.000000001);
+    end;
+
+    [Test]
+    procedure OverflowNearTheLimit()
+    var
+        R: Decimal;
+    begin
+        asserterror R := Power(2, 97);
+        ExpectOverflow();
+    end;
+
+    [Test]
+    procedure Same_LastSquareRounded()
+    var
+        D: Decimal;
+    begin
+        D := 2;
+        Same(Power(D, 64) / 100000.0, 184467440737095.516);
+    end;
+
+    [Test]
+    procedure Same_ThirtyDecimalsRoundedOnce()
+    var
+        D: Decimal;
+    begin
+        D := 1.1;
+        Same(Power(D, 30), 17.4494022688864073);
     end;
 
     [Test]
