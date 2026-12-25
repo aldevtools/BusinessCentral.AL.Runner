@@ -426,7 +426,10 @@ impl Session {
         let itself = Rc::ptr_eq(src, rec);
         let (group, filters) = {
             let s = src.borrow();
-            (s.filter_group, if itself { Default::default() } else { s.filters.clone() })
+            (
+                s.filter_group,
+                if itself { Default::default() } else { s.filters.clone() },
+            )
         };
         let mut r = rec.borrow_mut();
         // The rest answers as before: the same group on both, and a self copy without filters.
