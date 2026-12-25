@@ -413,9 +413,9 @@ impl Session {
         };
         let given = given.clone();
         self.error_finals = None;
-        self.variant_refs.note_filter_page_record(record.as_ref());
+        self.variant_refs.note_filter_page_record(record.as_ref(), Some(&given));
         let dispatched = self.ui_filter_page(handed);
-        self.variant_refs.note_filter_page_record(None);
+        self.variant_refs.note_filter_page_record(None, None);
         let (outcome, left) = match dispatched {
             Ok(None) => return Ok(false),
             Ok(Some((answer, left))) => (Ok(answer), left),

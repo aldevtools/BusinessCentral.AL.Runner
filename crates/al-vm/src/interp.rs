@@ -2235,6 +2235,11 @@ impl Session {
             {
                 if matches!(self.place_type(p, f), RtType::Variant) {
                     self.variant_refs.variant_copy(h)
+                } else if self.variant_refs.filter_page_handler_runs()
+                    && let Ok(Value::Library(_, slot)) = self.read(p, f)
+                    && let Some(handed) = self.variant_refs.assign_to_handed(h, &slot)
+                {
+                    handed
                 } else {
                     self.variant_refs
                         .copy_typed_alias(h, crate::recordref_variant::PairMade::Assignment)

@@ -51,6 +51,8 @@ pub(crate) struct VariantRefs {
     /// The record a `FilterPageBuilder` control holds while its `[FilterPageHandler]` runs (filterpage.rs): the
     /// builder's two holds on it are no other RecordRef, since the control takes what the handler's RecordRef ends on.
     filter_page_record: Option<std::rc::Weak<RefCell<RecordState>>>,
+    /// The RecordRef that handler was given: `:=` into it writes this handle (`assign_to_handed`).
+    filter_page_handed: Option<WeakLib>,
 }
 
 /// A RecordRef handle the write-back of a `var` RecordRef parameter handed back (`VariantRefs::note_handed_back`).
@@ -176,6 +178,7 @@ impl VariantRefs {
             bound_to_var,
             handed_back,
             filter_page_record,
+            filter_page_handed,
         } = self;
         !get_table
             && !page_run_record
@@ -184,6 +187,7 @@ impl VariantRefs {
             && bound_to_var.is_empty()
             && handed_back.is_empty()
             && filter_page_record.is_none()
+            && filter_page_handed.is_none()
     }
 
     /// Holds what a new session holds as far as code can tell: no `GetTable` runs, every Variant-held handle is gone and
@@ -199,10 +203,12 @@ impl VariantRefs {
             bound_to_var,
             handed_back,
             filter_page_record,
+            filter_page_handed,
         } = self;
         !get_table
             && !page_run_record
             && filter_page_record.is_none()
+            && filter_page_handed.is_none()
             && typed_aliases
                 .iter()
                 .all(|(a, b, _)| a.strong_count() == 0 || b.strong_count() == 0)
@@ -400,9 +406,40 @@ impl VariantRefs {
         Ok(Some(current.clone()))
     }
 
-    /// Notes the record a `FilterPageBuilder` hands to its handler, or with `None` that the handler returned.
-    pub(crate) fn note_filter_page_record(&mut self, record: Option<&crate::records::Rec>) {
+    /// Notes the record a `FilterPageBuilder` hands to its handler and the RecordRef it hands it in, or with `None` that the
+    /// handler returned.
+    pub(crate) fn note_filter_page_record(&mut self, record: Option<&crate::records::Rec>, handed: Option<&Lib>) {
         self.filter_page_record = record.map(Rc::downgrade);
+        self.filter_page_handed = handed.map(Rc::downgrade);
+    }
+
+    /// Whether a `[FilterPageHandler]` runs.
+    pub(crate) fn filter_page_handler_runs(&self) -> bool {
+        self.filter_page_handed.is_some()
+    }
+
+    /// `slot := source` while `slot` holds the RecordRef a `[FilterPageHandler]` was given: the handle stays and takes what
+    /// the assignment gives, so the caller's RecordRef of `AddRecordRef` shows it while the handler still runs (assumption
+    /// `filter-page-handler-record-ref`: B_Assign_Set9, B_Assign_Untouched, B_AssignThenSet7_Untouched,
+    /// B_AssignChild_Untouched). `None` for every other RecordRef.
+    pub(crate) fn assign_to_handed(&mut self, source: &Lib, slot: &Lib) -> Option<Value> {
+        if !std::ptr::eq(self.filter_page_handed.as_ref()?.as_ptr(), Rc::as_ptr(slot)) {
+            return None;
+        }
+        let Value::Library(kind, copy) = self.copy_typed_alias(source, PairMade::Assignment) else {
+            return None;
+        };
+        if !Rc::ptr_eq(&copy, slot) {
+            assumptions::assume(Assumption::FilterPageHandlerRecordRef);
+            let value = std::mem::replace(&mut *copy.borrow_mut(), LibraryValue::Empty);
+            *slot.borrow_mut() = value;
+            for (_, b, _) in &mut self.typed_aliases {
+                if std::ptr::eq(b.as_ptr(), Rc::as_ptr(&copy)) {
+                    *b = Rc::downgrade(slot);
+                }
+            }
+        }
+        Some(Value::Library(kind, slot.clone()))
     }
 
     /// GetTable on the copy of a typed alias pair (an assigned RecordRef or a by-value subscriber argument) with a Record of the
