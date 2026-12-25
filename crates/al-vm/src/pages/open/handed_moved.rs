@@ -159,7 +159,7 @@ impl Session {
         let rec = self.page_rec(st);
         let (before, moved, served) = {
             let s = st.borrow();
-            let served = s.modal || !rec.borrow().temporary;
+            let served = Self::runs_row_rule(&s, &rec);
             let run = self.card_run_by_al_code(st) && (served || s.variable_runs.run_shows_kept_form);
             let before = s.rec_before_onopenpage.clone().filter(|_| run);
             (before, s.rec_moved_from_before_onopenpage, served)
@@ -211,12 +211,17 @@ impl Session {
             && !self.page_rec(st).borrow().marked_only
     }
 
+    /// Whether the run of page state `s` follows the row rule over `rec`: any modal run, and a Run over a stored source.
+    fn runs_row_rule(s: &PageState, rec: &Rec) -> bool {
+        s.modal || !rec.borrow().temporary
+    }
+
     /// Whether Card `st`, whose OnFindRecord has no row for `=`, is asked `=><` next because the view hides the stored row Rec
     /// stands on: opened by AL code, run modally over any source or with Run over a stored one (cells S_{FM,FR,LFM,BM,BR}_*_{v,vo} and
     /// ST_{FM,LFM,BM}_*_v of corpus PR 2701, which show the row and not the calls: that `=` is asked first is not measured).
     pub(super) fn card_asks_past_hidden_row(&mut self, st: &St) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
-        if !self.card_run_by_al_code(st) || !(st.borrow().modal || !rec.borrow().temporary) {
+        if !self.card_run_by_al_code(st) || !Self::runs_row_rule(&st.borrow(), &rec) {
             return Ok(false);
         }
         let Some(row) = self.stored_row(&rec)? else {
