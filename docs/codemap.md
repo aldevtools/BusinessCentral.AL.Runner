@@ -68,6 +68,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `filter_at_sign.rs`: `@` alone and `<>@` alone answer as BC reads the rows. Entry: `AtSignRows`.
 - `filter_date.rs`: Date and DateFormula filter texts that are words. Entry: `date_filter_value`.
 - `filter_collation.rs`: Filters on unmeasured letters. Entry: `collation_refusal`.
+- `filter_ranges.rs`: The ranges a list filter (`4|2|3`) is after BC's join. Entries: `join`, `list_text`.
 - `format.rs`: `Format(Value [, Length] [, FormatNumber])`. Entry: `FormatCtx`.
 - `format/length.rs`: What a length does in `Format`.
 - `format_json.rs`: `Format` of a JsonObject, JsonArray, JsonValue or JsonToken. Entry: `format_json`.

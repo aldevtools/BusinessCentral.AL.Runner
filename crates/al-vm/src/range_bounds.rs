@@ -74,30 +74,29 @@ impl Session {
     fn bound_of_list(&self, asked: &Asked, parts: &[FilterExpr]) -> Result<Value, Signal> {
         let expr = &asked.filter.expr;
         let field = &asked.t.fields[asked.filter.field];
-        let as_set = self.asked_text(asked, expr)?;
         // A wildcard anywhere in a list leaves it without a bound, as a wildcard alone does. Measured on a Code field.
         let wildcard = |p: &FilterExpr| matches!(p, FilterExpr::Like(..) | FilterExpr::NotLike(..));
         if matches!(field.ty, RtType::Code(_)) && parts.iter().any(wildcard) {
             assume(Assumption::FilterListRangesJoined);
-            return self.no_bound(asked, &as_set);
+            return self.no_bound(asked, &self.asked_text(asked, expr)?);
         }
         // A Code field the database stores as a number may sort its values as numbers: not measured.
         let joined = match field.code_storage {
             CodeStorage::Text => join(expr),
             _ => None,
         };
-        let list = match joined {
+        let ranges = match joined {
             Some(Joined::One(range)) => {
                 assume(Assumption::FilterListRangesJoined);
                 return self.bound_of_range(asked, &range);
             }
-            Some(Joined::Several(ranges)) => {
-                let texts: Result<Vec<_>, _> = ranges.iter().map(|r| self.asked_text(asked, r)).collect();
-                list_text(&texts?)
-            }
-            None => as_set.clone(),
+            Some(Joined::Several(ranges)) => ranges,
+            None => vec![expr.clone()],
         };
-        if list != as_set {
+        let texts: Result<Vec<_>, _> = ranges.iter().map(|r| self.asked_text(asked, r)).collect();
+        let list = list_text(&texts?);
+        // The list as set, where it is the joined one, is pinned (corpus:"LT P68 Range MinMax").
+        if list != self.asked_text(asked, expr)? {
             assume(Assumption::FilterListRangesJoined);
         }
         Err(self.more_than_one_range(asked, &list))
@@ -114,6 +113,11 @@ impl Session {
         use FilterExpr as F;
         match range {
             F::Eq(v) => Ok(v.clone()),
+            // `3..3` alone. Measured on an Integer field.
+            F::RangeSame(v @ Value::Integer(_)) => {
+                assume(Assumption::FilterListRangesJoined);
+                Ok(v.clone())
+            }
             F::Gt(v) | F::Ge(v) if !asked.upper => Ok(v.clone()),
             F::Lt(v) | F::Le(v) if asked.upper => Ok(v.clone()),
             F::Range(Some(v), _) if !asked.upper => Ok(v.clone()),

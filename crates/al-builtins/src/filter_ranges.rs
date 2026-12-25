@@ -45,6 +45,10 @@ pub fn join(e: &FilterExpr) -> Option<Joined> {
     spans.sort_by(|a, b| low_order(&a.low, &b.low));
     let mut joined: Vec<Span> = Vec::with_capacity(spans.len());
     for next in spans {
+        // `<4|>3` beside a third part: how BC joins that part is not measured for all orders (`<>3|<>4|4` leaves no gap).
+        if parts.len() > 2 && joined.last().is_some_and(|last| empty_gap(last, &next)) {
+            return None;
+        }
         match joined.last_mut() {
             Some(last) if high_order(&next.high, &last.high).is_le() => {}
             Some(last) if touches(last, &next) => last.high = next.high,
@@ -133,11 +137,15 @@ fn touches(last: &Span, next: &Span) -> bool {
         return true;
     };
     match order(low, high) {
-        // `<4|>3` stays two ranges where 4 follows 3, although no value lies between.
-        Ordering::Less => *high_in || *low_in || !follows(low, high),
+        Ordering::Less => !empty_gap(last, next),
         Ordering::Equal => *high_in || *low_in,
         Ordering::Greater => *high_in && *low_in && follows(high, low),
     }
+}
+
+/// Whether the two are `<4` and `>3`, where 4 follows 3: they stay two ranges, although no value lies between.
+fn empty_gap(last: &Span, next: &Span) -> bool {
+    matches!((&last.high, &next.low), (Some((high, false)), Some((low, false))) if follows(low, high))
 }
 
 /// Whether `b` is the next value after `a`, for the types whose neighbors join (an Option and an Enum by ordinal). Values of the
