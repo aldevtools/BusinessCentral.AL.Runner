@@ -52,7 +52,7 @@ NRO Probed Tests::Probed_ColumnFilterProperty	ASSUMED query-reopen-rows-left cor
 NRO Probed Tests::Probed_ExtendedTable	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::MainRuns_PinnedOrderOverAnExtendedTable	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::MainRuns_PinnedOrderWithAWriteToAnotherTable	ASSUMED query-reopen-rows-left corpus pull request 2750
-NRO Probed Tests::Probed_SaveAsCsvBetween	ASSUMED query-save-ends-open-rows corpus pull request 2750
+NRO Probed Tests::Probed_SaveAsCsvBetween	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::Probed_ReadStateProperty	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::Probed_ReverseSign	ASSUMED query-reopen-rows-left corpus pull request 2750
 NRO Probed Tests::MainRuns_PinnedOrderWithAWriteBeforeTheFirstRead	ASSUMED query-reopen-rows-left corpus pull request 2750
