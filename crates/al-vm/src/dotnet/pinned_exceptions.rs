@@ -126,8 +126,15 @@ pub(super) fn signal(
     zip_archive(kind, clr_type, member, e)
 }
 
+/// .NET's two messages for a missing element (corpus PR 2774, the `*_ModulusMissing` and `*_ExponentMissing` cells).
+const RSA_KEY_ELEMENT_MISSING: [&str; 2] = [
+    "Input string does not contain a valid encoding of the 'RSA' 'Modulus' parameter.",
+    "Input string does not contain a valid encoding of the 'RSA' 'Exponent' parameter.",
+];
+
 /// `FromXmlString` of an RSA key that does not parse (corpus PR 2774, codeunit "NET RSA Key Xml Tests", assumption
 /// `dotnet-rsa-key-xml-error`): XML that cannot be read, a key without `Modulus` or `Exponent`, a part that is not Base64.
+/// The text holds `FromXmlString` whatever letter case AL writes (corpus PR 2802, codeunit "LT Rsa FromXml Member Case").
 /// An error of the crypto library itself (another exception type, or a `CryptographicException` of another kind) stays refused.
 fn rsa_key_xml(
     kind: MemberKind,
@@ -149,10 +156,10 @@ fn rsa_key_xml(
     }
     let code = match e.clr_type.as_str() {
         "System.FormatException" => "DotNetInvoke:Format",
-        // The XML reader's own error is the inner exception; a missing element is told by how .NET's text begins.
+        // The XML reader's own error is the inner exception.
         "System.Security.Cryptography.CryptographicException"
             if e.inner.first().is_some_and(|(t, _)| t == "System.Xml.XmlException")
-                || e.message.starts_with("Input string does not contain a valid encoding") =>
+                || RSA_KEY_ELEMENT_MISSING.contains(&e.message.as_str()) =>
         {
             "DotNetInvoke:Cryptographic"
         }

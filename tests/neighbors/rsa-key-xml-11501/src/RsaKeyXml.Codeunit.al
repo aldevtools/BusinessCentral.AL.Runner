@@ -1,3 +1,11 @@
+dotnet
+{
+    assembly("mscorlib")
+    {
+        type("System.Security.Cryptography.RSA"; RkxRsa) { }
+    }
+}
+
 // Neighbors of the pinned RSA.FromXmlString errors (al-runner issue 11501, assumption dotnet-rsa-key-xml-error).
 codeunit 78640 "RKX Tests"
 {
@@ -15,6 +23,7 @@ codeunit 78640 "RKX Tests"
     begin
         asserterror SignCsp('<RSAKeyValue><Modulus>AQAB</Modulus></RSAKeyValue>');
         ExpectCode('DotNetInvoke:Cryptographic');
+        ExpectText('A call to System.Security.Cryptography.RSACryptoServiceProvider.FromXmlString failed with this message: Input string does not contain a valid encoding of the ''RSA'' ''Exponent'' parameter.');
     end;
 
     [Test]
@@ -22,6 +31,31 @@ codeunit 78640 "RKX Tests"
     begin
         asserterror EncryptRsa('<RSAKeyValue><Modulus>!!!</Modulus><Exponent>AQAB</Exponent></RSAKeyValue>');
         ExpectCode('DotNetInvoke:Format');
+    end;
+
+    [Test]
+    procedure DotNetLowerCaseMemberRaises()
+    var
+        Rsa: DotNet RkxRsa;
+    begin
+        Rsa := Rsa.Create();
+        asserterror Rsa.fromxmlstring('');
+        ExpectText(NotReadText());
+    end;
+
+    [Test]
+    procedure DotNetUpperCaseMemberRaises()
+    var
+        Rsa: DotNet RkxRsa;
+    begin
+        Rsa := Rsa.Create();
+        asserterror Rsa.FROMXMLSTRING('<RSAKeyValue></Other>');
+        ExpectText(NotReadText());
+    end;
+
+    local procedure NotReadText(): Text
+    begin
+        exit('A call to System.Security.Cryptography.RSAWrapper.FromXmlString failed with this message: The provided XML could not be read.');
     end;
 
     [Test]
@@ -74,6 +108,12 @@ codeunit 78640 "RKX Tests"
         Blob.CreateInStream(InStr);
         OutBlob.CreateOutStream(OutStr);
         RSA.Encrypt(KeyXml, InStr, true, OutStr);
+    end;
+
+    local procedure ExpectText(Expected: Text)
+    begin
+        if GetLastErrorText() <> Expected then
+            Error('text: %1', GetLastErrorText());
     end;
 
     local procedure ExpectCode(Expected: Text)
