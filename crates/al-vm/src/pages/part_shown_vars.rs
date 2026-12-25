@@ -11,7 +11,6 @@
 //! client that no cell measures, a call that fails, a `CurrPage.SaveRecord` and a host's own Update outside OnAfterGetCurrRecord and actions drop them and stop
 //! the noting, so those reads show the variables as they are. Reads: `shown_var` (from `control_value_read`).
 
-use al_builtins::value::TextConstFrom;
 use super::code_close_veto::TriggerKind;
 use super::no_source_part_pins::parts_of;
 use super::pinned_body::page_table;
@@ -20,6 +19,7 @@ use super::*;
 use crate::globaltriggers::GlobalOp;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
+use al_builtins::value::TextConstFrom;
 
 /// Page triggers that make a part's refresh its own matter: no cell has one.
 const PART_ROW_TRIGGERS: [&str; 4] = [
@@ -115,7 +115,10 @@ impl Session {
             (PageMethod::AsInteger, Value::Integer(_))
                 | (PageMethod::AsBoolean, Value::Boolean(_))
                 | (PageMethod::AsDecimal, Value::Decimal(_))
-                | (PageMethod::AssertEquals, Value::Text(_) | Value::TextConst(_, TextConstFrom::Label))
+                | (
+                    PageMethod::AssertEquals,
+                    Value::Text(_) | Value::TextConst(_, TextConstFrom::Label)
+                )
         )
     }
 

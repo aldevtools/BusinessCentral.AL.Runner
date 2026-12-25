@@ -35,6 +35,8 @@ pub enum Reader<'a> {
     Operator,
     /// An AL condition (`if V then`).
     Condition,
+    /// The tested value or a label of `in` or `case`.
+    CaseLabel,
     /// An argument of a .NET member, or of `GetDotNetType`. Not measured on BC: a Label goes as its text, as before.
     DotNet,
     /// A page control whose source is the Variant. Not measured on BC: a Label shows its text, as before.
@@ -71,6 +73,7 @@ pub fn read_text_constant(v: Value, reader: Reader<'_>) -> Result<Value, Signal>
                 Reader::BuiltinByRef(name) => format!("handed by reference to {name}"),
                 Reader::Operator => "used as an operand of an operator".to_string(),
                 Reader::Condition => "used as a condition".to_string(),
+                Reader::CaseLabel => "compared by in or case".to_string(),
                 Reader::DotNet => "handed to .NET".to_string(),
                 Reader::PageControl => "shown by a page control".to_string(),
             };

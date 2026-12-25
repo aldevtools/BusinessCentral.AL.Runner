@@ -5563,7 +5563,7 @@ fn image_handler_of_a_stream_never_created_raises_not_initialized() {
 fn a_label_in_a_variant_goes_to_dotnet_as_its_text() {
     let host = Fake::new(|r| match r {
         Req::Construct(..) => reply(handle(7, "System.Text.StringBuilder")),
-        Req::Invoke(DotNetTarget::Handle(7), m, a) if m == "Append" => {
+        Req::Invoke(DotNetTarget::Instance(_), m, a) if m == "Append" => {
             assert!(matches!(&a[0].value, DotNetValue::Str(s) if s == "abc"), "{a:?}");
             reply(handle(7, "System.Text.StringBuilder"))
         }

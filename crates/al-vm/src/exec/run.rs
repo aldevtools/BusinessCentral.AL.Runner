@@ -9,6 +9,7 @@ use al_builtins::conv::text_constant;
 use al_builtins::describe::Describe;
 use al_builtins::native::{ErrorOrigin, Signal};
 use al_builtins::ops;
+use al_builtins::sqlcount::Cmp;
 use al_builtins::value::{RtType, Value};
 
 /// The value in register `r`: a temporary is moved out (so it holds nothing alive afterwards), a local is cloned.
@@ -69,6 +70,16 @@ fn release(f: &mut Frame, r: u16, nl: u16) {
             *slot = Value::Null;
         }
     }
+}
+
+/// `test` of the value that `in` or `case` tests and one of its labels: a Label that a Variant holds is its text on either side.
+#[inline(always)]
+fn label_test<T>(v: &Value, label: &Value, test: impl Fn(&Value, &Value) -> Result<T, Signal>) -> Result<T, Signal> {
+    if matches!(v, Value::TextConst(..)) || matches!(label, Value::TextConst(..)) {
+        let text = |v: &Value| text_constant::read_text_constant(v.clone(), text_constant::Reader::CaseLabel);
+        return test(&text(v)?, &text(label)?);
+    }
+    test(v, label)
 }
 
 /// An operator's result on registers `$a` and `$b` in `run_range`. An error goes on, unless it is a comparison without an answer in
@@ -507,20 +518,20 @@ impl Session {
                 Op::AppendText { s, old, a } => self.op_append(&chunk.appends[s as usize], f, old, a, nl)?,
                 Op::JumpEq { a, b, t } => {
                     let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
-                    if or_open!([self chunk f pc], ops::compare(x, y), a, b) == std::cmp::Ordering::Equal {
+                    if or_open!([self chunk f pc], label_test(x, y, ops::compare), a, b) == std::cmp::Ordering::Equal {
                         pc = t as usize;
                     }
                 }
                 // The ends of a range of `in [a .. z]` and of a `case`: see `ops::range_end`.
                 Op::JumpLt { a, b, t } => {
                     let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
-                    if or_open!([self chunk f pc], ops::range_end(al_builtins::sqlcount::Cmp::Lt, x, y), a, b) {
+                    if or_open!([self chunk f pc], label_test(x, y, |x, y| ops::range_end(Cmp::Lt, x, y)), a, b) {
                         pc = t as usize;
                     }
                 }
                 Op::JumpGt { a, b, t } => {
                     let (x, y) = (&f.locals[a as usize], &f.locals[b as usize]);
-                    if or_open!([self chunk f pc], ops::range_end(al_builtins::sqlcount::Cmp::Gt, x, y), a, b) {
+                    if or_open!([self chunk f pc], label_test(x, y, |x, y| ops::range_end(Cmp::Gt, x, y)), a, b) {
                         pc = t as usize;
                     }
                 }

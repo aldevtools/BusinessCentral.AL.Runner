@@ -11,7 +11,7 @@
 
 use crate::library_kind::LibraryKind;
 use crate::native::{Signal, raise};
-use crate::value::{LibraryValue, RtType, Value, TextConstFrom};
+use crate::value::{LibraryValue, RtType, TextConstFrom, Value};
 
 /// The source kinds the probe measured.
 #[derive(Clone, Copy, PartialEq, Eq)]

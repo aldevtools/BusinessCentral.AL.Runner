@@ -210,6 +210,8 @@ codeunit 50108 "LVF Readers"
         Check(GetLastErrorCode(), 'TypeConversion');
     end;
 
+    // BC raises "Unable to compare operands of type NavVariant with NavVariant." for every Variant left of `in`; the runner
+    // answers as for a Text (issue 11966).
     [Test]
     procedure Read_InList()
     var
@@ -231,8 +233,44 @@ codeunit 50108 "LVF Readers"
     begin
         V := PlainLbl;
         Seen := 'no';
-        case V of
-            'abc':
+        asserterror
+            case V of
+                'abc':
+                    Seen := 'yes';
+            end;
+        Check(Seen + GetLastErrorText(), 'noUnable to compare operands of type NavVariant with NavVariant.');
+    end;
+
+    [Test]
+    procedure Read_TextInVariants()
+    var
+        V: Variant;
+        T: Text;
+        Seen: Text;
+    begin
+        V := PlainLbl;
+        T := 'abc';
+        Seen := 'no';
+        if T in [V] then
+            Seen := 'yes';
+        T := 'abd';
+        if T in [V] then
+            Seen += ' and abd';
+        Check(Seen, 'yes');
+    end;
+
+    [Test]
+    procedure Read_CaseOfVariant()
+    var
+        V: Variant;
+        T: Text;
+        Seen: Text;
+    begin
+        V := PlainLbl;
+        T := 'abc';
+        Seen := 'no';
+        case T of
+            V:
                 Seen := 'yes';
         end;
         Check(Seen, 'yes');

@@ -3,8 +3,8 @@
 //! (`Family::CvVariant`) apply there and nowhere else: a `FieldRef.Value` or a `TestField` value is no Variant here
 //! (corpus:"LT FRTF WrongType", corpus:"LT CX Scalars").
 
-use super::text_constant::{Reader, read_text_constant};
 use super::Kind;
+use super::text_constant::{Reader, read_text_constant};
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal};
 

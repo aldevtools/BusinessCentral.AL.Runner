@@ -327,3 +327,25 @@ fn an_unchanged_text_constant_is_no_subscriber_write() {
     assert!(!hits(""));
     assert!(hits("V := Lbl;"));
 }
+
+/// `in` and `case` read a Label a Variant holds as its text: `T in [V]` and `case T of V` with a Text T answer as for a Variant
+/// that holds a Text (BC 28.5 run of corpus PR 2825, LabelInVariantReaders, tests Read_TextInVariants and
+/// Read_CaseOfVariant). BC raises for a Variant on the left of `in`, whatever it holds: the runner answers as for a Text there
+/// (issue 11966).
+#[test]
+fn a_label_is_read_by_in_and_case() {
+    for (want, body) in [
+        ("yes", "if T in [V] then Error('yes'); Error('no');"),
+        ("no", "T := 'abd'; if T in [V, 'x'] then Error('yes'); Error('no');"),
+        ("yes", "case T of V: Error('yes'); end; Error('no');"),
+        ("no", "T := 'abd'; case T of V: Error('yes'); end; Error('no');"),
+        ("yes", "if T in [V..'abd'] then Error('yes'); Error('no');"),
+        ("yes", "if V in ['abc', 'def'] then Error('yes'); Error('no');"),
+        ("yes", "if V in ['abb'..'abd'] then Error('yes'); Error('no');"),
+    ] {
+        for value in ["Src", "'abc'"] {
+            let body = format!("T := 'abc'; V := {value}; {body}");
+            assert_eq!(run("Label 'abc'", &body), want, "{body}");
+        }
+    }
+}

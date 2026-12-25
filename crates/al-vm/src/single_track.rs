@@ -714,7 +714,7 @@ mod tests {
     #[test]
     fn a_text_constant_has_a_fingerprint() {
         use al_builtins::value::TextConstFrom::{Label, TextConst};
-        let engine = crate::Engine::new(Default::default(), Vec::new());
+        let engine = crate::Engine::new(al_ir::Program::default(), Vec::new());
         let print = |v: &Value| {
             let mut out = Vec::new();
             assert!(put(v, 0, &mut out, &engine), "{v:?}");
