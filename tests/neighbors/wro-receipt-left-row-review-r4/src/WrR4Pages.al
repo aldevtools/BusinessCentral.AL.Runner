@@ -1,6 +1,6 @@
 // A modal Card or ListPlus over a temporary record with OnAfterGetRecord only: assumption list-validate-filter-get-record-only
-// serves the Worksheet and the List, never these two page types (al-runner issue 11905). Every test here has the result of main;
-// Business Central's result is not measured.
+// serves the Worksheet and the List, never these two page types (al-runner issue 11905). Every test of WrR4Tests.al has the result
+// of main. BC 28.5 gives the same result in 8 of the 24 tests and another one in 16.
 // - *_true: CurrPage.Update(true) in the OnValidate of a header control, with and without a repeater;
 // - New_*, Typed_*, Write_*: a header control over a page variable shows the variable as it is.
 table 50100 "WR4 Line"
@@ -10,8 +10,14 @@ table 50100 "WR4 Line"
         field(1; "Document No."; Code[20]) { }
         field(2; "Line No."; Integer) { }
         field(6; Tag; Code[10]) { }
+        field(7; Note; Code[10]) { }
     }
     keys { key(PK; "Document No.", "Line No.") { Clustered = true; } }
+
+    procedure Stamp()
+    begin
+        Rec.Note := 'N' + Rec.Tag;
+    end;
 }
 
 codeunit 50100 "WR4 Log"

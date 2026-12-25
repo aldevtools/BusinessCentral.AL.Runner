@@ -87,7 +87,8 @@ impl Session {
     /// - Rec's view: the primary key ascending, no mark, filter group 0, every filter in filter group 0 on a stored field;
     /// - the page type: Worksheet or List. A Card and a ListPlus read one more row, the one Rec stood on before OnOpenPage, and
     ///   keep the answer of every other page (al-runner issue 11905);
-    /// - no control outside the repeater shows a page variable that OnAfterGetRecord sets (`shows_row_variable_above_rows`).
+    /// - OnAfterGetRecord sets no field of Rec and no page variable that a control outside the repeater shows
+    ///   (`row_trigger_sets_rec_or_header_value`).
     ///
     /// The number of rows (1 to 45), the page's extensions (none, one, two), `InsertAllowed` and LookupMode give the same reads
     /// in every cell and are not read here. From the blank row of a view left without rows a page that offers the new line stays
@@ -106,7 +107,7 @@ impl Session {
             let s = st.borrow();
             s.modal && s.host.is_none() && s.parts.is_empty() && s.hidden_parts.is_empty() && rec.borrow().temporary
         };
-        if !page || self.engine().events.any_subscriber_of(object) || self.shows_row_variable_above_rows(st) {
+        if !page || self.engine().events.any_subscriber_of(object) || self.row_trigger_sets_rec_or_header_value(st) {
             return Ok(false);
         }
         let table = self.table(&rec)?;
@@ -118,12 +119,15 @@ impl Session {
         Ok(view && !(on_row && self.stored_row(&rec)?.is_none() && fills_a_load(self.view_row_count(st)? as usize)))
     }
 
-    /// Whether a control outside the repeater (a header field, a group, the repeater itself, an action) or the page's
-    /// DataCaptionExpression shows a page variable that OnAfterGetRecord may set, as its value or through a property. The client
-    /// shows such a control with the value of the row the page stands on (BC 28.5, a page over `HeaderTxt := Rec.Tag`), while
-    /// the reads of this cell leave the variable at the last row read: the page keeps the answer of every other page (al-runner
-    /// issue 11905). A control in the repeater shows its own row's value and does not count (WrPages.al:59 and :121).
-    fn shows_row_variable_above_rows(&self, st: &St) -> bool {
+    /// Whether OnAfterGetRecord may set Rec itself, or a page variable that a control outside the repeater (a header field, a
+    /// group, the repeater itself, an action) or the page's DataCaptionExpression shows, as its value or through a property.
+    /// Such a page keeps the answer of every other page (al-runner issue 11905):
+    /// - The client shows the header control with the value of the row the page stands on (BC 28.5, a page over
+    ///   `HeaderTxt := Rec.Tag`), while the reads of this cell leave the variable at the last row read. A control in the
+    ///   repeater shows its own row's value and does not count (WrPages.al:59 and :121).
+    /// - A field of Rec that the trigger sets is in no measured cell. The reads of this cell leave it blank after a refresh, for
+    ///   a control in the repeater too.
+    fn row_trigger_sets_rec_or_header_value(&self, st: &St) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, st);
         let object = st.borrow().object as usize;
@@ -131,7 +135,10 @@ impl Session {
             return false;
         };
         let row = PageVars::of(&engine.program, object, vec![(object, *trigger)]);
-        if row.clear_all {
+        let sets_rec = engine.program.objects[object]
+            .rec_slot
+            .is_none_or(|rec| row.set.contains(&rec));
+        if row.clear_all || sets_rec {
             return true;
         }
         let mut shown: Vec<(usize, usize)> = engine.program.objects[object]
