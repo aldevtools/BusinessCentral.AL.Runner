@@ -145,7 +145,7 @@ impl Session {
         // from the row (a trigger changed them without storing them).
         let rec = self.page_rec(st);
         // A row stored with a blank key is a stored row too: BC drops the key typed next
-        // (corpus:"LT Part Link Unsaved Host"/PYB_NoPart_DescrFirstThenKey). On a new record's page with parts the write keeps main's path, where the parts
+        // (corpus:"LT Part Link Unsaved Host"/PYB_NoPart_DescrFirstThenKey). On a new record's page with parts it is the ordinary write, where the parts
         // read after the key
         // (corpus:"LT PV Provider Matrix"/Provider_PartsAddedByPageExtensionInFactBoxes_OpenNew,
         // `parts.rs` `stored_blank_key_retyped`).

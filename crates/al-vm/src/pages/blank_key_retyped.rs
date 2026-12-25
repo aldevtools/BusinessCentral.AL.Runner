@@ -5,7 +5,8 @@
 //! (corpus:"LT Part Link Unsaved Host"/PYB_NoPart_DescrFirstThenKey `db_after_code` `1 [|]`,
 //! `code_value` `[]`, `db_after_close` `1 [|d1]`). Without parts it is pinned for that card only: a Card with no
 //! SourceTableView, a field typed before the key. Other pages with a stored single Code key ignore the write before it
-//! happens (`stored_key_write.rs`, which leaves these shapes here).
+//! happens (`stored_key_write.rs`, which leaves these shapes here), except a page in create mode that declares a part:
+//! there the write is the ordinary one, also where nothing drops the key.
 
 use super::*;
 
@@ -17,7 +18,7 @@ impl Session {
             let s = st.borrow();
             s.open
                 && s.host.is_none()
-                && s.parts.is_empty()
+                && Self::open_parts_with_hidden(st).is_empty()
                 && !s.draft
                 && s.cursor == Cursor::Row
                 && s.typed_before_key

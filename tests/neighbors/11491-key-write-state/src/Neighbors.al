@@ -661,6 +661,27 @@ page 50736 "NB Dialog Host"
     }
 }
 
+page 50741 "NB Hidden Part Card"
+{
+    PageType = Card;
+    SourceTable = "NB Code";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            field(IdCtl; Rec.Id) { ApplicationArea = All; }
+            field(NameCtl; Rec.Name) { ApplicationArea = All; }
+            field(OtherCtl; Rec.Other) { ApplicationArea = All; }
+            part(Lines; "NB Stored Part") { ApplicationArea = All; Visible = ShowLines; }
+        }
+    }
+
+    var
+        ShowLines: Boolean;
+}
+
 codeunit 50715 "NB Tests"
 {
     Subtype = Test;
@@ -1263,6 +1284,25 @@ codeunit 50739 "NB Blank Key Tests"
         R.DeleteAll();
         P.OpenNew();
         P.NameCtl.SetValue('typed');
+        P.IdCtl.SetValue('K');
+        if P.IdCtl.Value() <> '' then
+            Error('value %1', P.IdCtl.Value());
+        P.Close();
+    end;
+
+    [Test]
+    procedure BlankKeyHiddenPartCard()
+    var
+        R: Record "NB Code";
+        P: TestPage "NB Hidden Part Card";
+    begin
+        R.DeleteAll();
+        R.Id := 'H';
+        R.Insert();
+        P.OpenEdit();
+        P.New();
+        P.NameCtl.SetValue('typed');
+        P.OtherCtl.SetValue('x');
         P.IdCtl.SetValue('K');
         if P.IdCtl.Value() <> '' then
             Error('value %1', P.IdCtl.Value());
