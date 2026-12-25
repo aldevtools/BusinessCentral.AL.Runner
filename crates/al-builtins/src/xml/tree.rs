@@ -1,8 +1,8 @@
 //! Natives that add, remove, replace and navigate to nodes.
 
 use super::*;
-use std::borrow::Cow;
 use crate::assumptions::{Assumption, assume};
+use std::borrow::Cow;
 
 // ----- structure
 
@@ -210,10 +210,7 @@ fn attribute_refused(h: &Handle, nodes: &[Handle], a: &[Value]) -> bool {
 fn served_as_sibling_content(h: &Handle, a: &Value) -> bool {
     match a {
         Value::Text(_) | Value::Code(_) | Value::Library(..) => true,
-        Value::Integer(n) => {
-            (0..=999).contains(n)
-                && !matches!(kind(h), "XmlElement" | "XmlDocument" | "XmlAttribute")
-        }
+        Value::Integer(n) => (0..=999).contains(n) && !matches!(kind(h), "XmlElement" | "XmlDocument" | "XmlAttribute"),
         _ => false,
     }
 }
@@ -279,7 +276,12 @@ pub(super) fn sibling_content_nodes(h: &Handle, parent: &Handle, at: usize, args
 /// [`append_strings_to_text`] for a sibling operation, whose attribute raises: the strings right before it are never
 /// written, and an element receiver adds nothing at all, so the text node before the content stays as it was (corpus PR
 /// 2762, `XmlElement_Content_ValueBeforeAttributeSibling_IsNotWritten`).
-fn strings_of_sibling_content(h: &Handle, previous: Option<Handle>, args: &[Value], mut nodes: Vec<Handle>) -> Vec<Handle> {
+fn strings_of_sibling_content(
+    h: &Handle,
+    previous: Option<Handle>,
+    args: &[Value],
+    mut nodes: Vec<Handle>,
+) -> Vec<Handle> {
     let Some(attribute) = nodes.iter().position(|n| kind(n) == "XmlAttribute") else {
         return append_strings_to_text(previous, args, nodes);
     };
