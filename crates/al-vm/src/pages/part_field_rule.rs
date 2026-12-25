@@ -27,6 +27,7 @@
 //! It answers first: where the rule gives the same answer, the read keeps those marks (a clean read stays clean). Where the
 //! list refuses or answers another value, the rule answers. Outside the scope of the rule the list alone answers.
 
+use super::part_field_gate::shows_no_row;
 use super::*;
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, take_hit_bits};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
@@ -234,7 +235,7 @@ impl Session {
     /// Part `st` when the cells of the rule have its shape: a ListPart or a CardPart in the content area of a Card or a
     /// Document that is no part itself, opened on any route and still in the mode of that open, no step of the test on it since
     /// then raised an error (`host_step_ended`), no property of the part control changed by a page extension, linked by
-    /// `field(..)` entries or not linked. The page of a host with a source table does not say `Editable = false`. On a host
+    /// `field(..)` entries or not linked; not linked, the host or the part shows a row. The page of a host with a source table does not say `Editable = false`. On a host
     /// without one: a ListPart, no new record, no lock in the host's OnOpenPage.
     fn rule_part(&self, st: &St) -> Option<RulePart> {
         let (host, idx) = st.borrow().host.clone()?;
@@ -262,13 +263,14 @@ impl Session {
         };
         let list_part = part_type == "listpart";
         let host_has_source = self.has_source(&host);
+        let part_has_row = !shows_no_row(&st.borrow());
         let measured = {
             let h = host.borrow();
             let opened = h.host.is_none() && !h.mode_switched_since_open;
             opened
                 && !h.host_step_failed
                 && match host_has_source {
-                    true => !self.says_editable_false(&host),
+                    true => (linked || h.cursor != Cursor::None || part_has_row) && !self.says_editable_false(&host),
                     // OpenNew on such a page raises an error (cell `PartLook_NoSourceNew_True`).
                     false => list_part && !h.editable_off && h.mode != PageMode::New,
                 }

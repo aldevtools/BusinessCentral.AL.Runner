@@ -79,6 +79,11 @@ enum Flip {
     GroupExpression,
 }
 
+/// Whether a part shows no row: none at all, or only the blank new line of an empty ListPart.
+pub(super) fn shows_no_row(s: &PageState) -> bool {
+    s.cursor == Cursor::None || (s.cursor == Cursor::NewLine && s.window.is_empty())
+}
+
 impl Session {
     /// What the part control that shows `st` says about `Editable()` (`editable` true) or `Enabled()` of control `read` of
     /// `st` (a field, or for `Enabled()` also an action). `Some(false)`: the answer is No. `None`: the part control says
@@ -312,10 +317,7 @@ impl Session {
         let (part_no_row, part_past_rows) = {
             let s = st.borrow();
             let new_line = s.cursor == Cursor::NewLine;
-            (
-                s.cursor == Cursor::None || (new_line && s.window.is_empty()),
-                new_line && !s.window.is_empty(),
-            )
+            (shows_no_row(&s), new_line && !s.window.is_empty())
         };
         let object = h.object as usize;
         Ok([
