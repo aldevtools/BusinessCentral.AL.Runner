@@ -907,3 +907,200 @@ codeunit 50122 "NSE Second Variable Tests"
             Error('expected %1, got %2', Expected, Actual);
     end;
 }
+
+// A page resets a copy of what the table holds: also a codeunit nobody called yet is a new one there.
+codeunit 50123 "NSE Counter"
+{
+    var
+        N: Integer;
+
+    procedure SetTo(V: Integer)
+    begin
+        N := V;
+    end;
+
+    procedure Value(): Integer
+    begin
+        exit(N);
+    end;
+}
+
+codeunit 50124 "NSE Inner Store"
+{
+    var
+        G: array[2] of TextBuilder;
+        Inner: Codeunit "NSE Counter";
+
+    procedure Fill()
+    begin
+        G[1].Append('a');
+    end;
+
+    procedure SetInner(V: Integer)
+    begin
+        Inner.SetTo(V);
+    end;
+
+    procedure Read(): Text
+    begin
+        exit(G[2].ToText() + Format(Inner.Value()));
+    end;
+}
+
+codeunit 50125 "NSE Stash"
+{
+    SingleInstance = true;
+
+    var
+        Kept: Codeunit "NSE Inner Store";
+
+    procedure Keep(H: Codeunit "NSE Inner Store")
+    begin
+        Kept := H;
+    end;
+
+    procedure SetInner(V: Integer)
+    begin
+        Kept.SetInner(V);
+    end;
+}
+
+table 50126 "NSE Inner Row"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Step; Integer) { }
+        field(3; Seen; Integer) { }
+    }
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+
+    var
+        Store: Codeunit "NSE Inner Store";
+        G: array[2] of TextBuilder;
+        N: Integer;
+
+    trigger OnModify()
+    begin
+        case Step of
+            1:
+                begin
+                    xRec.SetCounter(7);
+                    ClearAll();
+                end;
+            2:
+                Seen := xRec.GetCounter();
+        end;
+    end;
+
+    procedure SetCounter(V: Integer)
+    begin
+        N := V;
+        G[1].Append('a');
+    end;
+
+    procedure GetCounter(): Integer
+    begin
+        exit(N);
+    end;
+
+    procedure FillAndKeep()
+    var
+        Stash: Codeunit "NSE Stash";
+    begin
+        Store.Fill();
+        Stash.Keep(Store);
+    end;
+
+    procedure ReadStore(): Text
+    begin
+        exit(Store.Read());
+    end;
+}
+
+page 50127 "NSE Inner Card"
+{
+    PageType = Card;
+    SourceTable = "NSE Inner Row";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Seen; Rec.Seen) { }
+            field(Shown; Shown) { }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(FillAndKeep)
+            {
+                trigger OnAction()
+                begin
+                    Rec.FillAndKeep();
+                end;
+            }
+            action(Show)
+            {
+                trigger OnAction()
+                begin
+                    Shown := Rec.ReadStore();
+                end;
+            }
+        }
+    }
+
+    var
+        Shown: Text;
+}
+
+codeunit 50128 "NSE Copy Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure XRecGlobals_StayAfterClearAllInOnModify()
+    var
+        Row: Record "NSE Inner Row";
+    begin
+        NewRow(Row);
+        Row.Step := 1;
+        Row.Modify(true);
+        Row.Step := 2;
+        Row.Modify(true);
+        if Row.Seen <> 7 then
+            Error('got %1', Row.Seen);
+    end;
+
+    [Test]
+    procedure PageSetValue_UnusedCodeunitIsNotShared()
+    var
+        Row: Record "NSE Inner Row";
+        Stash: Codeunit "NSE Stash";
+        Card: TestPage "NSE Inner Card";
+    begin
+        NewRow(Row);
+        Card.OpenEdit();
+        Card.GoToKey(1);
+        Card.FillAndKeep.Invoke();
+        Card.Seen.SetValue(5);
+        Stash.SetInner(7);
+        Card.Show.Invoke();
+        if Card.Shown.Value() <> 'a0' then
+            Error('got %1', Card.Shown.Value());
+        Card.Close();
+    end;
+
+    local procedure NewRow(var Row: Record "NSE Inner Row")
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+    end;
+}

@@ -126,7 +126,7 @@ impl Session {
     /// measured).
     fn copy_held(&mut self, v: &Value, copies: &mut Copies) -> Value {
         match v {
-            Value::Codeunit(rc) if rc.borrow().initialized && self.plain_codeunit(rc.borrow().object as usize) => {
+            Value::Codeunit(rc) if self.plain_codeunit(rc.borrow().object as usize) => {
                 Value::Codeunit(self.copy_instance(rc, copies))
             }
             Value::Record(r) => {
@@ -154,6 +154,14 @@ impl Session {
             return copy.clone();
         }
         let object = inst.borrow().object as usize;
+        if !inst.borrow().initialized {
+            // Nobody called it yet: a new unused one, or a later write through one would show in the other
+            // (corpus-pr2811:"COL ASO Twice Tests"/PageSetValue_UnusedCodeunitInHeldCodeunit).
+            if let Value::Codeunit(copy) = Value::default_for(&RtType::Codeunit(object as u32)) {
+                copies.push((inst.clone(), copy.clone()));
+                return copy;
+            }
+        }
         let copy = self.instance(object);
         copies.push((inst.clone(), copy.clone()));
         let engine = self.engine.clone();

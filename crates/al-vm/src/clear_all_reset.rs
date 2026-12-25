@@ -82,7 +82,9 @@ impl Session {
         // The running instance is in `seen` first: it can hold itself.
         let mut seen = vec![Rc::as_ptr(target.0)];
         for (i, mut v) in fresh.into_iter().enumerate() {
-            if !keep.contains(&i) {
+            // `xRec` gets a new record, as before; the globals its table has stay with the record variable
+            // (corpus-pr2811:"COL ASO Twice Tests"/XRecGlobals_AfterClearAllInOnModify).
+            if !keep.contains(&i) && Some(i) != o.xrec_slot {
                 let old = target.0.borrow().globals[i].clone();
                 self.reset_held(&o.globals[i].ty, &old, &mut v, &mut seen)?;
             }
