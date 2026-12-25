@@ -93,6 +93,12 @@ impl SplitLines {
         self.above.first()
     }
 
+    /// `split_formula` for this line's place, in a key of type `ty`.
+    fn formula(&self, lower: Option<D>, upper: Option<D>, ty: &RtType) -> Result<D, Signal> {
+        let whole = !matches!(ty, RtType::Decimal);
+        split_formula(lower, upper, self.place.max(1), self.blanks.max(1), whole)
+    }
+
     /// The line `New()` starts below this blank one.
     fn next_blank(mut self, pinned: bool) -> Self {
         self.place += 1;
@@ -463,8 +469,7 @@ impl Session {
         if lower.is_none() && upper.is_some_and(|u| u <= D::ZERO) {
             lower = first_number(&lines.above);
         }
-        let whole = !matches!(ty, RtType::Decimal);
-        let mut number = split_formula(lower, upper, lines.place.max(1), lines.blanks.max(1), whole)?;
+        let mut number = lines.formula(lower, upper, &ty)?;
         if matches!(ty, RtType::Integer)
             && number > D::ZERO
             && let Some(free) = self.split_free_number(rec, number, upper.is_some())?
@@ -484,8 +489,8 @@ impl Session {
             Some(l) => self.split_stored_below(rec, l, &ty)?,
             None => None,
         };
-        let whole = !matches!(ty, RtType::Decimal);
-        let stored = split_formula(lower, below, lines.place.max(1), lines.blanks.max(1), whole)
+        let stored = lines
+            .formula(lower, below, &ty)
             .and_then(|n| ops::convert(Value::Decimal(n), &ty));
         let clean = match (number, &stored) {
             (Ok(a), Ok(b)) => lines.pinned && key_number(a) == key_number(b),
