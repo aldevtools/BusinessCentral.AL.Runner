@@ -12,7 +12,7 @@
 //! - the binding: a field of Rec, a page variable, an element of a page array of a type PR 2144 measured (`Qty`, `Plain`,
 //!   `PlainOwnOn`, `Cell1` in every `*Ro*` test);
 //! - the host: a Card that is no part, not in lookup mode, without a source table (`*_RoHost*`) or over a table
-//!   (`*_RoSrcHost`), with no page property but Caption (corpus PR 2735 `Ro_*_OpenView`), PageType, SourceTable, Editable,
+//!   (`*_RoSrcHost`), with no page property but Caption (corpus PR 2735 `Ro_*_OpenView`, corpus PR 2759 `Cap_*`), PageType, SourceTable, Editable,
 //!   ApplicationArea and UsageCategory;
 //! - the route (`host_route_measured`): the test's OpenEdit or OpenView (`OpenEdit_RoHost`, `OpenView_RoHost`), its
 //!   OpenNew over a table (`OpenNew_RoSrcHost`), TestPage.Trap with the static `Page.Run(Id)` (`PageRun_RoHost`), the
@@ -27,8 +27,8 @@
 //!   reads of the page and its controls, the View action, and after OpenEdit or OpenView `Next`, `Last`, `GoToKey` and a
 //!   filter, also on a host that shows no row and a move that fails (`HostReadsRo*`, `NextRoSrc`, `GoToKeyRoSrc`,
 //!   `FilteredRoSrc`, `BareSrc_Open*`, `Two_*`); `First`, `Previous` and `GoToRecord` only over a table from a row
-//!   (`Two_*_Host*`); without a source table `Next` and `Last` (`Bare_*_Host*`), `GoToKey` and a filter only after
-//!   OpenEdit (main's answer, no cell);
+//!   (`Two_*_Host*`); without a source table `Next` and `Last` (`Bare_*_Host*`; `GoToKey` and a filter do not run
+//!   there);
 //! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
 //!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but Caption, PageType, SourceTable,
 //!   InsertAllowed, ModifyAllowed, DeleteAllowed, Editable, ApplicationArea and UsageCategory. InsertAllowed,
@@ -204,8 +204,6 @@ impl Session {
             && (!moved || opened)
             // `First`, `Previous` and `GoToRecord` are measured only over a table, on a row (`Two_*_Host*`).
             && (on_row || !calls.page_any(steps_from_row))
-            // Without a source table `GoToKey` and a filter are main's: after OpenEdit only.
-            && (over_table || h.test_open_edit() || !calls.page_any(finds_row))
             && calls.all(|part, c| {
                 part.is_some()
                     || moves_host(&c)
@@ -290,14 +288,6 @@ fn steps_from_row(call: &TestCall) -> bool {
     matches!(
         call,
         TestCall::Page(PageMethod::First | PageMethod::Previous | PageMethod::GoToRecord)
-    )
-}
-
-/// A move that looks for a row by its values.
-fn finds_row(call: &TestCall) -> bool {
-    matches!(
-        call,
-        TestCall::Page(PageMethod::GoToKey) | TestCall::Other(PageMethod::SetFilter)
     )
 }
 
