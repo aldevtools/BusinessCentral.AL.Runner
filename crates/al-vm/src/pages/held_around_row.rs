@@ -17,6 +17,42 @@ use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
+    /// What an action that left Rec on a row the list did not hold (`held`) leaves for the calls that follow: `stood_on` is
+    /// the key the page stood on before it.
+    pub(super) fn row_left_outside_held_rows(
+        &mut self,
+        st: &St,
+        held: &[Vec<Value>],
+        stood_on: Option<&[Value]>,
+    ) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        if st.borrow().cursor == Cursor::Row && !st.borrow().draft && self.stored_row(&rec)?.is_some() {
+            let key = self.row_key(&rec)?;
+            let tree_shows =
+                self.tree_indentation(st).is_some() && st.borrow().tree_shown.iter().any(|k| Self::same_key(k, &key));
+            if !held.iter().any(|k| Self::same_key(k, &key)) && tree_shows {
+                // A tree whose action left Rec on a row it did not show shows that row with its parent expanded
+                // (`apply_tree_cut`; corpus:"LT Y28 Collapsed Tree Tests"/Y28_ActionGetChildAndUpdate: current 2, walk 1,2,3,4).
+                // A page with row triggers reads the rows again from that row in the refresh that follows
+                // (`read_list_again_from_row_as`, `agr2;agr2;agr3;agr4;agr5;agr2;agr1;agr2;agr2;agcr2`); without a
+                // refresh the page reads them again the same way (R7168_ActionGetChildWithoutRefresh, corpus:"LT Y28 Collapsed Tree Tests"/R7168_ActionGetChildWithoutRefresh:
+                // the trigger log, current row and shown rows equal those of R7168_ActionGetChildAndRefresh, corpus:"LT Y28 Collapsed Tree Tests"/R7168_ActionGetChildAndRefresh).
+                if self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord") {
+                    st.borrow_mut().refresh.ask();
+                } else {
+                    st.borrow_mut().window.clear();
+                    self.arrive(st)?;
+                }
+            } else if !held.iter().any(|k| Self::same_key(k, &key)) {
+                st.borrow_mut().action_landed_on_new_row = match stood_on {
+                    Some(before) if Self::same_key(before, &key) => NotHeldRow::StoodOn,
+                    _ => NotHeldRow::PutByAction,
+                };
+            }
+        }
+        Ok(())
+    }
+
     /// Whether the client reads this list again around the row an action left: the page of `page_moves_by_loads`, on a stored
     /// row with nothing typed, a load of rows or more held, its view as before the action. A row that is not held and stood on
     /// before the action is one the test made with New: its way back goes on to the first row

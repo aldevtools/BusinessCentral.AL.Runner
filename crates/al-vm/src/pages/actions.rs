@@ -1,5 +1,4 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
-use super::state::NotHeldRow;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -1208,31 +1207,7 @@ impl Session {
                 }
             }
             if let Some(held) = &held_before {
-                let rec = self.page_rec(st);
-                if st.borrow().cursor == Cursor::Row && !st.borrow().draft && self.stored_row(&rec)?.is_some() {
-                    let key = self.row_key(&rec)?;
-                    let tree_shows = self.tree_indentation(st).is_some()
-                        && st.borrow().tree_shown.iter().any(|k| Self::same_key(k, &key));
-                    if !held.iter().any(|k| Self::same_key(k, &key)) && tree_shows {
-                        // A tree whose action left Rec on a row it did not show shows that row with its parent expanded
-                        // (`apply_tree_cut`; corpus:"LT Y28 Collapsed Tree Tests"/Y28_ActionGetChildAndUpdate: current 2, walk 1,2,3,4).
-                        // A page with row triggers reads the rows again from that row in the refresh that follows
-                        // (`read_list_again_from_row_as`, `agr2;agr2;agr3;agr4;agr5;agr2;agr1;agr2;agr2;agcr2`); without a
-                        // refresh the page reads them again the same way (R7168_ActionGetChildWithoutRefresh, corpus:"LT Y28 Collapsed Tree Tests"/R7168_ActionGetChildWithoutRefresh:
-                        // the trigger log, current row and shown rows equal those of R7168_ActionGetChildAndRefresh, corpus:"LT Y28 Collapsed Tree Tests"/R7168_ActionGetChildAndRefresh).
-                        if self.declares(st, "onaftergetrecord") || self.declares(st, "onaftergetcurrrecord") {
-                            st.borrow_mut().refresh.ask();
-                        } else {
-                            st.borrow_mut().window.clear();
-                            self.arrive(st)?;
-                        }
-                    } else if !held.iter().any(|k| Self::same_key(k, &key)) {
-                        st.borrow_mut().action_landed_on_new_row = match stood_on {
-                            Some(before) if Self::same_key(&before, &key) => NotHeldRow::StoodOn,
-                            _ => NotHeldRow::PutByAction,
-                        };
-                    }
-                }
+                self.row_left_outside_held_rows(st, held, stood_on.as_deref())?;
             }
             // A new row of a card whose key the action set is stored right after the action, on fresh table globals: its
             // OnInsert and the next action see none of what the action set in them (pages/table-globals-page/
