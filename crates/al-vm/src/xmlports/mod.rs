@@ -389,6 +389,9 @@ impl Session {
         t.adhoc = v.adhoc.clone();
         t.ascending = v.ascending;
         t.field_descending = v.field_descending;
+        drop(t);
+        self.xp_given_views
+            .retain(|(w, _)| !std::ptr::eq(w.as_ptr(), Rc::as_ptr(&target)));
         Ok(())
     }
 

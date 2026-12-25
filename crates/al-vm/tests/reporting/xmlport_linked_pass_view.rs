@@ -1,0 +1,144 @@
+//! The view each pass of a linked nested table element of an export starts from, and where a pass counts as assumed
+//! (`xmlport-linked-pass-view`; values: the BC 28.5 cells of corpus-pr2678:"LT XTN View Tests").
+
+use al_builtins::assumptions::Assumption;
+
+/// The outcome of one export (or two of one instance) whose code does `at` in the line element's OnPreXmlItem, `given` to the
+/// record SetTableView takes, and the assumptions the test passed.
+fn export(at: &str, given: &str, twice: bool, expected: &str) -> (String, Vec<Assumption>) {
+    let again = if twice { "Port.SetDestination(OutS); Port.Export();" } else { "" };
+    let src = format!(
+        r#"
+table 69980 "LPV Head" {{ fields {{ field(1; Id; Integer) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
+table 69981 "LPV Line" {{ fields {{ field(1; Id; Integer) {{ }} field(2; Parent; Integer) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
+xmlport 69982 "LPV Port"
+{{
+    Direction = Export; Format = Xml; Encoding = UTF8; UseRequestPage = false;
+    schema
+    {{
+        textelement(Root)
+        {{
+            tableelement(H; "LPV Head")
+            {{
+                fieldattribute(H0; H.Id) {{ }}
+                tableelement(L; "LPV Line")
+                {{
+                    LinkTable = H; LinkFields = Parent = field(Id); MinOccurs = Zero;
+                    fieldattribute(L0; L.Id) {{ }}
+                    trigger OnPreXmlItem()
+                    begin
+                        Pass += 1;
+                        {at}
+                    end;
+                    trigger OnAfterGetRecord()
+                    begin
+                        Log += Format(L.Id) + ' ';
+                    end;
+                }}
+            }}
+        }}
+    }}
+    trigger OnPreXmlPort()
+    begin
+        Log += '| ';
+    end;
+    var
+        Pass: Integer; Log: Text;
+    procedure Got(): Text
+    begin
+        exit(Log);
+    end;
+}}
+codeunit 69983 "LPV Tests"
+{{
+    Subtype = Test;
+    [Test]
+    procedure Cell()
+    var H: Record "LPV Head"; L: Record "LPV Line"; B: Codeunit "LPV Out"; Port: XmlPort "LPV Port"; OutS: OutStream;
+    begin
+        H.Id := 10; H.Insert(); H.Id := 20; H.Insert();
+        Add(110, 10); Add(120, 10); Add(210, 20); Add(220, 20);
+        L.Reset();
+        {given}
+        Port.SetTableView(L);
+        B.Out(OutS);
+        Port.SetDestination(OutS); Port.Export(); {again}
+        if Port.Got() <> '{expected}' then
+            Error(Port.Got());
+    end;
+    local procedure Add(Id: Integer; Parent: Integer)
+    var L: Record "LPV Line";
+    begin
+        L.Id := Id; L.Parent := Parent; L.Insert();
+    end;
+}}
+table 69985 "LPV Blob" {{ fields {{ field(1; Id; Integer) {{ }} field(2; Data; Blob) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
+codeunit 69984 "LPV Out"
+{{
+    var B: Record "LPV Blob" temporary;
+    procedure Out(var OutS: OutStream)
+    begin
+        B.Data.CreateOutStream(OutS);
+    end;
+}}
+"#
+    );
+    let mut r = al_testkit::outcomes_and_marks_in(&src, "LPV Tests");
+    let (_, outcome, marks) = r.remove(0);
+    (format!("{outcome:?}"), marks)
+}
+
+const SET_ID: &str = "L.SetFilter(Id, '<>220');";
+
+#[track_caller]
+fn check(at: &str, given: &str, twice: bool, expected: &str, marked: bool) {
+    let (outcome, marks) = export(at, given, twice, expected);
+    assert_eq!(outcome, "Passed", "{at} {given}");
+    let expected_marks: &[Assumption] = if marked { &[Assumption::XmlportLinkedPassView] } else { &[] };
+    assert_eq!(marks, expected_marks, "{at} {given}");
+}
+
+#[test]
+fn a_pass_starts_without_the_filter_an_earlier_pass_set() {
+    check(&format!("if Pass = 1 then {SET_ID}"), "", false, "| 110 120 210 220 ", true);
+}
+
+#[test]
+fn a_filter_set_at_every_pass_is_no_assumption() {
+    check(SET_ID, "", false, "| 110 120 210 ", false);
+}
+
+#[test]
+fn a_pass_whose_code_does_not_touch_the_view_is_no_assumption() {
+    check("", "", false, "| 110 120 210 220 ", false);
+    check("", SET_ID, false, "| 110 120 210 ", false);
+}
+
+#[test]
+fn the_link_is_not_among_the_filters_a_trigger_reads() {
+    check("Log += L.GetFilters();", "", false, "| 110 120 210 220 ", true);
+}
+
+/// Cells VP_Z_FID, VP_Z_FG2 and VP_VV_FG2: a second export keeps the filters of the current group and the SetTableView view.
+#[test]
+fn a_second_export_starts_from_the_given_view_and_the_current_group() {
+    let last = |code: &str| format!("if Pass = 2 then begin {code} end;");
+    let group_2 = format!("L.FilterGroup(2); {SET_ID} L.FilterGroup(0);");
+    check(&last(SET_ID), "", true, "| 110 120 210 | 110 120 210 ", false);
+    check(&last(&group_2), "", true, "| 110 120 210 | 110 120 210 220 ", true);
+    check("", &group_2, true, "| 110 120 210 | 110 120 210 ", false);
+}
+
+/// No cell measures a trigger that leaves another group current with filters in it: the record stays as it was left.
+#[test]
+fn a_second_export_after_a_group_left_with_filters_starts_as_left() {
+    let left = format!("if Pass = 2 then begin L.FilterGroup(2); {SET_ID} end;");
+    check(&left, "", true, "| 110 120 210 | 110 120 210 ", false);
+}
+
+/// A SetTableView between two exports gives a new view.
+#[test]
+fn a_view_given_between_two_exports_replaces_the_first() {
+    let (at, given) = ("", "L.FilterGroup(2); L.SetFilter(Id, '<>220'); L.FilterGroup(0); Port.SetTableView(L); B.Out(OutS); Port.SetDestination(OutS); Port.Export(); L.Reset();");
+    check(at, given, false, "| 110 120 210 | 110 120 210 220 ", false);
+}

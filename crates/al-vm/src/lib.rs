@@ -946,6 +946,10 @@ pub struct Session {
     /// The view each table element with LinkTable and no LinkFields below another table element had at its first pass of the running
     /// export, by (xmlport instance address, node): every later pass starts from it again (`xmlports.rs` `xp_pass_start`).
     pub(crate) xp_pass_views: Vec<(usize, usize, xmlports::PassView)>,
+    /// The view the record of each linked nested table element without a SourceTableView had before the first export since its last
+    /// SetTableView: a later export starts from it (`xmlports/pass.rs` `xp_linked_views`). Held by a `Weak`, as
+    /// `ReportState::set_view_filters` is.
+    pub(crate) xp_given_views: Vec<(std::rc::Weak<RefCell<RecordState>>, al_builtins::xport_view::ViewStart)>,
     /// The objects of the routines on the call stack, innermost last (builtins scoped to an app,
     /// `NavApp.GetCallerModuleInfo`).
     pub(crate) frames: Vec<usize>,
@@ -1580,6 +1584,7 @@ impl Session {
             depth: 0,
             spare_vecs: Vec::new(),
             xp_pass_views: Vec::new(),
+            xp_given_views: Vec::new(),
             numbers_unmeasured: None,
             singletons: Default::default(),
             si_track: None,

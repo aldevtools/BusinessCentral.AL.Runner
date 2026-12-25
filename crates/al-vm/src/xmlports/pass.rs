@@ -428,21 +428,28 @@ impl Session {
     }
 
     /// The view of each linked nested table element's record as SetTableView left it ([`linked_below`]), read before OnPreXmlPort.
-    /// A later export of the instance starts from what the last pass before left, without filter group 2 where the element has no
-    /// SourceTableView ([`ViewStart::without_group_2`]).
-    pub(super) fn xp_linked_views(&self, inst: &Inst, schema: &Schema) -> Vec<(usize, ViewStart)> {
+    /// A later export of the instance starts from what the last pass before left, and without a SourceTableView from that and the
+    /// view of the first export ([`ViewStart::after_export`]).
+    pub(super) fn xp_linked_views(&mut self, inst: &Inst, schema: &Schema) -> Vec<(usize, ViewStart)> {
         let again = inst.borrow().xp_text.iter().any(|(k, _)| *k == XP_EXPORTED);
-        (0..schema.xp().nodes.len())
-            .filter(|&node| linked_below(schema, node))
-            .filter_map(|node| {
-                let rec = self.xp_record(inst, schema.node(node)).ok()?;
-                let mut view = ViewStart::of(&rec.borrow());
-                if again && schema.node(node).source_view.is_none() {
-                    view = view.without_group_2();
+        self.xp_given_views.retain(|(w, _)| w.strong_count() > 0);
+        let mut views = Vec::new();
+        for node in (0..schema.xp().nodes.len()).filter(|&node| linked_below(schema, node)) {
+            let Ok(rec) = self.xp_record(inst, schema.node(node)) else {
+                continue;
+            };
+            let mut view = ViewStart::of(&rec.borrow());
+            if schema.node(node).source_view.is_none() {
+                let own = |(w, _): &(std::rc::Weak<_>, _)| std::ptr::eq(w.as_ptr(), Rc::as_ptr(&rec));
+                match self.xp_given_views.iter().position(own) {
+                    Some(i) if again => view = self.xp_given_views[i].1.after_export(view),
+                    Some(i) => self.xp_given_views[i].1 = view.clone(),
+                    None => self.xp_given_views.push((Rc::downgrade(&rec), view.clone())),
                 }
-                Some((node, view))
-            })
-            .collect()
+            }
+            views.push((node, view));
+        }
+        views
     }
 
     /// The view every pass of linked nested element `node` starts from: `before` ([`Session::xp_linked_views`]) with its
@@ -478,7 +485,7 @@ impl Session {
     ///
     /// Every pass of an element with LinkFields ([`linked_below`]), the first included, starts from the one view fixed before
     /// OnPreXmlPort: what SetTableView left and the SourceTableView. No key, direction, filter, filter group or MarkedOnly a trigger
-    /// set reaches a later pass (corpus-pr2678:"LT XTN View Tests", assumption `xmlport-text-once-element`: only a pass that uses a part of
+    /// set reaches a later pass (corpus-pr2678:"LT XTN View Tests", assumption `xmlport-linked-pass-view`: only a pass that uses a part of
     /// that view which the record did not hold is assumed, `al_builtins::xport_view`).
     pub(super) fn xp_pass_start(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<(), Signal> {
         let n = schema.node(node);

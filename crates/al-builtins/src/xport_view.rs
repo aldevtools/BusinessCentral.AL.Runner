@@ -1,7 +1,7 @@
 //! The view a linked nested table element of an XmlPort export starts each pass with ([`ViewStart`]), and the note on a record
 //! ([`XportNote`], carried by its `FilterSet` and so by every copy of the record) that tells which readers see that BC gives the
 //! element this view back and hides its link. A reader whose answer is the one the record gave without the two rules passes no
-//! assumption (corpus-pr2678:"LT XTN View Tests"; al-vm `xmlports/pass.rs` sets the notes).
+//! assumption `xmlport-linked-pass-view` (corpus-pr2678:"LT XTN View Tests"; al-vm `xmlports/pass.rs` sets the notes).
 
 use std::rc::Rc;
 
@@ -47,14 +47,23 @@ impl ViewStart {
         r.marked_only = self.marked_only;
     }
 
-    /// The view a later export of the instance starts from without a SourceTableView: filter group 2 and its filters are gone,
-    /// everything else stays as the export before left it (corpus-pr2678:"LT XTN View Tests", cells Z_FG2, Z_GROUP, Z_LINKG2).
-    pub fn without_group_2(mut self) -> ViewStart {
-        self.filters.retain(|f| f.group != 2);
-        if self.filter_group == 2 {
-            self.filter_group = 0;
+    /// The view a later export of the instance starts from without a SourceTableView: `self`, the view SetTableView gave before the
+    /// first export, with the filters of the record's current group, its key, direction and MarkedOnly as the export before left
+    /// them. A filter a trigger left in another group is gone, and so is the group it left current (corpus-pr2678:"LT XTN View
+    /// Tests", cells Z_*, VV_* and VB_*). Which group the filters of a group that only a trigger made current go to is not
+    /// measured: that record stays as it was left.
+    pub fn after_export(&self, left: ViewStart) -> ViewStart {
+        let current = |f: &&FieldFilter| f.group == left.filter_group;
+        let moved = left.filter_group != self.filter_group;
+        if moved && self.filters.iter().chain(&left.filters).any(|f| current(&f)) {
+            return left;
         }
-        self
+        let kept = self.filters.iter().filter(|f| !current(f));
+        ViewStart {
+            filters: kept.chain(left.filters.iter().filter(current)).cloned().collect(),
+            filter_group: self.filter_group,
+            ..left
+        }
     }
 
     fn slot(&self, field: usize, group: i32) -> Option<&FieldFilter> {
@@ -94,7 +103,7 @@ impl Restored {
             // The pass before ended without reading a row, on parts of a view that are not decided yet.
             Some(before) if before.shows(r) => {
                 if Restored::parts(start, &now, &links).any(|p| p) {
-                    assume(Assumption::XmlportTextOnceElement);
+                    assume(Assumption::XmlportLinkedPassView);
                 }
                 before.left.clone()
             }
@@ -161,7 +170,7 @@ impl Restored {
 /// Code or the row read uses the view of `r`.
 pub fn view_used(r: &RecordState) {
     if r.filters.xport.restored.as_ref().is_some_and(|n| n.shows(r)) {
-        assume(Assumption::XmlportTextOnceElement);
+        assume(Assumption::XmlportLinkedPassView);
     }
 }
 
@@ -192,6 +201,6 @@ pub fn filters_read(r: &RecordState, field: Option<usize>, only_whether: bool) {
         }
     };
     if !kept {
-        assume(Assumption::XmlportTextOnceElement);
+        assume(Assumption::XmlportLinkedPassView);
     }
 }
