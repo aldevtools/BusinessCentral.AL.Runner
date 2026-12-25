@@ -138,7 +138,6 @@ impl Session {
         // Order|H1|10000|...`); a line New() starts from it burns one interval (20000: QP_TwoKeyLink_TypeFirst_NewLine,
         // PartLineBeforeHostKey.al:1119 PartLine_EnteredAfterHostKey_Baseline). `auto_split_key` reads it on the placeholder line only.
         st.borrow_mut().split_starts_low = true;
-        let blank_held = self.blank_held_xrec(st, &held.row);
         let table_blank = self.initial_fields(table);
         // A host opened for edit over an empty table shows no row and is not editable (`runs_on_blank_record`): its part stamps
         // the link value without validating it (pages/parts/PartLineBeforeHostKey.al:2720 R6920_DocAfterGet_BlankRows_OpenEdit_VisibleFirst,
@@ -171,10 +170,10 @@ impl Session {
                 let table = rec.borrow().table as usize;
                 let fresh = self.initial_fields(table);
                 rec.borrow_mut().fields = fresh;
-                let stamped = match blank_held.clone() {
-                    _ if host_blank_on_open => self.stamp_from_filters(st, false),
-                    Some(before) => self.stamp_from_filters_seen_as(st, before),
-                    None => self.stamp_from_filters(st, true),
+                let stamped = if host_blank_on_open {
+                    self.stamp_from_filters(st, false)
+                } else {
+                    self.stamp_links_on_blank_line(st, Some(&held))
                 };
                 if let Err(Signal::Error(e)) = stamped {
                     return self.part_open_link_validate_failed(st, e, first);
@@ -440,9 +439,15 @@ impl Session {
     /// validates its link value with a blank xRec, not with the line as stamped (pages/parts/
     /// corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last `log-openedit` and `log-last`: `T.Doc.V(H1 x= ln=0)`, corpus:"LT QJ Part Propagation Tests"/QT_ValPartDelayed_Empty_Last
     /// QT_ValPartDelayed_, corpus:"LT QJ Part Propagation Tests"/QT_ValPartPlain_Empty_Last QT_ValPartPlain_; corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `log-new`). Callers use it only when
-    /// `before` is the table's blank record; with another held row the xRec is not pinned and the line as stamped stays.
-    pub(in crate::pages) fn stamp_from_filters_seen_as(&mut self, st: &St, before: Vec<Value>) -> Result<(), Signal> {
-        self.stamp_from_filters_seen_as_in(st, before, StampOrder::FieldNo)
+    /// `before` is the table's blank record; `stamp_links_on_blank_line` (`part_held_row.rs`) says when a part's line takes another held row,
+    /// `assumed`.
+    pub(in crate::pages) fn stamp_from_filters_seen_as(
+        &mut self,
+        st: &St,
+        before: Vec<Value>,
+        assumed: bool,
+    ) -> Result<(), Signal> {
+        self.stamp_from_filters_seen_as_in(st, before, StampOrder::FieldNo, assumed)
     }
 
     /// `stamp_from_filters_seen_as`, the values validated in `order`.
@@ -451,6 +456,7 @@ impl Session {
         st: &St,
         before: Vec<Value>,
         order: StampOrder,
+        assumed: bool,
     ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
         let handle = Rc::as_ptr(&rec) as usize;
@@ -458,9 +464,9 @@ impl Session {
             return self.stamp_from_filters_in(st, true, order);
         }
         self.validating.push((handle, (before, None)));
-        self.stamp_validating.push(handle);
+        self.stamp_validating.push((handle, assumed));
         let r = self.stamp_from_filters_in(st, true, order);
-        self.stamp_validating.retain(|h| *h != handle);
+        self.stamp_validating.retain(|(h, _)| *h != handle);
         self.validating.retain(|(h, _)| *h != handle);
         r
     }

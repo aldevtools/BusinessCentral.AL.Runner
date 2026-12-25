@@ -589,9 +589,9 @@ impl Session {
         let stamped = match blank_held {
             None if empty_view_cell => {
                 let blank = self.initial_fields(table).into_vec();
-                self.stamp_from_filters_seen_as_in(st, blank, super::part_links::StampOrder::PrimaryKey)
+                self.stamp_from_filters_seen_as_in(st, blank, super::part_links::StampOrder::PrimaryKey, false)
             }
-            Some(before) => self.stamp_from_filters_seen_as(st, before),
+            Some(before) => self.stamp_from_filters_seen_as(st, before, false),
             None => self.stamp_from_filters(st, true),
         };
         match stamped {

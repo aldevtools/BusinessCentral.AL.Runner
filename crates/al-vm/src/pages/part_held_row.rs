@@ -151,6 +151,38 @@ impl Session {
         self.assume_xrec_fields(st, held.assumed.clone());
     }
 
+    /// Stamps the link values of the new line of `st`. Their OnValidate reads the row the part holds, as OnNewRecord after it does:
+    /// a blank record when it holds none (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `log-new`),
+    /// else the last row it stood on, one or two link fields alike (corpus PR 2803, codeunit "TBL QXT Tests"). A blank record
+    /// that a GoToKey over host rows without part rows hands on and every other row are assumed. Any other part, and a
+    /// line started below a row the part shows, validates with the line as stamped.
+    pub(super) fn stamp_links_on_blank_line(&mut self, st: &St, held: Option<&HeldXRec>) -> Result<(), Signal> {
+        let Some(held) = held else {
+            return self.stamp_from_filters(st, true);
+        };
+        let none = self.blank_held_xrec(st, &held.row).is_some();
+        if !none && !(self.linked_list_part(st) && Self::on_untouched_blank_line(&st.borrow())) {
+            return self.stamp_from_filters(st, true);
+        }
+        let assumed = !none || !held.assumed.is_empty();
+        self.stamp_from_filters_seen_as(st, held.row.clone(), assumed)
+    }
+
+    /// Whether a part's link stamp validates the record at `handle` now; `Some(true)`: with an xRec that is assumed.
+    pub(crate) fn link_stamp(&self, handle: usize) -> Option<bool> {
+        self.stamp_validating.iter().find(|(h, _)| *h == handle).map(|(_, assumed)| *assumed)
+    }
+
+    /// The xRec of a link stamp of `rec` that is assumed: a read of a field flags the test when main, which gives the line as
+    /// it is now, answers otherwise.
+    pub(crate) fn assumed_stamp_xrec(&self, handle: usize, rec: &Rec) -> Option<Rec> {
+        let (_, before) = self.validating.iter().rev().find(|(h, _)| *h == handle)?;
+        let xrec = Self::validate_xrec_handle(rec, before);
+        let fields = Self::differing_fields(&before.0, &rec.borrow().fields);
+        BufferAssumption::mark(&mut xrec.borrow_mut().buffer_assumption, UNDER, fields);
+        Some(xrec)
+    }
+
     /// The row `st` holds as it lands on a blank line: the one its host's move handed on, else xRec, the row it stood on.
     /// `New()` on that line reads the same row; main gives it the new line there, so its link values count as assumed too.
     pub(super) fn held_row_on_blank_landing(&mut self, st: &St) -> Result<HeldXRec, Signal> {

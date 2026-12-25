@@ -581,11 +581,7 @@ impl Session {
         let table = rec.borrow().table as usize;
         let fresh = self.initial_fields(table);
         rec.borrow_mut().fields = fresh;
-        // New() on a part that shows no row validates the link value with the blank xRec the part held (`stamp_from_filters_seen_as`).
-        match part_xrec.as_ref().and_then(|x| self.blank_held_xrec(st, &x.row)) {
-            Some(before) => self.stamp_from_filters_seen_as(st, before)?,
-            None => self.stamp_from_filters(st, true)?,
-        }
+        self.stamp_links_on_blank_line(st, part_xrec.as_ref())?;
         let engine = self.engine();
         let page = page_of(&engine, st);
         let first = page.controls.iter().position(|c| c.kind == ir::ControlKind::Field);

@@ -729,7 +729,7 @@ impl Session {
             .frames
             .last()
             .is_some_and(|&o| self.table_or_its_extension(o, table_object));
-        (own || self.stamp_validating.contains(&handle)).then(|| before.clone())
+        (own || self.link_stamp(handle).is_some()).then(|| before.clone())
     }
 
     /// The xRec handle a Validate of `rec` (at `handle`, called from `site`, `with_value` whether it hands a new value) hands
@@ -754,8 +754,11 @@ impl Session {
             let image = (rec.borrow().fields.to_vec(), Some(mark));
             return Some(Self::validate_xrec_handle(rec, &image));
         }
+        if let Some(assumed) = self.link_stamp(handle) {
+            return self.assumed_stamp_xrec(handle, rec).filter(|_| assumed);
+        }
         let from_al = Some(ValidateSite::AlRecordValidate);
-        if site != from_al || !with_value || self.stamp_validating.contains(&handle) {
+        if site != from_al || !with_value {
             return None;
         }
         let runs: Vec<&ValidateRun> = self.validate_sites.iter().filter(|v| v.handle == handle).collect();

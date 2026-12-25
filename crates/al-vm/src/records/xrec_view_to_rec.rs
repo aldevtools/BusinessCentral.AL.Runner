@@ -627,7 +627,7 @@ impl Session {
         let (o, i) = (runs.last()?.depth, self.call_stack.len());
         let measured = o < i
             && i == self.frames.len()
-            && !self.stamp_validating.contains(&handle)
+            && self.link_stamp(handle).is_none()
             && runs.len() <= NESTED_VALIDATES_MEASURED
             && runs.iter().all(|r| Rc::ptr_eq(&r.xrec, x))
             && self.nest_shape_measured(&rec, &runs);
