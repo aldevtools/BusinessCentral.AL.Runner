@@ -50,6 +50,9 @@ impl Session {
             s.window.eof = true;
             s.window.whole = true;
         } else {
+            if walked.is_some_and(|n| n > 0) {
+                self.read_moved_row_before_the_walk(st)?;
+            }
             self.read_block_past_the_window(st, whole, walked.is_some())?;
             if blank_end {
                 self.blank_line_read(st)?;
@@ -71,7 +74,8 @@ impl Session {
                 .window
                 .last()
                 .is_some_and(|w| Self::same_values(&w.shown, &w.stored));
-            if !columns.is_empty() || blank_end || !(1..load_size()).contains(&new_rows) || !unchanged {
+            let heard_outside = self.current_record_heard(st) && !self.declares(st, "onaftergetcurrrecord");
+            if !columns.is_empty() || blank_end || !(1..load_size()).contains(&new_rows) || !unchanged || heard_outside {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
             }
         }
@@ -88,7 +92,7 @@ impl Session {
         }
         // Without OnAfterGetCurrRecord the move ends with the block: `=` is not asked and the row is not read again
         // (pages/list-order/AiListOrderTests.al:958 Paging_Last_Nav `last_log` ends `R:R1025;N:1=0`; probe cells FnColumnCounts topic 8).
-        if !self.declares(st, "onaftergetcurrrecord") {
+        if !self.current_record_heard(st) {
             // A view of exactly one window ran no read: the cursor goes to the last row of the window as it showed it.
             if let Some(shown) = st.borrow().window.last().map(|w| w.shown.clone()) {
                 rec.borrow_mut().fields = shown.into();
@@ -115,6 +119,30 @@ impl Session {
         self.current_record_trigger(st, before)?;
         self.note_current_row_exprs(st, &columns)?;
         Ok(Some(true))
+    }
+
+    /// A page with no current-record listener reads nothing when the cursor moves onto a row the client holds; `Last` then
+    /// reads that row first, unless it is the first row of the view (corpus PR 2632, LastOnLongListPageShapes.al
+    /// View45NextThenLast_T `[3 20 21 .. 45]`; with a listener the move itself read it).
+    fn read_moved_row_before_the_walk(&mut self, st: &St) -> Result<(), Signal> {
+        if self.current_record_heard(st) || st.borrow().cursor != Cursor::Row {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let moved = st
+            .borrow()
+            .window
+            .iter()
+            .skip(1)
+            .find(|w| Self::same_key(&w.key, &key))
+            .map(|w| w.stored.clone());
+        if let Some(stored) = moved {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
+            rec.borrow_mut().fields = stored.into();
+            self.populate_current(st)?;
+        }
+        Ok(())
     }
 
     /// Runs the function columns `columns` for the row Rec stands on (none: nothing).

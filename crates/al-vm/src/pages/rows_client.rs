@@ -67,7 +67,7 @@ impl Session {
         // A list (or list part) with OnFindRecord, a filtered SourceTableView and no row trigger asks the page nothing either
         // (corpus branch al-runtime-rs-staging-qc eca98051, corpus:"LT QC Find View Tests"/ViewList_FirstNextLastPrevious,
         // corpus:"LT QC Find View Tests"/NextList_NextLog, corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH2: the logs are empty).
-        if !self.declares(st, "onaftergetcurrrecord")
+        if !self.current_record_heard(st)
             && (self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st))
         {
             let shown = st.borrow().window[target].shown.clone();

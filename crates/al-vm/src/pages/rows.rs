@@ -701,7 +701,15 @@ impl Session {
         // A list without OnAfterGetCurrRecord reads one row more, not two: the window and row 1 again, whether the view ends inside the
         // window or not (corpus:"LT ListRows OpenAG"/OpenView_OnlyRec5Rows_ReadsAtOpen `1-5,1`,
         // OpenView_OnlyRec30Rows_ReadsAtOpen `1-20,1`; with both triggers: `1-5,1,1` then the current-record read).
-        let agcr = self.declares(st, "onaftergetcurrrecord");
+        let agcr = self.current_record_heard(st);
+        // A listener outside the page's own code: the open reads a row more than without it (corpus PR 2632).
+        if opening
+            && agcr
+            && !self.declares(st, "onaftergetcurrrecord")
+            && self.declares(st, "onaftergetrecord")
+        {
+            assume(Assumption::LastLongListCode);
+        }
         // A part on the row its OnOpenPage left Rec on reads the row again before the rows above, also when its view
         // ends inside the window (probe PR 2119 pages/parts/PartOpenOnGetRowShapes.al
         // OpenEdit_ListPlus_NoAsk_BlankKeyGetRow0 `O0;P0;P1;P2;P0;P-1;P-2;`).
@@ -724,7 +732,7 @@ impl Session {
         // without the
         // trigger reads 21 times: corpus:"Probe TestPage Contracts": TestPage_List_OpenReads21Rows. A part on the row
         // its OnOpenPage left Rec on reads it at its next read or its host's close (`part_row_read_deferred`).
-        if (end_reached || (opening && self.declares(st, "onaftergetcurrrecord")))
+        if (end_reached || (opening && agcr))
             && !self.reads_as_part(st)
             && !one_row_read_once
             && !st.borrow().lookup_left.next_plain()

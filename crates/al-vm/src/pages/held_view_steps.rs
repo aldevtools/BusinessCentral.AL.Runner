@@ -154,7 +154,7 @@ impl Session {
     }
 
     fn columns_of_a_visit(&mut self, st: &St) -> Vec<usize> {
-        if !self.declares(st, "onaftergetcurrrecord") {
+        if !self.current_record_heard(st) {
             return Vec::new();
         }
         let walked = st.borrow().last_walk.as_ref().map(|w| w.columns.clone());
@@ -369,7 +369,7 @@ impl Session {
             return Ok(());
         }
         assume(Assumption::LastLongListCode);
-        if !blank && !self.declares(st, "onaftergetcurrrecord") {
+        if !blank && !self.current_record_heard(st) {
             self.populate_current(st)?;
         }
         self.load_after_last_held(st, LoadRows::ToEnd)?;
@@ -389,7 +389,7 @@ impl Session {
                     s.draft = false;
                     s.cursor = Cursor::Row;
                 }
-                if self.declares(st, "onaftergetcurrrecord") {
+                if self.current_record_heard(st) {
                     // In another key (`HeldKind::OtherKey`) the client reads the row once more (corpus PR 2632, the KeyView and KeyFind cells).
                     let once_more = self.page_rec(st).borrow().key != 0;
                     self.read_client_row_from(st, i, once_more, before)
@@ -410,7 +410,7 @@ impl Session {
     fn assume_held_step(&mut self, st: &St, step: HeldStep, pos: HeldPosition) {
         let reads_rows = self.declares(st, "onaftergetrecord");
         let finds = self.declares(st, "onfindrecord");
-        let current = self.declares(st, "onaftergetcurrrecord");
+        let current = self.current_record_heard(st);
         let loaded = st.borrow().window.holds_a_load();
         let on_end = pos.at.is_none_or(|i| i + 1 == pos.rows);
         let pinned = match step {
@@ -499,7 +499,7 @@ impl Session {
             Some(_) => plain && !loaded && !backwards && !pos.blank_line,
             None => false,
         };
-        let moves_back = self.declares(st, "onaftergetcurrrecord") || (backwards && pos.at.is_none());
+        let moves_back = self.current_record_heard(st) || (backwards && pos.at.is_none());
         if !pinned && (moves_back || (finds && (!reads_rows || backwards))) {
             assume(Assumption::LastLongListCode);
         }
@@ -765,7 +765,7 @@ impl Session {
     /// OnAfterGetCurrRecord runs the columns once and reads nothing more (`R20;{R,F}21..<n>;F0`).
     pub(super) fn blank_line_read(&mut self, st: &St) -> Result<(), Signal> {
         self.blank_line_visit(st)?;
-        if self.declares(st, "onaftergetcurrrecord") {
+        if self.current_record_heard(st) {
             self.populate_current_pair_first(st)?;
         }
         Ok(())
@@ -785,11 +785,11 @@ impl Session {
             assume(Assumption::LastLongListCode);
         }
         let shown = self.run_row_exprs(st, &columns);
-        if !self.declares(st, "onaftergetcurrrecord") {
+        if !self.current_record_heard(st) {
             rec.borrow_mut().fields = held;
             return Ok(shown);
         }
-        let ran = self.page_trigger(st, "onaftergetcurrrecord", vec![]);
+        let ran = self.page_trigger(st, "onaftergetcurrrecord", vec![]).and_then(|_| self.page_event(st, "onaftergetcurrrecordevent", None, None));
         let columns = self.columns_to_walk(st);
         let shown = self.run_row_exprs(st, &columns);
         rec.borrow_mut().fields = last.map_or(held, Into::into);

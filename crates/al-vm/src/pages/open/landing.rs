@@ -106,6 +106,26 @@ impl Session {
         page.triggers.iter().any(|(n, _)| n == name) || page.ext_triggers.iter().any(|(n, _, _)| n == name)
     }
 
+    /// Whether something runs when a row of list page `st` becomes the current one: its own OnAfterGetCurrRecord and, on a
+    /// list page that is not a part, a page extension's or a static subscriber of OnAfterGetCurrRecordEvent. The client then
+    /// reads as for a declared trigger (assumption `last-long-list-code`, corpus PR 2632, LastOnLongListPageShapes.al: the
+    /// open, the moves and `Last`). A manually bound subscriber alone keeps main's answer.
+    pub(in crate::pages) fn current_record_heard(&self, st: &St) -> bool {
+        if self.declares(st, "onaftergetcurrrecord") {
+            return true;
+        }
+        if st.borrow().host.is_some() || !self.is_list_page(st) {
+            return false;
+        }
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+            || engine
+                .events
+                .subscribers_at(object, "onaftergetcurrrecordevent")
+                .is_some_and(|s| s.iter().any(|s| !s.manual))
+    }
+
     /// The page has no page extension and no event subscriber: nothing outside its own code observes or changes its triggers.
     pub(in crate::pages) fn unextended_unsubscribed(&self, st: &St) -> bool {
         let engine = self.engine();
