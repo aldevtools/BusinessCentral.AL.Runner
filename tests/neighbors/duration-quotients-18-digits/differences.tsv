@@ -1,6 +1,5 @@
 # key	entry
 Neighbors Dur Quot Tests::CompoundDurSlashLarge	PINNED corpus:"FLN Quotient Digits"/Duration_Quotients_1
-Neighbors Dur Quot Tests::IntDivDurZero	ASSUMED duration-quotients (corpus PR 2825)
 Neighbors Dur Quot Tests::LargeDurDivOption	ASSUMED duration-quotients (corpus PR 2825)
 Neighbors Dur Quot Tests::LargeDurModByte	ASSUMED duration-quotients (corpus PR 2825)
 Neighbors Dur Quot Tests::LargeDurModDecimalFraction	ASSUMED duration-quotients (corpus PR 2825)

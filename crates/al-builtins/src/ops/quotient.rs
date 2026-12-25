@@ -46,7 +46,8 @@ pub(super) fn whole_quotient((l, a): (&Value, Decimal), (r, b): (&Value, Decimal
 /// - `div` and `mod` with a Decimal: both sides are kept to 18 digits first and the result is a Decimal. `div` keeps the
 ///   quotient to 18 digits and then truncates it (types/duration/DurationDivModLargeQuotient.al `DurE18 div 2.0`).
 ///
-/// A zero divisor raises for each of them (corpus:"LT Dur Div Duration", its _ZeroDivisor tests).
+/// A zero divisor raises with a Duration left of an Integer, a BigInteger or a Duration, and for `/` by a Decimal
+/// (corpus:"LT Dur Div Duration", its _ZeroDivisor tests); no other shape with a zero divisor is measured.
 ///
 /// `pinned_by_operands` are the shapes that need no assumption. A `/` outside them runs only for the operands
 /// `duration-quotients` measures; the rest answer `None`, which refuses. An Option arrives here as an Integer.
@@ -59,6 +60,10 @@ pub(super) fn duration_divide(op: Arith, l: &Value, r: &Value) -> Option<Result<
     let pinned_by_operands = matches!(l, Value::Duration(_))
         && (matches!(r, Value::Integer(_) | Value::BigInteger(_) | Value::Duration(_))
             || (op == Arith::Div && matches!(r, Value::Decimal(_))));
+    // No cell divides by zero in any other shape: they keep the refusal.
+    if b.is_zero() {
+        return pinned_by_operands.then(|| raise("Attempted to divide by zero.", "AL:DivideByZero"));
+    }
     if op == Arith::Div && !pinned_by_operands {
         // types/duration/DurationDivModLargeQuotient.al: `90000 / DurH19`, `Dec2 / DurH19`, `DurH19 / Chr`, `DurH19 / Byt`.
         let measured = matches!(
@@ -66,16 +71,10 @@ pub(super) fn duration_divide(op: Arith, l: &Value, r: &Value) -> Option<Result<
             (Value::Integer(_) | Value::Decimal(_), Value::Duration(_))
                 | (Value::Duration(_), Value::Char(_) | Value::Byte(_))
         );
-        if !measured || b.is_zero() {
+        if !measured {
             return None;
         }
         assume(Assumption::DurationQuotients);
-    }
-    if b.is_zero() {
-        if !pinned_by_operands {
-            assume(Assumption::DurationQuotients);
-        }
-        return Some(raise("Attempted to divide by zero.", "AL:DivideByZero"));
     }
     if op == Arith::Div {
         return Some(whole_quotient((l, a), (r, b)).map(Value::Decimal));
@@ -146,6 +145,10 @@ mod tests {
             (Arith::Div, Value::Byte(2), Dur(7)),
             (Arith::Div, Value::Char(2), Dur(7)),
             (Arith::Div, Int(2), Dur(0)),
+            // No cell divides by zero in these, and main refused them.
+            (Arith::IntDiv, Int(2), Dur(0)),
+            (Arith::Mod, Dur(7), Value::Char(0)),
+            (Arith::IntDiv, Dur(7), Value::Decimal(Decimal::ZERO)),
             (Arith::IntDiv, Dur(MAX), Value::Decimal(Decimal::new(1, 28))),
         ] {
             assert!(
