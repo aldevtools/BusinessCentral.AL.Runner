@@ -579,7 +579,7 @@ impl Session {
         Ok(key_number(&rec.borrow().fields[last]).is_some_and(|n| n.is_zero()))
     }
 
-    fn split_key_type(&mut self, rec: &Rec) -> Result<RtType, Signal> {
+    pub(in crate::pages) fn split_key_type(&mut self, rec: &Rec) -> Result<RtType, Signal> {
         let table = self.table(rec)?;
         Ok(table.fields[*table.keys[0].last().expect("a primary key")].ty.clone())
     }
