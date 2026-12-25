@@ -1,6 +1,6 @@
 # key	entry
 NB LR Tests::ActionThenSort	ASSUMED plain-list-reads (corpus PR 2807 Agr_Plain, PeekThenSort)
-NB LR Tests::AscendingNoChange	ASSUMED plain-list-reads (corpus PR 2807 Agr_Plain, SortTwice for a sort call that changes nothing)
+NB LR Tests::AscendingNoChange	ASSUMED plain-list-reads (corpus PR 2807 Agr_Plain, AscNoChange)
 NB LR Tests::BothSortDelete	ASSUMED plain-list-reads (corpus PR 2807 Both_SortDesc step1; the delete itself has no cell)
 NB LR Tests::BothSortGoTo	ASSUMED plain-list-reads (corpus PR 2807 Both_SortDesc step1, BothSortLast)
 NB LR Tests::BothSortNext	ASSUMED plain-list-reads (corpus PR 2807 Both_SortDesc step1, BothSortLast)
