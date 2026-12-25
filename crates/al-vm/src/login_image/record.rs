@@ -128,7 +128,7 @@ struct LoadNode {
     buffer: Option<BufferNode>,
     partial: bool,
     write_mark: al_builtins::load_write_mark::WriteMark,
-    by_value_differs: bool,
+    by_value_load: al_builtins::value::ByValueLoad,
 }
 
 #[derive(Debug)]
@@ -427,7 +427,7 @@ impl Walker<'_> {
             buffer,
             partial,
             write_mark,
-            by_value_differs,
+            by_value_load,
         } = l;
         if buffer.as_ref().is_some_and(|b| b.row_cache.0.is_some()) {
             return Err(NotImaged::Value {
@@ -464,7 +464,7 @@ impl Walker<'_> {
             buffer,
             partial: *partial,
             write_mark: *write_mark,
-            by_value_differs: *by_value_differs,
+            by_value_load: *by_value_load,
         })
     }
 
@@ -702,7 +702,7 @@ impl Maker<'_> {
             }),
             partial: l.partial,
             write_mark: l.write_mark,
-            by_value_differs: l.by_value_differs,
+            by_value_load: l.by_value_load,
         }
     }
 

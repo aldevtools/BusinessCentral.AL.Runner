@@ -81,7 +81,7 @@ impl EventCopies {
 
     /// Puts a copy for the next subscriber into `args`. A copy whose field values are not the ones the subscriber before
     /// got rests on `by-value-record-copy`; one with other loaded fields only does so where they are read
-    /// (`LoadState::by_value_differs`).
+    /// (`LoadState::by_value_load`).
     fn renew(&mut self, session: &mut Session, args: &mut [Value]) {
         for (i, source) in &self.sources {
             let copy = session.record_by_value_unmeasured(source);
@@ -91,7 +91,7 @@ impl EventCopies {
                 if !Session::same_stored_images(&before.fields, &now.fields) {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordCopy);
                 } else if !crate::partial::same_loaded_fields(&before.load, &now.load) {
-                    now.load.by_value_differs = true;
+                    now.load.by_value_load = al_builtins::value::ByValueLoad::OtherAsHanded;
                 }
             }
             args[*i] = copy;

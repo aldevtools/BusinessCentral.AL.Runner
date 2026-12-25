@@ -156,26 +156,44 @@ impl Session {
             && (s.auto_calc.is_empty() || self.measured_auto_calc(s))
     }
 
-    /// Whether a copy of `s` for a procedure of object `callee`, called by name or through an interface, is one the cells of
-    /// assumption `by-value-record-copy` measure (`tests/neighbors/by-value-record-copy`, tests `*_StoredToStored` and
-    /// `*_TemporaryToStored`; receivers `own`, `oth`, `tab`, `rep`, `pag`): Business Central gives it [`fresh_copy`]. Each
-    /// fact by equality: a procedure of a codeunit, a table, a report or a page; a record of an application table in the
-    /// session company with no page link; every filter on a Normal field in filter group 0, 2 or 4, the caller standing in one of
+    /// Whether a copy of `s` for a procedure called by name or through an interface is one the cells of assumption
+    /// `by-value-record-copy` measure (`tests/neighbors/by-value-record-copy`, tests `*_StoredToStored` and
+    /// `*_TemporaryToStored`): Business Central gives it [`fresh_copy`]. The object of the procedure is no fact: the cells
+    /// `<kind>_Load*` and `<kind>_AutoCalc*` have the same answers for a codeunit, an interface, a table, a page, a report,
+    /// their extensions, an XmlPort and a query. Each fact by equality: a record of an application table in the session
+    /// company with no page link; every filter on a Normal field in filter group 0, 2 or 4, the caller standing in one of
     /// them. Its key (the primary, a declared or an ad hoc one), order, marks, MarkedOnly, SetAutoCalcFields, SetLoadFields and
     /// ReadIsolation are no facts: cells have each (`Load_*` and `Key*` of the same app for SetLoadFields and an ad hoc key).
-    pub(super) fn record_copy_measured(&self, callee: usize, s: &RecordState) -> bool {
-        let objects = &self.engine.program.objects;
-        let table = objects[s.table as usize].table.as_ref();
-        matches!(
-            objects[callee].kind,
-            ObjKind::Codeunit | ObjKind::Table | ObjKind::Report | ObjKind::Page
-        ) && self.application_table(s.table as usize)
+    pub(super) fn record_copy_measured(&self, s: &RecordState) -> bool {
+        let table = self.engine.program.objects[s.table as usize].table.as_ref();
+        self.application_table(s.table as usize)
             && session_table_view(s)
             && s.unpinned_buffer.is_none()
             && s.filters
                 .iter()
                 .all(|f| matches!(f.group, 0 | 2 | 4) && normal_field(table, f.field))
             && matches!(s.filter_group, 0 | 2 | 4)
+    }
+
+    /// Whether `s`, handed to a by-value Record parameter of an event of a page, a report, their extensions, an XmlPort or a
+    /// query, is a record the cells `Event_<kind>_*` of assumption `by-value-record-copy` measure: Business Central gives
+    /// each subscriber the view of [`fresh_copy`], as for a codeunit's event. Each fact by equality: a stored record of an
+    /// application table, of the session company or after ChangeCompany, with no page link; every filter on a Normal field in
+    /// filter group 0, 2 or 4, the caller standing in group 0; the primary or a declared key; ReadIsolation Default. Its
+    /// order, marks, MarkedOnly, SetAutoCalcFields and SetLoadFields are no facts.
+    pub(super) fn other_event_measured(&self, s: &RecordState) -> bool {
+        let table = self.engine.program.objects[s.table as usize].table.as_ref();
+        self.application_table(s.table as usize)
+            && !s.temporary
+            && !s.crm
+            && s.run_page_link.is_none()
+            && s.unpinned_buffer.is_none()
+            && s.filters
+                .iter()
+                .all(|f| matches!(f.group, 0 | 2 | 4) && normal_field(table, f.field))
+            && s.filter_group == 0
+            && s.adhoc.is_none()
+            && s.read_isolation.assigned() == 0
     }
 
     /// Whether `st`, the copy of a temporary record for a stored parameter, holds the view of the measured cell

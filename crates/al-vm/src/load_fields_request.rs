@@ -80,7 +80,7 @@ impl Session {
             None
         };
         let mut r = rec.borrow_mut();
-        r.load.by_value_differs = false;
+        r.load.by_value_load = Default::default();
         r.load.list.set_empty_served(!no_args && new.is_empty());
         r.load.list.replace(if no_args { None } else { Some(new) });
         Ok(answer.map_or(Value::Null, Value::Boolean))

@@ -94,6 +94,7 @@ pub(crate) fn note_full_fetch(r: &mut al_builtins::value::RecordState) {
         row_cache: Default::default(),
     });
     r.load.partial = false;
+    r.load.by_value_load = r.load.by_value_load.after_full_fetch();
 }
 
 /// An `Insert` stored the row of the partial record `r`: the row it holds is the inserted one, so a read of a field that
@@ -567,7 +568,7 @@ impl Session {
                     return unsupported("AreFieldsLoaded without fields");
                 }
                 let wanted: Vec<usize> = wanted.into_iter().filter(|&p| stored(p)).collect();
-                if rec.borrow().load.by_value_differs {
+                if rec.borrow().load.by_value_load.answers_differ() {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ByValueRecordCopy);
                 }
                 // A FlowField reads as loaded on a record that fetched a partial request, whether or not it was requested
