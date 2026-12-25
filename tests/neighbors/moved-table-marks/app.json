@@ -1,0 +1,18 @@
+{
+  "id": "7e19c4d8-2b60-4f35-8d1a-6a9e0b3c7f14",
+  "name": "Neighbors Moved Table Marks",
+  "publisher": "alrunner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "dependencies": [
+    {
+      "id": "0b6f2a71-5c3d-4e18-9a47-1f7d3c5e9b02",
+      "name": "Moved Table Marks Live",
+      "publisher": "alrunner",
+      "version": "1.0.0.0"
+    }
+  ],
+  "idRanges": [{ "from": 50600, "to": 50699 }]
+}

@@ -204,8 +204,11 @@ impl Session {
             if self.declares_or_ext_declares(st, "oninit") {
                 self.note_cleared_read(st);
             }
+            let lookup_before = st.borrow().lookup;
             let r = self.run_oninit(st);
             let mut s = st.borrow_mut();
+            // Kept for the variable's life: OnInit runs once, before the open resets anything.
+            s.lookup_set_in_open |= s.lookup != lookup_before;
             if s.editable_preset.is_none() {
                 s.editable_preset = preset;
             }
@@ -409,6 +412,7 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         page.assumes.iter().for_each(|a| al_builtins::assumptions::assume(*a));
+        engine.tables.mark(st.borrow().object as usize);
         engine.events.apps.mark_reached(st.borrow().object as usize);
         self.page_instance_gated(st, (as_part, mode, test_open), page)?;
         let language = al_builtins::format::FormatCtx::language(&*self);
@@ -452,9 +456,7 @@ impl Session {
             s.refused = false;
             s.pending = None;
             s.result = None;
-            s.editable_off = false;
-            s.editable_off_in_open = false;
-            s.editable_set_later = None;
+            s.forget_editable_set_by_code();
             s.set_controls = Vec::new();
             s.agr_xrec = None;
             s.agcr_xrec = None;
@@ -468,6 +470,8 @@ impl Session {
             s.tree_shown = Vec::new();
             s.caption_at_open(first_run);
             s.opening = true;
+            s.set_record_after_close = false;
+            s.ran_non_modal = false;
             s.or_group_dropped = false;
             s.unpinned_filter_fields = Vec::new();
             s.view_number_fields = Vec::new();
