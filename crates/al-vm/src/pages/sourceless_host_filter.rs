@@ -99,8 +99,9 @@ impl Session {
 
     /// Next found no row past the one part `st` stands on. A part of an OpenView host without a source table carries the
     /// blank line past its rows, filtered or not (corpus PR 2776, NoSrcHostPartViewBlankLine.al "PAG VBL Tests"/
-    /// NoFilter_Walk, ValueFilter_NextWithoutFirst, StoredPart_ValueFilter_Walk; corpus PRs 2587, 2656 and 2726, the View
-    /// cells). Previous, First, Last and GoToKey from the line are BC's too (the ValueFilter_BlankRow cells).
+    /// NoFilter_Walk_BlankLineAfterBothRows, ValueFilter_NextWithoutFirst_BlankLineThenNo, StoredPart_ValueFilter_BlankLineAfterRow;
+    /// corpus PRs 2587, 2656 and 2726, the View
+    /// cells). Previous, First, Last and GoToKey from the line are BC's too (the FromBlankLine cells).
     /// Answers whether it is that shape; no trigger on the part's table and a repeater, which no cell varies.
     pub(super) fn sourceless_view_blank_line(&mut self, st: &St) -> bool {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
@@ -132,7 +133,7 @@ impl Session {
     }
 
     /// Whether every filter the test typed on part `st` is still on its Rec. After the part's code reset it, BC still
-    /// walks the filtered rows and the runner walks all of them (PR 2776 ValueFilter_BuildQuiet_Walk).
+    /// walks the filtered rows and the runner walks all of them (PR 2776 ValueFilter_BuildQuiet_FilterStillApplies; al-runner issue 11805).
     fn typed_filters_still_on_rec(&self, st: &St) -> bool {
         let rec = self.page_rec(st);
         let rec = rec.borrow();
@@ -143,7 +144,7 @@ impl Session {
     }
 
     /// Whether the test writes on the blank line of part `st` on an OpenView host without a source table. BC inserts the
-    /// row and shows it under the filter; the runner does not (PR 2776 ValueFilter_BlankRow_SetValue).
+    /// row and shows it under the filter; the runner does not (PR 2776 ValueFilter_SetValueOnBlankLine_RowShowsUnderFilter).
     pub(super) fn writes_sourceless_view_blank_line(&self, st: &St, call: Option<TestCall>) -> bool {
         matches!(call, Some(TestCall::Write(_)))
             && st.borrow().cursor == Cursor::NewLine
