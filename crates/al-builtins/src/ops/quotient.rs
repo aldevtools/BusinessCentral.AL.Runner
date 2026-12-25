@@ -136,8 +136,6 @@ mod tests {
         }
     }
 
-    /// The matrix of issue 11715: a Duration of 19 digits next to each kind of number, on either side
-    /// (types/duration/DurationDivModLargeQuotient.al, the corpus file of assumption `duration-quotients`).
     /// A `/` shape no cell measures keeps the refusal; a tiny Decimal divisor refuses and does not panic.
     #[test]
     fn a_duration_quotient_that_no_cell_measures_refuses() {
@@ -156,6 +154,8 @@ mod tests {
         }
     }
 
+    /// The matrix of issue 11715: a Duration of 19 digits next to each kind of number, on either side
+    /// (types/duration/DurationDivModLargeQuotient.al, the corpus file of assumption `duration-quotients`).
     #[test]
     fn a_duration_of_19_digits_divides_exactly_by_a_whole_number_and_by_18_digits_next_to_a_decimal() {
         use Arith::{Div, IntDiv, Mod};
