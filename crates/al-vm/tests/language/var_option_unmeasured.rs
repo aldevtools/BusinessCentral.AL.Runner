@@ -760,6 +760,17 @@ fn heard_memberless(routine: &str) -> String {
     out
 }
 
+/// Runs `routine` and answers its text, asserting that it ran through `var-option-heard-memberless-subscriber` (corpus PR 2651).
+fn heard_subscriber(routine: &str) -> String {
+    assumptions::clear_hits();
+    let out = text(al_testkit::run_in(SRC, "C", routine));
+    assert!(
+        assumptions::take_hits().contains(&assumptions::Assumption::VarOptionHeardMemberlessSubscriber),
+        "{routine}: not flagged"
+    );
+    out
+}
+
 fn refused(routine: &str, reason: &str) {
     match run(routine).0 {
         Err(Signal::Unsupported(why)) => assert!(why.contains(reason), "{routine}: {why}"),
@@ -785,21 +796,26 @@ fn the_measured_hop_to_a_memberless_subscriber_runs() {
 // A caption field through the hop: BC's subscriber shows the caption, Two (OVMC:290), which the value does not carry. Through
 // a global record or two hops it is not measured either.
 #[test]
-fn a_caption_field_handed_on_to_a_memberless_subscriber_refuses() {
-    refused("CaptionFieldHop", SUBSCRIBER);
-    refused("GlobalCaptionFieldHop", SUBSCRIBER);
-    refused("CaptionFieldTwoHops", SUBSCRIBER);
+fn a_caption_field_handed_on_to_a_memberless_subscriber_reads_the_caption() {
+    // BC 28.5, standalone app: Two|1 in all three.
+    assert_eq!(heard_subscriber("CaptionFieldHop"), "Two|1");
+    assert_eq!(heard_subscriber("GlobalCaptionFieldHop"), "Two|1");
+    assert_eq!(heard_subscriber("CaptionFieldTwoHops"), "Two|1");
 }
 
 // Not measured: two hops and a memberless local handed straight to a publisher with members. The other three routines are
 // measured by the pinned corpus cases of OptionVarMemberlessDirectCallers.al.
 #[test]
-fn unmeasured_callers_of_a_memberless_subscriber_refuse() {
-    refused("LocalTwoHops", SUBSCRIBER);
+fn further_callers_of_a_memberless_subscriber_read_the_caller_s_members() {
+    // BC 28.5, standalone app: Second|1 for LocalTwoHops and DirectMemberlessLocalToMembersPublisher.
+    assert_eq!(heard_subscriber("LocalTwoHops"), "Second|1");
     assert_eq!(clean("GlobalRecordFieldHop"), "Second|1");
     assert_eq!(clean("MemberlessLocalHop"), "Second|1");
     assert_eq!(clean("DirectLocalToMembersPublisher"), "Second|1");
-    refused("DirectMemberlessLocalToMembersPublisher", PUBLISHER);
+    assert_eq!(
+        heard_subscriber("DirectMemberlessLocalToMembersPublisher"),
+        "Second|1"
+    );
 }
 
 // A publisher called directly with a variable of another member list refuses when a subscriber hears it, unless the event
@@ -894,6 +910,7 @@ fn an_element_assigned_from_an_unmeasured_place_refuses() {
     refused("VarArrayAssignVarParameter", ELEMENT);
     refused("VarArrayAssignGlobal", ELEMENT);
     assert_eq!(clean("VarArrayAssignLocal"), "Third|2");
+    // BC 28.5 gives R|2 here (standalone app): main and this branch give 2|2, not yet served.
     assert_eq!(clean("LocalArrayAssignVarParameter"), "2|2");
 }
 

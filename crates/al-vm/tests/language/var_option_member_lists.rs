@@ -769,6 +769,17 @@ fn heard_memberless(routine: &str) -> String {
     out
 }
 
+/// Runs `routine` and answers its text, asserting that it ran through `var-option-heard-memberless-subscriber` (corpus PR 2651).
+fn heard_subscriber(routine: &str) -> String {
+    assumptions::clear_hits();
+    let out = text(al_testkit::run_in(SRC, "C", routine));
+    assert!(
+        assumptions::take_hits().contains(&assumptions::Assumption::VarOptionHeardMemberlessSubscriber),
+        "{routine}: not flagged"
+    );
+    out
+}
+
 fn refused(routine: &str, reason: &str) {
     match al_testkit::run_in(SRC, "C", routine) {
         Err(Signal::Unsupported(why)) => assert!(why.contains(reason), "{routine}: {why}"),
@@ -817,8 +828,9 @@ fn a_memberless_publisher_called_directly_takes_the_subscriber_s_value() {
 }
 
 #[test]
-fn a_publisher_called_directly_refuses() {
-    refused("PublisherWithOtherMembers", "handed directly to an event publisher's");
+fn a_publisher_with_other_members_called_directly_takes_the_subscriber_s_value() {
+    // BC 28.5, standalone app: A (ADR-081 assumption, corpus PR 2651).
+    assert_eq!(heard_memberless("PublisherWithOtherMembers"), "A");
     // An element of a global array is measured only handed to an interface method (corpus:"OVN Memberless Callers Tests"/Interface_GlobalArrayElement).
     refused("GlobalArrayElement", "caller the probe does not measure");
 }
@@ -898,7 +910,8 @@ fn a_copied_array_and_a_by_value_array_hold_the_caller_s_members() {
 fn a_memberless_subscriber_under_a_publisher_with_members_called_directly() {
     assert_eq!(plain("MembersPublisherLocal"), "Second");
     assert_eq!(plain("MembersPublisherGlobal"), "First");
-    refused("MembersPublisherCaptionField", "caller the probe does not measure");
+    // BC 28.5, standalone app: One.
+    assert_eq!(heard_subscriber("MembersPublisherCaptionField"), "One");
 }
 
 // Caller kinds the corpus pins handed to a procedure (corpus:"OVN Memberless Callers Tests"/ByValueParam_ToMemberlessVar, corpus:"OVN Memberless Callers Tests"/ByValueParam_ToOtherMembersVar, corpus:"OVN Memberless Callers Tests"/ByValueArrayElement_ToMemberlessVar, corpus:"OVN Memberless Callers Tests"/NamedReturnValue_ToMemberlessVar, corpus:"OVN Memberless Callers Tests"/ByValueRecordField_ToMemberlessVar, corpus:"OVN Memberless Callers Tests"/ByValueParam_ToPublisher, corpus:"OVN Memberless Callers Tests"/ByValueMemberless_ToMembersVar, corpus:"OVN Memberless Callers Tests"/Event_GlobalRecordField_MemberlessPublisher, corpus:"OVN Memberless Callers Tests"/Event_LocalArrayElement_MemberlessPublisher;

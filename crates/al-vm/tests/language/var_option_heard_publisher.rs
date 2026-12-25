@@ -1008,8 +1008,12 @@ fn by_value_parameters_named_returns_and_elements_take_the_ordinal() {
 // Measured, and refused: an error the subscriber raises after its write leaves the write in the caller's variable (OVH
 // ErrorAfterWrite_HeardPublisher: Third|2, 2|2), and the run keeps only what the subscribers before it wrote back.
 #[test]
-fn an_error_after_the_subscriber_s_write_refuses() {
-    refused("ErrorAfterWrite", "BC keeps the write the subscriber made before it");
+fn an_error_after_the_subscriber_s_write_keeps_the_write() {
+    // BC 28.5, standalone app.
+    assert_eq!(
+        assumed("ErrorAfterWrite"),
+        "OVH subscriber error>Third|2;OVH subscriber error>2|2"
+    );
 }
 
 // Measured, and refused: a `var` parameter of the running routine handed on shows the subscriber the members of the value
@@ -1039,7 +1043,6 @@ fn a_heard_publisher_outside_the_measured_contract_refuses() {
         "BusinessEvent",
         "WithSender",
         "GlobalAccess",
-        "ManualSubscriber",
         "ByValueSubscriber",
         "TwoOptions",
         "FromTrigger",
@@ -1049,6 +1052,8 @@ fn a_heard_publisher_outside_the_measured_contract_refuses() {
     ] {
         refused(routine, HEARD);
     }
+    // BC 28.5, standalone app: Q.
+    assert_eq!(assumed("ManualSubscriber"), "Q");
 }
 
 // Corpus PR 1453 (merged, not pinned yet) cells added for the review of PR 8391 (OptionVarMemberlessHeard.al:444, :493, :548): a variable of the
