@@ -7,6 +7,7 @@ use super::*;
 use al_builtins::describe::Describe;
 use al_builtins::filter::FieldFilter;
 use al_builtins::page_op::PageMethod;
+use al_data::TableDef;
 
 impl Session {
     pub(super) fn filter_handle(&self, st: &St) -> Value {
