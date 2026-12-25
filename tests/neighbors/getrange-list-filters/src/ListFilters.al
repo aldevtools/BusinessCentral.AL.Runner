@@ -184,15 +184,6 @@ codeunit 50100 "NB List Tests"
     end;
 
     [Test]
-    procedure Integer_SameRangeAlone()
-    var
-        Row: Record "NB List Row";
-    begin
-        Row.SetFilter("Int", '3..3');
-        Check(Bounds(Row, Row.FieldNo("Int")), '3/3');
-    end;
-
-    [Test]
     procedure Integer_BracketsAroundTwo()
     var
         Row: Record "NB List Row";
@@ -486,5 +477,21 @@ codeunit 50100 "NB List Tests"
         Row.SetFilter(Int, '4|2|3');
         if Row.GetRangeMax(Int) = 4 then;
         Check(Row.GetFilter(Int), '4|2|3');
+    end;
+}
+
+// main refuses this one, so it has a session of its own.
+codeunit 50101 "NB Same Range Alone Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Integer_SameRangeAlone()
+    var
+        Row: Record "NB List Row";
+    begin
+        Row.SetFilter("Int", '3..3');
+        if (Row.GetRangeMin("Int") <> 3) or (Row.GetRangeMax("Int") <> 3) then
+            Error('expected 3/3');
     end;
 }

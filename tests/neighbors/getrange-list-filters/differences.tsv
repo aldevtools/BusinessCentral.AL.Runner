@@ -23,7 +23,7 @@ NB List Tests::Integer_Neighbors	ASSUMED filter-list-ranges-joined (corpus PR 28
 NB List Tests::Integer_NoUpperEnd	ASSUMED filter-list-ranges-joined (corpus PR 2853)
 NB List Tests::Integer_NotEqualTwice	ASSUMED filter-list-ranges-joined (corpus PR 2853)
 NB List Tests::Integer_Reversed	ASSUMED filter-list-ranges-joined (corpus PR 2853)
-NB List Tests::Integer_SameRangeAlone	ASSUMED filter-list-ranges-joined (corpus PR 2853)
+NB Same Range Alone Tests::Integer_SameRangeAlone	ASSUMED filter-list-ranges-joined (corpus PR 2853)
 NB List Tests::Option_GapShowsCaptions	ASSUMED filter-list-ranges-joined (corpus PR 2853)
 NB List Tests::Option_Neighbors	ASSUMED filter-list-ranges-joined (corpus PR 2853)
 NB List Tests::Record_GetRangeMax	ASSUMED filter-list-ranges-joined (corpus PR 2853)
