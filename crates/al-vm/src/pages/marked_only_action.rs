@@ -20,6 +20,8 @@
 //! What code assigns to Rec after the save is not stored, while the stored row is still the one the save left
 //! (`MarkedAction::stored_at_save`). The row order above applies only where Rec has MarkedOnly or the client holds such a view;
 //! another list reads as after any action.
+//! On a marked view CurrPage.Update(false) stores nothing and Rec is the stored row again. A row deleted after SaveRecord there
+//! is not built: the calls that follow are refused.
 
 use super::empty_after_action::SettledRow;
 use super::part_field_gate::literal_false;
@@ -278,6 +280,18 @@ impl Session {
         })
     }
 
+    /// Whether the row the action's save stored is gone; Rec may stand on another row by now.
+    fn saved_row_deleted(&mut self, st: &St) -> Result<bool, Signal> {
+        let Some(saved) = st.borrow().marked_action.stored_at_save.clone() else {
+            return Ok(false);
+        };
+        let rec = self.page_rec(st);
+        let at = std::mem::replace(&mut rec.borrow_mut().fields, saved.into());
+        let row = self.stored_row(&rec);
+        rec.borrow_mut().fields = at;
+        Ok(row?.is_none())
+    }
+
     /// The list the cells save on and then change (`Run_*`, `Full_*`): OpenEdit, no part, its rows in one load, a stored table in
     /// its primary key, and OnAfterGetRecord of its own.
     fn save_measured_on(&self, st: &St) -> bool {
@@ -351,19 +365,26 @@ impl Session {
     /// `act:2/555/0` `a=2/999/Yes`).
     pub(super) fn reload_put_back_row(&mut self, st: &St) -> Result<(), Signal> {
         let last_save = st.borrow().marked_action.last_save;
+        let had_view = st.borrow().marked_action.had_view;
         let by_update =
             last_save == LastSave::StoredByUpdate && self.save_measured_on(st) && self.rec_on_row_shown(st)?;
-        if last_save != LastSave::WroteNoRow && !by_update {
+        // On a marked view CurrPage.Update(false) stores nothing, and the list reads the stored row again (corpus pull request
+        // 2675, codeunit 76421: `V_UF_None_Nx` `r=4.t4`, `V_UF_Mod_Nx` `r=4.mod`).
+        let by_update_false = had_view
+            && st.borrow().refresh.asked_by_update_false()
+            && self.save_measured_on(st)
+            && self.rec_on_row_shown(st)?;
+        if last_save != LastSave::WroteNoRow && !by_update && !by_update_false {
             return Ok(());
         }
         st.borrow_mut().marked_action.last_save = LastSave::None;
+        // Without a marked view, a row code changed after the save reads as after any action.
+        if by_update && !had_view && self.stored_row_as_saved(st)?.is_none() {
+            return Ok(());
+        }
         let rec = self.page_rec(st);
-        let row = match by_update {
-            true => self.stored_row_as_saved(st)?,
-            false => self.stored_row(&rec)?,
-        };
-        if let Some(row) = row {
-            if by_update {
+        if let Some(row) = self.stored_row(&rec)? {
+            if by_update || by_update_false {
                 if Self::same_values(&rec.borrow().fields, &row) {
                     return Ok(());
                 }
@@ -412,8 +433,8 @@ impl Session {
         let Some(stored) = self.stored_row(&rec)? else {
             return Ok(false);
         };
-        // Code changed the stored row after the save, through another record variable: the row read is the stored one (probe
-        // app of the neighbor folder -review-r5, `V_SR_Mod_Nx`, `V_SR_All_Nx` `r=4.mod N1 n=6.t6`).
+        // Code changed the stored row after the save, through another record variable: the row read is the stored one (corpus
+        // pull request 2675, codeunit 76421: `V_SR_Mod_Nx`, `V_SR_All_Nx` `r=4.mod N1 n=6.t6`).
         if self.stored_row_as_saved(st)?.is_none() {
             rec.borrow_mut().fields = stored.clone().into();
         }
@@ -449,6 +470,12 @@ impl Session {
             }
             if !on_marks {
                 return Ok(false);
+            }
+            // Code deleted the row after the save: the client stands on the row before it (`V_SR_Del_Nx` `r=2.t2`), which is
+            // not built, so the calls that follow are refused.
+            if self.saved_row_deleted(st)? {
+                st.borrow_mut().marked_action.unbuilt = true;
+                return Ok(true);
             }
             st.borrow_mut().marked_action.reads_unbuilt = true;
         }
