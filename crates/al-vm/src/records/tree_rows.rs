@@ -17,9 +17,9 @@ impl Session {
         r.marked_only || tree_rows(r).is_some()
     }
 
-    /// Whether `row` is left by the key lists of `rec`: MarkedOnly narrows the set to the marked rows (corpus:"Test Record
-    /// Find"/Record_MarkedOnly_True_ShowsOnlyMarked, Record_MarkedOnly_False_ShowsAll, Record_ClearMarks_AfterMark_ClearsAllMarks),
-    /// a tree's cut to the rows it shows.
+    /// Whether `row` is left by the key lists of `rec`: MarkedOnly narrows the set to the marked rows
+    /// (corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, Record_MarkedOnly_False_ShowsAll,
+    /// Record_ClearMarks_AfterMark_ClearsAllMarks), a tree's cut to the rows it shows.
     pub(super) fn in_key_lists(rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
         if rec.borrow().marked_only && !Self::is_marked(rec, t, row)? {
             return Ok(false);
