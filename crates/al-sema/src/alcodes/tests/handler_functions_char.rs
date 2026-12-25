@@ -1,5 +1,5 @@
 //! al-runner issue 11790: a one-character `[HandlerFunctions]` argument is a Char literal, AL0133 (must-not-compile
-//! 6220-handlerfunctions-one-character of corpus PR 2816; the other routines in cases 6221 and 6222). Every other length
+//! 6220-handlerfunctions-one-character of corpus PR 2816; the other routines in cases 6221 and 6222 of corpus PR 2831). Every other length
 //! is a Text.
 
 use super::*;
@@ -33,7 +33,7 @@ fn other_arguments_are_not_al0133() {
     assert!(al0133("[EventSubscriber(ObjectType::Codeunit, Codeunit::C, 'E', '', false, false)]").is_empty());
 }
 
-// Cases 6221 and 6222: the attribute is judged wherever it stands.
+// Cases 6221 and 6222 of corpus PR 2831: the attribute is judged wherever it stands.
 #[test]
 fn the_argument_is_judged_on_every_routine() {
     let test = "Subtype = Test;";

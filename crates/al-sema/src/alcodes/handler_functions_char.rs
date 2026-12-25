@@ -3,7 +3,7 @@
 //! 11790). The length is in UTF-16 code units, as alc measures it: a surrogate pair is a Text.
 //!
 //! Judged on every routine that carries the attribute, whatever else alc says about it there (cases 6221 and
-//! 6222 of the corpus: other attributes, local methods, triggers, every object kind). Only the first argument is
+//! 6222 of corpus PR 2831: other attributes, local methods, triggers, every object kind). Only the first argument is
 //! converted: `('Mm', 'M')` gives no AL0133.
 
 use super::{offset_of, push};
