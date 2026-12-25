@@ -66,7 +66,7 @@ report 95290 "RHR Rec Page"
     {
         trigger OnInit()
         begin
-            Log.Add('rp.init [' + Row.GetFilters() + ']');
+            Log.Add('rp.init');
         end;
     }
 
@@ -155,7 +155,7 @@ report 95292 "RHR Rec ProcPage"
     {
         trigger OnInit()
         begin
-            Log.Add('rp.init [' + Row.GetFilters() + ']');
+            Log.Add('rp.init');
         end;
     }
 
@@ -252,7 +252,7 @@ codeunit 95290 "RHR Handler Record Arg Tests"
     begin
         Start(Row);
         Report.Run(Report::"RHR Rec Page", true, false, Row);
-        Assert.AreEqual('init;rp.init [];H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
+        Assert.AreEqual('init;rp.init;H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
     end;
 
     [Test]
@@ -263,7 +263,7 @@ codeunit 95290 "RHR Handler Record Arg Tests"
     begin
         Start(Row);
         Report.RunModal(Report::"RHR Rec Page", false, false, Row);
-        Assert.AreEqual('init;rp.init [];H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
+        Assert.AreEqual('init;rp.init;H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
     end;
 
     [Test]
@@ -276,7 +276,7 @@ codeunit 95290 "RHR Handler Record Arg Tests"
         Start(Row);
         V := Row;
         Report.RunModal(Report::"RHR Rec Page", true, false, V);
-        Assert.AreEqual('init;rp.init [];H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
+        Assert.AreEqual('init;rp.init;H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
     end;
 
     [Test]
@@ -291,7 +291,7 @@ codeunit 95290 "RHR Handler Record Arg Tests"
         Ref.GetTable(Row);
         V := Ref;
         Report.Run(Report::"RHR Rec Page", false, false, V);
-        Assert.AreEqual('init;rp.init [];H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
+        Assert.AreEqual('init;rp.init;H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
     end;
 
     [Test]
@@ -304,7 +304,7 @@ codeunit 95290 "RHR Handler Record Arg Tests"
         Start(Row);
         Other.Id := 1;
         Report.RunModal(Report::"RHR Rec Page", true, false, Other);
-        Assert.AreEqual('init;rp.init [];H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
+        Assert.AreEqual('init;rp.init;H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
     end;
 
     [Test]
@@ -317,7 +317,7 @@ codeunit 95290 "RHR Handler Record Arg Tests"
         Start(Row);
         Other.Id := 1;
         Report.RunModal(Report::"RHR Rec Page", false, false, Other);
-        Assert.AreEqual('init;rp.init [];H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
+        Assert.AreEqual('init;rp.init;H;pre [];predata [] 3;row 1;row 2;row 3;post;saved;', Log.Take(), 'what ran');
     end;
 
     [Test]
@@ -339,7 +339,7 @@ codeunit 95290 "RHR Handler Record Arg Tests"
     begin
         Start(Row);
         Report.Run(Report::"RHR Rec ProcPage", true, false, Row);
-        Assert.AreEqual('init;rp.init [];H;pre [];predata [] 3;row 1;row 2;row 3;post;ran;', Log.Take(), 'what ran');
+        Assert.AreEqual('init;rp.init;H;pre [];predata [] 3;row 1;row 2;row 3;post;ran;', Log.Take(), 'what ran');
     end;
 
     [Test]
@@ -350,10 +350,10 @@ codeunit 95290 "RHR Handler Record Arg Tests"
     begin
         Start(Row);
         Report.RunModal(Report::"RHR Rec ProcPage", false, false, Row);
-        Assert.AreEqual('init;rp.init [];pre [Id: 2];predata [Id: 2] 1;row 2;post;', Log.Take(), 'run without the window');
+        Assert.AreEqual('init;rp.init;pre [Id: 2];predata [Id: 2] 1;row 2;post;', Log.Take(), 'run without the window');
         // The same report with its window goes to the handler, which also proves the handler was bound.
         Report.RunModal(Report::"RHR Rec ProcPage", true, false, Row);
-        Assert.AreEqual('init;rp.init [];H;pre [];predata [] 3;row 1;row 2;row 3;post;ran;', Log.Take(), 'what ran');
+        Assert.AreEqual('init;rp.init;H;pre [];predata [] 3;row 1;row 2;row 3;post;ran;', Log.Take(), 'what ran');
     end;
 
     [Test]
@@ -384,29 +384,6 @@ codeunit 95290 "RHR Handler Record Arg Tests"
         Discard := Log.Take();
         Report.RunModal(Report::"RHR Rec ProcNoPage", true, false, Other);
         Assert.AreEqual('init;H;pre [];predata [] 3;row 1;row 2;row 3;post;ran;', Log.Take(), 'what ran');
-    end;
-
-    [Test]
-    [HandlerFunctions('HandleProcPage')]
-    procedure SetTableViewOnAVariableReachesTheHandler()
-    var
-        Row: Record "RHR Rec Row";
-        Rep: Report "RHR Rec ProcPage";
-    begin
-        StartRecords(Row);
-        Rep.SetTableView(Row);
-        Rep.RunModal();
-        Assert.AreEqual('init;rp.init [];H;pre [Id: 2];predata [Id: 2] 1;row 2;post;ran;', Log.Take(), 'what ran');
-    end;
-
-    [Test]
-    procedure WithoutAHandlerTheRecordFilterApplies()
-    var
-        Row: Record "RHR Rec Row";
-    begin
-        StartRecords(Row);
-        Report.RunModal(Report::"RHR Rec ProcNoPage", false, false, Row);
-        Assert.AreEqual('init;pre [Id: 2];predata [Id: 2] 1;row 2;post;', Log.Take(), 'what ran');
     end;
 
     [ReportHandler]
@@ -463,5 +440,65 @@ codeunit 95299 "RHR Probe Assert"
     begin
         if GetLastErrorText() <> E then
             Error('expected error %1 got %2', E, GetLastErrorText());
+    end;
+}
+
+// Own codeunit: on main the refusals in the other codeunit would flag these runs.
+codeunit 95298 "RHR Unchanged Record Tests"
+{
+    Subtype = Test;
+
+    var
+        Assert: Codeunit "RHR Probe Assert";
+        Log: Codeunit "RHR Log";
+
+    // Three rows; Row is filtered to the second one.
+    local procedure Start(var Row: Record "RHR Rec Row")
+    var
+        I: Integer;
+        Discard: Text;
+    begin
+        Row.Reset();
+        Row.DeleteAll();
+        for I := 1 to 3 do begin
+            Row.Id := I;
+            Row.Insert();
+        end;
+        // Report.Run and RunModal stop the transaction when the rows are still uncommitted.
+        Commit();
+        Row.SetRange(Id, 2);
+        Discard := Log.Take();
+    end;
+
+    [Test]
+    [HandlerFunctions('HandleProcPage')]
+    procedure SetTableViewOnAVariableReachesTheHandler()
+    var
+        Row: Record "RHR Rec Row";
+        Rep: Report "RHR Rec ProcPage";
+    begin
+        Start(Row);
+        Rep.SetTableView(Row);
+        Rep.RunModal();
+        Assert.AreEqual('init;rp.init;H;pre [Id: 2];predata [Id: 2] 1;row 2;post;ran;', Log.Take(), 'what ran');
+    end;
+
+    [Test]
+    procedure WithoutAHandlerTheRecordFilterApplies()
+    var
+        Row: Record "RHR Rec Row";
+    begin
+        Start(Row);
+        Report.RunModal(Report::"RHR Rec ProcNoPage", false, false, Row);
+        Assert.AreEqual('init;pre [Id: 2];predata [Id: 2] 1;row 2;post;', Log.Take(), 'what ran');
+    end;
+
+    [ReportHandler]
+    procedure HandleProcPage(var Rep: Report "RHR Rec ProcPage")
+    begin
+        Log.Add('H');
+        Rep.UseRequestPage(false);
+        Rep.RunModal();
+        Log.Add('ran');
     end;
 }

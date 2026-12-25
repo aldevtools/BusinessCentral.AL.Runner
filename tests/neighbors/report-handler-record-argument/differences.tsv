@@ -1,0 +1,12 @@
+# key	entry
+RHR Handler Record Arg Tests::DatasetReportWithoutRequestPageDropsTheFilter	ASSUMED report-handler-record-argument (corpus PR 2707)
+RHR Handler Record Arg Tests::ProcessingOnlyWithRequestPageDropsTheFilter	ASSUMED report-handler-record-argument (corpus PR 2707)
+RHR Handler Record Arg Tests::ProcessingOnlyWithoutRequestPageOrWindowKeepsTheFilter	ASSUMED report-handler-record-argument (corpus PR 2707)
+RHR Handler Record Arg Tests::ProcessingOnlyWithoutWindowIsNotHandedOverAndKeepsTheFilter	ASSUMED report-handler-record-argument (corpus PR 2707)
+RHR Handler Record Arg Tests::ProcessingOnlyWithoutWindowRejectsARecordOfAnotherTable	ASSUMED report-handler-record-argument (corpus PR 2707)
+RHR Handler Record Arg Tests::RunDropsTheFilterOfTheRecord	ASSUMED report-handler-record-argument (corpus PR 2707)
+RHR Handler Record Arg Tests::RunModalDropsTheFilterOfAVariantRecord	ASSUMED report-handler-record-argument (corpus PR 2707)
+RHR Handler Record Arg Tests::RunModalTakesARecordOfAnotherTable	ASSUMED report-handler-record-argument (corpus PR 2707)
+RHR Handler Record Arg Tests::RunModalWithoutWindowDropsTheFilterOfTheRecord	ASSUMED report-handler-record-argument (corpus PR 2707)
+RHR Handler Record Arg Tests::RunModalWithoutWindowTakesARecordOfAnotherTable	ASSUMED report-handler-record-argument (corpus PR 2707)
+RHR Handler Record Arg Tests::RunWithoutWindowDropsTheFilterOfAVariantRecordRef	ASSUMED report-handler-record-argument (corpus PR 2707)
