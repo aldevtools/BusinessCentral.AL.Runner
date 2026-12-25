@@ -82,7 +82,7 @@ report 50230 "LT RFU Data Rpt"
         if Mode.Is('region') or Mode.Is('region then format') or Mode.Is('region then read') then
             CurrReport.FormatRegion := Mode.GetRegion();
         if Mode.Is('region then format') then
-            Mode.Note(Format(1234.5));
+            Mode.Note(Format(1234.5) + ' ' + Format(20261225D));
         if Mode.Is('region then read') then
             Mode.Note(CurrReport.FormatRegion);
     end;
@@ -135,7 +135,7 @@ report 50233 "LT RFU Proc Rpt"
         if Mode.Is('region') or Mode.Is('region then format') or Mode.Is('region then read') then
             CurrReport.FormatRegion := Mode.GetRegion();
         if Mode.Is('region then format') then
-            Mode.Note(Format(1234.5));
+            Mode.Note(Format(1234.5) + ' ' + Format(20261225D));
         if Mode.Is('region then read') then
             Mode.Note(CurrReport.FormatRegion);
     end;
@@ -143,6 +143,10 @@ report 50233 "LT RFU Proc Rpt"
     trigger OnPreReport()
     begin
         Mode.Note('pre ' + Format(Amount));
+        if Mode.Is('language in run') then
+            CurrReport.Language := 1036;
+        if Mode.Is('region in run') then
+            CurrReport.FormatRegion := Mode.GetRegion();
     end;
 
     procedure SetAmount(NewAmount: Integer)
@@ -326,7 +330,37 @@ codeunit 50231 "LT RFU Tests"
         Rpt.RunModal();
         AreEqual('init;pre 5;row 1;row 2;', Mode.GetSeen(), 'seen run');
         AreEqual('-1', Format(Rpt.Language, 0, 9), 'language');
-        AreEqual('init;pre 5;row 1;row 2;init;', Mode.GetSeen(), 'seen language');
+        AreEqual('init;pre 5;row 1;row 2;', Mode.GetSeen(), 'seen language');
+    end;
+
+    [Test]
+    procedure RunModalThenReadLanguage_PreReportSetsIt()
+    var
+        Rpt: Report "LT RFU Proc Rpt";
+    begin
+        Mode.Start('language in run', '');
+        Rpt.RunModal();
+        AreEqual('1036', Format(Rpt.Language, 0, 9), 'language');
+    end;
+
+    [Test]
+    procedure RunThenReadLanguage_PreReportSetsIt()
+    var
+        Rpt: Report "LT RFU Proc Rpt";
+    begin
+        Mode.Start('language in run', '');
+        Rpt.Run();
+        AreEqual('-1', Format(Rpt.Language, 0, 9), 'language');
+    end;
+
+    [Test]
+    procedure RunModalThenReadRegion_PreReportSetsIt()
+    var
+        Rpt: Report "LT RFU Proc Rpt";
+    begin
+        Mode.Start('region in run', 'de-DE');
+        Rpt.RunModal();
+        AreEqual('de-DE', Rpt.FormatRegion, 'region');
     end;
 
     [Test]
@@ -390,8 +424,20 @@ codeunit 50231 "LT RFU Tests"
     var
         Rpt: Report "LT RFU Data Rpt";
     begin
+        Mode.Start('region then read', 'en-US');
+        AreEqual('en-US', Rpt.FormatRegion, 'region');
+        AreEqual('init;;', Mode.GetSeen(), 'seen');
+    end;
+
+    [Test]
+    procedure ReadLanguage_InitSetsEnUS_ThenRun()
+    var
+        Rpt: Report "LT RFU Proc Rpt";
+    begin
         Mode.Start('region', 'en-US');
-        AreEqual('', Rpt.FormatRegion, 'region');
+        AreEqual('-1', Format(Rpt.Language, 0, 9), 'language');
+        Rpt.Run();
+        AreEqual('init;pre 5;', CopyStr(Mode.GetSeen(), 1, 11), 'seen');
     end;
 
     [Test]
@@ -425,6 +471,18 @@ codeunit 50231 "LT RFU Tests"
     begin
         Mode.Start('region then format', 'de-DE');
         AreEqual('-1', Format(Rpt.Language, 0, 9), 'language');
+        AreEqual('init;1.234,5 25.12.26;', Mode.GetSeen(), 'seen');
+    end;
+
+    [Test]
+    procedure SetLanguage_InitSetsEnGBThenFormats()
+    var
+        Rpt: Report "LT RFU Data Rpt";
+    begin
+        Mode.Start('region then format', 'en-GB');
+        Rpt.Language := 1031;
+        AreEqual('1031', Format(Rpt.Language, 0, 9), 'language');
+        AreEqual('init;1,234.5 25/12/26;', Mode.GetSeen(), 'seen');
     end;
 
     [Test]
@@ -433,8 +491,28 @@ codeunit 50231 "LT RFU Tests"
         Rpt: Report "LT RFU Data Rpt";
     begin
         Mode.Start('region', 'zz-ZZ');
-        Rpt.Language := 1031;
-        AreEqual('1031', Format(Rpt.Language, 0, 9), 'language');
+        asserterror Rpt.Language := 1031;
+        AreEqual('An unsupported language was selected (''zz-ZZ'' - ''Requested culture is not supported by the current platform'').', GetLastErrorText(), 'error');
+    end;
+
+    [Test]
+    procedure ReadLanguage_InitSetsNeutralRegion()
+    var
+        Rpt: Report "LT RFU Data Rpt";
+    begin
+        Mode.Start('region', 'de');
+        asserterror Mode.Note(Format(Rpt.Language, 0, 9));
+        AreEqual('An unsupported language was selected (''de'' - ''Requested culture is not supported by the current platform'').', GetLastErrorText(), 'error');
+    end;
+
+    [Test]
+    procedure ReadRegion_InitSetsBlankRegion()
+    var
+        Rpt: Report "LT RFU Data Rpt";
+    begin
+        Mode.Start('region', '');
+        asserterror Mode.Note(Rpt.FormatRegion);
+        AreEqual('Invalid language ID supplied: 0.', GetLastErrorText(), 'error');
     end;
 
     local procedure SeedRows()

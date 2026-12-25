@@ -1323,13 +1323,18 @@ impl Session {
             typed_world: transaction_world::typed_world(schema, enters, self.tx.tx_world + 1),
             request_page: Default::default(),
         });
-        let ran = self.report_in_world(enters, |s| s.report_body(inst, schema, shows_page, None, record_ref));
+        let ran = self
+            .report_in_world(enters, |s| s.report_body(inst, schema, shows_page, None, record_ref))
+            .and_then(|_| match entry {
+                Entry::Run => self.keep_run_culture(inst),
+                Entry::Execute | Entry::Print => Ok(()),
+            });
         self.report.report_running.pop();
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
         self.report.curr_report_language = outer_language;
         self.report.report_preview_pinned.pop();
-        ran.map(|_| ())
+        ran
     }
 
     /// Runs `body` as the platform runs a report: a run that enters no world still begins a transaction of its own under

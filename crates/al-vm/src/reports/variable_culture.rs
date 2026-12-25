@@ -1,4 +1,4 @@
-//! `Language` and `FormatRegion` of a report variable outside a run, and the two that its `OnInitReport` sets. Entry points:
+//! `Language` and `FormatRegion` of a report variable outside a run, and the two that its triggers set. Entry points:
 //! `variable_language`, `variable_format_region`, `start_report_language` (al-vm `reports.rs`).
 
 use super::*;
@@ -28,7 +28,7 @@ impl Session {
                 }
                 // Nobody set one: -1, also in a session with another language and after a SaveAs
                 // (corpus-pr2829:"LT RLF Tests"/FirstUse_NoInitReport, FirstUse_SessionLanguage1031, FirstUse_ReadAfterSaveAs_NoneSet).
-                let n = culture.init_language.unwrap_or(-1);
+                let n = culture.trigger_language.unwrap_or(-1);
                 assume(Assumption::ReportVariableCultureFirstUse);
                 Ok(Value::Integer(n))
             }
@@ -54,16 +54,16 @@ impl Session {
         self.culture_first_use(inst)?;
         let i = self.variable_culture(inst)?;
         let culture = &mut self.report.variable_culture[i];
-        let region = &mut culture.region;
         match set {
             None => {
-                let in_init = culture.init.as_ref().and_then(|init| init.region.as_ref());
-                Ok(Value::Text(
-                    region.as_ref().or(in_init).cloned().unwrap_or_default().into(),
-                ))
+                if culture.region.is_none() && culture.trigger_region.is_some() {
+                    assume(Assumption::ReportVariableCultureFirstUse);
+                }
+                let region = culture.region.as_ref().or(culture.trigger_region.as_ref());
+                Ok(Value::Text(region.cloned().unwrap_or_default().into()))
             }
             Some(Value::Text(t) | Value::Code(t)) if t.as_str() == "de-DE" => {
-                *region = Some(t.to_string());
+                culture.region = Some(t.to_string());
                 Ok(Value::Null)
             }
             Some(other) => unsupported(format!(
@@ -78,7 +78,7 @@ impl Session {
 
     /// `Language` and `FormatRegion`, read or set, are a first use of report variable `inst`, also after a Run, which makes the
     /// variable new again: a report with an OnInitReport runs it there (assumption `report-variable-culture-first-use`). What
-    /// the trigger did waits in `init`: every later method runs as if it were the first use ([`Self::is_first_use`]) and
+    /// the trigger did waits in `init_quit`: every later method runs as if it were the first use ([`Self::is_first_use`]) and
     /// takes that instead of the trigger. After an error the next use runs the trigger again.
     fn culture_first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
         let object = inst.borrow().object as usize;
@@ -92,7 +92,9 @@ impl Session {
         let region = self.report.format_region.take();
         let quit = ran.inspect_err(|_| inst.borrow_mut().initialized = false)?;
         let i = self.variable_culture(inst)?;
-        self.report.variable_culture[i].init = Some(crate::state::CultureInit { quit, region });
+        let culture = &mut self.report.variable_culture[i];
+        culture.init_quit = Some(quit);
+        culture.trigger_region = region;
         Ok(())
     }
 
@@ -111,7 +113,7 @@ impl Session {
     /// Whether `Language` or `FormatRegion` ran the OnInitReport of `inst` and no later method took it.
     fn culture_ran_init(&self, inst: &Inst) -> bool {
         self.variable_culture_of(inst)
-            .is_some_and(|(i, ..)| self.report.variable_culture[i].init.is_some())
+            .is_some_and(|(i, ..)| self.report.variable_culture[i].init_quit.is_some())
     }
 
     /// Whether the OnInitReport that `Language` or `FormatRegion` ran on `inst` quit the report, taken by the first method after
@@ -120,9 +122,11 @@ impl Session {
         let Some((i, ..)) = self.variable_culture_of(inst) else {
             return Ok(None);
         };
-        match self.report.variable_culture[i].init.take() {
-            Some(crate::state::CultureInit { region: Some(t), .. }) => format_region::region_outside_run(&t),
-            init => Ok(init.map(|init| init.quit)),
+        let culture = &mut self.report.variable_culture[i];
+        let quit = culture.init_quit.take();
+        match culture.trigger_region.as_deref() {
+            Some(t) if quit.is_some() && t != "en-US" => format_region::region_outside_run(t),
+            _ => Ok(quit),
         }
     }
 
@@ -155,8 +159,9 @@ impl Session {
             language: None,
             region: None,
             spent: false,
-            init_language: None,
-            init: None,
+            trigger_language: None,
+            trigger_region: None,
+            init_quit: None,
         });
         Ok(self.report.variable_culture.len() - 1)
     }
@@ -188,7 +193,26 @@ impl Session {
         self.report.run_language = outer.1;
         if set.is_some() || self.variable_culture_of(inst).is_some() {
             let i = self.variable_culture(inst)?;
-            self.report.variable_culture[i].init_language = set;
+            self.report.variable_culture[i].trigger_language = set;
+            self.report.variable_culture[i].trigger_region = None;
+        }
+        Ok(())
+    }
+
+    /// Ends a Run or RunModal of `inst`, before the code around it gets its own culture back: the language and the region its
+    /// triggers set stay with the instance (assumption `report-variable-culture-first-use`). After a Run the variable is a new
+    /// instance, so only a RunModal shows them. A region the property gave the run is not one a trigger set.
+    pub(super) fn keep_run_culture(&mut self, inst: &Inst) -> Result<(), Signal> {
+        let language = self.report.curr_report_language;
+        let region = self
+            .report
+            .format_region
+            .clone()
+            .filter(|_| !self.report.region_property);
+        if language.is_some() || region.is_some() {
+            let i = self.variable_culture(inst)?;
+            self.report.variable_culture[i].trigger_language = language;
+            self.report.variable_culture[i].trigger_region = region;
         }
         Ok(())
     }
@@ -200,7 +224,7 @@ impl Session {
     pub(super) fn start_report_language(&mut self, inst: &Inst) -> Result<Option<i32>, Signal> {
         use crate::state::ReportStart::SaveAs;
         let (variable, init) = match self.variable_culture_of(inst) {
-            Some((i, language, _)) => (language, self.report.variable_culture[i].init_language),
+            Some((i, language, _)) => (language, self.report.variable_culture[i].trigger_language),
             None => (None, None),
         };
         let around = self

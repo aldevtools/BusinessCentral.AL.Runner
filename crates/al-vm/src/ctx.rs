@@ -92,13 +92,6 @@ impl al_builtins::format::FormatCtx for Session {
                 "in OnInitReport of a report with FormatRegion = '{r}' (whether it follows the region is not pinned)"
             ));
         }
-        if self.report.report_preview_pinned.last() == Some(&ReportStart::Culture)
-            && let Some(r) = &self.report.format_region
-        {
-            return Some(format!(
-                "after CurrReport.FormatRegion := '{r}' in OnInitReport (whether it follows the region is not pinned)"
-            ));
-        }
         match self.report.curr_report_language {
             Some(n)
                 if n != self.global_language()

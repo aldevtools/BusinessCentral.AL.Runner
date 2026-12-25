@@ -10,12 +10,17 @@ impl Session {
         // text (`Invalid language ID supplied: 0.`, Argument), `zz-ZZ` and the neutral culture `de` (`An unsupported language was
         // selected`, ReportFormatCultureNotFound); the log stops after `before=` (corpus:"BD Region Tests":
         // 773-801 BdSetter_ZzZZ and BdSetter_Blank, corpus:"BD Region Tests"/BdSetter_Neutral, corpus:"BD Region Tests"/BdSetterLanguage_1031_EnUS BdSetter_Neutral). `zz-ZZ` is fine as the property
-        // (corpus:"LT Y Report Props Tests"/FormatRegion_UnknownRegion_XmlOrError); other texts are not pinned.
+        // (corpus:"LT Y Report Props Tests"/FormatRegion_UnknownRegion_XmlOrError); other texts are not pinned. The same in the
+        // OnInitReport that `Language` or `FormatRegion` of a variable runs (assumption `report-variable-culture-first-use`).
         if let Some(Value::Text(t) | Value::Code(t)) = args.first()
             && let Some(error) = region_setter_error(t)
             && matches!(
                 self.report.report_preview_pinned.last(),
-                Some(crate::state::ReportStart::Run | crate::state::ReportStart::SaveAs)
+                Some(
+                    crate::state::ReportStart::Run
+                        | crate::state::ReportStart::SaveAs
+                        | crate::state::ReportStart::Culture
+                )
             )
             && !self.report.variable_region
             && self.report.curr_report_language.is_none()
@@ -78,11 +83,10 @@ impl Session {
                 }
                 Ok(Value::Null)
             }
-            // In the OnInitReport that `Language` or `FormatRegion` of the variable runs the region stays with the variable
-            // (`culture_first_use`).
+            // In the OnInitReport that `Language` or `FormatRegion` of the variable runs the region is the one of the formats
+            // after it and stays with the variable (`culture_first_use`).
             Some(Value::Text(t) | Value::Code(t))
-                if t.as_str() != "en-US"
-                    && region_setter_error(t).is_none()
+                if region_setter_error(t).is_none()
                     && self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Culture) =>
             {
                 self.report.format_region = Some(t.to_string());
@@ -93,10 +97,13 @@ impl Session {
             // the session's own region changes nothing.
             Some(Value::Text(t) | Value::Code(t)) if t.as_str() != "en-US" => region_outside_run(t),
             Some(Value::Text(_) | Value::Code(_)) => Ok(Value::Null),
-            None if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run)
-                || (self.report.region_property && self.report.region_in_init.is_none()) =>
+            None if matches!(
+                self.report.report_preview_pinned.last(),
+                Some(crate::state::ReportStart::Run | crate::state::ReportStart::Culture)
+            ) || (self.report.region_property && self.report.region_in_init.is_none()) =>
             {
-                // `en-US` as the property reads back empty (corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat `region=[]`).
+                // `en-US` as the property reads back empty (corpus:"BD Region Tests"/BdProperty_Us_DatasetAndFormat `region=[]`), and
+                // so it does in an OnInitReport that set it, while the variable reads `en-US` (`variable_format_region`).
                 let region = self.report.format_region.clone().filter(|r| r != "en-US");
                 Ok(Value::Text(region.unwrap_or_default().into()))
             }

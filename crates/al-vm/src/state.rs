@@ -945,18 +945,13 @@ pub(crate) struct VariableCulture {
     pub(crate) language: Option<i32>,
     pub(crate) region: Option<String>,
     pub(crate) spent: bool,
-    /// The language `OnInitReport` of the instance set: its run starts in it (`reports/variable_culture.rs` `start_report_language`).
-    pub(crate) init_language: Option<i32>,
-    /// `Language` or `FormatRegion` ran `OnInitReport` and nothing used the variable since (`reports/variable_culture.rs`
-    /// `culture_first_use`).
-    pub(crate) init: Option<CultureInit>,
-}
-
-/// What an `OnInitReport` did that `Language` or `FormatRegion` of a report variable ran.
-pub(crate) struct CultureInit {
-    pub(crate) quit: bool,
-    /// The `CurrReport.FormatRegion` it set.
-    pub(crate) region: Option<String>,
+    /// The language a trigger of the instance set: its run starts in it (`reports/variable_culture.rs` `start_report_language`).
+    pub(crate) trigger_language: Option<i32>,
+    /// The region a trigger of the instance set (`reports/variable_culture.rs` `culture_first_use`, `keep_run_culture`).
+    pub(crate) trigger_region: Option<String>,
+    /// `Language` or `FormatRegion` ran `OnInitReport` and nothing used the variable since: whether the trigger quit the report
+    /// (`reports/variable_culture.rs` `culture_first_use`).
+    pub(crate) init_quit: Option<bool>,
 }
 
 /// The report being run: language, trigger flow, dataset.
