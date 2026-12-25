@@ -32,12 +32,6 @@ codeunit 50120 "BVC Tests"
     end;
 
     [Test]
-    procedure FiltersGroup0And2_StoredToStored()
-    begin
-        RunState('FiltersGroup0And2_StoredToStored', 1, false, false);
-    end;
-
-    [Test]
     procedure FiltersGroup0And2_StoredToTemporary()
     begin
         RunState('FiltersGroup0And2_StoredToTemporary', 1, false, true);
@@ -56,12 +50,6 @@ codeunit 50120 "BVC Tests"
     end;
 
     [Test]
-    procedure KeyDescending_StoredToStored()
-    begin
-        RunState('KeyDescending_StoredToStored', 2, false, false);
-    end;
-
-    [Test]
     procedure KeyDescending_StoredToTemporary()
     begin
         RunState('KeyDescending_StoredToTemporary', 2, false, true);
@@ -77,12 +65,6 @@ codeunit 50120 "BVC Tests"
     procedure KeyDescending_TemporaryToTemporary()
     begin
         RunState('KeyDescending_TemporaryToTemporary', 2, true, true);
-    end;
-
-    [Test]
-    procedure MarkedOnly_StoredToStored()
-    begin
-        RunState('MarkedOnly_StoredToStored', 3, false, false);
     end;
 
     [Test]
@@ -260,12 +242,6 @@ codeunit 50120 "BVC Tests"
     end;
 
     [Test]
-    procedure UpdLockAndFilter_TemporaryToStored()
-    begin
-        RunState('UpdLockAndFilter_TemporaryToStored', 10, true, false);
-    end;
-
-    [Test]
     procedure UpdLockAndFilter_TemporaryToTemporary()
     begin
         RunState('UpdLockAndFilter_TemporaryToTemporary', 10, true, true);
@@ -293,12 +269,6 @@ codeunit 50120 "BVC Tests"
     procedure CalcFields_TemporaryToTemporary()
     begin
         RunState('CalcFields_TemporaryToTemporary', 11, true, true);
-    end;
-
-    [Test]
-    procedure FilterGroup4_StoredToStored()
-    begin
-        RunState('FilterGroup4_StoredToStored', 12, false, false);
     end;
 
     [Test]
@@ -344,24 +314,6 @@ codeunit 50120 "BVC Tests"
     end;
 
     [Test]
-    procedure Callers_FiltersGroup0And2()
-    begin
-        RunCallers('Callers_FiltersGroup0And2', 1);
-    end;
-
-    [Test]
-    procedure Callers_KeyDescending()
-    begin
-        RunCallers('Callers_KeyDescending', 2);
-    end;
-
-    [Test]
-    procedure Callers_MarkedOnly()
-    begin
-        RunCallers('Callers_MarkedOnly', 3);
-    end;
-
-    [Test]
     procedure Callers_LoadFieldsThenGet()
     begin
         RunCallers('Callers_LoadFieldsThenGet', 4);
@@ -377,12 +329,6 @@ codeunit 50120 "BVC Tests"
     procedure Callers_RepeatableRead()
     begin
         RunCallers('Callers_RepeatableRead', 9);
-    end;
-
-    [Test]
-    procedure Callers_FilterGroup4()
-    begin
-        RunCallers('Callers_FilterGroup4', 12);
     end;
 
     [Test]
@@ -1081,7 +1027,7 @@ codeunit 50120 "BVC Tests"
         Log.Start(Mode);
     end;
 
-    local procedure RunState(Name: Text; State: Integer; SourceTemporary: Boolean; ParameterTemporary: Boolean)
+    procedure RunState(Name: Text; State: Integer; SourceTemporary: Boolean; ParameterTemporary: Boolean)
     var
         Row: Record "BVC Row";
         TempRow: Record "BVC Row" temporary;
@@ -1236,7 +1182,7 @@ codeunit 50120 "BVC Tests"
         end;
     end;
 
-    local procedure RunCallers(Name: Text; State: Integer)
+    procedure RunCallers(Name: Text; State: Integer)
     var
         Row: Record "BVC Row";
         Line: Record "BVC Line";
