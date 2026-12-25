@@ -1,5 +1,6 @@
 //! The reads of a move onto a row the client holds (`read_client_row`), split out of rows.rs.
 
+use super::open::CurrentListener;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -101,9 +102,98 @@ impl Session {
         self.note_current_row_exprs(st, &columns)
     }
 
+    /// Whether the client's moves over one or more whole loads with the end of the view not known are measured (assumption
+    /// `last-long-list-code`, corpus PR 2632, cells `<page>_<rows><mode>_G<key>` and `_N19`). Every fact is one the cells have:
+    /// - the page: PageType List of its own, not a tree, no part, no function column, no StyleExpr; rows in the primary key,
+    ///   ascending, not temporary, no marks (`plain_order`); OnAfterGetRecord; a current-row listener or none (`Unmeasured` is
+    ///   not measured); OnFindRecord with OnNextRecord and no listener, or neither; with the blank line no OnNewRecord;
+    /// - the state: on a stored row with nothing typed, the rows held read from the first row of the view on, each of them
+    ///   still in the table.
+    pub(super) fn moves_by_loads(&mut self, st: &St) -> bool {
+        let stands = {
+            let s = st.borrow();
+            s.window.whole_loads_from_start()
+                && !s.window.whole
+                && s.cursor == Cursor::Row
+                && !s.draft
+                && !s.dirty
+                && !s.stale
+                && s.parts.is_empty()
+                && s.host.is_none()
+                && s.moved_rec_open_partial.is_none()
+                && s.read_up_from_last == ReadUpFromLast::Off
+                && !s.window_top_unread
+                && !s.window_read_up
+                && s.window_held_above.is_none()
+        };
+        if !stands {
+            return false;
+        }
+        let listener = self.current_record_listener(st);
+        let finds = self.declares(st, "onfindrecord");
+        listener != CurrentListener::Unmeasured
+            && self.row_read_heard(st)
+            && finds == self.declares(st, "onnextrecord")
+            && (!finds || listener == CurrentListener::Nobody)
+            && self.is_list_page(st)
+            && self.tree_indentation(st).is_none()
+            && Self::plain_order(&self.page_rec(st))
+            && !(st.borrow().new_line && self.declares(st, "onnewrecord"))
+            && !self.page_has_control_property(st, "styleexpr")
+            && self.expression_columns(st, true).is_empty()
+            && self.held_rows_alive(st)
+    }
+
+    /// Whether Next onto row `target` makes the client read the next load first (cells Plain_45V_N19 `19..40`, Curr_45V_N19
+    /// `20..40`), and flags it. A find list has no cell for Next, a view that ends with the rows held reads nothing without a
+    /// listener (cell Plain_20V_G20): both keep the older answer.
+    pub(super) fn move_loads_on(&mut self, st: &St, target: usize) -> Result<bool, Signal> {
+        let loads = st.borrow().window.loads_on_at(target)
+            && self.moves_by_loads(st)
+            && !self.declares(st, "onfindrecord")
+            && (self.current_record_heard(st) || self.row_follows_the_last_held(st)?);
+        if loads {
+            assume(Assumption::LastLongListCode);
+        }
+        Ok(loads)
+    }
+
+    /// Whether the view has a row after the last one the client holds; no trigger runs and Rec is left as it was.
+    fn row_follows_the_last_held(&mut self, st: &St) -> Result<bool, Signal> {
+        let Some(last) = st.borrow().window.last().map(|w| w.stored.clone()) else {
+            return Ok(false);
+        };
+        let probe = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        probe.borrow_mut().fields = last.into();
+        self.ret_used = true;
+        let moved = self.record_op(RecordOp::Next, &probe, &mut [Value::Integer(1)])?;
+        Ok(matches!(moved, Value::Integer(n) if n != 0))
+    }
+
+    /// GoToKey onto a held row of a page where nobody hears the current row (`moves_by_loads`): nothing is read (cell
+    /// Find_45V_G5), but onto the last row held the client reads the next load (cells Plain_45V_G20 and Find_45V_G20 `19..40`).
+    /// `None`: a list without the find triggers whose rows held answer without a read, or a view that ends with them.
+    pub(super) fn go_to_key_by_loads(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
+        let Some(target) = Self::held_row_at(st, want) else {
+            return Ok(None);
+        };
+        let finds = self.declares(st, "onfindrecord");
+        let loads = st.borrow().window.loads_on_at(target);
+        if !(loads || finds)
+            || self.current_record_listener(st) != CurrentListener::Nobody
+            || !self.moves_by_loads(st)
+            || (loads && !self.row_follows_the_last_held(st)?)
+        {
+            return Ok(None);
+        }
+        assume(Assumption::LastLongListCode);
+        self.arrive_held(st, target)?;
+        Ok(Some(true))
+    }
+
     pub(super) fn go_to_key_in_client_rows(&mut self, st: &St, want: &[Value]) -> Result<Option<bool>, Signal> {
         if !self.current_record_heard(st)
-            || !self.declares(st, "onaftergetrecord")
+            || !self.row_read_heard(st)
             || self.declares(st, "onfindrecord")
             || self.declares(st, "onnextrecord")
             || !self.is_list(st)

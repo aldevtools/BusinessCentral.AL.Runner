@@ -36,6 +36,12 @@ impl Session {
         {
             return Ok(None);
         }
+        let held = st.borrow().window.len();
+        let over_a_load = exceeds_a_load(held);
+        // Over more than one load only the walk is measured (`last_walks_to_end`).
+        if over_a_load && walked.is_none() {
+            return Ok(None);
+        }
         let before = self.xrec_before_move(st);
         let columns = if walked.is_some() {
             self.columns_to_walk(st)
@@ -45,13 +51,13 @@ impl Session {
         // An editable list that offers the blank line ends the walk on it (`blank_line_read`); a view of exactly one window runs
         // no walk at all and reads the blank line first (probe cells FnColumnCounts topics 7 and 9: `C0;R20;R20;C20`).
         let blank_end = walked.is_some() && st.borrow().new_line;
-        if blank_end && walked == Some(0) {
+        if blank_end && walked == Some(0) && !over_a_load {
             self.blank_line_read(st)?;
             let mut s = st.borrow_mut();
             s.window.eof = true;
             s.window.whole = true;
         } else {
-            if walked.is_some_and(|n| n > 0) {
+            if walked.is_some_and(|n| n > 0 || over_a_load) {
                 self.read_moved_row_before_the_walk(st)?;
             }
             self.read_block_past_the_window(st, whole, walked.is_some())?;
@@ -60,10 +66,11 @@ impl Session {
             }
         }
         // A view of exactly one window on a find page reads its last row once more before the `=` ask (cell Traced_OpenView_20Rows).
-        if walked == Some(0) && find_page && !blank_end {
+        // So does a list with a listener over more than one load (corpus PR 2632, cell Curr_40V_G20 `40 40 40 C40`).
+        if walked == Some(0) && !blank_end && (find_page || (over_a_load && self.current_record_heard(st))) {
             self.populate_current_pair_first(st)?;
         }
-        let new_rows = st.borrow().window.len().saturating_sub(load_size());
+        let new_rows = st.borrow().window.len() - held;
         let has_columns = walked.is_some() && !self.expression_columns(st, true).is_empty();
         if walked.is_some() {
             // A view of 21 to 39 rows with no function column and no blank line, whose last row the triggers left as stored, is
@@ -75,8 +82,17 @@ impl Session {
                 .window
                 .last()
                 .is_some_and(|w| Self::same_values(&w.shown, &w.stored));
-            let heard_outside = !matches!(self.current_record_listener(st), CurrentListener::Nobody | CurrentListener::Page);
-            if !columns.is_empty() || blank_end || !(1..load_size()).contains(&new_rows) || !unchanged || heard_outside {
+            let heard_outside = !matches!(
+                self.current_record_listener(st),
+                CurrentListener::Nobody | CurrentListener::Page
+            );
+            if !columns.is_empty()
+                || blank_end
+                || !(1..load_size()).contains(&new_rows)
+                || !unchanged
+                || heard_outside
+                || over_a_load
+            {
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
             }
         }
@@ -169,7 +185,9 @@ impl Session {
         guarded: bool,
     ) -> Result<(), Signal> {
         let rec = self.page_rec(st);
-        let last_stored = st.borrow().window.last_of_first_load().stored.clone();
+        let Some(last_stored) = st.borrow().window.last().map(|w| w.stored.clone()) else {
+            return Err(Self::one_load_not_pinned());
+        };
         rec.borrow_mut().fields = last_stored.clone().into();
         // The walk's rows run the function columns after each row's OnAfterGetRecord, but the first one, the row read again
         // (`read_row_into_window`; probe cells walk steps 1a). The 21 to 39 rows of main's path keep main's answer: they run none.
@@ -359,11 +377,11 @@ impl Session {
             return Ok(None);
         }
         let n = self.view_row_count(st)? as usize;
-        // A find list of exactly one window without OnAfterGetCurrRecord keeps main's refusal: BC reads past it there
+        let held = st.borrow().window.len();
+        // A find list whose view ends with the rows held without OnAfterGetCurrRecord keeps main's refusal: BC reads past it there
         // (cells of corpus PR 2632's table, not served).
-        let unserved =
-            n == load_size() && self.declares(st, "onfindrecord") && !self.declares(st, "onaftergetcurrrecord");
-        Ok((n >= load_size() && !unserved).then(|| n - load_size()))
+        let unserved = n == held && self.declares(st, "onfindrecord") && !self.declares(st, "onaftergetcurrrecord");
+        Ok((n >= held && !unserved).then(|| n - held))
     }
 
     /// Whether a control of page `st`, of the page or of one of its extensions, declares property `name` (lower case).
@@ -403,7 +421,12 @@ impl Session {
         let rec = self.page_rec(st);
         let in_window = {
             let s = st.borrow();
-            !s.window.eof && s.window.holds_one_load() && {
+            let loads = if cursor_anywhere {
+                s.window.whole_loads_from_start()
+            } else {
+                s.window.holds_one_load() && !s.window.eof
+            };
+            loads && {
                 let key = self.row_key(&rec)?;
                 let held = if cursor_anywhere { &s.window[..] } else { &s.window[..1] };
                 held.iter().any(|w| Self::same_key(&w.key, &key))
@@ -418,7 +441,8 @@ impl Session {
             self.record_op(RecordOp::FindSet, &probe, &mut [])?,
             Value::Boolean(true)
         );
-        for i in 0..load_size() {
+        let held = st.borrow().window.len();
+        for i in 0..held {
             let same = more && {
                 let s = st.borrow();
                 Self::same_key(&s.window[i].key, &self.row_key(&probe)?)

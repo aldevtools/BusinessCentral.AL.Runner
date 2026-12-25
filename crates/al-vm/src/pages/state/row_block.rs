@@ -142,6 +142,16 @@ impl RowBlock {
         is_a_load(self.rows.len())
     }
 
+    /// The block is one or more whole loads from the view's first row, none of its rows dropped, and no read showed the
+    /// view's end.
+    pub fn whole_loads_from_start(&self) -> bool {
+        self.from_start
+            && !self.eof
+            && self.dropped == 0
+            && !self.rows.is_empty()
+            && self.rows.len().is_multiple_of(LOAD)
+    }
+
     /// The block holds more rows than one load reads.
     pub fn holds_over_a_load(&self) -> bool {
         exceeds_a_load(self.rows.len())

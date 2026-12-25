@@ -1130,6 +1130,10 @@ impl Session {
             self.ret_used = true;
             self.record_op(RecordOp::Get, &rec, &mut start.clone())?;
         }
+        if !is_a_load(new_rows) {
+            // Fewer rows than a load reads show the end of the view (corpus PR 2632, cell Plain_30V_G20: `Last` then reads nothing).
+            st.borrow_mut().window.mark_end_known();
+        }
         Ok((is_a_load(new_rows), last_key))
     }
 
@@ -1511,7 +1515,7 @@ impl Session {
             return self.move_after_long_moved_rec_open(st, how, edges).map(Some);
         }
         let find_page = self.declares(st, "onfindrecord");
-        if !(self.declares(st, "onaftergetrecord") || self.filtered_find_list_without_row_triggers(st))
+        if !(self.row_read_heard(st) || self.filtered_find_list_without_row_triggers(st))
             || !self.is_list(st)
             || st.borrow().cursor != Cursor::Row
             || st.borrow().draft
@@ -1523,12 +1527,13 @@ impl Session {
         }
         let by_last = std::mem::take(&mut st.borrow_mut().window.by_last);
         let grows = self.grows_one_block(st)?;
+        let over_a_load = !grows && st.borrow().window.holds_over_a_load() && self.moves_by_loads(st);
         let held_above = (st.borrow().window_held_above).filter(|h| h.rows == st.borrow().window.len());
         if let Some(held) = held_above {
             if let Some(moved) = self.move_from_rows_held_above(st, how, held)? {
                 return Ok(Some(moved));
             }
-        } else if !grows && self.window_past_first_block_unpinned(st, how)? {
+        } else if !grows && !over_a_load && self.window_past_first_block_unpinned(st, how)? {
             return Ok(None);
         }
         if st.borrow().window_read_up && find_page && st.borrow().host.is_none() {
@@ -1571,7 +1576,7 @@ impl Session {
             self.grow_block_last(st, by_last)?;
             return Ok(Some(true));
         }
-        if how == PageMethod::Last && st.borrow().window.holds_one_load() && !whole_find_view {
+        if how == PageMethod::Last && (st.borrow().window.holds_one_load() || over_a_load) && !whole_find_view {
             let done = self.last_past_the_window(st, find_page)?;
             // The cursor stands on the last row because `Last` put it there (`held_visits`).
             if done == Some(true) {
@@ -1661,7 +1666,7 @@ impl Session {
             && !find_page
             && !self.declares(st, "onnextrecord")
             && self.current_record_heard(st)
-            && self.declares(st, "onaftergetrecord")
+            && self.row_read_heard(st)
             && (rec.borrow().key == 0 || window.len() == 1)
         {
             return Ok(Some(true));
@@ -1732,6 +1737,12 @@ impl Session {
                 self.arrive_held(st, target)?;
                 return Ok(Some(true));
             }
+        } else if how == PageMethod::Next && self.move_loads_on(st, target)? {
+            self.arrive_held(st, target)?;
+            return Ok(Some(true));
+        } else if over_a_load {
+            // Only corpus PR 2632 measures the moves between the rows of several loads (cells Curr_45V_G20_P_L, Plain_45V_G20_N_L).
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LastLongListCode);
         }
         let once_more = matches!(how, PageMethod::Next | PageMethod::Previous) && self.still_reads_once_more(st);
         if once_more {
@@ -1873,6 +1884,10 @@ impl Session {
     pub(super) fn arrive_held(&mut self, st: &St, idx: usize) -> Result<(), Signal> {
         let held = st.borrow().window.len();
         let grows = self.grows_one_block(st)?;
+        if st.borrow().window.loads_on_at(idx) && !self.current_record_heard(st) && self.moves_by_loads(st) {
+            self.load_over_the_last_two(st)?;
+            return self.read_client_row(st, idx);
+        }
         if st.borrow().window.loads_on_at(idx) {
             // The row the move lands on is the last the client holds and the view may go on: the client reads it, then up to 20 rows
             // after it, one call each (a block of fewer than 20 ends the view, a full block leaves it open); the move itself follows.
@@ -2146,6 +2161,9 @@ impl Session {
             }
             return Ok(Value::Boolean(found));
         }
+        if let Some(found) = self.go_to_key_by_loads(st, &want)? {
+            return Ok(Value::Boolean(found));
+        }
         // A list that serves its rows from OnFindRecord and holds its whole view goes to a row it
         // holds as a move does (corpus:"PC Reads Probe"/FindList_OnFindRecordAndOnNextRecord
         // `gotokey_2`, a table of 3 rows).
@@ -2203,6 +2221,7 @@ impl Session {
         let mut found = false;
         // The last block this scan read: whether it was full and the key of its last row.
         let mut block: Option<(bool, Vec<Value>)> = None;
+        let end_known = st.borrow().window.eof;
         // The parts read their rows for each host row the walk passes (`walk_parts.rs`).
         let walk = self.walk_reads_parts(st);
         let mut parts_show = (walk.is_some() && before_cursor == Cursor::Row && !before_draft)
@@ -2285,7 +2304,7 @@ impl Session {
             self.refuse_statement_miss_off_list(st, result_used)?;
             // A miss reads on to the end of the view and then the last two rows once more
             // (corpus:"Probe Page Window"/List_Window_AfterGoToKeyOutsideTheRowsRead, key 100).
-            if block.is_some() && !st.borrow().window.eof {
+            if block.is_some() && !end_known {
                 let r = self.reread_last_rows(st);
                 self.torn_down_on_error(st, r)?;
             }

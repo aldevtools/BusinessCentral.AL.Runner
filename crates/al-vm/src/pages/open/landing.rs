@@ -162,6 +162,15 @@ impl Session {
         )
     }
 
+    /// Whether the client's row moves see OnAfterGetRecord: the page declares it, or only a page extension does and a listener
+    /// hears the current row (corpus:"PG6 XT Extension Triggers"/List_ExtensionOnly_MovesActionsClose and
+    /// corpus:"PG6 XT Extension Triggers"/List_ExtensionOnly_OpenView_LastPreviousGoToKey: both triggers only in the extension).
+    /// An extension's OnAfterGetRecord with no listener keeps the older answer.
+    pub(in crate::pages) fn row_read_heard(&self, st: &St) -> bool {
+        self.declares(st, "onaftergetrecord")
+            || (self.current_record_heard(st) && self.declares_or_ext_declares(st, "onaftergetrecord"))
+    }
+
     /// Flags a read that only a subscriber causes: corpus PR 2632 measures it, no merged test does.
     pub(in crate::pages) fn assume_subscriber_heard(&self, st: &St) {
         if self.current_record_listener(st) == CurrentListener::Subscriber {

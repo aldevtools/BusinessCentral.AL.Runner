@@ -211,7 +211,7 @@ impl Session {
 
     /// Whether the table still has every row the client holds. It is asked at every step, so the rows are read only when the
     /// table changed or the client holds another number of rows (`RowBlock::alive_at`).
-    fn held_rows_alive(&mut self, st: &St) -> bool {
+    pub(super) fn held_rows_alive(&mut self, st: &St) -> bool {
         let rows = st.borrow().window.len();
         let now = self.page_table_stamp(st).map(|stamp| (stamp, rows));
         if now.is_some() && st.borrow().window.alive_at == now {
@@ -293,8 +293,8 @@ impl Session {
         let bare = st.borrow().parts.is_empty() && self.expression_columns(st, true).is_empty();
         // A view of one row is measured on the plain list only (corpus PR 2632).
         let rows_measured = st.borrow().window.len() > 1;
-        let measured = kind == HeldKind::Plain
-            || (bare && rows_measured && row_triggers.iter().any(|t| self.declares(st, t)));
+        let measured =
+            kind == HeldKind::Plain || (bare && rows_measured && row_triggers.iter().any(|t| self.declares(st, t)));
         measured.then_some(kind)
     }
 
@@ -321,7 +321,7 @@ impl Session {
     }
 
     /// The held row with primary key `key`.
-    fn held_row_at(st: &St, key: &[Value]) -> Option<usize> {
+    pub(super) fn held_row_at(st: &St, key: &[Value]) -> Option<usize> {
         st.borrow().window.iter().position(|w| Self::same_key(&w.key, key))
     }
 
@@ -805,7 +805,9 @@ impl Session {
             rec.borrow_mut().fields = held;
             return Ok(shown);
         }
-        let ran = self.page_trigger(st, "onaftergetcurrrecord", vec![]).and_then(|_| self.page_event(st, "onaftergetcurrrecordevent", None, None));
+        let ran = self
+            .page_trigger(st, "onaftergetcurrrecord", vec![])
+            .and_then(|_| self.page_event(st, "onaftergetcurrrecordevent", None, None));
         let columns = self.columns_to_walk(st);
         let shown = self.run_row_exprs(st, &columns);
         rec.borrow_mut().fields = last.map_or(held, Into::into);
