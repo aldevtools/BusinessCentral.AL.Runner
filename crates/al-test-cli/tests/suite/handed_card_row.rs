@@ -74,7 +74,7 @@ fn a_card_given_a_record_opens_on_its_row_where_measured() {
 
 const VIEW_SRC: &str = r#"
 table 61955 "HCV Row" {
-    fields { field(1; Id; Integer) { } field(2; Grp; Integer) { } }
+    fields { field(1; Id; Integer) { } field(2; Grp; Integer) { } field(3; NoKey; Integer) { } }
     keys { key(PK; Id) { Clustered = true; } key(G; Grp) { } }
 }
 page 61956 "HCV Card" {
@@ -91,11 +91,21 @@ page 61958 "HCV Sorted" {
     PageType = Card; SourceTable = "HCV Row"; SourceTableView = sorting(Grp);
     layout { area(Content) { field(IdCtl; Rec.Id) { } } }
 }
+page 61960 "HCV Order" {
+    PageType = Card; SourceTable = "HCV Row";
+    layout { area(Content) { field(IdCtl; Rec.Id) { } field(OrderCtl; Order) { } } }
+    trigger OnOpenPage() var Other: Record "HCV Row"; begin
+        Other.Copy(Rec); Other.FindLast();
+        Order := Other.CurrentKey() + ' ' + Format(Other.Ascending(), 0, 9) + ' ' + Format(Other.Id);
+    end;
+    var Order: Text;
+}
 codeunit 61959 "HCV Tests" {
     Subtype = Test;
     var Seen: Text;
     local procedure Handed(var Row: Record "HCV Row"; Id: Integer; FromId: Integer; ToId: Integer) var i: Integer; begin
-        if Row.IsEmpty() then for i := 1 to 3 do begin Row.Id := i; Row.Grp := 4 - i; Row.Insert(); end;
+        Seen := '';
+        if Row.IsEmpty() then for i := 1 to 3 do begin Row.Id := i; Row.Grp := 4 - i; Row.NoKey := 4 - i; Row.Insert(); end;
         Row.Get(Id);
         Row.SetRange(Id, FromId, ToId);
     end;
@@ -128,6 +138,18 @@ codeunit 61959 "HCV Tests" {
     begin
         Handed(Row, 2, 2, 2); P.LookupMode(true); P.RunModal(); P.RunModal(); Is('3 Grp;3 Grp;');
     end;
+    [Test] [HandlerFunctions('Orders')] procedure Marked_ADeclaredKeyGoes()
+    var P: Page "HCV Order"; Row: Record "HCV Row";
+    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); P.SetRecord(Row); P.RunModal(); Is('2 Id true 3;'); end;
+    [Test] [HandlerFunctions('Orders')] procedure Clean_AnOrderWithoutAKeyStays()
+    var P: Page "HCV Order"; Row: Record "HCV Row";
+    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(NoKey); P.SetRecord(Row); P.RunModal(); Is('2 NoKey true 1;'); end;
+    [Test] [HandlerFunctions('Orders')] procedure Clean_ADescendingKeyStays()
+    var P: Page "HCV Order"; Row: Record "HCV Row";
+    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); Row.Ascending(false); P.SetRecord(Row); P.RunModal(); Is('2 Grp false 3;'); end;
+    [Test] [HandlerFunctions('Orders')] procedure Clean_ADescendingFieldStays()
+    var P: Page "HCV Order"; Row: Record "HCV Row";
+    begin Handed(Row, 2, 2, 2); Row.Reset(); Row.SetCurrentKey(Grp); Row.SetAscending(Grp, false); P.SetRecord(Row); P.RunModal(); Is('2 Grp true 1;'); end;
     [ModalPageHandler] procedure Shows(var P: TestPage "HCV Card") begin Seen += P.IdCtl.Value() + ';'; end;
     [ModalPageHandler] procedure ReadsFilter(var P: TestPage "HCV Card")
     begin Seen += P.IdCtl.Value() + ' [' + P.Filter.GetFilter(Id) + '];'; end;
@@ -135,17 +157,20 @@ codeunit 61959 "HCV Tests" {
     begin if Seen = '' then Shows(P) else ReadsFilter(P); end;
     [ModalPageHandler] procedure Counts(var P: TestPage "HCV Counting")
     begin Seen += P.IdCtl.Value() + ' of ' + P.RowsCtl.Value() + ';'; end;
+    [ModalPageHandler] procedure Orders(var P: TestPage "HCV Order")
+    begin Seen += P.IdCtl.Value() + ' ' + P.OrderCtl.Value() + ';'; end;
     [ModalPageHandler] procedure Looks(var P: TestPage "HCV Sorted")
     begin Seen += P.IdCtl.Value() + ' ' + P.Filter.CurrentKey() + ';'; P.OK().Invoke(); end;
 }
 "#;
 
-/// SetRecord hands a Card no view of its record (cells {S,ST,TT}*_rf1_* and *_rk2_* of corpus PR 2701). The pass is flagged
-/// only where the test sees that: a read of the view, or a row the record's own filter hides.
+/// SetRecord hands a Card neither the filters of its record nor its SetCurrentKey on a declared key (cells {S,ST,TT}*_rf1_* and
+/// *_rk2_* of corpus PR 2701). The pass is flagged only where the test sees that: a read of the view, or a row
+/// the record's own filter hides. Another sorting is not measured and stays.
 #[test]
 fn a_card_given_a_filtered_record_is_flagged_only_when_its_view_shows() {
     let all = al_testkit::outcomes_and_marks_alone_in(VIEW_SRC, "HCV Tests");
-    assert_eq!(all.len(), 7);
+    assert_eq!(all.len(), 11);
     let mut wrong = Vec::new();
     for (name, outcome, marks) in &all {
         let flagged = marks.contains(&Assumption::CardOpensOnHandedRecord);

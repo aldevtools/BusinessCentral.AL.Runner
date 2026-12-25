@@ -4,12 +4,13 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
-    /// The record page `st` opens on, of the `record` it is handed: SetRecord hands a Card neither the filters nor the sorting
-    /// of its record (cells {S,ST,TT}*_rf1_* and *_rk2_* of corpus PR 2701: OnOpenPage counts every row and FindLast follows
-    /// the primary key), so the page takes a copy without them. For another page type, a record of Page.Run and a view of
-    /// SetTableView the record stays as it is.
+    /// The record page `st` opens on, of the `record` it is handed: SetRecord hands a Card neither the filters of its record
+    /// nor its SetCurrentKey on a declared key (cells {S,ST,TT}*_rf1_* and *_rk2_* of corpus PR 2701: OnOpenPage counts every
+    /// row and FindLast follows the primary key), so the page takes a copy without them. Another sorting is not measured and
+    /// stays ([`Self::sorted_by_declared_key`]). For another page type, a record of Page.Run and a view of SetTableView the
+    /// record stays as it is.
     ///
-    /// A read of Rec's view then marks the assumption (`RecordState::view_assumptions`; the TestPage's filter calls through
+    /// A read of Rec's view then marks the assumption (`RecordState::view_assumptions`; the reads outside record methods through
     /// [`Self::mark_handed_view_read`]), and so does a row the filters would hide ([`Self::mark_row_the_view_hid`]).
     pub(super) fn card_record_without_its_view(&self, st: &St, record: Option<Rec>) -> Option<Rec> {
         if !self.is_card(st) || !self.has_source(st) {
@@ -24,18 +25,24 @@ impl Session {
         };
         let rec = self.page_rec(st);
         let marks = &mut rec.borrow_mut().view_assumptions;
-        if !by_set_record || Self::has_no_view(&r.borrow()) {
+        let sorted = Self::sorted_by_declared_key(&r.borrow());
+        if !by_set_record || (r.borrow().filters.is_empty() && !sorted) {
             marks.remove(&Assumption::CardOpensOnHandedRecord);
             return Some(r);
         }
         marks.insert(Assumption::CardOpensOnHandedRecord);
         let mut row = r.borrow().clone();
         row.filters.clear();
-        row.key = 0;
-        row.ascending = true;
-        row.adhoc = None;
-        row.field_descending = 0;
+        if sorted {
+            row.key = 0;
+        }
         Some(Rc::new(RefCell::new(row)))
+    }
+
+    /// Whether `r` runs ascending in a declared key other than its primary key: SetCurrentKey alone, as cells *_rk2_* of corpus
+    /// PR 2701 measure it. Not an order of fields without a key, Ascending(false) or SetAscending(Field, false).
+    fn sorted_by_declared_key(r: &RecordState) -> bool {
+        r.key != 0 && r.adhoc.is_none() && r.ascending && r.field_descending == 0
     }
 
     /// After OnOpenPage: a Card whose Rec took no filters of the record it was handed shows the row of that record although
@@ -64,7 +71,7 @@ impl Session {
         r.filters.is_empty() && r.key == 0 && r.ascending && r.adhoc.is_none() && r.field_descending == 0
     }
 
-    /// Whether `rec`, the Rec of a page, took neither the filters nor the sorting of the record it was handed
+    /// Whether `rec`, the Rec of a page, did not take the whole view of the record it was handed
     /// ([`Self::card_record_without_its_view`]).
     pub(in crate::pages) fn took_no_view(rec: &Rec) -> bool {
         rec.borrow()
@@ -72,8 +79,8 @@ impl Session {
             .contains(&Assumption::CardOpensOnHandedRecord)
     }
 
-    /// A TestPage's filter call reads the view of its page: it marks a Card's Rec that took no view of the record it was
-    /// handed ([`Self::card_record_without_its_view`]).
+    /// A TestPage's filter call reads the view of its page: it marks a Card's Rec that did not take the whole view of the record it
+    /// was handed ([`Self::card_record_without_its_view`]).
     pub(in crate::pages) fn mark_handed_view_read(rec: &Rec) {
         if Self::took_no_view(rec) {
             assume(Assumption::CardOpensOnHandedRecord);
