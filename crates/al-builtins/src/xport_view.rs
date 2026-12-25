@@ -47,23 +47,34 @@ impl ViewStart {
         r.marked_only = self.marked_only;
     }
 
-    /// The view a later export of the instance starts from without a SourceTableView: `self`, the view SetTableView gave before the
-    /// first export, with the filters of the record's current group, its key, direction and MarkedOnly as the export before left
-    /// them. A filter a trigger left in another group is gone, and so is the group it left current (corpus-pr2678:"LT XTN View
-    /// Tests", cells Z_*, VV_* and VB_*). Which group the filters of a group that only a trigger made current go to is not
-    /// measured: `None`.
-    pub fn after_export(&self, left: ViewStart) -> Option<ViewStart> {
-        let current = |f: &&FieldFilter| f.group == left.filter_group;
-        let moved = left.filter_group != self.filter_group;
-        if moved && self.filters.iter().chain(&left.filters).any(|f| current(&f)) {
-            return None;
+    /// The view a later export of the instance starts from without a SourceTableView, where the export before started from `self`
+    /// and the record holds `left` now. It is `left`, unless the filters GetFilters lists are the ones they were at the start of
+    /// that export: then the filters of every group and the current group go back to `self`, and the key and the direction stay
+    /// `left`'s (corpus-pr2678:"LT XTN View Tests").
+    pub fn after_export(&self, left: ViewStart) -> ViewStart {
+        match self.lists_the_filters_of(&left) {
+            true => ViewStart {
+                filters: self.filters.clone(),
+                filter_group: self.filter_group,
+                ..left
+            },
+            false => {
+                // Without a group of its own the link of this export would go to another group than that of the export before.
+                if left.filter_group != self.filter_group {
+                    assume(Assumption::XmlportLinkedPassView);
+                }
+                left
+            }
         }
-        let kept = self.filters.iter().filter(|f| !current(f));
-        Some(ViewStart {
-            filters: kept.chain(left.filters.iter().filter(current)).cloned().collect(),
-            filter_group: self.filter_group,
-            ..left
-        })
+    }
+
+    /// Whether GetFilters lists the same for both: MarkedOnly and the filters of the current group, whichever group that is.
+    fn lists_the_filters_of(&self, other: &ViewStart) -> bool {
+        let listed = |v: &ViewStart| v.filters.iter().filter(|f| f.group == v.filter_group).count();
+        self.marked_only == other.marked_only
+            && listed(self) == listed(other)
+            && (self.filters.iter().filter(|f| f.group == self.filter_group))
+                .all(|f| same(Some(f), other.slot(f.field, other.filter_group)))
     }
 
     fn slot(&self, field: usize, group: i32) -> Option<&FieldFilter> {

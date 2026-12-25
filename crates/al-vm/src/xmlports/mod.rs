@@ -390,7 +390,7 @@ impl Session {
         t.ascending = v.ascending;
         t.field_descending = v.field_descending;
         drop(t);
-        self.xp_given_views
+        self.xp_last_starts
             .retain(|(w, _)| !std::ptr::eq(w.as_ptr(), Rc::as_ptr(&target)));
         Ok(())
     }

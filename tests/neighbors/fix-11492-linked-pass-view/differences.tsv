@@ -16,6 +16,6 @@ NV Tests::ReadFiltersOfCopy	ASSUMED xmlport-linked-pass-view (BC 28.5 cells, cor
 NV Tests::ReadGivenFilters	ASSUMED xmlport-linked-pass-view (BC 28.5 cells, corpus PR 2678)
 NV Tests::TwiceLastPassGroup2Filter	ASSUMED xmlport-linked-pass-view (BC 28.5 cells, corpus PR 2678)
 NV Tests::TwiceLastPassGroup2Stay	ASSUMED xmlport-linked-pass-view (BC 28.5 cells, corpus PR 2678)
-NV Tests::TwiceLastPassGroup2FilterStay	REFUSED a second export after a trigger left another filter group with filters current
+NV Tests::TwiceLastPassGroup2FilterStay	ASSUMED xmlport-linked-pass-view (BC 28.5 cells, corpus PR 2678)
 NV Tests::TwiceLastPassGroup2FilterText	ASSUMED xmlport-linked-pass-view (BC 28.5 cells, corpus PR 2678)
 NV Tests::TwiceGivenGroup2LastPassReset	ASSUMED xmlport-linked-pass-view (BC 28.5 cells, corpus PR 2678)

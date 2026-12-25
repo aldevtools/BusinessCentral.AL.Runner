@@ -6,7 +6,11 @@ use al_builtins::assumptions::Assumption;
 /// The outcome of one export (or two of one instance) whose code does `at` in the line element's OnPreXmlItem, `given` to the
 /// record SetTableView takes, and the assumptions the test passed.
 fn export(at: &str, given: &str, twice: bool, expected: &str) -> (String, Vec<Assumption>) {
-    let again = if twice { "Port.SetDestination(OutS); Port.Export();" } else { "" };
+    let again = if twice {
+        "Port.SetDestination(OutS); Port.Export();"
+    } else {
+        ""
+    };
     let src = format!(
         r#"
 table 69980 "LPV Head" {{ fields {{ field(1; Id; Integer) {{ }} }} keys {{ key(PK; Id) {{ }} }} }}
@@ -94,13 +98,23 @@ const SET_ID: &str = "L.SetFilter(Id, '<>220');";
 fn check(at: &str, given: &str, twice: bool, expected: &str, marked: bool) {
     let (outcome, marks) = export(at, given, twice, expected);
     assert_eq!(outcome, "Passed", "{at} {given}");
-    let expected_marks: &[Assumption] = if marked { &[Assumption::XmlportLinkedPassView] } else { &[] };
+    let expected_marks: &[Assumption] = if marked {
+        &[Assumption::XmlportLinkedPassView]
+    } else {
+        &[]
+    };
     assert_eq!(marks, expected_marks, "{at} {given}");
 }
 
 #[test]
 fn a_pass_starts_without_the_filter_an_earlier_pass_set() {
-    check(&format!("if Pass = 1 then {SET_ID}"), "", false, "| 110 120 210 220 ", true);
+    check(
+        &format!("if Pass = 1 then {SET_ID}"),
+        "",
+        false,
+        "| 110 120 210 220 ",
+        true,
+    );
 }
 
 #[test]
@@ -119,27 +133,32 @@ fn the_link_is_not_among_the_filters_a_trigger_reads() {
     check("Log += L.GetFilters();", "", false, "| 110 120 210 220 ", true);
 }
 
-/// Cells VP_Z_FID, VP_Z_FG2 and VP_VV_FG2: a second export keeps the filters of the current group and the SetTableView view.
+/// A second export keeps what the first left when GetFilters lists other filters than at its start; else only the key and the
+/// direction, and a filter in another group is gone.
 #[test]
-fn a_second_export_starts_from_the_given_view_and_the_current_group() {
+fn a_second_export_starts_from_what_the_first_left_or_goes_back() {
     let last = |code: &str| format!("if Pass = 2 then begin {code} end;");
     let group_2 = format!("L.FilterGroup(2); {SET_ID} L.FilterGroup(0);");
     check(&last(SET_ID), "", true, "| 110 120 210 | 110 120 210 ", false);
     check(&last(&group_2), "", true, "| 110 120 210 | 110 120 210 220 ", true);
     check("", &group_2, true, "| 110 120 210 | 110 120 210 ", false);
+    let and_parent = format!("{group_2} L.SetFilter(Parent, '<>30');");
+    check(&last(&and_parent), "", true, "| 110 120 210 | 110 120 210 ", false);
 }
 
-/// No cell measures a trigger that leaves another group current with filters in it.
+/// The group a trigger left current stays when it has other filters than GetFilters listed before.
 #[test]
-fn a_second_export_after_a_group_left_with_filters_is_refused() {
+fn a_second_export_keeps_the_group_left_current_with_filters() {
     let left = format!("if Pass = 2 then begin L.FilterGroup(2); {SET_ID} end;");
-    let (outcome, _) = export(&left, "", true, "");
-    assert!(outcome.contains("left another filter group with filters current"), "{outcome}");
+    check(&left, "", true, "| 110 120 210 | 110 120 210 ", true);
 }
 
 /// A SetTableView between two exports gives a new view.
 #[test]
 fn a_view_given_between_two_exports_replaces_the_first() {
-    let (at, given) = ("", "L.FilterGroup(2); L.SetFilter(Id, '<>220'); L.FilterGroup(0); Port.SetTableView(L); B.Out(OutS); Port.SetDestination(OutS); Port.Export(); L.Reset();");
+    let (at, given) = (
+        "",
+        "L.FilterGroup(2); L.SetFilter(Id, '<>220'); L.FilterGroup(0); Port.SetTableView(L); B.Out(OutS); Port.SetDestination(OutS); Port.Export(); L.Reset();",
+    );
     check(at, given, false, "| 110 120 210 | 110 120 210 220 ", false);
 }
