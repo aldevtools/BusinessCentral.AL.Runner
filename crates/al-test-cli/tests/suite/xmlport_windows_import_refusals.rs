@@ -42,7 +42,8 @@ xmlport 50111 "RP Cols Win"
             textelement(colx) { MinOccurs = Zero; Unbound = true; trigger OnAfterAssignVariable() begin Log += '[' + colx + ']'; end; }
             trigger OnAfterInitRecord() begin if Mode = 3 then currXMLport.TextEncoding(TextEncoding::UTF8); end;
         } } }
-    trigger OnInitXmlPort() begin if Mode = 6 then currXMLport.TextEncoding(TextEncoding::UTF8); end;
+    // The trigger runs before the port's first procedure, so it cannot read `Mode`.
+    trigger OnInitXmlPort() var InitFlag: Codeunit "RP Init Flag"; begin if InitFlag.IsSet() then currXMLport.TextEncoding(TextEncoding::UTF8); end;
     trigger OnPreXmlPort() begin currXMLport.FieldSeparator(';');
         case Mode of 1: currXMLport.TextEncoding(TextEncoding::UTF8); 2: currXMLport.TextEncoding(TextEncoding::Windows); 4: currXMLport.TextEncoding(TextEncoding::UTF16); 5: currXMLport.TextEncoding(TextEncoding::MSDos); end; end;
     var Log: Text; Mode: Integer;
@@ -89,6 +90,14 @@ xmlport 50125 "RP Link One"
 }
 xmlport 50126 "RP Fields Plain" { Format = VariableText; UseRequestPage = false; schema { textelement(root) { tableelement(Row; "RP Row") { fieldelement(Id; Row.Id) { } fieldelement(Name; Row.Name) { } } } } }
 
+codeunit 50148 "RP Init Flag"
+{
+    SingleInstance = true;
+    var Flag: Boolean;
+    procedure Set() begin Flag := true; end;
+    procedure IsSet(): Boolean begin exit(Flag); end;
+}
+
 codeunit 50149 H
 {
 
@@ -125,9 +134,10 @@ codeunit 50149 H
     end;
 
     procedure Win(Doc: Text; Mode: Integer; Lead: Integer): Text
-    var B: Record "RP Blob" temporary; P: XmlPort "RP Cols Win"; InS: InStream;
+    var B: Record "RP Blob" temporary; P: XmlPort "RP Cols Win"; InS: InStream; InitFlag: Codeunit "RP Init Flag";
     begin
         if Lead = 0 then Src(B, Doc, TextEncoding::Windows, InS) else SrcBytes(B, Lead, Doc, InS);
+        if Mode = 6 then InitFlag.Set();
         P.Cfg(Mode); P.SetSource(InS); P.Import(); exit(P.GetLog());
     end;
 

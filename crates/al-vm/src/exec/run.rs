@@ -891,6 +891,10 @@ impl Session {
                 self.var_param_store(f, *i, *store, &v)?;
                 v
             }
+            AuxSite::XmlPortFirstUse(by) => {
+                self.xp_first_use_of(&v, *by)?;
+                v
+            }
             AuxSite::TddStub { stub, ty } => {
                 drop(v);
                 if !self.tdd_reached.contains(stub) {

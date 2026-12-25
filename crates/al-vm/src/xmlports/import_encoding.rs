@@ -71,7 +71,7 @@ const DECODED_WITH: u8 = 19;
 /// encoding set on the variable before Import (XpVarTextWindowsImport.al:457) or in OnPreXmlPort (:337, :349, :385) is pinned, one
 /// set in OnInitXmlPort is not and refused.
 pub(super) fn stash_raw(inst: &Inst, bytes: &[u8]) -> Result<(), Signal> {
-    if assigned::set_in_run(inst).is_some() {
+    if assigned::set_in_init(inst) {
         return unsupported(
             "a VariableText import into a port that declares WINDOWS with TextEncoding set in OnInitXmlPort (not pinned)",
         );

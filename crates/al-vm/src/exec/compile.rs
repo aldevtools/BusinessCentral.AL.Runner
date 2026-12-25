@@ -76,6 +76,7 @@ fn compile_form(
         params: r.params,
         by_var: &r.by_var,
         ret_local: r.ret_local,
+        ret: r.ret.as_ref(),
         trigger: r.is_trigger,
         kept_params: if kept {
             (0..r.params)
@@ -136,6 +137,8 @@ pub(super) struct Compiler<'a> {
     by_var: &'a [bool],
     /// The local of the named return value.
     ret_local: Option<usize>,
+    /// The type the routine returns.
+    ret: Option<&'a RtType>,
     /// The routine is a trigger.
     trigger: bool,
     /// Per parameter: a `var` Option parameter with members that a call may bind to a value carrying another list or none
@@ -612,18 +615,18 @@ impl<'a> Compiler<'a> {
                 args,
                 try_call,
             } => {
-                // Arguments that can fail are evaluated inside the try when the result is used (`Op::TryArgs`).
+                // What can fail before the call (its arguments, OnInitXmlPort at the first use) is inside the try when the result
+                // is used (`Op::TryArgs`).
                 let guard = (*try_call
-                    && (instance.as_ref().is_some_and(|i| !trivial(i))
+                    && (instance
+                        .as_ref()
+                        .is_some_and(|i| !trivial(i) || self.runs_init(*object, i))
                         || !args.iter().all(|a| match a {
                             ir::Arg::Value(e) => trivial(e),
                             ir::Arg::Ref(p) => matches!(p, ir::Place::Local(_) | ir::Place::Global(_)),
                         })))
                 .then(|| self.emit(Op::TryArgs { end: 0, d }));
-                let instance = match instance {
-                    Some(i) => Some(self.expr_copy(i)?),
-                    None => None,
-                };
+                let instance = self.call_receiver(*object, *routine, instance.as_deref())?;
                 self.var_arg_writes(args);
                 let (arg_regs, site_args) = self.arg_regs(args)?;
                 self.end_try_args(guard);
@@ -670,6 +673,9 @@ impl<'a> Compiler<'a> {
                     let (r, arg) = self.operand_reg(a, rest_pure, (i == 0 && receiver.is_some()).then_some(*id))?;
                     regs.push(r);
                     kept.push(arg);
+                    if i == 0 && receiver.is_some() && id.class() == Class::Xmlport {
+                        self.builtin_receiver_use(a, r, *id, n);
+                    }
                 }
                 let receiver_reg = if receiver.is_some() { Some(regs.remove(0)) } else { None };
                 let receiver_arg = if receiver.is_some() { Some(kept.remove(0)) } else { None };
@@ -1143,6 +1149,20 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
+    fn exit_value(&mut self, e: &'a ir::Expr) -> R<()> {
+        if let ir::Expr::Convert(t @ (RtType::Text(_) | RtType::Code(_)), inner) = e
+            && is_fieldref_value(inner)
+        {
+            return self.field_value_exit(t, inner);
+        }
+        if !self.exit_xmlport(e)? {
+            self.mark_measured(e);
+            let a = self.expr_any(e)?;
+            self.emit(Op::RetVal { a });
+        }
+        Ok(())
+    }
+
     fn stmt(&mut self, s: &'a ir::Stmt) -> R<()> {
         use ir::Stmt as S;
         match s {
@@ -1293,16 +1313,7 @@ impl<'a> Compiler<'a> {
             S::Exit(None) => {
                 self.emit(Op::Ret);
             }
-            S::Exit(Some(ir::Expr::Convert(t @ (RtType::Text(_) | RtType::Code(_)), inner)))
-                if is_fieldref_value(inner) =>
-            {
-                self.field_value_exit(t, inner)?;
-            }
-            S::Exit(Some(e)) => {
-                self.mark_measured(e);
-                let a = self.expr_any(e)?;
-                self.emit(Op::RetVal { a });
-            }
+            S::Exit(Some(e)) => self.exit_value(e)?,
             S::Break => match self.loops.last_mut() {
                 Some(_) => {
                     self.cap_pops();
@@ -1460,7 +1471,7 @@ impl<'a> Compiler<'a> {
             ir::Place::Global(g) if free_of_global(e, *g, 0) => Some((*g as u32, SingleWriteKind::Replace)),
             _ => None,
         };
-        if self.variant_copy(p, e, single)? {
+        if self.variant_copy(p, e, single)? || self.assign_xmlport(p, e, single)? {
             return Ok(());
         }
         match p {
@@ -1913,3 +1924,4 @@ mod discarded_operand;
 #[cfg(test)]
 #[path = "stream_local_tests.rs"]
 mod stream_local_tests;
+mod xmlport_first_use;

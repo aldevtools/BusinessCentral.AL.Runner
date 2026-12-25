@@ -22,6 +22,7 @@ mod caption_class_counts;
 mod caption_class_empty;
 mod caption_class_runtime_writes;
 mod caption_class_self_read;
+mod caption_class_xmlport_init;
 mod caption_expression_plain;
 mod clear_all_page_extension;
 mod clear_open_test_page;

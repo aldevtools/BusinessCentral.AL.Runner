@@ -95,7 +95,7 @@ READERS = [
     (r"^\.github/", ("ci_bc_artifacts", "ci_compile_cache", "ci_neighbors", "ci_per_version_legs", "ci_strict_order",
                      "corpus_bump_bot", "no_workflow_pushes_main")),
     (r"^tests/neighbors/", ("neighbor_diff", "neighbor_rule")),
-    (r"^docs/codemap\.md$", ("codemap",)),
+    (r"^docs/codemap(\.md$|/)", ("codemap",)),
     (r"^docs/probes-needed\.md$", ("refusal_keys",)),
     (r"^docs/language-catalog\.json$|^tools/language-catalog/", ("language_catalog_current",)),
     (r"^metrics/", ("awaiting_assumptions",)),  # the ratchet tables there are tools/prepush.sh's

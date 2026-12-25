@@ -15,10 +15,20 @@
 //! transient instance, and a fresh instance of a codeunit an event subscriber runs on.
 
 use crate::Engine;
+use crate::xmlports::init_trigger::init_trigger;
+use al_builtins::value::RtType;
 use al_ir::{Arg, Expr, ObjKind, Place, SetElem, Stmt};
 use std::collections::HashSet;
 
 mod open_risk;
+
+/// The object a variable of the type `ty` holds an instance of.
+fn object_of(ty: Option<&RtType>) -> Option<usize> {
+    match ty {
+        Some(RtType::Codeunit(o)) => Some(*o as usize),
+        _ => None,
+    }
+}
 
 /// The builtins without a receiver that read their arguments and the clock or the session settings, and write only a
 /// `var` argument (which the call site checks like any other write).
@@ -411,6 +421,20 @@ impl Walk<'_> {
         }
     }
 
+    /// What OnInitXmlPort of `object` does, when that is an xmlport with the trigger: the use of the variable `e` can be its
+    /// first (`xmlports/init_trigger.rs`).
+    fn first_use(&mut self, object: usize, e: &Expr, inst: Inst) -> Found {
+        match init_trigger(&self.engine.program.objects[object]) {
+            Some(init) => self.routine(object, init, self.instance_of(e, inst)),
+            None => Ok(()),
+        }
+    }
+
+    /// [`Self::first_use`] of `e` as the right side of an assignment or the value of an `exit`, an instance of `object`.
+    fn first_use_as_value(&mut self, object: Option<usize>, e: &Expr, inst: Inst) -> Found {
+        object.map_or(Ok(()), |o| self.first_use(o, e, inst))
+    }
+
     /// The instance `e` evaluates to, for a call on it, in code that runs on `inst`.
     fn instance_of(&self, e: &Expr, inst: Inst) -> Inst {
         let mut p = match e {
@@ -467,7 +491,8 @@ impl Walk<'_> {
         match s {
             Stmt::Assign(p, e) => {
                 self.place(p, at, inst)?;
-                self.expr(e, at, inst)
+                self.expr(e, at, inst)?;
+                self.first_use_as_value(object_of(self.place_ty(p, at)), e, inst)
             }
             Stmt::Expr(e) => self.expr(e, at, inst),
             Stmt::If(c, a, b) => {
@@ -511,7 +536,12 @@ impl Walk<'_> {
                 }
                 self.stmts(otherwise, at, inst)
             }
-            Stmt::Exit(e) => e.as_ref().map_or(Ok(()), |e| self.expr(e, at, inst)),
+            Stmt::Exit(None) => Ok(()),
+            Stmt::Exit(Some(e)) => {
+                self.expr(e, at, inst)?;
+                let returns = object_of(self.engine.program.objects[at.0].routines[at.1].ret.as_ref());
+                self.first_use_as_value(returns, e, inst)
+            }
             Stmt::AssertError(b) => self.stmts(b, at, inst),
             Stmt::Break | Stmt::Continue | Stmt::Pos(_) | Stmt::Assume(_) | Stmt::TddMark(_) => Ok(()),
         }
@@ -578,6 +608,7 @@ impl Walk<'_> {
                     None => inst,
                     Some(i) => {
                         self.expr(i, at, inst)?;
+                        self.first_use(*object, i, inst)?;
                         if self.single_instance(*object) {
                             Inst::Single
                         } else {

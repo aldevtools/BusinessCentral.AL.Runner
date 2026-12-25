@@ -58,8 +58,8 @@ change.
 
 ## Making a change
 
-Before you open a source file, read `docs/architecture.md` and `docs/codemap.md` (which module
-owns what). `CLAUDE.md` lists the project rules in full. The short version:
+Before you open a source file, read `docs/architecture.md` and `docs/codemap.md` with `docs/codemap/`
+(which module owns what). `CLAUDE.md` lists the project rules in full. The short version:
 
 - **Test first.** Every behavior starts as a failing test, and every bug fix starts with a test
   that reproduces the bug. Unit tests live next to the code or in the crate's `tests/` folder.
