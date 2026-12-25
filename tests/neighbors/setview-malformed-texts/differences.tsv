@@ -40,6 +40,9 @@ SVM NoKeyword_One::Test	ASSUMED set-view-malformed-spelling
 SVM Blank_BeforeParenthesis::Test	ASSUMED set-view-malformed-spelling
 SVM EmptyWhere_TwoSortFields::Test	ASSUMED set-view-malformed-spelling
 SVM Pair_PrefixName::Test	ASSUMED set-view-malformed-spelling
+SVM Number_Record::Test	REFUSED SetView
+SVM DollarSystemId_Ref::Test	REFUSED SetView
 SVM NFilter_Record::Test	ASSUMED set-view-malformed-spelling
 SVM Pair_HyphenName::Test	ASSUMED set-view-malformed-spelling
-SVM German_Raise::Test	REFUSED SetView
+SVM German_CaughtOnly::Test	PINNED corpus:"LT SetView Malformed"/SetView_EmptyWhere
+SVM German_Raise::Test	REFUSED GetLastErrorText

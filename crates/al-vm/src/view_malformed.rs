@@ -17,7 +17,7 @@
 //! `set-view-malformed-spelling` ([`Shapes::wide`]), in the same shapes with at most two conditions.
 //!
 //! BC writes the error in the session's language, and the pinned cells have only the English text: in another language a view
-//! that raises it is refused.
+//! raises it without a text, and reading the text is refused.
 //!
 //! Every other view goes to the reader, `views::set_view`, except one whose only condition has a name the reader would drop
 //! and BC does not (`refuse_a_name_the_reader_would_drop`): refused. Every other caller of the reader
@@ -28,7 +28,7 @@ use crate::view_unknown::{droppable_unknown, field_number};
 use crate::views::{invalid_view, split_top, view_parts, view_parts_as_written};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
-use al_builtins::native::{Signal, unsupported};
+use al_builtins::native::{Signal, unpinned_text_error, unsupported};
 use al_builtins::value::{RecordState, RtType};
 use al_data::TableDef;
 use std::cell::RefCell;
@@ -115,11 +115,14 @@ impl Session {
                 self.refuse_a_name_the_reader_would_drop(t, view)?;
                 self.set_view(rec, t, view)
             }
-            // BC writes the sentence in the session's language; the pinned cells have the English one.
-            Some(Measured::Invalid) if self.global_language() != LANGUAGE_OF_THE_CELLS => unsupported(format!(
-                "SetView with a malformed view: the error text in language {}",
-                self.global_language()
-            )),
+            // BC writes the sentence in the session's language; the pinned cells have the English one. The error is raised, and
+            // only a read of its text is refused.
+            Some(Measured::Invalid) if self.global_language() != LANGUAGE_OF_THE_CELLS => {
+                Err(Signal::Error(Box::new(unpinned_text_error(
+                    "DB:Ok",
+                    "SetView with a malformed view in a session language other than English",
+                ))))
+            }
             Some(Measured::Invalid) => Err(invalid_view(view)),
             Some(Measured::ReadAs(read)) => self.set_view(rec, t, &read),
             Some(Measured::EmptyCodeFilter(field)) => {
@@ -154,7 +157,7 @@ impl Session {
             let name = name.trim();
             if droppable_unknown(name, cond) && self.view_field(t, name).is_err() && self.begins_a_field(t, name) {
                 return unsupported(format!(
-                    "SetView with a condition whose name `{name}` is empty or the start of a field name"
+                    "SetView with a condition on the name `{name}`, which BC does not drop"
                 ));
             }
         }
@@ -187,13 +190,15 @@ impl Session {
     }
 
     /// `name` is empty or, in any case, the start of a field's name or caption, or of `timestamp`, the column every table has
-    /// and the runner does not model. BC reads `Customer` as `Customer No.`
+    /// and the runner does not model, or a field's number alone, or `$systemId`. BC reads `Customer` as `Customer No.`
     /// (corpus:"LT SetView Malformed"/SetView_UnknownFieldPrefixOfReal); no pinned cell shows which other starts it reads.
     fn begins_a_field(&self, t: &TableDef, name: &str) -> bool {
         let name = name.to_lowercase();
         let begins = |text: &str| text.to_lowercase().starts_with(&name);
         begins("timestamp")
             || (0..t.fields.len()).any(|p| begins(&t.fields[p].name) || begins(&self.field_caption(t, p)))
+            || name == "$systemid"
+            || t.fields.iter().any(|f| f.id.to_string() == name)
     }
 }
 
@@ -359,8 +364,12 @@ impl Shapes<'_> {
         !start.is_empty()
             && !begins("timestamp")
             && self.session.view_field(self.t, &start).is_err()
-            && value_of(cond, "FILTER").is_some_and(plain_value)
-            && found.is_some_and(|p| self.t.fields[p].name == name)
+            && found.is_some_and(|p| {
+                self.t.fields[p].name == name
+                    && value_of(cond, "FILTER").is_some_and(|v| {
+                        plain_value(v) && self.session.parse_filter_text(v, &self.t.fields[p].ty).is_ok()
+                    })
+            })
     }
 
     /// `item` is `<field's own name>=FILTER(value)`, whether or not the field's type reads the value.

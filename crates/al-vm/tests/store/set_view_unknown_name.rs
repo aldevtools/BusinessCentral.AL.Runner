@@ -62,11 +62,13 @@ fn a_name_that_is_empty_or_begins_a_field_name_is_refused_not_dropped() {
         ("SORTING(Id) WHERE(I=FILTER(1))", "I"),
         ("WHERE(time=FILTER(1))", "time"),
         ("WHERE(=FILTER(X..Y))", ""),
+        ("WHERE(1=FILTER(1))", "1"),
+        ("WHERE($systemId=FILTER())", "$systemId"),
         ("WHERE(=FILTER(X|Y))", ""),
     ] {
         assert_eq!(
             refusal(run(view)),
-            format!("SetView with a condition whose name `{name}` is empty or the start of a field name"),
+            format!("SetView with a condition on the name `{name}`, which BC does not drop"),
             "{view}"
         );
     }
