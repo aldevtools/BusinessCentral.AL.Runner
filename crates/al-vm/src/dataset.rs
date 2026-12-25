@@ -493,6 +493,9 @@ pub(crate) struct Dataset {
     /// Why the dataset cannot be written in a language that is pinned only with a region a trigger sets after it (cleared by
     /// that `CurrReport.FormatRegion :=`, `reports/format_region.rs`).
     pub language_wants_region: Option<String>,
+    /// How often a column's AutoFormatExpression runs for each Decimal value (`reports::format_evaluations`; one reader,
+    /// `reports/column_source_error.rs` `evaluate_column_format`).
+    pub format_evaluations: u8,
     /// Every row, in the order written, for a .NET DataSet (`finish_data_set`).
     flat: Vec<FlatRow>,
     /// For every open `DataItem`: the state to go back to when `PrintOnlyIfDetail` drops its row, and how many rows its nested items wrote.
@@ -500,6 +503,14 @@ pub(crate) struct Dataset {
 }
 
 impl Dataset {
+    /// The dataset a request page save builds; `format_evaluations`: `reports::format_evaluations`.
+    pub(crate) fn for_request_page(format_evaluations: u8) -> Self {
+        Dataset {
+            format_evaluations,
+            ..Default::default()
+        }
+    }
+
     /// The dataset of one save. Line breaks in a Text column are written as CRLF only for the call the corpus measures:
     /// `Report.SaveAs(Number, '', ReportFormat::Xml, OutStream)` by number; `plain_call` is an empty parameters text and no
     /// RecordRef (corpus:"RPT Breaks Link Tests"/SaveXml_LineBreaks_UsesCrLf, corpus:"RPT Parent Link Tests"/SaveXml_ExplicitParentLinks_SelectRelatedRows).

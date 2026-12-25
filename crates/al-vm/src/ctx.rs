@@ -793,6 +793,14 @@ impl al_builtins::native::Ctx for Session {
         self.enum_list_order(id, &mut members, |(v, _)| *v, None);
         Some(members)
     }
+    fn option_names_behind(&self, shown: &std::sync::Arc<[String]>) -> Option<std::sync::Arc<[String]>> {
+        let of = |(captions, _): &&(std::sync::Arc<[String]>, _)| std::sync::Arc::ptr_eq(captions, shown);
+        self.events
+            .captions_shown
+            .iter()
+            .rfind(of)
+            .map(|(_, names)| names.clone())
+    }
     fn evaluate_record_id(
         &mut self,
         text: &str,

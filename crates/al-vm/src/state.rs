@@ -867,6 +867,13 @@ pub(crate) struct EventState {
     pub(crate) publisher_bound_fields: Option<Box<crate::var_decimal_field::Bound>>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::option_hops`).
     pub(crate) next_option_hops: Vec<bool>,
+    /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::option_shown`).
+    pub(crate) next_option_shown: Vec<Option<crate::var_option::Shown>>,
+    /// Set by `finish_call` just before the publisher runs, taken by `raise_to_subscribers`.
+    pub(crate) publisher_captions: crate::var_option::Captions,
+    /// The captions the subscribers that run show in place of member names, with those names, innermost raise last
+    /// (`var_option::Session::show_captions`; the raise takes its own off again).
+    pub(crate) captions_shown: Vec<crate::var_option::CaptionsAndNames>,
     /// Set by `finish_call` just before the call, taken by the callee's frame (`Frame::hand_on_origins`).
     pub(crate) next_hand_on_origins: Vec<bool>,
     /// Set by `finish_call` (by `raise_to_subscribers` for a subscriber) just before the call, taken by the callee's frame
@@ -1015,7 +1022,7 @@ pub(crate) struct ReportState {
     /// as the last error (corpus:"LT CJ Dataset Tests"/ZeroDateView_ConstZeroDate_SaveAsXml).
     pub(crate) zero_date_view_failed: bool,
     /// A request page save raised the `MaximumDatasetSize` cancel; taken when its handler ends (`reports/dataset_limit.rs`).
-    pub(crate) page_save_cancel: bool,
+    pub(crate) page_save_raised: Option<String>,
     /// What the failed column source of the run left (`reports/column_source_error.rs`), taken by the `save_trigger_error` of the
     /// SaveAs whose run set it.
     pub(crate) column_error: ColumnError,
@@ -1201,6 +1208,8 @@ pub(crate) enum ColumnError {
     None,
     /// Wrapped as "The SourceExpr for report control '<column>' is not valid. ..." (code ReportSourceExpression).
     Wrapped,
+    /// [`ColumnError::Wrapped`], where the failing expression is a format expression of the column, not its source.
+    WrappedFormat,
     /// An operator error of the column's arguments on a BC major that leaves it as it is (code AL:DivideByZero or AL:Overflow).
     Unwrapped,
 }

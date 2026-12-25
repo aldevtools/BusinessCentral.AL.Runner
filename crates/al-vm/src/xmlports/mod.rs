@@ -455,6 +455,7 @@ impl Session {
         if dir == Dir::Export && !static_form {
             root_lines::refuse_unmeasured_run_form(&schema, root_lines::RunForm::Instance)?;
         }
+        schema.engine.tables.mark(schema.object);
         for a in &schema.xp().assumes {
             al_builtins::assumptions::assume(*a);
         }
