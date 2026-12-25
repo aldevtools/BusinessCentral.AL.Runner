@@ -2592,7 +2592,8 @@ impl Session {
             "OptionMembers" => Some(CaptionRead::Names),
             _ => None,
         };
-        // The translated captions of an Enum field under a da-DK file (`enum_field_captions_translated`, its three readers).
+        // The translated captions of an Enum field under a da-DK or de-DE file (`enum_field_captions_translated`, its three
+        // readers).
         let translated = matches!(
             method,
             "OptionCaption" | "GetEnumValueCaption" | "GetEnumValueCaptionFromOrdinalValue"

@@ -892,8 +892,10 @@ impl Session {
     /// The members (ordinal, name, caption) of Enum field `pos` of `t` for `FieldRef.OptionCaption`, `GetEnumValueCaption` and
     /// `GetEnumValueCaptionFromOrdinalValue` under [`TRANSLATED_CAPTIONS_PROBE_LANGUAGE`], when the app's file gives a unit
     /// target for the caption of every value of the enum (assumption `xliff-enum-fieldref-captions`, corpus PR 1862
-    /// TranslatedCaptionsDa.al EnumFieldCaptions: `Lav,Høj`). `None` keeps main's refusal: any other language, a value without a
-    /// caption or a unit, an enum with a CaptionML value, an extended enum, and every other reader.
+    /// TranslatedCaptionsDa.al EnumFieldCaptions: `Lav,Høj`), and under 1031 for the caption in force of every value
+    /// (`caption_in_force`, assumption `xliff-caption-without-unit`). `None` keeps main's refusal: any other language, a value
+    /// without a caption or, but for 1031, without a unit, an enum with a CaptionML value, an extended enum, and every other
+    /// reader.
     pub(crate) fn enum_field_captions_translated(
         &self,
         t: &al_data::TableDef,
@@ -903,7 +905,8 @@ impl Session {
             return None;
         };
         let o = self.engine.program.objects.get(*id as usize)?;
-        let shape = self.under_probe_language()
+        let in_force = al_builtins::format::FormatCtx::language(self) == 1031;
+        let shape = (in_force || self.under_probe_language())
             && o.kind == al_ir::ObjKind::Enum
             && o.enum_captions_ml.is_empty()
             && o.enum_captions.len() == o.enum_values.len()
@@ -917,11 +920,19 @@ impl Session {
             .iter()
             .map(|(ord, name)| match self.enum_caption_translated(*id, *ord) {
                 Ok(Some(caption)) => Some((*ord, name.clone(), caption)),
+                Ok(None) if in_force => {
+                    let source = o.enum_captions.iter().find(|(v, _)| v == ord);
+                    source.map(|(_, caption)| (*ord, name.clone(), caption.clone()))
+                }
                 _ => None,
             })
             .collect::<Option<Vec<_>>>()?;
         self.note_enum(*id);
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffEnumFieldRefCaptions);
+        al_builtins::assumptions::assume(if in_force {
+            al_builtins::assumptions::Assumption::XliffCaptionWithoutUnit
+        } else {
+            al_builtins::assumptions::Assumption::XliffEnumFieldRefCaptions
+        });
         Some(members)
     }
 
