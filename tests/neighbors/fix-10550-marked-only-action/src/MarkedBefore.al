@@ -485,7 +485,7 @@ page 64774 "NB SM Bare"
     end;
 }
 
-codeunit 64775 "NB SM open Save First"
+codeunit 64775 "NB SM 64775"
 {
     Subtype = Test;
 
@@ -509,7 +509,7 @@ codeunit 64775 "NB SM open Save First"
     end;
 }
 
-codeunit 64776 "NB SM open Save Next"
+codeunit 64776 "NB SM 64776"
 {
     Subtype = Test;
 
@@ -532,7 +532,7 @@ codeunit 64776 "NB SM open Save Next"
     end;
 }
 
-codeunit 64777 "NB SM open Save Filter"
+codeunit 64777 "NB SM 64777"
 {
     Subtype = Test;
 
@@ -556,7 +556,7 @@ codeunit 64777 "NB SM open Save Filter"
     end;
 }
 
-codeunit 64778 "NB SM open Save GoToRecord"
+codeunit 64778 "NB SM 64778"
 {
     Subtype = Test;
 
@@ -581,7 +581,7 @@ codeunit 64778 "NB SM open Save GoToRecord"
     end;
 }
 
-codeunit 64779 "NB SM open SaveAssign First"
+codeunit 64779 "NB SM 64779"
 {
     Subtype = Test;
 
@@ -605,7 +605,7 @@ codeunit 64779 "NB SM open SaveAssign First"
     end;
 }
 
-codeunit 64780 "NB SM open SaveAssign Next"
+codeunit 64780 "NB SM 64780"
 {
     Subtype = Test;
 
@@ -628,7 +628,7 @@ codeunit 64780 "NB SM open SaveAssign Next"
     end;
 }
 
-codeunit 64781 "NB SM open SaveAssign Filter"
+codeunit 64781 "NB SM 64781"
 {
     Subtype = Test;
 
@@ -652,7 +652,7 @@ codeunit 64781 "NB SM open SaveAssign Filter"
     end;
 }
 
-codeunit 64782 "NB SM open SaveAssign GoToRecord"
+codeunit 64782 "NB SM 64782"
 {
     Subtype = Test;
 
@@ -677,7 +677,7 @@ codeunit 64782 "NB SM open SaveAssign GoToRecord"
     end;
 }
 
-codeunit 64783 "NB SM open UpdateAssign First"
+codeunit 64783 "NB SM 64783"
 {
     Subtype = Test;
 
@@ -701,7 +701,7 @@ codeunit 64783 "NB SM open UpdateAssign First"
     end;
 }
 
-codeunit 64784 "NB SM open UpdateAssign Next"
+codeunit 64784 "NB SM 64784"
 {
     Subtype = Test;
 
@@ -724,7 +724,7 @@ codeunit 64784 "NB SM open UpdateAssign Next"
     end;
 }
 
-codeunit 64785 "NB SM open UpdateAssign Filter"
+codeunit 64785 "NB SM 64785"
 {
     Subtype = Test;
 
@@ -748,7 +748,7 @@ codeunit 64785 "NB SM open UpdateAssign Filter"
     end;
 }
 
-codeunit 64786 "NB SM open UpdateAssign GoToRecord"
+codeunit 64786 "NB SM 64786"
 {
     Subtype = Test;
 
@@ -773,7 +773,7 @@ codeunit 64786 "NB SM open UpdateAssign GoToRecord"
     end;
 }
 
-codeunit 64787 "NB SM open SaveDelete First"
+codeunit 64787 "NB SM 64787"
 {
     Subtype = Test;
 
@@ -797,7 +797,7 @@ codeunit 64787 "NB SM open SaveDelete First"
     end;
 }
 
-codeunit 64788 "NB SM open SaveDelete Next"
+codeunit 64788 "NB SM 64788"
 {
     Subtype = Test;
 
@@ -820,7 +820,7 @@ codeunit 64788 "NB SM open SaveDelete Next"
     end;
 }
 
-codeunit 64789 "NB SM open SaveDelete Filter"
+codeunit 64789 "NB SM 64789"
 {
     Subtype = Test;
 
@@ -844,7 +844,7 @@ codeunit 64789 "NB SM open SaveDelete Filter"
     end;
 }
 
-codeunit 64790 "NB SM open SaveDelete GoToRecord"
+codeunit 64790 "NB SM 64790"
 {
     Subtype = Test;
 
@@ -869,7 +869,7 @@ codeunit 64790 "NB SM open SaveDelete GoToRecord"
     end;
 }
 
-codeunit 64791 "NB SM bare SaveDelete First"
+codeunit 64791 "NB SM 64791"
 {
     Subtype = Test;
 
@@ -893,7 +893,7 @@ codeunit 64791 "NB SM bare SaveDelete First"
     end;
 }
 
-codeunit 64792 "NB SM bare SaveDelete Next"
+codeunit 64792 "NB SM 64792"
 {
     Subtype = Test;
 
@@ -916,7 +916,7 @@ codeunit 64792 "NB SM bare SaveDelete Next"
     end;
 }
 
-codeunit 64793 "NB SM bare SaveDelete Filter"
+codeunit 64793 "NB SM 64793"
 {
     Subtype = Test;
 
@@ -940,7 +940,7 @@ codeunit 64793 "NB SM bare SaveDelete Filter"
     end;
 }
 
-codeunit 64794 "NB SM bare SaveDelete GoToRecord"
+codeunit 64794 "NB SM 64794"
 {
     Subtype = Test;
 

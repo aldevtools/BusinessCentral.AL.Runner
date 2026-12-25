@@ -197,7 +197,7 @@ fn a_save_on_a_list_without_marked_only_leaves_every_later_call() {
 /// MarkedOnly on since OnOpenPage, or a list without row triggers: main's save and refresh, without the id.
 #[test]
 fn a_save_outside_a_marked_view_of_an_action_keeps_mains_answers() {
-    for (name, main) in [("OpenMarked", "MAIN"), ("BareDeleted", "MAIN")] {
+    for (name, main) in [("OpenMarked", "x t3 t3 t3"), ("BareDeleted", "t2")] {
         take_hits();
         let got = al_testkit::text(al_testkit::run_in(SRC, "MS Test", name));
         assert_eq!(got, main, "{name}");

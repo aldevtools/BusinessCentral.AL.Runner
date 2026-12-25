@@ -118,7 +118,6 @@ MOA T 76415::B_cb_page_agr_filter	ASSUMED marked-only-action-rows (corpus PR 265
 MOA T 76416::B_cb_page_agr_m0	ASSUMED marked-only-action-rows (corpus PR 2655)
 MOA T 76417::B_cb_page_agr_m1set	ASSUMED go-to-key-then-variable-set-value,marked-only-action-rows (corpus PR 2655)
 MOA T 76434::B_cb_page_agcr_m0	ASSUMED marked-only-action-rows (corpus PR 2655)
-MOA T 76436::B_trig_none_m0	ASSUMED marked-only-action-rows (corpus PR 2655)
 MOA T 76439::B_trig_agcr_m0	ASSUMED marked-only-action-rows (corpus PR 2655)
 MOA T 76517::B_trig_both_m0	ASSUMED marked-only-action-rows (corpus PR 2655)
 MOA T 76521::B_part_m0	ASSUMED marked-only-action-rows (corpus PR 2655)
@@ -171,7 +170,6 @@ MOA T 76637::B_ctl_vm_m1	ASSUMED go-to-key-then-variable-set-value (corpus PR 26
 # marked row 2 is expected when only a pageextension declares OnAfterGetRecord; main's answer, follow-up issue).
 NB Rows::Own_list_reads_marked_row	ASSUMED marked-only-action-rows (corpus PR 2655)
 NB Rows::Second_action_leaves_no_row_then_First	REFUSED the reads after an action of a list whose filters no longer hold the row it stands on, from the start of its view
-NB Rows::No_trigger_empty_view_field_property_keeps_main	ASSUMED marked-only-action-rows (corpus PR 2655)
 NB Rows::Filter_after_the_marked_view_then_First_keeps_main	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
 NB Rows::New_on_the_marked_view_then_First_keeps_main	REFUSED TestPage.First on the marked rows a list shows after an action turned MarkedOnly on
 NB Rows::New_on_the_marked_view_then_action_keeps_main	REFUSED an action on a row New opened on the marked rows an action left
