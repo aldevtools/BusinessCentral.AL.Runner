@@ -830,7 +830,7 @@ fn a_memberless_publisher_called_directly_takes_the_subscriber_s_value() {
 #[test]
 fn a_publisher_with_other_members_called_directly_takes_the_subscriber_s_value() {
     // BC 28.5, standalone app: A (ADR-081 assumption, corpus PR 2651).
-    assert_eq!(heard_memberless("PublisherWithOtherMembers"), "A");
+    assert_eq!(heard_subscriber("PublisherWithOtherMembers"), "A");
     // An element of a global array is measured only handed to an interface method (corpus:"OVN Memberless Callers Tests"/Interface_GlobalArrayElement).
     refused("GlobalArrayElement", "caller the probe does not measure");
 }

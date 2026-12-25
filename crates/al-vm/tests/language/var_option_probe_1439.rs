@@ -1452,7 +1452,7 @@ fn caption_fields_and_var_parameters_with_members_refuse() {
     assert_eq!(heard_subscriber("DirectCaptionFieldToMembersPublisher"), "One|0");
     // OptionVarMemberlessCallers.al:290 through RaiseWithMembers (al-runner issue 8316): the subscriber would show the member
     // name, BC shows the caption.
-    assert_eq!(heard("EventCaptionFieldMembersPublisher"), "Two|1");
+    assert_eq!(heard_subscriber("EventCaptionFieldMembersPublisher"), "Two|1");
     for routine in [
         "EventMembersVarParamMemberlessPublisher",
         "InterfaceMembersVarParam",
