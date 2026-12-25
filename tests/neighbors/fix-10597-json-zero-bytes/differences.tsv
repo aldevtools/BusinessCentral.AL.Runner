@@ -53,4 +53,4 @@ Zero Byte Json Shapes::ArrayForValueUsed	ASSUMED json-stream-zero-byte
 Zero Byte Json Signs::PositiveInfinityElement	ASSUMED json-stream-zero-byte
 Zero Byte Json Signs::NegativeLeadingDotRoot	ASSUMED json-stream-zero-byte
 Zero Byte Json Signs::NegativeHexRoot	ASSUMED json-stream-zero-byte
-Zero Byte Json Signs::ConstructorElement	REFUSED a JSON constructor
+Zero Byte Json Shapes::ObjectStatementOnStringWithZero	ASSUMED json-stream-zero-byte

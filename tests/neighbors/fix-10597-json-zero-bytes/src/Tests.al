@@ -520,21 +520,6 @@ codeunit 50101 "Zero Byte Json Refused"
         Error('read %1', Out);
     end;
 
-    [Test]
-    procedure ObjectStatementOnStringWithZero()
-    var
-        J: JsonObject;
-        TempBlob: Codeunit "Temp Blob";
-        InStr: InStream;
-        Out: Text;
-    begin
-        Fill(TempBlob, '~"b"', TextEncoding::UTF8);
-        TempBlob.CreateInStream(InStr, TextEncoding::UTF8);
-        J.ReadFrom(InStr);
-        J.WriteTo(Out);
-        Error('read %1', Out);
-    end;
-
     local procedure Fill(var TempBlob: Codeunit "Temp Blob"; Document: Text; Encoding: TextEncoding)
     var
         OutStr: OutStream;
@@ -1009,6 +994,21 @@ codeunit 50102 "Zero Byte Json Shapes"
         ClearLastError();
         if not J.ReadFrom(InStr) then
             Error('false %1', GetLastErrorText());
+        J.WriteTo(Out);
+        Error('read %1', Out);
+    end;
+
+    [Test]
+    procedure ObjectStatementOnStringWithZero()
+    var
+        J: JsonObject;
+        TempBlob: Codeunit "Temp Blob";
+        InStr: InStream;
+        Out: Text;
+    begin
+        Fill(TempBlob, '~"b"');
+        TempBlob.CreateInStream(InStr);
+        J.ReadFrom(InStr);
         J.WriteTo(Out);
         Error('read %1', Out);
     end;

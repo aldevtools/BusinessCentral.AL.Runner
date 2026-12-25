@@ -157,7 +157,9 @@ impl Parser<'_> {
             Some(b'n') if self.lit("null") => new_handle(JsonNode::Scalar(Scalar::Null)),
             // BC reads `new Date(1)` from such a stream as a constructor, a kind this runtime has no value for.
             Some(b'n') if self.zero_stream && self.lit("new ") => {
-                return Err(ParseError::Unsupported("a JSON constructor (`new Date(..)`) in a stream"));
+                return Err(ParseError::Unsupported(
+                    "a JSON constructor (`new Date(..)`) in a stream",
+                ));
             }
             // `Infinity` and `-Infinity` where `tolerant.rs` measured them; elsewhere `-Infinity` is no number and
             // `Infinity` is refused, as before.
@@ -183,7 +185,9 @@ impl Parser<'_> {
                 new_handle(JsonNode::Scalar(Scalar::Infinite { negative: false }))
             }
             // A root that starts with a comma is `undefined`; the rest is text after it.
-            Some(b',') if at == StringAt::Root && self.zero_stream && self.tolerated(Tolerated::EmptyElement, Some(at)) => {
+            Some(b',')
+                if at == StringAt::Root && self.zero_stream && self.tolerated(Tolerated::EmptyElement, Some(at)) =>
+            {
                 new_handle(JsonNode::Scalar(Scalar::Undefined))
             }
             _ => return Err(ParseError::Invalid),
@@ -310,7 +314,10 @@ impl Parser<'_> {
             return Ok(new_handle(JsonNode::Scalar(Scalar::Val(Value::BigInteger(v)))));
         }
         // From a stream with a zero byte, `-0x10` is no number (corpus PR 2680, `JsonReadFromZeroByteShapes.al`).
-        if self.zero_stream && start != int_start && &self.s[int_start..self.i] == b"0" && self.s.get(self.i) == Some(&b'x')
+        if self.zero_stream
+            && start != int_start
+            && &self.s[int_start..self.i] == b"0"
+            && self.s.get(self.i) == Some(&b'x')
         {
             return Err(ParseError::Invalid);
         }
