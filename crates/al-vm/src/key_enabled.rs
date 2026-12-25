@@ -8,7 +8,6 @@
 
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{AlError, Signal};
-use al_builtins::value::RtType;
 use al_data::TableDef;
 
 use crate::Session;
@@ -66,9 +65,9 @@ impl Session {
         let Some(schema) = object.table.as_ref() else {
             return true;
         };
-        let Some(props) = schema.key_props.get(k).filter(|p| k > 0 && declared_disabled(p)) else {
+        if k == 0 || !schema.key_props.get(k).is_some_and(|p| declared_disabled(p)) {
             return true;
-        };
+        }
         if matches!(who, KeyUse::UniqueCheck) && temporary {
             return true;
         }

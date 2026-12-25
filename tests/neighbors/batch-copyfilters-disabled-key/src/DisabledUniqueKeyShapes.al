@@ -134,6 +134,45 @@ codeunit 98404 "LT DKS Disabled Unique Shapes"
         Assert: Codeunit Assert;
 
     [Test]
+    procedure EnabledControl()
+    var
+        R: Record "LT DKS Enabled";
+    begin
+        R.DeleteAll();
+        R.Id := 1;
+        R.X := 'A';
+        R.Insert();
+        R.Id := 2;
+        Assert.IsFalse(R.Insert(), 'Insert');
+        R.X := 'B';
+        R.Insert();
+        R.X := 'A';
+        Assert.IsFalse(R.Modify(), 'Modify');
+    end;
+
+    [Test]
+    procedure TemporaryStillRefuses()
+    var
+        R: Record "LT DKS Comp" temporary;
+    begin
+        R.Id := 1;
+        R.X := 'A';
+        R.Y := 1;
+        R.Insert();
+        R.Id := 2;
+        Assert.IsFalse(R.Insert(), 'Insert');
+        Assert.IsFalse(R.Insert(true), 'Insert(true)');
+        asserterror R.Insert();
+        R.Y := 2;
+        R.Insert();
+        R.Y := 1;
+        Assert.IsFalse(R.Modify(), 'Modify');
+        Assert.IsFalse(R.Modify(true), 'Modify(true)');
+        asserterror R.Rename(5);
+        Assert.AreEqual(2, R.Count(), 'rows');
+    end;
+
+    [Test]
     procedure FieldType_T()
     var
         R: Record "LT DKS Row";
@@ -899,45 +938,6 @@ codeunit 98404 "LT DKS Disabled Unique Shapes"
         R.CL := 2;
         R.OB := 7;
         Assert.IsTrue(R.Insert(), 'insert 2');
-        Assert.AreEqual(2, R.Count(), 'rows');
-    end;
-
-    [Test]
-    procedure EnabledControl()
-    var
-        R: Record "LT DKS Enabled";
-    begin
-        R.DeleteAll();
-        R.Id := 1;
-        R.X := 'A';
-        R.Insert();
-        R.Id := 2;
-        Assert.IsFalse(R.Insert(), 'Insert');
-        R.X := 'B';
-        R.Insert();
-        R.X := 'A';
-        Assert.IsFalse(R.Modify(), 'Modify');
-    end;
-
-    [Test]
-    procedure TemporaryStillRefuses()
-    var
-        R: Record "LT DKS Comp" temporary;
-    begin
-        R.Id := 1;
-        R.X := 'A';
-        R.Y := 1;
-        R.Insert();
-        R.Id := 2;
-        Assert.IsFalse(R.Insert(), 'Insert');
-        Assert.IsFalse(R.Insert(true), 'Insert(true)');
-        asserterror R.Insert();
-        R.Y := 2;
-        R.Insert();
-        R.Y := 1;
-        Assert.IsFalse(R.Modify(), 'Modify');
-        Assert.IsFalse(R.Modify(true), 'Modify(true)');
-        asserterror R.Rename(5);
         Assert.AreEqual(2, R.Count(), 'rows');
     end;
 }
