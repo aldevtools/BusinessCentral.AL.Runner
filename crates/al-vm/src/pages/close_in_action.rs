@@ -7,6 +7,7 @@
 //! to Rec: assumption `close-in-action-restores-row` (corpus PR 2589, "TPG CAM Tests"). Every other page keeps the narrower
 //! path of corpus:"LT PnG Refresh", which reads the shown row back with Get and refuses a moved Rec without both row triggers.
 
+use super::client_part_filters::put_back_shown_filters;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
@@ -115,11 +116,7 @@ impl Session {
         let moved = !Self::same_key(&table.primary_key(&rec.borrow().fields), &key);
         {
             let mut r = rec.borrow_mut();
-            r.filters.retain(|f| f.group != 0);
-            r.filters.extend(shown.filters.iter().filter(|f| f.group == 0).cloned());
-            r.decimal_cut_filters.retain(|f| f.group != 0);
-            r.decimal_cut_filters
-                .extend(shown.decimal_cut_filters.iter().filter(|f| f.group == 0).cloned());
+            put_back_shown_filters(&mut r, &shown.filters, &shown.decimal_cut_filters);
             r.key = shown.key;
             r.adhoc.clone_from(&shown.adhoc);
             r.ascending = shown.ascending;

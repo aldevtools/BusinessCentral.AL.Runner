@@ -15,6 +15,8 @@ pub(super) struct HeldPart {
     filters: Vec<FieldFilter>,
     test_filters: Vec<(usize, String)>,
     updates_asked: u32,
+    saves_asked: u32,
+    decimal_cut: Vec<FieldFilter>,
 }
 
 impl Session {
@@ -67,7 +69,6 @@ impl Session {
             let r = rec.borrow();
             let filters: Vec<FieldFilter> = r.filters.iter().filter(|f| f.group == 0).cloned().collect();
             let typed = (!view || sourceless && r.temporary)
-                && !p.save_record_called
                 && default_sorting(&r)
                 && filters.len() == r.filters.len()
                 && !p.test_filters.is_empty()
@@ -80,6 +81,8 @@ impl Session {
                 filters,
                 test_filters: typed_texts(&p),
                 updates_asked: p.updates_asked,
+                saves_asked: p.saves_asked,
+                decimal_cut: r.decimal_cut_filters.clone(),
             })
         };
         let Some(held) = held else {
@@ -100,7 +103,8 @@ impl Session {
     pub(super) fn restore_test_filtered_parts(&self, held: Vec<HeldPart>) {
         for h in held {
             let p = h.part.borrow();
-            if p.updates_asked != h.updates_asked || p.save_record_called || typed_texts(&p) != h.test_filters {
+            if p.updates_asked != h.updates_asked || p.saves_asked != h.saves_asked || typed_texts(&p) != h.test_filters
+            {
                 continue;
             }
             let rec = self.page_rec(&h.part);
@@ -117,17 +121,29 @@ impl Session {
                 continue;
             }
             assume(Assumption::HostActionPartTestFilter);
-            r.filters.retain(|f| f.group != 0);
-            r.filters.extend(h.filters);
+            put_back_shown_filters(&mut r, &h.filters, &h.decimal_cut);
         }
     }
 }
 
-/// The primary key, ascending, without MarkedOnly.
+/// The primary key, ascending, no field descending, no marked row and MarkedOnly off.
 fn default_sorting(r: &al_builtins::value::RecordState) -> bool {
-    r.key == 0 && r.ascending && !r.marked_only
+    r.key == 0 && r.ascending && r.field_descending == 0 && !r.marked_only && r.marks.is_empty()
 }
 
 fn typed_texts(p: &PageState) -> Vec<(usize, String)> {
     p.test_filters.iter().map(|t| (t.field, t.text.clone())).collect()
+}
+
+/// The group 0 filters `r` holds are replaced by those of `filters`, the ones the page showed.
+pub(super) fn put_back_shown_filters(
+    r: &mut al_builtins::value::RecordState,
+    filters: &[FieldFilter],
+    decimal_cut: &[FieldFilter],
+) {
+    r.filters.retain(|f| f.group != 0);
+    r.filters.extend(filters.iter().filter(|f| f.group == 0).cloned());
+    r.decimal_cut_filters.retain(|f| f.group != 0);
+    r.decimal_cut_filters
+        .extend(decimal_cut.iter().filter(|f| f.group == 0).cloned());
 }

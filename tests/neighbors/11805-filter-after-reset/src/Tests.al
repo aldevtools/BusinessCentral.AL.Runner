@@ -940,6 +940,52 @@ codeunit 50100 "NB FAR Tests"
             Error('seen %1', Seen);
     end;
 
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure HostReset_FieldDesc()
+    var
+        Head: Record "NB FAR Head";
+        P: TestPage "NB FAR FieldDesc Host";
+    begin
+        Head.DeleteAll();
+        Head."Code" := 'H';
+        Head.Insert();
+        Seen := '';
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.Reset.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;| R2 R2' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure HostReset_MarkedRow()
+    var
+        Head: Record "NB FAR Head";
+        P: TestPage "NB FAR MarkedRow Host";
+    begin
+        Head.DeleteAll();
+        Head."Code" := 'H';
+        Head.Insert();
+        Seen := '';
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.Reset.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;| R2 R2' then
+            Error('seen %1', Seen);
+    end;
+
     [MessageHandler]
     procedure MessageHandler(Message: Text[1024])
     begin
