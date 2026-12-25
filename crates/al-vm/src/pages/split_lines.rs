@@ -8,14 +8,15 @@
 //! `lower + place * step`, with a step of 10000, or `(upper - lower) / (blanks + 1)` when that is less. No whole step (a Decimal
 //! key keeps the fraction), an `upper` that is not above `lower`, or a number an Integer cannot hold is "The line cannot be
 //! split.", which `New()` itself raises (`split_room_at_new`), and `Last()` where no line fits below the last row
-//! (`split_room_at_last`). A number a stored row has goes half way to the next stored one, or 10000 on (`split_free_number`).
+//! (`split_room_at_last`). A number a stored row has goes half way to the next stored one, or 10000 below the last one
+//! (`split_free_number`).
 //!
-//! A line the page saved stays where it was typed until the page reads its rows again: a move, `SetFilter`, a host that moved,
-//! an action (`SplitLines::read_again`). `GoToKey` and `GoToRecord` keep the list. A row one `Delete` removed leaves the list, a
+//! A line the page saved stays where it was typed until the page reads its rows again: a move (not one along the blank lines,
+//! `split_line_beside`), `SetFilter`, a host that moved, an action (`SplitLines::read_again`). `GoToKey` and `GoToRecord` keep the list. A row one `Delete` removed leaves the list, a
 //! row of a `DeleteAll` stays in it (`split_row_deleted`).
 //!
 //! Entry points: `split_lines_at_landing`, `split_lines_at_new`, `split_lines_after_action`, `split_room_at_new`,
-//! `split_room_at_last`, `fix_split_number`, `auto_split_key`, `split_row_deleted`.
+//! `split_room_at_last`, `split_page_used`, `split_move_beside`, `fix_split_number`, `auto_split_key`, `split_row_deleted`.
 
 use super::state::row_block::load_size;
 use super::*;
