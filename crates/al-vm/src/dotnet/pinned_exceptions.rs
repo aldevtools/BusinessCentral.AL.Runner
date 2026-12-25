@@ -160,7 +160,10 @@ fn rsa_key_xml(
     };
     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DotNetRsaKeyXmlError);
     al_builtins::native::raise(
-        format!("A call to {clr_type}.FromXmlString failed with this message: {}", e.message),
+        format!(
+            "A call to {clr_type}.FromXmlString failed with this message: {}",
+            e.message
+        ),
         code,
     )
 }
