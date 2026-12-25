@@ -248,6 +248,7 @@ pub(crate) fn is_evaluate(id: BuiltinId) -> bool {
     matches!(
         id,
         ids::SYSTEM_EVALUATE_1
+            | ids::SYSTEM_EVALUATEBOOLEANVARIABLE_1
             | ids::SYSTEM_EVALUATEBOUNDED_1
             | ids::SYSTEM_EVALUATEDATEVARIABLE_1
             | ids::SYSTEM_EVALUATEENUMFIELD_1

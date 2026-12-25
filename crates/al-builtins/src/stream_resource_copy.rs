@@ -50,7 +50,7 @@ pub(crate) fn stays_after_whole_copy(s: &InState) -> bool {
         Made::Other | Made::HttpContent => false,
     };
     let stays = maker
-        && s.pos == 0
+        && s.pos.get() == 0
         && (!s.moved_by_call || restart_measured(s))
         && !(s.hit_end || s.shared_by_assign || s.marked_by_other_use());
     if stays {
@@ -74,7 +74,7 @@ mod tests {
             &InState::snapshot(b"<r/>".to_vec(), Encoding::MsDos).made_by(Made::RdlcLayout)
         ));
         let mut read = resource(b"hello");
-        read.pos = 2;
+        read.pos.set(2);
         assert!(!stays_after_whole_copy(&read));
         let mut ended = resource(b"hello");
         ended.hit_end = true;
