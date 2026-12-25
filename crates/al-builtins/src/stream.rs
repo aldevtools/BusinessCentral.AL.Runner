@@ -900,7 +900,7 @@ impl Encoding {
     }
 
     /// Bytes per code unit of the line terminator search.
-    fn unit(self) -> usize {
+    pub(crate) fn unit(self) -> usize {
         if self == Encoding::Utf16 { 2 } else { 1 }
     }
 
@@ -2683,8 +2683,6 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
             ..Default::default()
         })));
     }
-    // `Write(Text, Length)` writes the first Length characters (all of a shorter text) and the zero byte
-    // (corpus:"PA Stream Contracts"/WriteText_NonAscii_Char_Byte_Length, `write_text_len3`, `write_text_len5_over`).
     if a.len() == 2
         && let Value::Integer(n) = a[1]
         && let Some(width) = fixed_stream_width(&a[0], enc)
@@ -2705,34 +2703,8 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
         return Err(invalid_stream_length(n, width));
     }
     if a.len() == 2 {
-        let (Some(t), Value::Integer(n)) = (crate::native::text_of(&a[0]), &a[1]) else {
-            return unsupported(
-                "OutStream.Write with a length of something else than a Text and an Integer (not pinned)",
-            );
-        };
-        // A negative length writes the whole text (corpus:"LT P102 Write TextLike"/P102_Text `lenneg_ret`).
-        // A Code ignores the length and writes the whole text (:P102_Code `len2_ret` is 5).
-        let take = if *n < 0 || matches!(a[0], Value::Code(_)) {
-            usize::MAX
-        } else {
-            usize::try_from(*n).unwrap_or(0)
-        };
-        let cut: String = t.chars().take(take).collect();
-        // Non-ASCII characters are written as the text without a length writes them (corpus:"LT Q Stream Len Oth"
-        // Text_WriteLength_NonAscii, corpus PR 1248: `¶` is 14, `é` 82, `€` B1, then the terminator; al-runner issue 7387).
-        let cut = if cut.is_ascii() {
-            cut
-        } else {
-            let fit = write_best_fit(enc, &cut);
-            if !enc.write_text_pinned(&fit) {
-                return unsupported("OutStream.Write(Text, Length) of non-ASCII characters (not pinned)");
-            }
-            fit.to_string()
-        };
-        let mut v = enc.encode(&cut);
-        v.extend(std::iter::repeat_n(0, enc.unit()));
-        write_bytes(&b, &v);
-        return Ok(Value::Integer(v.len() as i32));
+        let report_event = matches!(r.as_deref(), Some(Value::Library(_, h)) if h.borrow().is_report_event_stream());
+        return crate::stream_write_len::text(&b, enc, report_event, a);
     }
     if a.len() != 1 {
         return unsupported("OutStream.Write with more arguments (not pinned)");

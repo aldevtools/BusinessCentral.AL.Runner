@@ -1033,9 +1033,9 @@ impl Warm {
 pub struct SuiteRun {
     /// The name the report uses; empty for the main corpus app.
     pub name: String,
-    /// The test codeunits of the app at this index of the apps given to the compiler. `None`:
+    /// The test codeunits of the apps at these indices of the apps given to the compiler. `None`:
     /// those of every app that is not a dependency.
-    pub app: Option<usize>,
+    pub apps: Option<Vec<usize>>,
     /// The runner codeunit whose `TestIsolation` the run uses. `None`: Codeunit, which is what
     /// Microsoft's `Test Runner - Isol. Codeunit` the main corpus is recorded under does.
     pub runner: Option<u32>,
@@ -1048,7 +1048,7 @@ impl SuiteRun {
     pub fn everything() -> SuiteRun {
         SuiteRun {
             name: String::new(),
-            app: None,
+            apps: None,
             runner: None,
             driver: None,
         }
