@@ -295,15 +295,17 @@ codeunit 69986 C
     end;
 
     // A field OnValidate that deletes the row the line was started below. BC 28.5 (standalone app of this source):
-    // 'T-V del;INS 40000 x=40000;'. The number is BC's; xRec keeps main's blank one.
+    // 'T-V del;INS 40000 x=40000;'. Only the number is asserted: BC logs x=40000 here, the runner x=0: issue 11951.
     [Test]
     procedure T_ValidateDeletesAnchor()
-    var P: TestPage "XS Card D";
+    var P: TestPage "XS Card D"; Actual: Text;
     begin
         Seed();
         P.OpenEdit(); P.GoToKey('H1'); P.Lines.Last(); P.Lines.New();
         P.Lines.Descr.SetValue('a'); P.Lines.Qty.SetValue(3);
-        Check('T-V del;INS 40000 x=0;');
+        Actual := Log.Take();
+        if CopyStr(Actual, 1, StrPos(Actual, ' x=') - 1) <> 'T-V del;INS 40000' then
+            Error('got %1', Actual);
         P.Close();
     end;
 
