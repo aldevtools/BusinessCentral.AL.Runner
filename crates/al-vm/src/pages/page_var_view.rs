@@ -226,6 +226,45 @@ impl Session {
         Ok(Value::Boolean(st.borrow().editable_preset.unwrap_or(own)))
     }
 
+    /// `P.SetRecord(Rec)` hands the page variable the record it shows when it runs (corpus:"TSR Tests").
+    pub(super) fn page_var_set_record(&mut self, st: &St, r: &Rec) -> Result<Value, Signal> {
+        self.page_var_set_record_marked_only(st, r)?;
+        self.note_unpinned_next_use(st);
+        // A call on a Page variable that never ran constructs the page, and its OnInit runs then
+        // (corpus:"LT PgVar Tests"/PageVar_MethodCallBeforeRun `afterSetRecord = I`).
+        if !st.borrow().typed_handler && !st.borrow().open {
+            self.construct_page(st)?;
+        }
+        // Inside a Page-typed modal handler the page holds the record already
+        // (corpus:"PS Modal Typed Probe": GetRecord answers the record SetRecord handed).
+        if st.borrow().typed_handler && self.has_source(st) {
+            let rec = self.page_rec(st);
+            al_builtins::value::RecordState::copy_buffer(&rec, r);
+            st.borrow_mut().handler_set_record = true;
+            return Ok(Value::Null);
+        }
+        st.borrow_mut().row_handed = true;
+        let kept = st.borrow().set_record.clone().filter(|_| st.borrow().set_view);
+        if let Some(view) = kept.filter(|v| v.borrow().table == r.borrow().table) {
+            al_builtins::value::RecordState::copy_buffer(&view, r);
+            return Ok(Value::Null);
+        }
+        let copy = Rc::new(RefCell::new(r.borrow().clone()));
+        copy.borrow_mut().crm_opened.into_new_record();
+        // The rows of a temporary record stay with it: a page variable given one by SetRecord shows the table's rows
+        // (corpus:"LT P81 Page Temp Source"/PageVar_SetRecord_TempRecord: `D1`, `D2`).
+        copy.borrow_mut().temporary = false;
+        copy.borrow_mut().temp_id = None;
+        Self::without_marked_only(&copy);
+        let mut s = st.borrow_mut();
+        s.set_record = Some(copy);
+        s.set_view = false;
+        drop(s);
+        self.assume_released_row(st, true);
+        self.seed_unopened_rec(st);
+        Ok(Value::Null)
+    }
+
     /// `P.SetRecord(Rec)` with a record whose MarkedOnly is on hands the page neither the marks nor MarkedOnly: the page shows all
     /// rows and stands on Rec's row (ui-handlers/Y41PageVarMarkedOnly.al:240 PVM_SetRecord_MarkedOnly, a record
     /// without filters, before any SetTableView). Inside a Page-typed handler, after a SetTableView and with filters on the record
