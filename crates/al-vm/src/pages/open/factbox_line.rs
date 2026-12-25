@@ -1,4 +1,4 @@
-//! The blank line of a part in the FactBoxes area whose link field has an OnValidate (al-runner issue 7392).
+//! The blank line of a ListPart in the FactBoxes area whose link field has an OnValidate (al-runner issue 7392).
 //!
 //! BC does not validate the link value there: a Card or Document that opens on a stored row runs OnNewRecord and OnAfterGetCurrRecord
 //! once, the part has no row, and a refresh runs the two once more (the `*_Factbox_*` cells of
@@ -14,7 +14,7 @@ use al_builtins::page_op::{PageMethod, PageOp};
 
 impl Session {
     /// Whether part `st` takes its link value unvalidated: beside a failed link value (`failed_link.rs`), or on a Card or Document on a
-    /// stored row, when a link field has an OnValidate and none a TableRelation.
+    /// stored row, when the part is a ListPart, a link field has an OnValidate and none a TableRelation.
     pub(super) fn factbox_line_unvalidated(&self, st: &St) -> bool {
         let Some((host, control)) = part_host(st) else {
             return false;
@@ -41,13 +41,11 @@ impl Session {
                 _ => None,
             })
             .collect();
-        !h.lookup
+        engine.object_facts[st.borrow().object as usize].page_type_lower() == "listpart"
+            && !h.lookup
             && h.cursor == Cursor::Row
             && !h.draft
-            && matches!(
-                engine.object_facts[h.object as usize].page_type,
-                Some(al_ir::PageType::Card | al_ir::PageType::Document)
-            )
+            && self.is_card_or_document(&host)
             && linked.is_some_and(|l| l.iter().any(|f| f.on_validate.is_some()) && l.iter().all(|f| !f.relation))
     }
 

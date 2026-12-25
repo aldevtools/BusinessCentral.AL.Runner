@@ -9,6 +9,8 @@ use al_builtins::value::Value;
 pub struct FailedLink {
     /// The key of the host's row they failed on.
     pub host_key: Vec<Value>,
+    /// It is a Card or a Document. On the other page types only the open, Last and SetValue on the failed part are measured.
+    pub card_or_document: bool,
     /// The controls of the parts whose own link value failed.
     pub parts: Vec<usize>,
     /// The host field the test types into and the row before it, while it does.

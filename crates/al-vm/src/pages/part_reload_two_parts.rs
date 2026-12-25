@@ -119,7 +119,7 @@ impl Session {
     }
 
     /// The host types that measure all three ways of showing the second part.
-    fn is_card_or_document(&self, host: &St) -> bool {
+    pub(in crate::pages) fn is_card_or_document(&self, host: &St) -> bool {
         matches!(
             self.engine.object_facts[host.borrow().object as usize].page_type,
             Some(al_ir::PageType::Card | al_ir::PageType::Document)

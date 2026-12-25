@@ -88,9 +88,11 @@ impl Session {
         // What GetLastErrorText reads after the swallowed error is not pinned.
         self.last_error = al_builtins::native::unpinned_error();
         let host_key = self.row_key(&self.page_rec(&host))?;
+        let card_or_document = self.is_card_or_document(&host);
         let mut h = host.borrow_mut();
         let link = h.failed_link.get_or_insert_with(|| FailedLink {
             host_key,
+            card_or_document,
             parts: Vec::new(),
             typing: None,
         });
@@ -131,6 +133,15 @@ impl Session {
             Answer::Refused("in the FactBoxes area")
         } else if h.cursor != Cursor::Row || h.draft {
             Answer::Refused("on a host that shows no stored row")
+        } else if h.failed_link.is_some() && e.raised_by.relation.is_some() && self.one_plain_relation(host, control) {
+            // After a part whose link value failed, BC swallows the error of a TableRelation too.
+            Answer::Swallowed
+        } else if !self.is_card_or_document(host)
+            && (h.lookup || !by_error || (controls.iter().filter(|c| c.kind == ir::ControlKind::Part)).count() > 1)
+        {
+            Answer::Refused(
+                "on a host that is no Card or Document, for lookup, beside another part or with an error other than Error(...)",
+            )
         } else if h.lookup && by_error {
             Answer::Aborted
         } else if !h.lookup && e.code == "NCLCSRTS:TableErrorStr" {
@@ -143,6 +154,23 @@ impl Session {
         }
     }
 
+    /// Whether part `control` of `host`, a Card or a Document, has one link field, with a TableRelation that names a table alone.
+    fn one_plain_relation(&self, host: &St, control: usize) -> bool {
+        let engine = self.engine();
+        let part = host
+            .borrow()
+            .parts
+            .iter()
+            .find(|(i, _)| *i == control)
+            .map(|(_, p)| p.clone());
+        let link = page_of(&engine, host).controls[control].part_link.as_ref();
+        let (Some(part), Some([ir::LinkEntry::Field(own, _)])) = (part, link.map(|l| l.entries.as_slice())) else {
+            return false;
+        };
+        self.is_card_or_document(host)
+            && (self.table(&self.page_rec(&part))).is_ok_and(|table| self.relation_is_plain(&table, *own))
+    }
+
     /// Whether a TableRelation of a field link of part `control` stops the open of `host` before the validation (the cells of the
     /// assumption: a Card or Document that opens on a stored row, a part outside the FactBoxes area).
     pub(super) fn opens_on_field_link(&self, host: &St, control: usize) -> bool {
@@ -151,13 +179,11 @@ impl Session {
         let h = host.borrow();
         self.part_open_running
             && !part.factbox
+            && h.failed_link.is_none()
             && !h.lookup
             && h.cursor == Cursor::Row
             && !h.draft
-            && matches!(
-                engine.object_facts[h.object as usize].page_type,
-                Some(al_ir::PageType::Card | al_ir::PageType::Document)
-            )
+            && self.is_card_or_document(host)
             && (part.part_link.as_ref()).is_some_and(|l| {
                 l.provider.is_none()
                     && l.entries
@@ -257,6 +283,11 @@ impl Session {
         let Some(failed) = beside_failed_link(st) else {
             return self.call_on_factbox_line(st, name);
         };
+        if name != PageMethod::Last && !on_card_or_document(st) {
+            return unsupported(format!(
+                "TestPart.{name} after a link value failed its validation as a host that is no Card or Document opened (not pinned)"
+            ));
+        }
         if name == PageMethod::New {
             assume(Assumption::PartLinkErrorSwallowed);
             return Err(self.new_denied_error(st)?);
@@ -340,12 +371,14 @@ impl Session {
                 "a part read again on another row of the host after a link value failed its validation as the host opened (not pinned)",
             );
         }
+        assume(Assumption::PartLinkErrorSwallowed);
+        // What the test typed into a row of the part is stored.
+        self.save_row(child)?;
         let engine = self.engine();
         let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() else {
             return Ok(());
         };
         let (fresh, fields) = self.link_filters(host, control, child, link)?;
-        assume(Assumption::PartLinkErrorSwallowed);
         if Self::holds_link_filters(&self.page_rec(child), &fresh, &fields) {
             return Ok(());
         }
@@ -358,9 +391,14 @@ impl Session {
             ),
             _ => false,
         });
-        if !typed || blank || !failed || Self::open_parts_with_hidden(host).len() != 1 {
+        if !typed
+            || blank
+            || !failed
+            || !self.is_card_or_document(host)
+            || Self::open_parts_with_hidden(host).len() != 1
+        {
             return unsupported(
-                "another link value of a part after its link value failed its validation as the host opened, blank, set by code or beside another part (not pinned)",
+                "another link value of a part after its link value failed its validation as the host opened, blank, set by code, beside another part or on a host that is no Card or Document (not pinned)",
             );
         }
         host.borrow_mut().failed_link = None;
@@ -419,6 +457,11 @@ fn beside_failed_link(st: &St) -> Option<bool> {
     h.failed_link.as_ref().map(|l| l.parts.contains(&control))
 }
 
+/// Whether the host of part `st` with a failed link value is a Card or a Document.
+fn on_card_or_document(st: &St) -> bool {
+    part_host(st).is_some_and(|(h, _)| h.borrow().failed_link.as_ref().is_some_and(|l| l.card_or_document))
+}
+
 /// Whether `e` was raised by an `Error(...)` statement, in any of its forms and at any depth.
 fn raised_by_error_statement(e: &AlError) -> bool {
     e.raised_by.call.is_some_and(|id| id.name().starts_with("Dialog.Error"))
@@ -440,6 +483,14 @@ pub(in crate::pages) fn control_call_beside_failed_link(
     }
     if let Some(link) = page.borrow_mut().failed_link.as_mut() {
         link.typing = None;
+    }
+    if !(name == PageMethod::SetValue && failed == Some(true)) {
+        let host_measured = page.borrow().failed_link.as_ref().is_some_and(|l| l.card_or_document);
+        if !(host_measured || on_card_or_document(page)) {
+            return unsupported(format!(
+                "TestField.{name} after a link value failed its validation as a host that is no Card or Document opened (not pinned)"
+            ));
+        }
     }
     if name == PageMethod::Editable {
         assume(Assumption::PartLinkErrorSwallowed);

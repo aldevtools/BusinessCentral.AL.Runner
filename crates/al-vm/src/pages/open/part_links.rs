@@ -342,8 +342,8 @@ impl Session {
         // 87150). A key field from SourceTableView next to one from the link is pinned too (corpus:"LT New Line Stamps Filters" SF_TwoKeyValues_HeaderTypeB_BlankLine,
         // SF_TwoKeyValues_Relation_HeaderTypeB_NewLine). More values, PopulateAllFields, a key order that differs from the field
         // order, a table extension's validate trigger or a validate event subscriber keep the mark.
+        let mut seen = false;
         if validate && stamped.len() > 1 {
-            let mut seen = false;
             let mut beyond_pin = stamped.len() > 2 || populate_all;
             if let [(a, _), (b, _)] = stamped.as_slice() {
                 let key = &table.keys[0];
@@ -373,7 +373,11 @@ impl Session {
         // another one (the CodeFirstInKey_ cells of `Assumption::PartLinkErrorSwallowed`).
         if order == StampOrder::PrimaryKey || (self.part_open_running && st.borrow().host.is_some()) {
             let key = &table.keys[0];
+            let before: Vec<usize> = stamped.iter().map(|(pos, _)| *pos).collect();
             stamped.sort_by_key(|(pos, _)| key.iter().position(|k| k == pos).unwrap_or(usize::MAX));
+            if order == StampOrder::FieldNo && seen && !stamped.iter().map(|(pos, _)| *pos).eq(before) {
+                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartLinkErrorSwallowed);
+            }
         }
         for (pos, v) in &stamped {
             rec.borrow_mut().fields[*pos] = v.clone();
