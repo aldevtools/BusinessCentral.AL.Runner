@@ -604,6 +604,7 @@ impl Session {
                 }
             }
         }
+        self.close_reads_step_row(st, name, client)?;
         // First reads nothing only right after the refresh that settled the list (a field read between them is pinned:
         // corpus:"LT AI List Update Order"/Same_Nav_OnOpenRow, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain); any other call ends that.
         if name != PageMethod::First && !Self::field_read(name) {
@@ -669,6 +670,7 @@ impl Session {
             st.borrow_mut().after_goto.moved(quiet);
         }
         if moved && st.borrow().open {
+            self.note_step_move(st, name, triggers_before);
             if st.borrow().host.is_some() {
                 self.sync_dependents_then_host_follows(st, name)?;
             } else if self.journal_part_stays(st, name, journal_before.as_ref())? {

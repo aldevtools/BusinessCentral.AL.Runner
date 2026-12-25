@@ -266,6 +266,7 @@ impl Session {
                     return unsupported("TestFilter.SetCurrentKey without a matching key (error text not pinned)");
                 };
                 rec.borrow_mut().key = key;
+                self.note_sort_refill(st);
                 self.filter_changed(st, false)?;
                 Ok(Value::Null)
             }
@@ -278,6 +279,7 @@ impl Session {
                 }
                 Some(v) => {
                     rec.borrow_mut().ascending = ops::truthy(v)?;
+                    self.note_sort_refill(st);
                     self.filter_changed(st, false)?;
                     Ok(Value::Null)
                 }
@@ -292,6 +294,9 @@ impl Session {
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
     /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`).
     fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
+        if set_filter {
+            Self::forget_unread_row(st);
+        }
         let quiet_from = match set_filter {
             true => self.quiet_parts_key_before_filter(st)?,
             false => None,

@@ -894,6 +894,14 @@ pub struct PageState {
     pub marked_refill_in_key: Option<Vec<Value>>,
     /// What a GoToKey that moved a list without OnAfterGetCurrRecord left for the next calls (`after_go_to_key.rs`).
     pub after_goto: AfterGoToKey,
+    /// The test client moved a plain List to a row the page has not read (`plain_list_reads.rs`): the key of the row an action ran on since, if one did.
+    pub unread_step: Option<Option<Vec<Value>>>,
+    /// The page reads its rows again because the test set the key or the order (`plain_list_reads.rs` `note_sort_refill`).
+    pub sort_refill: bool,
+    pub sort_reads_more: bool,
+    /// The key and order the test set on a plain List, and whether it has not read the row it stands on since.
+    pub sorted_view: Option<(usize, bool)>,
+    pub sort_unread: bool,
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,

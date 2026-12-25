@@ -462,7 +462,9 @@ impl Session {
         let mut keys = Vec::new();
         let mut walked = 0;
         let mut end_reached = false;
-        let opening = std::mem::take(&mut st.borrow_mut().landing_first);
+        // Rows read again after the test set the key or the order of a plain List (`plain_list_reads.rs`).
+        let sorted = std::mem::take(&mut st.borrow_mut().sort_refill);
+        let opening = std::mem::take(&mut st.borrow_mut().landing_first) && !sorted;
         // The list opens on a row its OnOpenPage left Rec on (`open_on_rec_moved_by_onopenpage`).
         let moved_open = st.borrow().open_reads_above;
         let backwards = st.borrow_mut().read_backwards.take();
@@ -714,7 +716,7 @@ impl Session {
         // corpus:"LT AI List Navigation Order"/Next_OneRow_Plain#'open' Next_OneRow_Plain `open` = `R:R1001`; corpus:"LT PartView Filter"/OpenView_GreaterThanTenView_ReadsAtOpen,
         // corpus:"LT PartView Filter"/OpenEdit_GreaterThanTenView_ReadsAtOpen#'open-ConstTen' `open-ConstTen` = `AGR(H1/10)` once).
         let one_row_read_once = walked == 0 && !agcr && end_reached;
-        if (walked > 0 || self.reads_as_part(st)) && !single && !one_row_read_once {
+        if (walked > 0 || self.reads_as_part(st)) && !single && !one_row_read_once && !sorted {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
         if std::mem::take(&mut st.borrow_mut().open_reads_above) {
@@ -1210,6 +1212,7 @@ impl Session {
         } else {
             self.populate_current(st)?;
         }
+        self.read_once_more_after_sort(st)?;
         self.current_record_trigger(st, before)
     }
 

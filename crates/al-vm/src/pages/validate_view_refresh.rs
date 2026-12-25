@@ -333,6 +333,8 @@ impl Session {
         }
         v.ran = true;
         self.populate_current(st)?;
+        // This read is the one `plain_list_reads.rs` would add.
+        st.borrow_mut().unread_step = None;
         v.last_read = Some(key);
         Ok(())
     }
