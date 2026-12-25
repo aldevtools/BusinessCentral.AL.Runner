@@ -270,6 +270,84 @@ codeunit 78623 "NB BSS Tests"
     end;
 
     [Test]
+    procedure UncompressedFieldThroughRecordRef()
+    var
+        Row: Record "NB BSS Row";
+        Back: Record "NB BSS Row";
+        Ref: RecordRef;
+    begin
+        StorePlain('This is a sample Error.');
+        Row.Get(1);
+        Ref.GetTable(Row);
+        Ref.SetTable(Back);
+        AreEqual(23, Back.Plain.Length);
+    end;
+
+    [Test]
+    procedure UncompressedFiveBytesThroughRecordRef()
+    var
+        Row: Record "NB BSS Row";
+        Back: Record "NB BSS Row";
+        Ref: RecordRef;
+    begin
+        StorePlain('hello');
+        Row.Get(1);
+        Ref.GetTable(Row);
+        Ref.SetTable(Back);
+        AreEqual(5, Back.Plain.Length);
+    end;
+
+    [Test]
+    procedure UncompressedFieldOfAssignedRecord()
+    var
+        Row: Record "NB BSS Row";
+        Copy: Record "NB BSS Row";
+    begin
+        StorePlain('This is a sample Error.');
+        Row.Get(1);
+        Copy := Row;
+        AreEqual(23, Copy.Plain.Length);
+    end;
+
+    [Test]
+    procedure CompressedFieldThroughRecordRef()
+    var
+        Row: Record "NB BSS Row";
+        Back: Record "NB BSS Row";
+        Ref: RecordRef;
+    begin
+        StoreText('This is a sample Error.');
+        Row.Get(1);
+        Ref.GetTable(Row);
+        Ref.SetTable(Back);
+        AreEqual(29, Back.Data.Length);
+    end;
+
+    [Test]
+    procedure UncompressedEmptyBlob()
+    var
+        Row: Record "NB BSS Row";
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Insert();
+        Row.Get(1);
+        AreEqual(0, Row.Plain.Length);
+    end;
+
+    [Test]
+    procedure ClearedBlob()
+    var
+        Row: Record "NB BSS Row";
+    begin
+        StoreText('This is a sample Error.');
+        Row.Get(1);
+        Clear(Row.Data);
+        Row.Modify();
+        AreEqual(0, SizeOf(1));
+    end;
+
+    [Test]
     procedure TemporaryRow()
     var
         TempRow: Record "NB BSS Row" temporary;
@@ -314,7 +392,7 @@ codeunit 78623 "NB BSS Tests"
         Size := SizeOf(1);
         if not (Size > 0) then
             Error('empty');
-        if Size <= 4 then
+        if Size < 7 then
             Error('too small');
     end;
 
@@ -382,6 +460,18 @@ codeunit 78623 "NB BSS Tests"
         Row.DeleteAll();
         Row.Id := 1;
         Row.Data.CreateOutStream(OutS);
+        OutS.WriteText(Content);
+        Row.Insert();
+    end;
+
+    local procedure StorePlain(Content: Text)
+    var
+        Row: Record "NB BSS Row";
+        OutS: OutStream;
+    begin
+        Row.DeleteAll();
+        Row.Id := 1;
+        Row.Plain.CreateOutStream(OutS);
         OutS.WriteText(Content);
         Row.Insert();
     end;

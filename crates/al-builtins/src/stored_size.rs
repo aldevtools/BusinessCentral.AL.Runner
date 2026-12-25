@@ -3,15 +3,19 @@
 //!
 //! From the 29 series on it is 4 bytes plus the length of the content as a raw deflate stream (zlib-ng, level 6), on every host
 //! ([`by_rule`]). In the 27 and 28 series the host decides which library compresses, so the same content has another size on Windows
-//! than on Linux: only the contents the corpus pins have a number there, any other size is unknown and at least 5.
+//! than on Linux: only the contents the corpus pins have a number there, any other size is unknown and at least [`LEAST`]
+//! (ADR-040, amendment of 2026-12-25). An empty Blob (0) and a field with `Compressed = false` (the content's size) do not come here:
+//! `stream::blob_length_of` answers them on every version.
 
 use std::io::Write;
 
 use crate::assumptions::{Assumption, assume};
 use crate::value::Value;
 
-/// The least stored size of a content that is not empty: the 4 bytes before the stream and one byte of it.
-const LEAST: i32 = 5;
+/// The least stored size of a content that is not empty: that of one byte
+/// (corpus-pr2813:"LT PnA Blob Length"/Blob_LengthBeforeCalcFields_Bytes1_IsDeflatePlus4#'size', `7/1/Yes` in the 27, 28 and 29 series).
+/// The 4 bytes before the stream and the shortest deflate stream with content: 3 bits of header, 8 of one byte, 7 of the end.
+const LEAST: i32 = 7;
 
 /// The stored size of the content `b`, which is not empty. `from_29`: the 29 series or later.
 pub(crate) fn of(b: &[u8], from_29: bool) -> Value {
@@ -134,6 +138,24 @@ mod tests {
             by_rule(b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-"),
             70
         );
+    }
+
+    /// Limit of ADR-040 (amendment of 2026-12-25): from the 29 series every content has a number; before it only a pinned one has,
+    /// and no content is stored in less than the least size.
+    #[test]
+    fn the_size_is_unknown_only_before_the_29_series() {
+        let mixed: Vec<u8> = (0..5000u32).map(|i| (i * i % 251) as u8).collect();
+        for n in [1, 3, 6, 12, 23, 259, 1000, 5000] {
+            for b in [x(n), mixed[..n].to_vec()] {
+                assert!(by_rule(&b) >= LEAST, "{n} bytes");
+                assert!(
+                    matches!(of(&b, true), Value::Integer(i) if i == by_rule(&b)),
+                    "{n} bytes"
+                );
+                let known = pinned(&b, false).is_some();
+                assert_eq!(matches!(of(&b, false), Value::PlaceholderSize(_)), !known, "{n} bytes");
+            }
+        }
     }
 
     /// The old list gave 6 more than the length to every content of 5, 8 and 12 bytes, also to one that shrinks.

@@ -1386,3 +1386,16 @@ How the code reads it:
 - A computed number that may have a fraction refuses a conversion to Integer or BigInteger.
 - A Variant still holds the size itself, as before this amendment (Library Assert asks its type); it refuses a computed number and a text made of the size (accepted 2026-12-24).
 - The length of a stream (`InStream.Length`) is not carried on: for it the amendment of 2026-12-23 holds, so arithmetic, `Format` and an `if` or `case` it does not decide refuse; the text `StrSubstNo` makes of it is a size text like any other.
+
+## Amendment 2026-12-25: the stored size of a Blob where the server decides it (Accepted 2026-12-25)
+
+Al-runner issue 11854. This uses the unknown size of the amendment of 2026-12-24 for a second source.
+
+"The unknown size also stands for the stored size of a Blob field with `Compressed = true` (the default) on BC 27 and 28, when content was written and no corpus test pins its size: BC compresses the content, and the result depends on the operating system of the server. Its range starts at 7, the smallest measured size (one byte, corpus-pr2813:"LT PnA Blob Length"/Blob_LengthBeforeCalcFields_Bytes1_IsDeflatePlus4#'size'). An empty Blob has the size 0, a field with `Compressed = false` its exact size, and BC 29 its measured rule."
+
+- The accepted text had 5 as the start of the range, on the condition that 5 is the smallest measured size. The smallest measured size
+  is 7, so the range starts at 7.
+- Empty (never written, or cleared) is 0: corpus:"LT BSS Probe"/StoredSize_EmptyAndCleared_Result. The exact size with
+  `Compressed = false` on BC 27, 28 and 29: the `U-` observations of the same codeunit, for example
+  corpus:"LT BSS Probe"/StoredSize_SmallText_Result#'U-text5'.
+- The rule of BC 29 (assumption `blob-stored-size-rule`): 4 bytes plus the length of the content as a raw deflate stream.

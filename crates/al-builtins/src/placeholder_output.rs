@@ -428,7 +428,7 @@ pub fn size_refusal_text(mark: &str, what: &str) -> String {
     if mark == STORED_BLOB {
         return format!(
             "{what} of the byte size of {mark} (the stored size is not pinned: in the 27 and 28 series it differs between Windows and \
-             Linux, so only a comparison that \"at least 5\" decides answers)"
+             Linux, so only a comparison that \"at least 7\" decides answers)"
         );
     }
     let mark = crate::rendered_text::shown(mark);

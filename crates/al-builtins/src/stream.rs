@@ -548,12 +548,8 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     std::sync::Arc::new(BlobCell::new(copy))
 }
 
-/// The unloaded copy a read of a database row hands out (`BlobBuf::db_row`).
-pub fn copy_blob_db_row(b: &BlobRef) -> BlobRef {
-    copy_blob_db_row_of(b, false)
-}
-
-/// [`copy_blob_db_row`] of a field whose `Compressed` property is false when `uncompressed`.
+/// The unloaded copy a read of a database row hands out (`BlobBuf::db_row`), of a field whose `Compressed` property is false when
+/// `uncompressed`.
 pub fn copy_blob_db_row_of(b: &BlobRef, uncompressed: bool) -> BlobRef {
     let c = copy_blob(b, false);
     {
