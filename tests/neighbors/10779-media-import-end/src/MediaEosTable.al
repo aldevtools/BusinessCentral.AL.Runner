@@ -10,7 +10,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         Cut: Record "REC MediaEos Row";
         Assert: Codeunit Assert;
 
-#if not BC29PLUS
     [Test]
     procedure Nl_PngLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -18,9 +17,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/png', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_PngUp_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -28,9 +25,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('IMAGE/PNG', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_PngMx_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -38,9 +33,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('Image/Png', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_JpegLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -48,9 +41,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/jpeg', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_JpegUp_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -58,9 +49,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('IMAGE/JPEG', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_JpegMx_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -68,9 +57,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('Image/Jpeg', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_JpgLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -78,9 +65,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/jpg', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_JpgUp_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -88,9 +73,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('IMAGE/JPG', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_JpgMx_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -98,9 +81,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('Image/Jpg', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_GifLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -108,9 +89,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/gif', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_GifUp_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -118,9 +97,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('IMAGE/GIF', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_GifMx_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -128,9 +105,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('Image/Gif', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BmpLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -138,9 +113,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/bmp', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BmpUp_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -148,9 +121,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('IMAGE/BMP', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BmpMx_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -158,9 +129,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('Image/Bmp', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_TiffLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -168,9 +137,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/tiff', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_TiffUp_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -178,9 +145,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('IMAGE/TIFF', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_TiffMx_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -188,9 +153,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('Image/Tiff', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_WebpLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -198,9 +161,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/webp', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_WebpUp_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -208,9 +169,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('IMAGE/WEBP', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_WebpMx_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -218,9 +177,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('Image/Webp', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_IconLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -228,9 +185,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/x-icon', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_IconUp_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -238,9 +193,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('IMAGE/X-ICON', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_IconMx_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -248,7 +201,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('Image/X-icon', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
     [Test]
     procedure Nl_SvgLo_A3_ME()
@@ -257,7 +209,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/svg+xml', false, 'ret=field-id err=/ | field hasvalue=1 id=field-id (size=0,text=,mime=image/svg+xml,desc=new)');
     end;
 
-#if not BC29PLUS
     [Test]
     procedure Nl_SvgUp_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -265,9 +216,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('IMAGE/SVG+XML', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_SvgMx_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -275,7 +224,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('Image/Svg+xml', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
     [Test]
     procedure Nl_DocxLo_A3_ME()
@@ -608,7 +556,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('Application/X-unknown', false, 'ret=field-id err=/ | field hasvalue=1 id=field-id (size=0,text=,mime=Application/X-unknown,desc=new)');
     end;
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Blank_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -617,9 +564,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'lid image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=0,text=,mime=applica'
             + 'tion/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Omit_A2_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -628,9 +573,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'lid image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=0,text=,mime=applica'
             + 'tion/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_PngLo_A3_ME_Drop()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -638,9 +581,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaRaises('image/png', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_PngLo_A3_MF()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -649,9 +590,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=old (size=14,text=old-content-12,mime=t'
             + 'ext/plain,desc=old)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_PngLo_A3_MF_Drop()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -659,9 +598,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaRaises('image/png', true, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_PngLo_A3_SE()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -669,9 +606,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         SetUsed('image/png', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field count=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_PngLo_A3_SE_Drop()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -679,9 +614,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         SetRaises('image/png', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_PngLo_A3_SF()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -690,9 +623,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'image type, such as JPEG, GIF, or PNG. | field count=1 id=old member1 (size=14,text=old-content-12,m'
             + 'ime=text/plain,desc=old)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_PngLo_A3_SF_Drop()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -700,7 +631,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         SetRaises('image/png', true, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
     [Test]
     procedure Nl_DocxLo_A3_ME_Drop()
@@ -871,7 +801,6 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'ld) member2 (size=0,text=,mime=application/pdf,desc=new)');
     end;
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Blank_A3_ME_Drop()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -880,9 +809,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'id image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=0,text=,mime=applicat'
             + 'ion/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Blank_A3_MF()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -891,9 +818,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'lid image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=0,text=,mime=applica'
             + 'tion/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Blank_A3_MF_Drop()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -902,9 +827,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'id image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=0,text=,mime=applicat'
             + 'ion/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Blank_A3_SE()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -913,9 +836,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'lid image type, such as JPEG, GIF, or PNG. | field count=1 id=field-id member1 (size=0,text=,mime=ap'
             + 'plication/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Blank_A3_SE_Drop()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -924,9 +845,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'id image type, such as JPEG, GIF, or PNG. | field count=1 id=field-id member1 (size=0,text=,mime=app'
             + 'lication/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Blank_A3_SF()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -935,9 +854,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'mage type, such as JPEG, GIF, or PNG. | field count=2 id=old member1 (size=14,text=old-content-12,mi'
             + 'me=text/plain,desc=old) member2 (size=0,text=,mime=application/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Blank_A3_SF_Drop()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -946,9 +863,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'id image type, such as JPEG, GIF, or PNG. | field count=2 id=old member1 (size=14,text=old-content-1'
             + '2,mime=text/plain,desc=old) member2 (size=0,text=,mime=application/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Omit_A2_ME_Drop()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -957,9 +872,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'id image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=0,text=,mime=applicat'
             + 'ion/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Omit_A2_MF()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -968,9 +881,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'lid image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=0,text=,mime=applica'
             + 'tion/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Omit_A2_MF_Drop()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -979,9 +890,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'id image type, such as JPEG, GIF, or PNG. | field hasvalue=1 id=field-id (size=0,text=,mime=applicat'
             + 'ion/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Omit_A2_SE()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -990,9 +899,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'lid image type, such as JPEG, GIF, or PNG. | field count=1 id=field-id member1 (size=0,text=,mime=ap'
             + 'plication/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Omit_A2_SE_Drop()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -1001,9 +908,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'id image type, such as JPEG, GIF, or PNG. | field count=1 id=field-id member1 (size=0,text=,mime=app'
             + 'lication/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Omit_A2_SF()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -1012,9 +917,7 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'mage type, such as JPEG, GIF, or PNG. | field count=2 id=old member1 (size=14,text=old-content-12,mi'
             + 'me=text/plain,desc=old) member2 (size=0,text=,mime=application/octet-stream,desc=new)');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_Omit_A2_SF_Drop()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -1023,7 +926,6 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'id image type, such as JPEG, GIF, or PNG. | field count=2 id=old member1 (size=14,text=old-content-1'
             + '2,mime=text/plain,desc=old) member2 (size=0,text=,mime=application/octet-stream,desc=new)');
     end;
-#endif
 
     [Test]
     procedure Nl_BlankAllTxt_A4_ME_Drop()
@@ -1053,7 +955,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         Att('a.pdf', true, 'ret=dropped err=/ | att mime=application/pdf|file=a.pdf|desc=|len=0|h=0|w=0');
     end;
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllPng_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1061,9 +962,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.png', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllPng_A4_MF_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1071,9 +970,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.png', true, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllPngUp_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1081,9 +978,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.PNG', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllPngUp_A4_MF_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1091,9 +986,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.PNG', true, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllJpg_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1101,9 +994,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.jpg', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllJpg_A4_MF_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1111,7 +1002,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.jpg', true, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
     [Test]
     procedure Nl_BlankAllDocx_A4_ME_Drop()
@@ -1301,7 +1191,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         Att('a', true, 'ret=dropped err=/ | att mime=application/octet-stream|file=a|desc=|len=0|h=0|w=0');
     end;
 
-#if not BC29PLUS
     [Test]
     procedure Nl_ImgEmfLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -1309,9 +1198,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/emf', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_ImgWmfLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -1319,9 +1206,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/wmf', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_ImgXEmfLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -1329,9 +1214,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/x-emf', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_ImgXWmfLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -1339,9 +1222,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/x-wmf', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_ImgAvifLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -1349,9 +1230,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/avif', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_ImgHeicLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -1359,9 +1238,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/heic', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_ImgNoneLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -1369,9 +1246,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/x-nothing', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_ImgPjpegLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -1379,7 +1254,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/pjpeg', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
     [Test]
     procedure Nl_VideoLo_A3_ME()
@@ -1486,7 +1360,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('application/rtf', false, 'ret=field-id err=/ | field hasvalue=1 id=field-id (size=0,text=,mime=application/rtf,desc=new)');
     end;
 
-#if not BC29PLUS
     [Test]
     procedure Nl_PngParamLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -1494,9 +1367,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/png; q=1', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_PngSpaceLo_A3_ME()
     // CLAIM: what ImportStream of a source read to its end gives for this MIME type.
@@ -1504,7 +1375,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         MediaUsed('image/png ', false, 'ret=null err=ImageLoadError:Argument/The media object could not be loaded because it is not a valid '
             + 'image type, such as JPEG, GIF, or PNG. | field hasvalue=0 id=null');
     end;
-#endif
 
     [Test]
     procedure Nl_DocxSpaceLo_A3_ME()
@@ -1514,7 +1384,6 @@ codeunit 97761 "REC MediaEos Type Tests"
             + 'officedocument.wordprocessingml.document ,desc=new)');
     end;
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllJpeg_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1522,9 +1391,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.jpeg', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllJpe_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1532,9 +1399,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.jpe', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllJfif_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1542,9 +1407,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.jfif', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllGif_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1552,9 +1415,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.gif', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllBmp_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1562,9 +1423,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.bmp', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllDib_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1572,9 +1431,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.dib', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllTif_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1582,9 +1439,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.tif', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllTiff_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1592,9 +1447,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.tiff', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllWebp_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1602,9 +1455,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.webp', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllIco_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1612,9 +1463,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.ico', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllEmf_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1622,9 +1471,7 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.emf', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllWmf_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1632,7 +1479,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.wmf', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
     [Test]
     procedure Nl_BlankAllSvg_A4_ME_Drop()
@@ -1641,7 +1487,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         Att('a.svg', false, 'ret=dropped err=/ | att mime=image/svg+xml|file=a.svg|desc=|len=0|h=0|w=0');
     end;
 
-#if not BC29PLUS
     [Test]
     procedure Nl_BlankAllAvif_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
@@ -1649,7 +1494,6 @@ codeunit 97761 "REC MediaEos Type Tests"
         AttRaises('a.avif', false, 'The media object could not be loaded because it is not a valid image type, such as JPEG, GIF, or PNG'
             + '.');
     end;
-#endif
 
     [Test]
     procedure Nl_BlankAllHeic_A4_ME_Drop()
@@ -1799,7 +1643,7 @@ codeunit 97761 "REC MediaEos Type Tests"
     end;
 
     [Test]
-    procedure Nl_BlankAllDot_A4_ME_Drop()
+    procedure Nl_BlankAllTrailingDot_A4_ME_Drop()
     // CLAIM: the file name decides the type of a blank MIME type when the source is read to its end.
     begin
         Att('a.', false, 'ret=dropped err=/ | att mime=application/octet-stream|file=a.|desc=|len=0|h=0|w=0');
