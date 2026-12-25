@@ -281,3 +281,36 @@ impl Session {
         Ok(None)
     }
 }
+
+impl Session {
+    /// Runs one trigger of the `modify` blocks of item `r`, through the extensions in their order. Returns whether one of them
+    /// called CurrReport.Break; every extension still gets its trigger.
+    pub(super) fn modify_triggers(
+        &mut self,
+        run: &Run,
+        r: ItemRef,
+        modifies: &[(usize, &ir::ReportExtModify)],
+        trigger: ModifyTrigger,
+    ) -> Result<bool, Signal> {
+        let mut broke = false;
+        for &(k, m) in modifies {
+            let routine = match trigger {
+                ModifyTrigger::BeforePre => m.before_pre,
+                ModifyTrigger::AfterPre => m.after_pre,
+                ModifyTrigger::BeforeRow => m.before,
+                ModifyTrigger::AfterRow => m.after,
+                ModifyTrigger::BeforePost => m.before_post,
+                ModifyTrigger::AfterPost => m.after_post,
+            };
+            let Some(t) = routine else { continue };
+            let (ext_inst, e) = &run.exts[k];
+            match self.modify_trigger_kind(run, r, m.item, trigger) {
+                Some(kind) => broke |= self.report_trigger_call(*e, t, ext_inst.clone(), kind)? == Some(Flow::Break),
+                None => {
+                    self.call(*e, t, ext_inst.clone(), Vec::new())?;
+                }
+            }
+        }
+        Ok(broke)
+    }
+}
