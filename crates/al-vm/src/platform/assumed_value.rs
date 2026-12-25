@@ -156,9 +156,9 @@ fn same_key(a: &[Value], b: &[Value]) -> bool {
     al_builtins::filter::key_cmp(a, b) == std::cmp::Ordering::Equal
 }
 
-/// The marks of the stored rows of the temporary tables with an assumed column, per table (`TempId::id`) and primary key. Insert and Modify
-/// write the buffer's, Rename moves it, Delete, DeleteAll and a ModifyAll of the assumed column drop it
-/// ([`Session::assumed_value_after_op`]); Get, the finds and Next load it with the row
+/// The marks of the stored rows of the temporary tables whose values may rest on an assumption, per table (`TempId::id`)
+/// and primary key. Insert and Modify write the buffer's, Rename moves it, Delete, DeleteAll and a ModifyAll of the assumed
+/// column drop it ([`Session::assumed_value_after_op`]); Get, the finds and Next load it with the row
 /// ([`Session::assumed_value_load`]); CalcSums ([`StoredRows`]) and a filtered or ordered scan read it per row.
 #[derive(Default)]
 pub(crate) struct StoredMarks(HashMap<u64, Vec<(Vec<Value>, ValueMark)>>);

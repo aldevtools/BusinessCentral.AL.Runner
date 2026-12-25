@@ -154,6 +154,28 @@ codeunit 50105 "KP Object Readers"
         CheckText(Buffer);
     end;
 
+    // The lookup takes SQLIndex out of the picked Key row; neither page shows that column.
+    [Test]
+    [HandlerFunctions('PickTheSpelledKey')]
+    procedure Lookup_PicksSqlIndex()
+    var
+        Picked: TestPage "KP Pick";
+    begin
+        Picked.OpenNew();
+        Picked.Idx.Lookup();
+        if Picked.Idx.Value() <> 'City,Name' then
+            Error('picked %1', Picked.Idx.Value());
+    end;
+
+    [ModalPageHandler]
+    procedure PickTheSpelledKey(var Keys: TestPage "KP Key Pick")
+    begin
+        Keys.Filter.SetFilter(TableNo, Format(Database::"KP Spell"));
+        Keys.Filter.SetFilter("No.", '2');
+        Keys.First();
+        Keys.OK().Invoke();
+    end;
+
     local procedure CheckText(var Buffer: Record "KP Blob" temporary)
     var
         InS: InStream;
@@ -294,6 +316,57 @@ report 50101 "KP Key Link"
                 DataItemLink = Name = field(SQLIndex);
 
                 column(Name; Name) { }
+            }
+        }
+    }
+}
+
+table 50139 "KP Picked"
+{
+    fields
+    {
+        field(1; Name; Code[10]) { }
+        field(2; Idx; Text[250]) { }
+    }
+
+    keys
+    {
+        key(PK; Name) { }
+    }
+}
+
+page 50103 "KP Pick"
+{
+    PageType = Card;
+    SourceTable = "KP Picked";
+
+    layout
+    {
+        area(Content)
+        {
+            field(Idx; Rec.Idx)
+            {
+                ApplicationArea = All;
+                TableRelation = "Key".SQLIndex;
+                LookupPageId = "KP Key Pick";
+            }
+        }
+    }
+}
+
+page 50104 "KP Key Pick"
+{
+    PageType = List;
+    SourceTable = "Key";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(TableNo; Rec.TableNo) { ApplicationArea = All; }
+                field("No."; Rec."No.") { ApplicationArea = All; }
             }
         }
     }

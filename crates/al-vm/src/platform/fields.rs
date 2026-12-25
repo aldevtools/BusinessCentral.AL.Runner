@@ -852,8 +852,8 @@ pub(super) fn key_row_mark(engine: &crate::Engine, t: &TableDef, row: &[Value]) 
     let i = c.table_index(u32::try_from(*table).ok()?)?;
     let mut built = Vec::new();
     table_key_rows(engine, &c, t, &Blank::new(t), i, Some(*no), &mut built);
-    let assumed = built.pop()?.also_in.into_iter();
-    let (assumption, cols) = { assumed }.find(|(a, _)| *a == Assumption::KeyTableDeclaredKeyProperties)?;
+    let mut assumed = built.pop()?.also_in.into_iter();
+    let (assumption, cols) = assumed.find(|(a, _)| *a == Assumption::KeyTableDeclaredKeyProperties)?;
     ValueMark::on(cols, assumption)
 }
 
