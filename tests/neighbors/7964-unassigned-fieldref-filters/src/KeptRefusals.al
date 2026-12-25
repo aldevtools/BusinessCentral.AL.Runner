@@ -475,10 +475,51 @@ codeunit 79649 "FUN Kept Refusals"
     end;
 
     [Test]
-    procedure Placeholder_SetFilterInteger()
+    procedure Placeholder_SetFilterVariantInteger()
+    var
+        F: FieldRef;
+        V: Variant;
+    begin
+        V := 1;
+        asserterror F.SetFilter('>%1', V);
+        NotInitialized();
+    end;
+
+    [Test]
+    procedure Placeholder_SetFilterBigInteger()
+    var
+        F: FieldRef;
+        B: BigInteger;
+    begin
+        B := 1;
+        asserterror F.SetFilter('>%1', B);
+        NotInitialized();
+    end;
+
+    [Test]
+    procedure Placeholder_SetFilterTwoIntegers()
     var
         F: FieldRef;
     begin
+        asserterror F.SetFilter('%1..%2', 1, 2);
+        NotInitialized();
+    end;
+
+    [Test]
+    procedure Placeholder_SetFilterEmptyTextAndInteger()
+    var
+        F: FieldRef;
+    begin
+        asserterror F.SetFilter('', 1);
+        NotInitialized();
+    end;
+
+    [Test]
+    procedure Cleared_SetFilterPlaceholderInteger()
+    var
+        F: FieldRef;
+    begin
+        Clear(F);
         asserterror F.SetFilter('>%1', 1);
         NotInitialized();
     end;

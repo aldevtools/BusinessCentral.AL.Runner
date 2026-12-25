@@ -54,6 +54,15 @@ codeunit 79641 "FUN Served"
     end;
 
     [Test]
+    procedure Placeholder_SetFilterInteger()
+    var
+        F: FieldRef;
+    begin
+        asserterror F.SetFilter('>%1', 1);
+        NotInitialized();
+    end;
+
+    [Test]
     procedure Local_GetRangeMax()
     var
         F: FieldRef;
@@ -128,6 +137,7 @@ codeunit 79641 "FUN Served"
         NotInitialized();
     end;
 
+    // Two steps: ClearAll leaves the locals alone (al-vm interp.rs `clear_all`), so the variable is still never assigned.
     [Test]
     procedure AfterClearAll_SetRangeInteger()
     var

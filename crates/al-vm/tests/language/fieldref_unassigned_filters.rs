@@ -1,5 +1,6 @@
 //! Filter members of a FieldRef that holds no field (al-runner issue 7964 item 2; recordref-fieldref/fieldref/
-//! corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms, corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range, corpus:"LT FrU Unassigned Filters"/Cleared_Filter_Members). The forms measured only on a FieldRef never
+//! corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms, corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range, corpus:"LT FrU Unassigned Filters"/Cleared_Filter_Members,
+//! corpus:"LT PnD Unassigned FieldRef"/Unassigned_OtherMembers_B). The forms measured only on a FieldRef never
 //! assigned keep the refusal on a cleared one, and so do the forms no corpus test runs.
 
 use al_builtins::assumptions::take_hits;
@@ -32,6 +33,8 @@ codeunit 69982 "FU C"
             8: R := Format(Fld.GetRangeMin());
             9: R := Format(Fld.GetRangeMax());
             10: Fld.SetFilter('%1', 'A');
+            11: Fld.SetRange(1, 2);
+            12: Fld.SetFilter('>%1', 1);
         end;
         exit('no error ' + R);
     end;
@@ -75,14 +78,14 @@ fn the_measured_members_raise_not_initialized_clean() {
 
 #[test]
 fn the_forms_measured_only_never_assigned_raise_there_and_are_refused_after_clear() {
-    for member in [3, 4, 6, 9] {
+    for member in [3, 4, 6, 9, 11, 12] {
         raises_not_initialized_clean(0, member);
         refused(1, member);
     }
 }
 
 #[test]
-fn a_placeholder_filter_keeps_the_refusal() {
+fn a_placeholder_filter_with_a_text_value_keeps_the_refusal() {
     refused(0, 10);
     refused(1, 10);
 }

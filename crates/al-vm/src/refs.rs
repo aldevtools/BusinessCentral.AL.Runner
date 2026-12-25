@@ -2202,8 +2202,9 @@ pub(crate) fn fieldref_not_initialized() -> Signal {
 /// the FieldRef handle the call goes through, so the value of an argument is not part of the shape; the argument types are.
 /// - The filter members (corpus:"LT FrU Unassigned Filters"/Unassigned_SetRange_Forms,
 ///   corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range, corpus:"LT FrU Unassigned Filters"/Cleared_Filter_Members): SetRange with no argument or one Text, SetFilter with
-///   one Text and no placeholder value, GetFilter and GetRangeMin. SetRange with an Integer or two values, SetFilter('')
-///   and GetRangeMax were measured only never assigned: `unopened_refs.rs` `fieldref_never_assigned_filter`.
+///   one Text and no placeholder value, GetFilter and GetRangeMin. SetRange with an Integer or two values, SetFilter(''),
+///   SetFilter with an Integer value and GetRangeMax were measured only never assigned: `unopened_refs.rs`
+///   `fieldref_never_assigned_filter`.
 /// - The setter Value(x) and `Value := x`: see [`unassigned_setter_measured`].
 fn unassigned_member_with_args_measured(method: &str, args: &[Value]) -> bool {
     match (method, args) {

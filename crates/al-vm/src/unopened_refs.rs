@@ -270,6 +270,8 @@ impl Session {
     ///   (`written`), not as a Variant or a `FieldRef.Value()`.
     /// - SetFilter with an empty text, and GetRangeMax with its result used
     ///   (corpus:"LT FrU Unassigned Filters"/Unassigned_SetFilter_GetFilter_Range).
+    /// - SetFilter with a filter text that is not empty and one Integer value, written as one
+    ///   (corpus:"LT PnD Unassigned FieldRef"/Unassigned_OtherMembers_B `setFilter`).
     ///
     /// The error names the FieldRef handle the call goes through, so the value of an argument is not part of the shape; an empty
     /// Text among two is kept apart, as `refs.rs` keeps the one of `SetRange('')` apart.
@@ -288,6 +290,7 @@ impl Session {
             ("SetRange", [Value::Integer(_)] | [Value::Integer(_), Value::Integer(_)]) => typed,
             ("SetRange", [Value::Text(from), Value::Text(to)]) => typed && !from.is_empty() && !to.is_empty(),
             ("SetFilter", [Value::Text(filter)]) => filter.is_empty(),
+            ("SetFilter", [Value::Text(filter), Value::Integer(_)]) => typed && !filter.is_empty(),
             ("GetRangeMax", []) => self.ret_used,
             _ => false,
         };
