@@ -1,6 +1,2 @@
 # main flags every test of the program. The head flags the reader of what install code wrote, not a test of another table.
-# With --strict-order (flags.txt) all codeunits run in one session. Single instances that are not this app's (Microsoft's
-# Test Runner has such codeunits) stay from codeunit to codeunit and every test codeunit uses them, so what a test carried
-# reaches every later codeunit. Install_TestOfATableInstallDidNotWrite, Single_CodeunitThatDoesNotUseIt and
-# Single_BeforeTheFirstUse are therefore flagged on main and on the head, and have no row. Without --strict-order the head
-# does not flag them.
+MTM Install Clean::Install_TestOfATableInstallDidNotWrite	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'
