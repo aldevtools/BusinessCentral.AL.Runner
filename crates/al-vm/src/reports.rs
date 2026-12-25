@@ -2482,8 +2482,8 @@ impl Session {
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
         let plain_call = parameters.is_empty() && record_ref.is_none();
         let mut fresh = Dataset::for_report_save(id, &format, &target, plain_call, region.clone(), language);
-        let once = self.layout_evaluates_once(Some(&output), &schema)?;
-        fresh.format_evaluations = format_evaluations(false, format == "Xml", once);
+        let layout = self.layout_evaluates_once(Some(&output), &schema, format == "Xml")?;
+        fresh.format_evaluations = format_evaluations(false, format == "Xml", layout.once);
         let outer = self.report.dataset.replace(fresh);
         if let Err(e) = self.dataset_labels(&schema) {
             self.report.dataset = outer;
@@ -2542,7 +2542,7 @@ impl Session {
             Err(Signal::Error(e)) => {
                 let call =
                     save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
-                self.save_trigger_error(e, &schema, call.after(&output, changes))
+                self.save_trigger_error(e, &schema, call.after((&output, layout), changes))
             }
             Err(other) => Err(other),
         }

@@ -177,39 +177,68 @@ pub(crate) fn format_evaluations(request_page: bool, xml: bool, renders_once: Op
     }
 }
 
+/// Which layout renders one save: found once before the run and kept for what fails after it, so that one save raises
+/// SelectReportLayoutCode at most once.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct SaveLayout {
+    /// [`format_evaluations`]'s `renders_once`.
+    pub(crate) once: Option<bool>,
+    /// Under a Custom default layout, whether a Custom layout renders; `None`: the selection was not read.
+    custom: Option<bool>,
+}
+
+impl SaveLayout {
+    fn once(once: bool) -> Self {
+        SaveLayout {
+            once: Some(once),
+            custom: None,
+        }
+    }
+}
+
 impl Session {
     /// Whether a Word or Custom layout renders the save of `schema` that `output` plans: the layout the selection facts name (a
     /// temporary selection's user-defined Word layout, the company's RDLC row, the built-in layout of the other kind), else the
-    /// default layout. `None`: a Custom default layout under a selection of another layout ([`Session::custom_layout_renders`]).
+    /// default layout. `None`: a Custom default layout under a selection of another layout ([`Session::custom_layout_renders`]),
+    /// and every Xml save (`xml`), where BC reads no layout selection (corpus:"PeVTests"/ChangeVarArguments_XmlSaveAs_First,
+    /// PW_RaisedEvents_SaveAsForms).
     pub(crate) fn layout_evaluates_once(
         &mut self,
         output: Option<&SaveOutput>,
         schema: &Schema,
-    ) -> Result<Option<bool>, Signal> {
+        xml: bool,
+    ) -> Result<SaveLayout, Signal> {
+        if xml {
+            return Ok(SaveLayout::default());
+        }
         let report = schema.report();
         let default_kind = report.default_layout_kind.as_str();
         // Reading the selection raises ReportManagement's event: only where a format expression can run.
         let formats = !report.extensions.is_empty()
             || (report.items.iter()).any(|i| i.columns.iter().any(|c| c.format_routine.is_some()));
         if default_kind == "custom" && formats {
-            return Ok(self.custom_layout_renders(schema)?.then_some(true));
+            let custom = self.custom_layout_renders(output, schema)?;
+            return Ok(SaveLayout {
+                once: custom.then_some(true),
+                custom: Some(custom),
+            });
         }
         if let Some(SaveOutput::Rendered(plan)) = output {
             let facts = plan.facts();
             if facts.selection == Selection::TempWord {
-                return Ok(Some(true));
+                return Ok(SaveLayout::once(true));
             }
             if facts.stored == Stored::RdlcBuiltin {
-                return Ok(Some(false));
+                return Ok(SaveLayout::once(false));
             }
             if facts.selection == Selection::RowOnExcel {
-                return Ok(Some(plan.row_kind() == Some("word")));
+                return Ok(SaveLayout::once(plan.row_kind() == Some("word")));
             }
             if facts.selection == Selection::OtherKind {
-                return Ok(Some(default_kind == "rdlc"));
+                return Ok(SaveLayout::once(default_kind == "rdlc"));
             }
         }
-        Ok(Some(matches!(default_kind, "word" | "custom")))
+        Ok(SaveLayout::once(matches!(default_kind, "word" | "custom")))
     }
 
     /// Whether a report whose default layout is Custom is rendered by a Custom layout: nothing selects a layout, or the one
@@ -218,12 +247,23 @@ impl Session {
     /// `MC_RowCustom*` of corpus pull request 2670; with an empty code the save is as without a row). The runner merges
     /// every save of such a report with the Custom layout, and BC renders the layout a row or a held name selects: those
     /// saves keep main's answer (no format expression runs, a failing column refuses).
-    fn custom_layout_renders(&mut self, schema: &Schema) -> Result<bool, Signal> {
+    fn custom_layout_renders(&mut self, output: Option<&SaveOutput>, schema: &Schema) -> Result<bool, Signal> {
         if self.design_time_selection().is_some() {
             return Ok(false);
         }
+        let renders = |selection, row_kind: Option<&str>| selection == Selection::None || row_kind == Some("custom");
+        match output {
+            // A request page save the ADR-040 allow-list discards: its plan read the selection and is gone.
+            None => return Ok(false),
+            Some(SaveOutput::Rendered(plan)) => {
+                if let Some((selection, row_kind)) = plan.read_selection() {
+                    return Ok(renders(selection, row_kind));
+                }
+            }
+            Some(_) => {}
+        }
         let facts = self.selection_fact(schema, Some(Declares::Other))?;
-        Ok(facts.selection == Selection::None || facts.row_kind.as_deref() == Some("custom"))
+        Ok(renders(facts.selection, facts.row_kind.as_deref()))
     }
 
     /// An error that leaves the run of a request page save: the error of a column's format expression leaves the handler as
@@ -234,12 +274,12 @@ impl Session {
         e: Box<AlError>,
         schema: &Schema,
         xml: bool,
-        output: Option<&SaveOutput>,
+        (output, layout): (Option<&SaveOutput>, SaveLayout),
     ) -> Signal {
         let wrapped = std::mem::take(&mut self.report.column_error) == ColumnError::WrappedFormat
             && e.code == "ReportSourceExpression";
         let served = wrapped && self.column_session(schema);
-        match served.then(|| self.column_selection_served(schema, xml, output)) {
+        match served.then(|| self.column_selection_served(schema, xml, output, layout)) {
             Some(Ok(true)) => {}
             Some(Err(signal)) => return signal,
             Some(Ok(false)) | None => return self.page_save_error(e),
@@ -425,12 +465,16 @@ impl Session {
         schema: &Schema,
         xml: bool,
         output: Option<&SaveOutput>,
+        layout: SaveLayout,
     ) -> Result<bool, Signal> {
         if xml {
             return Ok(true);
         }
         if schema.report().default_layout_kind == "custom" {
-            return self.custom_layout_renders(schema);
+            return match layout.custom {
+                Some(renders) => Ok(renders),
+                None => self.custom_layout_renders(output, schema),
+            };
         }
         Ok(matches!(output, Some(SaveOutput::Rendered(plan)) if matches!(
             plan.facts().selection,
@@ -441,7 +485,7 @@ impl Session {
     /// Whether a wrapped column error is served for this SaveAs: a row of the table in the file header.
     fn column_cell_served(&mut self, schema: &Schema, call: &FailedSave) -> Result<bool, Signal> {
         if !matches!(call.output, SaveOutput::Discard) && self.column_session(schema) {
-            return self.column_selection_served(schema, call.format == "Xml", Some(call.output));
+            return self.column_selection_served(schema, call.format == "Xml", Some(call.output), call.layout);
         }
         Ok(self.extended_column_cell_served(schema, call))
     }

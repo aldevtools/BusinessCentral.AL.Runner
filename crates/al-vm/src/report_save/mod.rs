@@ -87,10 +87,21 @@ impl Plan {
         self.facts.format
     }
 
+    /// The selection this save read by raising SelectReportLayoutCode, with the row's layout kind; `None`: it raised nothing.
+    pub(crate) fn read_selection(&self) -> Option<(Selection, Option<&str>)> {
+        let f = &self.facts;
+        reaches_selection(f.processing_only, f.custom, f.company_build).then(|| (f.selection, self.row_kind()))
+    }
+
     /// The layout kind the one row of the report selects (`fact_selection::SelectionFacts::row_kind`).
     pub(crate) fn row_kind(&self) -> Option<&str> {
         self.row_kind.as_deref()
     }
+}
+
+/// Whether the plan of a save reaches the layout selection, where SelectReportLayoutCode is raised (`fact_selection`).
+fn reaches_selection(processing_only: bool, custom: bool, company_build: bool) -> bool {
+    !processing_only && !custom && !company_build
 }
 
 /// What a save does before the run.
@@ -165,8 +176,7 @@ impl Session {
     ) -> Result<Plan, Signal> {
         let r = fact_report::report_facts(&self.engine.program, schema);
         let target = target_fact(target);
-        // A save that reaches the layout selection raises SelectReportLayoutCode (`fact_selection`).
-        let reaches = !r.processing_only && !custom && !self.company_build;
+        let reaches = reaches_selection(r.processing_only, custom, self.company_build);
         let sel = self.selection_fact(schema, reaches.then_some(r.declares))?;
         // A row naming a Word or RDLC layout on a report whose default layout is Excel: Pdf and Word render the row's layout.
         let row_on_excel = matches!(format, Format::Pdf | Format::Word)

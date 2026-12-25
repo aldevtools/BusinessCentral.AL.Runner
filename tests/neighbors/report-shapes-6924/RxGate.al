@@ -223,6 +223,98 @@ codeunit 98773 "RX Gate Tests"
         Assert.IsTrue(not Save(98770, ReportFormat::Pdf), 'saved');
         Assert.AreEqual('ReportSourceExpression', GetLastErrorCode(), 'code');
     end;
+
+    // How often one save raises OnSelectReportLayoutCode: BC reads no layout selection for Xml
+    // (corpus:"PeVTests"/ChangeVarArguments_XmlSaveAs_First), and a save reads it at most once.
+    local procedure SelectsOnSave(Mode: Text; F: ReportFormat; Expected: Integer)
+    var
+        Selected: Codeunit "RX Gate Selections";
+        Saved: Boolean;
+    begin
+        Seed(98770, '', Mode);
+        BindSubscription(Selected);
+        Saved := Save(98770, F);
+        Assert.AreEqual(Format(Mode = ''), Format(Saved), GetLastErrorText());
+        Assert.AreEqual(Format(Expected), Format(Selected.Count()), 'selections');
+    end;
+
+    [Test]
+    procedure Selects_Xml_Calls()
+    begin
+        SelectsOnSave('', ReportFormat::Xml, 0);
+    end;
+
+    [Test]
+    procedure Selects_Xml_ColumnError()
+    begin
+        SelectsOnSave('SRC', ReportFormat::Xml, 0);
+    end;
+
+    [Test]
+    procedure Selects_Pdf_Calls()
+    begin
+        SelectsOnSave('', ReportFormat::Pdf, 1);
+    end;
+
+    [Test]
+    procedure Selects_Pdf_ColumnError()
+    begin
+        SelectsOnSave('SRC', ReportFormat::Pdf, 1);
+    end;
+
+    [Test]
+    procedure Selects_Pdf_FormatError()
+    begin
+        SelectsOnSave('FMT', ReportFormat::Pdf, 1);
+    end;
+
+    [Test]
+    procedure Selects_Word_ColumnError()
+    begin
+        SelectsOnSave('SRC', ReportFormat::Word, 1);
+    end;
+
+    [Test]
+    procedure Selects_Excel_ColumnError()
+    begin
+        SelectsOnSave('SRC', ReportFormat::Excel, 1);
+    end;
+
+    [Test]
+    procedure Selects_Html_ColumnError()
+    begin
+        SelectsOnSave('SRC', ReportFormat::Html, 1);
+    end;
+
+    [Test]
+    procedure Selects_RefusedBeforeRun_Html()
+    var
+        Selected: Codeunit "RX Gate Selections";
+    begin
+        // the save fails before the run: nothing reads the selection
+        Seed(98770, 'CR', 'SRC');
+        BindSubscription(Selected);
+        Assert.IsTrue(not Save(98770, ReportFormat::Html), 'saved');
+        Assert.AreEqual('0', Format(Selected.Count()), 'selections');
+    end;
+
+    [Test]
+    [HandlerFunctions('HGateXml')]
+    procedure Selects_RequestPage_Xml()
+    var
+        Selected: Codeunit "RX Gate Selections";
+    begin
+        Seed(98770, '', '');
+        BindSubscription(Selected);
+        Report.RunModal(98770, true);
+        Assert.AreEqual('0', Format(Selected.Count()), 'selections');
+    end;
+
+    [RequestPageHandler]
+    procedure HGateXml(var P: TestRequestPage "RX Gate Custom")
+    begin
+        P.SaveAsXml(TemporaryPath() + 'g.xml', TemporaryPath() + 'h.xml');
+    end;
 }
 
 codeunit 98774 "RX Gate Merger"
@@ -234,5 +326,26 @@ codeunit 98774 "RX Gate Merger"
             exit;
         DocumentStream.WriteText('RENDERED');
         IsHandled := true;
+    end;
+}
+
+codeunit 98775 "RX Gate Selections"
+{
+    // bound by hand: a static subscriber would make every other save of the app refuse
+    EventSubscriberInstance = Manual;
+
+    var
+        Raised: Integer;
+
+    procedure Count(): Integer
+    begin
+        exit(Raised);
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::ReportManagement, OnSelectReportLayoutCode, '', false, false)]
+    local procedure OnSelect(ObjectId: Integer)
+    begin
+        if ObjectId = 98770 then
+            Raised += 1;
     end;
 }

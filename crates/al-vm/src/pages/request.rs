@@ -689,15 +689,16 @@ impl Session {
                 .collect()
         };
         let run = self.report_run_for(object, inst, ext, true);
-        let once = self.layout_evaluates_once(output, schema)?;
-        let fresh = crate::dataset::Dataset::for_request_page(crate::reports::format_evaluations(true, xml, once));
+        let layout = self.layout_evaluates_once(output, schema, xml)?;
+        let evaluations = crate::reports::format_evaluations(true, xml, layout.once);
+        let fresh = crate::dataset::Dataset::for_request_page(evaluations);
         let outer = self.report.dataset.replace(fresh);
         let ran = self.report_after_page(&run, schema);
         let written = std::mem::replace(&mut self.report.dataset, outer);
         match ran {
             Ok(true) => {}
             Ok(false) => return unsupported("CurrReport.Quit during a SaveAsXml (not pinned)"),
-            Err(Signal::Error(e)) => return Err(self.request_page_save_error(e, schema, xml, output)),
+            Err(Signal::Error(e)) => return Err(self.request_page_save_error(e, schema, xml, (output, layout))),
             Err(other) => return Err(other),
         }
         Ok((written.expect("a request page run has a dataset"), run))
