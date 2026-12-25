@@ -31,12 +31,12 @@ struct HeldEntry {
 /// A step of the client that takes a host off its row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum HostStep {
-    /// To the first row, at the start of a GoToKey or GoToRecord.
+    /// To the first row: First(), and the start of a GoToKey or GoToRecord.
     ToFirst,
     /// One row on or back: Next(), Previous(), and each further row of a GoToKey or GoToRecord.
     Along,
-    /// First() or Last() called by the test.
-    Direct,
+    /// Last() called by the test.
+    ToLast,
 }
 
 /// The entries longer than their field that the controls of a page show and its row does not hold, by control index, and
@@ -588,21 +588,37 @@ impl Session {
             return self.stay_answer_or_move(method, st, args, before, waiting);
         }
         assume(Assumption::OverlongEntryHeldForSave);
-        if name == PageMethod::Next && self.is_list_page(st) && st.borrow().mode == PageMode::Edit && !st.borrow().draft
-        {
+        // Only from a row of a List that has the line for a new row; without that line the step answers No and nothing moves.
+        let onto_new_line = name == PageMethod::Next && self.is_list_page(st) && {
+            let s = st.borrow();
+            s.new_line && s.cursor == Cursor::Row && !s.draft
+        };
+        if onto_new_line {
             let (used, rec) = (self.ret_used, self.page_rec(st));
             let more = self.host_row_beyond(&rec, 1)?;
             self.ret_used = used;
             if !more {
-                // The step to the line for a new row fails the save and the list stays on its last row (L_S3Next).
-                if held.iter().any(|p| p.borrow().held_entries.failed().is_some()) {
+                if ["onfindrecord", "onnextrecord"].iter().any(|t| self.declares(st, t)) {
                     return unsupported(
-                        "Next() off the last row of a List host after the save of its part failed on an entry longer than its field (not pinned)",
+                        "Next() off the last row of a List host with OnFindRecord or OnNextRecord while a part holds an entry longer than its field (not pinned)",
                     );
+                }
+                // The step to the line for a new row fails the save and the list stays on its last row; once it has failed the
+                // step answers No (corpus-pr2633:"LT OVN Walk Tests"/L_S3Next, "LT OVN Last Row Tests").
+                if held.iter().all(|p| p.borrow().held_entries.failed().is_some()) {
+                    return Ok(Value::Boolean(false));
                 }
                 held.iter().try_for_each(|p| self.fail_at_step(p))?;
                 return Ok(Value::Boolean(true));
             }
+        }
+        if matches!(name, PageMethod::Next | PageMethod::Previous)
+            && st.borrow().cursor == Cursor::NewLine
+        {
+            return unsupported(format!(
+                "TestPage.{}() of a host on its new line while a part holds an entry longer than its field (not pinned)",
+                name.name()
+            ));
         }
         let result = self.stay_answer_or_move(method, st, args, before, waiting);
         let found = match &result {
@@ -638,7 +654,8 @@ impl Session {
             PageMethod::Next | PageMethod::Previous => {
                 return Ok(left.then_some(HostStep::Along).into_iter().collect());
             }
-            PageMethod::First | PageMethod::Last => return Ok(left.then_some(HostStep::Direct).into_iter().collect()),
+            PageMethod::First => return Ok(left.then_some(HostStep::ToFirst).into_iter().collect()),
+            PageMethod::Last => return Ok(left.then_some(HostStep::ToLast).into_iter().collect()),
             _ => {}
         }
         if ["onfindrecord", "onnextrecord"].iter().any(|t| self.declares(st, t)) {
@@ -694,7 +711,7 @@ impl Session {
     }
 
     /// The host of `part` takes `step` and leaves its row: the save of the part fails. Once it has failed a List goes on with nothing
-    /// raised, and so does a GoToKey's step to the first row on every host (corpus-pr2633:"LT OVN Walk Tests"/C_TwoKey1). A Card or Document
+    /// raised, and so does a step to the first row on every host, First() or the first of a GoToKey (corpus-pr2633:"LT OVN Walk Tests"/C_TwoKey1, "LT OVN After Close Tests"). A Card or Document
     /// that goes on to another row ends the test with an exception of the client that asserterror does not catch, so no corpus case can hold it
     /// (assumption overlong-entry-held-for-save, corpus PR 2633).
     fn part_at_host_step(&mut self, host: &St, part: &St, step: HostStep) -> Result<(), Signal> {
@@ -707,8 +724,8 @@ impl Session {
             HostStep::Along => unsupported(
                 "a Card or Document that moves past another row after the save of its part failed on an entry longer than its field (Business Central ends the test with RowEntryCollectionException)",
             ),
-            HostStep::Direct => unsupported(
-                "First() or Last() of a host after the save of its part failed on an entry longer than its field (not pinned)",
+            HostStep::ToLast => unsupported(
+                "Last() of a host after the save of its part failed on an entry longer than its field (not pinned)",
             ),
         }
     }
