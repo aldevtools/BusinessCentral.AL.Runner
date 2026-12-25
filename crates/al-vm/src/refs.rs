@@ -17,6 +17,7 @@ use crate::unopened_refs::record_not_open;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::catalog::Catalog;
 use al_builtins::describe::Describe;
+use al_builtins::fieldref_variant_cells::WrittenArg;
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
@@ -1911,8 +1912,14 @@ impl Session {
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
         }
-        let (rec, pos) = match &*lib.borrow() {
-            LibraryValue::FieldRef(r, p) | LibraryValue::KeyFieldRef(r, p) => (r.clone(), *p),
+        let (rec, pos, written) = match &*lib.borrow() {
+            LibraryValue::FieldRef(r, p) => (r.clone(), *p, written),
+            // A FieldRef of `KeyRef.FieldIndex` given a typed Boolean is not measured: written as any other value.
+            LibraryValue::KeyFieldRef(r, p) => (
+                r.clone(),
+                *p,
+                written.filter(|w| !matches!(w, WrittenArg::FieldRefBoolean)),
+            ),
             // Name, Number, Value(), Type, Length and Record raise on a FieldRef that was never assigned
             // (corpus:"PS FieldRef Probe" UnassignedFieldRef_Members).
             _ if matches!(method, "Name" | "Number" | "Type" | "Length" | "Record")

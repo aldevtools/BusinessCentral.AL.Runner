@@ -73,7 +73,7 @@ impl Session {
             }
             let inst = self.owner_instance(st, owner);
             let v = Self::var_or_element(&inst.borrow().globals[slot], element);
-            return Ok(v);
+            return Ok(self.shown_var(st, idx, v));
         }
         match page_of(&engine, st).controls[idx].binding.clone() {
             ir::Binding::Field(pos) => {
@@ -383,6 +383,7 @@ impl Session {
                     .or_else(|| from_format_field("decimalplaces"))
                     .and_then(|p| pagefmt::parse_decimal_places(&p))
             }),
+            shown_in_control: true,
             ..Default::default()
         };
         // An auto-format expression carries a precision: `<Precision,4:4><Standard Format,0>`
