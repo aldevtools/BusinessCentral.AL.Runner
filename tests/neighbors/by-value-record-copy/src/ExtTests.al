@@ -1362,20 +1362,6 @@ codeunit 50156 "BVX Event Tests"
     end;
 
     [Test]
-    procedure Event_Page_LoadFieldsThirdOnly()
-    var
-        Row: Record "BVX Row";
-        Pag: Page "BVX Page";
-    begin
-        Start(22, false);
-        Row.SetLoadFields(Txt);
-        Row.Get(1);
-        Pag.Raise(Row, false);
-        Log.Caller(Row);
-        Check('A( ld=T id=1 txt=row1 tot=0 f= key=Id asc=true n=3 mo=false get: ld=TQN tot=0 first:1 ld=TQN tot=0) C( ld=TQN id=1 txt=row1 tot=0 f= key=Id asc=true n=3 mo=false get: ld=TQN tot=0 first:1 ld=TQN tot=0) caller( ld=TQN id=1 txt=row1 tot=0 f= key=Id asc=true n=3 mo=false)');
-    end;
-
-    [Test]
     procedure Event_Page_LoadFieldsSameRow()
     var
         Row: Record "BVX Row";
@@ -2621,6 +2607,20 @@ codeunit 50156 "BVX Event Tests"
         Other.RaiseX(TRow, true);
         Log.Add('caller n=' + Format(TRow.Count()));
         Check('A( ld=TQN id=1 txt=temp1 tot=0 f= key=Id asc=true n=0 mo=false get: ld=TQN tot=0 first:3 ld=TQN tot=0) B( ld=TQN id=2 txt=temp2 tot=0 f= key=Id asc=true n=0 mo=false get: ld=TQN tot=0 first:3 ld=TQN tot=0) C( ld=TQN id=2 txt=temp2 tot=0 f= key=Id asc=true n=0 mo=false get: ld=TQN tot=0 first:3 ld=TQN tot=0) caller n=3');
+    end;
+
+    [Test]
+    procedure Event_Page_LoadFieldsThirdOnly()
+    var
+        Row: Record "BVX Row";
+        Pag: Page "BVX Page";
+    begin
+        Start(22, false);
+        Row.SetLoadFields(Txt);
+        Row.Get(1);
+        Pag.Raise(Row, false);
+        Log.Caller(Row);
+        Check('A( ld=T id=1 txt=row1 tot=0 f= key=Id asc=true n=3 mo=false get: ld=TQN tot=0 first:1 ld=TQN tot=0) C( ld=TQN id=1 txt=row1 tot=0 f= key=Id asc=true n=3 mo=false get: ld=TQN tot=0 first:1 ld=TQN tot=0) caller( ld=TQN id=1 txt=row1 tot=0 f= key=Id asc=true n=3 mo=false)');
     end;
 
     local procedure Check(Expected: Text)
