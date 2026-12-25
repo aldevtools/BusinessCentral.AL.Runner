@@ -101,8 +101,8 @@ pub enum OwnLock {
 /// When the client looks at the part controls of a host (`Session::look_at_parts`).
 #[derive(Clone, Copy)]
 pub(super) enum PartsLook {
-    /// The parts opened and the host has not read a row; `handed`: AL code handed it a record.
-    Opened { handed: bool },
+    /// The parts opened and the host has not read a row; `true`: AL code handed it a record.
+    Opened(bool),
     /// The host shows its first row (cells `PartFirst_*`, `PartRoute_*`, tests/al-language/pages/parts/PartLockOpenRoutes.al).
     FirstRow,
     /// A step of the test ended, or a find or a GoToKey passes a row.
@@ -336,7 +336,7 @@ impl Session {
             }
             let denied = self.host_denies_now(host, idx);
             let ended = match look {
-                PartsLook::Opened { handed: true } => match (self.host_denies_on_empty_rec(host, idx), denied) {
+                PartsLook::Opened(true) => match (self.host_denies_on_empty_rec(host, idx), denied) {
                     (true, true) => OwnLock::Ended,
                     (true, false) => OwnLock::EndsOnFirstRow,
                     (false, _) => continue,

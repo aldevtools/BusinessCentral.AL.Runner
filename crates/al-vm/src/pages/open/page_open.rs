@@ -729,11 +729,10 @@ impl Session {
             if as_part {
                 return Ok(());
             }
-            let handed = record.is_some();
-            self.look_at_parts(st, PartsLook::Opened { handed });
+            self.look_at_parts(st, PartsLook::Opened(record.is_some()));
             let waiting = self.parts_waiting_refresh(st);
             st.borrow_mut().open_read = true;
-            let (loaded, origin) = self.traced(st, |s| s.load_first_row_at_open(st, mode, handed));
+            let (loaded, origin) = self.traced(st, |s| s.load_first_row_at_open(st, mode, record.is_some()));
             st.borrow_mut().open_read = false;
             st.borrow_mut().test_opened_new = false;
             st.borrow_mut().field_captions_settled = true;
