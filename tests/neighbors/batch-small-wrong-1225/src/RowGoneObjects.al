@@ -1,3 +1,78 @@
+codeunit 78993 "NBZ GCard Log"
+{
+    SingleInstance = true;
+    var
+        T: Text;
+
+    procedure Reset()
+    begin
+        T := '';
+    end;
+
+    procedure Add(S: Text)
+    begin
+        T += S + ';';
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(T);
+    end;
+}
+
+codeunit 78994 "NBZ YCard Log"
+{
+    SingleInstance = true;
+    var
+        T: Text;
+
+    procedure Reset()
+    begin
+        T := '';
+    end;
+
+    procedure Add(S: Text)
+    begin
+        T += S + ';';
+    end;
+
+    procedure Get(): Text
+    begin
+        exit(T);
+    end;
+}
+
+page 78995 "NBZ YCard"
+{
+    PageType = Card;
+    SourceTable = "NBZ Row";
+    layout
+    {
+        area(Content)
+        {
+            field("Code"; Rec."Code") { ApplicationArea = All; }
+            field(Descr; Rec.Descr) { ApplicationArea = All; }
+        }
+    }
+}
+
+pageextension 78982 "NBZ YCard Ext" extends "NBZ YCard"
+{
+    trigger OnAfterGetRecord()
+    var
+        Log: Codeunit "NBZ YCard Log";
+    begin
+        Log.Add('G:' + Rec."Code");
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NBZ YCard Log";
+    begin
+        Log.Add('C:' + Rec."Code");
+    end;
+}
+
 page 78993 "NBZ GCard"
 {
     PageType = Card;
@@ -13,14 +88,14 @@ page 78993 "NBZ GCard"
 
     trigger OnAfterGetRecord()
     var
-        Log: Codeunit "NBZ Log";
+        Log: Codeunit "NBZ GCard Log";
     begin
         Log.Add('G:' + Rec."Code");
     end;
 
     trigger OnAfterGetCurrRecord()
     var
-        Log: Codeunit "NBZ Log";
+        Log: Codeunit "NBZ GCard Log";
     begin
         Log.Add('C:' + Rec."Code");
     end;

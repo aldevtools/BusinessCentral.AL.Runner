@@ -181,7 +181,10 @@ impl Session {
             self.with_page_result_used(true, |s| s.page_go_to_key(st, &mut key))?;
         }
         if own {
-            self.end_on_gone_row(st, &from, GoneRowEnd::SameRow)?;
+            // With no other row and the result not used nothing moved, and nothing shows the answer.
+            if searched || result_used {
+                self.end_on_gone_row(st, &from, GoneRowEnd::SameRow)?;
+            }
             return Ok(Value::Boolean(true));
         }
         if let Some(end) = gone {
