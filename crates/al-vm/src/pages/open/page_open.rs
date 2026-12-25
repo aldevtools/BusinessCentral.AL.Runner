@@ -172,7 +172,8 @@ impl Session {
     }
 
     /// Runs the page's OnInit and notes whether it wrote Rec's filters (`init_wrote_filters`): OnInit runs before the open's end,
-    /// so what it set is not a measured writer and the page keeps main's text (`filter_reading_opened`).
+    /// so what it set is not a measured writer and the page keeps main's text (`filter_reading_opened`). Not after a handed
+    /// record, whose filters stand whatever it wrote (`page_oninit`).
     fn run_oninit(&mut self, st: &St) -> Result<(), Signal> {
         let inst = self.page_instance(st)?;
         let object = st.borrow().object as usize;
@@ -184,8 +185,8 @@ impl Session {
             })
         };
         let before = generation();
-        let r = self.page_trigger(st, "oninit", vec![]);
-        st.borrow_mut().init_wrote_filters = generation() != before;
+        let r = self.page_oninit(st);
+        st.borrow_mut().init_wrote_filters = generation() != before && !matches!(r, Ok(true));
         r.map(drop)
     }
 
@@ -347,7 +348,7 @@ impl Session {
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
         let before = self.rec_key_before_open(st)?;
-        let none_before = self.no_filters_before_open(st);
+        let filters_before = self.filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
         let opened = self.on_open_page_noting_lookup(st);
         // A caption OnOpenPage replaces (set in OnInit, say) stays `Elsewhere`: only OnOpenPage's own is measured.
@@ -355,8 +356,8 @@ impl Session {
             st.borrow_mut().caption_set.changed_by_on_open_page();
         }
         self.pages.run_page_link_opening -= u32::from(linked);
-        if self.has_source(st) {
-            self.note_open_page_filters(st, none_before);
+        if let Some(filters_before) = filters_before {
+            self.note_open_page_filters(st, filters_before);
         }
         self.note_handed_rec_moved(st, before)?;
         opened
@@ -1872,8 +1873,7 @@ impl Session {
         }
         s.open_writes = Some(self.write_mark());
         s.card_landed = false;
-        s.card_landed_flag_field = None;
-        s.card_set_filter_fields.clear();
+        s.test_set_filter = false;
         if first_run {
             return;
         }

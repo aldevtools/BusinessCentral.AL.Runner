@@ -219,7 +219,8 @@ impl Session {
 
     /// `Page.Caption` on a page variable whose page is not open, also after a run
     /// (corpus:"LT CapOpen Tests"/P187_SecondRun_Reassigned assigns between two runs). A read answers the page's own
-    /// caption (Edit Dimension Set Entries.SetFormCaption reads it before Dimension Management runs the page).
+    /// caption (Edit Dimension Set Entries.SetFormCaption reads it before Dimension Management runs the page), under 1031 the
+    /// caption in force (`page_caption_read`).
     /// `None`: the rule of an open page answers.
     pub(super) fn closed_page_caption(&mut self, st: &St, args: &[Value]) -> Result<Option<Value>, Signal> {
         if st.borrow().open {
@@ -227,7 +228,7 @@ impl Session {
         }
         let Some(assigned) = args.first() else {
             self.note_cleared_read(st);
-            return Ok(Some(Value::Text(self.page_caption(st).into())));
+            return Ok(Some(Value::Text(self.page_caption_read(st).into())));
         };
         let Some(text) = al_builtins::native::text_of(assigned) else {
             return Ok(None);
