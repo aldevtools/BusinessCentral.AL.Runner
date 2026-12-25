@@ -1,0 +1,12 @@
+{
+  "id": "6924b1a0-2769-4c3d-9e8f-276900000001",
+  "name": "Neighbors xRec part link field",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [ { "from": 82776, "to": 82799 }, { "from": 80836, "to": 80842 }, { "from": 69160, "to": 69163 } ],
+  "dependencies": []
+}
