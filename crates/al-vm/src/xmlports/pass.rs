@@ -759,7 +759,11 @@ pub(super) fn for_each_row(
     let fixed = !once && schema.xp().format == ir::XmlFormat::FixedText;
     let mut as_read = false;
     loop {
-        let own = if fixed && !as_read { Some(me.xp_own_view(&rec)?) } else { None };
+        let own = if fixed && !as_read {
+            Some(me.xp_own_view(&rec)?)
+        } else {
+            None
+        };
         let skipped = match me.xp_site(inst, schema, node, "onaftergetrecord")? {
             Some(Flow::Break) => return Ok(RowsRead::Broken),
             flow => flow == Some(Flow::Skip),
