@@ -71,4 +71,22 @@ codeunit 78643 "NB RJ Unchanged Tests"
     begin
         Reads.Equal(Reads.ReadFromTextError('42'), 'InvalidJsonType|JSON tokens of type ''Integer'' are not supported by this implementation.');
     end;
+
+    [Test]
+    procedure OtherCharacterInText_Utf8()
+    begin
+        Reads.Equal(Reads.ReadUtf8('umlautvalue.json'), '{"x":"ä"}');
+    end;
+
+    [Test]
+    procedure ReadFromText_NumberWithLeadingZeros()
+    begin
+        Reads.Equal(Reads.ReadFromText('{"a":007}'), '{"a":7}');
+    end;
+
+    [Test]
+    procedure ReadFromText_SignedNumberWithLeadingZero()
+    begin
+        Reads.Equal(Reads.ReadFromText('{"a":-010}'), '{"a":-10}');
+    end;
 }

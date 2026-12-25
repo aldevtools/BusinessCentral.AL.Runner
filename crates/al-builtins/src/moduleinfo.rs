@@ -483,14 +483,16 @@ fn name_arg(a: &[Value]) -> Result<String, Signal> {
 }
 
 /// The `TextEncoding` argument at `at` of GetResourceAsText and GetResourceAsJson, checked against the resource's `bytes`:
-/// UTF-8 when omitted (ordinals as documented: MSDos 0, UTF8 1, UTF16 2, Windows 3). UTF8 is pinned by
+/// one character per byte when omitted (ordinals as documented: MSDos 0, UTF8 1, UTF16 2, Windows 3). UTF8 is pinned by
 /// corpus:"Test NavApp GetResource"/NavApp_GetResource_TopLevelFile_ReturnsExactContent. The other three are pinned for ASCII bytes of an even count without a byte
 /// order mark: MSDos and Windows give the same text as UTF8, UTF16 reads two bytes as one little-endian character
 /// (corpus:"W5 NavApp Resource Tests"/GetResourceAsText_Encodings: 28 bytes read as 28, 14, 28 and 28 characters). Other bytes are not pinned.
 fn encoding_arg(a: &[Value], at: usize, name: &str, bytes: &[u8]) -> Result<crate::stream::Encoding, Signal> {
     use crate::stream::Encoding;
     let enc = match a.get(at) {
-        None | Some(Value::Option(1, _)) => return Ok(Encoding::Utf8),
+        // One character per byte, as Windows-1252 (`get_resource_as_text`).
+        None => return Ok(Encoding::Windows),
+        Some(Value::Option(1, _)) => return Ok(Encoding::Utf8),
         Some(Value::Option(0, _)) => Encoding::MsDos,
         Some(Value::Option(2, _)) => Encoding::Utf16,
         Some(Value::Option(3, _)) => Encoding::Windows,
@@ -556,16 +558,14 @@ fn get_resource_as_text(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
     // UTF-8 and Windows-1252 forms of a text read as the Windows encoding does (corpus:"SES ResText High Test":
     // GetResourceAsText_NoEncoding_HighBytes, _Windows1252Text; the same as corpus:"LT Y18 Res Encodings"/HighBytesWindows).
     // A resource that starts with a byte order mark is not pinned.
-    if a.get(1).is_none() {
-        if bytes.starts_with(&[0xEF, 0xBB, 0xBF])
+    if a.get(1).is_none()
+        && (bytes.starts_with(&[0xEF, 0xBB, 0xBF])
             || bytes.starts_with(&[0xFF, 0xFE])
-            || bytes.starts_with(&[0xFE, 0xFF])
-        {
-            return unsupported(format!(
-                "GetResourceAsText of `{name}` without a text encoding, which starts with a byte order mark (not pinned)"
-            ));
-        }
-        return Ok(Value::Text(crate::stream::Encoding::Windows.decode(&bytes).into()));
+            || bytes.starts_with(&[0xFE, 0xFF]))
+    {
+        return unsupported(format!(
+            "GetResourceAsText of `{name}` without a text encoding, which starts with a byte order mark (not pinned)"
+        ));
     }
     Ok(Value::Text(enc.decode(&bytes).into()))
 }

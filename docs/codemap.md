@@ -110,8 +110,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `formatstr/comma_point.rs`: `<Comma,x>` at the end of a string.
 - `http/mod.rs`: HttpClient, HttpRequestMessage, HttpResponseMessage. Entry: `native_for`.
 - `iso.rs`: ISO 8601 text to AL date/time values. Entry: `days_in_month`.
-- `json.rs`: JsonObject, JsonArray, JsonToken and JsonValue. Entry: `Handle`.
-- `json/`: JSON. Entry: `parse_read_from`. Files: `parse.rs`, `tolerant.rs`, `scalars.rs`, `yaml.rs`, `search_eq.rs`, `unassigned_null.rs`
+- `json.rs`: the JSON types. Entry: `Handle`.
+- `json/`: JSON. Entry: `parse_read_from`. Files: `parse.rs`, `tolerant.rs`, `resource.rs`, `scalars.rs`, `yaml.rs`, `search_eq.rs`, `unassigned_null.rs`
 - `lib.rs`: Crate root of the AL standard library: values.
 - `decimal_scale.rs`: Decimals a Decimal shows where its scale is seen. Entry: `shown`.
 - `mathfns.rs`: Round and Power. Entry: `round`.

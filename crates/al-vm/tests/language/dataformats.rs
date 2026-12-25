@@ -1095,22 +1095,29 @@ fn json_parser_edge_cases() {
         "Ok := J.ReadFrom('{\"a\":1,\"a\":2}'); J.WriteTo(S); exit(Format(Ok) + ' ' + S);",
     );
     assert_eq!(t, "Yes {\"a\":2}");
-    // The first key again after another member: its place, the later value (corpus PR 2300, `jx/j09.json`; assumption
-    // json-object-repeated-first-key).
-    let t = text_of(
-        "J: JsonObject; S: Text;",
-        "J.ReadFrom('{\"a\":1,\"b\":2,\"a\":3}'); J.WriteTo(S); exit(S);",
-    );
-    assert_eq!(t, "{\"a\":3,\"b\":2}");
-    // Another key than the first, a second repeat, or another kind of value is not measured: still refused.
-    for text in [
-        "{\"z\":0,\"a\":1,\"b\":2,\"a\":3}",
-        "{\"a\":1,\"b\":2,\"a\":3,\"b\":4}",
-        "{\"a\":1,\"b\":2,\"a\":\"x\"}",
+    // A key again after another member: its first place, the later value; octal and the other numbers of the probe (corpus PR 2797;
+    // assumption json-read-from-alike).
+    for (text, read) in [
+        ("{\"a\":1,\"b\":2,\"a\":3}", "{\"a\":3,\"b\":2}"),
+        (
+            "{\"z\":0,\"a\":1,\"b\":{\"a\":1,\"b\":2,\"a\":\"x\"},\"a\":3,\"b\":4}",
+            "{\"z\":0,\"a\":3,\"b\":4}",
+        ),
+        (
+            "{\"a\":010,\"b\":-010,\"c\":0xFFFFFFFFFFFFFFFF,\"d\":5.e1,\"e\":-1e400}",
+            "{\"a\":8,\"b\":-10,\"c\":-1,\"d\":50.0,\"e\":\"-Infinity\"}",
+        ),
     ] {
+        let body = format!("J.ReadFrom('{text}'); J.WriteTo(S); exit(S);");
+        assert_eq!(text_of("J: JsonObject; S: Text;", &body), read, "{text}");
+    }
+    // Not measured: a capital E behind a leading zero, an octal number beyond a BigInteger, another script in a key without quotes.
+    for text in ["{\"a\":01E2}", "{\"a\":07777777777777777777777}", "{\u{e9}:1}"] {
         let body = format!("J.ReadFrom('{text}'); exit('');");
         assert!(unsupported("J: JsonObject;", &body), "{text}");
     }
+    // Text behind a number JSON does not have, where the number is the whole text.
+    assert!(unsupported("J: JsonToken;", "J.ReadFrom('.5 x'); exit('');"));
 }
 
 #[test]

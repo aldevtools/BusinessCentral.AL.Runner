@@ -33,6 +33,15 @@ codeunit 78640 "NB RJ Reads"
         exit(LastError());
     end;
 
+    procedure ReadErrorUtf16(Name: Text): Text
+    var
+        Json: JsonObject;
+    begin
+        if TryReadUtf16(Name, Json) then
+            exit('no error');
+        exit(LastError());
+    end;
+
     procedure ReadErrorWindows(Name: Text): Text
     var
         Json: JsonObject;
@@ -97,6 +106,12 @@ codeunit 78640 "NB RJ Reads"
     local procedure TryReadUtf8(Name: Text; var Json: JsonObject)
     begin
         Json := NavApp.GetResourceAsJson(Name, TextEncoding::UTF8);
+    end;
+
+    [TryFunction]
+    local procedure TryReadUtf16(Name: Text; var Json: JsonObject)
+    begin
+        Json := NavApp.GetResourceAsJson(Name, TextEncoding::UTF16);
     end;
 
     [TryFunction]

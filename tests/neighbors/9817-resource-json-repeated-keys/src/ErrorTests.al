@@ -119,4 +119,46 @@ codeunit 78642 "NB RJ Error Tests"
     begin
         Reads.Equal(Reads.ReadError('umlaut.txt'), 'InvalidJsonData|The data does not represent a valid JSON token.');
     end;
+
+    [Test]
+    procedure LeadingZeroWithFraction()
+    begin
+        Reads.Equal(Reads.ReadError('zerofraction.json'), 'InvalidJsonData|The data does not represent a valid JSON token.');
+    end;
+
+    [Test]
+    procedure NoBreakSpaceBeforeObject_NoEncoding()
+    begin
+        Reads.Equal(Reads.ReadError('nbsp.json'), 'InvalidJsonData|The data does not represent a valid JSON token.');
+    end;
+
+    [Test]
+    procedure VerticalTabBeforeArray()
+    begin
+        Reads.Equal(Reads.ReadError('vtabarr.json'), 'InvalidJsonData|The data does not represent a valid JSON token.');
+    end;
+
+    [Test]
+    procedure Utf16FileWithoutMark_Array()
+    begin
+        Reads.Equal(Reads.ReadError('utf16arr.json'), 'InvalidJsonData|The data does not represent a valid JSON token.');
+    end;
+
+    [Test]
+    procedure ZeroByteBeforeArray()
+    begin
+        Reads.Equal(Reads.ReadError('zeroarr.json'), 'InvalidJsonData|The data does not represent a valid JSON token.');
+    end;
+
+    [Test]
+    procedure BrokenObject_OtherCharacter()
+    begin
+        Reads.Equal(Reads.ReadError('brokenumlaut.json'), 'InvalidJsonData|The data does not represent a valid JSON token.');
+    end;
+
+    [Test]
+    procedure EvenNumberOfBytes_Utf16()
+    begin
+        Reads.Equal(Reads.ReadErrorUtf16('even.json'), 'InvalidJsonData|The data does not represent a valid JSON token.');
+    end;
 }
