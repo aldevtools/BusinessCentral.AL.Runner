@@ -2642,6 +2642,11 @@ impl Session {
         let rec = self.page_rec(st);
         let view_left = st.borrow_mut().refresh.take_view_left();
         let with_current = self.declares(st, "onaftergetcurrrecord");
+        // A list longer than a load reads around its row (`held_around_row.rs`): the key of that row.
+        let around = match !after_validate && !view_left && self.list_page_reads_around(st)? {
+            true => Some(self.row_key(&rec)?),
+            false => None,
+        };
         if view_left {
             // The row the cursor stands on is stored but the view no longer holds it: the client asks OnNextRecord(1) for the
             // row to settle on and reads it, where it would read the row again (corpus:"LT F3 List Cursor"/Nav_ActionChangesViewThenUpdate
@@ -2670,12 +2675,15 @@ impl Session {
                 self.page_trigger(st, "onaftergetrecord", vec![])?;
             }
         }
+        if let Some(key) = &around {
+            self.read_ahead_of_row_not_held(st, key)?;
+        }
         if !self.nav_find(st, "=>")? && !(after_validate && self.nav_find(st, "=><")?) {
             return unsupported("OnFindRecord finds no row after CurrPage.Update on a list (not pinned)");
         }
         let mut forward = Vec::new();
         loop {
-            if fills_a_load(forward.len() + 1) {
+            if fills_a_load(forward.len() + 1) && around.is_none() {
                 return unsupported("CurrPage.Update on a list whose view fills a window (not pinned)");
             }
             let key = self.row_key(&rec)?;
@@ -2686,7 +2694,7 @@ impl Session {
                 stored,
                 shown: rec.borrow().fields.to_vec(),
             });
-            if !self.nav_next(st, 1)? {
+            if around.is_some() && fills_a_load(forward.len()) || !self.nav_next(st, 1)? {
                 break;
             }
         }
@@ -2698,8 +2706,8 @@ impl Session {
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
         let mut before = Vec::new();
-        while self.nav_next(st, -1)? {
-            if fills_a_load(before.len() + forward.len() + 1) {
+        while !(around.is_some() && fills_a_load(before.len())) && self.nav_next(st, -1)? {
+            if fills_a_load(before.len() + forward.len() + 1) && around.is_none() {
                 return unsupported("CurrPage.Update on a list whose view fills a window (not pinned)");
             }
             let key = self.row_key(&rec)?;
@@ -2710,6 +2718,12 @@ impl Session {
                 stored,
                 shown: rec.borrow().fields.to_vec(),
             });
+        }
+        if around.is_some() {
+            rec.borrow_mut().fields = first.stored.clone().into();
+            self.hold_rows_around(st, before, forward)?;
+            st.borrow_mut().refresh.cancel();
+            return self.sync_parts(st);
         }
         before.reverse();
         if view_left {

@@ -168,7 +168,7 @@ impl Session {
     }
 
     /// Nobody outside the page's own code hears the current row.
-    fn own_listener_or_none(&self, st: &St) -> bool {
+    pub(super) fn own_listener_or_none(&self, st: &St) -> bool {
         matches!(
             self.current_record_listener(st),
             CurrentListener::Nobody | CurrentListener::Page

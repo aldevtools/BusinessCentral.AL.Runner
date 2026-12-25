@@ -18,13 +18,13 @@ use al_builtins::record_op::RecordOp;
 
 impl Session {
     /// Whether the client reads this list again around the row an action left: the page of `page_moves_by_loads`, on a stored
-    /// row with nothing typed, its view as before the action. A row that is neither held nor put into Rec by the action is
+    /// row with nothing typed, a load of rows or more held, its view as before the action. A row that is neither held nor put into Rec by the action is
     /// one the test just made with New: its way back goes on to the first row
     /// (corpus:"LT ListRows ActionNew"/NewRowThenAction_Ping30Rows_ReadsLogged).
     pub(super) fn reads_around_row(&mut self, st: &St, key: &[Value]) -> bool {
         let stands = {
             let s = st.borrow();
-            s.cursor == Cursor::Row && !s.draft && !s.dirty && s.parts.is_empty() && !s.window.is_empty()
+            s.cursor == Cursor::Row && !s.draft && !s.dirty && s.parts.is_empty() && s.window.holds_a_load()
         };
         stands
             && (Self::held_row_at(st, key).is_some() || st.borrow().action_landed_on_new_row)
@@ -47,6 +47,7 @@ impl Session {
         if !std::mem::take(&mut st.borrow_mut().action_landed_on_new_row) {
             return Ok(());
         }
+        assume(Assumption::LastLongListCode);
         let rec = self.page_rec(st);
         let row = rec.borrow().fields.clone();
         let mut at = key.to_vec();
@@ -85,14 +86,19 @@ impl Session {
         mut back: Vec<WindowRow>,
         rows: Vec<WindowRow>,
     ) -> Result<(), Signal> {
-        assume(Assumption::LastLongListCode);
-        let (top, end) = if self.declares(st, "onfindrecord") {
+        let finds = self.declares(st, "onfindrecord");
+        let (top, end) = if finds {
             (!fills_a_load(back.len()), !fills_a_load(rows.len()))
         } else {
             let first = back.last().or(rows.first()).map(|w| w.stored.clone());
             let last = rows.last().map(|w| w.stored.clone());
             (!self.view_goes_on(st, first, -1)?, !self.view_goes_on(st, last, 1)?)
         };
+        // The reads back to the first row of the view, and one load back from a later row, are pinned for the page's own
+        // triggers (corpus:"LT PnG Refresh"/BW_GetRow2_FromRow25_BeyondFirstWindow, BW_GetRow24_FromRow25_RowAboveInWindow).
+        if finds || !self.own_listener_or_none(st) || !(top || self.current_record_heard(st)) {
+            assume(Assumption::LastLongListCode);
+        }
         let read_last = match back.last() {
             Some(row) if !self.current_record_heard(st) => row.key.clone(),
             _ => rows[0].key.clone(),
@@ -154,7 +160,12 @@ impl Session {
                 false => unsupported("a move past the rows an action read on a list with the blank line (not pinned)"),
             };
         }
-        assume(Assumption::LastLongListCode);
+        // Next and Previous among the rows held are pinned (the same two tests, `log-next` and `log-previous`), and what the list
+        // answers from a block read from the first row on.
+        let among_held = matches!(how, PageMethod::Next | PageMethod::Previous) && self.current_record_heard(st);
+        if loads || self.declares(st, "onfindrecord") || !self.own_listener_or_none(st) || !(top || among_held) {
+            assume(Assumption::LastLongListCode);
+        }
         let left = self.xrec_before_move(st);
         let (target, reads) = match how {
             PageMethod::Next if at == last => return Ok(Some(false)),
