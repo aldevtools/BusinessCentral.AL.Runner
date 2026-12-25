@@ -4,18 +4,59 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
+    /// Whether an Execute or a SaveAs ran this instance.
+    fn already_ran(&self, inst: &Inst) -> bool {
+        let inst = Rc::downgrade(inst);
+        self.report.report_executed.iter().any(|w| w.ptr_eq(&inst))
+    }
+
+    /// An Execute of a report variable starts. reports/TestReportRuntimeContracts.al:395-414: Execute keeps the globals, and a
+    /// second Execute on the same variable raises, with or without a parameters string in either call, and runs nothing; after
+    /// Clear it runs again (corpus master, corpus PR 886: corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_EmptyThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenEmpty_SameVariable).
+    /// One that calls the `[ReportHandler]` again does not run the report (`handler_executes`).
+    pub(super) fn execute_starts(&mut self, inst: &Inst, schema: &Schema) -> Result<(), Signal> {
+        let ran = self.already_ran(inst);
+        if self.handler_executes(inst, schema.object, ran) {
+            return Ok(());
+        }
+        if ran {
+            return Err(already_run());
+        }
+        self.report_mark_executed(inst);
+        Ok(())
+    }
+
+    /// `Print` with a text as parameters, in the handler of a run of the report with a MarkedOnly record: the handler is called
+    /// again and the report does not run (assumption `report-handler-record-argument`). Returns whether that is so.
+    pub(super) fn handler_prints(
+        &mut self,
+        id: BuiltinId,
+        inst: &Inst,
+        schema: &Schema,
+        args: &[Value],
+    ) -> Result<bool, Signal> {
+        let one_text = match id {
+            ids::REPORT_PRINT_1 => matches!(args, [Value::Text(_)]),
+            _ => matches!(args, [_, Value::Text(_)]),
+        };
+        let ran = self.already_ran(inst);
+        if !one_text || schema.report().processing_only || !self.handler_executes(inst, schema.object, ran) {
+            return Ok(false);
+        }
+        assume(Assumption::ReportHandlerRecordArgument);
+        if id == ids::REPORT_PRINT_2 && self.report_init(inst)? {
+            return unsupported("CurrReport.Quit in OnInitReport of a Report.Print (not pinned)");
+        }
+        self.report_run(inst, schema, Entry::Print, false, None, false)?;
+        Ok(true)
+    }
+
     /// A Run or RunModal (`id`) of report variable `inst` from the routine of instance `running`, refused when the variable
     /// already ran.
     pub(super) fn variable_run_again(&mut self, id: BuiltinId, inst: &Inst, running: &Inst) -> Result<(), Signal> {
         // An instance that already ran (one a variable gave up after its Run) cannot run again, and the attempt resets it
         // (corpus:"LT P141 S Tests"/P141_StoredAfterRun_RunAgain: the error, then a blank marker).
-        if id == ids::REPORT_RUN_1
-            && self
-                .report
-                .report_executed
-                .iter()
-                .any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
-        {
+        if id == ids::REPORT_RUN_1 && (self.already_ran(inst) || self.handler_executed(inst)) {
             self.report_clear(inst)?;
             return Err(already_run());
         }

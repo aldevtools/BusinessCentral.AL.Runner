@@ -40,6 +40,8 @@ pub(crate) struct DroppedView {
 pub(crate) struct HandedOver {
     /// The report (object index).
     report: usize,
+    /// The report instance the handler got.
+    inst: Weak<RefCell<Instance>>,
     /// The run showed its request page.
     with_page: bool,
     /// The call depth of the handler's own statements.
@@ -47,12 +49,26 @@ pub(crate) struct HandedOver {
     /// The record argument of the run, where it is a record of the database with MarkedOnly: a SaveAs of the report in the
     /// handler's own body reads its view (`handler_record_saved`).
     marked_only: Option<RecordState>,
+    /// The instances an Execute or Print gave to the handler again while this one ran (`handler_executes`).
+    executed: Vec<Weak<RefCell<Instance>>>,
 }
 
 impl DroppedView {
     /// Whether the view was dropped for a run of this report instance.
     fn is_of(&self, inst: &Inst) -> bool {
         self.inst.ptr_eq(&Rc::downgrade(inst))
+    }
+}
+
+impl HandedOver {
+    /// Whether the handler got this report instance.
+    fn is_of(&self, inst: &Inst) -> bool {
+        self.inst.ptr_eq(&Rc::downgrade(inst))
+    }
+
+    /// Whether an Execute or Print of this instance called the handler again.
+    fn executed(&self, inst: &Weak<RefCell<Instance>>) -> bool {
+        self.executed.iter().any(|e| e.ptr_eq(inst))
     }
 }
 
@@ -79,8 +95,9 @@ impl Session {
         if shows_page {
             return self.report_handler_answers(inst, schema);
         }
-        let plain_run = !save_as && self.report.execute_parameters.is_none();
-        if !plain_run || !self.report_handler_gets_run(schema, shows_page) {
+        let with_parameters = self.report.execute_parameters.is_some();
+        let taken = !save_as && (!with_parameters || self.handler_with_record(schema.object).is_some());
+        if !taken || !self.report_handler_gets_run(schema, shows_page) {
             return Ok(false);
         }
         if self.has_page_handler(UiKind::RequestPage, schema.object as u32) {
@@ -88,6 +105,10 @@ impl Session {
                 "a [ReportHandler] and a [RequestPageHandler] for report \"{}\" in one test, run without its request page (not pinned)",
                 schema.name()
             )));
+        }
+        if with_parameters {
+            assume(Assumption::ReportHandlerRecordArgument);
+            self.report.execute_parameters = None;
         }
         self.hand_run_to_report_handler(inst, schema, false)
     }
@@ -148,9 +169,38 @@ impl Session {
         (self.report.handed_over.last()).is_some_and(|h| h.report == report && !h.with_page)
     }
 
+    /// An Execute or Print of a report variable starts. In the handler of a run with a MarkedOnly record it calls the handler
+    /// again and the report does not run: it does not count as run, and one a SaveAs ran before does not stop it. Returns
+    /// whether that is so.
+    pub(crate) fn handler_executes(&mut self, inst: &Inst, report: usize, ran: bool) -> bool {
+        if self.handler_with_record(report).is_none() {
+            return false;
+        }
+        if ran {
+            assume(Assumption::ReportHandlerRecordArgument);
+        }
+        if let Some(handed) = self.report.handed_over.last_mut() {
+            handed.executed.push(Rc::downgrade(inst));
+        }
+        true
+    }
+
+    /// Whether an Execute or Print of this instance called a handler again that still runs.
+    pub(crate) fn handler_executed(&self, inst: &Inst) -> bool {
+        let inst = Rc::downgrade(inst);
+        self.report.handed_over.iter().any(|h| h.executed(&inst))
+    }
+
+    /// Whether `inst` is the report a running handler got, in a run with a MarkedOnly record.
+    pub(crate) fn handler_report_with_record(&self, inst: &Inst) -> bool {
+        let report = inst.borrow().object as usize;
+        self.handler_with_record(report).is_some_and(|h| h.is_of(inst))
+    }
+
     /// A SaveAs of a report starts, by a variable or static. As a statement of the handler's own body it reads the MarkedOnly
     /// record of the run the handler took over: the whole view (marks, filters, key and direction), over any view the report
     /// has, for every instance of that report. In a procedure the handler calls it does not: there the report's own view counts.
+    /// An Execute or Print of the handler's own report ends the record (`handler_executes`).
     /// Only the first SaveAs of the handed report without the request page and without another view always read it: that does
     /// not rest on the entry. Returns whether there was one.
     pub(crate) fn handler_record_saved(&mut self, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
@@ -158,7 +208,13 @@ impl Session {
         let Some(handed) = self.handler_with_record(schema.object).filter(|h| h.own == depth) else {
             return Ok(false);
         };
-        let view = handed.marked_only.clone().map(|r| Value::Record(Rc::new(RefCell::new(r))));
+        if handed.executed(&handed.inst) {
+            return Ok(false);
+        }
+        let view = handed
+            .marked_only
+            .clone()
+            .map(|r| Value::Record(Rc::new(RefCell::new(r))));
         if handed.with_page || !self.report.dropped_views.iter().any(|d| d.is_of(inst)) {
             assume(Assumption::ReportHandlerRecordArgument);
         }
@@ -261,9 +317,11 @@ impl Session {
         let outer = self.report.handed_over.len();
         self.report.handed_over.push(HandedOver {
             report: schema.object,
+            inst: Rc::downgrade(inst),
             with_page,
             own: self.call_stack.len() + 1,
             marked_only,
+            executed: Vec::new(),
         });
         let called = self.in_report_handler(|s| s.call(o, r, hi, vec![Value::Codeunit(inst.clone())]));
         self.report.handed_over.truncate(outer);

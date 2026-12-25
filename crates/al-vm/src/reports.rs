@@ -603,17 +603,7 @@ impl Session {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
                 let schema = self.report_schema_started(&inst)?;
                 let parameters = self.report_execute_args(id, args.first(), args.get(1))?;
-                let is = |list: &Vec<std::rc::Weak<RefCell<Instance>>>| {
-                    list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, &inst)))
-                };
-                // reports/TestReportRuntimeContracts.al:395-414: Execute keeps the globals, and a second Execute on the same
-                // variable raises, with or without a parameters string in either call, and runs nothing; after Clear it runs
-                // again (corpus master, corpus PR 886: corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_EmptyThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenEmpty_SameVariable).
-                if is(&self.report.report_executed) {
-                    return Err(running::already_run());
-                }
-                self.report.report_executed.retain(|w| w.strong_count() > 0);
-                self.report.report_executed.push(Rc::downgrade(&inst));
+                self.execute_starts(&inst, &schema)?;
                 let result = match quit {
                     true => Ok(()),
                     false => self.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute),
@@ -663,12 +653,16 @@ impl Session {
                     .map(|()| Value::Null)
             }
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
-                let schema = if id == ids::REPORT_PRINT_1 {
+                let (inst, schema) = if id == ids::REPORT_PRINT_1 {
                     let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                    self.report_schema(&inst)?
+                    let schema = self.report_schema(&inst)?;
+                    (inst, schema)
                 } else {
-                    self.report_by_number(id, args.first())?.1
+                    self.report_by_number(id, args.first())?
                 };
+                if self.handler_prints(id, &inst, &schema, args)? {
+                    return Ok(Value::Null);
+                }
                 // Print never shows the request page, so only the TransactionType term applies
                 // (corpus:"Test TxModel Report Exec"/TxReportExec_Test11_PrintUpdateReportWithPendingWriteIsRefused, Test11).
                 self.report_enter_world(&schema, false, ReportCall::Other)?;

@@ -7,6 +7,7 @@
 //! pinned by corpus:"RPT Dependency Tests"). al-sema
 //! `reports::dependency_dataset_items` decides which items a consumer sees.
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 pub(super) fn item_anchor(report: &ir::Report, owner: usize, anchor: ir::ItemAnchor) -> Option<ItemRef> {
     match anchor {
@@ -119,6 +120,10 @@ impl Session {
                 return unsupported("a SaveAs on a report variable that an Execute ran (not pinned)");
             }
             if !result_used {
+                if self.handler_report_with_record(inst) {
+                    assume(Assumption::ReportHandlerRecordArgument);
+                    return Err(running::already_run());
+                }
                 return unsupported("a second SaveAs on one report variable, with the answer dropped (not pinned)");
             }
             // The text is pinned (PnBReportSaveAs.al:387), and the code (:749-750, :755-756 PW_SecondSaveAs_LastErrorCode).
@@ -127,6 +132,9 @@ impl Session {
         }
         if tried {
             return unsupported("a second SaveAs on one report variable after the first ended early (not pinned)");
+        }
+        if self.handler_executed(inst) {
+            assume(Assumption::ReportHandlerRecordArgument);
         }
         self.report.report_save_tried.retain(|w| w.strong_count() > 0);
         self.report.report_save_tried.push(Rc::downgrade(inst));
