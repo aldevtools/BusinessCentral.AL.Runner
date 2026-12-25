@@ -6,6 +6,7 @@ use crate::hostvalues::SYSTEM_ID;
 use crate::pages::blank_record::NoRow;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
+use al_builtins::record_op::RecordOp;
 
 /// What a call of the test that moves the page started from, read before the page saves or moves.
 pub(super) struct MissFrom {
