@@ -2,7 +2,7 @@
 //! flagged under `by-value-report-procedure` (corpus PR 1450, record/filters/ByValueRecordView.al, the
 //! `ByValue_ReportProcedure_*` and `ByValue_FlowFieldKeyLoadFields_*` tests of codeunit 78731, :1252-1703). Measured callers: the report itself (a data item trigger, a local procedure), a
 //! codeunit and a page. Every other caller (also with no filter on the record, when it has a secondary key or a SetLoadFields
-//! before a read) and a report extension procedure refuse a read of the copy's view. A data item that still holds its
+//! before a read) and a report extension procedure get the same view under `by-value-record-copy`, where that rule holds. A data item that still holds its
 //! DataItemTableView filters, handed from its OnAfterGetRecord to a codeunit's or its report's procedure, gets the fresh view
 //! (`_DataItemView` :1675, `_DataItemViewToCodeunit` :1690; al-runner issue 8838, corpus PR 1544).
 //!
@@ -1024,7 +1024,7 @@ fn by_value_report_procedure_neighbors_are_flagged_where_measured_and_refused_el
             r#"Fail("key=Id amount loaded=Yes")"#,
             true,
         ),
-        ("ReportExtensionProcedure_Refused", VIEW_REFUSED, false),
+        ("ReportExtensionProcedure_Refused", r#"Fail("f={}")"#, true),
         // BC hands no DataItemTableView filter (ByValue_ReportProcedure_DataItemView :1675, `callee f={} n=3 key=Id`): the
         // runtime admits the data item's own view in its filter group (al-runner issue 8838).
         ("DataItemWithItsView_Flagged", PASS, true),

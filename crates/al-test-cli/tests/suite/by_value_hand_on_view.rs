@@ -1372,9 +1372,17 @@ fn by_value_hand_on_serves_only_the_measured_views_and_callers() {
             true,
         ),
         ("E_Ext_TwoGroup0FiltersInit_Flagged", PASS, true),
-        ("E_Ext_Group2Filter_Refused", VIEW_REFUSED, false),
+        (
+            "E_Ext_Group2Filter_Refused",
+            r#"Fail("f={} n=3 key=Doc,Line No. asc=Yes")"#,
+            true,
+        ),
         ("E_Ext_FindFirst_Flagged", PASS, true),
-        ("E_Ext_SecondaryKeyDescending_Refused", VIEW_REFUSED, false),
+        (
+            "E_Ext_SecondaryKeyDescending_Refused",
+            r#"Fail("f={} n=3 key=Doc,Line No. asc=Yes")"#,
+            true,
+        ),
     ];
     check(&o, &want);
 }

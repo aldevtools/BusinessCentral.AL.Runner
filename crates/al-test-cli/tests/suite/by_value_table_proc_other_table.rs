@@ -379,7 +379,7 @@ fn by_value_record_of_another_table_gets_a_fresh_view_from_measured_callers() {
         // record/filters/ByValueHandOnView.al E_OwnProcedure_Proc_Group0Init; assumption by-value-hand-on-view).
         ("FromOwnTableCode_Flagged", PASS, true),
         ("FromTableExtension_Flagged", PASS, true),
-        ("TableExtensionProcedure_Refused", VIEW_REFUSED, false),
+        ("TableExtensionProcedure_Refused", r#"Fail("f={}")"#, true),
         ("Group1Filter_Refused", VIEW_REFUSED, false),
         ("Group3Filter_Refused", VIEW_REFUSED, false),
         (

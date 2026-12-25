@@ -2287,7 +2287,7 @@ fn by_value_views_of_the_probe_run_and_their_neighbors_refuse_or_keep_main() {
         ("FieldDescending_SessionCaller", PASS, true),
         ("PageProcedure_Group0Filter_Refused", PASS, true),
         ("PageProcedure_NoFilter_KeepsMain", PASS, false),
-        ("TableExtensionProcedure_Group0Filter_Refused", VIEW_REFUSED, false),
+        ("TableExtensionProcedure_Group0Filter_Refused", PASS, true),
         ("TableProcedure_OtherTable_Flagged", PASS, true),
         ("ByVar_KeepsFilters", PASS, false),
     ];
