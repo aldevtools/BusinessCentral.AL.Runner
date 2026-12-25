@@ -45,6 +45,8 @@ codeunit 50997 "NB SQZ Writer"
         CurField: Code[10];
         CurHanded: Code[10];
         CurOrder: Integer;
+        CurForm: Code[10];
+        CurUpdate: Code[10];
 
     procedure Reset()
     begin
@@ -70,6 +72,20 @@ codeunit 50997 "NB SQZ Writer"
         CurField := Fld;
         CurHanded := Handed;
         CurOrder := Order;
+        CurForm := 'ONE';
+        CurUpdate := '';
+    end;
+
+    /// <summary>The form of the filter OnOpenPage or the action writes, and the CurrPage.Update(NO or YES) the action ends with.</summary>
+    procedure PlanMore(Form: Code[10]; Upd: Code[10])
+    begin
+        CurForm := Form;
+        CurUpdate := Upd;
+    end;
+
+    procedure Update(): Code[10]
+    begin
+        exit(CurUpdate);
     end;
 
     procedure ReadField(): Code[10]
@@ -95,12 +111,13 @@ codeunit 50997 "NB SQZ Writer"
     procedure PageOpened(var Row: Record "NB SQZ Row")
     begin
         if OpenWriter <> '' then
-            Write(Row, OpenWriter, CurField, 'ONE', 0);
+            Write(Row, OpenWriter, CurField, CurForm, 0);
     end;
 
     procedure ActionRan(var Row: Record "NB SQZ Row")
     begin
-        Write(Row, ActWriter, CurField, 'ONE', 0);
+        if ActWriter <> 'NOTHING' then
+            Write(Row, ActWriter, CurField, CurForm, 0);
     end;
 
     /// <summary>Puts the filter Form on field Fld of Row in filter group Group, with method By.</summary>
@@ -294,6 +311,12 @@ page 50992 "NB SQZ List"
                     Writer: Codeunit "NB SQZ Writer";
                 begin
                     Writer.ActionRan(Rec);
+                    case Writer.Update() of
+                        'NO':
+                            CurrPage.Update(false);
+                        'YES':
+                            CurrPage.Update(true);
+                    end;
                 end;
             }
         }
@@ -340,6 +363,12 @@ page 50993 "NB SQZ Card"
                     Writer: Codeunit "NB SQZ Writer";
                 begin
                     Writer.ActionRan(Rec);
+                    case Writer.Update() of
+                        'NO':
+                            CurrPage.Update(false);
+                        'YES':
+                            CurrPage.Update(true);
+                    end;
                 end;
             }
         }
@@ -390,6 +419,12 @@ page 50994 "NB SQZ Temp"
                     Writer: Codeunit "NB SQZ Writer";
                 begin
                     Writer.ActionRan(Rec);
+                    case Writer.Update() of
+                        'NO':
+                            CurrPage.Update(false);
+                        'YES':
+                            CurrPage.Update(true);
+                    end;
                 end;
             }
         }
@@ -3328,6 +3363,898 @@ codeunit 50984 "NB SQZ Trap Tests"
         Obs.Verify();
     end;
 
+    [Test]
+    procedure SQZ_trap_group2_kind()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'ONE', 2);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'RNG', 2);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'ONE', 2);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'RNG', 2);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'ONE', 2);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'RNG', 2);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'ONE', 2);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'RNG', 2);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_group2_enm()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'ONE', 2);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'RNG', 2);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'ONE', 2);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'RNG', 2);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'ONE', 2);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'RNG', 2);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'ONE', 2);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'RNG', 2);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_group2_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'NE', 2);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'OR', 2);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'NE', 2);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'OR', 2);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'NE', 2);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'OR', 2);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'NE', 2);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'OR', 2);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-NE:<>1|<>1,Yes|<>1,0|<>1,0;FLAG-OR:0|1|0|1,Yes|0|1,0|0|1,0;STATUS-NE:<>1|<>1,Yes|<>1,0|<>1,0;STATUS-OR:0|1|0|1,Yes|0|1,0|0|1,0;KIND-NE:<>1|<>1,Yes|<>1,0|<>1,0;KIND-OR:0|1|0|1,Yes|0|1,0|0|1,0;ENM-NE:<>1|<>1,Yes|<>1,0|<>1,0;ENM-OR:0|1|0|1,Yes|0|1,0|0|1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_group3_kind()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'ONE', 3);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'RNG', 3);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'ONE', 3);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'RNG', 3);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'ONE', 3);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'RNG', 3);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'ONE', 3);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'RNG', 3);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_group3_enm()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'ONE', 3);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'RNG', 3);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'ONE', 3);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'RNG', 3);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'ONE', 3);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'RNG', 3);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'ONE', 3);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'RNG', 3);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_group3_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'NE', 3);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'OR', 3);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'NE', 3);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'OR', 3);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'NE', 3);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'OR', 3);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'NE', 3);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'OR', 3);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-NE:<>1|<>1,Yes|<>1,0|<>1,0;FLAG-OR:0|1|0|1,Yes|0|1,0|0|1,0;STATUS-NE:<>1|<>1,Yes|<>1,0|<>1,0;STATUS-OR:0|1|0|1,Yes|0|1,0|0|1,0;KIND-NE:<>1|<>1,Yes|<>1,0|<>1,0;KIND-OR:0|1|0|1,Yes|0|1,0|0|1,0;ENM-NE:<>1|<>1,Yes|<>1,0|<>1,0;ENM-OR:0|1|0|1,Yes|0|1,0|0|1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_group4_kind()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'ONE', 4);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'RNG', 4);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'ONE', 4);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'RNG', 4);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'ONE', 4);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'RNG', 4);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'ONE', 4);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'RNG', 4);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_group4_enm()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'ONE', 4);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'RNG', 4);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'ONE', 4);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'RNG', 4);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'ONE', 4);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'RNG', 4);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'ONE', 4);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'RNG', 4);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_group4_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'NE', 4);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'OR', 4);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'NE', 4);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'OR', 4);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'NE', 4);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'OR', 4);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'NE', 4);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'OR', 4);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-NE:<>1|<>1,Yes|<>1,0|<>1,0;FLAG-OR:0|1|0|1,Yes|0|1,0|0|1,0;STATUS-NE:<>1|<>1,Yes|<>1,0|<>1,0;STATUS-OR:0|1|0|1,Yes|0|1,0|0|1,0;KIND-NE:<>1|<>1,Yes|<>1,0|<>1,0;KIND-OR:0|1|0|1,Yes|0|1,0|0|1,0;ENM-NE:<>1|<>1,Yes|<>1,0|<>1,0;ENM-OR:0|1|0|1,Yes|0|1,0|0|1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_open_rec_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_open_none_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenNoneList('', '', '', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_view_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenViewList('RANGE', 'FLAG', 'RNG', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenViewList('RANGE', 'FLAG', 'NE', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenViewList('RANGE', 'FLAG', 'OR', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenViewList('RANGE', 'STATUS', 'RNG', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenViewList('RANGE', 'STATUS', 'NE', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenViewList('RANGE', 'STATUS', 'OR', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenViewList('RANGE', 'KIND', 'RNG', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenViewList('RANGE', 'KIND', 'NE', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenViewList('RANGE', 'KIND', 'OR', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenViewList('RANGE', 'ENM', 'RNG', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenViewList('RANGE', 'ENM', 'NE', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenViewList('RANGE', 'ENM', 'OR', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_action_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('', 'RANGE', 'FLAG', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', 'RANGE', 'FLAG', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', 'RANGE', 'FLAG', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('', 'RANGE', 'STATUS', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', 'RANGE', 'STATUS', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', 'RANGE', 'STATUS', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('', 'RANGE', 'KIND', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', 'RANGE', 'KIND', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', 'RANGE', 'KIND', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('', 'RANGE', 'ENM', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', 'RANGE', 'ENM', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', 'RANGE', 'ENM', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_card_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecCard('RANGE', 'FLAG', 'RNG', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecCard('RANGE', 'FLAG', 'NE', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecCard('RANGE', 'FLAG', 'OR', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecCard('RANGE', 'STATUS', 'RNG', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecCard('RANGE', 'STATUS', 'NE', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecCard('RANGE', 'STATUS', 'OR', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecCard('RANGE', 'KIND', 'RNG', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecCard('RANGE', 'KIND', 'NE', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecCard('RANGE', 'KIND', 'OR', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecCard('RANGE', 'ENM', 'RNG', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecCard('RANGE', 'ENM', 'NE', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecCard('RANGE', 'ENM', 'OR', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_temp_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecTemp('RANGE', 'FLAG', 'RNG', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecTemp('RANGE', 'FLAG', 'NE', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecTemp('RANGE', 'FLAG', 'OR', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecTemp('RANGE', 'STATUS', 'RNG', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecTemp('RANGE', 'STATUS', 'NE', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecTemp('RANGE', 'STATUS', 'OR', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecTemp('RANGE', 'KIND', 'RNG', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecTemp('RANGE', 'KIND', 'NE', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecTemp('RANGE', 'KIND', 'OR', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecTemp('RANGE', 'ENM', 'RNG', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecTemp('RANGE', 'ENM', 'NE', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecTemp('RANGE', 'ENM', 'OR', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_step_update_no()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_step_only_update_no()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'NOTHING', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'NOTHING', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|,Yes,2|,1/2|,0/2|No,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_step_update_yes()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_step_only_update_yes()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'NOTHING', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'NOTHING', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|,Yes,2|,1/2|,0/2|No,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_card_step_action()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_card_step_update_no()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_card_step_only_update_no()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'NOTHING', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'NOTHING', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|,Yes,2|,1/2|,0/2|No,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_card_step_update_yes()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_card_step_only_update_yes()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'NOTHING', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'NOTHING', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|,Yes,2|,1/2|,0/2|No,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_oview_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenOviewList('', '', '', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenOviewList('', '', '', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenOviewList('', '', '', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenOviewList('', '', '', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenOviewList('', '', '', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenOviewList('', '', '', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenOviewList('', '', '', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenOviewList('', '', '', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenOviewList('', '', '', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenOviewList('', '', '', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenOviewList('', '', '', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenOviewList('', '', '', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_trap_oview_step_action()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', '', 2);
+        OpenOviewList('', '', '', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', '', 2);
+        OpenOviewList('', '', '', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', '', 2);
+        OpenOviewList('', '', '', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', '', 2);
+        OpenOviewList('', '', '', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', '', 2);
+        OpenOviewList('', '', '', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11|1,1|1,0|0,0;STATUS:|,Yes|1,11|1,1|1,0|0,0;KIND:|,Yes|1,11|1,1|1,0|0,0;NUM:|,Yes|2,12|2,1|2,0|3,0;ENM:|,Yes|1,11|1,1|1,0|0,0;');
+        Obs.Verify();
+    end;
+
     local procedure OpenRecList(By: Code[10]; Fld: Code[10]; Form: Code[10]; Group: Integer)
     var
         Row: Record "NB SQZ Row";
@@ -5698,6 +6625,841 @@ codeunit 50985 "NB SQZ Page Handler Tests"
         Obs.Verify();
     end;
 
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_group2_kind()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'ONE', 2);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'RNG', 2);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'ONE', 2);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'RNG', 2);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'ONE', 2);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'RNG', 2);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'ONE', 2);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'RNG', 2);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_group2_enm()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'ONE', 2);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'RNG', 2);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'ONE', 2);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'RNG', 2);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'ONE', 2);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'RNG', 2);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'ONE', 2);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'RNG', 2);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_group2_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'NE', 2);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'OR', 2);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'NE', 2);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'OR', 2);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'NE', 2);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'OR', 2);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'NE', 2);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'OR', 2);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-NE:<>1|<>1,Yes|<>1,0|<>1,0;FLAG-OR:0|1|0|1,Yes|0|1,0|0|1,0;STATUS-NE:<>1|<>1,Yes|<>1,0|<>1,0;STATUS-OR:0|1|0|1,Yes|0|1,0|0|1,0;KIND-NE:<>1|<>1,Yes|<>1,0|<>1,0;KIND-OR:0|1|0|1,Yes|0|1,0|0|1,0;ENM-NE:<>1|<>1,Yes|<>1,0|<>1,0;ENM-OR:0|1|0|1,Yes|0|1,0|0|1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_group3_kind()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'ONE', 3);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'RNG', 3);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'ONE', 3);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'RNG', 3);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'ONE', 3);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'RNG', 3);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'ONE', 3);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'RNG', 3);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_group3_enm()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'ONE', 3);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'RNG', 3);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'ONE', 3);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'RNG', 3);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'ONE', 3);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'RNG', 3);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'ONE', 3);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'RNG', 3);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_group3_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'NE', 3);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'OR', 3);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'NE', 3);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'OR', 3);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'NE', 3);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'OR', 3);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'NE', 3);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'OR', 3);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-NE:<>1|<>1,Yes|<>1,0|<>1,0;FLAG-OR:0|1|0|1,Yes|0|1,0|0|1,0;STATUS-NE:<>1|<>1,Yes|<>1,0|<>1,0;STATUS-OR:0|1|0|1,Yes|0|1,0|0|1,0;KIND-NE:<>1|<>1,Yes|<>1,0|<>1,0;KIND-OR:0|1|0|1,Yes|0|1,0|0|1,0;ENM-NE:<>1|<>1,Yes|<>1,0|<>1,0;ENM-OR:0|1|0|1,Yes|0|1,0|0|1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_group4_kind()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'ONE', 4);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'RNG', 4);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'ONE', 4);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'RNG', 4);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'ONE', 4);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'RNG', 4);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'ONE', 4);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'RNG', 4);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_group4_enm()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'ONE', 4);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'RNG', 4);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'ONE', 4);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'RNG', 4);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'ONE', 4);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'RNG', 4);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'ONE', 4);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'RNG', 4);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_group4_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'NE', 4);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'OR', 4);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'NE', 4);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'OR', 4);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'NE', 4);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'OR', 4);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'NE', 4);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'OR', 4);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-NE:<>1|<>1,Yes|<>1,0|<>1,0;FLAG-OR:0|1|0|1,Yes|0|1,0|0|1,0;STATUS-NE:<>1|<>1,Yes|<>1,0|<>1,0;STATUS-OR:0|1|0|1,Yes|0|1,0|0|1,0;KIND-NE:<>1|<>1,Yes|<>1,0|<>1,0;KIND-OR:0|1|0|1,Yes|0|1,0|0|1,0;ENM-NE:<>1|<>1,Yes|<>1,0|<>1,0;ENM-OR:0|1|0|1,Yes|0|1,0|0|1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_open_rec_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_open_none_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenNoneList('', '', '', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_view_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenViewList('RANGE', 'FLAG', 'RNG', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenViewList('RANGE', 'FLAG', 'NE', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenViewList('RANGE', 'FLAG', 'OR', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenViewList('RANGE', 'STATUS', 'RNG', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenViewList('RANGE', 'STATUS', 'NE', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenViewList('RANGE', 'STATUS', 'OR', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenViewList('RANGE', 'KIND', 'RNG', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenViewList('RANGE', 'KIND', 'NE', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenViewList('RANGE', 'KIND', 'OR', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenViewList('RANGE', 'ENM', 'RNG', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenViewList('RANGE', 'ENM', 'NE', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenViewList('RANGE', 'ENM', 'OR', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_action_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('', 'RANGE', 'FLAG', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', 'RANGE', 'FLAG', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', 'RANGE', 'FLAG', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('', 'RANGE', 'STATUS', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', 'RANGE', 'STATUS', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', 'RANGE', 'STATUS', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('', 'RANGE', 'KIND', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', 'RANGE', 'KIND', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', 'RANGE', 'KIND', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('', 'RANGE', 'ENM', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', 'RANGE', 'ENM', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', 'RANGE', 'ENM', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure SQZ_ph_card_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecCard('RANGE', 'FLAG', 'RNG', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecCard('RANGE', 'FLAG', 'NE', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecCard('RANGE', 'FLAG', 'OR', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecCard('RANGE', 'STATUS', 'RNG', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecCard('RANGE', 'STATUS', 'NE', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecCard('RANGE', 'STATUS', 'OR', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecCard('RANGE', 'KIND', 'RNG', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecCard('RANGE', 'KIND', 'NE', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecCard('RANGE', 'KIND', 'OR', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecCard('RANGE', 'ENM', 'RNG', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecCard('RANGE', 'ENM', 'NE', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecCard('RANGE', 'ENM', 'OR', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('TempHandler')]
+    procedure SQZ_ph_temp_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecTemp('RANGE', 'FLAG', 'RNG', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecTemp('RANGE', 'FLAG', 'NE', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecTemp('RANGE', 'FLAG', 'OR', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecTemp('RANGE', 'STATUS', 'RNG', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecTemp('RANGE', 'STATUS', 'NE', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecTemp('RANGE', 'STATUS', 'OR', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecTemp('RANGE', 'KIND', 'RNG', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecTemp('RANGE', 'KIND', 'NE', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecTemp('RANGE', 'KIND', 'OR', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecTemp('RANGE', 'ENM', 'RNG', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecTemp('RANGE', 'ENM', 'NE', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecTemp('RANGE', 'ENM', 'OR', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_step_update_no()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_step_only_update_no()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'NOTHING', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'NOTHING', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|,Yes,2|,1/2|,0/2|No,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_step_update_yes()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_ph_step_only_update_yes()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'NOTHING', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'NOTHING', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|,Yes,2|,1/2|,0/2|No,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure SQZ_ph_card_step_action()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure SQZ_ph_card_step_update_no()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure SQZ_ph_card_step_only_update_no()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'NOTHING', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'NOTHING', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|,Yes,2|,1/2|,0/2|No,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure SQZ_ph_card_step_update_yes()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure SQZ_ph_card_step_only_update_yes()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'NOTHING', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'NOTHING', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|,Yes,2|,1/2|,0/2|No,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;');
+        Obs.Verify();
+    end;
+
     local procedure OpenRecList(By: Code[10]; Fld: Code[10]; Form: Code[10]; Group: Integer)
     var
         Row: Record "NB SQZ Row";
@@ -8015,6 +9777,841 @@ codeunit 50986 "NB SQZ Modal Tests"
         Obs.Verify();
     end;
 
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_group2_kind()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'ONE', 2);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'RNG', 2);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'ONE', 2);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'RNG', 2);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'ONE', 2);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'RNG', 2);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'ONE', 2);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'RNG', 2);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_group2_enm()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'ONE', 2);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'RNG', 2);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'ONE', 2);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'RNG', 2);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'ONE', 2);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'RNG', 2);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'ONE', 2);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'RNG', 2);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_group2_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'NE', 2);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'OR', 2);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'NE', 2);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'OR', 2);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'NE', 2);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'OR', 2);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'NE', 2);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'OR', 2);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-NE:<>1|<>1,Yes|<>1,0|<>1,0;FLAG-OR:0|1|0|1,Yes|0|1,0|0|1,0;STATUS-NE:<>1|<>1,Yes|<>1,0|<>1,0;STATUS-OR:0|1|0|1,Yes|0|1,0|0|1,0;KIND-NE:<>1|<>1,Yes|<>1,0|<>1,0;KIND-OR:0|1|0|1,Yes|0|1,0|0|1,0;ENM-NE:<>1|<>1,Yes|<>1,0|<>1,0;ENM-OR:0|1|0|1,Yes|0|1,0|0|1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_group3_kind()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'ONE', 3);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'RNG', 3);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'ONE', 3);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'RNG', 3);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'ONE', 3);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'RNG', 3);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'ONE', 3);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'RNG', 3);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_group3_enm()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'ONE', 3);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'RNG', 3);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'ONE', 3);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'RNG', 3);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'ONE', 3);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'RNG', 3);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'ONE', 3);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'RNG', 3);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_group3_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'NE', 3);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'OR', 3);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'NE', 3);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'OR', 3);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'NE', 3);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'OR', 3);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'NE', 3);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'OR', 3);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-NE:<>1|<>1,Yes|<>1,0|<>1,0;FLAG-OR:0|1|0|1,Yes|0|1,0|0|1,0;STATUS-NE:<>1|<>1,Yes|<>1,0|<>1,0;STATUS-OR:0|1|0|1,Yes|0|1,0|0|1,0;KIND-NE:<>1|<>1,Yes|<>1,0|<>1,0;KIND-OR:0|1|0|1,Yes|0|1,0|0|1,0;ENM-NE:<>1|<>1,Yes|<>1,0|<>1,0;ENM-OR:0|1|0|1,Yes|0|1,0|0|1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_group4_kind()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'ONE', 4);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'RNG', 4);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'ONE', 4);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('CFILTER', 'KIND', 'RNG', 4);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'ONE', 4);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('SETVIEW', 'KIND', 'RNG', 4);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'ONE', 4);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RRVIEW', 'KIND', 'RNG', 4);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_group4_enm()
+    begin
+        Seed();
+        Writer.Add('RANGE-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'ONE', 4);
+        Writer.Add('RANGE-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'RNG', 4);
+        Writer.Add('CFILTER-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'ONE', 4);
+        Writer.Add('CFILTER-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('CFILTER', 'ENM', 'RNG', 4);
+        Writer.Add('SETVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'ONE', 4);
+        Writer.Add('SETVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('SETVIEW', 'ENM', 'RNG', 4);
+        Writer.Add('RRVIEW-ONE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'ONE', 4);
+        Writer.Add('RRVIEW-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RRVIEW', 'ENM', 'RNG', 4);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'RANGE-ONE:1|1,Yes|1,0|1,0;RANGE-RNG:0..1|0..1,Yes|0..1,0|0..1,0;CFILTER-ONE:1|1,Yes|1,0|1,0;CFILTER-RNG:0..1|0..1,Yes|0..1,0|0..1,0;SETVIEW-ONE:1|1,Yes|1,0|1,0;SETVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;RRVIEW-ONE:1|1,Yes|1,0|1,0;RRVIEW-RNG:0..1|0..1,Yes|0..1,0|0..1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_group4_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'NE', 4);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecList('RANGE', 'FLAG', 'OR', 4);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'NE', 4);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecList('RANGE', 'STATUS', 'OR', 4);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'NE', 4);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecList('RANGE', 'KIND', 'OR', 4);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'NE', 4);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecList('RANGE', 'ENM', 'OR', 4);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-NE:<>1|<>1,Yes|<>1,0|<>1,0;FLAG-OR:0|1|0|1,Yes|0|1,0|0|1,0;STATUS-NE:<>1|<>1,Yes|<>1,0|<>1,0;STATUS-OR:0|1|0|1,Yes|0|1,0|0|1,0;KIND-NE:<>1|<>1,Yes|<>1,0|<>1,0;KIND-OR:0|1|0|1,Yes|0|1,0|0|1,0;ENM-NE:<>1|<>1,Yes|<>1,0|<>1,0;ENM-OR:0|1|0|1,Yes|0|1,0|0|1,0;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_open_rec_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_open_none_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('RANGE', '', 'FLAG', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('RANGE', '', 'STATUS', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('RANGE', '', 'KIND', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenNoneList('', '', '', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('RANGE', '', 'ENM', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenNoneList('', '', '', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_view_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenViewList('RANGE', 'FLAG', 'RNG', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenViewList('RANGE', 'FLAG', 'NE', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenViewList('RANGE', 'FLAG', 'OR', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenViewList('RANGE', 'STATUS', 'RNG', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenViewList('RANGE', 'STATUS', 'NE', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenViewList('RANGE', 'STATUS', 'OR', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenViewList('RANGE', 'KIND', 'RNG', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenViewList('RANGE', 'KIND', 'NE', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenViewList('RANGE', 'KIND', 'OR', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenViewList('RANGE', 'ENM', 'RNG', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenViewList('RANGE', 'ENM', 'NE', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenViewList('RANGE', 'ENM', 'OR', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_action_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('', 'RANGE', 'FLAG', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', 'RANGE', 'FLAG', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', 'RANGE', 'FLAG', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('', 'RANGE', 'STATUS', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', 'RANGE', 'STATUS', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', 'RANGE', 'STATUS', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('', 'RANGE', 'KIND', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', 'RANGE', 'KIND', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', 'RANGE', 'KIND', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('', 'RANGE', 'ENM', '', 0);
+        Writer.PlanMore('RNG', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', 'RANGE', 'ENM', '', 0);
+        Writer.PlanMore('NE', '');
+        OpenRecList('', '', '', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', 'RANGE', 'ENM', '', 0);
+        Writer.PlanMore('OR', '');
+        OpenRecList('', '', '', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure SQZ_modal_card_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecCard('RANGE', 'FLAG', 'RNG', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecCard('RANGE', 'FLAG', 'NE', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecCard('RANGE', 'FLAG', 'OR', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecCard('RANGE', 'STATUS', 'RNG', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecCard('RANGE', 'STATUS', 'NE', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecCard('RANGE', 'STATUS', 'OR', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecCard('RANGE', 'KIND', 'RNG', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecCard('RANGE', 'KIND', 'NE', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecCard('RANGE', 'KIND', 'OR', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecCard('RANGE', 'ENM', 'RNG', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecCard('RANGE', 'ENM', 'NE', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecCard('RANGE', 'ENM', 'OR', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('TempHandler')]
+    procedure SQZ_modal_temp_forms()
+    begin
+        Seed();
+        Writer.Add('FLAG-RNG:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecTemp('RANGE', 'FLAG', 'RNG', 0);
+        Writer.Add('FLAG-NE:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecTemp('RANGE', 'FLAG', 'NE', 0);
+        Writer.Add('FLAG-OR:');
+        Writer.Plan('', '', 'FLAG', '', 0);
+        OpenRecTemp('RANGE', 'FLAG', 'OR', 0);
+        Writer.Add('STATUS-RNG:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecTemp('RANGE', 'STATUS', 'RNG', 0);
+        Writer.Add('STATUS-NE:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecTemp('RANGE', 'STATUS', 'NE', 0);
+        Writer.Add('STATUS-OR:');
+        Writer.Plan('', '', 'STATUS', '', 0);
+        OpenRecTemp('RANGE', 'STATUS', 'OR', 0);
+        Writer.Add('KIND-RNG:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecTemp('RANGE', 'KIND', 'RNG', 0);
+        Writer.Add('KIND-NE:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecTemp('RANGE', 'KIND', 'NE', 0);
+        Writer.Add('KIND-OR:');
+        Writer.Plan('', '', 'KIND', '', 0);
+        OpenRecTemp('RANGE', 'KIND', 'OR', 0);
+        Writer.Add('ENM-RNG:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecTemp('RANGE', 'ENM', 'RNG', 0);
+        Writer.Add('ENM-NE:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecTemp('RANGE', 'ENM', 'NE', 0);
+        Writer.Add('ENM-OR:');
+        Writer.Plan('', '', 'ENM', '', 0);
+        OpenRecTemp('RANGE', 'ENM', 'OR', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG-RNG:0..1|0..1,Yes|0..1,0|0,0;FLAG-NE:<>1|<>1,Yes|<>1,0|0,0;FLAG-OR:No|Yes|No|Yes,Yes|No|Yes,0|0,0;STATUS-RNG:0..1|0..1,Yes|0..1,0|0,0;STATUS-NE:<>1|<>1,Yes|<>1,0|0,0;STATUS-OR:Quote|Order|Quote|Order,Yes|Quote|Order,0|0,0;KIND-RNG:0..1|0..1,Yes|0..1,0|0,0;KIND-NE:<>1|<>1,Yes|<>1,0|0,0;KIND-OR:A');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_step_update_no()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_step_only_update_no()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'NOTHING', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'NOTHING', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|,Yes,2|,1/2|,0/2|No,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_step_update_yes()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('ListHandler')]
+    procedure SQZ_modal_step_only_update_yes()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'NOTHING', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'NOTHING', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecList('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|,Yes,2|,1/2|,0/2|No,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure SQZ_modal_card_step_action()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure SQZ_modal_card_step_update_no()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure SQZ_modal_card_step_only_update_no()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'NOTHING', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'NOTHING', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'NO');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|,Yes,2|,1/2|,0/2|No,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure SQZ_modal_card_step_update_yes()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'RANGE', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('STATUS:');
+        Writer.Plan('', 'RANGE', 'STATUS', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('KIND:');
+        Writer.Plan('', 'RANGE', 'KIND', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'RANGE', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('ENM:');
+        Writer.Plan('', 'RANGE', 'ENM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;STATUS:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;KIND:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;ENM:|,Yes|1,11,2|1,1/2|1,0/2|0,0/2;');
+        Obs.Verify();
+    end;
+
+    [Test]
+    [HandlerFunctions('CardHandler')]
+    procedure SQZ_modal_card_step_only_update_yes()
+    begin
+        Seed();
+        Writer.Add('FLAG:');
+        Writer.Plan('', 'NOTHING', 'FLAG', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Writer.Add('NUM:');
+        Writer.Plan('', 'NOTHING', 'NUM', 'NUM', 2);
+        Writer.PlanMore('ONE', 'YES');
+        OpenRecCard('RANGE', 'NUM', 'ONE', 0);
+        Obs.Observe('at', Writer.Take());
+        Obs.Expect('at', 'FLAG:|,Yes|,Yes,2|,1/2|,0/2|No,0/2;NUM:|2,Yes|2,Yes2,2|2,1/2|2,0/2|3,0/3;');
+        Obs.Verify();
+    end;
+
     local procedure OpenRecList(By: Code[10]; Fld: Code[10]; Form: Code[10]; Group: Integer)
     var
         Row: Record "NB SQZ Row";
@@ -8070,5 +10667,535 @@ codeunit 50986 "NB SQZ Modal Tests"
         Writer.Write(Row, By, 'KIND', Form, Group);
         Writer.Write(Row, By, 'NUM', Form, Group);
         Writer.Write(Row, By, 'ENM', Form, Group);
+    end;
+}
+
+table 50994 "NB SQZ Entry"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Open; Boolean) { }
+        field(3; Positive; Boolean) { }
+        field(5; Tag; Code[10]) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+        key(Sec; Open) { }
+    }
+}
+
+page 50995 "NB SQZ Entry Card"
+{
+    PageType = Card;
+    SourceTable = "NB SQZ Entry";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("Entry No."; Rec."Entry No.") { }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(SetOpen)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Open, true);
+                end;
+            }
+            action(SetThree)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange("Entry No.", 3);
+                end;
+            }
+            action(SetPositive)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetRange(Positive, true);
+                end;
+            }
+        }
+    }
+}
+
+codeunit 50998 "NB SQZ Entry Card Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Obs: Codeunit "NP Observer";
+
+    [Test]
+    procedure SQZ_entry_none_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('', '', '', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=No');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_none_set_1()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('', '', '', '1', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=Yes');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_1()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '1', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=1');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_empty()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_no()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', 'No', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_1_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '1', '0', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '0', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_empty_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '', '0', '', 'OPEN'));
+        Obs.Expect('at', 'filter=No');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_1()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '1', '', 'OPEN'));
+        Obs.Expect('at', 'filter=1');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_invoke()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'INVOKE', 'OPEN'));
+        Obs.Expect('at', 'filter=1');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_id()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'IDNEXT', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_first()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'FIRST', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_last()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'LAST', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_previous()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'PREVIOUS', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_goto()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'GOTO', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_value()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'VALUE', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_asinteger()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'ASINTEGER', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_valuewrite()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'VALUEWRITE', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_getid()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'GETID', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_repeat()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'REPEAT', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_ascending()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'ASCENDING', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_setcurrentkey()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'SETCURRENTKEY', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_set_0_then_reopen()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', '', '0', '', 'REOPEN', 'OPEN'));
+        Obs.Expect('at', 'filter=');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_three_action_open_set_0()
+    begin
+        Obs.Discard();
+        asserterror Steps('THREE', 'OPEN', '', '0', '', '', 'OPEN');
+        Obs.Observe('at', GetLastErrorText());
+        Obs.Expect('at', 'The TestPage is not open.');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_open_action_positive_set_0()
+    begin
+        Obs.Discard();
+        asserterror Steps('OPEN', 'POSITIVE', '', '0', '', '', 'POSITIVE');
+        Obs.Observe('at', GetLastErrorText());
+        Obs.Expect('at', 'The TestPage is not open.');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_open_action_open_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', 'OPEN', '', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_first_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', 'FIRST', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_last_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', 'LAST', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_previous_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', 'PREVIOUS', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_goto_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', 'GOTO', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_setvalue_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', 'SETVALUE', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_asinteger_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', 'ASINTEGER', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_setcurrentkey_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', 'SETCURRENTKEY', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_ascending_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', 'ASCENDING', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_id_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', 'ID', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_tag_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', 'TAG', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_value_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', 'VALUE', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_getid_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', 'GETID', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    [Test]
+    procedure SQZ_entry_landed_getflag_set_0()
+    begin
+        Obs.Discard();
+        Obs.Observe('at', Steps('OPEN', '', 'GETFLAG', '0', '', '', 'OPEN'));
+        Obs.Expect('at', 'filter=0');
+        Obs.Verify();
+    end;
+
+    /// <summary>Opens the Card on row 1 (Open is false), runs the actions and calls, and reads the filter of Fld.</summary>
+    local procedure Steps(Landing: Code[10]; Later: Code[10]; Pre: Code[20]; First: Text; Second: Text; Next: Code[20]; Fld: Code[10]) Result: Text
+    var
+        P: TestPage "NB SQZ Entry Card";
+    begin
+        Seed();
+        P.OpenView();
+        Act(P, Landing);
+        Act(P, Later);
+        Call(P, Pre);
+        if Fld = 'POSITIVE' then
+            P.Filter.SetFilter(Positive, First)
+        else
+            P.Filter.SetFilter(Open, First);
+        if Second <> '' then
+            P.Filter.SetFilter(Open, Second);
+        Call(P, Next);
+        if Fld = 'POSITIVE' then
+            Result := 'filter=' + P.Filter.GetFilter(Positive)
+        else
+            Result := 'filter=' + P.Filter.GetFilter(Open);
+        P.Close();
+    end;
+
+    local procedure Act(var P: TestPage "NB SQZ Entry Card"; Which: Code[10])
+    begin
+        case Which of
+            'OPEN':
+                P.SetOpen.Invoke();
+            'THREE':
+                P.SetThree.Invoke();
+            'POSITIVE':
+                P.SetPositive.Invoke();
+        end;
+    end;
+
+    local procedure Call(var P: TestPage "NB SQZ Entry Card"; Which: Code[20])
+    begin
+        case Which of
+            'INVOKE':
+                P.SetOpen.Invoke();
+            'ID':
+                P.Filter.SetFilter("Entry No.", '1..4');
+            'IDNEXT':
+                P.Filter.SetFilter("Entry No.", '2..4');
+            'TAG':
+                P.Filter.SetFilter(Tag, 'x');
+            'FIRST':
+                if P.First() then;
+            'LAST':
+                if P.Last() then;
+            'PREVIOUS':
+                if P.Previous() then;
+            'GOTO':
+                if P.GoToKey(1) then;
+            'VALUE':
+                if P."Entry No.".Value() = '' then;
+            'SETVALUE':
+                P."Entry No.".SetValue(2);
+            'VALUEWRITE':
+                P."Entry No.".Value('5');
+            'ASINTEGER':
+                if P."Entry No.".AsInteger() = 0 then;
+            'GETID':
+                if P.Filter.GetFilter("Entry No.") = 'x' then;
+            'GETFLAG', 'REPEAT':
+                if P.Filter.GetFilter(Open) = 'x' then;
+            'ASCENDING':
+                P.Filter.Ascending(false);
+            'SETCURRENTKEY':
+                P.Filter.SetCurrentKey(Open);
+            'REOPEN':
+                begin
+                    P.Close();
+                    P.OpenView();
+                end;
+        end;
+    end;
+
+    local procedure Seed()
+    var
+        Entry: Record "NB SQZ Entry";
+        I: Integer;
+    begin
+        Entry.DeleteAll();
+        for I := 1 to 3 do begin
+            Entry.Init();
+            Entry."Entry No." := I;
+            Entry.Open := I = 2;
+            Entry.Insert();
+        end;
+        Commit();
     end;
 }
