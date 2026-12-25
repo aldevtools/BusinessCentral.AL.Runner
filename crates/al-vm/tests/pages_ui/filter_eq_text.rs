@@ -480,7 +480,8 @@ fn shapes_next_to_the_eq_cells_refuse_or_keep_main_filter() {
     assert!(refused("TempWs", &["K", "", "=Order"]).contains("shows captions"));
     // BC 28.5 gives this for these exact sources (standalone app, 2026-12-24, result standalone-p8230-red-cells-81c673564cde.json).
     assert_eq!(t("TempWs", &["P", "", "=Credit Memo"]), "filter= rows=1,2,3,");
-    assert!(refused("TempWs", &["P", "<>Quote", "=Order"]).contains("after a filter on the field"));
+    // `=Order` after the test's own `<>` filter keeps that filter: corpus PR 2827 "WLE Tests" Cell_B_View_s_real_drop_enum.
+    assert_eq!(t("TempWs", &["P", "<>Quote", "=Order"]), "filter=<>0 rows=2,3,");
     assert!(refused("TempWs", &["B", "", "=Yes"]).contains("Boolean word not measured"));
     assert!(refused("TempList", &["P", "=1"]).contains("Enum ordinal"));
     assert!(refused("OpenFlt", &[]).contains("after a filter on the field"));
