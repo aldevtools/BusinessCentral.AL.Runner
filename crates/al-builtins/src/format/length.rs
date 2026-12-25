@@ -1167,11 +1167,9 @@ mod tests {
     /// Outside the number rule: the other whole-number types.
     #[test]
     fn a_length_under_a_format_string_outside_the_number_rule_refuses() {
-        for (v, length, template) in [(Value::Byte(8), 2, "<Integer>")] {
-            let (r, hits) = fmt_string_hits(&v, length, template);
-            assert!(refused_by_string(&r), "{v:?} {length} {template}: {r:?}");
-            assert!(hits.is_empty(), "{v:?} {length} {template}");
-        }
+        let (r, hits) = fmt_string_hits(&Value::Byte(8), 2, "<Integer>");
+        assert!(refused_by_string(&r), "{r:?}");
+        assert!(hits.is_empty());
     }
 
     /// The cells of corpus:"FLN Date Lengths" and corpus:"FLN Type Lengths"/Text_Length run, unmarked.
