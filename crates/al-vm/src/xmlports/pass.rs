@@ -591,7 +591,7 @@ impl Session {
     ) -> Result<Vec<(Value, FieldFilter)>, Signal> {
         let mut link = Vec::new();
         for &(own, other) in &n.link_fields {
-            let v = self.assumed_value_field(&parent, other);
+            let v = self.assumed_value_field(parent, other);
             let value = v.clone();
             self.ret_used = false;
             let current = rec.borrow().filter_group;
