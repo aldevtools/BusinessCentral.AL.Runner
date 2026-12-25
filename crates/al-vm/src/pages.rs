@@ -288,6 +288,7 @@ mod card_insert_xrec;
 pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
 mod caption_translation;
 mod clear_test_page;
+mod close_reads_row;
 mod close_save_failed;
 mod code_close_veto;
 mod code_inserted_coded;

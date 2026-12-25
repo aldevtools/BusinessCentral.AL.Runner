@@ -1,4 +1,5 @@
 use super::*;
+use crate::pages::close_reads_row::CLOSE_READ;
 use crate::pages::close_save_failed::Route;
 use crate::pages::page_run_close::PageRunClose;
 use al_builtins::record_op::RecordOp;
@@ -76,7 +77,8 @@ impl Session {
             // corpus:"LT CH Report Leads"/CloseError_RunModal_Ok, corpus:"LT AC ControlAddIn"/TZ_CallInOnClosePage_TestPageClose). Pinned for an AL
             // Error (code Dialog) and for a control add-in call (corpus:"LT AC ControlAddIn" TZ_CallInOnClosePage_TestPageClose,
             // BC28PLUS); another error's text and code cannot be read.
-            Err(Signal::Error(e)) if origin.as_deref() == Some("onclosepage") => {
+            // So does an error of the read of the current row before the close triggers (`row_read_again_at_close`).
+            Err(Signal::Error(e)) if matches!(origin.as_deref(), Some("onclosepage" | CLOSE_READ)) => {
                 self.mark_closed(st);
                 // A Confirm no handler took, in a relation lookup (corpus:"CEM Lookup Tests") or a pinned Page.Run page closed in its
                 // handler (`page_run_test_close_confirm`).
@@ -216,6 +218,7 @@ impl Session {
     ) -> Result<Value, Signal> {
         let test_close = std::mem::take(&mut self.pages.test_close);
         let handler_walk = std::mem::take(&mut self.pages.measured_close_walk);
+        let test_end = std::mem::take(&mut self.pages.test_end_close);
         self.require_open(st)?;
         if !handler_walk {
             self.refuse_no_source_close_outside_walk(st)?;
@@ -225,6 +228,9 @@ impl Session {
         self.read_refilled_parts_on_close(st)?;
         self.unlinked_parts_read_at_close(st, action)?;
         self.cursor_row_read_at_test_close(st, test_close)?;
+        if !test_end && (test_close || via_action) {
+            self.row_read_again_at_close(st, action, test_close)?;
+        }
         self.code_inserted_row_at_close(st)?;
         st.borrow_mut().close.close_started();
         self.note_relation_close(st, action, test_close, via_action);

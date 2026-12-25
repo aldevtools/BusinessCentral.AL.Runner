@@ -758,6 +758,8 @@ pub(crate) struct PageClients {
     /// `modal_close_outside_lookup.rs`), and the error that walk leaves for RunModal to raise.
     pub(crate) measured_close_walk: bool,
     pub(crate) walk_raised: Option<al_builtins::native::AlError>,
+    /// The running `page_close` closes a page the test method left open (`pages/test_end.rs`): not the test's own `Close()`.
+    pub(crate) test_end_close: bool,
     /// The AL Error the save of the close running now failed with (`pages/close_save_failed.rs`,
     /// `pages/modal_close_save_error.rs`).
     pub(crate) close_save_error: Option<al_builtins::native::AlError>,

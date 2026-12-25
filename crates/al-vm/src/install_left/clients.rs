@@ -83,6 +83,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         page_events_running,
         test_close,
         measured_close_walk,
+        test_end_close,
         walk_raised,
         close_save_error,
         set_value_insert_error,
@@ -135,6 +136,7 @@ pub(crate) fn pages_as_new(p: &PageClients, weaks: Weaks) -> bool {
         && *page_events_running == 0
         && !test_close
         && !measured_close_walk
+        && !test_end_close
         && walk_raised.is_none()
         && close_save_error.is_none()
         && set_value_insert_error.is_none()
