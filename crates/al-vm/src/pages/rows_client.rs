@@ -78,8 +78,11 @@ impl Session {
     /// part of a Card or Document, a ListPart linked by fields without a Provider; opened by the test with OpenEdit or OpenView;
     /// one of the row trigger sets of `HELD_TRIGGER_SETS` and no OnNewRecord, OnInsertRecord or OnDeleteRecord; no page
     /// extension, no subscriber, no SourceTableView, no tree; the primary key, ascending. A stored source without OnOpenPage;
-    /// an OnFindRecord that answers what a find with its Which gives.
+    /// an OnFindRecord that answers what a find with its Which gives. Not while a field search runs on the page or its host.
     pub(super) fn held_view_page(&self, st: &St) -> bool {
+        if st.borrow().field_search {
+            return false;
+        }
         if !matches!(
             Self::part_host_opened(st),
             Some((true, PageMode::Edit | PageMode::View, false, false))
@@ -119,6 +122,7 @@ impl Session {
                             && l.entries.iter().all(|e| matches!(e, ir::LinkEntry::Field(..)))
                     });
                 linked
+                    && !host.borrow().field_search
                     && host.borrow().host.is_none()
                     && host.borrow().parts.len() == 1
                     && matches!(kind(&host), Some(ir::PageType::Card | ir::PageType::Document))
@@ -161,6 +165,18 @@ impl Session {
             st.borrow_mut().window.by_last = by_last;
         }
         Ok(answer)
+    }
+
+    /// A field search of the test client. No walk measures one, so its moves and the ones of the part it moves the host of are not
+    /// the held-row moves (`held_view_page` reads `field_search`), and a `Last` before it is no longer the move before the next.
+    pub(super) fn test_field_search(&mut self, st: &St, how: PageMethod, args: &mut [Value]) -> Result<Value, Signal> {
+        if self.held_view_page(st) {
+            st.borrow_mut().window.by_last = false;
+        }
+        st.borrow_mut().field_search = true;
+        let answer = self.page_find_field(st, how, args);
+        st.borrow_mut().field_search = false;
+        answer
     }
 
     /// Where the cursor stands when the rows the page holds are the rows of its view now, all inside one load; `None` when they

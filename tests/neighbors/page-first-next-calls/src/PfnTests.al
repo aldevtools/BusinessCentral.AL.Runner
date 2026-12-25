@@ -628,6 +628,113 @@ codeunit 71100 "PFN Tests"
     end;
 
     [Test]
+    procedure Kept_FieldSearch_Edit()
+    var
+        T: TestPage "PFN F";
+        X: Text;
+    begin
+        Seed.Lines('A', 3);
+        L.Take();
+        T.OpenEdit();
+        X := 'open ' + L.Take();
+        X += ' / FindFirst 2 ' + Format(T.FindFirstField(T."Line No.", 2)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / FindNext 3 ' + Format(T.FindNextField(T."Line No.", 3)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / FindPrevious 1 ' + Format(T.FindPreviousField(T."Line No.", 1)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / FindFirst 1 ' + Format(T.FindFirstField(T."Line No.", 1)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / FindNext 9 ' + Format(T.FindNextField(T."Line No.", 9)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / FindFirst 9 ' + Format(T.FindFirstField(T."Line No.", 9)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
+    procedure Kept_FieldSearch_View()
+    var
+        T: TestPage "PFN F";
+        X: Text;
+    begin
+        Seed.Lines('A', 3);
+        L.Take();
+        T.OpenView();
+        X := 'open ' + L.Take();
+        X += ' / FindFirst 2 ' + Format(T.FindFirstField(T."Line No.", 2)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / FindNext 3 ' + Format(T.FindNextField(T."Line No.", 3)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / FindPrevious 1 ' + Format(T.FindPreviousField(T."Line No.", 1)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / FindFirst 1 ' + Format(T.FindFirstField(T."Line No.", 1)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / FindNext 9 ' + Format(T.FindNextField(T."Line No.", 9)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / FindFirst 9 ' + Format(T.FindFirstField(T."Line No.", 9)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
+    procedure Kept_FieldSearch_RowTriggers()
+    var
+        T: TestPage "PFN GC";
+        X: Text;
+    begin
+        Seed.Lines('A', 3);
+        L.Take();
+        T.OpenEdit();
+        X := 'open ' + L.Take();
+        X += ' / FindFirst 2 ' + Format(T.FindFirstField(T."Line No.", 2)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / FindNext 3 ' + Format(T.FindNextField(T."Line No.", 3)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / FindPrevious 1 ' + Format(T.FindPreviousField(T."Line No.", 1)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        X += ' / FindFirst 9 ' + Format(T.FindFirstField(T."Line No.", 9)) + '|' + T."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
+    procedure Kept_LastSearch_Last()
+    var
+        T: TestPage "PFN F";
+        X: Text;
+    begin
+        Seed.Lines('A', 3);
+        L.Take();
+        T.OpenEdit();
+        T.Last();
+        T.FindFirstField(T."Line No.", 3);
+        L.Take();
+        X := 'after the search';
+        X += ' / Last ' + Format(T.Last()) + '|' + T."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
+    procedure Kept_Part_FieldSearch()
+    var
+        T: TestPage "PFN Card";
+        X: Text;
+    begin
+        Seed.Lines('A', 3);
+        Seed.Lines('B', 2);
+        L.Take();
+        T.OpenEdit();
+        X := 'open ' + L.Take();
+        X += ' / FindFirst 2 ' + Format(T.Lines.FindFirstField(T.Lines."Line No.", 2)) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        X += ' / FindNext 3 ' + Format(T.Lines.FindNextField(T.Lines."Line No.", 3)) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        X += ' / HFindNext B ' + Format(T.FindNextField(T."No.", 'B')) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        X += ' / HFindPrevious A ' + Format(T.FindPreviousField(T."No.", 'A')) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        X += ' / HFindFirst B ' + Format(T.FindFirstField(T."No.", 'B')) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
+    procedure Kept_Part_HostSearchFromNoRows()
+    var
+        T: TestPage "PFN Card";
+        X: Text;
+    begin
+        Seed.Lines('A', 3);
+        Seed.Lines('B', 0);
+        L.Take();
+        T.OpenView();
+        X := 'open ' + L.Take();
+        X += ' / HFindNext B ' + Format(T.FindNextField(T."No.", 'B')) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        X += ' / HFindPrevious A ' + Format(T.FindPreviousField(T."No.", 'A')) + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
     [HandlerFunctions('ModalF')]
     procedure Kept_RunModal()
     var
