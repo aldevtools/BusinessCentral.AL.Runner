@@ -2,5 +2,4 @@
 Pad Fill Neighbors::IntegerFill	ASSUMED pad-fill-number-as-char (corpus PR 2846)
 Pad Fill Neighbors::ByteFillPadRight	ASSUMED pad-fill-number-as-char (corpus PR 2846)
 Pad Fill Neighbors::IntegerFillOutOfRangeCaught	ASSUMED pad-fill-number-as-char (corpus PR 2846)
-Pad Fill Neighbors::SurrogateFromAnInteger	REFUSED as on main; the refused run now also carries the assumption id of the conversion it went through
-Pad Fill Neighbors::VariantHoldingAText	SAME answer as main; main only flags it as run after the refused test before it
+Pad Fill Neighbors::SurrogateFromAnInteger	ASSUMED pad-fill-number-as-char the same refusal as on main, now after the assumed conversion

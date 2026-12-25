@@ -1,7 +1,46 @@
 // The shapes next to a number passed as the fill of PadLeft and PadRight.
+// The unchanged shapes come first: main flags a test that runs after a refused one.
 codeunit 79100 "Pad Fill Neighbors"
 {
     Subtype = Test;
+
+    [Test]
+    procedure VariantHoldingAText()
+    var
+        Fill: Variant;
+        Result: Text;
+    begin
+        Fill := 'x';
+        Result := 'ab'.PadLeft(4, Fill);
+    end;
+
+    [Test]
+    procedure CharFill()
+    var
+        Fill: Char;
+        Result: Text;
+    begin
+        Fill := 'x';
+        Result := 'ab'.PadLeft(4, Fill);
+    end;
+
+    [Test]
+    procedure NoFill()
+    var
+        Result: Text;
+    begin
+        Result := 'ab'.PadLeft(4);
+    end;
+
+    [Test]
+    procedure WorkedOutText()
+    var
+        Counter: Integer;
+        Result: Text;
+    begin
+        Counter := 7;
+        Result := Counter.ToText().PadLeft(4, '0');
+    end;
 
     [Test]
     procedure IntegerFill()
@@ -32,16 +71,6 @@ codeunit 79100 "Pad Fill Neighbors"
     end;
 
     [Test]
-    procedure VariantHoldingAText()
-    var
-        Fill: Variant;
-        Result: Text;
-    begin
-        Fill := 'x';
-        Result := 'ab'.PadLeft(4, Fill);
-    end;
-
-    [Test]
     procedure VariantHoldingABoolean()
     var
         Fill: Variant;
@@ -59,33 +88,5 @@ codeunit 79100 "Pad Fill Neighbors"
     begin
         Fill := 55296;
         Result := 'ab'.PadLeft(4, Fill);
-    end;
-
-    [Test]
-    procedure CharFill()
-    var
-        Fill: Char;
-        Result: Text;
-    begin
-        Fill := 'x';
-        Result := 'ab'.PadLeft(4, Fill);
-    end;
-
-    [Test]
-    procedure NoFill()
-    var
-        Result: Text;
-    begin
-        Result := 'ab'.PadLeft(4);
-    end;
-
-    [Test]
-    procedure WorkedOutText()
-    var
-        Counter: Integer;
-        Result: Text;
-    begin
-        Counter := 7;
-        Result := Counter.ToText().PadLeft(4, '0');
     end;
 }
