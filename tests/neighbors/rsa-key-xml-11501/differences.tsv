@@ -1,0 +1,4 @@
+# key	entry
+RKX Tests::CspEmptyKeyRaises	ASSUMED dotnet-rsa-key-xml-error
+RKX Tests::CspNoExponentRaises	ASSUMED dotnet-rsa-key-xml-error
+RKX Tests::WrapperNotBase64Raises	ASSUMED dotnet-rsa-key-xml-error
