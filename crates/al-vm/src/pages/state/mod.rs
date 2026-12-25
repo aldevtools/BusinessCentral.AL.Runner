@@ -36,7 +36,7 @@ mod window;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen, Moves};
 pub use caption_set::CaptionSet;
-pub use close::{CloseOutcome, ShownRow, veto_error};
+pub use close::{CloseOutcome, OwnSetRecord, ShownRow, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
@@ -801,6 +801,8 @@ pub struct PageState {
     pub selection_assumed: bool,
     /// The current `RunModal` of a Page variable began with the row its earlier run closed on in `Rec` (`page_var_run_modal`).
     pub run_on_held_row: bool,
+    /// What the page's own code did with `CurrPage.SetRecord` in this run (`close.rs`).
+    pub own_set_record: OwnSetRecord,
     pub pending: Option<Vec<Value>>,
     /// Opened by AL code (`Page.RunModal`, `Page.Run`) and answered by a handler, not by the test.
     pub modal: bool,

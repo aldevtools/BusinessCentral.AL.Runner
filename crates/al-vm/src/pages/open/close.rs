@@ -504,6 +504,7 @@ impl Session {
             let r = self.page_event(part, "onclosepageevent", None, None).map(|_| None);
             refuse_error(r, "an OnClosePageEvent subscriber of a part")?;
         }
+        st.borrow_mut().own_set_record.close_code_started();
         let r = self.page_trigger(st, "onclosepage", vec![]);
         if test_close {
             r?;

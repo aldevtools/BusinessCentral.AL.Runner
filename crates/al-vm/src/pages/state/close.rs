@@ -303,3 +303,34 @@ mod tests {
         assert!(!c.refused_or_handled());
     }
 }
+
+/// `CurrPage.SetRecord` by the page's own code during the current run, for the record the closed page hands back
+/// (`modal_answer.rs` `note_left_record`).
+#[derive(Debug, Clone, Default)]
+pub enum OwnSetRecord {
+    #[default]
+    None,
+    /// Called before the page's OnClosePage.
+    BeforeClose,
+    /// The page's OnClosePage runs or ran, without a call so far.
+    Closing,
+    /// Called in OnClosePage only, with these field values.
+    InClose(Vec<al_builtins::value::Value>),
+}
+
+impl OwnSetRecord {
+    /// The page's OnClosePage starts.
+    pub fn close_code_started(&mut self) {
+        if matches!(self, Self::None) {
+            *self = Self::Closing;
+        }
+    }
+
+    /// Page code called `CurrPage.SetRecord` with a record that holds `fields`.
+    pub fn called(&mut self, fields: Vec<al_builtins::value::Value>) {
+        *self = match self {
+            Self::None | Self::BeforeClose => Self::BeforeClose,
+            Self::Closing | Self::InClose(_) => Self::InClose(fields),
+        };
+    }
+}

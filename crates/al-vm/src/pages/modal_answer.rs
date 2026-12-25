@@ -322,6 +322,7 @@ impl Session {
         if !self.has_source(st) || st.borrow().statement_run {
             return Ok(());
         }
+        let own_set_record = std::mem::take(&mut st.borrow_mut().own_set_record);
         let rec = self.page_rec(st);
         let (on_row, on_new, on_line, pinned, used) = {
             let s = st.borrow();
@@ -352,7 +353,24 @@ impl Session {
             self.typable_repeater(st)?
         };
         let has_rows = self.page_view_has_rows(st);
-        let dropped = on_row && !has_rows && via_action && action == "LookupCancel" && typable.is_some();
+        let left = on_row && !has_rows && via_action && action == "LookupCancel" && typable.is_some();
+        // A Card on `SetTableView` whose OnClosePage called `CurrPage.SetRecord` hands back that record
+        // (tests/neighbors/fix-11518-record-after-cancel/src/CloseTrigger.al SetRecordInOnClosePage, BC `SET///7`). Every
+        // other call of the page's own code keeps the answer for a row that stayed.
+        let variable_view = st.borrow().modal_run == ModalRun::Variable && st.borrow().set_view;
+        let own_called = matches!(own_set_record, OwnSetRecord::BeforeClose | OwnSetRecord::InClose(_));
+        if let OwnSetRecord::InClose(fields) = own_set_record
+            && left
+            && variable_view
+            && page_type == "card"
+            && typable == Some(false)
+        {
+            let mut s = st.borrow_mut();
+            s.selection = Some(fields);
+            s.selection_assumed = true;
+            return Ok(());
+        }
+        let dropped = left && !own_called;
         let mut blank = self.initial_fields(rec.borrow().table as usize);
         if dropped && typable == Some(false) {
             for pos in 0..blank.len() {
@@ -381,6 +399,7 @@ impl Session {
                 let differs = !Self::same_stored_images(&row, &stored);
                 (stored.into(), differs)
             }
+            (true, true, None) if Self::view_by_set_record(st) => return Ok(()),
             (true, true, None) => (blank, true),
             // `GetRecord` reads the page's own row in the other cases.
             _ if !used => return Ok(()),

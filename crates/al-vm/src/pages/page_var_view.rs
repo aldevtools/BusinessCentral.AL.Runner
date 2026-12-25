@@ -80,14 +80,23 @@ impl Session {
     }
 
     /// `SetRecord(r)` after a cancelled run whose row had left the view: `GetRecord` hands back `r` then, not the noted record.
-    /// In a trigger of the closing page the noted record is dropped, as before that rule.
+    /// On an open page it is the page's own `CurrPage.SetRecord`, noted for the close.
     pub(super) fn set_record_over_left_record(st: &St, r: &Rec) {
+        let fields = || r.borrow().fields.clone().into_vec();
         let mut s = st.borrow_mut();
-        if s.selection_assumed && !s.open {
-            s.selection = Some(r.borrow().fields.clone().into_vec());
-        } else {
-            s.selection_assumed = false;
+        if s.open {
+            s.own_set_record.called(fields());
+        } else if s.selection_assumed {
+            s.selection = Some(fields());
         }
+    }
+
+    /// Whether the filters of a Page variable's view came with the record of `SetRecord`, without a `SetTableView`. BC leaves them
+    /// out of the page's view (neighbor app fix-11518-record-after-cancel, List Set_Record), this runner does not.
+    pub(super) fn view_by_set_record(st: &St) -> bool {
+        let s = st.borrow();
+        let filtered = |r: &Rec| !r.borrow().filters.is_empty();
+        !s.set_view && s.set_record.as_ref().is_some_and(filtered)
     }
 
     /// After a LookupOK the page variable holds the row the page closed on, and the next run of the variable opens on it; after
