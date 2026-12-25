@@ -18,6 +18,19 @@ codeunit 50105 "KP Object Readers"
         Keys.Close();
     end;
 
+    // The primary key of KP B reads Clustered = No because its second key says Clustered = true.
+    [Test]
+    procedure Page_ClusteredControl()
+    var
+        Keys: TestPage "KP Keys";
+    begin
+        Keys.OpenView();
+        Keys.Filter.SetFilter(TableNo, Format(Database::"KP B"));
+        Keys.Filter.SetFilter("No.", '1');
+        Assert.AreEqual(false, Keys.IsClustered.AsBoolean(), 'control over Clustered');
+        Keys.Close();
+    end;
+
     [Test]
     procedure Page_RowsOfATemporaryType()
     var
@@ -45,6 +58,20 @@ codeunit 50105 "KP Object Readers"
         if not Keys.Read() then
             Error('no row');
         Assert.AreEqual('City,Name', Keys.SqlIdx, 'column over SQLIndex');
+        Keys.Close();
+    end;
+
+    [Test]
+    procedure Query_ClusteredColumn()
+    var
+        Keys: Query "KP Keys";
+    begin
+        Keys.SetRange(TableNo, Database::"KP B");
+        Keys.SetRange(No, 1);
+        Keys.Open();
+        if not Keys.Read() then
+            Error('no row');
+        Assert.AreEqual(false, Keys.IsClustered, 'column over Clustered');
         Keys.Close();
     end;
 
@@ -164,6 +191,7 @@ page 50100 "KP Keys"
                 field(TableNo; Rec.TableNo) { ApplicationArea = All; }
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(SqlIdx; Rec.SQLIndex) { ApplicationArea = All; }
+                field(IsClustered; Rec.Clustered) { ApplicationArea = All; }
             }
         }
     }
@@ -180,6 +208,7 @@ query 50100 "KP Keys"
             column(TableNo; TableNo) { }
             column(No; "No.") { }
             column(SqlIdx; SQLIndex) { }
+            column(IsClustered; Clustered) { }
         }
     }
 }

@@ -7,7 +7,7 @@
 //! it; a Record variable's reads are never refused here (pinned by corpus:"RFN Relation Field No Tests").
 //!
 //! A 0 that rests on the assumption `relation-field-no-without-field` marks it where the value is read
-//! ([`relation_field_no_value_read`]), whoever reads it and also from a copy of the value: the places that refuse a column
+//! ([`marked_value_read`]), whoever reads it and also from a copy of the value: the places that refuse a column
 //! the platform leaves unknown call it. The mark goes with the value ([`marks`]).
 //!
 //! the readers of that RelationFieldNo 0 other than a Record variable. `relation_field_no_read` is
@@ -33,7 +33,7 @@ use crate::{Session, Signal};
 
 mod marks;
 pub(crate) use marks::{
-    StoredMarks, al_write, copied, relation_field_no_database_row_read, relation_field_no_value_read, renamed,
+    StoredMarks, al_write, copied, relation_field_no_database_row_read, marked_value_read, renamed,
     transferred, xrec_copy,
 };
 
@@ -458,7 +458,7 @@ impl Session {
     ) -> Result<(), Signal> {
         self.relation_field_no_buffer_read(rec, pos);
         if let (Reader::PageControl(..), Some(at)) = (reader, pos) {
-            self.relation_field_no_page_row_read(rec, at);
+            self.page_row_value_read(rec, at);
         }
         let Some(t) = self.database_field_table_of(rec) else {
             return Ok(());
@@ -473,10 +473,10 @@ impl Session {
         Ok(())
     }
 
-    /// [`relation_field_no_value_read`] of the field at `pos` of the buffer of `rec`, or of every field (`None`).
+    /// [`marked_value_read`] of the field at `pos` of the buffer of `rec`, or of every field (`None`).
     fn relation_field_no_buffer_read(&self, rec: &Rec, pos: Option<usize>) {
         let r = rec.borrow();
-        let at = |p| relation_field_no_value_read(&r.fields, p);
+        let at = |p| marked_value_read(&r.fields, p);
         match pos {
             Some(p) => at(p),
             None => (0..r.fields.len()).for_each(at),

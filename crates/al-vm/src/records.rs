@@ -1860,7 +1860,7 @@ impl Session {
             let mut r = rec.borrow_mut();
             r.rolled_read = rolled_read;
             r.position = passes.then_some(pk);
-            self.relation_field_no_load(&mut r, &t, row);
+            self.load_with_mark(&mut r, &t, row);
             r.row_origin = origin;
             r.version_entry = entry;
             r.row_id = row_id;

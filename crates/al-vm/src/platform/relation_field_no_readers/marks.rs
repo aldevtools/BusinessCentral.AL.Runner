@@ -7,15 +7,15 @@
 //! the row alone (`fields::key_row_mark`), so a stored row of a temporary Key table needs no mark beside it.
 //!
 //! - A buffer carries it in its values (`Fields::value_mark`). Set where the buffer takes a row of the database Field table,
-//!   whose key is the field it describes ([`Session::relation_field_no_load`]); copied by every copy of the buffer (a clone,
+//!   whose key is the field it describes ([`Session::load_with_mark`]); copied by every copy of the buffer (a clone,
 //!   an assignment through [`copied`], TransferFields from a Field record through [`transferred`], the xRec of a
 //!   Modify or a Rename); dropped by an AL
 //!   write of the value ([`al_write`]).
 //! - A stored row of a temporary Field table is values alone, so its mark is kept beside it ([`StoredMarks`]): copied with
 //!   the rows into a background session's table, moved with the tables to the next session, dropped with a freed table.
 //! - A page keeps its rows as values alone and puts them back into its records: a page control's read of such a 0, and the
-//!   page's record and xRec when a page routine starts, are told by the row's key ([`Session::relation_field_no_page_row_mark`]).
-//! - A read marks the assumption only where the read value carries the mark ([`relation_field_no_value_read`]). A row
+//!   page's record and xRec when a page routine starts, are told by the row's key ([`Session::page_row_mark`]).
+//! - A read marks the assumption only where the read value carries the mark ([`marked_value_read`]). A row
 //!   the database holds is read by its key ([`relation_field_no_database_row_read`]).
 
 use al_builtins::assumptions::{Assumption, assume};
@@ -34,7 +34,7 @@ mod tests;
 /// A read of the value at `at` of buffer `fields` marks the assumption that value rests on, and only such a read. Every read
 /// of a record field asks this, so all but a read of a marked value end at the two comparisons here.
 #[inline(always)]
-pub(crate) fn relation_field_no_value_read(fields: &Fields, at: usize) {
+pub(crate) fn marked_value_read(fields: &Fields, at: usize) {
     if let Some(m) = fields.value_mark()
         && m.covers(at)
     {
@@ -126,7 +126,7 @@ fn same_key(a: &[Value], b: &[Value]) -> bool {
 /// The marks of the stored rows of the temporary Field tables, per table (`TempId::id`) and primary key. Insert and Modify
 /// write the buffer's, Rename moves it, Delete, DeleteAll and a ModifyAll of RelationFieldNo drop it
 /// ([`Session::relation_field_no_after_op`]); Get, the finds and Next load it with the row
-/// ([`Session::relation_field_no_load`]); CalcSums ([`StoredRows`]) and a filtered or ordered scan read it per row.
+/// ([`Session::load_with_mark`]); CalcSums ([`StoredRows`]) and a filtered or ordered scan read it per row.
 #[derive(Default)]
 pub(crate) struct StoredMarks(HashMap<u64, Vec<(Vec<Value>, ValueMark)>>);
 
@@ -222,19 +222,19 @@ impl Session {
     }
 
     /// A page control's read of the field at `at` of page record `rec` marks what the row under the buffer's key rests on
-    /// ([`Session::relation_field_no_page_row_mark`]).
-    pub(super) fn relation_field_no_page_row_read(&self, rec: &Rec, at: usize) {
-        if let Some(m) = self.relation_field_no_page_row_mark(rec).filter(|m| m.covers(at)) {
+    /// ([`Session::page_row_mark`]).
+    pub(super) fn page_row_value_read(&self, rec: &Rec, at: usize) {
+        if let Some(m) = self.page_row_mark(rec).filter(|m| m.covers(at)) {
             assume(m.assumption);
         }
     }
 
     /// Records `recs` hold values a page put back from its rows: the page's record and xRec when a page routine starts
     /// (pages.rs `page_call`), the image a page left for the xRec of a Modify (`modify_xrec`). Each takes the mark of the
-    /// row under its key, as a load gives it ([`Session::relation_field_no_load`]).
-    pub(crate) fn relation_field_no_put_back(&self, recs: &[Rec]) {
+    /// row under its key, as a load gives it ([`Session::load_with_mark`]).
+    pub(crate) fn put_back_marks(&self, recs: &[Rec]) {
         for rec in recs {
-            if let Some(m) = self.relation_field_no_page_row_mark(rec) {
+            if let Some(m) = self.page_row_mark(rec) {
                 rec.borrow_mut().fields.set_value_mark(Some(m));
             }
         }
@@ -243,11 +243,11 @@ impl Session {
     /// The mark of the row under the key of page record `rec`, when it holds an unmarked RelationFieldNo 0 of a Field table or
     /// an unmarked row of a Key table:
     /// the page keeps its rows as values alone and puts them back into its records (pages/state `WindowRow`), so the mark
-    /// of a row the page put back is told by its key, as a load tells it ([`Session::relation_field_no_load`]). Without it
+    /// of a row the page put back is told by its key, as a load tells it ([`Session::load_with_mark`]). Without it
     /// a 0 read off a restored row would be a clean answer where main refuses the row (al-test-cli suite
     /// `field_relation_field_no_without_field`, `page_routine_reads_restored_row`). A 0 AL wrote into the page's record
     /// under such a key is marked too: a flag more, never a clean answer less.
-    fn relation_field_no_page_row_mark(&self, rec: &Rec) -> Option<ValueMark> {
+    fn page_row_mark(&self, rec: &Rec) -> Option<ValueMark> {
         let r = rec.borrow();
         let facts = &self.engine.table_facts[r.table as usize];
         let no_field = |at: usize| matches!(r.fields.get(at), Some(Value::Integer(0)));
@@ -255,19 +255,19 @@ impl Session {
             return None;
         }
         let t = self.table(rec).ok()?;
-        self.relation_field_no_row_mark(&r, &t, &r.fields[..])
+        self.row_mark(&r, &t, &r.fields[..])
     }
 
     /// Buffer `r` takes `row` of table `t` (records.rs `load`): with the mark of the row of the database Field table, told by
     /// its key since the row is the field, the one a stored row of a temporary Field table was stored with, or the one a row
     /// of the Key table tells itself; any other row has none.
-    pub(crate) fn relation_field_no_load(&self, r: &mut RecordState, t: &TableDef, row: Vec<Value>) {
-        let mark = self.relation_field_no_row_mark(r, t, &row);
+    pub(crate) fn load_with_mark(&self, r: &mut RecordState, t: &TableDef, row: Vec<Value>) {
+        let mark = self.row_mark(r, t, &row);
         r.fields = row.into();
         r.fields.set_value_mark(mark);
     }
 
-    fn relation_field_no_row_mark(&self, r: &RecordState, t: &TableDef, row: &[Value]) -> Option<ValueMark> {
+    fn row_mark(&self, r: &RecordState, t: &TableDef, row: &[Value]) -> Option<ValueMark> {
         let facts = &self.engine.table_facts[r.table as usize];
         if facts.key_table {
             return crate::platform::fields::key_row_mark(&self.engine, t, row);

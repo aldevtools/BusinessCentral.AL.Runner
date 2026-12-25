@@ -1680,7 +1680,7 @@ impl Session {
                 // Into another table the value leaves the Field table: it is read here. Into a Field record it keeps its mark
                 // (`relation_field_no_readers::transferred`, below).
                 if src_table != t.object as usize {
-                    crate::platform::relation_field_no_readers::relation_field_no_value_read(&src_fields, sp);
+                    crate::platform::relation_field_no_readers::marked_value_read(&src_fields, sp);
                     crate::platform::value_read::column_read(&self.engine, src_table, sp);
                 }
                 updates.push((dp, v));

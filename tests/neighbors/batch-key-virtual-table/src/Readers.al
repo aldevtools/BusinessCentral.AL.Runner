@@ -138,6 +138,26 @@ codeunit 50104 "KP Readers"
         if not Flow.Maintained then
             Error('Exist with a filter on MaintainSQLIndex');
     end;
+
+    [Test]
+    procedure FlowField_LookupOfClustered()
+    var
+        Flow: Record "KP Flow";
+    begin
+        Flow.TableNo := Database::"KP B";
+        Flow.CalcFields(PrimaryClustered);
+        Assert.AreEqual(false, Flow.PrimaryClustered, 'Lookup of Clustered');
+    end;
+
+    [Test]
+    procedure FlowField_ExistOnClustered()
+    var
+        Flow: Record "KP Flow";
+    begin
+        Flow.TableNo := Database::"KP B";
+        Flow.CalcFields(PrimaryNotClustered);
+        Assert.AreEqual(true, Flow.PrimaryNotClustered, 'Exist with a filter on Clustered');
+    end;
 }
 
 table 50134 "KP Flow"
@@ -154,6 +174,16 @@ table 50134 "KP Flow"
         {
             FieldClass = FlowField;
             CalcFormula = exist("Key" where(TableNo = field(TableNo), "No." = const(2), MaintainSQLIndex = const(true)));
+        }
+        field(10; PrimaryClustered; Boolean)
+        {
+            FieldClass = FlowField;
+            CalcFormula = lookup("Key".Clustered where(TableNo = field(TableNo), "No." = const(1)));
+        }
+        field(12; PrimaryNotClustered; Boolean)
+        {
+            FieldClass = FlowField;
+            CalcFormula = exist("Key" where(TableNo = field(TableNo), "No." = const(1), Clustered = const(false)));
         }
     }
 

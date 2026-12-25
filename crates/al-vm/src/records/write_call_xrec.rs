@@ -1339,7 +1339,7 @@ impl Session {
         // The RelationFieldNo mark goes with the value (marks.rs): a copy of Rec keeps Rec's, as the xRec of a Rename does
         // (`rename_xrec`); the image a page left takes the mark of its row.
         if from_page {
-            self.relation_field_no_put_back(std::slice::from_ref(&xrec));
+            self.put_back_marks(std::slice::from_ref(&xrec));
         } else {
             crate::platform::relation_field_no_readers::xrec_copy(rec, &xrec);
         }

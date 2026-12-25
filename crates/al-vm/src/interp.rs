@@ -5,7 +5,7 @@
 use super::*;
 use crate::blob_transfer::{BlobMove, FieldKind, Holder};
 use crate::clear_all_reset::TempRecords;
-use crate::platform::relation_field_no_readers::relation_field_no_value_read;
+use crate::platform::relation_field_no_readers::marked_value_read;
 use crate::var_option::Store;
 use al_builtins::builtin_id::BuiltinId;
 
@@ -1764,7 +1764,7 @@ impl Session {
                 }
                 self.note_insert_value_read(&rc, &r, *pos);
                 self.failed_insert_id_read(&r, *pos);
-                relation_field_no_value_read(&r.fields, *pos);
+                marked_value_read(&r.fields, *pos);
                 if r.load.partial {
                     // A Blob counts as loaded (partial.rs `AreFieldsLoaded`), and a FlowField is no column of the row: their
                     // reads load nothing else (corpus:"LT P81 LoadFields"/CalcFields_OnNotLoadedFlowAndBlob `loaded_qty` No).
@@ -1781,7 +1781,7 @@ impl Session {
                         // A read of a field that is not loaded loads every missing field from the row (partial.rs).
                         self.load_missing_fields(&rc, Some(*pos))?;
                         let r = rc.borrow();
-                        relation_field_no_value_read(&r.fields, *pos);
+                        marked_value_read(&r.fields, *pos);
                         let v = r.fields[*pos].clone();
                         if let Value::Unknown(why) = &v {
                             return Err(Signal::unsupported(why.to_string()));

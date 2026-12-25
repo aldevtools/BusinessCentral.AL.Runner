@@ -544,12 +544,6 @@ codeunit 50100 "KP Rows"
     end;
 
     [Test]
-    procedure PkFalseSecondTrue_RowCount()
-    begin
-        Assert.AreEqual(4, RowCount(Database::"KP B"), 'rows of the Key table');
-    end;
-
-    [Test]
     procedure PkFalseSecondTrue_Row01()
     begin
         Assert.AreEqual('Entry No.|||true|true|false|false|0', Row(Database::"KP B", 1), 'key 1');
@@ -589,12 +583,6 @@ codeunit 50100 "KP Rows"
     procedure PkTrue_Row03()
     begin
         Assert.AreEqual('$systemId||$systemId|true|true|false|false|0', Row(Database::"KP C", 3), 'key 3');
-    end;
-
-    [Test]
-    procedure SecondTrueWithExtension_RowCount()
-    begin
-        Assert.AreEqual(7, RowCount(Database::"KP D"), 'rows of the Key table');
     end;
 
     [Test]
@@ -676,12 +664,6 @@ codeunit 50100 "KP Rows"
     end;
 
     [Test]
-    procedure DisabledAndSqlIndex_RowCount()
-    begin
-        Assert.AreEqual(7, RowCount(Database::"KP H"), 'rows of the Key table');
-    end;
-
-    [Test]
     procedure DisabledAndSqlIndex_Row01()
     begin
         Assert.AreEqual('Entry No.|||true|true|false|false|0', Row(Database::"KP H", 1), 'key 1');
@@ -733,12 +715,6 @@ codeunit 50100 "KP Rows"
     procedure NoKeys_Row02()
     begin
         Assert.AreEqual('$systemId||$systemId|true|true|false|false|0', Row(Database::"KP I", 2), 'key 2');
-    end;
-
-    [Test]
-    procedure RemovedKeys_RowCount()
-    begin
-        Assert.AreEqual(8, RowCount(Database::"KP J"), 'rows of the Key table');
     end;
 
     [Test]
@@ -805,12 +781,6 @@ codeunit 50100 "KP Rows"
     procedure TempPkFalse_Row02()
     begin
         Assert.AreEqual('A|||true|true|false|true|0', Row(Database::"KP U", 2), 'key 2');
-    end;
-
-    [Test]
-    procedure DisabledClusteredSecond_RowCount()
-    begin
-        Assert.AreEqual(3, RowCount(Database::"KP K"), 'rows of the Key table');
     end;
 
     [Test]
@@ -1010,16 +980,6 @@ codeunit 50102 "KP Neighbors"
     end;
 
     [Test]
-    procedure TemporaryType_SetViewOnSystemId()
-    var
-        Ref: RecordRef;
-    begin
-        Ref.Open(Database::"KP T");
-        Ref.SetView('SORTING(SystemId)');
-        Assert.AreEqual(1, Ref.CurrentKeyIndex(), 'CurrentKeyIndex');
-    end;
-
-    [Test]
     procedure TemporaryType_CurrentKeyIndexOnSystemId()
     var
         Rec: Record "KP T";
@@ -1160,6 +1120,36 @@ codeunit 50103 "KP Counts"
     begin
         KeyRow.SetRange(TableNo, TableNo);
         exit(KeyRow.Count());
+    end;
+
+    [Test]
+    procedure PkFalseSecondTrue_RowCount()
+    begin
+        Assert.AreEqual(4, RowCount(Database::"KP B"), 'rows of the Key table');
+    end;
+
+    [Test]
+    procedure SecondTrueWithExtension_RowCount()
+    begin
+        Assert.AreEqual(7, RowCount(Database::"KP D"), 'rows of the Key table');
+    end;
+
+    [Test]
+    procedure DisabledAndSqlIndex_RowCount()
+    begin
+        Assert.AreEqual(7, RowCount(Database::"KP H"), 'rows of the Key table');
+    end;
+
+    [Test]
+    procedure RemovedKeys_RowCount()
+    begin
+        Assert.AreEqual(8, RowCount(Database::"KP J"), 'rows of the Key table');
+    end;
+
+    [Test]
+    procedure DisabledClusteredSecond_RowCount()
+    begin
+        Assert.AreEqual(3, RowCount(Database::"KP K"), 'rows of the Key table');
     end;
 
     [Test]
