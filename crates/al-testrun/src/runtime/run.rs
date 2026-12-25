@@ -261,13 +261,15 @@ fn open_company(
     let held = session.login_held();
     let own_login = steps.own_session.is_some();
     let login = |session: &mut Session| run_login(start, session, skipped_installs, perturb, scratch, after_refusal);
-    let mut against = held_login::AgainstFresh::NotCompared;
+    // What the session took of the held login against a login of its own, and the mark of the rest of its state.
+    let (mut against, mut rest) = (held_login::AgainstFresh::NotCompared, Default::default());
     let (wrote, hits) = match held_login::login_plan(session, own_login, scratch.hub, isolation) {
         LoginPlan::Shared { held: shared, runner } => {
             let mut thawed = thaw_held(session, &shared);
             let thaws = thawed.is_some();
             if let Some((wrote, hits)) = &mut thawed {
-                against = against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal);
+                (against, rest) =
+                    against_fresh_login(start, session, &shared, wrote, skipped_installs, scratch, after_refusal);
                 *hits = held_login::held_hits(held_login::later_runner(scratch.hub_leg, isolation), *hits, &against);
             }
             let (mut wrote, hits) = match thawed {
@@ -312,7 +314,7 @@ fn open_company(
     session.note_login_end();
     let mut wrote = wrote;
     let hits = later_runner_marks(held.is_some(), scratch.hub_leg, isolation, hits);
-    let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against);
+    let hits = held_login::held_marks(held.as_deref(), own_login, hits, &mut wrote, against) | rest;
     // `workDate.offset` of a stability run (ADR-058): the work date the session starts with, after the login code set it;
     // a `WorkDate(d)` of the test still wins.
     if let Some(shift) = perturb.work_date {
@@ -333,7 +335,7 @@ fn against_fresh_login(
     skipped_installs: &[al_vm::SkippedInstall],
     scratch: &Scratch,
     after_refusal: bool,
-) -> held_login::AgainstFresh {
+) -> (held_login::AgainstFresh, al_builtins::assumptions::HitBits) {
     let (marks, follows) = (al_builtins::assumptions::take_hit_bits(), al_vm::ThreadFollows::now());
     let data = session.capture_baseline();
     let fresh = fresh_login(start, &data, skipped_installs, scratch, after_refusal);

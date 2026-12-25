@@ -371,8 +371,8 @@ pub(super) enum AgainstFresh {
     },
     /// Not known where they differ: the fresh login did not end, a row has no byte form, the fresh login left an
     /// instance of a codeunit the session holds none of (a read there makes a new one, unmarked), or the session state a
-    /// test reads apart from the tables and the singles (al-vm `Session::left_lines_but_singles`) differs or has no
-    /// comparable form. Every test carries the marks.
+    /// test reads apart from the tables and the singles differs in a kind that is none of the rest kinds, or has no
+    /// comparable form (al-vm `Session::rest_against`, `RestDiffers::other`). Every test carries the marks.
     Whole,
 }
 
@@ -394,7 +394,9 @@ impl AgainstFresh {
 /// [`AgainstFresh`] of `session`, which thawed the held login `held` and noted `wrote` of it, and `fresh`, a session on the
 /// same data that ran the login itself, with what it noted (`None`: its login did not end). The tables compared are
 /// those either login wrote ([`written`]); the singles every codeunit either session holds an instance of; the rest of
-/// the session state a test reads by al-vm `Session::left_lines_but_singles`, which must be equal.
+/// the session state a test reads by al-vm `Session::rest_against`, by kind. With it the mark every test of the codeunit
+/// carries for that rest: `held-login-rest-state` where a kind no corpus test reads across a held login differs, or where
+/// nothing was compared; any other difference is [`AgainstFresh::Whole`], and both can hold.
 ///
 /// On the hub under Disabled or Codeunit isolation (not a [`later_runner`]) only that rest is compared, as no test measured
 /// it across a held login, the setups' answers and the rows of the tables an earlier codeunit changed ([`login_changed_tables`]). What else the
@@ -408,17 +410,30 @@ pub(super) fn against_fresh(
     held: &al_vm::HeldLogin,
     wrote: &crate::install::CompanyOpenWrites,
     fresh: Option<(Session, crate::install::CompanyOpenWrites)>,
+    route: (bool, TestIsolation),
+) -> (AgainstFresh, al_builtins::assumptions::HitBits) {
+    use al_builtins::assumptions::{Assumption, HitBits};
+    let mark = HitBits::EMPTY.with(Assumption::HeldLoginRestState);
+    let (Some(opened), Some((mut fresh, fresh_wrote))) = (held_opened(held), fresh) else {
+        return (AgainstFresh::Whole, mark);
+    };
+    let differs = session.rest_against(&mut fresh);
+    let against = match differs.other {
+        true => AgainstFresh::Whole,
+        false => rows_and_singles_against(session, held, &opened.wrote, wrote, (fresh, fresh_wrote), route),
+    };
+    (against, if differs.rest_kinds { mark } else { HitBits::EMPTY })
+}
+
+/// [`against_fresh`] of the rows, the singles and the setups, where the rest of the session state is none of its concern.
+fn rows_and_singles_against(
+    session: &mut Session,
+    held: &al_vm::HeldLogin,
+    held_wrote: &crate::install::CompanyOpenWrites,
+    wrote: &crate::install::CompanyOpenWrites,
+    (mut fresh, fresh_wrote): (Session, crate::install::CompanyOpenWrites),
     (hub_leg, isolation): (bool, TestIsolation),
 ) -> AgainstFresh {
-    let (Some(opened), Some((mut fresh, fresh_wrote))) = (held_opened(held), fresh) else {
-        return AgainstFresh::Whole;
-    };
-    // The rest of the session state a test reads (the session language, WorkDate, the manual bindings, ...): one
-    // difference, or a value with no comparable form, and every test carries the marks.
-    let (here, there) = (session.left_lines_but_singles(), fresh.left_lines_but_singles());
-    if here != there || !here.opaque.is_empty() {
-        return AgainstFresh::Whole;
-    }
     if !later_runner(hub_leg, isolation) {
         let changed = login_changed_tables(held, session);
         return AgainstFresh::Differs {
@@ -429,7 +444,7 @@ pub(super) fn against_fresh(
             asked: session.asks_again(),
         };
     }
-    let mut tables = written(&opened.wrote);
+    let mut tables = written(held_wrote);
     tables.extend(written(wrote));
     tables.extend(written(&fresh_wrote));
     // A table whose rows differ, or whose AutoIncrement counter does (the next insert there takes another value).

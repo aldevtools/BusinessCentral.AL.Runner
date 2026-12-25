@@ -701,12 +701,13 @@ impl Session {
     }
 
     /// What [`LeftStamp`] takes, without the SingleInstance codeunits' globals (al-testrun runtime/held_login.rs
-    /// `against_fresh` compares those apart, per codeunit, with `Session::single_states`), the last error and the session
+    /// `against_fresh` compares those apart, per codeunit, with `Session::single_states`; the lines given here it compares
+    /// by kind, with `Session::rest_against`), the last error and the session
     /// fields the login image writes that AL code reads (`login_image/fields.rs` `Session::read_field_lines`: the
     /// application areas, the table connections, the encryption state, ...), as [`Session::state_lines`] renders them: the
     /// session state a test reads (GlobalLanguage, WorkDate, number sequences, isolated storage, the manual bindings,
     /// `Random`, the group 1 filters, GetLastErrorText, ApplicationArea()). The manual bindings are numbered on their own.
-    pub fn left_lines_but_singles(&mut self) -> StateLines {
+    pub(crate) fn left_lines_but_singles(&mut self) -> StateLines {
         let mut out = self.left_lines(false);
         out.lines.push(format!("last error {}", content(&self.last_error)));
         out.lines.extend(self.read_field_lines());
@@ -719,7 +720,18 @@ impl Session {
         let stamp = self.left_stamp();
         let id = |o: usize| self.engine.program.objects[o].id.unwrap_or(0);
         let mut out = StateLines::default();
-        out.lines.push(format!("session {}", content(&stamp.state)));
+        // The language on a line of its own: `Session::rest_against` compares it apart from the other three.
+        let StateStamp {
+            language,
+            work_date,
+            sequences,
+            isolated_storage,
+        } = &stamp.state;
+        out.lines.push(format!(
+            "session {}",
+            content(&(work_date, sequences, isolated_storage))
+        ));
+        out.lines.push(format!("language {language}"));
         // Temporary tables, codeunit instances and shared handles are numbered by first sight, in this fixed order of the
         // globals.
         let mut render = crate::state_render::Render::new(self);

@@ -128,7 +128,7 @@ crate::session_fields::session_fields!(plain_fields);
 
 /// The `plain` and `runner` fields of [`Session::field_lines`] that AL code does not read as a value, or that al-testrun
 /// compares apart, each with its reason: [`Session::read_field_lines`] leaves them out, so every other field, a new one
-/// too, is compared (al-testrun runtime/held_login.rs `against_fresh`, runner issue 10078).
+/// too, is compared ([`Session::rest_against`], runner issue 10078).
 const NOT_IN_READ_LINES: &[&str] = &[
     // Counters a login advances: a second login on the same data draws again, so they differ on every thaw. The clock
     // (offset, last system stamp, key, draws), the Guid and SystemId draws and their key, the row versions.
@@ -158,7 +158,65 @@ const NOT_IN_READ_LINES: &[&str] = &[
     "autoinc",
 ];
 
+/// The kinds of session state no corpus test reads across a held login (assumption `held-login-rest-state`), by the
+/// start of each line of [`Session::left_lines_but_singles`] that holds one. A line of none of them, that of a new field
+/// too, is of another kind.
+const REST_KINDS: &[&str] = &[
+    // The session language.
+    "language ",
+    // `ApplicationArea()`.
+    "field.application_areas ",
+    // The last error and the object that raised it.
+    "last error ",
+    "field.last_error ",
+    "field.error_raised_in ",
+    "field.raised_before ",
+    // The `Random` sequence and the counts next to it.
+    "random ",
+    "field.unseeded_base ",
+    "field.randomized_with_seed ",
+    "field.rng ",
+    "field.random_draws ",
+    "field.reseeded_in_test ",
+    "field.inherited_draws ",
+    "field.run_seeded_in_test ",
+    "field.carried_draws ",
+    "field.unseeded_randomizes ",
+    // The filters in filter group 1.
+    "group1 ",
+    // The table connections.
+    "field.table_connections ",
+    "field.default_table_connection ",
+    // The encryption state.
+    "field.encrypted ",
+    "field.encryption_key ",
+];
+
+/// In which kinds the session state of two sessions differs, apart from rows and SingleInstance codeunits
+/// ([`Session::rest_against`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RestDiffers {
+    /// In one of [`REST_KINDS`].
+    pub rest_kinds: bool,
+    /// In any other kind, or one of the sessions holds a value with no comparable form.
+    pub other: bool,
+}
+
 impl Session {
+    /// In which kinds the session state a test reads apart from rows and SingleInstance codeunits
+    /// ([`Session::left_lines_but_singles`]) differs between this session and `other`.
+    pub fn rest_against(&mut self, other: &mut Session) -> RestDiffers {
+        let (here, there) = (self.left_lines_but_singles(), other.left_lines_but_singles());
+        let split = |lines: Vec<String>| -> (Vec<String>, Vec<String>) {
+            (lines.into_iter()).partition(|l| REST_KINDS.iter().any(|k| l.starts_with(k)))
+        };
+        let ((rest, others), (there_rest, there_others)) = (split(here.lines), split(there.lines));
+        RestDiffers {
+            rest_kinds: rest != there_rest,
+            other: others != there_others || !(here.opaque.is_empty() && there.opaque.is_empty()),
+        }
+    }
+
     /// [`Session::field_lines`] without the fields of [`NOT_IN_READ_LINES`].
     pub(crate) fn read_field_lines(&self) -> Vec<String> {
         let skipped = |line: &String| {
@@ -192,6 +250,33 @@ mod tests {
             let prefix = format!("field.{name} ");
             assert!(lines.iter().any(|l| l.starts_with(&prefix)), "{name}");
         }
+    }
+
+    // The same for the kinds compared apart: each start is that of a line both sides hold.
+    #[test]
+    fn every_rest_kind_has_a_line() {
+        let lines = session().left_lines_but_singles().lines;
+        for kind in super::REST_KINDS {
+            assert!(lines.iter().any(|l| l.starts_with(kind)), "{kind}");
+        }
+    }
+
+    // What differs is told by kind (assumption `held-login-rest-state`): the encryption state is a kind no corpus test reads
+    // across a held login, WorkDate is another.
+    #[test]
+    fn a_difference_is_told_by_its_kind() {
+        let differs = |change: fn(&mut Session)| {
+            let mut changed = session();
+            change(&mut changed);
+            let against = session().rest_against(&mut changed);
+            (against.rest_kinds, against.other)
+        };
+        assert_eq!(differs(|_| ()), (false, false));
+        assert_eq!(
+            differs(|s| drop(s.encrypted.insert("a".into(), "b".into()))),
+            (true, false)
+        );
+        assert_eq!(differs(|s| s.set_work_date(7)), (false, true));
     }
 
     // The session state al-testrun compares after a thaw of the held login (runner issue 10078): the application areas,

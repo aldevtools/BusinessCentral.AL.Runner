@@ -392,11 +392,13 @@ impl OwnLogin {
     }
 }
 
-/// The marks of the held login a test carries only where it sees what that login did (al-testrun runtime/held_login.rs
-/// `held_marks`).
-pub const HELD_LOGIN_MARKS: [al_builtins::assumptions::Assumption; 2] = [
+/// The marks of the held login. The first two a test carries only where it sees what that login did (al-testrun
+/// runtime/held_login.rs `held_marks`); the last one every test of the codeunit carries, so run.rs `open_company` adds it
+/// after `held_marks` moved the others.
+pub const HELD_LOGIN_MARKS: [al_builtins::assumptions::Assumption; 3] = [
     al_builtins::assumptions::Assumption::HubDisabledLoginOnce,
     al_builtins::assumptions::Assumption::HubLoginLaterRunners,
+    al_builtins::assumptions::Assumption::HeldLoginRestState,
 ];
 
 /// What code whose answer the session keeps read of the held login ([`Session::held_reads_in`]): the marks of

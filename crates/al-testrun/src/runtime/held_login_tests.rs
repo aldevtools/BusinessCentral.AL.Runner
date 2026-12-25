@@ -441,10 +441,10 @@ fn held_marked(isolation: TestIsolation, row: bool, kept: &str, fresh: &str) -> 
     };
     let mut wrote = CompanyOpenWrites::default();
     let (mut session, again) = (after(kept), Some((after(fresh), CompanyOpenWrites::default())));
-    let against = against_fresh(&mut session, &held, &wrote, again, (true, isolation));
+    let (against, rest) = against_fresh(&mut session, &held, &wrote, again, (true, isolation));
     let hits = held_hits(later_runner(true, isolation), HitBits::EMPTY, &against);
     let hits = later_runner_marks(true, true, isolation, hits);
-    let every = held_marks(Some(&held), false, hits, &mut wrote, against);
+    let every = held_marks(Some(&held), false, hits, &mut wrote, against) | rest;
     (every, wrote.held_marks.map(|m| (m.marks, m.tables, m.singles)))
 }
 
@@ -454,7 +454,8 @@ const STATE_SRC: &str = "table 50100 \"Login Row\" { fields { field(1; No; Integ
         procedure SetsMemo() var M: Codeunit Memo; begin M.Add(); end;
         procedure AddsRow() begin R.No := 7; R.Insert(); end;
         procedure SetsWorkDate() begin WorkDate(20300102D); end;
-        procedure SetsLanguage() begin GlobalLanguage(1031); end; }";
+        procedure SetsLanguage() begin GlobalLanguage(1031); end;
+        procedure SetsBoth() begin SetsWorkDate(); SetsLanguage(); end; }";
 
 // The rows of the held login and its SingleInstance state are pinned for a later hub codeunit under Disabled or Codeunit
 // isolation (LgnDisabledLoginWrites.al:471, :546, :636; LgnHeldLoginRunners.al:452): a test that reads a SingleInstance codeunit
@@ -496,16 +497,23 @@ fn a_changed_login_table_marks_its_readers_only_where_a_login_of_its_own_leaves_
     );
 }
 
-// No test measured the rest of the session state across the held login (WorkDate, the session language): where a login of the
-// codeunit's own leaves another one, every test keeps the mark.
+// The rest of the session state (al-vm `Session::rest_against`): where a login of the codeunit's own leaves another WorkDate,
+// every test keeps the held login's own entry; where only a kind no corpus test reads across a held login differs (here the
+// session language), every test carries the entry of those kinds alone; where both differ, both.
 #[test]
-fn a_hub_codeunit_with_the_held_image_keeps_the_mark_of_state_no_test_measured() {
-    let once = HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
-    for call in ["SetsWorkDate", "SetsLanguage"] {
+fn the_rest_of_the_session_state_marks_every_test_by_the_kind_that_differs() {
+    let (once, rest) = (Assumption::HubDisabledLoginOnce, Assumption::HeldLoginRestState);
+    let kinds: [(&str, &[Assumption]); 3] = [
+        ("SetsWorkDate", &[once]),
+        ("SetsLanguage", &[rest]),
+        ("SetsBoth", &[once, rest]),
+    ];
+    for (call, marks) in kinds {
         let marked = |kept, fresh| held_marked(TestIsolation::Codeunit, false, kept, fresh);
+        let every = marks.iter().copied().fold(HitBits::EMPTY, HitBits::with);
         assert_eq!(marked(call, call), (HitBits::EMPTY, None), "{call}");
-        assert_eq!(marked("Nothing", call), (once, None), "{call}");
-        assert_eq!(marked(call, "Nothing"), (once, None), "{call}");
+        assert_eq!(marked("Nothing", call), (every, None), "{call}");
+        assert_eq!(marked(call, "Nothing"), (every, None), "{call}");
     }
 }
 
@@ -716,9 +724,9 @@ fn marked_after_asks<'a>(first: &[&str], then: &[&'a str]) -> Vec<&'a str> {
     let (mut session, mut wrote) = (on(), CompanyOpenWrites::default());
     let held = session.login_held().expect("the login the holder left");
     let fresh = Some((on(), CompanyOpenWrites::default()));
-    let against = against_fresh(&mut session, &held, &wrote, fresh, (true, TestIsolation::Disabled));
+    let (against, rest) = against_fresh(&mut session, &held, &wrote, fresh, (true, TestIsolation::Disabled));
     let hits = held_hits(false, HitBits::EMPTY, &against);
-    let hits = held_marks(Some(&held), false, hits, &mut wrote, against);
+    let hits = held_marks(Some(&held), false, hits, &mut wrote, against) | rest;
     let (_, every) = carried_marks(&mut session, wrote, hits);
     assert_eq!(every, HitBits::EMPTY, "a mark for every test");
     then.iter().copied().filter(|name| call(&mut session, name)).collect()
