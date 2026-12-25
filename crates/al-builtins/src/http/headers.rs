@@ -538,26 +538,46 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
         }
         return Err(Signal::Error(Box::new(error)));
     };
+    let statement = !c.ret_used();
     match a.get(1) {
+        // An array takes the values from its first element and is blank after them. More values than it holds answer false
+        // and leave it; a statement raises the CopyArray length error.
         Some(Value::Array(arr)) => {
             let mut arr = arr.borrow_mut();
             if values.len() > arr.len() {
-                return unsupported(
-                    "HttpHeaders.GetValues into an array smaller than the number of values: not measured",
-                );
+                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+                if statement {
+                    return raise_array_too_short(values.len(), arr.len());
+                }
+                return Ok(Value::Boolean(false));
             }
-            for (i, v) in values.into_iter().enumerate() {
-                arr[i] = Value::Text(v.into());
+            if arr[values.len()..].iter().any(|v| !matches!(v, Value::Text(t) if t.is_empty())) {
+                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+            }
+            let blanks = std::iter::repeat(String::new());
+            for (slot, v) in arr.iter_mut().zip(values.into_iter().chain(blanks)) {
+                *slot = Value::Text(v.into());
             }
         }
+        // A list keeps what it held and gets the values at its end.
         Some(Value::List(list)) => {
             let mut list = list.borrow_mut();
-            list.clear();
+            if !list.is_empty() {
+                assume(crate::assumptions::Assumption::HttpGetValuesTarget);
+            }
             list.extend(values.into_iter().map(|v| Value::Text(v.into())));
         }
         other => return unsupported(format!("HttpHeaders.GetValues into {}", other.describe())),
     }
     Ok(Value::Boolean(true))
+}
+
+/// More header values than the target array holds, in a statement.
+fn raise_array_too_short(values: usize, array: usize) -> Out {
+    raise(
+        format!("CopyArray: The length parameter {values} does not match the length of the destination array {array}."),
+        "ArrayLengthMismatch",
+    )
 }
 
 /// `GetSecretValues(Name, var Values)` reads the secret values a name holds (corpus:"LT P97 Hdr SecretValues"):
@@ -608,14 +628,7 @@ pub(super) fn headers_get_secret_values(c: &mut dyn Ctx, r: Option<&mut Value>, 
             let mut arr = arr.borrow_mut();
             if values.len() > arr.len() {
                 if statement {
-                    return raise(
-                        format!(
-                            "CopyArray: The length parameter {} does not match the length of the destination array {}.",
-                            values.len(),
-                            arr.len()
-                        ),
-                        "ArrayLengthMismatch",
-                    );
+                    return raise_array_too_short(values.len(), arr.len());
                 }
                 return Ok(Value::Boolean(false));
             }
