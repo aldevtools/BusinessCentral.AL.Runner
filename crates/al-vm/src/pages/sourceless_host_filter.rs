@@ -97,31 +97,53 @@ impl Session {
         refuse_sourceless_host_filter()
     }
 
-    /// Next found no row past the one part `st` stands on. On an OpenView host without a source table BC moves onto a
-    /// blank line past the rows of the cells' filter, as on OpenEdit (corpus PR 2587, NoSrcHostPartFilter.al
-    /// "LT NSPF Test"/ViewHost_KeyWithoutActionBefore_RefillShowsPrimaryKeyOrder; corpus PRs 2656 and 2726,
-    /// NoSrcHostPartFilterRows.al, the View cells). Answers whether it is that shape.
+    /// Next found no row past the one part `st` stands on. A part of an OpenView host without a source table carries the
+    /// blank line past its rows, filtered or not (corpus PR 2776, NoSrcHostPartViewBlankLine.al "PAG VBL Tests"/
+    /// NoFilter_Walk, ValueFilter_NextWithoutFirst, StoredPart_ValueFilter_Walk; corpus PRs 2587, 2656 and 2726, the View
+    /// cells). Previous, First, Last and GoToKey from the line are BC's too (the ValueFilter_BlankRow cells).
+    /// Answers whether it is that shape; no trigger on the part's table and a repeater, which no cell varies.
     pub(super) fn sourceless_view_blank_line(&mut self, st: &St) -> bool {
         let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
             return false;
         };
-        // The walk past one filtered value, after whatever calls (the key cell above sets a key on the empty part first),
-        // or past every row of the cleared filter, which only the cells' second walk measures.
-        let cells_walk =
-            host.borrow().probe_calls == ProbeCalls::Looking(Round::Second) || self.filtered_the_shown_column(st);
         if !host.borrow().test_open_view()
-            || !cells_walk
             || self.has_source(&host)
             || !self.sourceless_host_pages_measured(&host, st)
+            || self.shown_column(st).is_none()
+            || !self.typed_filters_still_on_rec(st)
         {
+            return false;
+        }
+        let engine = self.engine();
+        let repeater = page_of(&engine, st)
+            .controls
+            .iter()
+            .any(|c| c.kind == ir::ControlKind::Repeater);
+        drop(engine);
+        let rec = self.page_rec(st);
+        let Ok(table) = self.table(&rec) else {
+            return false;
+        };
+        if !repeater || !self.table_runs_no_trigger(table.object as usize) {
             return false;
         }
         assume(Assumption::SourcelessHostPartFilter);
         true
     }
 
-    /// Whether the test writes on the blank line of part `st` on an OpenView host without a source table. No cell writes
-    /// there, and the runner would insert a row on a page opened to view.
+    /// Whether every filter the test typed on part `st` is still on its Rec. After the part's code reset it, BC still
+    /// walks the filtered rows and the runner walks all of them (PR 2776 ValueFilter_BuildQuiet_Walk).
+    fn typed_filters_still_on_rec(&self, st: &St) -> bool {
+        let rec = self.page_rec(st);
+        let rec = rec.borrow();
+        let s = st.borrow();
+        s.test_filters
+            .iter()
+            .all(|t| s.test_typed_filter(&rec, t.field).is_some())
+    }
+
+    /// Whether the test writes on the blank line of part `st` on an OpenView host without a source table. BC inserts the
+    /// row and shows it under the filter; the runner does not (PR 2776 ValueFilter_BlankRow_SetValue).
     pub(super) fn writes_sourceless_view_blank_line(&self, st: &St, call: Option<TestCall>) -> bool {
         matches!(call, Some(TestCall::Write(_)))
             && st.borrow().cursor == Cursor::NewLine
@@ -130,7 +152,9 @@ impl Session {
                 .host
                 .as_ref()
                 .and_then(|(h, _)| h.upgrade())
-                .is_some_and(|host| host.borrow().test_open_view() && !self.has_source(&host))
+                .is_some_and(|host| {
+                    host.borrow().test_open_view() && !host.borrow().mode_switched_since_open && !self.has_source(&host)
+                })
     }
 
     /// The column the cells filter, sort and read: the part's one field control, on a stored Code field outside the
@@ -302,7 +326,7 @@ impl ProbeCalls {
             return self;
         }
         match (self, on_part, call) {
-            // The open itself; OpenView is refused by the gate.
+            // The open itself.
             (Start, false, TestCall::Page(M::OpenEdit | M::OpenView)) => Start,
             (Start, false, TestCall::Other(M::Invoke)) => Acted(Round::First),
             // Also a First alone, as in the reporter's repro of issue 11239.

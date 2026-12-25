@@ -1055,6 +1055,7 @@ fn a_second_filter_on_the_rows_already_held_is_refused() {
     );
 }
 
+/// BC shows the typed row under the filter (corpus PR 2776).
 #[test]
 fn a_write_on_the_blank_line_of_a_view_host_is_refused() {
     let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");

@@ -60,9 +60,10 @@ codeunit 79832 "NB SL View Unfiltered"
     begin
         Host.OpenView();
         Host.Build.Invoke();
-        // No cell walks an unfiltered part to its end: kept as on main.
+        // An unfiltered part carries the line too (corpus PR 2776).
         Assert.IsTrue(Host.Lines.First(), 'First');
         Assert.IsTrue(Host.Lines.Next(), 'second row');
+        Assert.IsTrue(Host.Lines.Next(), 'blank row');
         Assert.IsFalse(Host.Lines.Next(), 'end');
         Host.Close();
     end;
