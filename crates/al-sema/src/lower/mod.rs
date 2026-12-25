@@ -662,6 +662,7 @@ mod isolation_level;
 mod moved_stub;
 mod multi_extends;
 mod option_field_variant;
+mod returned_element;
 mod setrange_written;
 
 #[cfg(test)]
