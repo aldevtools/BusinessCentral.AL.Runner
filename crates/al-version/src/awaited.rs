@@ -227,6 +227,24 @@ pub fn app_logo_jpeg_sizes_measured(target: Option<&Target>) -> Resolved<bool> {
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether `Media.ImportStream` and `MediaSet.ImportStream` (3 arguments, and `Media.ImportStream` with 4) load the
+/// bytes as a picture when the MIME type is an `image/*` one, and raise "The media object could not be loaded because
+/// it is not a valid image type, such as JPEG, GIF, or PNG." for bytes that are none: `true` on 27 and 28 (corpus PR
+/// 2216, tests/al-language/streams/media/MediaImportMimeValidation.al
+/// `Media_ImportStream_ImageMime_NotAPicture_Raises`, `#if not BC29PLUS`; bc-linux 27.5 and 28.5, and the reporter's Windows
+/// BC 27.0.38460 and 28.0.54819 for image/webp, al-runner issue 10777), `false` on 29, where the probe's `#if BC29PLUS` test pins
+/// only that image/webp is not validated. bc-linux 29.0 imports every non-picture bytes under every `image/*` MIME type, SaaS BC 29
+/// does not (Y48TenantMediaRows.al Suspect_TM_RowOfOwnImport_ImageMimeOnText): a Linux suspect, so 29 keeps main's answer. A
+/// major the probe did not measure inherits the nearest one ([`resolve_for`]).
+pub fn media_image_mime_validated(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), true),
+        (Span::major(28), true),
+        (Span::major(29), false),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// What a TestPage does with a Card's field control bound to no field of the source table whose own Visible names a field of
 /// the record (`ir::Control::visible_row_field`; open corpus PR 1504, tests/al-language/pages/controls/VisibleExpressionSource.al,
 /// al-runner issue 8660): `Some(true)` on 29, where its Visible reads Yes whatever the row holds; `Some(false)` on 27 and 28,
@@ -502,6 +520,20 @@ mod tests {
         assert_eq!(at("26.0"), (true, true));
         let none = app_logo_jpeg_sizes_measured(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_media_image_mime_check_is_on_27_and_28_and_others_inherit() {
+        let at = |v: &str| {
+            let r = media_image_mime_validated(Some(&target(v)));
+            (r.value, r.source.is_inherited())
+        };
+        assert_eq!(at("27.5"), (true, false));
+        assert_eq!(at("28.5"), (true, false));
+        assert_eq!(at("29.0"), (false, false));
+        assert_eq!(at("30.0"), (false, true));
+        let none = media_image_mime_validated(None);
+        assert_eq!((none.value, none.source), (false, Source::Measured));
     }
 
     #[test]

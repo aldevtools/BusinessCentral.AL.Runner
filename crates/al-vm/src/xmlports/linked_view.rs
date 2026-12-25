@@ -259,6 +259,7 @@ fn expr_names_global(e: &ir::Expr, slot: usize) -> bool {
         | Expr::EnumImpl { .. }
         | Expr::Control { .. }
         | Expr::FieldOf(..)
+        | Expr::IndexOf(..)
         | Expr::QueryColumn { .. }
         | Expr::CharAt(..)
         | Expr::DotNetCoerce(..)

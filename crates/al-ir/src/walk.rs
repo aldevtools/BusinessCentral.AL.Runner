@@ -314,6 +314,7 @@ fn walk_routine<V: RefVisitor>(r: &mut Routine, v: &mut V) {
         has_with: _,
         local: _,
         internal: _,
+        signature: _,
     } = r;
     field_opt(v, field, TableOf::Trigger);
     for a in attributes {
@@ -593,6 +594,10 @@ fn walk_expr<V: RefVisitor>(e: &mut Expr, v: &mut V) {
         Expr::CharAt(a, b) => {
             walk_expr(a, v);
             walk_expr(b, v);
+        }
+        Expr::IndexOf(a, _, idx) => {
+            walk_expr(a, v);
+            idx.iter_mut().for_each(|x| walk_expr(x, v));
         }
         Expr::DotNetOperand(x, _) => walk_expr(x, v),
         Expr::Builtin {
@@ -1218,6 +1223,7 @@ fn walk_report_column<V: RefVisitor>(c: &mut ReportColumn, table: TableOf, v: &m
         option_caption_ml: _,
         auto_format_type: _,
         auto_format_expression: _,
+        format_routine: _,
         source_syntax: _,
         source_calls_procedure: _,
         places_table,

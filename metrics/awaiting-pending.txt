@@ -50,7 +50,6 @@ email-body-rgba-replace-keeps-content
 empty-view-header-validate-update
 enum-lists-base-and-derived-interface
 enum-plain-name-outside-namespace
-errorinfo-add-action-run
 errorinfo-internal-text
 evaluate-date-variable-time-dropped
 evaluate-guid-hex-groups
@@ -74,7 +73,6 @@ format-comma-point
 format-json-standard-formats
 format-length-date-string
 format-length-date-string-more
-format-length-integer-string
 get-resource-as-json-object-value
 graph-no-directory-members
 guarded-run-consistent-arg
