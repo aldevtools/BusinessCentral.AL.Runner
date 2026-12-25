@@ -485,6 +485,14 @@ impl Session {
         self.note_shown_vars(st, method, call, control);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
+        if !matches!(call, TestCall::Read | TestCall::Page(PageMethod::Next)) {
+            s.window.new_line_below_first = false;
+        }
+        if call != TestCall::Read {
+            for (_, part) in &s.parts {
+                part.borrow_mut().window.new_line_below_first = false;
+            }
+        }
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
         } else {

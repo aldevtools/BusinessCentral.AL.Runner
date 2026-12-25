@@ -120,9 +120,46 @@ impl Session {
             Forward::PastTheFirstRow
         } else if let Some(forward) = self.onopenpage_left_rec_on_the_first_row(st)? {
             forward
+        } else if self.held_page_left_on_the_first_row(st)? {
+            Forward::OnTheFirstRow {
+                lands_last: false,
+                second_moves: false,
+                changed_count: None,
+                find_calculates: None,
+            }
         } else {
             Forward::No
         })
+    }
+
+    /// The temporary pages of `held_view_page` with OnFindRecord and OnNextRecord whose own OnOpenPage left Rec, unchanged, on
+    /// the first row of the unfiltered view, with an OnFindRecord that answers what a find with the Which gives (assumption
+    /// `page-moves-in-held-rows`, step `open` of the `WTFN`, `WTAll` and `LTAll` walks: `F=>:1`).
+    fn held_page_left_on_the_first_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let own_temporary_view = {
+            let r = rec.borrow();
+            r.temporary && r.filters.is_empty() && r.marks.is_empty() && !r.marked_only && r.field_descending == 0
+        };
+        let measured = own_temporary_view
+            && st.borrow().host.is_none()
+            && !st.borrow().onopenpage_kept_rec
+            && ["onopenpage", "onfindrecord", "onnextrecord"]
+                .iter()
+                .all(|t| self.declares(st, t))
+            && self.held_view_page(st);
+        if !measured
+            || !self.rec_on_a_stored_row(st)?
+            || self.rec_holds_its_stored_row(&rec, false)? != Some(Held::Exactly)
+            || !self.on_first_row_of_view(&rec)?
+            || !self
+                .first_find_measured(st, Held::Exactly, false)
+                .is_some_and(|s| s.plain_find)
+        {
+            return Ok(false);
+        }
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PageMovesInHeldRows);
+        Ok(true)
     }
 
     /// The client puts the first row of an open back into Rec to read it again: `stored`, without the count the first-row

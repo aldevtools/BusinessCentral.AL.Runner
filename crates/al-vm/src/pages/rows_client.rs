@@ -27,6 +27,8 @@ enum HeldAt {
     Row(usize),
     /// The untouched blank line below the rows.
     BlankLine,
+    /// The first row, with the line `New()` started below it still there (`RowBlock::new_line_below_first`).
+    FirstRowAboveNewLine,
     /// The view holds no row.
     NoRow,
 }
@@ -59,6 +61,7 @@ fn held_step(how: PageMethod, at: HeldAt, rows: usize, blank_line: bool) -> Opti
         (PageMethod::Last, HeldAt::Row(_)) => step(line, Some(rows - 1), true),
         (PageMethod::Last, HeldAt::BlankLine) => step(1, Some(rows - 1), true),
         (PageMethod::Last, HeldAt::NoRow) => step(2 * line, None, false),
+        (PageMethod::Next, HeldAt::FirstRowAboveNewLine) => step(1, None, true),
         (PageMethod::Next, HeldAt::Row(i)) if i + 1 < rows => step(0, Some(i + 1), true),
         (PageMethod::Next, HeldAt::Row(_)) => step(line, None, blank_line),
         (PageMethod::Previous, HeldAt::Row(i)) if i > 0 => step(0, Some(i - 1), true),
@@ -165,10 +168,11 @@ impl Session {
             Cursor::Row if !draft => {
                 let key = self.row_key(&rec)?;
                 let s = st.borrow();
-                Ok(s.window
-                    .iter()
-                    .position(|w| Self::same_key(&w.key, &key))
-                    .map(HeldAt::Row))
+                let at = s.window.iter().position(|w| Self::same_key(&w.key, &key));
+                Ok(at.map(|i| match i {
+                    0 if s.window.new_line_below_first && !dirty => HeldAt::FirstRowAboveNewLine,
+                    i => HeldAt::Row(i),
+                }))
             }
             _ => Ok(None),
         }
@@ -192,7 +196,9 @@ impl Session {
             // Without OnFindRecord a First on an unchanged first row is served by the pinned rules (`move_in_client_rows`).
             (PageMethod::First, HeldAt::Row(0)) => asks_page || dirty,
             (PageMethod::Last, HeldAt::Row(i)) => i + 1 == rows && !dirty && (asks_page || st.borrow().new_line),
+            (_, HeldAt::FirstRowAboveNewLine) => true,
             // Off the blank line the pinned lists keep their own rule (`off_new_line_pinned`).
+            (PageMethod::First, HeldAt::BlankLine) => asks_page || self.off_new_line_pinned(st, how)? != Some(true),
             (_, HeldAt::BlankLine) => asks_page || self.off_new_line_pinned(st, how)? == Some(false),
             (_, HeldAt::NoRow) => asks_page,
             _ => false,
@@ -240,9 +246,12 @@ impl Session {
             return Ok(None);
         };
         assume(Assumption::PageMovesInHeldRows);
-        if at == HeldAt::BlankLine {
-            st.borrow_mut().take_after_new();
-        }
+        let anchor = match at {
+            HeldAt::BlankLine => st.borrow_mut().take_after_new(),
+            // Back on the line below the first row, as `New()` left it.
+            HeldAt::FirstRowAboveNewLine => Some(self.page_rec(st).borrow().fields.to_vec()),
+            _ => None,
+        };
         for _ in 0..step.blank_lines {
             self.land_on_new_line(st)?;
         }
@@ -253,6 +262,15 @@ impl Session {
                 s.cursor = Cursor::Row;
             }
             self.read_client_row(st, row)?;
+        }
+        if at == HeldAt::FirstRowAboveNewLine {
+            st.borrow_mut().after_new = anchor;
+        } else if let (PageMethod::First, Some(anchor)) = (how, anchor) {
+            let rec = self.page_rec(st);
+            let key = self.table(&rec)?.primary_key(&anchor);
+            let mut s = st.borrow_mut();
+            let below_first = s.window.first().is_some_and(|w| Self::same_key(&w.key, &key));
+            s.window.new_line_below_first = below_first;
         }
         Ok(Some(step.answer))
     }
