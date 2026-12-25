@@ -1,0 +1,11 @@
+# Main reads the next record from the records it held before the triggers wrote; head takes Next() on the element record, as BC 28.5 does.
+NB XW Tests::Text_DESC	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
+NB XW Tests::Text_HIGH	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
+NB XW Tests::Text_KEY	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
+NB XW Tests::Text_KEYDESC	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
+NB XW Tests::Text_RENHIGH	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
+NB XW Tests::Text_RENMID	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
+NB XW Tests::Text_RESET_View	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
+NB XW Tests::Text_TO10	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
+NB XW Tests::Text_TO30	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
+NB XW Tests::Text_ZERO	ASSUMED xmlport-text-once-element (BC 28.5 cells, corpus PR 2678)
