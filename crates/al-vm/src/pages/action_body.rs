@@ -24,7 +24,7 @@ impl Session {
         element: &str,
         before_ext: ExtTriggers,
         after: ExtTriggers,
-        shown_outer: Option<Vec<Value>>,
+        shown_outer: Option<Box<crate::pages::state::ShownRow>>,
         no_edit: bool,
     ) -> Result<Value, Signal> {
         self.filter_reading_action_started(st);
