@@ -241,8 +241,9 @@ impl super::Lowerer<'_> {
         }
     }
 
-    /// The value of argument `i` of the builtin `id`, as it is; a Variant passed as the fill of `PadLeft` or `PadRight` is
-    /// converted as into a by-value Char parameter (`al_builtins::conv::AS_PAD_FILL`).
+    /// The value of argument `i` of the builtin `id`, as it is; a value that is a Variant when the code runs, passed as the
+    /// fill of `PadLeft` or `PadRight`, is converted here: a `Variant` (`al_builtins::conv::AS_PAD_FILL`), and the `Value`,
+    /// `GetRangeMin` or `GetRangeMax` of a FieldRef, which the checker types as Unknown (`AS_PAD_FIELD_FILL`).
     pub(super) fn builtin_value_arg(&mut self, id: &str, i: usize, a: &al_syntax::SyntaxNode) -> super::L<al_ir::Expr> {
         let value = self.expr(a)?;
         let fill = i == 1
@@ -255,10 +256,18 @@ impl super::Lowerer<'_> {
                     | "TextConst.PadLeft#1"
                     | "TextConst.PadRight#1"
             );
+        let from_field = ["FieldRef.Value#1", "FieldRef.GetRangeMin#1", "FieldRef.GetRangeMax#1"]
+            .iter()
+            .any(|id| super::convert::is_builtin(&value, id));
+        let entry = if from_field {
+            al_builtins::conv::AS_PAD_FIELD_FILL
+        } else if matches!(self.ty_ref(a), Ty::Variant) {
+            al_builtins::conv::AS_PAD_FILL
+        } else {
+            return Ok(value);
+        };
         match kind(&Ty::Char).and_then(al_builtins::conv::kind_code) {
-            Some(code) if fill && matches!(self.ty_ref(a), Ty::Variant) => {
-                into_call(value, code | al_builtins::conv::AS_PAD_FILL)
-            }
+            Some(code) if fill => into_call(value, code | entry),
             _ => Ok(value),
         }
     }

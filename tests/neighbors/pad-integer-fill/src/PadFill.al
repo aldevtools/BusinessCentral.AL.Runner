@@ -176,6 +176,106 @@ codeunit 79100 "Pad Fill Neighbors"
             Error('%1', GetLastErrorText());
     end;
 
+    [Test]
+    procedure FieldRefALetterText()
+    var
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+        Result: Text;
+    begin
+        RecRef.Open(Database::"Pad Fill Row", true);
+        FldRef := RecRef.Field(3);
+        FldRef.Value := 'x';
+        asserterror Result := 'ab'.PadLeft(4, FldRef.Value);
+        if GetLastErrorText() <> 'Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavText to System.Char.' then
+            Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure FieldRefATwoDigitText()
+    var
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+        Result: Text;
+    begin
+        RecRef.Open(Database::"Pad Fill Row", true);
+        FldRef := RecRef.Field(3);
+        FldRef.Value := '12';
+        asserterror Result := 'ab'.PadLeft(4, FldRef.Value);
+        if GetLastErrorText() <> 'Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavText to System.Char.' then
+            Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure FieldRefDecimalFraction()
+    var
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+        Result: Text;
+    begin
+        RecRef.Open(Database::"Pad Fill Row", true);
+        FldRef := RecRef.Field(2);
+        FldRef.Value := 65.5;
+        asserterror Result := 'ab'.PadLeft(4, FldRef.Value);
+        if GetLastErrorText() <> 'Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 65.5 to System.Char.' then
+            Error('%1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure FieldRefBoolean()
+    var
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+        Result: Text;
+    begin
+        RecRef.Open(Database::"Pad Fill Row", true);
+        FldRef := RecRef.Field(4);
+        FldRef.Value := true;
+        Result := 'ab'.PadLeft(4, FldRef.Value);
+        if StrLen(Result) <> 4 then
+            Error('%1', Result);
+    end;
+
+    [Test]
+    procedure FieldRefRangeMinInteger()
+    var
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+        Result: Text;
+    begin
+        RecRef.Open(Database::"Pad Fill Row", true);
+        FldRef := RecRef.Field(1);
+        FldRef.SetRange(65);
+        Result := 'ab'.PadLeft(4, FldRef.GetRangeMin);
+        if Result <> 'AAab' then
+            Error('%1', Result);
+    end;
+
+    [Test]
+    procedure RecordRangeMinInteger()
+    var
+        Row: Record "Pad Fill Row" temporary;
+        Result: Text;
+    begin
+        Row.SetRange(IntegerValue, 65);
+        Result := 'ab'.PadLeft(4, Row.GetRangeMin(IntegerValue));
+        if Result <> 'AAab' then
+            Error('%1', Result);
+    end;
+
+    [Test]
+    procedure VariantHoldingAnEmptyCode()
+    var
+        Value: Code[10];
+        Fill: Variant;
+        Result: Text;
+    begin
+        Fill := Value;
+        asserterror Result := 'ab'.PadLeft(4, Fill);
+        if GetLastErrorText() <> 'The expression Variant cannot be type-converted to a Char value.' then
+            Error('%1', GetLastErrorText());
+    end;
+
     // The refused shapes run last: a test after a refused one is flagged.
     [Test]
     procedure SurrogateFromAnInteger()

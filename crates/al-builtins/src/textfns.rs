@@ -622,6 +622,8 @@ fn pad_fill(v: &Value) -> Result<crate::text::Txt, Signal> {
 /// Pad_VariantErrorBigInteger3000000000). A Char and a Text or Code of one UTF-16 unit are the fill as they are
 /// (Pad_VariantChar65, Pad_VariantTextX); a kind no case measures goes on as it is, too.
 pub(crate) fn pad_fill_variant(v: Value) -> Result<Value, Signal> {
+    // A held Option field converts by its ordinal (corpus-pr2846:"TXT Integer As Char Tests"/Pad_FieldRefOption).
+    let v = crate::conv::option_field_variant::read(v, false);
     let measured = match &v {
         Value::Text(_) | Value::Code(_) => text_of(&v).is_none_or(|t| t.encode_utf16().count() != 1),
         Value::Boolean(_) | Value::Enum(..) => true,
@@ -649,6 +651,25 @@ pub(crate) fn pad_fill_variant(v: Value) -> Result<Value, Signal> {
         }
     }
     crate::ops::convert(crate::conv::variant_into(v, &char_type)?, &char_type)
+}
+
+/// A `FieldRef`'s `Value`, `GetRangeMin` or `GetRangeMax` passed as the fill. A Text or Code value raises whatever it holds
+/// (corpus-pr2846:"TXT Integer As Char Tests"/Pad_FieldRefErrorTextX, Pad_FieldRefErrorText12, Pad_FieldRefErrorCodeEmpty,
+/// Pad_FieldRefRangeErrorText12); every other value converts as the same value held by a Variant does, where a number
+/// takes the errors of a plain number (Pad_FieldRefErrorDecimalFraction, Pad_FieldRefBooleanTrue, Pad_FieldRefEnum).
+pub(crate) fn pad_fill_field(v: Value) -> Result<Value, Signal> {
+    let v = crate::conv::option_field_variant::read(v, false);
+    let nav_type = match &v {
+        Value::Text(_) => "NavText",
+        Value::Code(_) => "NavCode",
+        v if is_number_fill(v) => return Ok(v.clone()),
+        _ => return pad_fill_variant(v),
+    };
+    assume(Assumption::PadFillNumberAsChar);
+    raise(
+        &format!("Unable to convert from Microsoft.Dynamics.Nav.Runtime.{nav_type} to System.Char."),
+        "Conversion",
+    )
 }
 
 fn pad(r: &Option<&mut Value>, a: &[Value], left: bool) -> NResult {

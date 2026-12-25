@@ -77,6 +77,9 @@ pub const RAISES_TYPE_CONVERSION: i32 = 1 << 14;
 /// (`textfns::pad_fill_variant`).
 pub const AS_PAD_FILL: i32 = 1 << 15;
 
+/// As [`AS_PAD_FILL`], for a `FieldRef`'s `Value`, `GetRangeMin` or `GetRangeMax` (`textfns::pad_fill_field`).
+pub const AS_PAD_FIELD_FILL: i32 = 1 << 16;
+
 /// The text of the TypeConversion of a Variant into a Text (`code`: a Code) place in `language`; `None` where no case pins
 /// it. English; German into a Text (corpus:"LT P147 Date To Text"/P147_DateVariant_German); Danish (corpus PR 2594,
 /// localization/app-xliff/TranslatedOptionSwitchDa.al, measured for a held Option field).
@@ -136,6 +139,9 @@ fn into_slot(v: Value, a: &[Value]) -> Result<Value, Signal> {
     }
     if code & AS_PAD_FILL != 0 {
         return crate::textfns::pad_fill_variant(v);
+    }
+    if code & AS_PAD_FIELD_FILL != 0 {
+        return crate::textfns::pad_fill_field(v);
     }
     match target_of(code) {
         Some(t) => variant_into(v, &t),

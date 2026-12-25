@@ -356,3 +356,42 @@ fn a_number_as_the_pad_fill_is_converted_into_the_char_and_flagged() {
     assert_eq!(text(r), "xxabab**");
     assert!(!flagged);
 }
+
+#[test]
+fn a_fieldref_value_as_the_pad_fill_raises_for_a_text_and_converts_a_boolean() {
+    // "TXT Integer As Char Tests" (assumption pad-fill-number-as-char): Pad_FieldRefErrorTextX, Pad_FieldRefBooleanTrue,
+    // Pad_FieldRefRangeMinInteger65.
+    let src = r#"table 50101 T { fields { field(1; Id; Integer) { } field(2; Data; Text[10]) { } field(3; Flag; Boolean) { } }
+        keys { key(PK; Id) { } } }
+        codeunit 50100 C {
+        procedure LetterText(): Text
+        var R: RecordRef; F: FieldRef; T: Text;
+        begin
+            R.Open(Database::T, true); F := R.Field(2); F.Value := 'x';
+            asserterror T := 'ab'.PadLeft(4, F.Value);
+            exit(GetLastErrorText() + '|' + GetLastErrorCode());
+        end;
+        procedure BooleanAndRange(): Text
+        var R: RecordRef; F: FieldRef; T: Text; C: Char;
+        begin
+            R.Open(Database::T, true); F := R.Field(3); F.Value := true;
+            T := 'ab'.PadLeft(3, F.Value);
+            C := T[1];
+            F := R.Field(1); F.SetRange(65);
+            exit(Format(C + 0) + '|' + 'ab'.PadLeft(3, F.GetRangeMin));
+        end; }"#;
+    let call = |procedure: &str| {
+        take_hits();
+        let r = al_testkit::run_with(src, "C", procedure, vec![]).map(|(v, _)| v);
+        (r, take_hits().contains(&Assumption::PadFillNumberAsChar))
+    };
+    let (r, flagged) = call("LetterText");
+    assert_eq!(
+        text(r),
+        "Unable to convert from Microsoft.Dynamics.Nav.Runtime.NavText to System.Char.|Conversion"
+    );
+    assert!(flagged);
+    let (r, flagged) = call("BooleanAndRange");
+    assert_eq!(text(r), "1|Aab");
+    assert!(flagged);
+}
