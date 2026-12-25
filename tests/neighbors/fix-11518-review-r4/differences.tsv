@@ -217,3 +217,27 @@ R8 Doc Rep Tests::Rep_Z0_0	ASSUMED modal-builtin-ok-cancel-shapes
 R6 Action Tests::LookupModeSetByAPageAction	ASSUMED modal-builtin-ok-cancel-shapes a row is shown: OK is there and enabled in both lookup modes (corpus PR 2700, PGA BX L Tests)
 R8 Switch Tests::Doc_EditableOff	ASSUMED modal-builtin-ok-cancel-shapes Document with a repeater: LookupOkShapesDocument.al; the page switch: LookupOkShapes*More.al (corpus PR 2804)
 R8 Switch Tests::Doc_ModifyOff	ASSUMED modal-builtin-ok-cancel-shapes Document with a repeater: LookupOkShapesDocument.al; the page switch: LookupOkShapes*More.al (corpus PR 2804)
+R4 C Tests::Find_S_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
+R4 C Tests::Find_VE_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
+R4 C Tests::Find_VL_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
+R4 C Tests::Find_Z0_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
+R4 C Tests::GNewFlt_S_2	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
+R4 C Tests::GNewFlt_VL_2	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
+R4 C Tests::Plain_S_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
+R4 C Tests::Plain_VE_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
+R4 C Tests::Plain_VL_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
+R4 C Tests::Plain_Z0_0	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
+R4 L Tests::Find_S_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
+R4 L Tests::Find_VE_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
+R4 L Tests::Find_VL_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
+R4 L Tests::Find_Z0_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
+R4 L Tests::GNewFlt_S_2	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
+R4 L Tests::GNewFlt_VL_2	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
+R4 L Tests::Plain_S_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
+R4 L Tests::Plain_VE_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
+R4 L Tests::Plain_VL_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
+R4 L Tests::Plain_Z0_0	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
+R5 C Tests::MdGFil_S_1	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
+R5 C Tests::MdGFil_VL_1	PINNED corpus:"LT Y61 Stored Rec To Temp Card"/G617b_RecordFilteredToNoRow
+R5 L Tests::MdGFil_S_1	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok
+R5 L Tests::MdGFil_VL_1	PINNED corpus:"LT Y9 Lookup No Row"/Y9_Lookup_RunModalIdRec_EmptyTable_Ok

@@ -11,5 +11,5 @@ NB BE Tests::EmptyWorksheetLookup	ASSUMED modal-builtin-ok-cancel-shapes
 NB BE Tests::EmptyWorksheetLookupNotEditable	ASSUMED modal-builtin-ok-cancel-shapes
 NB BE Tests::EmptyWorksheetLookupWithoutInsert	ASSUMED modal-builtin-ok-cancel-shapes
 NB BE Tests::LookupListWhoseFindTriggerAnswersNoRow	ASSUMED modal-builtin-ok-cancel-shapes
-NB BE Tests::LookupModeSetAgainByARowTrigger	ASSUMED modal-builtin-ok-cancel-shapes a row is shown: OK is there and enabled in both lookup modes (corpus PR 2700, PGA BX L Tests)
-NB BE Tests::LookupModeSetByOnInit	ASSUMED modal-builtin-ok-cancel-shapes a row is shown: OK is there and enabled in both lookup modes (corpus PR 2700, PGA BX L Tests)
+NB BE Tests::LookupModeSetAgainByARowTrigger	ASSUMED modal-builtin-ok-cancel-shapes,ran-after-refused-step a row is shown: OK is there and enabled in both lookup modes (corpus PR 2700, PGA BX L Tests)
+NB BE Tests::LookupModeSetByOnInit	ASSUMED modal-builtin-ok-cancel-shapes,ran-after-refused-step a row is shown: OK is there and enabled in both lookup modes (corpus PR 2700, PGA BX L Tests)
