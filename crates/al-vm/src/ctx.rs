@@ -380,6 +380,10 @@ impl al_builtins::native::Ctx for Session {
         self.note_other_tx_call();
         Some(&mut self.media)
     }
+    fn note_media_set_import(&mut self, set: [u8; 16], member: [u8; 16]) {
+        self.bg_note_set_import(set, member);
+    }
+
     fn is_stored_tenant_media_id(&mut self, id: [u8; 16]) -> bool {
         Session::is_stored_tenant_media_id(self, id)
     }
