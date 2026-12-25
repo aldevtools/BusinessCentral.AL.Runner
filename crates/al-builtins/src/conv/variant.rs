@@ -63,7 +63,8 @@ pub const AT_ASSIGNMENT: i32 = 1 << 12;
 pub const FROM_VARIABLE: i32 = 1 << 14;
 
 /// Added to [`FROM_VARIABLE`] where the target is a Text or Code field (corpus:"LT Y31 Cv Variant"/Variant_To_FText10,
-/// corpus:"LT Y31 Cv Variant"/Variant_To_FCode10): a content that does not raise is handed on as it is, the field write converts it; a Byte is its character.
+/// corpus:"LT Y31 Cv Variant"/Variant_To_FCode10): a content that does not raise is handed on as it is, the field write converts
+/// it; a Byte is its character.
 pub const INTO_FIELD: i32 = 1 << 15;
 
 const PLACES: i32 = FROM_VARIABLE | INTO_FIELD | BY_VALUE_ARGUMENT;
@@ -95,8 +96,8 @@ pub fn raises_unread(args: &[Value]) -> bool {
     matches!(args, [v, Value::Integer(code)] if code & FROM_VARIABLE != 0 && raises_into_text(v))
 }
 
-/// Added at a by-value Text or Code argument: a content that raises is handed on as it is and the callee's binding raises,
-/// inside the TryFunction when the callee is one (al-vm `Session::call_inner`; corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers).
+/// Added at a by-value Text or Code argument: a content that raises is handed on as it is and the callee's binding raises
+/// (al-vm `Session::call_inner`; corpus:"LT VarNum Text Param"/TextParam_ByValue_VariantNumbers).
 pub const BY_VALUE_ARGUMENT: i32 = 1 << 16;
 
 /// The text of the TypeConversion of a Variant into a Text (`code`: a Code) place in `language`; `None` where no case pins
