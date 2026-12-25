@@ -556,7 +556,7 @@ codeunit 78625 "NB OVH Tests"
     end;
 
     [Test]
-    procedure Refused_PartOfFailedHost()
+    procedure Served_PartOfFailedHost()
     var
         P: TestPage "NB OVH Host";
     begin

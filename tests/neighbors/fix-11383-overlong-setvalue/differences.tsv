@@ -36,7 +36,7 @@ NB OVH Tests::Served_Modal_LookupCancel	ASSUMED overlong-entry-held-for-save (co
 NB OVH Tests::Served_Modal_Conf_No	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVH Tests::Served_Modal_Part_OK	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVH Tests::Refused_TwoParts_Close	REFUSED Close of a page whose save failed on an entry longer than its field while a later part holds another one
-NB OVH Tests::Refused_PartOfFailedHost	REFUSED SetValue on a part of a page whose save failed on an entry longer than its field
+NB OVH Tests::Served_PartOfFailedHost	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
 NB OVH Tests::Refused_Lookup_AfterFailedStep	REFUSED Lookup on a page whose save failed on an entry longer than its field
 NB OVD Tests::Served_Conf_Prev	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
 NB OVD Tests::Served_Conf_First	ASSUMED overlong-entry-held-for-save (corpus PR 2633)
@@ -132,7 +132,7 @@ NB OVM Last Row Tests::C_E1S1Miss	ASSUMED overlong-entry-held-for-save,ran-after
 NB OVM Last Row Tests::C_E2S1Miss	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
 NB OVM Last Row Tests::D_D3First	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
 NB OVM Last Row Tests::D_E2S1Miss	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
-NB OVM Last Row Tests::FindTrg_LastNext	REFUSED Next() off the last row of a List host with OnFindRecord or OnNextRecord while a part holds an entry
+NB OVM Last Row Tests::FindTrg_LastNext	REFUSED Next() off the last row of a host with OnFindRecord or OnNextRecord while a part holds an entry
 NB OVM Last Row Tests::L_C1Key3	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
 NB OVM Last Row Tests::L_C1Next	REFUSED TestPage.Next() of a host on its new line while a part holds an entry
 NB OVM Last Row Tests::L_C3Key3	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
@@ -143,7 +143,7 @@ NB OVM Last Row Tests::L_D3Key1	ASSUMED overlong-entry-held-for-save,ran-after-r
 NB OVM Last Row Tests::L_D3Next	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
 NB OVM Last Row Tests::L_E1S1Miss	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
 NB OVM Last Row Tests::L_E3S2Miss	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
-NB OVM Last Row Tests::NextTrg_LastNext	REFUSED Next() off the last row of a List host with OnFindRecord or OnNextRecord while a part holds an entry
+NB OVM Last Row Tests::NextTrg_LastNext	REFUSED Next() off the last row of a host with OnFindRecord or OnNextRecord while a part holds an entry
 NB OVM Last Row Tests::NoIns_LastNext	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
 NB OVM Last Row Tests::NoIns_LastNextNext	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
 NB OVM Last Row Tests::NoIns_MidNext	ASSUMED overlong-entry-held-for-save,ran-after-refused-step (corpus PR 2633)
