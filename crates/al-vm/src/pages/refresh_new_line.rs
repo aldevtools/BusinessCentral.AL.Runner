@@ -478,30 +478,19 @@ impl Session {
     /// running one, and none of them failed; with `after_one_failed`, one earlier SetValue of a control bound to a page variable
     /// failed too, and it is the call that marked the failed step of `failed_step_blank.rs` (`failed_step_call`).
     pub(super) fn only_var_control_written(&self, st: &St, after_one_failed: bool) -> bool {
-        self.var_control_written_after(st, after_one_failed, false)
-    }
-
-    /// `only_var_control_written`, with the calls of the left-row cells (`validate_left_row.rs`) when `left_row_cell`: `GoToKey`
-    /// calls among the earlier calls, and one gap of a DeleteAll of another table between two calls (`TreeGap::DeletedOtherTable`).
-    pub(super) fn var_control_written_after(&self, st: &St, after_one_failed: bool, left_row_cell: bool) -> bool {
         let engine = self.engine();
         let var_write = |call: TestCall| matches!(call, TestCall::Write(i) if matches!(page_of(&engine, st).controls[i].binding, ir::Binding::Var(_)));
         let s = st.borrow();
-        let known = !s.tree_calls_unknown
-            || (left_row_cell
-                && s.tree_gap == crate::pages::tree_gap::TreeGap::DeletedOtherTable
-                && crate::pages::pinned_shape::tree_calls_all_kept(&s));
-        if s.host.is_some() || !known || s.tree_calls.iter().any(|c| c.part.is_some()) {
+        if s.host.is_some() || s.tree_calls_unknown || s.tree_calls.iter().any(|c| c.part.is_some()) {
             return false;
         }
         let Some((running, earlier)) = s.tree_calls.split_last() else {
             return false;
         };
-        let reads = earlier.iter().filter(|c| !c.failed).all(|c| {
-            (c.call == TestCall::Read
-                || (left_row_cell && c.call == TestCall::Page(al_builtins::page_op::PageMethod::GoToKey)))
-                && !c.no
-        });
+        let reads = earlier
+            .iter()
+            .filter(|c| !c.failed)
+            .all(|c| c.call == TestCall::Read && !c.no);
         let failed: Vec<(usize, TestCall)> = earlier
             .iter()
             .enumerate()
