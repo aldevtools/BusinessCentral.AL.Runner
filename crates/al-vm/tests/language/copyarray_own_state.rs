@@ -33,6 +33,12 @@ codeunit 50101 Consumer {
         CopyArray(B, T, 1);
         exit(B[1].Code + '|' + Format(B[1].Count()) + '|' + Format(B[2].Count()) + '|' + Format(T[1].Count()));
     end;
+    procedure OntoItself(): Text
+    begin
+        Fill(); A[1].Name := 'a'; A[2].Name := 'b'; A[2].SetRange(Name, 'b');
+        CopyArray(A, A, 1);
+        exit(A[1].Name + '|' + A[2].Name + '|' + A[2].GetFilters());
+    end;
     procedure RowOfTwo(): Text
     var B: array[2, 2] of Record "X Rec";
     begin
@@ -77,4 +83,10 @@ fn a_row_of_a_two_dimensional_destination_takes_the_values() {
 fn a_variant_element_copies_its_record_and_shares_its_codeunit() {
     gives("InVariant", "A1|2");
     gives("Shared", "5|0");
+}
+
+/// Main panicked here ("RefCell already borrowed"): the two arguments are one array.
+#[test]
+fn an_array_copied_onto_itself_stays_as_it_is() {
+    gives("OntoItself", "a|b|Name: b");
 }

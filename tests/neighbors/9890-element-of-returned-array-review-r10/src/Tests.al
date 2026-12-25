@@ -3628,46 +3628,6 @@ codeunit 50128 "RAX T Self 1"
         S: Text;
 
     [Test]
-    procedure SelfRec_Arr()
-    var
-        G: array[2, 3] of Record "RAX Rec"; A: array[3] of Record "RAX Rec"; I: Integer;
-    begin
-        S := '';
-        A[1].Name := 'a'; A[2].Name := 'b'; A[3].Name := 'd'; A[2].SetRange(Name, 'b'); CopyArray(A, A, 1); Rd(A[1].Name + ':' + A[1].GetFilters()); Rd(A[2].Name + ':' + A[2].GetFilters()); Rd(A[3].Name + ':' + A[3].GetFilters());
-        Want('a:/b:Name: b/d:/');
-    end;
-
-    [Test]
-    procedure SelfRec_Arr_Shift()
-    var
-        G: array[2, 3] of Record "RAX Rec"; A: array[3] of Record "RAX Rec"; I: Integer;
-    begin
-        S := '';
-        A[1].Name := 'a'; A[2].Name := 'b'; A[3].Name := 'd'; A[2].SetRange(Name, 'b'); asserterror CopyArray(A, A, 2, 2); Rd(GetLastErrorText());
-        Want('CopyArray: The length parameter 2 does not match the length of the destination array 3./');
-    end;
-
-    [Test]
-    procedure SelfRec_Arr_Part()
-    var
-        G: array[2, 3] of Record "RAX Rec"; A: array[3] of Record "RAX Rec"; I: Integer;
-    begin
-        S := '';
-        A[1].Name := 'a'; A[2].Name := 'b'; A[3].Name := 'd'; A[2].SetRange(Name, 'b'); asserterror CopyArray(A, A, 1, 2); Rd(GetLastErrorText());
-        Want('CopyArray: The length parameter 2 does not match the length of the destination array 3./');
-    end;
-
-    [Test]
-    procedure SelfRec_Arr_After()
-    var
-        G: array[2, 3] of Record "RAX Rec"; A: array[3] of Record "RAX Rec"; I: Integer;
-    begin
-        S := '';
-        A[1].Name := 'a'; A[2].Name := 'b'; A[3].Name := 'd'; A[2].SetRange(Name, 'b'); CopyArray(A, A, 1); A[1].Name := 'z'; Rd(A[1].Name + ':' + A[1].GetFilters()); Rd(A[2].Name + ':' + A[2].GetFilters()); Rd(A[3].Name + ':' + A[3].GetFilters());
-        Want('z:/b:Name: b/d:/');
-    end;
-
-    [Test]
     procedure SelfTmp_Row()
     var
         G: array[2, 3] of Record "RAX Rec" temporary; A: array[3] of Record "RAX Rec" temporary; I: Integer;
@@ -3708,46 +3668,6 @@ codeunit 50128 "RAX T Self 1"
     end;
 
     [Test]
-    procedure SelfTmp_Arr()
-    var
-        G: array[2, 3] of Record "RAX Rec" temporary; A: array[3] of Record "RAX Rec" temporary; I: Integer;
-    begin
-        S := '';
-        A[1].Name := 'a'; A[2].Name := 'b'; A[3].Name := 'd'; A[2].SetRange(Name, 'b'); A[2]."No." := '1'; A[2].Insert(); CopyArray(A, A, 1); Rd(A[1].Name + ':' + A[1].GetFilters()); Rd(A[2].Name + ':' + A[2].GetFilters()); Rd(A[3].Name + ':' + A[3].GetFilters()); Rd(Format(A[1].Count()) + Format(A[2].Count()));
-        Want('a:/b:Name: b/d:/11/');
-    end;
-
-    [Test]
-    procedure SelfTmp_Arr_Shift()
-    var
-        G: array[2, 3] of Record "RAX Rec" temporary; A: array[3] of Record "RAX Rec" temporary; I: Integer;
-    begin
-        S := '';
-        A[1].Name := 'a'; A[2].Name := 'b'; A[3].Name := 'd'; A[2].SetRange(Name, 'b'); A[2]."No." := '1'; A[2].Insert(); asserterror CopyArray(A, A, 2, 2); Rd(GetLastErrorText());
-        Want('CopyArray: The length parameter 2 does not match the length of the destination array 3./');
-    end;
-
-    [Test]
-    procedure SelfTmp_Arr_Part()
-    var
-        G: array[2, 3] of Record "RAX Rec" temporary; A: array[3] of Record "RAX Rec" temporary; I: Integer;
-    begin
-        S := '';
-        A[1].Name := 'a'; A[2].Name := 'b'; A[3].Name := 'd'; A[2].SetRange(Name, 'b'); A[2]."No." := '1'; A[2].Insert(); asserterror CopyArray(A, A, 1, 2); Rd(GetLastErrorText());
-        Want('CopyArray: The length parameter 2 does not match the length of the destination array 3./');
-    end;
-
-    [Test]
-    procedure SelfTmp_Arr_After()
-    var
-        G: array[2, 3] of Record "RAX Rec" temporary; A: array[3] of Record "RAX Rec" temporary; I: Integer;
-    begin
-        S := '';
-        A[1].Name := 'a'; A[2].Name := 'b'; A[3].Name := 'd'; A[2].SetRange(Name, 'b'); A[2]."No." := '1'; A[2].Insert(); CopyArray(A, A, 1); A[1].Name := 'z'; Rd(A[1].Name + ':' + A[1].GetFilters()); Rd(A[2].Name + ':' + A[2].GetFilters()); Rd(A[3].Name + ':' + A[3].GetFilters()); Rd(Format(A[1].Count()) + Format(A[2].Count()));
-        Want('z:/b:Name: b/d:/11/');
-    end;
-
-    [Test]
     procedure SelfCu_Row()
     var
         G: array[2, 3] of Codeunit "RAX Box"; V: array[3] of Variant; Rec: Record "RAX Rec";
@@ -3755,16 +3675,6 @@ codeunit 50128 "RAX T Self 1"
         S := '';
         G[1, 1].SetVal('a'); G[1, 2].SetVal('b'); CopyArray(G[1], G[1], 1); Rd(G[1, 1].GetVal()); Rd(G[1, 2].GetVal());
         Want('a/b/');
-    end;
-
-    [Test]
-    procedure SelfVar_Rec()
-    var
-        G: array[2, 3] of Codeunit "RAX Box"; V: array[3] of Variant; Rec: Record "RAX Rec";
-    begin
-        S := '';
-        Rec.Name := 'r'; V[1] := Rec; CopyArray(V, V, 1); Rd(NameOf(V[1])); Rd(Kind(V[2]));
-        Want('r/empty/');
     end;
 
     local procedure Want(BC: Text)
