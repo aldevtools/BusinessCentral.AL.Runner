@@ -52,9 +52,9 @@ impl Session {
             || self.declares(&part, "onnextrecord")
             || self.declares(&part, "onaftergetrecord")
             || self.declares(&part, "onaftergetcurrrecord")
-            || ["onaftergetrecordevent", "onaftergetcurrrecordevent"]
-                .iter()
-                .any(|e| engine.events.is_subscribed(part.borrow().object as usize, e))
+            || engine
+                .events
+                .is_subscribed(part.borrow().object as usize, "onaftergetcurrrecordevent")
         {
             return Ok(Vec::new());
         }

@@ -779,6 +779,144 @@ codeunit 50100 "NB FAR Tests"
         Retype.Lines.Filter.SetFilter("Code", 'R3');
     end;
 
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure HostReset_ByKey()
+    var
+        Head: Record "NB FAR Head";
+        P: TestPage "NB FAR ByKey Host";
+    begin
+        Head.DeleteAll();
+        Head."Code" := 'H';
+        Head.Insert();
+        Seen := '';
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.Reset.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;| R2 R2' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure HostReset_Marked()
+    var
+        Head: Record "NB FAR Head";
+        P: TestPage "NB FAR Marked Host";
+    begin
+        Head.DeleteAll();
+        Head."Code" := 'H';
+        Head.Insert();
+        Seen := '';
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.Reset.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;| R2 R2' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure HostReset_Grouped()
+    var
+        Head: Record "NB FAR Head";
+        P: TestPage "NB FAR Grouped Host";
+    begin
+        Head.DeleteAll();
+        Head."Code" := 'H';
+        Head.Insert();
+        Seen := '';
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.Reset.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;| R2 R2' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure HostReset_OpenViewStored()
+    var
+        Head: Record "NB FAR Head";
+        P: TestPage "NB FAR Stored Host";
+    begin
+        Head.DeleteAll();
+        Head."Code" := 'H';
+        Head.Insert();
+        Seen := '';
+        P.OpenView();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.Reset.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;| R2 R2' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure HostReset_OpenEditStored()
+    var
+        Head: Record "NB FAR Head";
+        P: TestPage "NB FAR Stored Host";
+    begin
+        Head.DeleteAll();
+        Head."Code" := 'H';
+        Head.Insert();
+        Seen := '';
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.Reset.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;| R2 R2' then
+            Error('seen %1', Seen);
+    end;
+
+    [Test]
+    [HandlerFunctions('MessageHandler')]
+    procedure HostReset_OpenNew()
+    var
+        Head: Record "NB FAR Head";
+        P: TestPage "NB FAR Host";
+    begin
+        Head.DeleteAll();
+        Head."Code" := 'H';
+        Head.Insert();
+        Seen := '';
+        P.OpenNew();
+        P.Lines.Filter.SetFilter("Code", 'R2');
+        P.Reset.Invoke();
+        P.Peek.Invoke();
+        if P.Lines.First() then
+            repeat
+                Seen += ' ' + P.Lines.C.Value();
+            until not P.Lines.Next();
+        if Seen <> 'R2;| R2 R2' then
+            Error('seen %1', Seen);
+    end;
+
     [MessageHandler]
     procedure MessageHandler(Message: Text[1024])
     begin

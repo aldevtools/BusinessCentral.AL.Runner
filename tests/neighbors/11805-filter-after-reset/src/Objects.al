@@ -1732,3 +1732,440 @@ codeunit 50101 "NB FAR Sub"
     begin
     end;
 }
+
+page 50136 "NB FAR ByKey Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FAR Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(C; Rec."Code") { }
+                field(Qty; Rec.Qty) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(OwnReset) { trigger OnAction() begin Rec.Reset(); end; }
+            action(OwnFilter) { trigger OnAction() begin Rec.SetFilter(Qty, '1..2'); end; }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        foreach i in Numbers do begin
+            Rec.Init();
+            Rec."Code" := 'R' + Format(i);
+            Rec.Qty := i;
+            Rec."Head Code" := 'H';
+            Rec.Insert();
+        end;
+        Rec.SetCurrentKey(Qty);
+        if Rec.FindFirst() then;
+    end;
+
+    var
+        Numbers: List of [Integer];
+
+    trigger OnInit()
+    begin
+        Numbers.Add(1);
+        Numbers.Add(2);
+        Numbers.Add(3);
+    end;
+
+    procedure DoReset()
+    begin
+        Rec.Reset();
+    end;
+
+    procedure DoResetUpdate()
+    begin
+        Rec.Reset();
+        CurrPage.Update(false);
+    end;
+
+    procedure DoResetLast()
+    begin
+        Rec.Reset();
+        if Rec.FindLast() then;
+    end;
+
+    procedure DoQty()
+    begin
+        Rec.SetRange(Qty, 2, 3);
+    end;
+
+    procedure Shown(): Text
+    begin
+        exit(Rec.GetFilter("Code") + ';' + Rec.GetFilter(Qty));
+    end;
+}
+
+page 50137 "NB FAR ByKey Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB FAR ByKey Part") { }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Reset) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); end; }
+            action(ResetPartUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoResetUpdate(); end; }
+            action(ResetHostUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); CurrPage.Update(false); end; }
+            action(ResetThenError) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); Error('stop'); end; }
+            action(QtyOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(ResetLast) { trigger OnAction() begin CurrPage.Lines.Page.DoResetLast(); end; }
+            action(Qty) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
+        }
+    }
+}
+
+
+
+page 50138 "NB FAR Marked Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FAR Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(C; Rec."Code") { }
+                field(Qty; Rec.Qty) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(OwnReset) { trigger OnAction() begin Rec.Reset(); end; }
+            action(OwnFilter) { trigger OnAction() begin Rec.SetFilter(Qty, '1..2'); end; }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        foreach i in Numbers do begin
+            Rec.Init();
+            Rec."Code" := 'R' + Format(i);
+            Rec.Qty := i;
+            Rec."Head Code" := 'H';
+            Rec.Insert();
+        end;
+        if Rec.FindSet() then
+            repeat
+                Rec.Mark(true);
+            until Rec.Next() = 0;
+        Rec.MarkedOnly(true);
+        if Rec.FindFirst() then;
+    end;
+
+    var
+        Numbers: List of [Integer];
+
+    trigger OnInit()
+    begin
+        Numbers.Add(1);
+        Numbers.Add(2);
+        Numbers.Add(3);
+    end;
+
+    procedure DoReset()
+    begin
+        Rec.Reset();
+    end;
+
+    procedure DoResetUpdate()
+    begin
+        Rec.Reset();
+        CurrPage.Update(false);
+    end;
+
+    procedure DoResetLast()
+    begin
+        Rec.Reset();
+        if Rec.FindLast() then;
+    end;
+
+    procedure DoQty()
+    begin
+        Rec.SetRange(Qty, 2, 3);
+    end;
+
+    procedure Shown(): Text
+    begin
+        exit(Rec.GetFilter("Code") + ';' + Rec.GetFilter(Qty));
+    end;
+}
+
+page 50139 "NB FAR Marked Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB FAR Marked Part") { }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Reset) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); end; }
+            action(ResetPartUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoResetUpdate(); end; }
+            action(ResetHostUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); CurrPage.Update(false); end; }
+            action(ResetThenError) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); Error('stop'); end; }
+            action(QtyOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(ResetLast) { trigger OnAction() begin CurrPage.Lines.Page.DoResetLast(); end; }
+            action(Qty) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
+        }
+    }
+}
+
+
+
+page 50140 "NB FAR Grouped Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FAR Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(C; Rec."Code") { }
+                field(Qty; Rec.Qty) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(OwnReset) { trigger OnAction() begin Rec.Reset(); end; }
+            action(OwnFilter) { trigger OnAction() begin Rec.SetFilter(Qty, '1..2'); end; }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        foreach i in Numbers do begin
+            Rec.Init();
+            Rec."Code" := 'R' + Format(i);
+            Rec.Qty := i;
+            Rec."Head Code" := 'H';
+            Rec.Insert();
+        end;
+        Rec.FilterGroup(2);
+        Rec.SetRange(Qty, 1, 3);
+        Rec.FilterGroup(0);
+        if Rec.FindFirst() then;
+    end;
+
+    var
+        Numbers: List of [Integer];
+
+    trigger OnInit()
+    begin
+        Numbers.Add(1);
+        Numbers.Add(2);
+        Numbers.Add(3);
+    end;
+
+    procedure DoReset()
+    begin
+        Rec.Reset();
+    end;
+
+    procedure DoResetUpdate()
+    begin
+        Rec.Reset();
+        CurrPage.Update(false);
+    end;
+
+    procedure DoResetLast()
+    begin
+        Rec.Reset();
+        if Rec.FindLast() then;
+    end;
+
+    procedure DoQty()
+    begin
+        Rec.SetRange(Qty, 2, 3);
+    end;
+
+    procedure Shown(): Text
+    begin
+        exit(Rec.GetFilter("Code") + ';' + Rec.GetFilter(Qty));
+    end;
+}
+
+page 50141 "NB FAR Grouped Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB FAR Grouped Part") { }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Reset) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); end; }
+            action(ResetPartUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoResetUpdate(); end; }
+            action(ResetHostUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); CurrPage.Update(false); end; }
+            action(ResetThenError) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); Error('stop'); end; }
+            action(QtyOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(ResetLast) { trigger OnAction() begin CurrPage.Lines.Page.DoResetLast(); end; }
+            action(Qty) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
+        }
+    }
+}
+
+
+
+page 50142 "NB FAR Stored Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FAR Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(C; Rec."Code") { }
+                field(Qty; Rec.Qty) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(OwnReset) { trigger OnAction() begin Rec.Reset(); end; }
+            action(OwnFilter) { trigger OnAction() begin Rec.SetFilter(Qty, '1..2'); end; }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        Rec.DeleteAll();
+        foreach i in Numbers do begin
+            Rec.Init();
+            Rec."Code" := 'R' + Format(i);
+            Rec.Qty := i;
+            Rec."Head Code" := 'H';
+            Rec.Insert();
+        end;
+        if Rec.FindFirst() then;
+    end;
+
+    var
+        Numbers: List of [Integer];
+
+    trigger OnInit()
+    begin
+        Numbers.Add(1);
+        Numbers.Add(2);
+        Numbers.Add(3);
+    end;
+
+    procedure DoReset()
+    begin
+        Rec.Reset();
+    end;
+
+    procedure DoResetUpdate()
+    begin
+        Rec.Reset();
+        CurrPage.Update(false);
+    end;
+
+    procedure DoResetLast()
+    begin
+        Rec.Reset();
+        if Rec.FindLast() then;
+    end;
+
+    procedure DoQty()
+    begin
+        Rec.SetRange(Qty, 2, 3);
+    end;
+
+    procedure Shown(): Text
+    begin
+        exit(Rec.GetFilter("Code") + ';' + Rec.GetFilter(Qty));
+    end;
+}
+
+page 50143 "NB FAR Stored Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB FAR Stored Part") { }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Reset) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); end; }
+            action(ResetPartUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoResetUpdate(); end; }
+            action(ResetHostUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); CurrPage.Update(false); end; }
+            action(ResetThenError) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); Error('stop'); end; }
+            action(QtyOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(ResetLast) { trigger OnAction() begin CurrPage.Lines.Page.DoResetLast(); end; }
+            action(Qty) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
+        }
+    }
+}
+
+
