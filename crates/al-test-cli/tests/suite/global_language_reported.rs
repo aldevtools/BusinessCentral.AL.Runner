@@ -202,15 +202,15 @@ fn boolean_words_under_norwegian_and_swedish() {
     let flag = None;
     reports(&o, "FormatTrue1044", "Ja", flag);
     reports(&o, "FormatTrue1053", "Ja    ", flag);
-    refused(&o, "FormatFalse1044");
+    reports(&o, "FormatFalse1044", "Nei", flag);
     reports(&o, "EvaluateJa1044", "true|true", flag);
     reports(&o, "EvaluateJa1053", "true|true", flag);
     reports(&o, "EvaluateNei1044", "true|false", flag);
     reports(&o, "EvaluateNej1053", "true|false", flag);
     reports(&o, "EvaluateYes1044", "false|false", flag);
     reports(&o, "EvaluateOne1053", "true|true", flag);
-    refused(&o, "EvaluateNej1044");
-    refused(&o, "EvaluateZero1053");
+    reports(&o, "EvaluateNej1044", "false|false", flag);
+    reports(&o, "EvaluateZero1053", "true|false", flag);
 }
 
 // al-runner issue 8199 (the reporter's first test, unchanged).
@@ -472,7 +472,8 @@ codeunit 58321 T
         None,
     );
     refused(&o, "DanishDateTextUnderEnUsRegion");
-    refused(&o, "DanishTrueWord");
+    // corpus:"LT GL Filter Language"/BoolFilter_Words_Danish1030
+    assert_eq!(get(&o, "DanishTrueWord"), ("Pass", &[][..]));
     refused(&o, "OptionWordWithDigit");
     // corpus:"LT GL Filter NonMember"/Enum_NonMember_English1033
     assert_eq!(get(&o, "EnumNotAMember"), ("Pass", &[][..]));
@@ -544,12 +545,13 @@ fn option_non_member_neighbors() {
     }
 }
 
-// Round-2 review neighbors of al-runner issue 8197 shape 3: only Record.SetFilter with the whole text Ja, Nej or Yes as written.
+// Round-2 review neighbors of al-runner issue 8197 shape 3: only Record.SetFilter with a whole text the corpus
+// measures (corpus:"LT GL Filter Language"/BoolFilter_Words_Danish1030), as written.
 #[test]
 fn danish_boolean_filter_neighbors_refuse() {
     let rec = |stmt: &str| format!("var R: Record \"Ref Row\"; begin GlobalLanguage(1030); {stmt} end;");
     let bodies = [
-        ("Alternatives", rec("R.SetFilter(Active, 'Ja|Nej');")),
+        ("OtherOrder", rec("R.SetFilter(Active, 'Nej|Ja');")),
         ("NotEqual", rec("R.SetFilter(Active, '<>Ja');")),
         ("LeadingBlank", rec("R.SetFilter(Active, ' Ja');")),
         ("UpperCase", rec("R.SetFilter(Active, 'JA');")),
@@ -713,16 +715,12 @@ fn boolean_and_name_neighbors_of_round_two_refuse_or_stay_clean() {
             "var B: Boolean; begin GlobalLanguage(1053); asserterror Evaluate(B, 'Yes'); end;",
         ),
     ]);
-    for n in [
-        "NameOfDateTime",
-        "NameOfClosingDate",
-        "NameWidthZero",
-        "FormatTrueNumberOne",
-        "EvaluateUpperCase",
-        "EvaluateBlanks",
-        "EvaluateYesStatement",
-    ] {
+    for n in ["NameOfDateTime", "NameOfClosingDate", "NameWidthZero", "EvaluateBlanks"] {
         refused(&o, n);
     }
+    // corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Norwegian1044, corpus:"LT GL Boolean Words"/Boolean_FormatEvaluate_Swedish1053.
+    reports(&o, "FormatTrueNumberOne", "Ja", None);
+    reports(&o, "EvaluateUpperCase", "Ja", None);
+    assert_eq!(get(&o, "EvaluateYesStatement"), ("Pass", &[][..]));
     reports(&o, "NameOfUndefinedDate", "", None);
 }

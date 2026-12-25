@@ -285,6 +285,9 @@ impl Session {
         if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
             self.refuse_marked_since_open(&root)?;
         }
+        if self.writes_sourceless_view_blank_line(st, call) {
+            super::sourceless_host_filter::refuse_sourceless_host_filter()?;
+        }
         // A closed host opens again: the open starts the progress over.
         let served = root.borrow().open && root.borrow().sourceless_filter_served;
         if served && let Some(call) = call {
@@ -468,6 +471,7 @@ impl Session {
         if m == PageMethod::Ascending && args == 0 && Self::after_served_open(&Self::tree_root(st).0) {
             return None;
         }
+        Self::see_unseen_key_write(st, m);
         let call = match (control, m) {
             (None, _) => TestCall::Page(m),
             (Some(_), PageMethod::Value) if args == 0 => TestCall::Read,
@@ -947,10 +951,15 @@ impl Session {
 
     /// Whether page `st` declares property `name` once, as `true`.
     pub(super) fn page_property_true(&self, st: &St, name: &str) -> bool {
+        self.page_property_is(st, name, "true")
+    }
+
+    /// Whether page `st` declares property `name` once, as `value`.
+    pub(super) fn page_property_is(&self, st: &St, name: &str, value: &str) -> bool {
         let engine = self.engine();
         let props = &engine.program.objects[st.borrow().object as usize].properties;
         let mut found = props.iter().filter(|(k, _)| k.eq_ignore_ascii_case(name));
-        matches!((found.next(), found.next()), (Some((_, v)), None) if v.trim().eq_ignore_ascii_case("true"))
+        matches!((found.next(), found.next()), (Some((_, v)), None) if v.trim().eq_ignore_ascii_case(value))
     }
 
     /// Whether a write to field `field` of table object `table` and the insert or modify of its row run no code: the table has

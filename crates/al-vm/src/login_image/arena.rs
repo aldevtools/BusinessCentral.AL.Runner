@@ -106,6 +106,7 @@ pub(crate) struct QueryNode {
     pub(crate) filter_calls: Vec<(usize, ColumnFilterCall)>,
     pub(crate) top: Option<i32>,
     pub(crate) security_filtering: Option<i32>,
+    pub(crate) changed_while_open: bool,
     pub(crate) instance: Option<NodeId>,
     pub(crate) in_before_open: bool,
     pub(crate) closed: bool,
