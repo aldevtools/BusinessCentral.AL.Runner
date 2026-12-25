@@ -2,16 +2,19 @@
 //! `RecordState::field_descending`. Entry points: `field_direction` (by `recmeta.rs`), `sorting_bits`.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
-/// The bits of `RecordState::field_descending` that the fields of the sorting by key `key` of `t` have: those of the key and the
-/// primary key fields that follow it.
-pub(crate) fn sorting_bits(t: &TableDef, key: usize) -> u32 {
-    let fields = t.keys[key].len() + t.keys[0].iter().filter(|p| !t.keys[key].contains(p)).count();
+/// The bits of `RecordState::field_descending` that the fields of the sorting by `key` have: those of the key and the fields of the
+/// primary key `primary` that follow it.
+pub(crate) fn sorting_bits(key: &[usize], primary: &[usize]) -> u32 {
+    let fields = key.len() + primary.iter().filter(|p| !key.contains(p)).count();
     if fields >= 32 { u32::MAX } else { (1u32 << fields) - 1 }
 }
 
 impl Session {
-    /// `SetAscending(Field, Ascending)` and `GetAscending(Field)`.
+    /// `SetAscending(Field, Ascending)` and `GetAscending(Field)`. `SetAscending` on a data item that took a stored request page view
+    /// rests on assumption `report-ext-save-values` where the stored sorting decides whether it is accepted (cells Proc_SP_V_P and
+    /// Proc_SP_K_P of "RPT SVS Item Start Tests"); a read of the direction is marked as every read of that view is.
     pub(crate) fn field_direction(
         &mut self,
         method: RecordOp,
@@ -19,6 +22,20 @@ impl Session {
         t: &TableDef,
         args: &[Value],
     ) -> Result<Value, Signal> {
+        let without = (method == RecordOp::SetAscending)
+            .then(|| self.without_stored_view(rec))
+            .flatten();
+        let done = self.direction_of(method, rec, t, args);
+        if let Some(without) = without {
+            let t = self.table(&without)?;
+            if self.direction_of(method, &without, &t, args).is_ok() != done.is_ok() {
+                assume(Assumption::ReportExtSaveValues);
+            }
+        }
+        done
+    }
+
+    fn direction_of(&self, method: RecordOp, rec: &Rec, t: &TableDef, args: &[Value]) -> Result<Value, Signal> {
         let pos = arg_pos(args, 0)?;
         let key = rec.borrow().key;
         let Some(bit) = t.keys[key].iter().chain(&t.keys[0]).position(|&p| p == pos) else {
@@ -98,7 +115,7 @@ impl Session {
             // order (corpus:"LT P161 Sort Views"/P161_SetAscending_Single_AscendingMethodAndTies
             // `back.walk`).
             r.ascending = true;
-            r.field_descending = sorting_bits(t, key);
+            r.field_descending = sorting_bits(&t.keys[key], &t.keys[0]);
         }
         if ascending {
             r.field_descending &= !(1 << bit);

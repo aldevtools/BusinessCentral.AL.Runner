@@ -195,8 +195,13 @@ fn a_data_item_starts_from_oninitreport_and_the_stored_view() {
             continue;
         }
         assert_eq!(outcome, &Outcome::Pass, "{name}");
-        if name.starts_with("Procedure_SetAscending_OverAStoredDescending") {
-            assert_eq!(ids, &[Assumption::ReportExtSaveValues], "{name}");
+        // On the request page the run shows what it shows without the assumption, and `SetAscending` is accepted either way.
+        match name.as_str() {
+            "Procedure_SetAscending_OverAStoredDescending" | "Procedure_SetAscending_OverAStoredSorting" => {
+                assert_eq!(ids, &[Assumption::ReportExtSaveValues], "{name}")
+            }
+            "Procedure_SetAscending_OverAStoredDescending_Page" => assert_eq!(ids, &[], "{name}"),
+            _ => {}
         }
     }
 }

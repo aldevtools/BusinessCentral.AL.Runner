@@ -1,4 +1,4 @@
-use super::item_start::{ItemStart, ItemViewCopy, merge_stored};
+use super::item_start::{ItemStart, ItemViewCopy};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
@@ -351,7 +351,7 @@ impl Session {
         for (owner, slot, v) in stored.iter() {
             if let (None, Value::Record(stored)) = (owner, v) {
                 if let Value::Record(held) = &inst.borrow().globals[*slot] {
-                    merge_stored(&mut held.borrow_mut(), &stored.borrow());
+                    self.item_takes_stored(held, stored)?;
                 }
             }
             if matches!(v, Value::Record(_)) || !self.changes_run(object, *owner) {
