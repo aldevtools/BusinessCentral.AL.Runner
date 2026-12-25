@@ -2729,9 +2729,10 @@ fn own_alias_of_global(f: &Frame, g: usize) -> Option<usize> {
 /// objects, so their parameter already is the caller's variable.
 fn is_alias_scalar(v: &Value, param: &RtType) -> bool {
     // An unassigned Variant only: other types hold `Null` too and share it (corpus pull request 2825, Alias_OwnProcedure).
-    matches!((v, param), (Value::Null, RtType::Variant)) || matches!(
-        v,
-        Value::Boolean(_)
+    matches!((v, param), (Value::Null, RtType::Variant))
+        || matches!(
+            v,
+            Value::Boolean(_)
             | Value::Integer(_)
             | Value::BigInteger(_)
             | Value::Decimal(_)
@@ -2749,7 +2750,7 @@ fn is_alias_scalar(v: &Value, param: &RtType) -> bool {
             | Value::Enum(..)
             // Corpus pull request 2825, LabelInVariantReaders.al Alias_OwnProcedure.
             | Value::TextConst(..)
-    )
+        )
 }
 
 /// The counter of a `for` loop over Dates (corpus:"LT SyT Control Flow"/QX_ForLoop_DateControlVariable, QX_ForLoop_DateControlVariable): the

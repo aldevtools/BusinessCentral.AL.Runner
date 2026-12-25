@@ -230,7 +230,11 @@ fn a_label_in_a_table_procedure_is_a_text_constant() {
 fn a_label_raises_the_errors_of_a_text() {
     // The `(true)` text is asked only where BC measured it (`I := V`); elsewhere the runner refuses it.
     let error_of = |label: bool, text: &str, body: &str| {
-        let detailed = if body == "I := V;" { " + '|' + GetLastErrorText(true)" } else { "" };
+        let detailed = if body == "I := V;" {
+            " + '|' + GetLastErrorText(true)"
+        } else {
+            ""
+        };
         let src = format!(
             "table 50300 \"TC Row\" {{ fields {{ field(1; Name; Text[50]) {{ }} }} keys {{ key(PK; Name) {{ }} }} }}
             codeunit 50301 T {{ Subtype = Test; var Src: Label '{text}';
