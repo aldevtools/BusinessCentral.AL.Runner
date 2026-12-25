@@ -114,7 +114,11 @@ pub(super) fn format(
             Code::Integer => out.push_str(&grouped(abs.trunc(), thousand)),
             Code::IntegerThousand => {
                 let groups = grouped(abs.trunc(), Some(','));
-                out.push_str(&if point_named { super::element(groups, ctx) } else { groups });
+                out.push_str(&if point_named {
+                    super::element(groups, ctx)
+                } else {
+                    groups
+                });
             }
             Code::Decimals(width) => {
                 let digits = abs.fract().normalize().to_string();

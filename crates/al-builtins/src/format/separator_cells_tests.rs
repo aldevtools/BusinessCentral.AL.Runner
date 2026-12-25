@@ -105,8 +105,11 @@ fn format_strings_with_a_length_of_the_probe() {
         }
         // A Decimal cut in a positive length under a `<Comma` string is measured by the open probe only.
         let cuts = length > 0 && text(&v, 0, template, None).chars().count() > length as usize;
-        if cuts && template.contains("<Comma") && !template.starts_with("<Precision,1:1><Standard Format,0>")
-            && !hits.contains(&Assumption::FormatLengthNumberString) {
+        if cuts
+            && template.contains("<Comma")
+            && !template.starts_with("<Precision,1:1><Standard Format,0>")
+            && !hits.contains(&Assumption::FormatLengthNumberString)
+        {
             wrong.push(format!("{value} {length} {template}: unmarked"));
         }
     }
@@ -171,46 +174,86 @@ const LENGTH_CELLS: &[(&str, i32, &str, &str)] = &[
     ("1234.5", -3, "<Sign><Integer><Decimals,3><Comma,.>", "123"),
     ("1234.5", -10, "<Sign><Integer><Decimals,3><Comma,.>", "1234.50"),
     ("1234.5", -20, "<Sign><Integer><Decimals,3><Comma,.>", "1234.50"),
-    ("1234.5", 20, "<Sign><Integer><Decimals,3><Comma,.>", "             1234.50"),
+    (
+        "1234.5",
+        20,
+        "<Sign><Integer><Decimals,3><Comma,.>",
+        "             1234.50",
+    ),
     ("1234.5", 0, "<Precision,1:1><Standard Format,1><Comma,,>", "1234,5"),
     ("1234.5", 3, "<Precision,1:1><Standard Format,1><Comma,,>", "123"),
     ("1234.5", 6, "<Precision,1:1><Standard Format,1><Comma,,>", "1234,5"),
-    ("1234.5", 14, "<Precision,1:1><Standard Format,1><Comma,,>", "        1234,5"),
+    (
+        "1234.5",
+        14,
+        "<Precision,1:1><Standard Format,1><Comma,,>",
+        "        1234,5",
+    ),
     ("1234.5", -3, "<Precision,1:1><Standard Format,1><Comma,,>", "123"),
     ("1234.5", -6, "<Precision,1:1><Standard Format,1><Comma,,>", "1234,5"),
     ("1234.5", -14, "<Precision,1:1><Standard Format,1><Comma,,>", "1234,5"),
     ("-1234.5", 0, "<Precision,1:1><Standard Format,1><Comma,,>", "-1234,5"),
     ("-1234.5", 3, "<Precision,1:1><Standard Format,1><Comma,,>", "-12"),
     ("-1234.5", 6, "<Precision,1:1><Standard Format,1><Comma,,>", "-1234,"),
-    ("-1234.5", 14, "<Precision,1:1><Standard Format,1><Comma,,>", "       -1234,5"),
+    (
+        "-1234.5",
+        14,
+        "<Precision,1:1><Standard Format,1><Comma,,>",
+        "       -1234,5",
+    ),
     ("-1234.5", -3, "<Precision,1:1><Standard Format,1><Comma,,>", "-12"),
     ("-1234.5", -6, "<Precision,1:1><Standard Format,1><Comma,,>", "-1234,"),
     ("-1234.5", -14, "<Precision,1:1><Standard Format,1><Comma,,>", "-1234,5"),
     ("1234.5", 0, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234.5 "),
     ("1234.5", 3, "<Precision,1:1><Standard Format,3><Comma,,>", "1,2"),
     ("1234.5", 6, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234."),
-    ("1234.5", 14, "<Precision,1:1><Standard Format,3><Comma,,>", "      1,234.5 "),
+    (
+        "1234.5",
+        14,
+        "<Precision,1:1><Standard Format,3><Comma,,>",
+        "      1,234.5 ",
+    ),
     ("1234.5", -3, "<Precision,1:1><Standard Format,3><Comma,,>", "1,2"),
     ("1234.5", -6, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234."),
     ("1234.5", -14, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234.5 "),
     ("-1234.5", 0, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234.5-"),
     ("-1234.5", 3, "<Precision,1:1><Standard Format,3><Comma,,>", "1,2"),
     ("-1234.5", 6, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234."),
-    ("-1234.5", 14, "<Precision,1:1><Standard Format,3><Comma,,>", "      1,234.5-"),
+    (
+        "-1234.5",
+        14,
+        "<Precision,1:1><Standard Format,3><Comma,,>",
+        "      1,234.5-",
+    ),
     ("-1234.5", -3, "<Precision,1:1><Standard Format,3><Comma,,>", "1,2"),
     ("-1234.5", -6, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234."),
-    ("-1234.5", -14, "<Precision,1:1><Standard Format,3><Comma,,>", "1,234.5-"),
+    (
+        "-1234.5",
+        -14,
+        "<Precision,1:1><Standard Format,3><Comma,,>",
+        "1,234.5-",
+    ),
     ("1234.5", 0, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5 "),
     ("1234.5", 3, "<Precision,1:1><Standard Format,4><Comma,,>", "123"),
     ("1234.5", 6, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5"),
-    ("1234.5", 14, "<Precision,1:1><Standard Format,4><Comma,,>", "       1234.5 "),
+    (
+        "1234.5",
+        14,
+        "<Precision,1:1><Standard Format,4><Comma,,>",
+        "       1234.5 ",
+    ),
     ("1234.5", -3, "<Precision,1:1><Standard Format,4><Comma,,>", "123"),
     ("1234.5", -6, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5"),
     ("1234.5", -14, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5 "),
     ("-1234.5", 0, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5-"),
     ("-1234.5", 3, "<Precision,1:1><Standard Format,4><Comma,,>", "123"),
     ("-1234.5", 6, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5"),
-    ("-1234.5", 14, "<Precision,1:1><Standard Format,4><Comma,,>", "       1234.5-"),
+    (
+        "-1234.5",
+        14,
+        "<Precision,1:1><Standard Format,4><Comma,,>",
+        "       1234.5-",
+    ),
     ("-1234.5", -3, "<Precision,1:1><Standard Format,4><Comma,,>", "123"),
     ("-1234.5", -6, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5"),
     ("-1234.5", -14, "<Precision,1:1><Standard Format,4><Comma,,>", "1234.5-"),

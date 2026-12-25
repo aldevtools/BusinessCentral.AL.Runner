@@ -905,7 +905,10 @@ fn numeric_code(n: &Numeric, code: &str, v: &Value, ctx: &dyn FormatCtx) -> Resu
             return Ok(String::new());
         }
         let frac = format!("{:.*}", digits as usize, frac);
-        return Ok(element(frac.strip_prefix('0').map(str::to_string).unwrap_or_default(), ctx));
+        return Ok(element(
+            frac.strip_prefix('0').map(str::to_string).unwrap_or_default(),
+            ctx,
+        ));
     }
     if let Some(w) = width(code, "Decimals")? {
         // `<Decimals,1>` of a value with decimals is one star (corpus:"LT ScT Fmt Decimal Str"/FormatString_Integer: 1234567.891 is
