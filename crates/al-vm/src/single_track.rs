@@ -702,6 +702,29 @@ mod tests {
         assert_ne!(v, o);
     }
 
+    /// A Label in a Variant global of a SingleInstance codeunit: equal when text and declaration are, never equal to a Text.
+    #[test]
+    fn a_text_constant_has_a_fingerprint() {
+        use al_builtins::value::TextConstFrom::{Label, TextConst};
+        let engine = crate::Engine::new(Default::default(), Vec::new());
+        let print = |v: &Value| {
+            let mut out = Vec::new();
+            assert!(put(v, 0, &mut out, &engine), "{v:?}");
+            out
+        };
+        let label = Value::TextConst("abc".into(), Label);
+        assert!(same(&label, &label.clone()) && plain(&label));
+        assert_eq!(print(&label), print(&label.clone()));
+        for other in [
+            Value::Text("abc".into()),
+            Value::TextConst("abd".into(), Label),
+            Value::TextConst("abc".into(), TextConst),
+        ] {
+            assert!(!same(&label, &other), "{other:?}");
+            assert_ne!(print(&label), print(&other), "{other:?}");
+        }
+    }
+
     /// A session that takes over the single instances of an earlier one may hold records that session marked as Blob
     /// sources (a global record of a SingleInstance codeunit): its builtins must still end them
     /// (`blob_transfer::records_into_builtin`).

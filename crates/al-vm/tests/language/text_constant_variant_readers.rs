@@ -222,3 +222,108 @@ fn a_label_in_a_table_procedure_is_a_text_constant() {
                if V.IsTextConstant() then Error('TC'); Error('other'); end; }";
     assert_eq!(out(al_testkit::run_in(src, "R", "F")), "TC");
 }
+
+/// A Label a Variant holds raises what the Text 'abc' (or 'true') raises, text, code and `GetLastErrorText(true)`: BC 28.5 run of
+/// corpus PR 2825 (LabelInVariantReaders.al Read_Condition, Read_IntoInteger, Read_IntoRecord). Into a Record the error names
+/// the TextConstant.
+#[test]
+fn a_label_raises_the_errors_of_a_text() {
+    let error_of = |label: bool, text: &str, body: &str| {
+        let src = format!(
+            "table 50300 \"TC Row\" {{ fields {{ field(1; Name; Text[50]) {{ }} }} keys {{ key(PK; Name) {{ }} }} }}
+            codeunit 50301 T {{ Subtype = Test; var Src: Label '{text}';
+            [Test] procedure F() var V: Variant; T: Text; I: Integer; Row: Record \"TC Row\"; Ref: RecordRef; Id: RecordId;
+            begin T := '{text}'; if {label} then V := Src else V := T; asserterror {body}
+            Error('R=' + GetLastErrorText() + '|' + GetLastErrorCode() + '|' + GetLastErrorText(true)); end; }}"
+        );
+        out(al_testkit::run_in(&src, "T", "F"))
+    };
+    for (text, body) in [
+        ("true", "if V then Error('is true');"),
+        ("abc", "I := V;"),
+        ("abc", "Ref := V;"),
+        ("abc", "Id := V;"),
+    ] {
+        let label = error_of(true, text, body);
+        assert!(label.starts_with("R=") && label.len() > 10, "{body}: {label}");
+        assert_eq!(label, error_of(false, text, body), "{body}");
+    }
+    let nav = "Microsoft.Dynamics.Nav.Runtime";
+    for (label, kind) in [(true, "NavTextConstant"), (false, "NavText")] {
+        let r = error_of(label, "abc", "Row := V;");
+        let want = format!("R=Unable to convert from {nav}.{kind} to {nav}.INavRecordHandle.|Conversion|");
+        assert!(r.starts_with(&want), "{r}");
+    }
+}
+
+/// A global Variant and the `var` parameter it is passed to are one variable, whatever it holds and gets: BC 28.5 run of corpus
+/// PR 2825 (LabelInVariantReaders.al Alias_OwnProcedure).
+#[test]
+fn a_global_variant_with_a_text_constant_is_one_variable_with_its_var_parameter() {
+    let run = |start: &str, body: &str| {
+        let src = format!(
+            "codeunit 50200 C {{ Subtype = Test; var Lbl: Label 'abc'; Txc: TextConst ENU = 'abc'; G: Variant;
+            local procedure Shape(V: Variant): Text begin if V.IsTextConstant() then exit('TC:' + Format(V));
+            if V.IsText() then exit('T:' + Format(V)); exit('?' + Format(V)); end;
+            local procedure ByParameter(var P: Variant; New: Variant) begin P := New; Error(Shape(G)); end;
+            local procedure ByGlobal(var P: Variant; New: Variant) begin G := New; Error(Shape(P)); end;
+            [Test] procedure F() var T: Text; begin T := 'new'; {start} {body} end; }}"
+        );
+        out(al_testkit::run_in(&src, "C", "F"))
+    };
+    for start in ["", "G := Lbl;", "G := Txc;", "G := 1;"] {
+        for (body, want) in [
+            ("ByParameter(G, T);", "T:new"),
+            ("ByGlobal(G, T);", "T:new"),
+            ("ByParameter(G, Lbl);", "TC:abc"),
+            ("ByGlobal(G, Lbl);", "TC:abc"),
+        ] {
+            assert_eq!(run(start, body), want, "{start} {body}");
+        }
+    }
+}
+
+/// What a subscriber wrote into the publisher's Variant before its error stays, a Label and a TextConst too: BC 28.5 run of corpus
+/// PR 2825 (LabelInVariantReaders.al Subscriber_AssertError, Subscriber_TryFunction, Subscriber_Isolated).
+#[test]
+fn a_text_constant_a_subscriber_wrote_before_its_error_stays() {
+    let run = |start: &str, write: &str| {
+        let src = format!(
+            "codeunit 50210 P {{ [IntegrationEvent(false, false)] procedure OnWrite(var V: Variant) begin end; }}
+            codeunit 50211 S {{ var Lbl: Label 'abc'; Txc: TextConst ENU = 'abc';
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::P, 'OnWrite', '', false, false)]
+            local procedure Handle(var V: Variant) var T: Text; begin T := 'abc'; V := {write}; Error('stop'); end; }}
+            codeunit 50212 C {{ Subtype = Test; var Lbl: Label 'abc'; Other: Label 'def'; Txc: TextConst ENU = 'abc';
+            [Test] procedure F() var P: Codeunit P; V: Variant; T: Text; begin T := 'abc'; {start}
+            asserterror P.OnWrite(V);
+            if V.IsTextConstant() then Error('TC:' + Format(V)); if V.IsText() then Error('T:' + Format(V)); Error('?' + Format(V)); end; }}"
+        );
+        out(al_testkit::run_in(&src, "C", "F"))
+    };
+    for start in ["", "V := 1;", "V := T;", "V := Lbl;", "V := Other;", "V := Txc;"] {
+        for (write, want) in [("Lbl", "TC:abc"), ("Txc", "TC:abc"), ("T", "T:abc")] {
+            assert_eq!(run(start, write), want, "{start} {write}");
+        }
+    }
+}
+
+/// A Label that the subscriber found and left is no write, so no assumption is asked; a Label it wrote asks it.
+#[test]
+fn an_unchanged_text_constant_is_no_subscriber_write() {
+    use al_builtins::assumptions::{Assumption, take_hits};
+    let hits = |line: &str| {
+        let src = format!(
+            "codeunit 50210 P {{ [IntegrationEvent(false, false)] procedure OnWrite(var V: Variant) begin end; }}
+            codeunit 50211 S {{ var Lbl: Label 'def';
+            [EventSubscriber(ObjectType::Codeunit, Codeunit::P, 'OnWrite', '', false, false)]
+            local procedure Handle(var V: Variant) begin {line} Error('stop'); end; }}
+            codeunit 50212 C {{ Subtype = Test; var Lbl: Label 'abc';
+            [Test] procedure F() var P: Codeunit P; V: Variant; begin V := Lbl; asserterror P.OnWrite(V); end; }}"
+        );
+        take_hits();
+        al_testkit::run_in(&src, "C", "F").unwrap();
+        take_hits().contains(&Assumption::SubscriberErrorKeepsVarWrites)
+    };
+    assert!(!hits(""));
+    assert!(hits("V := Lbl;"));
+}
