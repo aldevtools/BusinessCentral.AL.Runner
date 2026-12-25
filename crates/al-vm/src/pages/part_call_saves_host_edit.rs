@@ -149,6 +149,11 @@ impl Session {
         if !self.part_call_reaches_save_facts(host, child, m, target) {
             return Ok(false);
         }
+        // An entry longer than its field stays held for Close (standalone-r8-row-triggers-and-part-hosts-11383: VarL_Val, VarC_Val).
+        if m == PageMethod::Value && Self::holds_unsaved(host) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::OverlongEntryHeldForSave);
+            return Ok(true);
+        }
         let opened = matches!(
             Self::part_host_opened(child),
             Some((true, PageMode::Edit, false, false))

@@ -391,7 +391,7 @@ impl Session {
     }
 
     /// Whether page `st` holds an entry its next save fails with.
-    fn holds_unsaved(st: &St) -> bool {
+    pub(super) fn holds_unsaved(st: &St) -> bool {
         let s = st.borrow();
         s.open && s.held_entries.unsaved().is_some()
     }
@@ -563,7 +563,7 @@ impl Session {
             _ => Self::same_key(args, &own),
         };
         let back = matches!(step, PageMethod::First | PageMethod::Previous);
-        let other_row = one_step && self.gate_read(|s| s.host_row_beyond(&rec, if back { -1 } else { 1 }))?;
+        let other_row = one_step && self.serves_row_beyond(st, &own, back)?;
         let walk = self.walk(st, step, &own, found.then_some(&own), other_row)?;
         let answer = if found || (name == PageMethod::First && !other_row) {
             Value::Boolean(true)
@@ -575,6 +575,57 @@ impl Session {
         }
         assume(Assumption::OverlongEntryHeldForSave);
         Ok((false, answer))
+    }
+
+    /// Whether list or card `st` serves a row before (`back`) or after the row with key `own` it stands on. The rows its
+    /// OnFindRecord and OnNextRecord serve decide, not the table (standalone-r8-row-triggers-and-part-hosts-11383: TrgEndNNI, TrgBuf1NI,
+    /// TrgBufMNI). A list keeps the rows it has read, so a row before it is one before in the walk from the first row, also where
+    /// OnNextRecord answers 0 backwards (TrgMid EndP_Prev).
+    fn serves_row_beyond(&mut self, st: &St, own: &[Value], back: bool) -> Result<bool, Signal> {
+        if !self.serves_rows_from_triggers(st) {
+            let rec = self.page_rec(st);
+            return self.gate_read(|s| s.host_row_beyond(&rec, if back { -1 } else { 1 }));
+        }
+        if back {
+            let first = self.served_row_keys(st, 1)?;
+            return Ok(first.first().is_some_and(|key| !Self::same_values(key, own)));
+        }
+        self.keeping_row(st, |s| s.nav_next(st, 1))
+    }
+
+    fn serves_rows_from_triggers(&self, st: &St) -> bool {
+        ["onfindrecord", "onnextrecord"].iter().any(|t| self.declares(st, t))
+    }
+
+    /// The keys of the first rows page `st` serves, `most` at the most.
+    fn served_row_keys(&mut self, st: &St, most: usize) -> Result<Vec<Vec<Value>>, Signal> {
+        let rec = self.page_rec(st);
+        let mut keys = Vec::new();
+        if !self.serves_rows_from_triggers(st) {
+            for fields in self.gate_read(|s| s.view_rows(&rec, most))? {
+                let row = Rc::new(RefCell::new(rec.borrow().clone()));
+                row.borrow_mut().fields = fields.into();
+                keys.push(self.row_key(&row)?);
+            }
+            return Ok(keys);
+        }
+        self.keeping_row(st, |s| {
+            let mut more = s.nav_find(st, "-")?;
+            while more {
+                keys.push(s.row_key(&rec)?);
+                more = keys.len() < most && s.nav_next(st, 1)?;
+            }
+            Ok(keys)
+        })
+    }
+
+    /// Runs `f`, which moves the record of page `st`, and puts the record back.
+    fn keeping_row<T>(&mut self, st: &St, f: impl FnOnce(&mut Self) -> Result<T, Signal>) -> Result<T, Signal> {
+        let rec = self.page_rec(st);
+        let before = rec.borrow().clone();
+        let result = self.gate_read(f);
+        *rec.borrow_mut() = before;
+        result
     }
 
     /// Whether FindFirstField(`args`) stops on the row page `st` stands on: its control shows the value there, the text of an entry
@@ -590,9 +641,10 @@ impl Session {
         Ok(Self::variant_matches(&self.control_value(st, idx)?, wanted))
     }
 
-    /// The first call on part `part` since its host opened saves the host, whatever the call `name` is. On an entry the host holds
-    /// for its stored row the save fails, nothing is raised and the call goes on (corpus-pr2633:"LT OVN Part Call Tests"); a later
-    /// call on the part saves nothing (corpus-pr2633:"LT OVH Part Tests"/C_HostHeld_PartNext). A SetValue saves the whole tree
+    /// The first call on part `part` since its host opened saves the host, whatever the call `name` is, however the part is linked
+    /// and whichever other part was called before. On an entry the host holds for its row, stored or temporary, the save fails,
+    /// nothing is raised and the call goes on (corpus-pr2633:"LT OVN Part Call Tests"); a later call on the part saves nothing
+    /// (corpus-pr2633:"LT OVH Part Tests"/C_HostHeld_PartNext). A ConfirmationDialog keeps the entry for its Close. A SetValue saves the whole tree
     /// (`fail_tree_of_part`).
     fn first_part_call_fails_host(&mut self, part: &St, name: PageMethod) -> Result<(), Signal> {
         let host = Self::top_page(part);
@@ -601,7 +653,8 @@ impl Session {
             || Rc::ptr_eq(&host, part)
             || !Self::holds_unsaved(&host)
             || !self.has_source(part)
-            || !self.edits_stored_row(&host)?
+            || self.is_confirmation_dialog(&host)
+            || !self.edits_saved_row(&host)?
         {
             return Ok(());
         }
@@ -645,18 +698,14 @@ impl Session {
         target: Option<&Vec<Value>>,
         other_row: bool,
     ) -> Result<Walk, Signal> {
-        let mut rows = Vec::new();
-        if !matches!(
+        let rows = if matches!(
             name,
             PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous
         ) {
-            let rec = self.page_rec(st);
-            for fields in self.gate_read(|s| s.view_rows(&rec, 3))? {
-                let row = Rc::new(RefCell::new(rec.borrow().clone()));
-                row.borrow_mut().fields = fields.into();
-                rows.push(self.row_key(&row)?);
-            }
-        }
+            Vec::new()
+        } else {
+            self.served_row_keys(st, 3)?
+        };
         let place = |key: &[Value]| rows.iter().position(|r| Self::same_values(r, key)).unwrap_or(2);
         Ok(Walk {
             other_row,
@@ -685,7 +734,12 @@ impl Session {
         let failed = host.borrow().held_entries.failed()?;
         match name {
             PageMethod::Value | PageMethod::ValidationErrorCount => None,
-            PageMethod::New if failed == FailedBy::Step => {
+            // The part of a NavigatePage still takes a new line (standalone-r8-row-triggers-and-part-hosts-11383: FldNP_New).
+            PageMethod::New
+                if failed == FailedBy::Step
+                    && self.engine.object_facts[host.borrow().object as usize].page_type
+                        != Some(al_ir::PageType::NavigatePage) =>
+            {
                 assume(Assumption::OverlongEntryHeldForSave);
                 Some(Err(self.new_denied_error(st).unwrap_or_else(|refused| refused)))
             }

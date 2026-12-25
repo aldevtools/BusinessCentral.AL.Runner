@@ -298,12 +298,16 @@ impl Session {
 
     /// As [`Self::edits_its_row`], where the row is in a table that is not temporary.
     pub(super) fn edits_stored_row(&mut self, st: &St) -> Result<bool, Signal> {
+        Ok(self.edits_saved_row(st)? && !self.page_rec(st).borrow().temporary)
+    }
+
+    /// As [`Self::edits_its_row`], where the row is in the page's table, temporary or not.
+    pub(super) fn edits_saved_row(&mut self, st: &St) -> Result<bool, Signal> {
         if !Self::edits_its_row(st) || !self.has_source(st) {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let temporary = rec.borrow().temporary;
-        Ok(!temporary && self.stored_row(&rec)?.is_some())
+        Ok(self.stored_row(&rec)?.is_some())
     }
 
     /// A top-level Card or List whose table's OnValidate refused the last entry (SetValue raised TestValidation): an action
