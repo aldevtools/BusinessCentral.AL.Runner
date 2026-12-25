@@ -26,3 +26,16 @@ QVT Tests::OpenSave_Plain_ReadAnswersNo	ASSUMED query-save-ends-open-rows
 QVT Tests::OpenSave_Plain_ColumnHasNoRow	ASSUMED query-save-ends-open-rows
 QVT Tests::OpenSave_Trigger_ReadRaisesChanged	ASSUMED query-save-ends-open-rows,query-save-runs-before-open
 QVT Tests::OpenSave_Plain_OpenAgainReads	ASSUMED query-save-ends-open-rows
+QVT State Tests::Change_Filter_Unread_Close_Read	ASSUMED query-change-outlives-close
+QVT State Tests::Change_Range_Close_Read	ASSUMED query-change-outlives-close
+QVT State Tests::Change_Read_Column	ASSUMED query-change-outlives-close
+QVT State Tests::Change_SaveTrigger_Close_Read	ASSUMED query-change-outlives-close,query-save-runs-before-open
+QVT State Tests::Change_Top_Close_Close_Read	ASSUMED query-change-outlives-close
+QVT State Tests::Failed_Asserted_RowsGoOn	ASSUMED query-save-runs-before-open
+QVT State Tests::Failed_Filtered_ReadRaises	ASSUMED query-save-runs-before-open
+QVT State Tests::Failed_Used_RowsGoOn	ASSUMED query-save-runs-before-open
+QVT State Tests::Field_CountColumn_Open	ASSUMED query-over-virtual-table
+QVT State Tests::Field_TopCall_Open	ASSUMED query-over-virtual-table
+QVT State Tests::Format0_Dropped_Error	ASSUMED query-save-ends-open-rows
+QVT State Tests::Writes_Asserted_RollBack	ASSUMED query-save-runs-before-open
+QVT State Tests::Writes_Used_Stay	ASSUMED query-save-runs-before-open

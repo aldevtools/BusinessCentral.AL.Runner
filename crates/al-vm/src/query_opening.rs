@@ -4,12 +4,15 @@
 //! Which tables are virtual is a fact of the platform table registry (`al_builtins::platform::computed_by_bc`). The error
 //! comes after the trigger OnBeforeOpen ran. `Query.Open` of the Field table with one data item and no trigger is pinned by
 //! corpus:"RFR Relation Readers Tests"/Query_OverFieldTable_OpenAndRead; the other tables and shapes run under the
-//! assumption `query-over-virtual-table`.
+//! assumption `query-over-virtual-table`. In setup code only the triggers of an install codeunit were measured: a
+//! subscriber in an install, company-open code and test runner code keep their rows, and only a query over Field raises
+//! there.
 //!
 //! Every save (`SaveAsXml`, `SaveAsCsv`, `SaveAsJson` on a variable, and the static forms) runs the trigger too, and the
 //! trigger's filters apply to the file and its error ends the save (assumption `query-save-runs-before-open`). A save over a
 //! virtual table writes the file of a query without rows, then ends with the error: No when the result is used, else the
-//! error. A save of an open query leaves it without rows (assumption `query-save-ends-open-rows`).
+//! error. The Read permission is checked after the trigger and that error; a denied SaveAsCsv ends the same way.
+//! A save that succeeds on an open query leaves it without rows (assumption `query-save-ends-open-rows`).
 //!
 //! Entry points: `refuse_open_over_virtual_table`, `query_save_read`, `query_save_answer`,
 //! `static_save_variable`.
