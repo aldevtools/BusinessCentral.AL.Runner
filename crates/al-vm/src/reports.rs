@@ -1493,18 +1493,14 @@ impl Session {
             let rec = self.report_item_record(run, r)?;
             let from_view: Vec<crate::state::ViewFilterKey> =
                 self.report.view_filters_of(&rec).cloned().unwrap_or_default();
-            let mut dropped = false;
-            let mut kept = Vec::new();
             let filters = rec.borrow().filters.clone();
-            for f in filters {
-                let keep = f.group != 0 || from_view.contains(&(f.field, f.group, self.filter_text(&f.expr)?));
-                dropped |= !keep;
-                if keep {
-                    kept.push(f);
+            for f in &filters {
+                if f.group == 0 && !from_view.contains(&(f.field, f.group, self.filter_text(&f.expr)?)) {
+                    // Removed in place: a rebuilt set would lose the writer notes of the filters that stay.
+                    rec.borrow_mut().filters.remove_key(f.field, f.group);
+                    any = true;
                 }
             }
-            rec.borrow_mut().filters = kept.into();
-            any |= dropped;
         }
         Ok(any)
     }

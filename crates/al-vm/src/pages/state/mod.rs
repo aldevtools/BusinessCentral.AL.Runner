@@ -1346,6 +1346,8 @@ pub struct PageState {
     /// The parameters string a `Report.RunRequestPage(Id, Parameters)` hands the request page: loaded after its OnInit
     /// and before its OnOpenPage (corpus:"LT AQ Req Page Tests"/Seeded_OnInitSetsControl_HandlerReads).
     pub request_seed: Option<String>,
+    /// A request page: per data item control, the filters it opened with (`request_reading_opened`).
+    pub request_opened_filters: Vec<(usize, al_builtins::filter::FieldFilter)>,
     /// The session's application areas when the page opened: controls whose area they do not
     /// enable are not on the page.
     pub areas: String,

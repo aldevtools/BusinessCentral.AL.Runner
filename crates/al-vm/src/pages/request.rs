@@ -376,6 +376,7 @@ impl Session {
         else {
             return unsupported("a request page without a handler");
         };
+        self.request_reading_opened(&st);
         self.request_ok_only_handler(object, hobject, hroutine)?;
         self.request_page_takes_init_caption(inst, &st);
         self.ui_state.page_handler_depth += 1;
@@ -752,16 +753,18 @@ impl Session {
     }
 
     /// The record of data item control `idx` of the open request page.
-    fn request_item_record(&self, st: &St, idx: usize) -> Result<Rec, Signal> {
+    pub(super) fn request_item_record(&self, st: &St, idx: usize) -> Result<Rec, Signal> {
         let engine = self.engine();
         let ir::Binding::Var(slot) = page_of(&engine, st).controls[idx].binding else {
             return unsupported("a data item control without a record");
         };
         let inst = st.borrow().instance.clone().expect("open page");
-        let v = inst.borrow().globals[slot].clone();
+        // A slot of another instance (a reportextension's data item) has no record here.
+        let v = inst.borrow().globals.get(slot).cloned();
         match v {
-            Value::Record(r) => Ok(r),
-            other => unsupported(format!("a data item control holding {}", other.describe())),
+            Some(Value::Record(r)) => Ok(r),
+            Some(other) => unsupported(format!("a data item control holding {}", other.describe())),
+            None => unsupported("a data item control without a record"),
         }
     }
 
@@ -793,6 +796,10 @@ impl Session {
                 let ty = table.fields[pos].ty.clone();
                 // An empty text takes the filter off the field: GetFilter reads empty and the report runs unfiltered
                 // (corpus:"LT AO TestPage Probes"/RequestPage_SetFilterEmpty, RequestPage_SetFilterEmpty).
+                // What the handler writes reads as before (`request_filter_number_text`).
+                st.borrow_mut()
+                    .request_opened_filters
+                    .retain(|(i, f)| !(*i == idx && f.field == pos));
                 if text.is_empty() {
                     rec.borrow_mut().filters.retain(|f| !(f.field == pos && f.group == 0));
                     return Ok(Value::Null);
@@ -824,6 +831,10 @@ impl Session {
             }
             PageOp::TestFilterGetFilter => {
                 let pos = field_arg(0)?;
+                let held = rec.borrow().filters.iter().find(|f| f.field == pos).cloned();
+                if let Some(t) = held.and_then(|f| self.request_filter_number_text(st, idx, &table, &f)) {
+                    return Ok(Value::Text(t.into()));
+                }
                 // A field the caller's SetTableView filtered keeps showing that filter on the page, also after the handler's
                 // SetFilter on it; the run reads the handler's filter (corpus:"LT RpT Filters"/SetTableView_AndRequestFilter_Combined
                 // SetTableView_AndRequestFilter_Combined: `handler after grp=[2] id=[1..3]`, then `pre filters=[Id: >=3, ...]`).
