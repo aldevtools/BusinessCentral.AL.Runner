@@ -1136,12 +1136,15 @@ impl Session {
             // Subscribers to the action's events (`run_action_body`): what they write to Rec the trigger reads and the page
             // saves, because `before` was taken first.
             let shown_outer = {
-                let shown = if self.is_list(st) && st.borrow().host.is_none() {
-                    before.clone()
-                } else {
-                    None
-                };
-                std::mem::replace(&mut st.borrow_mut().action_shown_row, shown)
+                let shown = (before.is_some() && self.is_list(st) && st.borrow().host.is_none())
+                    .then(|| ShownRow::of(&self.page_rec(st).borrow()));
+                let mut s = st.borrow_mut();
+                // A close in an earlier action that failed must not leak into this one.
+                s.close_restored_row = false;
+                s.close_rereads_row = false;
+                s.close_main_did = MainClose::Nothing;
+                s.close_measured = None;
+                std::mem::replace(&mut s.action_shown_row, shown)
             };
             let outer_tally = self.begin_action_tally(empty == Some(EmptyShape::EditList));
             let r = self.run_action_body(st, idx, r, &element, &before_ext, &after, shown_outer, no_edit);
@@ -1344,7 +1347,7 @@ impl Session {
                 let r = self.run_refresh(st);
                 st.borrow_mut().refresh.pinned_run_done();
                 r?;
-            } else if !find_page {
+            } else if !find_page && !self.close_error_queued(st) {
                 self.refuse_first_row_left_view_after_action(st)?;
                 // The reads the page does when it opens come first, then the refresh's own: a card reads its row twice, a list
                 // the rows of its window as it opens plus one (corpus:"PC Reads Probe":
@@ -1426,7 +1429,7 @@ impl Session {
             // and the client reads it once more after the action (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction
             // QL_RecAssign_OtherChanged_CloseInAction `P.AGR(A,orig A);P.AGR(A,orig A);ACT.end(A,orig A x=A,orig A);P.AGR(A,orig A)`).
             if std::mem::take(&mut st.borrow_mut().close_restored_row) {
-                self.populate_current(st)?;
+                self.read_after_close_in_action(st)?;
             } else if reads_rows && !st.borrow().open && !self.is_list(st) && !self.declares(st, "onaftergetcurrrecord")
             {
                 let rec = self.page_rec(st);
@@ -2713,52 +2716,6 @@ impl Session {
         st.borrow_mut().window.from_start = true;
         st.borrow_mut().refresh.cancel();
         self.sync_parts(st)
-    }
-
-    /// `CurrPage.Close()` in an action of a list that put another row (another primary key) into Rec: the row the list showed is
-    /// read back into Rec, with OnAfterGetRecord (corpus:"LT PnG Refresh"/QL_RecAssign_OtherChanged_CloseInAction
-    /// `P.AGR(A,orig A);ACT.end(A,orig A x=A,orig A)`: the action's code after the call sees the shown row). Rec still on the shown
-    /// row is left as it is.
-    ///
-    /// With OnQueryClosePage or OnClosePage the read back comes before them, so both see the shown row as Rec and xRec; a change
-    /// the action made to its own row is dropped without a read (no OnModifyRecord, nothing stored), and the client reads the row
-    /// once more after the action, also when Rec was not touched (corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_OtherChanged_CloseInAction
-    /// `P.AGR(A,orig A);P.AGR(A,orig A);P.QCP(A,orig A x=A,orig A a=OK);P.CP(A,orig A x=A,orig A);ACT.end(A,orig A x=A,orig A);
-    /// P.AGR(A,orig A)`, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_OtherUnchanged_CloseInAction _OtherUnchanged, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_TempChanged_CloseInAction _TempChanged from a temporary record, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_OwnRowChanged_CloseInAction _OwnRowChanged and corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_NoChange_CloseInAction _NoChange
-    /// `P.AGR(A,orig A);P.QCP(...)...;P.AGR(A,orig A)`, corpus:"LT PnG Refresh"/QN_CloseQ_Sheet_RunModal_OtherChanged_CloseInAction under Page.RunModal `a=LookupCancel`; the List page corpus:"LT PnG Refresh"/QN_CloseQ_List_OtherChanged_CloseInAction, corpus:"LT PnG Refresh"/QN_CloseQ_List_OwnRowChanged_CloseInAction, corpus:"LT PnG Refresh"/QN_CloseQ_List_NoChange_CloseInAction, corpus:"LT PnG Refresh"/QN_CloseQ_List_OtherChanged_ThenTestPageClose, corpus:"LT PnG Refresh"/QN_CloseQ_List_RunModal_OtherChanged_CloseInAction).
-    pub(super) fn restore_shown_row_on_close(&mut self, st: &St) -> Result<(), Signal> {
-        let Some(shown) = st.borrow().action_shown_row.clone() else {
-            return Ok(());
-        };
-        if !st.borrow().open || st.borrow().cursor != Cursor::Row || st.borrow().draft {
-            return Ok(());
-        }
-        let rec = self.page_rec(st);
-        let table = self.table(&rec)?;
-        let mut key = table.primary_key(&shown);
-        let shape = self.declares(st, "onaftergetrecord")
-            && self.declares(st, "onaftergetcurrrecord")
-            && !self.declares(st, "onfindrecord")
-            && !self.declares(st, "onnextrecord");
-        let close_triggers = self.declares(st, "onclosepage") || self.declares(st, "onqueryclosepage");
-        if Self::same_key(&table.primary_key(&rec.borrow().fields), &key) {
-            if shape && close_triggers && self.stored_row(&rec)?.is_some() {
-                rec.borrow_mut().fields = shown.into();
-                st.borrow_mut().close_restored_row = true;
-            }
-            return Ok(());
-        }
-        let pinned = shape;
-        if !pinned {
-            return unsupported(
-                "CurrPage.Close() in an action that left another row in Rec, on this page (not pinned)",
-            );
-        }
-        self.ret_used = true;
-        self.record_op(RecordOp::Get, &rec, &mut key)?;
-        self.populate_current(st)?;
-        st.borrow_mut().close_restored_row = true;
-        Ok(())
     }
 
     /// What the page does once an action returns: a page that showed no row may show the one the

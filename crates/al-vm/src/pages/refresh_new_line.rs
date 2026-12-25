@@ -429,6 +429,10 @@ impl Session {
     /// OnValidate records it (`ControlOnValidate::saves`, read by `found_row_cell`).
     pub(super) fn note_currpage_save(&self, st: &St, save_record: bool, save: bool) {
         use crate::pages::state::CurrPageSave;
+        // A close after a save is not measured (`close_in_action.rs`).
+        if save && let Some(shown) = &mut st.borrow_mut().action_shown_row {
+            shown.saved = true;
+        }
         // A page without a source table has no Rec and no filters.
         let has_rec = self.engine.program.objects[st.borrow().object as usize]
             .rec_slot
