@@ -74,11 +74,15 @@ impl Session {
 
     /// A record in the session's own company whose view differs from a declared variable's in its filters and its order only.
     pub(super) fn only_filters_in_own_company(r: &RecordState) -> bool {
+        !r.marked_only && Self::only_filters_and_marks_in_own_company(r)
+    }
+
+    /// [`Self::only_filters_in_own_company`], or one with MarkedOnly.
+    pub(super) fn only_filters_and_marks_in_own_company(r: &RecordState) -> bool {
         r.company.is_none()
             && !r.change_company_called
             && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
-            && !r.marked_only
             && r.view_assumptions.is_empty()
     }
 

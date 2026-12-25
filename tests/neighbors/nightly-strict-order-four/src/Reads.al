@@ -10,7 +10,7 @@ table 78750 "RR Row"
     trigger OnDelete()
     var Ctl: Codeunit "RR Ctl";
     begin
-        if Ctl.Place() = 'T' then Ctl.Read(Rec);
+        if Ctl.Place() in ['T', 'T then A'] then Ctl.Read(Rec);
     end;
 }
 
@@ -36,6 +36,7 @@ codeunit 78752 "RR Ctl"
 {
     SingleInstance = true;
     var
+        KeptOwn: Record "RR Row";
         At: Text;
         Kind: Text;
         Log: Text;
@@ -46,6 +47,12 @@ codeunit 78752 "RR Ctl"
     end;
     procedure Place(): Text begin exit(At); end;
     procedure Take(): Text begin exit(Log); end;
+
+    // The Next of a FindSet that ran at the place before.
+    procedure NextOfKept()
+    begin
+        if KeptOwn.Next() = 0 then;
+    end;
 
     procedure Read(var Row: Record "RR Row")
     var
@@ -81,6 +88,8 @@ codeunit 78752 "RR Ctl"
             'row findset': begin Row.Reset(); if Row.FindSet() then repeat until Row.Next() = 0; end;
             'get recordid': begin Other2.Id := 2; OtherId := Other2.RecordId(); Other.Get(OtherId); end;
             'get code key': ByCode.Get('');
+            'kept own findset': if KeptOwn.FindSet() then;
+            'findset, insert, next': begin Other.FindSet(); Other2.Id := 100 + Row.Id; Other2.Insert(false); if Other.Next() = 0 then; end;
             'findset, get, next': begin Other.FindSet(); Other.Get(2); if Other.Next() = 0 then; end;
         end;
         Log += Format(Row.Id);
@@ -100,6 +109,7 @@ codeunit 78753 "RR Subs"
     var Ctl: Codeunit "RR Ctl";
     begin
         if Ctl.Place() = 'A' then Ctl.Read(Rec);
+        if Ctl.Place() = 'T then A' then Ctl.NextOfKept();
     end;
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
     local procedure Setup(TableId: Integer; var OnDatabaseDelete: Boolean)
@@ -642,5 +652,17 @@ codeunit 78754 "RR Tests"
     procedure Next_FindSetGetNext()
     begin
         Go('T', 'findset, get, next', true);
+    end;
+
+    [Test]
+    procedure Next_FindSetThenNextAfterDelete()
+    begin
+        Go('T then A', 'kept own findset', true);
+    end;
+
+    [Test]
+    procedure Next_FindSetInsertNext()
+    begin
+        Go('T', 'findset, insert, next', true);
     end;
 }

@@ -36,6 +36,8 @@ pub(crate) struct RunningRow {
     served: Vec<Assumption>,
     /// Table object of the DeleteAll, when its statement is the one the read probe measured ([`Session::probed_reads_of`]).
     probed_reads: Option<u32>,
+    /// Its statement is one the `Get` of table 403 was measured with ([`Session::setup_get_statement`]).
+    setup_get: bool,
     /// The `RunTrigger` of the running DeleteAll.
     run: bool,
     /// The record of the running `Delete` (the Rec of its row code) and the record of the DeleteAll statement.
@@ -51,6 +53,10 @@ pub(crate) struct RunningRow {
 struct Found {
     rec: Weak<RefCell<RecordState>>,
     key: Vec<Value>,
+    /// The step that ran, and the end of the write log then: the probe's `Next` runs at the step of its `FindSet`, with no
+    /// write between the two.
+    place: Option<RowPlace>,
+    writes: crate::state::WriteLogMark,
 }
 
 impl Found {
@@ -205,8 +211,10 @@ impl Session {
         let mark = self.tx.write_log_mark();
         let temp_writes = self.temp_table_writes(rec)?;
         let probed_reads = self.probed_reads_of(t, rec);
+        let setup_get = self.setup_get_statement(rec);
         self.row_code_unmeasured.borrow_mut().push(RunningRow {
             probed_reads,
+            setup_get,
             run,
             records: vec![Rc::downgrade(row), Rc::downgrade(rec)],
             ..RunningRow::default()
@@ -271,7 +279,9 @@ impl Session {
         let [row] = rows.as_mut_slice() else {
             return false;
         };
-        let follows = row.found.as_ref().is_some_and(|f| f.stands(rec, t));
+        let writes = self.tx.write_log_mark();
+        let follows =
+            (row.found.as_ref()).is_some_and(|f| f.place == row.place && f.writes == writes && f.stands(rec, t));
         if method != RecordOp::Next && row.found.as_ref().is_some_and(|f| is(&f.rec, rec)) {
             row.found = None;
         }
@@ -279,7 +289,7 @@ impl Session {
             return false;
         };
         let webhook = self.webhook_is_empty(place, method, t, rec);
-        let change_log = self.change_log_setup_get(place, method, t, rec, args);
+        let change_log = row.setup_get && self.change_log_setup_get(place, method, t, rec, args);
         let table = match webhook || change_log {
             true => Some(t.object),
             false => self.probed_read(row, method, t, rec, args, follows),
@@ -329,7 +339,12 @@ impl Session {
         }
         if matches!(read.method, RecordOp::FindSet | RecordOp::Next) {
             let key = t.primary_key(&rec.borrow().fields);
-            row.found = Some(Found { rec: read.rec, key });
+            row.found = Some(Found {
+                rec: read.rec,
+                key,
+                place: row.place,
+                writes: self.tx.write_log_mark(),
+            });
         }
     }
 
@@ -360,6 +375,17 @@ impl Session {
             && Self::only_filters_in_own_company(&r)
             && reads_as_declared(&r)
             && in_default_order(&r)
+    }
+
+    /// Whether the `DeleteAll` on `rec` is a statement [`Self::change_log_setup_get`] was measured with: of a Record variable
+    /// or a RecordRef in the state it was declared in, but for its order (one of [`Self::scan_order_measured`]), filters in
+    /// filter group 0, and MarkedOnly (corpus-pr2820:"DRO Setup Probe"/RowCodeReads_TempChangeLogSetupGet_*).
+    fn setup_get_statement(&self, rec: &Rec) -> bool {
+        let r = rec.borrow();
+        (self.is_al_record_call(RecordOp::DeleteAll, rec) || self.through_recordref)
+            && Self::only_filters_and_marks_in_own_company(&r)
+            && r.filters.iter().all(|f| f.group == 0)
+            && reads_as_declared(&r)
     }
 
     /// The table of a DeleteAll whose statement is the read probe's: a Record variable's `DeleteAll` with `Ascending(false)`

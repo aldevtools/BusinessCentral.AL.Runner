@@ -15,12 +15,13 @@ table 69820 "RR Row"
         field(1; Id; Integer) { }
         field(2; Others; Integer) { FieldClass = FlowField; CalcFormula = count("RR Other"); }
         field(3; Total; Integer) { FieldClass = FlowField; CalcFormula = sum("RR Other".Id); }
+        field(4; Grp; Integer) { }
     }
-    keys { key(PK; Id) { Clustered = true; } }
+    keys { key(PK; Id) { Clustered = true; } key(ByGrp; Grp) { } }
     trigger OnDelete()
     var Ctl: Codeunit "RR Ctl";
     begin
-        if Ctl.Place() = 'T' then Ctl.Read(Rec);
+        if Ctl.Place() in ['T', 'T then A'] then Ctl.Read(Rec);
         if Ctl.Place() = 'X' then Ctl.Read(xRec);
     end;
 }
@@ -42,6 +43,8 @@ codeunit 69822 "RR Ctl"
     var
         Cached: Record "Change Log Setup (Table)" temporary;
         Statement: Record "RR Row";
+        KeptOwn: Record "RR Row";
+        KeptOther: Record "RR Other";
         At: Text;
         Kind: Text;
         Log: Text;
@@ -72,6 +75,15 @@ codeunit 69822 "RR Ctl"
     var Other: Record "RR Other";
     begin
         if Other.Next() = 0 then;
+    end;
+
+    // The Next of a FindSet that ran at the place before.
+    procedure NextOfKept()
+    begin
+        case Kind of
+            'kept own findset': if KeptOwn.Next() = 0 then;
+            'kept findset': if KeptOther.Next() = 0 then;
+        end;
     end;
 
     procedure Read(var Row: Record "RR Row")
@@ -121,6 +133,9 @@ codeunit 69822 "RR Ctl"
             'findset, findfirst, next': begin Other.FindSet(); Other.FindFirst(); if Other.Next() = 0 then; end;
             'findset, isempty, next': begin Other.FindSet(); if Other.IsEmpty() then; if Other.Next() = 0 then; end;
             'findset, key changed, next': begin Other.FindSet(); Other.Id := 2; if Other.Next() = 0 then; end;
+            'kept own findset': if KeptOwn.FindSet() then;
+            'kept findset': KeptOther.FindSet();
+            'findset, insert, next': begin Other.FindSet(); Other2.Id := 100 + Row.Id; Other2.Insert(false); if Other.Next() = 0 then; end;
             'findset, next of another': begin FindsNext(); NextAlone(); end;
         end;
         Log += Format(Row.Id);
@@ -139,6 +154,7 @@ codeunit 69823 "RR Subs"
     var Ctl: Codeunit "RR Ctl";
     begin
         if Ctl.Place() = 'A' then Ctl.Read(Rec);
+        if Ctl.Place() = 'T then A' then Ctl.NextOfKept();
     end;
     [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
     local procedure Setup(TableId: Integer; var OnDatabaseDelete: Boolean)
@@ -173,6 +189,32 @@ codeunit 69824 C
         end;
         exit(Ctl.Take());
     end;
+
+    // The `Get` of the temporary table 403 in OnDatabaseDelete, in a DeleteAll of the rows 1 to 3 (Grp 2, 1, 2).
+    procedure CachedGet(Form: Text; Run: Boolean): Text
+    var Row: Record "RR Row"; RR: RecordRef; Ctl: Codeunit "RR Ctl"; i: Integer;
+    begin
+        for i := 1 to 3 do begin
+            Row.Id := i; Row.Grp := 1 + i mod 2; Row.Insert(false);
+            if i <> 2 then Row.Mark(true);
+        end;
+        Ctl.Set('d', 'cached get');
+        if Form in ['secondary key', 'set ascending'] then Row.SetCurrentKey(Grp);
+        case Form of
+            'filter': Row.SetRange(Id, 1, 2);
+            'filter on another field': Row.SetRange(Grp, 2);
+            'marked only': Row.MarkedOnly(true);
+            'filter group': begin Row.FilterGroup(2); Row.SetRange(Id, 1, 2); Row.FilterGroup(0); end;
+            'load fields': Row.SetLoadFields(Grp);
+            'auto calc': Row.SetAutoCalcFields(Total);
+        end;
+        case Form of
+            'set ascending': begin Row.SetAscending(Grp, false); Row.DeleteAll(Run); end;
+            'recordref': begin RR.Open(Database::"RR Row"); RR.Ascending(false); RR.DeleteAll(Run); end;
+            else begin Row.Ascending(false); Row.DeleteAll(Run); end;
+        end;
+        exit(Ctl.Take());
+    end;
 }
 "#;
 
@@ -180,6 +222,17 @@ fn go(place: &str, kind: &str, run: bool) -> Result<al_builtins::value::Value, S
     use al_builtins::value::Value;
     let args = vec![Value::Text(place.into()), Value::Text(kind.into()), Value::Boolean(run)];
     al_testkit::run_with(SRC, "C", "Go", args).map(|(v, _)| v)
+}
+
+fn cached_get(form: &str, run: bool) -> Result<al_builtins::value::Value, Signal> {
+    use al_builtins::value::Value;
+    al_testkit::run_with(
+        SRC,
+        "C",
+        "CachedGet",
+        vec![Value::Text(form.into()), Value::Boolean(run)],
+    )
+    .map(|(v, _)| v)
 }
 
 const MEASURED: [&str; 11] = [
@@ -256,6 +309,8 @@ fn the_reads_next_to_the_measured_ones_stay_refused() {
         "findset, isempty, next",
         "findset, key changed, next",
         "findset, next of another",
+        // An Insert between the two, which the scan order alone allows.
+        "findset, insert, next",
     ]
     .map(|kind| ("T", kind, true))
     .to_vec();
@@ -267,6 +322,9 @@ fn the_reads_next_to_the_measured_ones_stay_refused() {
         ("B", "cached get", true),
         ("d", "cached get recordid", true),
         ("d", "cached get, load fields", true),
+        // The row's own Delete runs between the FindSet and the Next.
+        ("T then A", "kept own findset", true),
+        ("T then A", "kept findset", true),
         ("X", "row isempty", true),
         ("X", "row findset", true),
         ("B", "row findset", true),
@@ -277,6 +335,43 @@ fn the_reads_next_to_the_measured_ones_stay_refused() {
         match go(place, kind, run) {
             Err(Signal::Unsupported(m)) if m.starts_with("DeleteAll with delete events") => {}
             other => wrong.push(format!("{place} {kind} {run}: {other:?}")),
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+/// The forms of the statement corpus-pr2820:"DRO Setup Probe"/RowCodeReads_TempChangeLogSetupGet_* measures.
+#[test]
+fn the_cached_get_keeps_the_scan_order_in_every_measured_form_of_the_statement() {
+    let mut wrong = Vec::new();
+    for (form, order) in [
+        ("primary key", "321"),
+        ("filter", "21"),
+        ("filter on another field", "31"),
+        ("secondary key", "312"),
+        ("set ascending", "132"),
+        ("marked only", "31"),
+        ("recordref", "321"),
+    ] {
+        for run in [true, false] {
+            take_hits();
+            let r = cached_get(form, run);
+            let flagged = take_hits().contains(&Assumption::DeleteAllChangeLogSetupGet);
+            if !matches!(&r, Ok(v) if text(Ok(v.clone())) == order) || !flagged {
+                wrong.push(format!("{form} {run}: {r:?}, flagged {flagged}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}
+
+#[test]
+fn the_cached_get_stays_refused_in_the_other_forms_of_the_statement() {
+    let mut wrong = Vec::new();
+    for form in ["filter group", "load fields", "auto calc"] {
+        match cached_get(form, true) {
+            Err(Signal::Unsupported(m)) if m.starts_with("DeleteAll with delete events") => {}
+            other => wrong.push(format!("{form}: {other:?}")),
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
