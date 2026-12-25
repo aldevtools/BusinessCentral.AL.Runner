@@ -977,7 +977,6 @@ impl Session {
             (kept, heard) = self.var_option_publisher_args(object, routine, args, &values, f)?;
             self.events.raise_args = self.raise_args((object, routine), &values, (f.object, f.routine), &f.locals);
             let by_var = &self.engine.program.objects[object].routines[routine].by_var;
-            self.events.by_value_copies = crate::dispatch::EventCopies::of_call(args, &values, by_var);
             self.events.var_origins = args
                 .iter()
                 .enumerate()

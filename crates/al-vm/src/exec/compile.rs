@@ -636,6 +636,7 @@ impl<'a> Compiler<'a> {
                     try_call: *try_call,
                     field_reads: self.field_reads(args),
                     local_values: self.local_values(args),
+                    record_variables: record_variables(args),
                 });
                 let s = (self.chunk.calls.len() - 1) as u32;
                 self.emit(Op::Call { s, d });
@@ -1913,3 +1914,15 @@ mod discarded_operand;
 #[cfg(test)]
 #[path = "stream_local_tests.rs"]
 mod stream_local_tests;
+
+/// The by-value arguments of a call that are a Record variable (`CallSite::record_variables`): the lowering hands one into its
+/// parameter's type as `Convert(Record, Load(variable))`.
+fn record_variables(args: &[ir::Arg]) -> Box<[u16]> {
+    args.iter()
+        .enumerate()
+        .filter(|(_, a)| {
+            matches!(a, ir::Arg::Value(ir::Expr::Convert(RtType::Record(..), e)) if matches!(&**e, ir::Expr::Load(_)))
+        })
+        .filter_map(|(i, _)| u16::try_from(i).ok())
+        .collect()
+}

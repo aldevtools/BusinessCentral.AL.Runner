@@ -56,7 +56,7 @@ pub(crate) struct EventCall<'a> {
 /// is copied once, at the raise (`tests/neighbors/by-value-record-copy`, test `Pair_FunctionResult`).
 #[derive(Default)]
 pub(crate) struct EventCopies {
-    /// The arguments that are variables, by position (`finish_call`).
+    /// The arguments that are variables, by position (`CallSite::record_variables`).
     variables: Vec<usize>,
     /// The parameter and the caller's record.
     sources: Vec<(usize, crate::records::Rec)>,
@@ -67,17 +67,10 @@ pub(crate) struct EventCopies {
 }
 
 impl EventCopies {
-    /// The state of the raise a publisher call with `args` starts; `by_var` are the publisher's `var` parameters.
-    pub(crate) fn of_call(args: &[al_ir::Arg], values: &[Value], by_var: &[bool]) -> EventCopies {
-        // The lowering hands a record into its parameter's type as `Convert(Record, Load(variable))`.
-        let variable = |i: &usize| {
-            matches!(args.get(*i), Some(al_ir::Arg::Value(al_ir::Expr::Convert(RtType::Record(..), e)))
-                if matches!(**e, al_ir::Expr::Load(_)))
-                && by_var.get(*i) != Some(&true)
-                && matches!(values[*i], Value::Record(_))
-        };
+    /// The state of a publisher call whose by-value Record arguments at `variables` are variables.
+    pub(crate) fn of_call(variables: &[u16]) -> EventCopies {
         EventCopies {
-            variables: (0..values.len()).filter(variable).collect(),
+            variables: variables.iter().map(|&i| usize::from(i)).collect(),
             ..Default::default()
         }
     }

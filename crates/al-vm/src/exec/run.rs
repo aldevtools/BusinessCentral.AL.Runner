@@ -1076,6 +1076,9 @@ impl Session {
             },
             receiver: site.instance.is_some(),
         };
+        if !site.record_variables.is_empty() && self.engine.routine_facts(site.object, site.routine).publisher {
+            self.events.by_value_copies = crate::dispatch::EventCopies::of_call(&site.record_variables);
+        }
         let r = self.call_site(
             site.object,
             site.routine,
