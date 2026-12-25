@@ -11,7 +11,7 @@ SWM Tests::HopGlobalField	PINNED corpus:"OVN Direct Callers Tests"/Hop_GlobalRec
 SWM Tests::HopSameCaptionField	PINNED corpus:"OVN Direct Callers Tests"/Hop_SameCaptionField_MembersPublisher
 SWM Tests::ManualNeverBound	PINNED corpus:"Test Event Manual Binding"/ManualSubscriber_NotBound_DoesNotFire then as a publisher nobody hears: corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
 SWM Tests::ManualBoundThenUnbound	PINNED corpus:"Test Event Manual Binding"/ManualSubscriber_Unbind_StopsFiring then as a publisher nobody hears: corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers
-SWM Tests::ByValueCaptionField	ASSUMED ran-after-refused-step a chain of pinned steps: a by-value parameter takes no captions (corpus:"OVM Member Lists Tests"/MemberlessVar_CalleeFormat_RecordField), a by-value parameter handed to the publisher (corpus:"OVN Direct Callers Tests"/Direct_ByValueParam_BothPublishers); BC 28.5 gave this exact cell (corpus pull request 2651, CaptionFields_Local_WithMembersPublisher)
+SWM Tests::ByValueCaptionField	ASSUMED ran-after-refused-step a by-value parameter takes no captions: this first step is measured in corpus pull request 2651 (CaptionFields_Local_WithMembersPublisher, A[Second/1]) and is not pinned yet (MemberlessVar_CalleeFormat_RecordField passes the field into a parameter without members only); the second step is pinned: corpus:"OVN Direct Callers Tests"/Direct_ByValueParam_BothPublishers
 SWM Tests::CaptionField	ASSUMED var-option-heard-memberless-subscriber (corpus pull request 2651)
 SWM Tests::HopCaptionField	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
 SWM Tests::HopErrorAfterWrite	ASSUMED ran-after-refused-step,subscriber-error-keeps-var-writes (corpus pull request 2748) the hop is pinned: corpus:"OVN Direct Callers Tests"/Hop_MemberlessLocal_MembersPublisher
@@ -24,3 +24,7 @@ SWM Tests::StaticWritePast	ASSUMED var-option-heard-memberless-subscriber (corpu
 SWM Tests::TableProcedureCaller	ASSUMED ran-after-refused-step the call itself is pinned: corpus:"OVN Direct Callers Tests"/Direct_RecField_BothPublishers
 SWM Tests::TemporaryFieldWritePast	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
 SWM Tests::TwoSubscribersWithoutMembers	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
+SWM Tests::VarArrayParamElement	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
+SWM Tests::NamedReturnRecordField	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
+SWM Tests::HopBusinessEventSeven	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)
+SWM Tests::HopSecondOptionSeven	ASSUMED ran-after-refused-step,var-option-heard-memberless-subscriber (corpus pull request 2651)

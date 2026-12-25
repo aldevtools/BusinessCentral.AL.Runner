@@ -25,6 +25,30 @@ codeunit 78640 "SWM Pub"
     begin
     end;
 
+    [BusinessEvent(false)]
+    procedure EB(var Value: Option First,Second,Third; Mode: Integer; var Seen: Text)
+    begin
+    end;
+
+    [IntegrationEvent(false, false)]
+    procedure EP(var Value: Option First,Second,Third; var Other: Option First,Second,Third; var Seen: Text)
+    begin
+    end;
+}
+
+codeunit 78648 "SWM Outside"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"SWM Pub", 'EB', '', false, false)]
+    local procedure HB(var Value: Option; Mode: Integer; var Seen: Text)
+    begin
+        Seen += 's:' + Format(Value) + '|' + Format(Value, 0, 2) + ';';
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"SWM Pub", 'EP', '', false, false)]
+    local procedure HP(var Value: Option; var Seen: Text)
+    begin
+        Seen += 's:' + Format(Value) + '|' + Format(Value, 0, 2) + ';';
+    end;
 }
 
 codeunit 78641 "SWM Static"
@@ -564,5 +588,80 @@ codeunit 78645 "SWM Tests"
         Rows[1].Opt := 1;
         Pub.ES(Rows[1].Opt, 1, Seen);
         Error('%1after=%2', Seen, Format(Rows[1].Opt, 0, 2));
+    end;
+
+    local procedure VarArrayElement(var A: array[2] of Option First,Second,Third; var Seen: Text)
+    var
+        Pub: Codeunit "SWM Pub";
+    begin
+        Pub.ES(A[2], 2, Seen);
+    end;
+
+    // No merged cell hands an element of a `var` array parameter (corpus PR 2651 does): flagged.
+    [Test]
+    procedure VarArrayParamElement()
+    var
+        A: array[2] of Option First,Second,Third;
+        Seen: Text;
+    begin
+        A[2] := 1;
+        VarArrayElement(A, Seen);
+        Check(Seen + 'after=' + Format(A[2], 0, 2), 's:Second|1;after=2');
+    end;
+
+    local procedure ReturnRow(var Seen: Text) R: Record "SWM Row"
+    var
+        Pub: Codeunit "SWM Pub";
+    begin
+        R.Opt := 1;
+        Pub.ES(R.Opt, 2, Seen);
+    end;
+
+    // No merged cell hands a field of a named return record (corpus PR 2651 does): flagged.
+    [Test]
+    procedure NamedReturnRecordField()
+    var
+        Row: Record "SWM Row";
+        Seen: Text;
+    begin
+        Row := ReturnRow(Seen);
+        Check(Seen + 'after=' + Format(Row.Opt, 0, 2), 's:Second|1;after=2');
+    end;
+
+    local procedure HopBusiness(var Value: Option First,Second,Third; var Seen: Text)
+    var
+        Pub: Codeunit "SWM Pub";
+    begin
+        Pub.EB(Value, 1, Seen);
+    end;
+
+    [Test]
+    procedure HopBusinessEventSeven()
+    var
+        V: Option First,Second,Third;
+        Seen: Text;
+    begin
+        V := 7;
+        HopBusiness(V, Seen);
+        Check(Seen + 'after=' + Format(V, 0, 2), 's:7|7;after=7');
+    end;
+
+    local procedure HopTwoOptions(var Value: Option First,Second,Third; var Seen: Text)
+    var
+        Pub: Codeunit "SWM Pub";
+        Other: Option First,Second,Third;
+    begin
+        Pub.EP(Value, Other, Seen);
+    end;
+
+    [Test]
+    procedure HopSecondOptionSeven()
+    var
+        V: Option First,Second,Third;
+        Seen: Text;
+    begin
+        V := 7;
+        HopTwoOptions(V, Seen);
+        Check(Seen + 'after=' + Format(V, 0, 2), 's:7|7;after=7');
     end;
 }

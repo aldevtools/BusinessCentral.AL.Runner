@@ -238,21 +238,28 @@ pub(crate) struct HeardArg {
 }
 
 impl HeardArg {
-    /// Argument `i`, holding `value`, of a pinned hop to a publisher with members `declared`; `None` for a number outside
-    /// them, which no pin hands in.
-    fn pinned_hop(i: usize, value: Option<&Value>, declared: &[String]) -> Option<Self> {
+    /// Argument `i`, holding `value`, of a hop to a publisher with members `declared`. The pins hand a number inside them
+    /// (OVMD:611). A number outside them runs under the assumption when any subscribers are served (`any`: `Pin::Any`,
+    /// corpus PR 2651 `Hop_Numbers`), whatever the event's contract; `None` otherwise.
+    fn hop(i: usize, value: Option<&Value>, declared: &[String], any: bool) -> Option<Self> {
         let Some(Value::Option(handed, _)) = value else {
             return None;
         };
-        let inside = usize::try_from(*handed).is_ok_and(|o| o < declared.len());
-        inside.then_some(HeardArg {
+        let pinned = usize::try_from(*handed).is_ok_and(|o| o < declared.len());
+        if !pinned && !any {
+            return None;
+        }
+        if !pinned {
+            assume(Assumption::VarOptionHeardMemberlessSubscriber);
+        }
+        Some(HeardArg {
             i,
             handed: *handed,
             members: declared.len(),
             any_number: true,
             page: false,
             captions: None,
-            pinned: true,
+            pinned,
         })
     }
 }
@@ -286,6 +293,30 @@ pub(crate) fn heard_finals(heard: &[HeardArg], finals: &[Value]) -> Result<(), S
         }
     }
     Ok(())
+}
+
+/// Whether place `p` of routine `r` has a shape OVMD:160-507 hands: a variable that is no `var` parameter (also the
+/// named return value, :452), an element of an array that is neither a `var` parameter nor the return value, or a field
+/// of a record variable or parameter (a `var` one too, :467) that is not the return value.
+fn pinned_place(p: &al_ir::Place, r: &al_ir::Routine) -> bool {
+    use al_ir::Place::{Field, Global, Index, Local};
+    let var_param = |s: usize| s < r.params && r.by_var.get(s) == Some(&true);
+    let returned = |s: usize| Some(s) == r.ret_local;
+    match p {
+        Local(s) => !var_param(*s),
+        Global(_) => true,
+        Index(base, _) => match base.as_ref() {
+            Local(s) => !var_param(*s) && !returned(*s),
+            Global(_) => true,
+            _ => false,
+        },
+        Field(base, _) => match base.as_ref() {
+            Local(s) => !returned(*s),
+            Global(_) => true,
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 /// The member list of an Option type, or of the elements of an array of Options.
@@ -647,10 +678,12 @@ impl crate::Session {
                     || pin == Some(Pin::OneStatic) && self.sole_static_subscriber(object, routine);
                 let to_memberless =
                     !other && !memberless(&declared) && self.memberless_subscriber_param(object, routine, &slot.name);
-                // The pins of the hop hand a number inside the members (OVMD:611); `heard_finals` checks what comes back.
-                let pinned_hop = hop.then(|| HeardArg::pinned_hop(i, values.get(i), &declared)).flatten();
-                if to_memberless && pinned_hop.is_some() {
-                    heard.extend(pinned_hop);
+                // A hop never goes through the contract gate (`heard_contract`); `heard_finals` checks what comes back.
+                let hopped = (to_memberless && hop)
+                    .then(|| HeardArg::hop(i, values.get(i), &declared, pin == Some(Pin::Any)))
+                    .flatten();
+                if hopped.is_some() {
+                    heard.extend(hopped);
                 } else if other || to_memberless {
                     heard.push(self.heard_publisher_caller(object, routine, i, p, values.get(i), f)?);
                 }
@@ -1047,7 +1080,8 @@ impl crate::Session {
 
     /// Whether place `p`, holding `held` and number `o` and handed directly to a publisher with members `d`, is one the
     /// corpus pins for a subscriber without members (OptionVarMemberlessDirectCallers.al:160-507): it holds the
-    /// publisher's members and a number inside them, and is no `var` parameter and no field of a temporary record.
+    /// publisher's members and a number inside them, is of a shape `pinned_place` names and is no field of a temporary
+    /// record.
     fn pinned_direct_place(
         &mut self,
         p: &al_ir::Place,
@@ -1056,19 +1090,13 @@ impl crate::Session {
         d: &Arc<[String]>,
         f: &mut crate::Frame,
     ) -> bool {
-        use al_ir::Place::{Field, Global, Index, Local};
-        let r = &self.engine.program.objects[f.object].routines[f.routine];
-        let var_param = matches!(p, Local(s) if *s < r.params && r.by_var.get(*s) == Some(&true));
+        let engine = self.engine.clone();
+        let r = &engine.program.objects[f.object].routines[f.routine];
         held == d
             && option_members(&self.place_type(p, f)).as_ref() == Some(d)
             && usize::try_from(o).is_ok_and(|o| o < d.len())
-            && !var_param
-            && match p {
-                Local(_) | Global(_) => true,
-                Index(base, _) => matches!(base.as_ref(), Local(_) | Global(_)),
-                Field(base, _) => matches!(base.as_ref(), Local(_) | Global(_)) && !self.temporary_record(base, f),
-                _ => false,
-            }
+            && pinned_place(p, r)
+            && !matches!(p, al_ir::Place::Field(base, _) if self.temporary_record(base, f))
     }
 
     /// Whether event publisher `routine` of `object` is heard by one subscriber, a static one.
