@@ -4,7 +4,7 @@ table 51700 "NB PFR Head"
     {
         field(1; "No."; Code[10]) { }
         field(2; Open; Boolean) { }
-        field(3; "Line Count"; Integer) { FieldClass = FlowField; CalcFormula = count("NB PFR Line" where(Head = field("No."))); }
+        field(3; "Line Count"; Integer) { FieldClass = FlowField; CalcFormula = count("NB PFR Line"); }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }

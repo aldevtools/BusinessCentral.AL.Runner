@@ -536,6 +536,49 @@ codeunit 51701 "NB PFR Tests"
     end;
 
     [Test]
+    [HandlerFunctions('H_DrillDownDocument')]
+    procedure View_DrillDown_Document_ReadCount()
+    var Caller: TestPage "NB PFR Caller";
+    begin
+        Seed(false);
+        Mode.Start(false, false, false, false);
+        Mode.SetSteps('Read Count');
+        Caller.OpenEdit();
+        Caller.GoToKey('L1');
+        Caller.DrillDocument.DrillDown();
+        Caller.Close();
+        Check('N NNYY 0');
+    end;
+
+    [Test]
+    [HandlerFunctions('H_LookupDocument')]
+    procedure View_Lookup_Document_ReadCount()
+    var Caller: TestPage "NB PFR Caller";
+    begin
+        Seed(false);
+        Mode.Start(false, false, false, false);
+        Mode.SetSteps('Read Count');
+        Caller.OpenEdit();
+        Caller.GoToKey('L1');
+        Caller.LookupDocument.Lookup();
+        Caller.Close();
+        Check('YY NNYY 0');
+    end;
+
+    [Test]
+    procedure View_OpenView_Document_Count()
+    var Host: TestPage "NB PFR View Document";
+    begin
+        Seed(false);
+        Mode.Start(false, false, false, false);
+        Host.OpenView();
+        Host.GoToKey('H1');
+        Mode.Put(' ' + Host.CountSeen.Value());
+        Host.Close();
+        Check('N 1');
+    end;
+
+    [Test]
     [HandlerFunctions('H_DrillDownListPlus')]
     procedure View_DrillDown_ListPlus_Read()
     var Caller: TestPage "NB PFR Caller";

@@ -9,8 +9,8 @@ use super::*;
 
 impl Session {
     /// A Card or a Document that the platform opens for a drill-down or a relation lookup opens for view: the page and its
-    /// fields of Rec read `Editable()` No (part lock cells, routes DrillDown and Lookup). Another page type opens for edit as
-    /// before: not measured.
+    /// fields of Rec read `Editable()` No (part lock cells, routes DrillDown and Lookup). A List, a ListPlus and a
+    /// Worksheet keep the earlier answer: their cells differ from it (al-runner issue 11886; their ReadCount cells expect 0 too).
     pub(super) fn opens_for_view(&self, related: &St) {
         let object = related.borrow().object as usize;
         let measured = matches!(self.engine.object_facts[object].page_type_lower(), "card" | "document");

@@ -312,15 +312,24 @@ impl Session {
         // a baseline case (corpus:"SPVP Tests"/PrecompiledHostPartSubPageViewSortsTheRows, a Base Application part with a hidden FlowField)
         // and the Microsoft pages that hide one.
         let hidden = |c: &ir::Control| matches!(c.prop("visible"), Some(ir::PropVal::Lit(v)) if v.trim().eq_ignore_ascii_case("false"));
-        let view_card = st.borrow().mode == PageMode::View
-            && self.engine.object_facts[st.borrow().object as usize].page_type == Some(al_ir::PageType::Card);
+        // A Document leaves it out only when the platform opened it for view (corpus PR 2823, OpenedByDrillDown_Document_ReadCount
+        // and OpenedByLookup_Document_ReadCount: `0`); one the test opens with OpenView has no cell.
+        let leaves_hidden_out = {
+            let s = st.borrow();
+            s.mode == PageMode::View
+                && match self.engine.object_facts[s.object as usize].page_type {
+                    Some(al_ir::PageType::Card) => true,
+                    Some(al_ir::PageType::Document) => s.opens_for_view,
+                    _ => false,
+                }
+        };
         let mut positions = Vec::new();
         for c in &page_of(&engine, st).controls {
             let ir::Binding::Field(p) = c.binding else { continue };
             if def.fields[p].calc.is_none() {
                 continue;
             }
-            if view_card && hidden(c) {
+            if leaves_hidden_out && hidden(c) {
                 if st.borrow().opens_for_view {
                     self.note_flowfield_left_out(st, &rec, p);
                 }
