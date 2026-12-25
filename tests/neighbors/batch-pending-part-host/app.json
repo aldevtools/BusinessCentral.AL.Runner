@@ -1,0 +1,20 @@
+{
+ "id": "8b1f3c52-77a4-4d0e-9d7e-5a0c51d2e701",
+ "name": "PPH Pending Part Host",
+ "publisher": "probe",
+ "version": "1.0.0.0",
+ "dependencies": [],
+ "platform": "27.0.0.0",
+ "application": "27.0.0.0",
+ "runtime": "16.0",
+ "target": "Cloud",
+ "idRanges": [
+  {
+   "from": 50100,
+   "to": 50199
+  }
+ ],
+ "features": [
+  "NoImplicitWith"
+ ]
+}
