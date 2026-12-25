@@ -589,9 +589,9 @@ impl Session {
         }
         assume(Assumption::OverlongEntryHeldForSave);
         // Only from a row of a List that has the line for a new row; without that line the step answers No and nothing moves.
-        let onto_new_line = name == PageMethod::Next && self.is_list_page(st) && {
+        let onto_new_line = name == PageMethod::Next && self.has_line_for_new_row(st) && {
             let s = st.borrow();
-            s.new_line && s.cursor == Cursor::Row && !s.draft
+            s.cursor == Cursor::Row && !s.draft
         };
         if onto_new_line {
             let (used, rec) = (self.ret_used, self.page_rec(st));
@@ -640,6 +640,11 @@ impl Session {
         result
     }
 
+    /// Whether page `st` has the line for a new row below its last row: the one condition of a step off that row.
+    fn has_line_for_new_row(&self, st: &St) -> bool {
+        self.is_list_page(st) && st.borrow().new_line
+    }
+
     /// The steps of the call `name` that leave a row of host `st`, from its row `start` to its row `end`. After two of
     /// [`HostStep::Along`] a third changes nothing, so the first rows of the view decide.
     fn host_steps(
@@ -683,8 +688,9 @@ impl Session {
         let on_first = along(start) == 0;
         match name {
             PageMethod::GoToKey | PageMethod::GoToRecord if found => walk_to(on_first, along(end)),
-            // A missed key walks to the last row. On a List the walk asks for one row more when the view has only one, and that
-            // step off the last row fails the save too (corpus-pr2633:"LT OVN Walk Tests"/L_R1S1Miss); a Card or Document walks back.
+            // A missed key walks to the last row. A Card or Document walks back. On a view of one row a List with the line for a
+            // new row asks for one row more, and that step off the last row fails the save too
+            // (corpus-pr2633:"LT OVN Walk Tests"/L_R1S1Miss); without that line nothing moves ("LT OVN Last Row Tests").
             PageMethod::GoToKey | PageMethod::GoToRecord => {
                 if rows.is_empty() {
                     return unsupported(
@@ -693,7 +699,7 @@ impl Session {
                 }
                 let rest = rows.len() - 1;
                 if self.is_list(st) {
-                    walk_to(on_first, rest.max(1));
+                    walk_to(on_first, rest.max(usize::from(self.has_line_for_new_row(st))));
                 } else {
                     walk_to(on_first, rest);
                     walk_to(rest == 0, along(start));
@@ -733,7 +739,8 @@ impl Session {
 
     /// The host of parts moved or its parts read their rows again: a part that holds an entry keeps its row and what it shows; its
     /// save fails when the host left the row, but not at New() (corpus-pr2633:"LT OVH Part Tests"/C_Host_Next, C_Host_First, C_Host_New).
-    /// First() on the first row leaves it held. Business Central has no answer for a move of the host once the part has failed.
+    /// First() on the first row leaves it held. Once the part has failed, a parts read that finds the host on another row is refused;
+    /// a move of the host is decided in `part_at_host_step`.
     pub(super) fn keeps_held_part(&mut self, host: &St, child: &St, saves_parts: bool) -> Result<bool, Signal> {
         if child.borrow().held_entries.is_untouched() {
             return Ok(false);
