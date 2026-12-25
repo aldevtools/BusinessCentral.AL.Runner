@@ -3,6 +3,42 @@ codeunit 50110 "NB Xml Content Values"
     Subtype = Test;
 
     [Test]
+    procedure DocTypeBeforeValue()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r'); 
+        asserterror E.Add(XmlDocumentType.Create('r'), 5);
+        if GetLastErrorCode() <> 'Argument' then
+            Error('error %1', GetLastErrorText());
+        Check(Dump(E), '<r /> n=0 empty=Yes');
+    end;
+
+    [Test]
+    procedure DocTypeBeforeEmptyDate()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r'); 
+        asserterror E.Add(XmlDocumentType.Create('r'), '', DMY2Date(5, 3, 2026));
+        if GetLastErrorCode() <> 'Argument' then
+            Error('error %1', GetLastErrorText());
+        Check(Dump(E), '<r /> n=0 empty=Yes');
+    end;
+
+    [Test]
+    procedure DocTypeBeforeValueUsed()
+    var
+        E: XmlElement;
+        Ok: Boolean;
+    begin
+        E := XmlElement.Create('r'); 
+        asserterror Ok := E.Add(XmlDocumentType.Create('r'), 5);
+        if GetLastErrorCode() <> 'Argument' then
+            Error('error %1', GetLastErrorText());
+    end;
+
+    [Test]
     procedure IntegerNextToTextNodeAsBefore()
     var
         E: XmlElement;
@@ -1121,6 +1157,75 @@ codeunit 50110 "NB Xml Content Values"
         E := XmlElement.Create('r');
         X := XmlText.Create('x'); E.Add(X); asserterror X.AddAfterSelf(D, XmlAttribute.Create('n', 'v'));
         Check(Nodes(E), 'T[x]');
+    end;
+
+    [Test]
+    procedure CreateZeroDateDocType()
+    var
+        E: XmlElement;
+    begin
+        asserterror E := XmlElement.Create('r', '', 0D, XmlDocumentType.Create('r'));
+        if GetLastErrorCode() <> 'Argument' then
+            Error('error %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure CreateDateDocType()
+    var
+        E: XmlElement;
+    begin
+        asserterror E := XmlElement.Create('r', '', DMY2Date(5, 3, 2026), XmlDocumentType.Create('r'));
+        if GetLastErrorCode() <> 'Argument' then
+            Error('error %1', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure CreateZeroDateAttribute()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r', '', 0D, XmlAttribute.Create('n', 'v'));
+        Check(StrSubstNo('%1 attrs=%2', Dump(E), Attrs(E)), '<r n="v"></r> n=0 empty=No attrs=1');
+    end;
+
+    [Test]
+    procedure AddZeroDateAttribute()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r'); 
+        E.Add(0D, XmlAttribute.Create('n', 'v'));
+        Check(StrSubstNo('%1 attrs=%2', Dump(E), Attrs(E)), '<r n="v"></r> n=0 empty=No attrs=1');
+    end;
+
+    [Test]
+    procedure ReplaceZeroDateAttribute()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r'); E.Add('old'); 
+        E.ReplaceNodes(0D, XmlAttribute.Create('n', 'v'));
+        Check(StrSubstNo('%1 attrs=%2', Dump(E), Attrs(E)), '<r n="v"></r> n=0 empty=No attrs=1');
+    end;
+
+    [Test]
+    procedure ReplaceStringDocTypeDate()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r'); E.Add('old'); 
+        asserterror E.ReplaceNodes('s', XmlDocumentType.Create('r'), DMY2Date(5, 3, 2026));
+        if GetLastErrorCode() <> 'Argument' then
+            Error('error %1', GetLastErrorText());
+        Check(Nodes(E), 'T[s]');
+    end;
+
+    local procedure Attrs(E: XmlElement): Integer
+    var
+        A: XmlAttributeCollection;
+    begin
+        A := E.Attributes();
+        exit(A.Count());
     end;
 
     local procedure Nodes(E: XmlElement): Text

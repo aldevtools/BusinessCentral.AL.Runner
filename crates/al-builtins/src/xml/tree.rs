@@ -14,8 +14,16 @@ pub(super) fn add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     }
     let h = recv(r)?;
     reject_unassigned_element_content(&h, a, "Add")?;
-    let has_value = kind(&h) == "XmlElement" && a.iter().any(is_converted);
-    let converted = as_content(&h, a)?;
+    // A document type with no value before it raises before a later value is read: the call is handled as it is given.
+    let value_before_type = a
+        .iter()
+        .position(is_document_type)
+        .map(|t| a[..t].iter().any(is_converted));
+    let converted = match value_before_type {
+        Some(false) => Cow::Borrowed(&*a),
+        _ => as_content(&h, a)?,
+    };
+    let type_behind_value = kind(&h) == "XmlElement" && value_before_type == Some(true);
     let a = &*converted;
     let had_empty = a.iter().any(is_empty_string);
     // A text given as a string joins the text node it follows; an XmlText node is its own node
@@ -39,9 +47,9 @@ pub(super) fn add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
             return done;
         }
         // A document type after a value raises in the loop, the value written (`cut_at_refused`); only that form is measured.
-        if has_value && is_document_type(arg) && (c.ret_used() || had_empty) {
+        if type_behind_value && is_document_type(arg) && (c.ret_used() || had_empty) {
             return unsupported(
-                "a document type next to a value in Add, result used or after an empty value (not measured)",
+                "a document type behind a value in Add, result used or with an empty value (not measured)",
             );
         }
         if doc_blank_text(&h, arg)? {
