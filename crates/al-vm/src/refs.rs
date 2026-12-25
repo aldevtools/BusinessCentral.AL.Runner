@@ -251,11 +251,17 @@ impl Session {
             .clone()
             .expect("a record's table has a schema")
     }
+
+    /// `KeyCount`: the declared keys and, where the table has one (`ObjectFacts::has_system_id_key`), the SystemId key.
+    fn key_count(&self, t: &TableDef) -> usize {
+        let system = self.engine.object_facts[t.object as usize].has_system_id_key();
+        if !system {
+            assume(Assumption::KeyTableDeclaredKeyProperties);
+        }
+        t.keys.len() + usize::from(system && key_fields(t, t.keys.len()).is_some())
+    }
 }
 
-fn key_count(t: &TableDef) -> usize {
-    t.keys.len() + usize::from(key_fields(t, t.keys.len()).is_some())
-}
 
 /// The fields of a table that a caller can enumerate (`FieldCount`, `FieldIndex`), system fields left out.
 #[derive(Debug)]
@@ -1597,7 +1603,7 @@ impl Session {
                     }
                 }
             }
-            "KeyCount" => Ok(Value::Integer(key_count(&self.base_table(&t)) as i32)),
+            "KeyCount" => Ok(Value::Integer(self.key_count(&self.base_table(&t)) as i32)),
             "CurrentKey" => self.record_meta_op(RecordOp::CurrentKey, &rec, &t, args),
             // corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
             // declaration order and the hidden SystemId key is last; an index outside them raises
@@ -1607,7 +1613,7 @@ impl Session {
                 let base = bt.keys.len();
                 if let Some(v) = args.first() {
                     let i = int_arg(std::slice::from_ref(v), 0)?;
-                    let count = key_count(&bt) as i64;
+                    let count = self.key_count(&bt) as i64;
                     if i < 1 || i > count || self.current_key_disabled(&bt, &rec, (i - 1) as usize) {
                         return Err(self.current_key_index_error(&bt, &t.name, i, count));
                     }

@@ -741,7 +741,9 @@ fn key_row(
     no: i32,
     key: &[usize],
     props: &[(String, String)],
-    clustered_first: bool,
+    // The primary key of a table none of whose keys, the Removed ones included, says `Clustered = true`.
+    default_clustered: bool,
+    primary: bool,
     unique: bool,
     measured_type: bool,
 ) -> Entry {
@@ -768,12 +770,23 @@ fn key_row(
         t.fields.iter().position(|x| x.name == "SumIndexFields"),
         kprop("SumIndexFields"),
     ) {
-        let names: Vec<String> = sum.split(',').map(|n| n.trim().trim_matches('"').to_string()).collect();
-        r[col] = Value::Text(names.join(",").into());
+        r[col] = Value::Text(name_list(sum).into());
     }
     let enabled = kprop("Enabled").is_none_or(truthy);
     r[pos(t, 7)] = Value::Boolean(enabled);
-    r[pos(t, 10)] = Value::Boolean(clustered_first || kprop("Clustered").is_some_and(truthy));
+    r[pos(t, 10)] = Value::Boolean(default_clustered || kprop("Clustered").is_some_and(truthy));
+    // SQLIndex and MaintainSQLIndex (corpus PR 2781, assumption key-table-declared-key-properties): a key that says
+    // `MaintainSQLIndex = false` lists no SQLIndex, and a disabled key is not maintained whatever it says.
+    let maintain_sql = kprop("MaintainSQLIndex").is_none_or(truthy);
+    if measured_type {
+        let sql_index = kprop("SQLIndex").filter(|_| maintain_sql).map(name_list).unwrap_or_default();
+        r[pos(t, 6)] = Value::Text(sql_index.into());
+        r[pos(t, 8)] = Value::Boolean(enabled && maintain_sql);
+    } else {
+        for col in [6, 8] {
+            r[pos(t, col)] = super::unknown(t, col, "a table of this TableType");
+        }
+    }
     // True only for a key that has SumIndexFields and does not say `MaintainSIFTIndex = false`
     // (corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration), and that is not
     // disabled (assumption key-table-disabled-key-sift).
@@ -797,10 +810,22 @@ fn key_row(
     };
     r[pos(t, 11)] = blank.option(t, 11, state);
     r[pos(t, 13)] = Value::Boolean(unique);
-    match disabled_sift {
-        true => Entry::ok(r).assuming_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
+    // A primary key that says nothing and is not clustered because another key is: an earlier answer of this table was
+    // the opposite, so the value is flagged.
+    let unclustered_primary = measured_type && primary && !default_clustered && !kprop("Clustered").is_some_and(truthy);
+    let row = match unclustered_primary {
+        true => Entry::ok(r).assuming_in(Assumption::KeyTableDeclaredKeyProperties, vec![pos(t, 10)]),
         false => Entry::ok(r),
+    };
+    match disabled_sift {
+        true => row.assuming_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
+        false => row,
     }
+}
+
+/// The names of a key property that lists fields (`SumIndexFields`, `SQLIndex`), comma-joined without blanks and quotes.
+fn name_list(value: &str) -> String {
+    value.split(',').map(|n| n.trim().trim_matches('"')).collect::<Vec<_>>().join(",")
 }
 
 pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
@@ -819,6 +844,19 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             continue;
         };
         let measured_type = al_ir::key_rows_measured(prop(o, "TableType"));
+        let system_key = engine.object_facts[i].has_system_id_key();
+        let declares_clustered = |props: &[(String, String)]| {
+            props
+                .iter()
+                .any(|(k, v)| k.eq_ignore_ascii_case("Clustered") && truthy(v.trim()))
+        };
+        let any_clustered = schema.key_props.iter().any(|p| declares_clustered(p))
+            || schema.removed_keys.iter().any(|r| declares_clustered(&r.props));
+        // Where the table lists no SystemId key, its rows carry that claim.
+        let listed = |row: Entry| match system_key {
+            true => row,
+            false => row.assuming(Assumption::KeyTableDeclaredKeyProperties),
+        };
         // Where the order of the extensions' keys, live or Removed, is assumed, so is each declared key's row.
         let ordered = |row: Entry| match schema.key_order_assumed || schema.removed_row_order_assumed {
             true => row.assuming(Assumption::TableExtensionKeyOrder),
@@ -839,10 +877,11 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                     &rk.fields,
                     &rk.props,
                     false,
+                    false,
                     rk.unique,
                     measured_type,
                 );
-                out.push(ordered(row.assuming(Assumption::KeyTableRemovedKeyRow)));
+                out.push(listed(ordered(row.assuming(Assumption::KeyTableRemovedKeyRow))));
             }
             let Some(key) = schema.keys.get(n) else {
                 break;
@@ -858,23 +897,35 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 no,
                 key,
                 props,
+                n == 0 && (!any_clustered || !measured_type),
                 n == 0,
                 unique,
                 measured_type,
             );
             // Its No. counts the Removed keys before it.
-            out.push(ordered(match no as usize > n + 1 {
+            out.push(listed(ordered(match no as usize > n + 1 {
                 true => row.assuming(Assumption::KeyTableRemovedKeyRow),
                 false => row,
-            }));
+            })));
         }
         // BC adds a unique key on the SystemId after the declared ones (TestKeyVirtualTable.al:50-56).
+        if !system_key {
+            continue;
+        }
         let mut r = blank.row();
         r[pos(t, 1)] = Value::Integer(tid as i32);
         r[pos(t, 2)] = Value::Integer(no + 1);
         r[pos(t, 4)] = Value::Text("$systemId".into());
         r[pos(t, 7)] = Value::Boolean(true);
         r[pos(t, 13)] = Value::Boolean(true);
+        if measured_type {
+            r[pos(t, 6)] = Value::Text("$systemId".into());
+            r[pos(t, 8)] = Value::Boolean(true);
+        } else {
+            for col in [6, 8] {
+                r[pos(t, col)] = super::unknown(t, col, "a table of this TableType");
+            }
+        }
         let row = Entry::ok(r);
         out.push(match schema.removed_keys.is_empty() {
             true => row,

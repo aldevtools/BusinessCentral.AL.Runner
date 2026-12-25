@@ -27,29 +27,13 @@ pub(crate) enum KeyUse<'a> {
     UniqueCheck { direct: bool, row: &'a [Value] },
 }
 
-/// Whether a key's properties say `Enabled = false`, next to no property but the ones the probes measure with it
-/// (SumIndexFields, Unique, MaintainSQLIndex, MaintainSIFTIndex, Clustered, ObsoleteState = Pending and its ObsoleteReason and
-/// ObsoleteTag).
+/// Whether a key's properties say `Enabled = false`. The other properties of the key do not change it: a key with
+/// `Clustered`, `SQLIndex`, `Unique`, `IncludedFields`, `SumIndexFields`, `MaintainSIFTIndex` or `MaintainSQLIndex` next
+/// to it is inactive all the same (corpus PR 2781, assumption `keyref-active-disabled-key`).
 fn declared_disabled(props: &[(String, String)]) -> bool {
-    let value = |p: &(String, String), name: &str, v: &str| {
-        p.0.eq_ignore_ascii_case(name) && p.1.trim().eq_ignore_ascii_case(v)
-    };
-    let known = |p: &(String, String)| {
-        [
-            "SumIndexFields",
-            "MaintainSQLIndex",
-            "MaintainSIFTIndex",
-            "Clustered",
-            "ObsoleteReason",
-            "ObsoleteTag",
-        ]
+    props
         .iter()
-        .any(|n| p.0.eq_ignore_ascii_case(n))
-            || value(p, "Enabled", "false")
-            || value(p, "Unique", "true")
-            || value(p, "ObsoleteState", "Pending")
-    };
-    props.iter().any(|p| value(p, "Enabled", "false")) && props.iter().all(known)
+        .any(|(k, v)| k.eq_ignore_ascii_case("Enabled") && v.trim().eq_ignore_ascii_case("false"))
 }
 
 impl Session {

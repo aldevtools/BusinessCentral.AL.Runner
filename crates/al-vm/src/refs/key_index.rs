@@ -1,6 +1,6 @@
 //! `RecordRef.KeyIndex(i)`: the KeyRef of a key, or the error of an index outside the keys.
 
-use super::{Rec, handle, index_out_of_bounds, int_arg, key_count};
+use super::{Rec, handle, index_out_of_bounds, int_arg};
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
@@ -13,7 +13,7 @@ impl Session {
         self.mark_key_order(t.object, true);
         match usize::try_from(i - 1)
             .ok()
-            .filter(|k| *k < key_count(&self.base_table(t)))
+            .filter(|k| *k < self.key_count(&self.base_table(t)))
         {
             Some(k) => Ok(handle("KeyRef", LibraryValue::KeyRef(rec, k))),
             // Any index outside the keys: corpus PR 2462, LTExRaiseSitesExcludeFlag.al `keyindex_99`, through
