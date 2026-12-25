@@ -9,6 +9,7 @@
 //! `take_auto_increment`.
 
 use crate::Session;
+use al_builtins::assumptions::Assumption;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::value::{RtType, Value};
@@ -252,7 +253,9 @@ impl Session {
         }
         Err(Signal::Error(Box::new(AlError {
             message: "Truncate is not supported in try functions.".into(),
-            code: String::new(),
+            // Pinned after the runner's corpus pin (corpus:"LT IX Truncate"/TryFunctionCode): marked where it is read.
+            code: "DB:Ok".into(),
+            code_read_hit: Some(Assumption::TruncateTryFunctionCode),
             call_stack: String::new(),
             ..Default::default()
         })))
