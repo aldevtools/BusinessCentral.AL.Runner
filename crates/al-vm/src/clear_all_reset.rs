@@ -81,7 +81,7 @@ impl Session {
         let fresh = self.cleared_slot_defaults(&o.globals);
         let mut inst = target.0.borrow_mut();
         for (i, v) in fresh.into_iter().enumerate() {
-            if keep.contains(&i) || crate::shared_elements::clear_all_keeps(o, i, &inst.globals[i]) {
+            if keep.contains(&i) || crate::shared_elements::reset_keeps(o, i, &inst.globals[i]) {
                 continue;
             }
             match temp {
@@ -95,6 +95,10 @@ impl Session {
                         return Err(Signal::Unsupported(text.into()));
                     }
                 }
+            }
+            if o.kind == al_ir::ObjKind::Codeunit && matches!(o.globals[i].ty, al_builtins::value::RtType::Codeunit(_))
+            {
+                self.keep_nested_shared_arrays(&inst.globals[i], &v);
             }
             inst.globals[i] = v;
         }

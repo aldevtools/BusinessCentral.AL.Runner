@@ -1,5 +1,5 @@
-// Neighbors of the arrays whose elements are one object (al-runner issue 10653). The cells of corpus PR 2103 and corpus PR 2811
-// are not repeated here: these are chains of measured steps, places the rule must not reach, and shapes that keep main's result.
+// Neighbors of the arrays whose elements are one object (al-runner issue 10653). Of the cells of corpus PR 2103 and corpus PR 2811
+// only the resets of a record, a page, their extensions and a codeunit's owner are repeated here, for TextBuilder. The others are chains of measured steps, places the rule must not reach, and shapes that keep main's result.
 table 50100 "NSE Row"
 {
     fields
@@ -10,6 +10,24 @@ table 50100 "NSE Row"
     {
         key(PK; Id) { Clustered = true; }
     }
+
+    var
+        G: array[2] of TextBuilder;
+
+    procedure FillBase()
+    begin
+        G[1].Append('b');
+    end;
+
+    procedure ReadBase(): Text
+    begin
+        exit(G[1].ToText() + G[2].ToText());
+    end;
+
+    procedure ClearAllInBase()
+    begin
+        ClearAll();
+    end;
 }
 
 tableextension 50101 "NSE Row Ext" extends "NSE Row"
@@ -25,6 +43,84 @@ tableextension 50101 "NSE Row Ext" extends "NSE Row"
     procedure ReadExt(I: Integer): Text
     begin
         exit(G[I].ToText());
+    end;
+
+    procedure ClearAllInExt()
+    begin
+        ClearAll();
+    end;
+}
+
+page 50107 "NSE Card"
+{
+    PageType = Card;
+
+    var
+        G: array[2] of TextBuilder;
+
+    procedure FillBase()
+    begin
+        G[1].Append('b');
+    end;
+
+    procedure ReadBase(): Text
+    begin
+        exit(G[1].ToText() + G[2].ToText());
+    end;
+
+    procedure ClearAllInBase()
+    begin
+        ClearAll();
+    end;
+}
+
+pageextension 50108 "NSE Card Ext" extends "NSE Card"
+{
+    var
+        G: array[2] of TextBuilder;
+
+    procedure FillExt()
+    begin
+        G[1].Append('a');
+    end;
+
+    procedure ReadExt(): Text
+    begin
+        exit(G[1].ToText() + G[2].ToText());
+    end;
+
+    procedure ClearAllInExt()
+    begin
+        ClearAll();
+    end;
+}
+
+codeunit 50109 "NSE Holder"
+{
+    var
+        G: array[2] of TextBuilder;
+
+    procedure Fill()
+    begin
+        G[1].Append('a');
+    end;
+
+    procedure Read(): Text
+    begin
+        exit(G[1].ToText() + G[2].ToText());
+    end;
+}
+
+codeunit 50110 "NSE Owner"
+{
+    var
+        Holder: Codeunit "NSE Holder";
+
+    procedure FillClearAllRead(): Text
+    begin
+        Holder.Fill();
+        ClearAll();
+        exit(Holder.Read());
     end;
 }
 
@@ -305,5 +401,91 @@ codeunit 50106 "NSE Extension Tests"
         Row.FillExt();
         if Row.ReadExt(2) <> 'a' then
             Error('got %1', Row.ReadExt(2));
+    end;
+
+    [Test]
+    procedure ClearAll_InTableExtension_KeepsBoth()
+    var
+        Row: Record "NSE Row";
+    begin
+        Row.FillBase();
+        Row.FillExt();
+        Row.ClearAllInExt();
+        AreEqual('bb', Row.ReadBase());
+        AreEqual('aa', Row.ReadExt(1) + Row.ReadExt(2));
+    end;
+
+    [Test]
+    procedure ClearAll_InTable_KeepsBoth()
+    var
+        Row: Record "NSE Row";
+    begin
+        Row.FillBase();
+        Row.FillExt();
+        Row.ClearAllInBase();
+        AreEqual('bb', Row.ReadBase());
+        AreEqual('aa', Row.ReadExt(1) + Row.ReadExt(2));
+    end;
+
+    [Test]
+    procedure ClearRecord_KeepsBoth()
+    var
+        Row: Record "NSE Row";
+    begin
+        Row.FillBase();
+        Row.FillExt();
+        Clear(Row);
+        AreEqual('bb', Row.ReadBase());
+        AreEqual('aa', Row.ReadExt(1) + Row.ReadExt(2));
+    end;
+
+    [Test]
+    procedure ResetRecord_KeepsBoth()
+    var
+        Row: Record "NSE Row";
+    begin
+        Row.FillBase();
+        Row.FillExt();
+        Row.Reset();
+        AreEqual('bb', Row.ReadBase());
+        AreEqual('aa', Row.ReadExt(1) + Row.ReadExt(2));
+    end;
+
+    [Test]
+    procedure ClearAll_InPageExtension_KeepsBoth()
+    var
+        Card: Page "NSE Card";
+    begin
+        Card.FillBase();
+        Card.FillExt();
+        Card.ClearAllInExt();
+        AreEqual('bb', Card.ReadBase());
+        AreEqual('aa', Card.ReadExt());
+    end;
+
+    [Test]
+    procedure ClearAll_InPage_KeepsBoth()
+    var
+        Card: Page "NSE Card";
+    begin
+        Card.FillBase();
+        Card.FillExt();
+        Card.ClearAllInBase();
+        AreEqual('bb', Card.ReadBase());
+        AreEqual('aa', Card.ReadExt());
+    end;
+
+    [Test]
+    procedure ClearAll_InOwner_KeepsTheObject()
+    var
+        Owner: Codeunit "NSE Owner";
+    begin
+        AreEqual('aa', Owner.FillClearAllRead());
+    end;
+
+    local procedure AreEqual(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('expected %1, got %2', Expected, Actual);
     end;
 }

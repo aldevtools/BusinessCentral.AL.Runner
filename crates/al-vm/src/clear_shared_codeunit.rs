@@ -1111,11 +1111,13 @@ impl Session {
         seen.push(Rc::as_ptr(rc));
         let engine = self.engine.clone();
         let object = rc.borrow().object as usize;
-        let slots = &engine.program.objects[object].globals;
+        let o = &engine.program.objects[object];
+        let slots = &o.globals;
         let mut fresh = self.slot_defaults(slots);
         let old = rc.borrow().globals.clone();
-        for ((old, new), slot) in old.iter().zip(fresh.iter_mut()).zip(slots) {
+        for (i, ((old, new), slot)) in old.iter().zip(fresh.iter_mut()).zip(slots).enumerate() {
             match (old, &slot.ty) {
+                _ if crate::shared_elements::reset_keeps(o, i, old) => *new = old.clone(),
                 (Value::Codeunit(inner), RtType::Codeunit(_) | RtType::Interface(_)) => {
                     self.reset_once(inner, seen)?;
                     *new = old.clone();

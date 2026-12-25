@@ -1669,8 +1669,8 @@ impl Session {
             {
                 copy_array_row_back = Some(v.clone());
             }
-            if let Some(Value::Array(into)) = values.first() {
-                al_builtins::shared_elements::replacing(into);
+            if let (Some(ir::Arg::Ref(p)), Some(Value::Array(into))) = (site.args.first(), values.first()) {
+                self.note_replacing(into, p, f);
             }
         }
         let opened_stream = crate::stream_holder::opened_stream(site.id, &values);

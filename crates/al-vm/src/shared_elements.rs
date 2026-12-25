@@ -26,16 +26,20 @@ pub(crate) fn row(arr: &Cells, start: usize, len: usize) -> Value {
     Value::Array(row)
 }
 
-/// Whether `ClearAll` keeps global `i` of `o`, which holds `v`: an array whose elements are one object gives them that object
-/// back (corpus-pr2103:"LRE TextBuilder Tests"/Global_ClearElement_ClearAll, a codeunit;
-/// corpus-pr2811:"COL ASO TB Tests"/TextBuilder_ClearAll_InTablePageReport). In an object of another
-/// kind it becomes a new array, as before.
-pub(crate) fn clear_all_keeps(o: &al_ir::Object, i: usize, v: &Value) -> bool {
+/// Whether a reset of the globals of `o` keeps global `i`, which holds `v`: an array whose elements are one object gives them
+/// that object back. The resets: `ClearAll` in the object, in its base object or in its extension
+/// (corpus-pr2103:"LRE TextBuilder Tests"/Global_ClearElement_ClearAll,
+/// corpus-pr2811:"COL ASO TB Tests"/TextBuilder_ClearAll_InTableExtension_BaseAndExtensionArray and its siblings),
+/// a reset of a codeunit in place (`TextBuilder_ClearAll_InOwnerOfSharedCodeunit`),
+/// `Clear` and `Reset` of a record (corpus-pr2811:"COL ASO TB Tests"/TextBuilder_ResetAndInit_Table_BaseAndExtensionArray).
+/// In an object of another kind the global becomes a new array, as before.
+pub(crate) fn reset_keeps(o: &al_ir::Object, i: usize, v: &Value) -> bool {
+    use ObjKind::{Codeunit, Page, PageExtension, Report, Table, TableExtension};
     match v {
         Value::Array(a)
             if matches!(
                 o.kind,
-                ObjKind::Codeunit | ObjKind::Table | ObjKind::Page | ObjKind::Report
+                Codeunit | Table | TableExtension | Page | PageExtension | Report
             ) && shared::is_shared_array(&o.globals[i].ty) =>
         {
             shared::clear(a);
@@ -67,6 +71,39 @@ impl Session {
     pub(crate) fn note_shared_element_read(&self, v: &Value, base: &Place, f: &Frame) {
         if shared::is_of_shared_type(v) && shared::is_shared_array(&self.place_type(base, f)) {
             assume(Assumption::ArrayElementsShareOneObject);
+        }
+    }
+
+    /// `ClearAll` in a codeunit gives its codeunit variable the instance `new`; the arrays of `old` whose elements are one
+    /// object go into it with that object
+    /// (corpus-pr2811:"COL ASO TB Tests"/TextBuilder_ClearAll_InOwnerOfOwnCodeunit). `Clear` of the variable does not
+    /// (`..._ClearInstance_NewArray`).
+    pub(crate) fn keep_nested_shared_arrays(&mut self, old: &Value, new: &Value) {
+        let (Value::Codeunit(old), Value::Codeunit(new)) = (old, new) else {
+            return;
+        };
+        let object = old.borrow().object as usize;
+        if Rc::ptr_eq(old, new) || !old.borrow().initialized || !self.plain_codeunit(object) {
+            return;
+        }
+        let engine = self.engine.clone();
+        let o = &engine.program.objects[object];
+        for i in 0..o.globals.len() {
+            let v = old.borrow().globals[i].clone();
+            if reset_keeps(o, i, &v) {
+                self.ensure_initialized(new);
+                new.borrow_mut().globals[i] = v;
+            }
+        }
+    }
+
+    /// Elements of `arr`, the array or the row at `p`, are about to get other objects. An array of Variant is no such array,
+    /// whatever it holds.
+    pub(crate) fn note_replacing(&self, arr: &Cells, p: &Place, f: &Frame) {
+        let ty = self.place_type(p, f);
+        // The type of a row is that of its elements.
+        if shared::is_shared_array(&ty) || matches!(ty, RtType::Library(_)) {
+            shared::replacing(arr);
         }
     }
 

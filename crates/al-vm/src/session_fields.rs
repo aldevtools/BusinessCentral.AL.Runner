@@ -63,6 +63,9 @@
 //!   `static PAGE_INSTANCES`: run (a function registered once).
 //! - `crates/al-builtins/src/xml/cycles.rs` `static NOTED`, `static SWEEP_AT`: run, weak handles of XML nodes that got a
 //!   parent and the registry length of the next sweep; a sweep frees only nodes no variable reaches, so AL never sees it.
+//! - `crates/al-builtins/src/shared_elements.rs` `static NOTED`: run, per array of a type whose elements are one object a weak
+//!   handle and the default object `Clear` gives back, noted before an element is replaced; the login image refuses a noted
+//!   array, and the notes of dropped arrays go at a sweep, so AL never sees them.
 //! - `crates/al-builtins/src/xml/emptied.rs` `static EMPTIED`, `static PRUNE_AT`: run, weak handles of the empty XmlNode
 //!   cells that Clear, ClearAll or a SelectSingleNode that found nothing left, and the length at which dead ones are dropped.
 //! - `crates/al-data/src/memory.rs` `static STORE_OPS`: follows, `SqlCounters::restore_left` reads it again.

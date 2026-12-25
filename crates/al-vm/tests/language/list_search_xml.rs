@@ -131,6 +131,8 @@ fn two_variables_without_an_assigned_value_refuse() {
 
 /// The elements of an array of XmlDocument are one object, so a search finds the other one
 /// (corpus-pr2744:"COL List Search Xml States"/XmlDocumentList_Search_FilledArrayElement).
+/// There is no case in which each element gets a root: the second `Add` goes to the same document and fails
+/// (corpus-pr2811:"COL ASO XD Tests"/XmlDocument_Add_SecondRootThroughOtherElement).
 #[test]
 fn the_other_element_of_an_array_of_documents_is_found() {
     let docs = "B: array[2] of XmlDocument;";

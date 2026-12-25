@@ -2274,7 +2274,7 @@ impl Session {
                                 "a row of an array written from an array of another length (not pinned)".into(),
                             ));
                         }
-                        al_builtins::shared_elements::replacing(&arr);
+                        self.note_replacing(&arr, base, f);
                         arr.borrow_mut()[start..start + len].clone_from_slice(&row.borrow());
                         return Ok(());
                     }

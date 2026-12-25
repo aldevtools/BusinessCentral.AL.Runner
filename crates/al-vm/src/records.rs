@@ -1590,6 +1590,9 @@ impl Session {
                 if Some(i) == o.rec_slot || Some(i) == o.xrec_slot {
                     continue;
                 }
+                if crate::shared_elements::reset_keeps(o, i, &inst.borrow().globals[i]) {
+                    continue;
+                }
                 let v = self.slot_default(slot);
                 inst.borrow_mut().globals[i] = v;
             }
