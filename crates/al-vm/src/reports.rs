@@ -9,7 +9,6 @@ use crate::data_file_types::guid_type;
 use crate::dataset::{self, Column, Dataset};
 use crate::option_captions::CaptionRead;
 use crate::pages::{ParamsCall, RequestClosed, into_st, st_of};
-use crate::report_handler_unshown::HandedRun;
 use crate::state::ReportStart;
 use crate::transactions::TxModel;
 use crate::ui::UiKind;
@@ -604,7 +603,7 @@ impl Session {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::Stops)?;
                 let schema = self.report_schema_started(&inst)?;
                 let parameters = self.report_execute_args(id, args.first(), args.get(1))?;
-                self.execute_starts(&inst, &schema)?;
+                self.execute_starts(&inst)?;
                 let result = match quit {
                     true => Ok(()),
                     false => self.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute),
@@ -1644,12 +1643,7 @@ impl Session {
     /// corpus:"LT RHK Tests"/RHK_DatasetReportWithoutRequestPage, corpus:"LT RHK Tests"/RHK_ProcessingOnlyWithoutRequestPage).
     /// With a layout it rests on `report-handler-report-kinds`.
     /// A test that binds a [RequestPageHandler] for the same report too is refused.
-    pub(crate) fn report_handler_answers(
-        &mut self,
-        inst: &Inst,
-        schema: &Schema,
-        started: HandedRun,
-    ) -> Result<bool, Signal> {
+    pub(crate) fn report_handler_answers(&mut self, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
         let object = schema.object as u32;
         if !self.has_page_handler(UiKind::Report, object) {
             return Ok(false);
@@ -1663,7 +1657,7 @@ impl Session {
         if !schema.report().processing_only && has_layout(schema.report()) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHandlerReportKinds);
         }
-        self.hand_run_to_report_handler(inst, schema, started)
+        self.hand_run_to_report_handler(inst, schema, true)
     }
 
     /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).

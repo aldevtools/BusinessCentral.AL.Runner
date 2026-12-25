@@ -22,7 +22,8 @@ impl Session {
             }
             // After a RunModal of the variable: the error, and no page opens
             // (corpus:"LT RpT Request Page"/UseRequestPageFalse_RunModalAndRunRequestPage).
-            if self.report_run_modal_done_on(&inst) {
+            let ran = self.report_run_modal_done_on(&inst);
+            if self.earlier_use_counts(&inst, ran) {
                 return Err(running::already_run());
             }
             let schema = self.report_schema(&inst)?;

@@ -114,11 +114,8 @@ impl Session {
         let ran = |list: &Vec<std::rc::Weak<std::cell::RefCell<Instance>>>| {
             list.iter().any(|w| w.upgrade().is_some_and(|i| Rc::ptr_eq(&i, inst)))
         };
-        let tried = ran(&self.report.report_save_tried);
-        if ran(&self.report.report_executed) {
-            if !tried {
-                return unsupported("a SaveAs on a report variable that an Execute ran (not pinned)");
-            }
+        let (tried, executed) = (ran(&self.report.report_save_tried), ran(&self.report.report_executed));
+        if executed && tried {
             if !result_used {
                 if self.handler_got(inst) {
                     assume(Assumption::ReportHandlerRecordArgument);
@@ -133,8 +130,8 @@ impl Session {
         if tried {
             return unsupported("a second SaveAs on one report variable after the first ended early (not pinned)");
         }
-        if self.handler_executed(inst) {
-            assume(Assumption::ReportHandlerNestedRun);
+        if self.earlier_use_counts(inst, executed) {
+            return unsupported("a SaveAs on a report variable that an Execute ran (not pinned)");
         }
         self.report.report_save_tried.retain(|w| w.strong_count() > 0);
         self.report.report_save_tried.push(Rc::downgrade(inst));

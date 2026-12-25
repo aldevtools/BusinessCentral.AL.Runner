@@ -53,19 +53,6 @@ pub(crate) struct HandedOver {
     /// A handler got `inst` again, from an Execute, Print, Run or RunModal: that run has no record, so no SaveAs reads
     /// `marked_only` from there on.
     record_ended: bool,
-    /// The instances an Execute or Print gave to the handler again while this one ran (`handler_executes`).
-    executed: Vec<Weak<RefCell<Instance>>>,
-}
-
-/// How a run that a `[ReportHandler]` gets was started.
-#[derive(Clone, Copy, PartialEq)]
-pub(crate) enum HandedRun {
-    /// Without the request page.
-    NoPage,
-    /// With the request page.
-    WithPage,
-    /// A `RunRequestPage`.
-    RequestPageOnly,
 }
 
 impl DroppedView {
@@ -79,11 +66,6 @@ impl HandedOver {
     /// Whether the handler got this report instance.
     fn is_of(&self, inst: &Inst) -> bool {
         self.inst.ptr_eq(&Rc::downgrade(inst))
-    }
-
-    /// Whether an Execute or Print of this instance called the handler again.
-    fn executed(&self, inst: &Weak<RefCell<Instance>>) -> bool {
-        self.executed.iter().any(|e| e.ptr_eq(inst))
     }
 }
 
@@ -108,7 +90,7 @@ impl Session {
         save_as: bool,
     ) -> Result<bool, Signal> {
         if shows_page {
-            return self.report_handler_answers(inst, schema, HandedRun::WithPage);
+            return self.report_handler_answers(inst, schema);
         }
         let with_parameters = self.report.execute_parameters.is_some();
         let taken = !save_as && (!with_parameters || self.handler_of(schema.object).is_some());
@@ -125,7 +107,7 @@ impl Session {
             assume(Assumption::ReportHandlerNestedRun);
             self.report.execute_parameters = None;
         }
-        self.hand_run_to_report_handler(inst, schema, HandedRun::NoPage)
+        self.hand_run_to_report_handler(inst, schema, false)
     }
 
     /// Whether the bound `[ReportHandler]` gets a Run or RunModal of this report: with the request page every report
@@ -188,26 +170,11 @@ impl Session {
         self.handler_of(report).is_some_and(|h| !h.with_page)
     }
 
-    /// An Execute or Print of a report variable starts. In the handler of a run of that report, one that is not processing-only,
-    /// it calls the handler again and the report does not run: until the handler ends it does not count as run, and one a SaveAs
-    /// ran before does not stop it (`report-handler-nested-run`). Returns whether that is so.
-    pub(crate) fn handler_executes(&mut self, inst: &Inst, schema: &Schema, ran: bool) -> bool {
-        let again = ran || self.handler_executed(inst);
-        let handed = self.report.handed_over.last_mut();
-        let Some(handed) = handed.filter(|h| h.report == schema.object && !schema.report().processing_only) else {
-            return false;
-        };
-        handed.executed.push(Rc::downgrade(inst));
-        if again {
-            assume(Assumption::ReportHandlerNestedRun);
-        }
-        true
-    }
-
-    /// Whether an Execute or Print of this instance called a handler again that still runs.
-    pub(crate) fn handler_executed(&self, inst: &Inst) -> bool {
-        let inst = Rc::downgrade(inst);
-        self.report.handed_over.iter().any(|h| h.executed(&inst))
+    /// Whether the handler that runs now got a run of the report of `inst`, and that report is not processing-only.
+    pub(crate) fn in_handler_of_rendering_report(&self, inst: &Inst) -> bool {
+        let report = inst.borrow().object as usize;
+        self.handler_of(report).is_some()
+            && (self.engine.program.objects[report].report.as_ref()).is_some_and(|r| !r.processing_only)
     }
 
     /// Whether `inst` is the report the innermost running handler got.
@@ -318,9 +285,8 @@ impl Session {
         &mut self,
         inst: &Inst,
         schema: &Schema,
-        started: HandedRun,
+        with_page: bool,
     ) -> Result<bool, Signal> {
-        let with_page = started != HandedRun::NoPage;
         let shows = |h: &HandedOver| h.report == schema.object && (with_page || h.with_page);
         if !schema.report().processing_only && self.report.handed_over.iter().any(shows) {
             assume(Assumption::ReportHandlerNestedRun);
@@ -345,19 +311,11 @@ impl Session {
             own: self.call_stack.len() + 1,
             marked_only,
             record_ended: false,
-            executed: Vec::new(),
         });
-        // In the handler of a RunRequestPage of a processing-only report no write is measured: it writes, as before.
-        let no_transaction = match started {
-            HandedRun::NoPage => self.tx_model == TxModel::None,
-            HandedRun::WithPage => true,
-            HandedRun::RequestPageOnly => !schema.report().processing_only,
-        };
+        let no_transaction = with_page || self.tx_model == TxModel::None;
         let argument = vec![Value::Codeunit(inst.clone())];
         let called = self.in_report_handler(schema.object, no_transaction, |s| s.call(o, r, hi, argument));
-        // After the handler an instance it gave to an Execute counts as run: not measured, and as before.
-        let ended = self.report.handed_over.drain(outer..).flat_map(|h| h.executed);
-        self.report.report_executed.extend(ended);
+        self.report.handed_over.truncate(outer);
         self.report.report_running = running;
         called?;
         Ok(true)

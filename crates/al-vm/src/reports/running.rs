@@ -4,6 +4,22 @@ use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
+    /// Whether an earlier use of a report variable (`used`: it was run) stops the call that starts now. Outside a
+    /// `[ReportHandler]` it does. In the handler of a run of that report, one that is not processing-only, only a SaveAs before a
+    /// SaveAs does (`report-handler-nested-run`, `report-handler-record-argument`):
+    ///
+    /// | earlier use | Run, RunModal, Execute, Print, RunRequestPage | SaveAs |
+    /// |---|---|---|
+    /// | Run, RunModal, Execute, Print, RunRequestPage | the handler is called again | saves |
+    /// | SaveAs | the handler is called again | raises (`save_variable_start`) |
+    pub(super) fn earlier_use_counts(&mut self, inst: &Inst, used: bool) -> bool {
+        if !used || !self.in_handler_of_rendering_report(inst) {
+            return used;
+        }
+        assume(Assumption::ReportHandlerNestedRun);
+        false
+    }
+
     /// Whether an Execute or a SaveAs ran this instance.
     fn already_ran(&self, inst: &Inst) -> bool {
         let inst = Rc::downgrade(inst);
@@ -13,13 +29,10 @@ impl Session {
     /// An Execute of a report variable starts. reports/TestReportRuntimeContracts.al:395-414: Execute keeps the globals, and a
     /// second Execute on the same variable raises, with or without a parameters string in either call, and runs nothing; after
     /// Clear it runs again (corpus master, corpus PR 886: corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_EmptyThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenEmpty_SameVariable).
-    /// One that calls the `[ReportHandler]` again does not run the report (`handler_executes`).
-    pub(super) fn execute_starts(&mut self, inst: &Inst, schema: &Schema) -> Result<(), Signal> {
+    /// One in a `[ReportHandler]` of the report calls the handler again, any number of times (`earlier_use_counts`).
+    pub(super) fn execute_starts(&mut self, inst: &Inst) -> Result<(), Signal> {
         let ran = self.already_ran(inst);
-        if self.handler_executes(inst, schema, ran) {
-            return Ok(());
-        }
-        if ran {
+        if self.earlier_use_counts(inst, ran) {
             return Err(already_run());
         }
         self.report_mark_executed(inst);
@@ -39,11 +52,11 @@ impl Session {
             ids::REPORT_PRINT_1 => matches!(args, [Value::Text(_)]),
             _ => matches!(args, [_, Value::Text(_)]),
         };
-        let ran = self.already_ran(inst);
-        if !one_text || !self.handler_executes(inst, schema, ran) {
+        if !one_text || !self.in_handler_of_rendering_report(inst) {
             return Ok(false);
         }
         assume(Assumption::ReportHandlerNestedRun);
+        self.report_mark_executed(inst);
         if id == ids::REPORT_PRINT_2 && self.report_init(inst)? {
             return unsupported("CurrReport.Quit in OnInitReport of a Report.Print (not pinned)");
         }
@@ -56,7 +69,8 @@ impl Session {
     pub(super) fn variable_run_again(&mut self, id: BuiltinId, inst: &Inst, running: &Inst) -> Result<(), Signal> {
         // An instance that already ran (one a variable gave up after its Run) cannot run again, and the attempt resets it
         // (corpus:"LT P141 S Tests"/P141_StoredAfterRun_RunAgain: the error, then a blank marker).
-        if id == ids::REPORT_RUN_1 && (self.already_ran(inst) || self.handler_executed(inst)) {
+        let ran = id == ids::REPORT_RUN_1 && self.already_ran(inst);
+        if self.earlier_use_counts(inst, ran) {
             self.report_clear(inst)?;
             return Err(already_run());
         }
@@ -64,7 +78,8 @@ impl Session {
         // (corpus:"LT P105 TotArr Tests"/P105_CreateTotals_Array_RunTwice). A Run after it is not pinned.
         // The refused RunModal resets the instance: its globals and data item filters read as fresh
         // (corpus:"LT TN SV Body Filter Tests"/RunModalTwice_SameVariable_SecondIsRefused, `ran=No parent=[] child=[]`).
-        if self.report_run_modal_done_on(inst) {
+        let ran = self.report_run_modal_done_on(inst);
+        if self.earlier_use_counts(inst, ran) {
             if id == ids::REPORT_RUNMODAL_1 {
                 // The bare `RunModal()` in a procedure of the instance leaves it as it is: its globals read back
                 // after the error (corpus:"LT Y40 BRR Tests"/Y40_BareRunModal_SecondCallOnSameVariable,
