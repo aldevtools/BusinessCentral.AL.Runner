@@ -17,7 +17,7 @@ use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::conv::option_field_variant::captions_or_main;
 use al_builtins::describe::Describe;
-use al_builtins::filter::{EqualEnds, FieldFilter, FilterExpr, GLOBAL_GROUP, OR_GROUP, needs_quotes};
+use al_builtins::filter::{EqualEnds, FieldFilter, FilterExpr, GLOBAL_GROUP, needs_quotes};
 use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
@@ -507,12 +507,15 @@ impl Session {
             }
         };
         let mut r = rec.borrow_mut();
-        // The filter groups other than 0 and -1 no pinned case copies or removes.
-        let past_pins = |f: &FieldFilter| f.group != 0 && f.group != OR_GROUP;
+        let brings_global = filters.iter().any(|f| f.group == GLOBAL_GROUP);
+        // Marked where the answer differs from a plain replacement of the filter list, which needs no id: the group moves, a
+        // filter of group 1 stays, or a record copied to itself loses a filter.
         let assumed = group != r.filter_group
-            || (itself && !r.filters.is_empty())
-            || r.filters.iter().chain(filters.iter()).any(past_pins);
-        if !filters.iter().any(|f| f.group == GLOBAL_GROUP) {
+            || r.filters.iter().any(|f| match f.group == GLOBAL_GROUP {
+                true => !itself && !brings_global,
+                false => itself,
+            });
+        if !brings_global {
             for f in r.filters.iter().filter(|f| f.group == GLOBAL_GROUP) {
                 filters.push(f.clone());
             }
