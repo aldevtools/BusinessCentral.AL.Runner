@@ -455,6 +455,38 @@ codeunit 50110 "NQT Tests"
     end;
 
     [Test]
+    procedure Group_LeftOuterChildFilter()
+    var
+        Head: Record "NQT Head";
+        Q: Query "NQT Left Grouped";
+        Out: Text;
+    begin
+        Three();
+        Head.DeleteAll();
+        Head.Name := 'A';
+        Head.Insert();
+        Q.SetFilter(G, '*A');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.G + '|' + Format(Q.Cnt) + ']';
+        Error('<%1>', Out);
+    end;
+
+    [Test]
+    procedure Group_BlankExpression()
+    var
+        Q: Query "NQT Grouped";
+        Out: Text;
+    begin
+        Three();
+        Q.SetFilter(G, ' ');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Format(Q.G) + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
     procedure Group_BlankExpressionReadsBack()
     var
         Q: Query "NQT Grouped";
@@ -486,38 +518,6 @@ codeunit 50110 "NQT Tests"
         Three();
         Q.SetFilter(RowG, ' ');
         Error(Plain(Q));
-    end;
-
-    [Test]
-    procedure Group_LeftOuterChildFilter()
-    var
-        Head: Record "NQT Head";
-        Q: Query "NQT Left Grouped";
-        Out: Text;
-    begin
-        Three();
-        Head.DeleteAll();
-        Head.Name := 'A';
-        Head.Insert();
-        Q.SetFilter(G, '*A');
-        Q.Open();
-        while Q.Read() do
-            Out += '[' + Q.G + '|' + Format(Q.Cnt) + ']';
-        Error('<%1>', Out);
-    end;
-
-    [Test]
-    procedure Group_BlankExpression()
-    var
-        Q: Query "NQT Grouped";
-        Out: Text;
-    begin
-        Three();
-        Q.SetFilter(G, ' ');
-        Q.Open();
-        while Q.Read() do
-            Out += '[' + Format(Q.G) + '|' + Format(Q.Cnt) + ']';
-        Error(Out);
     end;
 
     [Test]

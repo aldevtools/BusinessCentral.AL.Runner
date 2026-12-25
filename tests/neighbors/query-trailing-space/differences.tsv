@@ -25,3 +25,11 @@ NQT Tests::Record_Negated	ASSUMED query-text-trailing-blanks
 NQT Tests::Record_Quoted	ASSUMED query-text-trailing-blanks
 NQT Tests::Record_Temporary	ASSUMED query-text-trailing-blanks
 NQT Tests::Record_Wildcard	ASSUMED query-text-trailing-blanks
+NQT Tests::Group_BlankElement	ASSUMED query-text-trailing-blanks
+NQT Tests::Group_BlankExpressionReadsBack	ASSUMED query-text-trailing-blanks
+NQT Tests::Group_FilterAtOtherAccented	ASSUMED query-text-trailing-blanks
+NQT Tests::Group_FilterDropsOverflowingGroup	ASSUMED query-text-trailing-blanks
+NQT Tests::Group_FilterDropsTabGroup	ASSUMED query-text-trailing-blanks
+NQT Tests::Group_LeftOuterChildFilter	ASSUMED query-text-trailing-blanks
+NQT Tests::Plain_BlankElement	ASSUMED query-text-trailing-blanks
+NQT Tests::Relation_Star_Space	ASSUMED query-text-trailing-blanks
