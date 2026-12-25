@@ -51,7 +51,7 @@ impl MediaHeld {
 }
 
 /// The positions of the stored Media fields and of the stored MediaSet fields of `t`.
-fn media_fields(t: &TableDef) -> (Vec<usize>, Vec<usize>) {
+pub(crate) fn media_fields(t: &TableDef) -> (Vec<usize>, Vec<usize>) {
     let sets = |i: &usize| {
         t.fields[*i].stored
             && matches!(

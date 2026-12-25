@@ -48,7 +48,7 @@ impl Session {
             || st.borrow().close_measured.is_some()
             // Nor are OpenNew, a filter the test set, and a save by CurrPage.SaveRecord or Update in the action.
             || st.borrow().mode == PageMode::New
-            || !st.borrow().card_set_filter_fields.is_empty()
+            || st.borrow().test_set_filter
             || shown.saved
             || !self.unextended_unsubscribed(st)
             || !st.borrow().parts.is_empty()
