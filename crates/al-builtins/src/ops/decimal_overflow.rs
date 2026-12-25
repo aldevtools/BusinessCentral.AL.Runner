@@ -135,7 +135,7 @@ pub fn held_at_limit(v: &Value) -> bool {
 
 /// Whether `d` has at most 18 significant digits, the trailing zeros of a whole number not counted (`over_18_digits`
 /// counts them: MAX18 has 29 digits for it).
-fn digits_18(d: Decimal) -> bool {
+pub(crate) fn digits_18(d: Decimal) -> bool {
     let mut m = d.mantissa().unsigned_abs();
     while m != 0 && m % 10 == 0 {
         m /= 10;
