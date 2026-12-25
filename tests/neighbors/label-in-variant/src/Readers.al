@@ -163,7 +163,7 @@ codeunit 50108 "LVF Readers"
         asserterror
             if V then
                 Error('is true');
-        Check(GetLastErrorCode(), 'NCLCSRTS:TableErrorStr');
+        Check(GetLastErrorCode(), 'TypeConversion:Format');
     end;
 
     [Test]
