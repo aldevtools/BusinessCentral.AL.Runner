@@ -3,7 +3,6 @@ FPN Tests::AssignedAliasInHandlerThenGetTable	ASSUMED filter-page-handler-record
 FPN Tests::BooleanFilterInTheNumericViewOfARecord	ASSUMED numeric-view-boolean-filter
 FPN Tests::ByValueBuilderRunTwice	ASSUMED filter-page-handler-record-ref
 FPN Tests::ByValueRunThatClosesClosesTheBuilder	ASSUMED filter-page-handler-record-ref
-FPN Tests::ByValueRunThatClosesClosesTheBuilder	ASSUMED filter-page-handler-record-ref
 FPN Tests::ClearKeepsThatARunAnsweredTrue	ASSUMED filter-page-handler-record-ref
 FPN Tests::CloseAnswerFalseThenRunAgain	ASSUMED filter-page-handler-record-ref
 FPN Tests::CloseThenAddFieldNo	ASSUMED filter-page-handler-record-ref
@@ -14,10 +13,7 @@ FPN Tests::CloseThenSetViewRaises	ASSUMED filter-page-handler-record-ref
 FPN Tests::CopyHandlerThatOpensTheClosedRecordRef	REFUSED a [FilterPageHandler] that opens the closed RecordRef of a copied builder
 FPN Tests::CopyOfTheBuilderSeesTheMove	ASSUMED filter-page-handler-record-ref
 FPN Tests::CopyWhoseRunClosedHandsANotOpenRecordRefNext	ASSUMED filter-page-handler-record-ref
-FPN Tests::CopyWhoseRunClosedHandsANotOpenRecordRefNext	ASSUMED filter-page-handler-record-ref
 FPN Tests::CopyWhoseRunClosesKeepsBothViews	ASSUMED filter-page-handler-record-ref
-FPN Tests::CopyWhoseRunClosesKeepsBothViews	ASSUMED filter-page-handler-record-ref
-FPN Tests::CopyWhoseRunClosesLeavesTheCallersRecordRefOpen	ASSUMED filter-page-handler-record-ref
 FPN Tests::CopyWhoseRunClosesLeavesTheCallersRecordRefOpen	ASSUMED filter-page-handler-record-ref
 FPN Tests::GetTableMovesTheBuilder	ASSUMED filter-page-handler-record-ref
 FPN Tests::MoveToATableWithoutOneOfTwoFilteredFields	REFUSED view field `Name`
