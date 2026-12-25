@@ -89,6 +89,17 @@ codeunit 78731 "NFL Refused"
     end;
 
     [Test]
+    procedure HostChangesLinkValue()
+    var
+        P: TestPage "NFL Note Link";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        P.Note.SetValue('changed');
+        P.Close();
+    end;
+
+    [Test]
     [HandlerFunctions('LookupHandler')]
     procedure HostForLookup()
     var

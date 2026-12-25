@@ -1220,18 +1220,8 @@ impl Session {
         if self.unlinked_part_keeps_at_host_filter(host, child)? {
             return Ok(());
         }
-        if let Some(failed_on) = child.borrow().link_failed_on.as_deref() {
-            // A host that stays on its row runs nothing on the part (`Assumption::PartLinkErrorSwallowed`, marked at the open).
-            let stays = host.borrow().cursor == Cursor::Row
-                && !host.borrow().draft
-                && Self::same_values(failed_on, &self.row_key(&self.page_rec(host))?);
-            return if stays {
-                Ok(())
-            } else {
-                unsupported(
-                    "a part read again on another row of the host after its link value failed its validation as the host opened (not pinned)",
-                )
-            };
+        if child.borrow().link_failed_on.is_some() {
+            return self.read_part_after_link_validate_failed(host, control, child);
         }
         // What was typed into the row the part stands on is saved before it moves on.
         self.save_row(child)?;
@@ -1250,27 +1240,7 @@ impl Session {
             let rec = self.page_rec(child);
             let keeps_link = self.part_sync_keeps_same_link.take();
             if keeps_link.is_some() && !child.borrow().dirty {
-                let same = {
-                    let r = rec.borrow();
-                    let old: Vec<&FieldFilter> = r
-                        .filters
-                        .iter()
-                        .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
-                        .collect();
-                    old.len() == fresh.len()
-                        && old.iter().zip(&fresh).all(|(a, b)| {
-                            a.field == b.field
-                                && match (&a.expr, &b.expr) {
-                                    (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
-                                        Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
-                                            && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
-                                    }
-                                    // Both name no row: the Provider still passes none.
-                                    (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
-                                    _ => false,
-                                }
-                        })
-                };
+                let same = Self::holds_link_filters(&rec, &fresh, &fields);
                 if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
                     return Ok(());
                 }
@@ -1337,6 +1307,27 @@ impl Session {
             self.refuse_typed_card_left_without_provider_row(host, control, child)?;
         }
         loaded
+    }
+
+    /// Whether the link filters `rec` holds on `fields` name the same values as `fresh` (`link_filters`).
+    pub(in crate::pages) fn holds_link_filters(rec: &Rec, fresh: &[FieldFilter], fields: &[usize]) -> bool {
+        let r = rec.borrow();
+        let old: Vec<&FieldFilter> = (r.filters.iter())
+            .filter(|f| f.group == LINK_GROUP && fields.contains(&f.field))
+            .collect();
+        old.len() == fresh.len()
+            && old.iter().zip(fresh).all(|(a, b)| {
+                a.field == b.field
+                    && match (&a.expr, &b.expr) {
+                        (FilterExpr::Range(Some(x1), Some(y1)), FilterExpr::Range(Some(x2), Some(y2))) => {
+                            Self::same_values(std::slice::from_ref(x1), std::slice::from_ref(x2))
+                                && Self::same_values(std::slice::from_ref(y1), std::slice::from_ref(y2))
+                        }
+                        // Both name no row: the Provider still passes none.
+                        (FilterExpr::Or(x), FilterExpr::Or(y)) => x.is_empty() && y.is_empty(),
+                        _ => false,
+                    }
+            })
     }
 
     /// The link filters (filter group 4) part `child` (control `control` of `host`) takes from the host's current row, and the

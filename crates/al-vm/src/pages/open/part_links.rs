@@ -416,15 +416,15 @@ impl Session {
             ));
         }
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartLinkErrorSwallowed);
+        // What an earlier link value's OnValidate assigned is gone too: only the stamp is left.
+        let rec = self.page_rec(st);
+        let table = rec.borrow().table as usize;
+        rec.borrow_mut().fields = self.initial_fields(table);
         self.stamp_from_filters(st, false)?;
-        let new_record = self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)]);
-        if Self::part_trigger_went_on(new_record)? {
-            self.page_event(st, "onnewrecordevent", None, Some(true))?;
+        let went_on = self.part_trigger_and_event(st, "onnewrecord", "onnewrecordevent", Some(true))?;
+        if went_on {
             self.set_xrec(st);
-            let current = self.page_trigger(st, "onaftergetcurrrecord", vec![]);
-            if Self::part_trigger_went_on(current)? {
-                self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
-            }
+            self.part_trigger_and_event(st, "onaftergetcurrrecord", "onaftergetcurrrecordevent", None)?;
         }
         // What GetLastErrorText reads after the swallowed error is not pinned.
         self.last_error = al_builtins::native::unpinned_error();
@@ -468,8 +468,51 @@ impl Session {
         }
     }
 
-    /// Whether the trigger of a part whose link value failed ran to its end: BC swallows its `Error(...)` too and runs nothing
-    /// after it.
+    /// Runs trigger `name` of a part whose link value failed and then its page event. `false`: one of them raised an `Error(...)`,
+    /// which BC swallows too; nothing runs after it.
+    fn part_trigger_and_event(
+        &mut self,
+        st: &St,
+        name: &str,
+        event: &str,
+        below: Option<bool>,
+    ) -> Result<bool, Signal> {
+        let args = below.map(Value::Boolean).into_iter().collect();
+        let ran = self.page_trigger(st, name, args);
+        if !Self::part_trigger_went_on(ran)? {
+            return Ok(false);
+        }
+        let heard = self.page_event(st, event, None, below);
+        Self::part_trigger_went_on(heard)
+    }
+
+    /// Reads part `child`, whose link value failed its validation as `host` opened, again. BC runs and reads nothing while the
+    /// host stays on its row and the link values stay the same, also for CurrPage.Update, CurrPage.SaveRecord and an update of
+    /// the part itself (`Assumption::PartLinkErrorSwallowed`, marked at the open); anything else is refused.
+    pub(in crate::pages) fn read_part_after_link_validate_failed(
+        &mut self,
+        host: &St,
+        control: usize,
+        child: &St,
+    ) -> Result<(), Signal> {
+        let on_row = host.borrow().cursor == Cursor::Row && !host.borrow().draft;
+        let key = self.row_key(&self.page_rec(host))?;
+        let same_row = (child.borrow().link_failed_on.as_deref()).is_some_and(|failed| Self::same_values(failed, &key));
+        if on_row && same_row {
+            let engine = self.engine();
+            if let Some(link) = page_of(&engine, host).controls[control].part_link.as_ref() {
+                let (fresh, fields) = self.link_filters(host, control, child, link)?;
+                if Self::holds_link_filters(&self.page_rec(child), &fresh, &fields) {
+                    return Ok(());
+                }
+            }
+        }
+        unsupported(
+            "a part read again for another row of the host or another link value after its link value failed its validation as the host opened (not pinned)",
+        )
+    }
+
+    /// Whether a trigger or a page event subscriber of a part whose link value failed ran to its end.
     fn part_trigger_went_on<T>(ran: Result<T, Signal>) -> Result<bool, Signal> {
         match ran {
             Ok(_) => Ok(true),

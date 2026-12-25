@@ -43,6 +43,37 @@ codeunit 78730 "NFL Served"
     end;
 
     [Test]
+    procedure TwoKeyLinks()
+    var
+        P: TestPage "NFL Two Keys";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        Assert(Log.Take(), 'V NEW AGCR ');
+        Assert(Format(P.Lines.Last()), 'No');
+        asserterror P.Lines.Descr.SetValue('typed');
+        Assert(GetLastErrorCode(), 'TestRowNotFound');
+        P.Close();
+        Assert(Log.Take(), '');
+    end;
+
+    [Test]
+    procedure HostRefreshed()
+    var
+        P: TestPage "NFL Refreshed";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        P.Refresh.Invoke();
+        Assert(Log.Take(), 'V NEW AGCR ');
+        Assert(Format(P.Lines.Last()), 'No');
+        asserterror P.Lines.Descr.SetValue('typed');
+        Assert(GetLastErrorCode(), 'TestRowNotFound');
+        P.Close();
+        Assert(Log.Take(), '');
+    end;
+
+    [Test]
     procedure DocumentTriggerRaises()
     var
         P: TestPage "NFL Raising";
