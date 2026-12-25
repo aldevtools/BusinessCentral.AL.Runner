@@ -31,7 +31,7 @@ mod changed_system_id;
 mod delete_all;
 mod delete_all_cursor;
 mod delete_all_flow;
-mod delete_all_media;
+pub(crate) mod delete_all_media;
 pub(crate) mod delete_all_order;
 mod delete_all_shape;
 pub(crate) mod demo_written;
