@@ -702,7 +702,7 @@ impl Session {
         // window or not (corpus:"LT ListRows OpenAG"/OpenView_OnlyRec5Rows_ReadsAtOpen `1-5,1`,
         // OpenView_OnlyRec30Rows_ReadsAtOpen `1-20,1`; with both triggers: `1-5,1,1` then the current-record read).
         let agcr = self.current_record_heard(st);
-        // Only a static subscriber listens: the open reads a row more than without it (corpus PR 2632).
+        // Only a subscriber listens: the open reads a row more than without it (corpus PR 2632).
         if opening && agcr {
             self.assume_subscriber_heard(st);
         }

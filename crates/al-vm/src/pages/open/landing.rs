@@ -22,9 +22,9 @@ pub(in crate::pages) enum CurrentListener {
     Page,
     /// Only a page extension's.
     Extension,
-    /// Only a static subscriber of OnAfterGetCurrRecordEvent.
+    /// Only a subscriber of OnAfterGetCurrRecordEvent, static or manual, bound or not.
     Subscriber,
-    /// A page extension or a subscriber on a shape BC was not measured on, a manual subscriber included.
+    /// A page extension or a subscriber on a shape BC was not measured on.
     Unmeasured,
 }
 
@@ -126,7 +126,8 @@ impl Session {
     /// rows from the table in the primary key, ascending, not temporary, no marks, with OnAfterGetRecord. There the client reads as
     /// for a declared trigger: with a page extension corpus:"PG6 XT Extension Triggers"/List_ExtensionOnly_MovesActionsClose
     /// (`open`, `previous`, `gotokey-a`) and corpus:"PG6 XT Extension Triggers"/List_ExtensionOnly_OpenView_LastPreviousGoToKey
-    /// (`last`), with a static subscriber the Heard cells of corpus PR 2632 (`last-long-list-code`).
+    /// (`last`), with a subscriber the Sub and Man cells of corpus PR 2632 (`last-long-list-code`): the client reads the same for
+    /// a manual subscriber that nobody bound.
     pub(in crate::pages) fn current_record_listener(&self, st: &St) -> CurrentListener {
         if self.declares(st, "onaftergetcurrrecord") {
             return CurrentListener::Page;
@@ -148,7 +149,7 @@ impl Session {
             && Self::plain_order(&self.page_rec(st));
         match (measured, extension) {
             (true, true) => CurrentListener::Extension,
-            (true, false) if subscribers.iter().any(|s| !s.manual) => CurrentListener::Subscriber,
+            (true, false) => CurrentListener::Subscriber,
             _ => CurrentListener::Unmeasured,
         }
     }
@@ -161,7 +162,7 @@ impl Session {
         )
     }
 
-    /// Flags a read that only a static subscriber causes: corpus PR 2632 measures it, no merged test does.
+    /// Flags a read that only a subscriber causes: corpus PR 2632 measures it, no merged test does.
     pub(in crate::pages) fn assume_subscriber_heard(&self, st: &St) {
         if self.current_record_listener(st) == CurrentListener::Subscriber {
             assume(Assumption::LastLongListCode);
