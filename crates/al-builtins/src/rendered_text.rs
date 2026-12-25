@@ -69,6 +69,8 @@ pub struct Render {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RgbaReplace {
     Measured,
+    /// Measured by an open probe: the replace marks this assumption as well.
+    Awaiting(crate::assumptions::Assumption),
     /// Not measured, with the reason for the refusal (the facts that differ from the nearest measured rows).
     NotMeasured(String),
 }
@@ -856,8 +858,11 @@ pub fn dotnet_guard(ty: &str, member: &str, args: &[Value]) -> Result<bool, Sign
         more => return Err(refusal(&s, &format!("{call}: the body joins {} renders", more.len()))),
     };
     match &r.rgba_replace {
-        RgbaReplace::Measured => {
+        measured @ (RgbaReplace::Measured | RgbaReplace::Awaiting(_)) => {
             crate::assumptions::assume(crate::assumptions::Assumption::EmailBodyRgbaReplaceKeepsContent);
+            if let RgbaReplace::Awaiting(a) = measured {
+                crate::assumptions::assume(*a);
+            }
             Ok(true)
         }
         RgbaReplace::NotMeasured(why) => Err(refusal(
