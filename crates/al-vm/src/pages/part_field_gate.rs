@@ -61,13 +61,13 @@ struct Layout {
 enum Flip {
     ModeSwitched,
     HostNotEditable,
-    /// `CurrPage.Editable(false)` or a preset: no probe has it.
+    /// `CurrPage.Editable(false)` or a preset: the list has no cell; `part_field_rule` does (corpus PR 2823).
     HostLockedByCode,
     ExtensionPart,
     HostOnNoRow,
     /// The part shows no row: no cursor, or (a ListPart opened for edit) only the blank new line.
     PartOnNoRow,
-    /// The part's cursor is on the blank new line past rows it shows: no probe has it.
+    /// The part's cursor is on the blank new line past rows it shows: the list has no cell; `part_field_rule` does.
     PartPastItsRows,
     /// A group above the part control says the literal true for Editable or Enabled.
     GroupTrue,
@@ -75,7 +75,7 @@ enum Flip {
     GroupFalse,
     /// A group above the part control says the literal false for the property the read does not ask.
     GroupOtherFalse,
-    /// A group above the part control says Editable or Enabled by an expression: no probe has it.
+    /// A group above the part control says Editable or Enabled by an expression: the list has no cell; `part_field_rule` does.
     GroupExpression,
 }
 
