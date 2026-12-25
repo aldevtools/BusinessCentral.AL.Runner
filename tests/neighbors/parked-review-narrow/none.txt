@@ -1,0 +1,1 @@
+Citation only: the assumption part-field-under-host-state now cites corpus PR 2735; no runtime behavior changes.
