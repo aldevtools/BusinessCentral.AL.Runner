@@ -152,6 +152,7 @@ mod license_ceiling;
 mod load_fields_request;
 mod media_orphans;
 mod min_row_version;
+mod named_places;
 mod native_rows;
 mod object_ids;
 pub mod observer_tap;
@@ -2493,6 +2494,9 @@ impl Session {
         }
         self.first_use(&instance)?;
         self.note_caller_writes(&instance, object, routine)?;
+        if !self.report.dropped_views.is_empty() {
+            self.dropped_view_named(&instance, object, routine);
+        }
         let engine = self.engine.clone();
         let r = &engine.program.objects[object].routines[routine];
         // The bytecode, if the mode asks for it. Whether a capture watches the routine is only known once its frame is

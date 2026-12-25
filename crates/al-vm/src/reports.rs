@@ -87,6 +87,26 @@ enum Entry {
     Print,
 }
 
+/// Whether the report has a layout of any kind: DefaultLayout, a layout property or a rendering section.
+fn has_layout(report: &ir::Report) -> bool {
+    report.layout != ir::ReportLayout::None
+        || report.layout_file_missing
+        || report.output.iter().any(|r| r.contains("(a layout)"))
+}
+
+/// The record of a table view given to a report: a Record, or a RecordRef, which filters the data item over its table the way a
+/// record does (corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord).
+pub(crate) fn report_view_record(view: Option<&Value>) -> Result<Rec, Signal> {
+    match view {
+        Some(Value::Record(view)) => Ok(view.clone()),
+        Some(Value::Library(_, h)) => match &*h.borrow() {
+            al_builtins::value::LibraryValue::RecordRef(rec) => Ok(rec.clone()),
+            other => unsupported(format!("a table view of {}", other.describe())),
+        },
+        other => unsupported(format!("a table view of {}", other.describe())),
+    }
+}
+
 /// The report instance's object, kept alive independently of the session.
 pub(crate) struct Schema {
     engine: Arc<crate::Engine>,
@@ -931,6 +951,9 @@ impl Session {
             self.report
                 .rp_init_by_handler
                 .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
+            self.report
+                .dropped_views
+                .retain(|d| !d.inst.ptr_eq(&Rc::downgrade(inst)));
         }
         self.ensure_initialized(inst);
         let object = inst.borrow().object as usize;
@@ -1171,6 +1194,7 @@ impl Session {
 
     /// The data item record a view over its table goes to; an error or a refusal where the report has none for it.
     pub(crate) fn report_view_target(&mut self, inst: &Inst, schema: &Schema, view: &Rec) -> Result<Rec, Signal> {
+        self.by_value_view_handed(view, || "a report's table view of a record".into())?;
         let table = view.borrow().table;
         let items: Vec<&ir::ReportItem> = schema
             .report()
@@ -1252,18 +1276,9 @@ impl Session {
     /// go to the one data item over its table
     /// (corpus:"STV Tests"/Report_SetTableView_FiltersDataItemToTheAppliedView, corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem, corpus:"RGF Tests"/Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem).
     pub(crate) fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
-        // A RecordRef handed to `SaveAs` filters the data item over its table the way a view does
-        // (corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord).
-        let view = match view {
-            Some(Value::Record(view)) => view.clone(),
-            Some(Value::Library(_, h)) => match &*h.borrow() {
-                al_builtins::value::LibraryValue::RecordRef(rec) => rec.clone(),
-                _ => return unsupported(format!("a table view of {}", h.borrow().describe())),
-            },
-            other => return unsupported(format!("a table view of {}", other.describe())),
-        };
-        self.by_value_view_handed(&view, || "a report's table view of a record".into())?;
+        let view = report_view_record(view)?;
         let target = self.report_view_target(inst, schema, &view)?;
+        self.dropped_view_replaced(&target);
         let v = view.borrow();
 
         // The data item reads the table itself, so a temporary record's rows do not count, only its filters do; the marks of a
@@ -1517,11 +1532,7 @@ impl Session {
     /// a rendering section), `None` when the report has a layout, is processing only or has no column to render.
     fn no_valid_layout(&self, schema: &Schema) -> Result<Option<al_builtins::native::AlError>, Signal> {
         let report = schema.report();
-        if report.processing_only
-            || report.layout != ir::ReportLayout::None
-            || report.layout_file_missing
-            || report.output.iter().any(|r| r.contains("(a layout)"))
-        {
+        if report.processing_only || has_layout(report) {
             return Ok(None);
         }
         if !report.items.iter().any(|i| !i.columns.is_empty()) {
@@ -1645,9 +1656,10 @@ impl Session {
     /// the handler does with the report (Run, RunModal, SetTableView, SaveAs, UseRequestPage, an error) is its own
     /// (corpus:"LT AE Report Handler"/Seed, corpus:"LT AE Report Handler"/Run_StaticCall, corpus:"LT AE Report Handler"/PlainHandler, corpus:"LT AE Report Handler"/Run_VariableRun, corpus:"LT AE Report Handler"/Run_VariableRunModal, corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Run_UseRequestPageTrue, corpus:"LT AE Report Handler"/Run_Twice_HandlerCalledTwice, corpus:"LT AE Report Handler"/Execute_WithReportHandler, corpus:"LT AE Report Handler"/SaveAs_WithReportHandler, corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler, corpus:"LT AE Report Handler Calls"). Execute, SaveAs and a run without
     /// the page do not call it (corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Execute_WithReportHandler, corpus:"LT AE Report Handler"/SaveAs_WithReportHandler).
-    /// The report's kind does not matter: a report with a dataset column is handed over too, with a request page and without
-    /// a declared one, as is a processing-only report without one (corpus:"LT RHK Tests"/RHK_DatasetReportWithRequestPage,
+    /// A report with a dataset column and no layout is handed over too, with a request page and without a declared one, as is a
+    /// processing-only report without one (corpus:"LT RHK Tests"/RHK_DatasetReportWithRequestPage,
     /// corpus:"LT RHK Tests"/RHK_DatasetReportWithoutRequestPage, corpus:"LT RHK Tests"/RHK_ProcessingOnlyWithoutRequestPage).
+    /// With a layout it rests on `report-handler-report-kinds`.
     /// A test that binds a [RequestPageHandler] for the same report too is refused.
     pub(crate) fn report_handler_answers(&mut self, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
         let object = schema.object as u32;
@@ -1660,7 +1672,10 @@ impl Session {
                 schema.name()
             ));
         }
-        self.hand_run_to_report_handler(inst, schema)
+        if has_layout(schema.report()) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHandlerReportKinds);
+        }
+        self.hand_run_to_report_handler(inst, schema, true)
     }
 
     /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).
@@ -1676,6 +1691,7 @@ impl Session {
                 return Err(Signal::Error(Box::new(e)));
             }
         }
+        self.dropped_view_runs(&run.base);
         // Only the SaveAs Xml dataset of a report with the FormatRegion property is measured (YReportPropsTests.al:34-148).
         if let Some(r) = report.format_region.as_deref().filter(|_| !self.report.region_property) {
             return unsupported(format!(

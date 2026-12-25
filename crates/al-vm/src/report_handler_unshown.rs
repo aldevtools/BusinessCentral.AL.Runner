@@ -9,16 +9,26 @@
 //! corpus:"LT AE Report Handler"/SaveAs_WithReportHandler). A processing-only report run without its page is left as it was: whether the handler is called there is not pinned.
 
 use std::cell::RefCell;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
-use al_builtins::value::{Instance, LibraryValue, RecordState, Value};
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::value::{Instance, RecordState, Value};
+use al_ir::Place;
 
-use crate::reports::Schema;
+use crate::reports::{Schema, report_view_record};
 use crate::ui::UiKind;
 use crate::{Session, Signal};
 
 type Inst = Rc<RefCell<Instance>>;
 type Rec = Rc<RefCell<RecordState>>;
+
+/// A view of a record argument that a hand-over dropped, until the report gets a view for the same data item.
+pub(crate) struct DroppedView {
+    /// The report instance.
+    pub(crate) inst: Weak<RefCell<Instance>>,
+    /// The record of the data item that would have got the view.
+    record: Weak<RefCell<RecordState>>,
+}
 
 /// What `report_set_view` copies to a data item record, each at its value in a new variable.
 fn has_no_view(r: &RecordState) -> bool {
@@ -54,7 +64,7 @@ impl Session {
                 schema.name()
             )));
         }
-        self.hand_run_to_report_handler(inst, schema)
+        self.hand_run_to_report_handler(inst, schema, false)
     }
 
     /// Whether the bound `[ReportHandler]` gets a Run or RunModal of this report: with the request page every report
@@ -64,9 +74,10 @@ impl Session {
     }
 
     /// The record argument of a static `Report.Run` or `RunModal`. Where the handler gets the run (not after a Quit in
-    /// OnInitReport) a Record or RecordRef is dropped: its filter does not reach the report, and a record of another table
-    /// raises no error (`report-handler-record-argument`). Otherwise, and where applying it would change nothing, it goes
-    /// to `report_set_view`.
+    /// OnInitReport) a Record or RecordRef is dropped: its view does not reach the report, and a record of another table raises
+    /// no error (`report-handler-record-argument`). The run rests on that entry only once something sees the difference: here
+    /// where applying the record would raise or refuse, else at the reader of the dropped view (`dropped_view_runs`,
+    /// `dropped_view_named`). Where nobody gets the run the record goes to `report_set_view`.
     pub(crate) fn report_static_record(
         &mut self,
         inst: &Inst,
@@ -75,37 +86,81 @@ impl Session {
         shows_page: bool,
         quit: bool,
     ) -> Result<(), Signal> {
-        let held = match record {
-            Value::Record(rec) => Some(rec.clone()),
-            Value::Library(_, held) => match &*held.borrow() {
-                LibraryValue::RecordRef(rec) => Some(rec.clone()),
-                _ => None,
-            },
-            _ => None,
-        };
-        if let Some(rec) = held {
-            if !quit
-                && self.report_handler_gets_run(schema, shows_page)
-                && !self.report_view_changes_nothing(inst, schema, &rec)
-            {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHandlerRecordArgument);
-                return Ok(());
+        if quit || !self.report_handler_gets_run(schema, shows_page) {
+            return self.report_set_view(inst, schema, Some(record));
+        }
+        let view = report_view_record(Some(record))?;
+        match self.report_view_target(inst, schema, &view) {
+            Err(_) => assume(Assumption::ReportHandlerRecordArgument),
+            Ok(target) if has_no_view(&view.borrow()) && has_no_view(&target.borrow()) => {}
+            Ok(target) => {
+                self.report.dropped_views.retain(|d| d.inst.strong_count() > 0);
+                self.report.dropped_views.push(DroppedView {
+                    inst: Rc::downgrade(inst),
+                    record: Rc::downgrade(&target),
+                });
             }
         }
-        self.report_set_view(inst, schema, Some(record))
+        Ok(())
     }
 
-    /// Neither the record nor the data item record it would go to has a view of its own, so applying it and dropping it
-    /// leave the report the same. No data item for its table: applying raises, so it changes something.
-    fn report_view_changes_nothing(&mut self, inst: &Inst, schema: &Schema, record: &Rec) -> bool {
-        has_no_view(&record.borrow())
-            && self
-                .report_view_target(inst, schema, record)
-                .is_ok_and(|target| has_no_view(&target.borrow()))
+    /// The report runs its data items: a view a hand-over dropped is missing there.
+    pub(crate) fn dropped_view_runs(&mut self, inst: &Inst) {
+        self.dropped_view_seen(|d| d.inst.ptr_eq(&Rc::downgrade(inst)));
     }
 
-    /// The request page's OnInit, then the handler gets the report, and the run ends there.
-    pub(crate) fn hand_run_to_report_handler(&mut self, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
+    /// Code of a report or of its extension starts while the view is missing (`call_inner`): it sees that where it names the
+    /// data item. Each procedure it calls comes here on its own.
+    pub(crate) fn dropped_view_named(&mut self, instance: &Inst, object: usize, routine: usize) {
+        let engine = self.engine.clone();
+        let code = instance.borrow();
+        let base = code.base.as_ref().and_then(Weak::upgrade);
+        self.dropped_view_seen(|d| {
+            let holds = |globals: &[Value], slot: usize| {
+                matches!(globals.get(slot), Some(Value::Record(r)) if d.record.ptr_eq(&Rc::downgrade(r)))
+            };
+            let of_report = |i: &Inst| d.inst.ptr_eq(&Rc::downgrade(i));
+            (of_report(instance) || base.as_ref().is_some_and(of_report))
+                && engine.program.objects[object].routines[routine].body.read(|stmts| {
+                    crate::named_places::stmts_name(stmts, &|p| match p {
+                        Place::Global(n) => holds(&code.globals, *n),
+                        Place::BaseGlobal(n) => base.as_ref().is_some_and(|b| holds(&b.borrow().globals, *n)),
+                        // A variable of another extension: which record it holds is not looked up.
+                        Place::ExtGlobal(..) => true,
+                        _ => false,
+                    })
+                })
+        });
+    }
+
+    /// Marks the assumption for the dropped views `sees` accepts, and forgets them: the test is marked from there on.
+    fn dropped_view_seen(&mut self, sees: impl Fn(&DroppedView) -> bool) {
+        let held = self.report.dropped_views.len();
+        self.report.dropped_views.retain(|d| !sees(d));
+        if self.report.dropped_views.len() < held {
+            assume(Assumption::ReportHandlerRecordArgument);
+        }
+    }
+
+    /// The data item over `target` got a view (`report_set_view`), which replaces the dropped one.
+    pub(crate) fn dropped_view_replaced(&mut self, target: &Rec) {
+        self.report
+            .dropped_views
+            .retain(|d| !d.record.ptr_eq(&Rc::downgrade(target)));
+    }
+
+    /// The request page's OnInit, then the handler gets the report, and the run ends there. A run the handler of a report that
+    /// is not processing-only starts of that report goes to the handler again (`report-handler-nested-run`, where the outer run
+    /// had its request page).
+    pub(crate) fn hand_run_to_report_handler(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        with_page: bool,
+    ) -> Result<bool, Signal> {
+        if self.report.handed_with_page.contains(&schema.object) {
+            assume(Assumption::ReportHandlerNestedRun);
+        }
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
         self.request_page_init_unshown(inst, schema)?;
         self.report.rp_init_by_handler.push(Rc::downgrade(inst));
@@ -113,7 +168,12 @@ impl Session {
         // The handler takes the run over: its Run or RunModal of the instance runs it (corpus:"LT AE Report Handler Calls"/Handler_RunsReport, corpus:"LT AE Report Handler Calls"/Handler_RunsReportModal), so the
         // instance does not count as running while the handler runs.
         let running = std::mem::take(&mut self.report.report_running);
+        let outer = self.report.handed_with_page.len();
+        if with_page && !schema.report().processing_only {
+            self.report.handed_with_page.push(schema.object);
+        }
         let called = self.in_report_handler(|s| s.call(o, r, hi, vec![Value::Codeunit(inst.clone())]));
+        self.report.handed_with_page.truncate(outer);
         self.report.report_running = running;
         called?;
         Ok(true)
