@@ -965,3 +965,11 @@ REC MediaEos Four Tests::Four_TxtPng_MF_Drop	REFUSED Tenant Media: a Tenant Medi
 REC MediaEos Four Tests::Four_TxtPng_MF_Used	REFUSED Tenant Media: a Tenant Media row	27
 REC MediaEos Four Tests::Four_TxtPng_MF_Used	REFUSED Tenant Media: a Tenant Media row	28
 REC MediaEos Four Tests::Four_TxtPng_MF_Used	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_PngTxt_ME_Used	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_PngTxt_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Four Tests::Four_PngTxt_MF_Used	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_PngTxt_MF_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Four Tests::Four_PngDocx_ME_Used	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_PngDocx_ME_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step on 29 the picture load is not measured, so head does not give the value measured on 28	29
+REC MediaEos Four Tests::Four_PngDocx_MF_Used	REFUSED Tenant Media: a Tenant Media row	29
+REC MediaEos Four Tests::Four_PngDocx_MF_Drop	ASSUMED media-import-nothing-left,ran-after-refused-step on 29 the picture load is not measured, so head does not give the value measured on 28	29
