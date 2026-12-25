@@ -570,14 +570,6 @@ pub fn write_bytes(b: &BlobRef, bytes: &[u8]) {
     write_bytes_at(b, bytes);
 }
 
-/// Replaces the buffer's bytes with `bytes`, the position at their end: a .NET writer rewrote the whole content of the stream
-/// it was handed (al-runner issue 8360). It counts as a write from position 0, then the buffer is cut to the new length.
-pub fn replace_bytes(b: &BlobRef, bytes: &[u8]) {
-    b.borrow_mut().write_pos = 0;
-    write_bytes_at(b, bytes);
-    b.borrow_mut().bytes.truncate(bytes.len());
-}
-
 /// Every write into a buffer, AL's or .NET's, after a served .NET rewrite ([`BlobBuf::dotnet_rewritten`]): what the buffer then
 /// holds is not measured, so it gets main's mark for an unmeasured .NET write, and a read refuses (al-runner issue 7947). After a
 /// `GZipStream.CopyTo` where the write lands is `gzip-read-content`'s ([`BlobBuf::dotnet_ahead`]).
@@ -608,6 +600,7 @@ pub(crate) fn write_bytes_at_pos(b: &BlobRef, at: usize, bytes: &[u8]) -> (bool,
 /// [`write_bytes_at_pos`], with the Text the bytes were encoded from, if any (`stream_call_stack::write_over`).
 fn write_chunk(b: &BlobRef, mut at: usize, bytes: &[u8], text: Option<&str>) -> (bool, usize) {
     let mut buf = b.borrow_mut();
+    at = crate::stream_after_stop::write_start(&mut buf, at, bytes.len());
     buf.unicode_read = None;
     buf.assigned_unsaved = false;
     buf.assigned_write = AssignedWrite::No;
@@ -1311,6 +1304,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         // An InStream created before reads a buffer a new OutStream may write over (`stream_line_breaks`).
         buf.content_edits = buf.content_edits.wrapping_add(1);
         let empty = buf.bytes.is_empty();
+        crate::stream_after_stop::reopened(&mut buf);
         let edits = buf.content_edits;
         buf.dotnet_ahead = false;
         buf.line_breaks.note_out_open(enc, empty);
@@ -2492,7 +2486,11 @@ pub(crate) fn out_buf(r: Option<&mut Value>) -> Result<(BlobRef, Encoding), Sign
 /// (corpus:"Probe Json Stream Bytes"/WriteTo_OutStream_Utf16_AsciiAndNonAscii, corpus:"Probe Json Stream Bytes"/WriteTo_OutStream_Windows_AsciiAndNonAscii,
 /// :WriteTo_OutStream_MsDos_AsciiAndNonAscii).
 pub(crate) fn write_serialised_text(stream: &mut Value, text: &str) -> Result<(), Signal> {
-    let (b, _) = out_buf(Some(stream))?;
+    let (b, enc) = out_buf(Some(stream))?;
+    crate::stream_after_stop::measured(&b, enc, None, || write_serialised_at_start(&b, text))
+}
+
+fn write_serialised_at_start(b: &BlobRef, text: &str) -> Result<(), Signal> {
     // The stream does not move: a second `WriteTo` on the same stream writes over the first one's bytes, and the
     // blob is not emptied (corpus:"LT PnC Json Streams"/WriteTo_DefaultStream_And_Appending,
     // `[1,2]1}`). Pinned only for a stream nothing was written to; after other writes it is refused.
@@ -2501,8 +2499,8 @@ pub(crate) fn write_serialised_text(stream: &mut Value, text: &str) -> Result<()
             "JSON WriteTo(OutStream) on a stream that was written to (the place it writes at is not pinned)",
         );
     }
-    crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Start, || {
-        write_bytes(&b, text.as_bytes());
+    crate::stream_self_copy::carry(b, crate::stream_self_copy::After::Start, || {
+        write_bytes(b, text.as_bytes());
         b.borrow_mut().write_pos = 0;
         Ok(())
     })
@@ -2673,13 +2671,12 @@ fn out_write_text(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     } else {
         enc.encode(&text)
     };
-    if a.len() == 1 {
+    if a.len() < 2 {
         // `WriteText(Text)` carries the position the Blob's streams share (`stream_self_copy`, OutWritten_ThenCopy).
-        crate::stream_self_copy::carry(&b, crate::stream_self_copy::After::Written, || {
-            write_text_bytes(&b, &bytes, &text);
-            Ok(())
-        })?;
-        b.borrow_mut().line_breaks.note_text_write(enc);
+        crate::stream_after_stop::write_text(&b, enc, &bytes, a.len() == 1, || write_text_bytes(&b, &bytes, &text))?;
+        if a.len() == 1 {
+            b.borrow_mut().line_breaks.note_text_write(enc);
+        }
     } else {
         write_text_bytes(&b, &bytes, &text);
     }
@@ -2891,7 +2888,9 @@ fn out_write(c: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) -> NRe
         b.borrow_mut().utf16_binary = true;
     }
     match &a[0] {
-        Value::Text(t) | Value::Code(t) => write_text_bytes(&b, &bytes, t.as_str()),
+        Value::Text(t) | Value::Code(t) => {
+            crate::stream_after_stop::write_text(&b, enc, &bytes, false, || write_text_bytes(&b, &bytes, t.as_str()))?;
+        }
         _ => write_bytes(&b, &bytes),
     }
     Ok(Value::Integer(bytes.len() as i32))

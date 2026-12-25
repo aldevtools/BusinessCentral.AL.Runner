@@ -1,6 +1,7 @@
 //! `CompressArray` and `CopyArray`.
 //!
-//! Entry points: `compress_array`, `copy_array` (dispatched by `stream::native_for`).
+//! Entry points: `compress_array`, `copy_array` (dispatched by `stream::native_for`), `copy_json_array` (the VM calls it for
+//! an array of a Json type).
 
 use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
@@ -51,6 +52,16 @@ pub(crate) fn raise_length_mismatch<T>(length: i64, array: usize) -> Result<T, S
 
 /// `CopyArray(NewArray, Array, Position [, Length])` (1-based Position).
 pub(crate) fn copy_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    copy_elements(a, Value::clone)
+}
+
+/// `CopyArray` of an array of a Json type: each element is a new object on the same node (`json/var.rs`).
+pub fn copy_json_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    copy_elements(a, crate::json::array_element_copy)
+}
+
+/// The copy of `CopyArray`, where `copy` gives the copy of one element.
+fn copy_elements(a: &[Value], copy: fn(&Value) -> Value) -> NResult {
     let (dst, src) = (array_of(&a[0])?, array_of(&a[1])?);
     let Value::Integer(pos) = a[2] else {
         return unsupported("CopyArray position that is not an Integer");
@@ -78,7 +89,15 @@ pub(crate) fn copy_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]
         return unsupported("CopyArray range outside the source (not pinned)");
     }
     // The two arguments can be one array: the elements are read before the destination is borrowed to be written.
-    let items = src.borrow()[pos..pos + dst_len].to_vec();
-    dst.borrow_mut().clone_from_slice(&items);
+    let items: Vec<Value> = src.borrow()[pos..pos + dst_len]
+        .iter()
+        .map(|v| {
+            crate::xml::note_collected(v);
+            copy(v)
+        })
+        .collect();
+    for (slot, item) in dst.borrow_mut().iter_mut().zip(items) {
+        *slot = item;
+    }
     Ok(Value::Null)
 }
