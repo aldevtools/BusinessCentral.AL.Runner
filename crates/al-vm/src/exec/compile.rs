@@ -630,7 +630,7 @@ impl<'a> Compiler<'a> {
                 };
                 self.var_arg_writes(args);
                 let (arg_regs, site_args) = self.arg_regs(args)?;
-                self.note_refs_into_var_variant((*object, *routine), args, &arg_regs);
+                self.note_refs_into_var_variant(Some((*object, *routine)), args, &arg_regs);
                 self.end_try_args(guard);
                 self.chunk.calls.push(CallSite {
                     object: *object,
@@ -750,11 +750,8 @@ impl<'a> Compiler<'a> {
                     self.emit(Op::IfaceResolve { r: recv, s });
                 }
                 let (arg_regs, site_args) = self.arg_regs(args)?;
-                // Every target has the parameters of the member; `DEFAULT_BODY` is a mark, not a routine
-                // (corpus:"LT CW Default Methods"/CW_Default_InheritAndOverride).
-                if let Some(t) = targets.iter().find(|(_, r)| *r != al_ir::walk::DEFAULT_BODY) {
-                    self.note_refs_into_var_variant(*t, args, &arg_regs);
-                }
+                // Every target has the parameters of the member.
+                self.note_refs_into_var_variant(ir::walk::interface_routines(targets).next(), args, &arg_regs);
                 self.chunk.ifaces[s as usize].arg_regs = arg_regs;
                 self.chunk.ifaces[s as usize].args = site_args;
                 self.emit(Op::IfaceCall { s, d });
@@ -956,9 +953,10 @@ impl<'a> Compiler<'a> {
 
     /// Notes at run time each argument of a call that hands a RecordRef place to a `var` Variant parameter of `callee` (object,
     /// routine): `VariantRefs::note_bound_to_var`. `regs`: the registers of `args`.
-    fn note_refs_into_var_variant(&mut self, callee: (usize, usize), args: &[ir::Arg], regs: &[u16]) {
+    fn note_refs_into_var_variant(&mut self, callee: Option<(usize, usize)>, args: &[ir::Arg], regs: &[u16]) {
         let program = self.program;
-        let r = &program.objects[callee.0].routines[callee.1];
+        let Some((object, routine)) = callee else { return };
+        let r = &program.objects[object].routines[routine];
         for (i, (a, reg)) in args.iter().zip(regs).enumerate() {
             let into_var_variant =
                 r.by_var.get(i) == Some(&true) && matches!(r.locals.get(i).map(|s| &s.ty), Some(RtType::Variant));
