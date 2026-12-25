@@ -11,6 +11,7 @@
 //! localization, which the runtime does not know; Description, Logo, the hashes and the blobs hold content no test pins: those
 //! columns, and every other one, stay unknown.
 
+use crate::platform::{set};
 use super::mat::Entry;
 use super::{Providers, blank, ids, pos};
 use al_builtins::value::Value;
@@ -40,11 +41,11 @@ pub(super) fn runtime_package_id(id: [u8; 16]) -> [u8; 16] {
 pub(super) fn published_application_row(p: &Providers, t: &TableDef, id: [u8; 16]) -> Entry {
     let mut r = blank(t);
     let mut known = vec![1, 2, 3, 4, 5, 10, 11, 12, 16, 17, 18, 19, 36, 37, 38, 39, 40, 41];
-    r[pos(t, 1)] = Value::Guid(runtime_package_id(id));
-    r[pos(t, 2)] = Value::Guid(ids::package_id(id));
-    r[pos(t, 3)] = Value::Guid(id);
-    r[pos(t, 4)] = Value::Text("Application".into());
-    r[pos(t, 5)] = Value::Text("Microsoft".into());
+    set!(r, t, 1, Value::Guid(runtime_package_id(id)));
+    set!(r, t, 2, Value::Guid(ids::package_id(id)));
+    set!(r, t, 3, Value::Guid(id));
+    set!(r, t, 4, Value::Text("Application".into()));
+    set!(r, t, 5, Value::Text("Microsoft".into()));
     let engine = p.engine();
     let version = [al_ir::BASE_APPLICATION_APP_ID, al_ir::SYSTEM_APPLICATION_APP_ID]
         .iter()
@@ -55,22 +56,22 @@ pub(super) fn published_application_row(p: &Providers, t: &TableDef, id: [u8; 16
         });
     if let Some(v) = version {
         for (n, part) in v.iter().enumerate() {
-            r[pos(t, 6 + n as u32)] = Value::Integer(*part);
+            set!(r, t, 6 + n as u32, Value::Integer(*part));
         }
         known.extend([6, 7, 8, 9]);
     }
-    r[pos(t, 10)] = option_member(t, 10, "Extension");
-    r[pos(t, 11)] = super::option(t, 11, 0);
+    set!(r, t, 10, option_member(t, 10, "Extension"));
+    set!(r, t, 11, super::option(t, 11, 0));
     for (field, link) in [
         (16, "https://go.microsoft.com/fwlink/?LinkId=724009"),
         (17, "https://go.microsoft.com/fwlink/?linkid=2182906"),
         (18, "https://go.microsoft.com/fwlink/?LinkId=724011"),
         (19, "https://go.microsoft.com/fwlink/?linkid=2104024"),
     ] {
-        r[pos(t, field)] = Value::Text(link.into());
+        set!(r, t, field, Value::Text(link.into()));
     }
-    r[pos(t, 36)] = Value::Integer(7);
-    r[pos(t, 37)] = Value::Boolean(false);
+    set!(r, t, 36, Value::Integer(7));
+    set!(r, t, 37, Value::Boolean(false));
     super::unknown_unmeasured(t, &mut r, &known, "the Application app");
     Entry::ok(r)
 }

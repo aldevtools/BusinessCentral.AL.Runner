@@ -7,6 +7,7 @@
 //! insert more (record/TestRecordChangeCompanyRows.al inserts and deletes a company). They are
 //! written and committed when the session starts, so a rollback never removes them.
 
+use crate::platform::{set};
 use super::{Ident, pos};
 use crate::Session;
 use al_builtins::native::Ctx;
@@ -246,10 +247,10 @@ fn web_service_rows(t: &TableDef, id: u32) -> Vec<Row> {
     rows.iter()
         .map(|&(object_type, name, object_id)| {
             let mut r = super::blank(t);
-            r[pos(t, 3)] = super::option(t, 3, object_type);
-            r[pos(t, 9)] = text(t, 9, name);
-            r[pos(t, 6)] = Value::Integer(object_id);
-            r[pos(t, 12)] = Value::Boolean(true);
+            set!(r, t, 3, super::option(t, 3, object_type));
+            set!(r, t, 9, text(t, 9, name));
+            set!(r, t, 6, Value::Integer(object_id));
+            set!(r, t, 12, Value::Boolean(true));
             r
         })
         .collect()
@@ -364,7 +365,7 @@ impl Session {
         let eq = |id: u32, v: Value| al_builtins::filter::FieldFilter {
             equal_ends: None,
             lang: al_builtins::filter::filter_language(),
-            field: pos(&t, id),
+            field: pos(&t, id)?,
             expr: al_builtins::filter::FilterExpr::Eq(v),
             group: 0,
         };
@@ -396,13 +397,13 @@ impl Session {
                     Ok(std::cmp::Ordering::Equal)
                 ),
             });
-            let (name, blank_else) = match &row[pos(&t, 9)] {
+            let (name, blank_else) = match &row[pos(&t, 9)?] {
                 Value::Text(n) | Value::Code(n) => (n.as_str().to_string(), blank_else),
                 _ => (String::new(), false),
             };
             out.push(NamingRow {
                 seeded: seeded == Some(name.as_str()),
-                published: matches!(row[pos(&t, 12)], Value::Boolean(true)),
+                published: matches!(row[pos(&t, 12)?], Value::Boolean(true)),
                 name,
                 blank_else,
             });
@@ -500,12 +501,11 @@ impl Session {
                 TENANT_REPORT_LAYOUT_SELECTION => {
                     for &(report, layout) in TENANT_REPORT_LAYOUT_SELECTIONS {
                         let mut r = super::blank(t);
-                        r[pos(t, 1)] = Value::Integer(report);
-                        r[pos(t, 2)] = text(t, 2, layout);
+                        set!(r, t, 1, Value::Integer(report));
+                        set!(r, t, 2, text(t, 2, layout));
                         // The Base Application's id on every row (corpus:"LT AD Plat Rows Layout"/Rows_TenantReportLayoutSelection_01,
                         // BC 27, 28 and 29).
-                        r[pos(t, 3)] =
-                            Value::Guid(al_builtins::ops::parse_guid(BASE_APPLICATION_APP_ID).expect("a literal guid"));
+                        set!(r, t, 3, Value::Guid(al_builtins::ops::parse_guid(BASE_APPLICATION_APP_ID).expect("a literal guid")));
                         self.insert_seed(t, r);
                     }
                     wrote = true;
@@ -514,11 +514,11 @@ impl Session {
                 ODATA_EDM_TYPE => {
                     for &(key, description, edm_xml) in ODATA_EDM_TYPES {
                         let mut r = super::blank(t);
-                        r[pos(t, 1)] = text(t, 1, key);
-                        r[pos(t, 2)] = text(t, 2, description);
+                        set!(r, t, 1, text(t, 1, key));
+                        set!(r, t, 2, text(t, 2, description));
                         let blob = al_builtins::stream::new_blob();
                         al_builtins::stream::write_bytes(&blob, edm_xml.as_bytes());
-                        r[pos(t, 10)] = Value::Blob(blob);
+                        set!(r, t, 10, Value::Blob(blob));
                         self.insert_seed(t, r);
                     }
                     wrote = true;
@@ -541,13 +541,13 @@ impl Session {
                     // the flag, so it is not set here (ADR-046 amendment 2).
                     for (k, name) in i.companies.iter().enumerate() {
                         let mut r = super::blank(t);
-                        r[pos(t, 1)] = text(t, 1, name);
+                        set!(r, t, 1, text(t, 1, name));
                         let mut id = i.company_id;
                         if *name != i.company {
                             id[8] = (k >> 8) as u8;
                             id[9] = k as u8;
                         }
-                        r[pos(t, 8000)] = Value::Guid(id);
+                        set!(r, t, 8000, Value::Guid(id));
                         if let Some(p) = t.fields.iter().position(|f| f.id == 2_000_000_000) {
                             r[p] = Value::Guid(self.fresh_system_id());
                         }
@@ -558,15 +558,15 @@ impl Session {
                 }
                 COMPANY => {
                     let mut r = super::blank(t);
-                    r[pos(t, 1)] = text(t, 1, &i.company);
-                    r[pos(t, 8000)] = Value::Guid(i.company_id);
+                    set!(r, t, 1, text(t, 1, &i.company));
+                    set!(r, t, 8000, Value::Guid(i.company_id));
                     r
                 }
                 USER => {
                     let mut r = super::blank(t);
-                    r[pos(t, 1)] = Value::Guid(i.user_sid);
-                    r[pos(t, 2)] = text(t, 2, &i.user_id);
-                    r[pos(t, 3)] = text(t, 3, SESSION_USER_FULL_NAME);
+                    set!(r, t, 1, Value::Guid(i.user_sid));
+                    set!(r, t, 2, text(t, 2, &i.user_id));
+                    set!(r, t, 3, text(t, 3, SESSION_USER_FULL_NAME));
                     r
                 }
                 // Every User has a User Property row (onprem permissions/access-control/TestUserPropertySessionUser.al:312-330).
@@ -611,8 +611,8 @@ impl Session {
                 }
                 ACCESS_CONTROL => {
                     let mut r = super::blank(t);
-                    r[pos(t, 1)] = Value::Guid(i.user_sid);
-                    r[pos(t, 2)] = text(t, 2, "SUPER");
+                    set!(r, t, 1, Value::Guid(i.user_sid));
+                    set!(r, t, 2, text(t, 2, "SUPER"));
                     r
                 }
                 _ => continue,

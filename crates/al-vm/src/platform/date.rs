@@ -17,6 +17,7 @@
 //! name that does not change with the language, and the runtime's culture is en-US, so it is the
 //! "Period Name" (docs/probes-needed.md, "Date table: Period Invariant Name").
 
+use crate::platform::{set};
 use super::{blank, option, pos, ranges, refused};
 use al_builtins::filter::FieldFilter;
 use al_builtins::format::{civil_from_day, day_from_civil};
@@ -164,13 +165,13 @@ fn row(t: &TableDef, ty: i64, start: i64) -> Row {
         _ => (i64::from(y), y.to_string()),
     };
     let mut r = blank(t);
-    r[pos(t, PERIOD_TYPE)] = option(t, PERIOD_TYPE, ty as i32);
-    r[pos(t, PERIOD_START)] = Value::Date(start as i32, false);
+    set!(r, t, PERIOD_TYPE, option(t, PERIOD_TYPE, ty as i32));
+    set!(r, t, PERIOD_START, Value::Date(start as i32, false));
     // "Period End" is a closing date (corpus:"Test Date Virtual Table"/Record_Date_PeriodTypeMonth_February2024_EndsOnTheLeapDay, corpus:"Test Date Virtual Table"/Record_Date_PeriodTypeQuarter_CarriesQuarterNumber).
-    r[pos(t, PERIOD_END)] = Value::Date(end as i32, true);
-    r[pos(t, PERIOD_NO)] = Value::Integer(no as i32);
-    r[pos(t, PERIOD_NAME)] = Value::Text(name.clone().into());
-    r[pos(t, PERIOD_INVARIANT_NAME)] = Value::Text(name.into());
+    set!(r, t, PERIOD_END, Value::Date(end as i32, true));
+    set!(r, t, PERIOD_NO, Value::Integer(no as i32));
+    set!(r, t, PERIOD_NAME, Value::Text(name.clone().into()));
+    set!(r, t, PERIOD_INVARIANT_NAME, Value::Text(name.into()));
     r
 }
 
@@ -191,7 +192,7 @@ struct Plan<'a> {
 }
 
 fn plan<'a>(t: &TableDef, filters: &'a [FieldFilter]) -> Result<Plan<'a>, StoreError> {
-    let (p_ty, p_start) = (pos(t, PERIOD_TYPE), pos(t, PERIOD_START));
+    let (p_ty, p_start) = (pos(t, PERIOD_TYPE)?, pos(t, PERIOD_START)?);
     let err = |e: String| refused(format!("Date: {e}"));
     Ok(Plan {
         types: ranges::of_field(filters, p_ty, &num, 0, 4).map_err(err)?,

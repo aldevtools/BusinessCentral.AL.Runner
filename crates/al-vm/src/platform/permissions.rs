@@ -15,6 +15,8 @@
 //! - the System scope of the Aggregate table is the same set of assignable sets, and its Tenant scope
 //!   is the Tenant Permission Set rows that are assignable, as they are now.
 
+use crate::platform::{cell, column};
+use crate::platform::{set};
 use super::mat::{Entry, Mat};
 use super::objects::{Catalog, prop, string_lit, truthy};
 use super::whole_type_grants::{self, WholeTypeRows};
@@ -71,10 +73,10 @@ pub(super) fn metadata_permission_set_rows(p: &Providers, t: &TableDef) -> Vec<E
         .into_iter()
         .map(|s| {
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Guid(s.app);
-            r[pos(t, 2)] = Value::Code(upper_trunc(&s.role, 30).into());
-            r[pos(t, 3)] = Value::Text(s.name.chars().take(30).collect());
-            r[pos(t, 4)] = Value::Boolean(s.assignable);
+            set!(r, t, 1, Value::Guid(s.app));
+            set!(r, t, 2, Value::Code(upper_trunc(&s.role, 30).into()));
+            set!(r, t, 3, Value::Text(s.name.chars().take(30).collect()));
+            set!(r, t, 4, Value::Boolean(s.assignable));
             Entry::ok(r)
         })
         .collect()
@@ -87,8 +89,8 @@ pub(super) fn permission_set_rows(p: &Providers, t: &TableDef, assignable_only: 
         .filter(|s| s.assignable || !assignable_only)
         .map(|s| {
             let mut r = blank(t);
-            r[pos(t, 1)] = Value::Code(upper_trunc(&s.role, 20).into());
-            r[pos(t, 2)] = Value::Text(s.name.chars().take(30).collect());
+            set!(r, t, 1, Value::Code(upper_trunc(&s.role, 20).into()));
+            set!(r, t, 2, Value::Text(s.name.chars().take(30).collect()));
             Entry::ok(r)
         })
         .collect()
@@ -97,9 +99,9 @@ pub(super) fn permission_set_rows(p: &Providers, t: &TableDef, assignable_only: 
 /// Whether the filters name one "Role ID" exactly: such a read is served by the key and finds a set that is
 /// not assignable too (corpus:"Test PermSet Undecl Assign"/PermissionSetWalk_SkipsAnUndeclaredAssignableSet).
 pub(super) fn pins_the_primary_key(t: &TableDef, filters: &[FieldFilter]) -> bool {
-    let role = pos(t, 1);
+    let role = column(t, 1);
     filters.iter().any(|f| {
-        f.field == role
+        Some(f.field) == role
             && match &f.expr {
                 FilterExpr::Eq(_) => true,
                 FilterExpr::Range(Some(a), Some(b)) => al_builtins::ops::compare(a, b).is_ok_and(|o| o.is_eq()),
@@ -118,11 +120,11 @@ pub(super) fn aggregate_rows(
     let mut out = Vec::new();
     for s in sets(p).into_iter().filter(|s| s.assignable) {
         let mut r = blank(t);
-        r[pos(t, 1)] = super::option(t, 1, 0);
-        r[pos(t, 2)] = Value::Guid(s.app);
-        r[pos(t, 3)] = Value::Code(upper_trunc(&s.role, 20).into());
-        r[pos(t, 4)] = Value::Text(s.name.chars().take(30).collect());
-        r[pos(t, 5)] = Value::Text(s.app_name.into());
+        set!(r, t, 1, super::option(t, 1, 0));
+        set!(r, t, 2, Value::Guid(s.app));
+        set!(r, t, 3, Value::Code(upper_trunc(&s.role, 20).into()));
+        set!(r, t, 4, Value::Text(s.name.chars().take(30).collect()));
+        set!(r, t, 5, Value::Text(s.app_name.into()));
         out.push(Entry::ok(r));
     }
     if let Some(tenant) = p.tenant_permission_set_def() {
@@ -138,15 +140,15 @@ pub(super) fn aggregate_rows(
                 break;
             };
             after = Some(al_data::position(&tenant, 0, &row));
-            let at = |id: u32| row[pos(&tenant, id)].clone();
+            let at = |id: u32| cell(&tenant, &row, id).cloned().unwrap_or(Value::Null);
             if !matches!(at(4), Value::Boolean(true)) {
                 continue;
             }
             let mut r = blank(t);
-            r[pos(t, 1)] = super::option(t, 1, 1);
-            r[pos(t, 2)] = at(1);
-            r[pos(t, 3)] = at(2);
-            r[pos(t, 4)] = at(3);
+            set!(r, t, 1, super::option(t, 1, 1));
+            set!(r, t, 2, at(1));
+            set!(r, t, 3, at(2));
+            set!(r, t, 4, at(3));
             out.push(Entry::ok(r));
         }
     }
@@ -591,8 +593,8 @@ pub(super) fn grants_mat(
     let b = g.built(p);
     // The sets whose (App ID, Role ID) can pass the key filters. The legacy table keys on the role alone.
     let (app_pos, role_pos) = match which {
-        GrantTable::Legacy => (None, pos(t, 1)),
-        _ => (Some(pos(t, 1)), pos(t, 2)),
+        GrantTable::Legacy => (None, pos(t, 1)?),
+        _ => (Some(pos(t, 1)?), pos(t, 2)?),
     };
     let candidates: Vec<usize> = (0..b.sets.len())
         .filter(|&i| {
@@ -658,20 +660,20 @@ pub(super) fn grants_mat(
                         _ => (3, 4, 5, 7, 0),
                     };
                     let _ = flags;
-                    r[pos(t, rn)] = Value::Text(s.name.chars().take(30).collect());
-                    r[pos(t, ty)] = super::option(t, ty, gr.kind);
-                    r[pos(t, id)] = Value::Integer(gr.id as i32);
+                    set!(r, t, rn, Value::Text(s.name.chars().take(30).collect()));
+                    set!(r, t, ty, super::option(t, ty, gr.kind));
+                    set!(r, t, id, Value::Integer(gr.id as i32));
                     for (k, l) in gr.level.iter().enumerate() {
-                        r[pos(t, lv + k as u32)] = level_option(t, lv + k as u32, *l);
+                        set!(r, t, lv + k as u32, level_option(t, lv + k as u32, *l));
                     }
                     match which {
                         // Type (12): Include; Assignable (13).
                         GrantTable::Metadata => {
-                            r[pos(t, 12)] = super::option(t, 12, 0);
-                            r[pos(t, 13)] = Value::Boolean(s.assignable);
+                            set!(r, t, 12, super::option(t, 12, 0));
+                            set!(r, t, 13, Value::Boolean(s.assignable));
                         }
                         // Scope (14): System for a metadata set.
-                        GrantTable::Expanded => r[pos(t, 14)] = super::option(t, 14, 0),
+                        GrantTable::Expanded => set!(r, t, 14, super::option(t, 14, 0)),
                         GrantTable::Legacy => {}
                     }
                     entries.push(Entry::ok(r));
@@ -731,10 +733,11 @@ pub(super) fn key_filters(t: &TableDef, which: GrantTable, pk: &[Value]) -> Vec<
     let cols: &[u32] = if which == GrantTable::Legacy { &[1] } else { &[1, 2] };
     cols.iter()
         .zip(pk)
-        .map(|(&id, v)| FieldFilter {
+        .filter_map(|(&id, v)| Some((column(t, id)?, v)))
+        .map(|(field, v)| FieldFilter {
             equal_ends: None,
             lang: al_builtins::filter::filter_language(),
-            field: pos(t, id),
+            field,
             expr: FilterExpr::Eq(v.clone()),
             group: 0,
         })

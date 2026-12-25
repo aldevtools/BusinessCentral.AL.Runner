@@ -16,6 +16,7 @@
 //!
 //! The Session and Active Session tables.
 
+use crate::platform::{set};
 use super::{Ident, blank, option, pos};
 use al_builtins::value::Value;
 use al_data::{Row, TableDef};
@@ -59,36 +60,36 @@ fn session_unique_id(session_id: i32) -> [u8; 16] {
 
 pub(super) fn session_row(t: &TableDef, i: &Ident) -> Row {
     let mut r = blank(t);
-    r[pos(t, 1)] = Value::Integer(i.session_id);
-    r[pos(t, 2)] = Value::Text(i.user_id.clone().into());
-    r[pos(t, 3)] = Value::Boolean(true);
-    r[pos(t, 5)] = Value::Time(i.login_millis.rem_euclid(MS_PER_DAY) + 1);
-    r[pos(t, 6)] = Value::Date((i.login_millis.div_euclid(MS_PER_DAY) + unix_epoch_day()) as i32, false);
-    r[pos(t, 16)] = Value::Text(DATABASE_NAME.into());
-    r[pos(t, 17)] = Value::Text(client_type_ordinal(i.client_type).1.into());
+    set!(r, t, 1, Value::Integer(i.session_id));
+    set!(r, t, 2, Value::Text(i.user_id.clone().into()));
+    set!(r, t, 3, Value::Boolean(true));
+    set!(r, t, 5, Value::Time(i.login_millis.rem_euclid(MS_PER_DAY) + 1));
+    set!(r, t, 6, Value::Date((i.login_millis.div_euclid(MS_PER_DAY) + unix_epoch_day()) as i32, false));
+    set!(r, t, 16, Value::Text(DATABASE_NAME.into()));
+    set!(r, t, 17, Value::Text(client_type_ordinal(i.client_type).1.into()));
     // "Login Type": the web client session of the tests logs in by user name and password (session/
     // corpus:"W6 Session TimeZone"/Session_OwnRow_HostColumns). Another client type's login is not pinned: unknown.
-    r[pos(t, 18)] = match i.client_type {
+    set!(r, t, 18, match i.client_type {
         al_host::ClientType::Web => option(t, 18, 2),
         _ => super::unknown(t, 18, "a session that is not a web client session"),
-    };
-    r[pos(t, 19)] = Value::Text(i.host_name.clone().into());
+    });
+    set!(r, t, 19, Value::Text(i.host_name.clone().into()));
     r
 }
 
 pub(super) fn active_session_row(t: &TableDef, i: &Ident) -> Row {
     let mut r = blank(t);
-    r[pos(t, 1)] = Value::Guid(i.user_sid);
-    r[pos(t, 2)] = Value::Integer(i.instance_id);
-    r[pos(t, 3)] = Value::Integer(i.session_id);
+    set!(r, t, 1, Value::Guid(i.user_sid));
+    set!(r, t, 2, Value::Integer(i.instance_id));
+    set!(r, t, 3, Value::Integer(i.session_id));
     // "Server Computer Name" is not blank; only its shape is pinned (corpus:"Probe Active Session Host").
-    r[pos(t, 4)] = Value::Text(SERVER_INSTANCE_NAME.into());
-    r[pos(t, 5)] = Value::Text(i.host_name.clone().into());
-    r[pos(t, 6)] = Value::Text(i.user_id.clone().into());
-    r[pos(t, 7)] = option(t, 7, client_type_ordinal(i.client_type).0);
-    r[pos(t, 9)] = crate::hostvalues::datetime_of_unix_millis(i.login_millis);
-    r[pos(t, 10)] = Value::Text(DATABASE_NAME.into());
-    r[pos(t, 11)] = Value::Guid(session_unique_id(i.session_id));
+    set!(r, t, 4, Value::Text(SERVER_INSTANCE_NAME.into()));
+    set!(r, t, 5, Value::Text(i.host_name.clone().into()));
+    set!(r, t, 6, Value::Text(i.user_id.clone().into()));
+    set!(r, t, 7, option(t, 7, client_type_ordinal(i.client_type).0));
+    set!(r, t, 9, crate::hostvalues::datetime_of_unix_millis(i.login_millis));
+    set!(r, t, 10, Value::Text(DATABASE_NAME.into()));
+    set!(r, t, 11, Value::Guid(session_unique_id(i.session_id)));
     r
 }
 
@@ -100,15 +101,15 @@ pub(super) fn active_session_row(t: &TableDef, i: &Ident) -> Row {
 /// pinned, so a test that compares it with another time can differ from BC (docs/probes-needed.md).
 pub(super) fn server_instance_row(t: &TableDef, i: &Ident) -> Row {
     let mut r = blank(t);
-    r[pos(t, 1)] = Value::Integer(i.instance_id);
-    r[pos(t, 2)] = Value::Text("MicrosoftDynamicsNavServer".into());
+    set!(r, t, 1, Value::Integer(i.instance_id));
+    set!(r, t, 2, Value::Text("MicrosoftDynamicsNavServer".into()));
     // The texts of `active_session_row` columns 5 and 4.
-    r[pos(t, 3)] = Value::Text(i.host_name.clone().into());
-    r[pos(t, 4)] = crate::hostvalues::datetime_of_unix_millis(i.login_millis);
-    r[pos(t, 5)] = Value::Text(SERVER_INSTANCE_NAME.into());
-    r[pos(t, 6)] = Value::Integer(7085);
-    r[pos(t, 7)] = Value::Integer(7086);
-    r[pos(t, 8)] = option(t, 8, 0);
-    r[pos(t, 9)] = Value::BigInteger(0);
+    set!(r, t, 3, Value::Text(i.host_name.clone().into()));
+    set!(r, t, 4, crate::hostvalues::datetime_of_unix_millis(i.login_millis));
+    set!(r, t, 5, Value::Text(SERVER_INSTANCE_NAME.into()));
+    set!(r, t, 6, Value::Integer(7085));
+    set!(r, t, 7, Value::Integer(7086));
+    set!(r, t, 8, option(t, 8, 0));
+    set!(r, t, 9, Value::BigInteger(0));
     r
 }

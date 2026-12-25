@@ -18,6 +18,7 @@
 //! written gives them too; no row gives blank on the measured read; the rest refuses. State:
 //! `PageClients::saved_rows` and `saved_row_pending`.
 
+use crate::platform::{set};
 use super::*;
 use crate::pages::pinned_body::{Names, report_globals_are};
 use crate::platform::{blank, pos};
@@ -71,7 +72,7 @@ impl SavedRow {
         let Some(mark) = &self.written else {
             return false;
         };
-        let carries_mark = match &r[pos(t, F_OPTION_DATA)] {
+        let carries_mark = match &r[pos(t, F_OPTION_DATA)?] {
             Value::Blob(b) => b.borrow().render_pending.as_ref().is_some_and(|m| Arc::ptr_eq(m, mark)),
             _ => false,
         };
@@ -141,14 +142,14 @@ impl Session {
         let mut row = blank(&t);
         let key = self.saved_row_key(&t, object as usize);
         for (id, v) in &key {
-            row[pos(&t, *id)] = v.clone();
+            set!(row, &t, *id, v.clone());
         }
-        row[pos(&t, F_CREATED_BY)] = key[3].1.clone();
+        set!(row, &t, F_CREATED_BY, key[3].1.clone());
         // Only that Option Data holds the value as UTF-8 text is pinned (:197), not the text: every look at it refuses.
         let mark: Arc<str> = Arc::from(al_builtins::stream::SAVED_OPTION_DATA);
         let blob = al_builtins::stream::new_blob();
         blob.borrow_mut().put_mark(mark.clone());
-        row[pos(&t, F_OPTION_DATA)] = Value::Blob(blob);
+        set!(row, &t, F_OPTION_DATA, Value::Blob(blob));
         let columns: Vec<(usize, Value)> = t
             .fields
             .iter()
@@ -184,8 +185,7 @@ impl Session {
         }
         for id in UNREAD_STAMPS {
             if t.fields.iter().any(|f| f.id == id) {
-                row[pos(&t, id)] =
-                    crate::platform::unknown(&t, id, "the Object Options row of saved request page values");
+                set!(row, &t, id, crate::platform::unknown(&t, id, "the Object Options row of saved request page values"));
             }
         }
         // AL's changes to the rows before this write still count for the other saves.
@@ -248,7 +248,7 @@ impl Session {
     /// The primary key of the row of report `object` for this session: Parameter Name, Object ID, Object Type Report, User Name =
     /// UserId and Company Name = CompanyName (:203-207), as (field id, value).
     fn saved_row_key(&self, t: &al_data::TableDef, object: usize) -> [(u32, Value); 5] {
-        let members: std::sync::Arc<[String]> = match &t.fields[pos(t, F_OBJECT_TYPE)].ty {
+        let members: std::sync::Arc<[String]> = match &t.fields[pos(t, F_OBJECT_TYPE)?].ty {
             RtType::Option(m) => m.clone(),
             _ => std::sync::Arc::from(Vec::new()),
         };

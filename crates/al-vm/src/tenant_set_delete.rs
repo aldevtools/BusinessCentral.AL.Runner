@@ -14,6 +14,7 @@
 //! `records/delete_all.rs` (plan before the delete, apply after). Entry points:
 //! `tenant_set_delete_one`, `tenant_set_delete_all`, `tenant_set_cascade_apply`.
 
+use crate::platform::{cell};
 use crate::Session;
 use crate::globaltriggers::GlobalOp;
 use crate::platform::{TENANT_PERMISSION, TENANT_PERMISSION_SET, TENANT_PERMISSION_SET_REL, pos};
@@ -99,10 +100,10 @@ impl Session {
         t: &TableDef,
         row: &[Value],
     ) -> Result<Option<TenantSetCascade>, Signal> {
-        if !is_zero(&row[pos(t, F_APP_ID)]) {
+        if !is_zero(&row[pos(t, F_APP_ID)?]) {
             return Ok(None);
         }
-        let role = row[pos(t, F_ROLE_ID)].clone();
+        let role = row[pos(t, F_ROLE_ID)?].clone();
         let tp = self.table_def(TENANT_PERMISSION);
         let rel = self.table_def(TENANT_PERMISSION_SET_REL);
         let perm_rows = match &tp {
@@ -124,7 +125,7 @@ impl Session {
             None => Vec::new(),
         };
         let names_it = match (&tp, &rel) {
-            (Some(tp), _) if perm_rows.iter().any(|r| is_zero(&r[pos(tp, F_APP_ID)])) => true,
+            (Some(tp), _) if perm_rows.iter().any(|r| cell(tp, r, F_APP_ID).is_some_and(is_zero)) => true,
             (_, Some(rel)) => {
                 let [app, rid, rapp, rrid] = columns(rel, ["App ID", "Role ID", "Related App ID", "Related Role ID"])?;
                 rel_rows.iter().any(|r| {

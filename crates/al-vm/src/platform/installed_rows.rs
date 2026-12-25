@@ -25,6 +25,7 @@
 //!
 //! Entry point: `Providers::of_installed_apps`.
 
+use crate::platform::{column};
 use super::mat::Mat;
 use super::{Listed, Providers, Virtual, pos};
 use al_builtins::assumptions::{Assumption, assume};
@@ -101,7 +102,8 @@ impl Providers {
             return None;
         }
         let keys = self.app_keys(app_col.by_package);
-        let left_out = |r: &al_data::Row| match &r[pos(t, app_col.col)] {
+        let at = column(t, app_col.col)?;
+        let left_out = |r: &al_data::Row| match &r[at] {
             Value::Guid(key) => keys.get(key).is_some_and(|a| apps.contains(a)),
             _ => false,
         };

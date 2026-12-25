@@ -16,6 +16,7 @@ mod families;
 mod filter_branch;
 mod main_shapes;
 
+use crate::platform::{set};
 use super::objects::{Catalog, prop};
 use super::pos;
 use al_builtins::assumptions::Assumption;
@@ -109,8 +110,8 @@ pub(super) fn relation_columns(
     // Created By and Modified By relate to the User table's field 0 (record/
     // corpus:"Probe Metadata Declaration"/Field_TableNameClassEnabledCaption_FromTheDeclaration).
     if matches!(f.id, 2_000_000_002 | 2_000_000_004) {
-        r[pos(t, 21)] = Value::Integer(USER_TABLE as i32);
-        r[pos(t, 22)] = Value::Integer(0);
+        set!(r, t, 21, Value::Integer(USER_TABLE as i32));
+        set!(r, t, 22, Value::Integer(0));
         return None;
     }
     if let Some((table_index, field, table_name)) = single {
@@ -121,13 +122,13 @@ pub(super) fn relation_columns(
         let Some(related_schema) = &related.table else {
             return columns_unknown(t, &not_compiled(&table_name), r);
         };
-        r[pos(t, 21)] = Value::Integer(related.id.unwrap_or(0) as i32);
+        set!(r, t, 21, Value::Integer(related.id.unwrap_or(0) as i32));
         let rest = Rest {
             assumption: Assumption::RelationFieldNoWithoutField,
             table_too,
         };
         if let Some(p) = field {
-            r[pos(t, 22)] = Value::Integer(related_schema.fields.get(p).map_or(0, |x| x.id) as i32);
+            set!(r, t, 22, Value::Integer(related_schema.fields.get(p).map_or(0, |x| x.id) as i32));
             return None;
         }
         // No field written: 0, the related table's number next to it.
@@ -142,11 +143,11 @@ pub(super) fn relation_columns(
         };
         // Main's clean shape keeps main's clean answer, before any other.
         if relation.pinned_shape() {
-            r[pos(t, 22)] = Value::Integer(0);
+            set!(r, t, 22, Value::Integer(0));
             return None;
         }
         if relation.measured_family(table_too) {
-            r[pos(t, 22)] = Value::Integer(0);
+            set!(r, t, 22, Value::Integer(0));
             return Some(rest);
         }
         // No family holds the read: main's answer. RelationTableNo rests on the entry too, so neither column is served
@@ -155,10 +156,10 @@ pub(super) fn relation_columns(
             return columns_unknown(t, &modify_ends_in_a_condition(), r);
         }
         if relation.mains_flagged_shape(c) {
-            r[pos(t, 22)] = Value::Integer(0);
+            set!(r, t, 22, Value::Integer(0));
             return Some(rest);
         }
-        r[pos(t, 22)] = not_measured(t, &what());
+        set!(r, t, 22, not_measured(t, &what()));
         return None;
     }
     None
@@ -192,7 +193,7 @@ fn extensions_app(c: &Catalog, table: &Object) -> Option<u32> {
 /// scans every Field row).
 fn columns_unknown(t: &TableDef, whose: &str, r: &mut al_data::Row) -> Option<Rest> {
     for id in [21, 22] {
-        r[pos(t, id)] = super::unknown(t, id, whose);
+        set!(r, t, id, super::unknown(t, id, whose));
     }
     None
 }

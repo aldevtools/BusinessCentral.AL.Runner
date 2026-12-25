@@ -7,6 +7,8 @@
 //! `measured_key_package_scan`), `Providers::field_key_scan`, and `unmeasured_key_read` (the VM calls
 //! it for Find(), multi-character Find and RecordRef.Get(RecordId)).
 
+use crate::platform::{cell};
+use crate::platform::{column};
 use super::fields::declaring_extension;
 use super::objects::Catalog;
 use super::{Providers, pos};
@@ -36,7 +38,7 @@ enum KeyIds {
 
 /// The rule of [`KeyIds`] for Field row `r`; `None` for a row of no compiled field and for a field of a platform table.
 fn key_ids(c: &Catalog, t: &TableDef, r: &[Value]) -> Option<KeyIds> {
-    let (Value::Integer(tid), Value::Integer(no)) = (&r[pos(t, 1)], &r[pos(t, 2)]) else {
+    let (Some(Value::Integer(tid)), Some(Value::Integer(no))) = (cell(t, r, 1), cell(t, r, 2)) else {
         return None;
     };
     let table = c.table_by_id(*tid as u32)?;
@@ -179,7 +181,7 @@ pub(super) fn key_scan(t: &TableDef, filters: &[FieldFilter]) -> Option<(Value, 
     let one = |id: u32| {
         filters
             .iter()
-            .filter(|f| f.field == pos(t, id) && f.group != al_builtins::filter::OR_GROUP)
+            .filter(|f| Some(f.field) == column(t, id) && f.group != al_builtins::filter::OR_GROUP)
             .find_map(|f| super::mat::single_value_of(&f.expr))
     };
     Some((one(1)?, one(2)?))
@@ -187,7 +189,7 @@ pub(super) fn key_scan(t: &TableDef, filters: &[FieldFilter]) -> Option<(Value, 
 
 /// The filter group of the one single-value filter on Field column `id` among `filters`, if there is exactly one filter on it.
 fn single_value_group(t: &TableDef, filters: &[FieldFilter], id: u32) -> Option<i32> {
-    match filters.iter().filter(|f| f.field == pos(t, id)).collect::<Vec<_>>()[..] {
+    match filters.iter().filter(|f| Some(f.field) == column(t, id)).collect::<Vec<_>>()[..] {
         [f] if super::mat::single_value_of(&f.expr).is_some() => Some(f.group),
         _ => None,
     }

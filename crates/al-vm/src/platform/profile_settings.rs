@@ -14,6 +14,7 @@
 //! change back with it. What a Rename of a setting does to its profile, and what a removed setting gives back to a profile that
 //! declares `DefaultRoleCenter`, are not pinned: refused.
 
+use crate::platform::{set};
 use crate::Session;
 use crate::platform::profiles::ALL_PROFILE;
 use crate::platform::{Ident, pos};
@@ -55,10 +56,10 @@ impl Session {
         let app = al_builtins::ops::parse_guid(BASE_APPLICATION_APP_ID).expect("a literal guid");
         for &(profile, default, disable) in SEED {
             let mut r = super::blank(t);
-            r[pos(t, 1)] = Value::Guid(app);
-            r[pos(t, 2)] = Value::Code(profile.into());
-            r[pos(t, 3)] = Value::Boolean(default);
-            r[pos(t, 4)] = Value::Boolean(disable);
+            set!(r, t, 1, Value::Guid(app));
+            set!(r, t, 2, Value::Code(profile.into()));
+            set!(r, t, 3, Value::Boolean(default));
+            set!(r, t, 4, Value::Boolean(disable));
             if let Some(p) = t.fields.iter().position(|f| f.id == 2_000_000_000) {
                 r[p] = Value::Guid(self.fresh_system_id());
             }
@@ -95,7 +96,7 @@ impl Session {
             return Ok(());
         };
         let mut key = vec![super::option(&m, 1, 1), app.clone(), profile.clone()];
-        key[2] = al_builtins::ops::convert(key[2].clone(), &m.fields[pos(&m, 3)].ty)?;
+        key[2] = al_builtins::ops::convert(key[2].clone(), &m.fields[pos(&m, 3)?].ty)?;
         let cx = self.cx.clone();
         let store_err = |e| Signal::unsupported(format!("{e}"));
         let Some(mut row) = self.store.get(&cx, &m, &key).map_err(store_err)? else {
@@ -104,7 +105,7 @@ impl Session {
         let (default, disable) = match linked {
             Some(v) => v,
             None => {
-                if self.declares_default_role_center(&row[pos(&m, 3)]) {
+                if self.declares_default_role_center(&row[pos(&m, 3)?]) {
                     return unsupported(
                         "removing the setting of a profile that declares DefaultRoleCenter: what All Profile shows then is not pinned",
                     );
@@ -112,8 +113,8 @@ impl Session {
                 (Value::Boolean(false), Value::Boolean(false))
             }
         };
-        row[pos(&m, 6)] = default;
-        row[pos(&m, 13)] = disable;
+        set!(row, &m, 6, default);
+        set!(row, &m, 13, disable);
         self.store.modify(&cx, &m, row).map_err(store_err)?;
         Ok(())
     }
@@ -138,7 +139,7 @@ impl Session {
         if rec.borrow().temporary || self.engine.program.objects[t.object as usize].id != Some(TENANT_PROFILE_SETTING) {
             return Ok(());
         }
-        let (app, id, default, disable) = (pos(t, 1), pos(t, 2), pos(t, 3), pos(t, 4));
+        let (app, id, default, disable) = (pos(t, 1)?, pos(t, 2)?, pos(t, 3)?, pos(t, 4)?);
         let fields = rec.borrow().fields.clone();
         let cx = self.cx.clone();
         let stored = self
@@ -201,7 +202,7 @@ impl Session {
         let Some(m) = self.all_profile_def() else {
             return Ok(false);
         };
-        let p = al_builtins::ops::convert(profile.clone(), &m.fields[pos(&m, 3)].ty)?;
+        let p = al_builtins::ops::convert(profile.clone(), &m.fields[pos(&m, 3)?].ty)?;
         let key = [super::option(&m, 1, 1), app.clone(), p];
         let cx = self.cx.clone();
         Ok(self
