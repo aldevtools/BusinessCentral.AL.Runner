@@ -412,7 +412,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         // With `print_only_if_detail`: held to false by [`report_as_new`], compared by value by [`report_stop`].
         zero_date_view_failed: _,
         // Set and taken inside one request page handler call.
-        page_save_cancel: _,
+        page_save_raised: _,
         report_executed,
         execute_parameters,
         report_run_modal_done,

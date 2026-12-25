@@ -2500,7 +2500,9 @@ impl Session {
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
         let plain_call = parameters.is_empty() && record_ref.is_none();
-        let fresh = Dataset::for_report_save(id, &format, &target, plain_call, region.clone(), language);
+        let mut fresh = Dataset::for_report_save(id, &format, &target, plain_call, region.clone(), language);
+        let layout = self.layout_evaluates_once(Some(&output), &schema, format == "Xml")?;
+        fresh.format_evaluations = format_evaluations(false, format == "Xml", layout.once);
         let outer = self.report.dataset.replace(fresh);
         if let Err(e) = self.dataset_labels(&schema) {
             self.report.dataset = outer;
@@ -2558,7 +2560,7 @@ impl Session {
             }
             Ok(false) => self.quit_during_save(&inst),
             Err(Signal::Error(e)) => {
-                let failed = failed.after(&output, changes);
+                let failed = failed.after((&output, layout), changes);
                 let standard = custom.is_none() && !(document_ready && self.document_ready_is_seen(bound));
                 if self.save_output_of_post_error(&e, &schema, &failed, (target, standard), written)? {
                     return self.false_or_raise(e, result_used);
@@ -3443,9 +3445,12 @@ impl Session {
         // (corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_IntegerOrDecimal, corpus:"LT QW Tern Column Tests"/QW_TernaryColumn_BooleanOptionEnum: a Decimal that does not convert to Integer).
         // Another kind of error is `column_source_error.rs`'s.
         let (value, _) = match self.call(object, routine, owner.clone(), Vec::new()) {
-            Err(Signal::Error(e)) => return Err(self.column_source_error(c, &name, e)),
+            Err(Signal::Error(e)) => return Err(self.column_source_error(c, &name, c.source_calls_procedure, e)),
             r => r?,
         };
+        if let (Value::Decimal(_), Some(format)) = (&value, c.format_routine) {
+            self.evaluate_column_format(c, &name, object, format, owner)?;
+        }
         let t = self.engine.tables[table].clone();
         if c.include_caption {
             // The caption of the field the column reads (the corpus label is the field's Caption), also of a field written
@@ -3639,6 +3644,7 @@ mod ignored_output_tests;
 
 mod blob_column;
 mod column_source_error;
+pub(crate) use column_source_error::format_evaluations;
 mod dataset_header;
 pub(crate) mod dependency_items;
 use dependency_items::item_anchor;
