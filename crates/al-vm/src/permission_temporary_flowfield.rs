@@ -8,7 +8,8 @@
 //! procedure and `FieldRef.CalcField` and a filter on the FlowField read by `Count` or `FindFirst`
 //! (corpus-pr2785:"LT TFF Tests"/TempRoutes), a page trigger (corpus-pr2785:"LT TFF Tests"/PagesAndChain), the sets and row
 //! states (corpus-pr2785:"LT TFF Tests"/TempSetsAndRows), a TableType = Temporary record and User as the source
-//! (corpus-pr2785:"LT TFF Tests"/MoreNeighbors). A page control keeps its own rule (BC leaves it off).
+//! (corpus-pr2785:"LT TFF Tests"/MoreNeighbors), a table trigger, an event subscriber, `OnOpenPage`, a page action and a
+//! Decimal average (corpus-pr2785:"LT TFF Tests"/OtherCallers). A page control keeps its own rule (BC leaves it off).
 
 use al_builtins::record_op::RecordOp;
 use al_ir as ir;

@@ -1,6 +1,6 @@
 TemporaryRecordFlowfieldReadUnchecked => {
     id: "temporary-record-flowfield-read-unchecked",
-    assumed: "A FlowField of a temporary record of the session's company is calculated without read permission on its CalcFormula table (an app table or User), under any assigned permission sets: Record.CalcFields and FieldRef.CalcField, and a filter on the FlowField read by Count or FindFirst, while only codeunit, table and page code runs, with the FlowFields in the conditions of its source rows (al-vm permission_temporary_flowfield.rs). Flagged: a calculation the sets would deny. A page control bound to such a FlowField keeps the refusal, and so does every other caller.",
+    assumed: "A FlowField of a temporary record of the session's company is calculated without read permission on its CalcFormula table (an app table that is not TableType = Temporary, or User), under any assigned permission sets: Record.CalcFields and FieldRef.CalcField, and a filter on the FlowField read by Count or FindFirst, while only codeunit, table and page code runs, with the FlowFields in the conditions of its source rows (al-vm permission_temporary_flowfield.rs). Flagged: a calculation the sets would deny. A page control bound to such a FlowField keeps the refusal, and so does every other caller.",
     tests: "al-runner issue 11796: the reporter's repro passes on real BC.",
     probe: "Corpus PR 2785, tests/al-language/permissions/temp-flowfield/TffTests.al: all calculation methods, routes, sets and row states of a temporary holder, with stored controls.",
     awaiting: Awaiting {
@@ -12,6 +12,7 @@ TemporaryRecordFlowfieldReadUnchecked => {
             r#"corpus-pr2785:"LT TFF Tests"/PagesAndChain"#,
             r#"corpus-pr2785:"LT TFF Tests"/TempPurchaseHeader"#,
             r#"corpus-pr2785:"LT TFF Tests"/MoreNeighbors"#,
+            r#"corpus-pr2785:"LT TFF Tests"/OtherCallers"#,
         ],
         since: "2026-12-25",
     },
