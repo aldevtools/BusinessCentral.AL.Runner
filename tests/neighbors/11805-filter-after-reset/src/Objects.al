@@ -416,7 +416,6 @@ page 50111 "NB FAR Find Host"
     }
 }
 
-
 page 50112 "NB FAR Next Part"
 {
     PageType = ListPart;
@@ -523,7 +522,6 @@ page 50113 "NB FAR Next Host"
         }
     }
 }
-
 
 page 50114 "NB FAR Agr Part"
 {
@@ -632,7 +630,6 @@ page 50115 "NB FAR Agr Host"
     }
 }
 
-
 page 50116 "NB FAR Agcr Part"
 {
     PageType = ListPart;
@@ -740,7 +737,6 @@ page 50117 "NB FAR Agcr Host"
     }
 }
 
-
 page 50118 "NB FAR Two Part"
 {
     PageType = ListPart;
@@ -846,7 +842,6 @@ page 50119 "NB FAR Two Host"
         }
     }
 }
-
 
 page 50120 "NB FAR Hidden Part"
 {
@@ -957,7 +952,6 @@ page 50121 "NB FAR Hidden Host"
         ShowOther: Boolean;
 }
 
-
 page 50122 "NB FAR SubView Part"
 {
     PageType = ListPart;
@@ -1062,7 +1056,6 @@ page 50123 "NB FAR SubView Host"
         }
     }
 }
-
 
 page 50124 "NB FAR SrcView Part"
 {
@@ -1170,7 +1163,6 @@ page 50125 "NB FAR SrcView Host"
     }
 }
 
-
 page 50126 "NB FAR Sorted Part"
 {
     PageType = ListPart;
@@ -1277,7 +1269,6 @@ page 50127 "NB FAR Sorted Host"
     }
 }
 
-
 page 50128 "NB FAR Sub Part"
 {
     PageType = ListPart;
@@ -1382,7 +1373,6 @@ page 50129 "NB FAR Sub Host"
         }
     }
 }
-
 
 page 50130 "NB FAR Save Part"
 {
@@ -1496,7 +1486,6 @@ page 50131 "NB FAR Save Host"
     }
 }
 
-
 page 50132 "NB FAR Key Part"
 {
     PageType = ListPart;
@@ -1608,7 +1597,6 @@ page 50133 "NB FAR Key Host"
         }
     }
 }
-
 
 page 50134 "NB FAR Retype Part"
 {
@@ -1724,7 +1712,6 @@ page 50135 "NB FAR Retype Host"
     }
 }
 
-
 codeunit 50101 "NB FAR Sub"
 {
     [EventSubscriber(ObjectType::Page, Page::"NB FAR Sub Part", OnAfterGetCurrRecordEvent, '', false, false)]
@@ -1839,8 +1826,6 @@ page 50137 "NB FAR ByKey Host"
     }
 }
 
-
-
 page 50138 "NB FAR Marked Part"
 {
     PageType = ListPart;
@@ -1951,8 +1936,6 @@ page 50139 "NB FAR Marked Host"
     }
 }
 
-
-
 page 50140 "NB FAR Grouped Part"
 {
     PageType = ListPart;
@@ -2061,8 +2044,6 @@ page 50141 "NB FAR Grouped Host"
     }
 }
 
-
-
 page 50142 "NB FAR Stored Part"
 {
     PageType = ListPart;
@@ -2168,4 +2149,114 @@ page 50143 "NB FAR Stored Host"
     }
 }
 
+page 50144 "NB FAR Ext Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB FAR Row";
+    SourceTableTemporary = true;
 
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(C; Rec."Code") { }
+                field(Qty; Rec.Qty) { }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(OwnReset) { trigger OnAction() begin Rec.Reset(); end; }
+            action(OwnFilter) { trigger OnAction() begin Rec.SetFilter(Qty, '1..2'); end; }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        i: Integer;
+    begin
+        foreach i in Numbers do begin
+            Rec.Init();
+            Rec."Code" := 'R' + Format(i);
+            Rec.Qty := i;
+            Rec."Head Code" := 'H';
+            Rec.Insert();
+        end;
+        if Rec.FindFirst() then;
+    end;
+
+    var
+        Numbers: List of [Integer];
+
+    trigger OnInit()
+    begin
+        Numbers.Add(1);
+        Numbers.Add(2);
+        Numbers.Add(3);
+    end;
+
+    procedure DoReset()
+    begin
+        Rec.Reset();
+    end;
+
+    procedure DoResetUpdate()
+    begin
+        Rec.Reset();
+        CurrPage.Update(false);
+    end;
+
+    procedure DoResetLast()
+    begin
+        Rec.Reset();
+        if Rec.FindLast() then;
+    end;
+
+    procedure DoQty()
+    begin
+        Rec.SetRange(Qty, 2, 3);
+    end;
+
+    procedure Shown(): Text
+    begin
+        exit(Rec.GetFilter("Code") + ';' + Rec.GetFilter(Qty));
+    end;
+}
+
+page 50145 "NB FAR Ext Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB FAR Ext Part") { }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Reset) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); end; }
+            action(ResetPartUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoResetUpdate(); end; }
+            action(ResetHostUpdate) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); CurrPage.Update(false); end; }
+            action(ResetThenError) { trigger OnAction() begin CurrPage.Lines.Page.DoReset(); Error('stop'); end; }
+            action(QtyOnly) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(ResetLast) { trigger OnAction() begin CurrPage.Lines.Page.DoResetLast(); end; }
+            action(Qty) { trigger OnAction() begin CurrPage.Lines.Page.DoQty(); end; }
+            action(Peek) { trigger OnAction() begin Message(CurrPage.Lines.Page.Shown()); end; }
+        }
+    }
+}
+
+pageextension 50146 "NB FAR Ext Part Ext" extends "NB FAR Ext Part"
+{
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
