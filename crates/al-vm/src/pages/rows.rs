@@ -2164,57 +2164,8 @@ impl Session {
         if let Some(found) = self.go_to_key_by_loads(st, &want)? {
             return Ok(Value::Boolean(found));
         }
-        // A list that serves its rows from OnFindRecord and holds its whole view goes to a row it
-        // holds as a move does (corpus:"PC Reads Probe"/FindList_OnFindRecordAndOnNextRecord
-        // `gotokey_2`, a table of 3 rows).
-        if self.declares(st, "onfindrecord")
-            && self.declares(st, "onaftergetrecord")
-            && self.is_list(st)
-            && st.borrow().cursor == Cursor::Row
-            && !st.borrow().draft
-            && !st.borrow().stale
-        {
-            let held = {
-                let s = st.borrow();
-                s.window
-                    .short_from_start()
-                    .then(|| s.window.iter().position(|w| Self::same_key(&w.key, &want)))
-                    .flatten()
-            };
-            if let Some(at) = held {
-                // With OnAfterGetCurrRecord the client steps from the first row to the key one move at a time (pages/lt-ai-list-
-                // corpus:"LT AI List Navigation Order"/GoToRecord_BeforeAnyNavigation_NavCurr `R:R1002;F:==Yes;R:R1002;C:R1002;R:R1003;
-                // ...;C:R1004`). Pinned from the first row onto a later one; from another row not. Onto the first row while
-                // standing on it the row is read as by a move (not pinned, kept as before: corpus:"ALT Page Update Gone Test"/List_DeletedByAction_PassThroughFind_OnlyRow
-                // List_DeletedByAction_PassThroughFind_OnlyRow does not observe those reads).
-                if self.declares(st, "onaftergetcurrrecord") && at > 0 {
-                    let cur = self.row_key(&rec)?;
-                    let on_first = st.borrow().window.first().is_some_and(|w| Self::same_key(&w.key, &cur));
-                    if !on_first {
-                        return unsupported(
-                            "GoToKey on a find list with OnAfterGetCurrRecord from a row other than the first (the reads are not pinned)",
-                        );
-                    }
-                    for i in 1..=at {
-                        self.read_client_row(st, i)?;
-                    }
-                    return Ok(Value::Boolean(true));
-                }
-                self.read_client_row(st, at)?;
-                return Ok(Value::Boolean(true));
-            }
-            if let Some(found) = self.go_to_key_past_a_full_find_window(st, &want)? {
-                return Ok(Value::Boolean(found));
-            }
-            if let Some(found) = self.go_to_key_find_list_curr(st, &want, result_used)? {
-                return Ok(Value::Boolean(found));
-            }
-            // Other shapes with a full window of rows: what the client asks the page for is not pinned.
-            if st.borrow().window.holds_a_load() {
-                return unsupported(
-                    "GoToKey on a list that serves its rows from OnFindRecord, with a full window of rows (the rows the client asks for are not implemented)",
-                );
-            }
+        if let Some(found) = self.go_to_key_find_list_held(st, &want, result_used)? {
+            return Ok(Value::Boolean(found));
         }
         let (before_fields, before_cursor, before_draft) = self.go_to_key_walk_start(st)?;
         let mut at = self.nav_find(st, "-")?;
