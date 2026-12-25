@@ -85,7 +85,10 @@ fn label_test<T>(v: &Value, label: &Value, test: impl Fn(&Value, &Value) -> Resu
         );
     }
     if matches!(label, Value::TextConst(..)) {
-        return test(v, &text_constant::read_text_constant(label.clone(), text_constant::Reader::CaseLabel)?);
+        return test(
+            v,
+            &text_constant::read_text_constant(label.clone(), text_constant::Reader::CaseLabel)?,
+        );
     }
     test(v, label)
 }
