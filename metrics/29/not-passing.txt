@@ -1360,9 +1360,6 @@
 70171 LabelSetValueAndAssert
 70176 NonEmptyListInsertViaRec
 70177 BW_Filtered_GetRow2_FromRow25_RowOutsideFilter
-70177 BW_GetRow24_FromRow25_RowAboveInWindow
-70177 BW_GetRow28_FromRow25_RowBelowInView
-70177 BW_GetRow28_FromRow3_RowPastFirstWindow
 70181 PartLinkWithHostWithoutRow
 70181 PartReturnsToFirstRowWhenHostMoves
 70181 ReadOnlyPartNewAndNext
@@ -4143,7 +4140,6 @@
 78862 PageRun_RecordOnTenthOfForty_NavCurr
 78862 PageRun_RecordOnThirtiethOfSixty_NextStepByStep
 78862 PageVarTrap_RecordOnThirtiethOfSixty_NextStepByStep
-78862 Paging_UpdateOnRowTwentyOne_Nav
 78862 QV_Edit_G0_RecNew_Four
 78862 QV_Edit_G2_Both_Four
 78862 QV_Edit_G2_Curr_Four
