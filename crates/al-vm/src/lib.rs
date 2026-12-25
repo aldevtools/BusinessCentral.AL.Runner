@@ -1824,10 +1824,8 @@ impl Session {
         }
     }
 
-    /// The test runner went back to its checkpoint: the media removed since come back, as the rows that held them do, and the
-    /// edits of pages left open are stored no more.
+    /// The test runner went back to its checkpoint: the media removed since come back, as the rows that held them do.
     pub fn restore_media_checkpoint(&mut self) {
-        self.early_stores_rolled_back(true);
         let removed = std::mem::take(&mut self.media_removed.1);
         self.restore_media(removed);
     }
@@ -1864,7 +1862,6 @@ impl Session {
     pub fn rollback_transaction(&mut self) {
         self.note_row_locks_rollback();
         self.note_rollback_for_stale_rule();
-        self.early_stores_rolled_back(false);
         al_data::Store::rollback(&mut self.store);
         (self.tx.followed).rolled_back(self.tx.committed_row_version);
         self.rollbacks += 1;

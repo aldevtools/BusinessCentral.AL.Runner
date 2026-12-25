@@ -296,7 +296,8 @@ fn an_early_store_that_a_later_step_can_see_takes_the_assumption() {
 }
 
 /// The runner stored nothing before for a page left open (cells Open_Document_LinesVisible_Get and Open_Card_LinesVisible_Get of
-/// corpus PR 2805): a read of the stored row needs the assumption, also after a Commit.
+/// corpus PR 2805): a read of the stored row needs the assumption, also after a Commit. The variable of the page is gone here;
+/// the session still holds the page.
 #[test]
 fn the_row_of_a_page_left_open_takes_the_assumption() {
     check("LeftOpen", "new/0", true);
