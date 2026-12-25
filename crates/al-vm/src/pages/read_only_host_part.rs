@@ -25,7 +25,7 @@
 //!   `BareSrc_OpenView_NoRow`, `Two_*_FilterNone`); the test's calls on it are
 //!   reads of the page and its controls, the View action, and after OpenEdit or OpenView `Next`, `GoToKey` and a filter
 //!   (`HostReadsRo*`, `NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`, `BareSrc_Open*`, `Two_*`, also a move that fails;
-//!   `Last` only as `BareSrc_Open*_Last` and `Two*_Last`);
+//!   no move but a filter on a host that shows no row; without a source table only OpenEdit's moves, without `Last`);
 //! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
 //!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but PageType, SourceTable,
 //!   InsertAllowed, DeleteAllowed, Editable, ApplicationArea and UsageCategory. InsertAllowed and DeleteAllowed change
@@ -183,7 +183,7 @@ impl Session {
     /// The host stands as the cells had it: a host over a table on a row (the test's OpenNew: its new record; its
     /// OpenEdit or OpenView: also on no row, `NoRowRoSrc`, `BareSrc_OpenView_NoRow`). The test's calls on it are reads of
     /// the page and its controls and, after its OpenEdit or OpenView, `Next`, `Last`, `GoToKey` and a filter it sets
-    /// (`NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`, `BareSrc_Open*`).
+    /// (`NextRoSrc`, `GoToKeyRoSrc`, `FilteredRoSrc`, `BareSrc_Open*`). A filter may leave it on no row (`Two_*_FilterNone`).
     fn host_record_measured(&self, host: &St) -> bool {
         let over_table = self.has_source(host);
         let h = host.borrow();
@@ -192,9 +192,13 @@ impl Session {
         let moved = calls.page_any(moves_host);
         // Still as opened: after the View action `test_open_view` is true too, and no cell moves such a host.
         let opened = h.still_as_opened() && (h.test_open_edit() || h.test_open_view());
-        let stands = !over_table || h.test_open_new() || h.cursor == Cursor::Row || opened;
+        // No cell moves a host that shows no row: only a filter may have left it there.
+        let stands =
+            !over_table || h.test_open_new() || h.cursor == Cursor::Row || (opened && !calls.page_any(steps_host));
+        // No cell moves a host without a source table; main's OpenEdit moves are kept, without `Last`.
+        let move_stands = opened && (over_table || (h.test_open_edit() && !calls.page_any(is_last)));
         stands
-            && (!moved || opened)
+            && (!moved || move_stands)
             && calls.all(|part, c| {
                 part.is_some()
                     || moves_host(&c)
@@ -272,6 +276,14 @@ fn takes_view_action(c: &TestCall) -> bool {
         c,
         TestCall::Page(PageMethod::View) | TestCall::Other(PageMethod::Invoke)
     )
+}
+
+fn steps_host(call: &TestCall) -> bool {
+    moves_host(call) && !matches!(call, TestCall::Other(PageMethod::SetFilter))
+}
+
+fn is_last(call: &TestCall) -> bool {
+    matches!(call, TestCall::Page(PageMethod::Last))
 }
 
 /// A call of the test that moves the host's row, as the cells have them.
