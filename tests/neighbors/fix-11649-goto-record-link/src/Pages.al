@@ -1,0 +1,124 @@
+table 79880 "NGL Host"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; "Code"; Code[20]) { }
+        field(3; Flag; Boolean) { }
+        field(4; Name; Text[30]) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+table 79881 "NGL Line"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; "Code"; Code[20]) { }
+        field(3; Flag; Boolean) { }
+        field(4; Name; Text[30]) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
+codeunit 79882 "NGL Log"
+{
+    SingleInstance = true;
+    var
+        Entries: Text;
+
+    procedure Add()
+    begin
+        Entries += 'x';
+    end;
+
+    procedure Take() Result: Text
+    begin
+        Result := Entries;
+        Entries := '';
+    end;
+}
+
+page 79883 "NGL Lines"
+{
+    PageType = ListPart;
+    SourceTable = "NGL Line";
+    Editable = false;
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+            }
+        }
+    }
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add();
+    end;
+
+    var
+        Log: Codeunit "NGL Log";
+}
+
+page 79884 "NGL Doc Code"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+}
+
+page 79885 "NGL Doc Flag"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Flag = field(Flag);
+            }
+        }
+    }
+}
+
+page 79886 "NGL Doc Two"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code"), Name = field(Name);
+            }
+        }
+    }
+}

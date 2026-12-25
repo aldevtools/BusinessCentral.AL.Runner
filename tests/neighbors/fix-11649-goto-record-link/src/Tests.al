@@ -1,0 +1,157 @@
+codeunit 79890 "NGL Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Served_GoToRecord_SameCode()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> '' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToRecord_OtherCode()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('B');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'x' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToRecord_SameFlag()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Flag";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'x' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToRecord_SameTwoEntries()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Two";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'x' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure GoToKey_SameCode()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToKey(2);
+        Runs := Log.Take();
+        if Runs <> 'x' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure Next_SameCode()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.Next();
+        Runs := Log.Take();
+        if Runs <> 'x' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure View_GoToRecord_SameCode()
+    var
+        Row: Record "NGL Host";
+        Host: TestPage "NGL Doc Code";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenView();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'x' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    local procedure Seed(SecondCode: Code[20])
+    var
+        Row: Record "NGL Host";
+        Line: Record "NGL Line";
+    begin
+        Row.DeleteAll();
+        Line.DeleteAll();
+        Row."No." := 1;
+        Row."Code" := 'A';
+        Row.Insert();
+        Row."No." := 2;
+        Row."Code" := SecondCode;
+        Row.Insert();
+        Line."No." := 1;
+        Line."Code" := 'A';
+        Line.Insert();
+        if SecondCode <> 'A' then begin
+            Line."No." := 2;
+            Line."Code" := SecondCode;
+            Line.Insert();
+        end;
+    end;
+
+    var
+        Log: Codeunit "NGL Log";
+}
