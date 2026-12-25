@@ -74,7 +74,11 @@ fn the_key_typed_on_a_stored_row_of_a_card_with_a_part_is_dropped_too() {
 #[test]
 fn the_link_filter_of_a_part_shows_the_key_typed_in_its_new_host() {
     assert_eq!(
-        al_testkit::text(al_testkit::run_in(SRC, "C", "KeyThenPartFilter")),
+        al_testkit::text(al_testkit::run_in(
+            &crate::with_application_area(SRC),
+            "C",
+            "KeyThenPartFilter"
+        )),
         "G1"
     );
 }

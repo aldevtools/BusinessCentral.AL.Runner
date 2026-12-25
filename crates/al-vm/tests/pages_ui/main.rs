@@ -210,3 +210,15 @@ mod view_boolean_filter_text;
 mod view_filters_unprobed;
 mod widen_view_from_last;
 mod worksheet_save_before_validate;
+
+/// `src` with a page-level `ApplicationArea = All` on every page that has a source table, as the BC runs of these pages had
+/// it: BC does not show the controls of a page without one.
+fn with_application_area(src: &str) -> String {
+    let mut parts = src.split("SourceTable = \"");
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        let (table, rest) = part.split_once(';').expect("a SourceTable ends with a semicolon");
+        out = out + "SourceTable = \"" + table + "; ApplicationArea = All;" + rest;
+    }
+    out
+}

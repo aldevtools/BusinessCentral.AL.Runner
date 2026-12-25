@@ -825,11 +825,12 @@ fn a_part_write_after_a_second_field_is_not_refused() {
     al_testkit::run_in(SRC, "C", "PartNoteAfterSecondField").unwrap();
 }
 
-/// The part read stores the pending edit after a second field and a restored first one (this routine on a local BC of the 28
+/// The part read after a second field and a restored first one raises nothing (this routine on a local BC of the 28
 /// series, minor 5, with `ApplicationArea = All` on the pages: BC does not show their controls without it).
 #[test]
 fn a_part_read_after_a_second_field_and_a_restore_runs() {
-    al_testkit::run_in(SRC, "C", "PartReadAfterSecondFieldAndRestore").unwrap();
+    let src = crate::with_application_area(SRC);
+    al_testkit::run_in(&src, "C", "PartReadAfterSecondFieldAndRestore").unwrap();
 }
 
 /// A part write keeps main's answer for a new row with a field typed before its key.
@@ -854,11 +855,15 @@ fn a_write_after_a_dropped_edit_is_refused() {
     }
 }
 
-/// An Enabled() between the SetValue and the part read changes nothing (measured as the restore above).
+/// The part read after an Enabled() runs and reads a blank note (measured as the restore above).
 #[test]
 fn a_part_read_after_enabled_runs() {
     assert_eq!(
-        al_testkit::text(al_testkit::run_in(SRC, "C", "PartReadAfterEnabled")),
+        al_testkit::text(al_testkit::run_in(
+            &crate::with_application_area(SRC),
+            "C",
+            "PartReadAfterEnabled"
+        )),
         ""
     );
 }
