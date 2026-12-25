@@ -4,9 +4,12 @@
 // The RF_ tests: OnAfterGetRecord unmarks row 2 or filters it out while the refresh runs, or the action takes a filter off so that
 // the marked rows fill a load. BC 28.5 gave their logs too, but not that of the two Range_21 tests: BC reads rows 21 and 22 once more
 // there, and the list keeps main's refresh.
-// Not that of RF_C_Unmark_1 and RF_C_Filter_1 either: BC runs OnAfterGetCurrRecord twice more on a blank Rec (`R2;C0;C0`).
-// Only the cells main answers. The expected log is BC's where BC 28.5 measured the cell (83 cells, corpus pull request 2675),
-// else main's.
+// RF_C_Unmark_1 and RF_C_Filter_1 expect main's log: BC runs OnAfterGetCurrRecord twice on a blank Rec there (`R2;C0;C0`), which
+// waits for al-runner issue 11929.
+// The RL_ tests: the row that is unmarked is not the row the list started on, or the action moved Rec or changed the row. BC did
+// not measure them: they expect main's log, and main refuses RL_G_Unmark_FirstRow.
+// Only the cells main answers, else. The expected log is BC's where BC 28.5 measured the cell (83 cells, corpus pull request
+// 2675), else main's.
 
 table 64711 "MA Row"
 {
@@ -152,8 +155,15 @@ codeunit 64714 "MA Cell"
 
     procedure StartRefresh(NewShape: Text; RowCount: Integer; NewMarks: Integer)
     begin
+        StartLeft(NewShape, RowCount, NewMarks, 2, '');
+    end;
+
+    procedure StartLeft(NewShape: Text; RowCount: Integer; NewMarks: Integer; NewRow: Integer; NewEdit: Text)
+    begin
         Shape := NewShape;
         Marks := NewMarks;
+        RowNo := NewRow;
+        Edit := NewEdit;
         InsertRows(RowCount);
     end;
 
@@ -179,7 +189,7 @@ codeunit 64714 "MA Cell"
             if Shape = 'Range' then
                 Rec.Get(i + 1)
             else
-                Rec.Get(2 * i);
+                Rec.Get(RowNo * i);
             Rec.Mark(true);
         end;
         if Shape = 'Range' then
@@ -193,11 +203,17 @@ codeunit 64714 "MA Cell"
         if Shape = 'Range' then
             Rec.SetRange("No.");
         Rec.MarkedOnly(true);
+        case Edit of
+            'Move':
+                Rec.Get(RowNo);
+            'Change':
+                Rec.Descr := 'x';
+        end;
     end;
 
     procedure DropRow(var Rec: Record "MA Row")
     begin
-        if Rec."No." = 2 then
+        if Rec."No." = RowNo then
             case Shape of
                 'Unmark':
                     Rec.Mark(false);
@@ -257,6 +273,8 @@ codeunit 64714 "MA Cell"
 
     var
         Shape: Text;
+        Edit: Text;
+        RowNo: Integer;
         Marks: Integer;
         Pos: Text;
         UpdText: Text;
@@ -2847,6 +2865,20 @@ codeunit 64719 "MA Refresh Tests"
         Cell.Check('R2;R2;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R21;R21;R2;call;');
     end;
 
+    [Test]
+    procedure RL_G_Unmark_FirstRow_Close()
+    begin
+        GoLeft('Unmark', 6, 1, 4, '', 0);
+        Cell.Check('R4;R4;call;');
+    end;
+
+    [Test]
+    procedure RL_G_Unmark_PastLoad_Close()
+    begin
+        GoLeft('Unmark', 30, 1, 25, '', 24);
+        Cell.Check('R25;call;');
+    end;
+
     local procedure Go(Shape: Text; RowCount: Integer; Marks: Integer)
     var
         P: TestPage "MA Refresh";
@@ -2855,6 +2887,20 @@ codeunit 64719 "MA Refresh Tests"
         P.OpenEdit();
         P.First();
         P.Next();
+        P.ShowMarked.Invoke();
+        Cell.Log('call');
+        P.Close();
+    end;
+
+    local procedure GoLeft(Shape: Text; RowCount: Integer; Marks: Integer; RowNo: Integer; Edit: Text; Steps: Integer)
+    var
+        P: TestPage "MA Refresh";
+        i: Integer;
+    begin
+        Cell.StartLeft(Shape, RowCount, Marks, RowNo, Edit);
+        P.OpenEdit();
+        for i := 1 to Steps do
+            P.Next();
         P.ShowMarked.Invoke();
         Cell.Log('call');
         P.Close();
@@ -2871,7 +2917,7 @@ codeunit 64720 "MA Refresh Curr Tests"
     procedure RF_C_Unmark_1_Close()
     begin
         Go('Unmark', 6, 1);
-        Cell.Check('R2;call;');
+        Cell.Check('R2;R2;R2;C2;call;');
     end;
 
     [Test]
@@ -2885,7 +2931,7 @@ codeunit 64720 "MA Refresh Curr Tests"
     procedure RF_C_Filter_1_Close()
     begin
         Go('Filter', 6, 1);
-        Cell.Check('R2;call;');
+        Cell.Check('R2;R2;R2;C2;call;');
     end;
 
     [Test]
@@ -2916,6 +2962,27 @@ codeunit 64720 "MA Refresh Curr Tests"
         Cell.Check('R2;R2;R3;R4;R5;R6;R7;R8;R9;R10;R11;R12;R13;R14;R15;R16;R17;R18;R19;R20;R21;R2;R2;C2;call;');
     end;
 
+    [Test]
+    procedure RL_C_Unmark_Moved_Close()
+    begin
+        GoLeft('Unmark', 6, 1, 4, 'Move', 0);
+        Cell.Check('R4;R4;R4;C4;call;');
+    end;
+
+    [Test]
+    procedure RL_C_Unmark_Changed_Close()
+    begin
+        GoLeft('Unmark', 6, 1, 4, 'Change', 3);
+        Cell.Check('R4;R4;R4;C4;call;');
+    end;
+
+    [Test]
+    procedure RL_C_Changed_3_Close()
+    begin
+        GoLeft('Keep', 6, 3, 2, 'Change', 1);
+        Cell.Check('R2;R2;R4;R6;R2;R2;C2;call;');
+    end;
+
     local procedure Go(Shape: Text; RowCount: Integer; Marks: Integer)
     var
         P: TestPage "MA Refresh Curr";
@@ -2924,6 +2991,20 @@ codeunit 64720 "MA Refresh Curr Tests"
         P.OpenEdit();
         P.First();
         P.Next();
+        P.ShowMarked.Invoke();
+        Cell.Log('call');
+        P.Close();
+    end;
+
+    local procedure GoLeft(Shape: Text; RowCount: Integer; Marks: Integer; RowNo: Integer; Edit: Text; Steps: Integer)
+    var
+        P: TestPage "MA Refresh Curr";
+        i: Integer;
+    begin
+        Cell.StartLeft(Shape, RowCount, Marks, RowNo, Edit);
+        P.OpenEdit();
+        for i := 1 to Steps do
+            P.Next();
         P.ShowMarked.Invoke();
         Cell.Log('call');
         P.Close();
