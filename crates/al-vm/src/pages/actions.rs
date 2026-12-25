@@ -1001,21 +1001,7 @@ impl Session {
         // it (`pageops.rs`). A RunObject action reads nothing (corpus:"LT QG GoToKey Next Call"/Plain_GoToKey_ThenClose `runobject_log` `T:open;H:target`). After a call that is not
         // pinned (a property read) between them the action is refused.
         let read_after_goto = Self::read_after_goto_at_action(st)?;
-        let mut gone_row_read = false;
-        if reads_rows {
-            let rec = self.page_rec(st);
-            if self.stored_row(&rec)?.is_some() {
-                // A GoToKey that moved a list without OnAfterGetCurrRecord: the row is read once more first
-                // (corpus:"LT AI List Update Order"/Keep_Nav, corpus:"LT AI List Update Order"/Keep_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain `R:R1002;R:R1002;A:...`; corpus:"LT QG GoToKey Next Call").
-                if read_after_goto {
-                    self.read_after_goto_move(st, false)?;
-                }
-                self.populate_current(st)?;
-            } else if self.gone_row_before_action(st)? {
-                self.populate_current(st)?;
-                gone_row_read = true;
-            }
-        }
+        let gone_row_read = reads_rows && self.read_row_before_action(st, read_after_goto)?;
         // OnAfterAction of a page extension: pinned on a page without a source table, after an action's own OnAction and on an
         // action without one, with no subscriber to the action's events (see `run_ext_after_action`). Where it runs against
         // OnAfterActionEvent, after a RunObject, and what an action without OnAction does to the row of a page with a source

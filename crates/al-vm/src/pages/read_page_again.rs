@@ -4,6 +4,26 @@ use super::*;
 use al_builtins::record_op::RecordOp;
 
 impl Session {
+    /// The reads of the row before the trigger of an action that reads rows. `true`: the row was gone and was read
+    /// (`gone_row_before_action`), so the refresh after the action starts from it.
+    pub(super) fn read_row_before_action(&mut self, st: &St, read_after_goto: bool) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        if self.stored_row(&rec)?.is_some() {
+            // A GoToKey that moved a list without OnAfterGetCurrRecord: the row is read once more first
+            // (corpus:"LT AI List Update Order"/Keep_Nav, corpus:"LT AI List Update Order"/Keep_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain `R:R1002;R:R1002;A:...`; corpus:"LT QG GoToKey Next Call").
+            if read_after_goto {
+                self.read_after_goto_move(st, false)?;
+            }
+            self.populate_current(st)?;
+            return Ok(false);
+        }
+        let gone = self.gone_row_before_action(st)?;
+        if gone {
+            self.populate_current(st)?;
+        }
+        Ok(gone)
+    }
+
     /// The reads of an action that did not call `CurrPage.Update`, before the refresh's own (see
     /// `action_invoke`).
     pub(super) fn read_page_again(&mut self, st: &St) -> Result<(), Signal> {

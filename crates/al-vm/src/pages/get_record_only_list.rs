@@ -119,20 +119,27 @@ impl Session {
         Ok(())
     }
 
-    /// Whether a GoToKey that found its row among the rows held reads the next block: on the list of `goto_close_list`, onto the
-    /// last row of a full load with more rows after it (corpus pull request 2703, "LT WR3 H5 View Tests": H5_21_far
-    /// `go:A19 A20 A21`, against H5_20_last `go:` and H5_21_middle `go:`).
-    pub(super) fn goto_last_held_row_loads_on(&mut self, st: &St) -> Result<bool, Signal> {
-        let key = self.row_key(&self.page_rec(st))?;
-        let at_last = {
-            let s = st.borrow();
-            s.window.at(&key).is_some_and(|at| s.window.loads_on_at(at))
-        };
-        if !at_last || !self.goto_close_list(st)? || self.view_row_count(st)? as usize <= st.borrow().window.len() {
-            return Ok(false);
+    /// The block a GoToKey that found its row ends with: `block`, the one it read, or, when it found the row among the rows
+    /// held, the one that starts there on the list of `goto_close_list`, onto the last row of a full load with more rows after
+    /// it (corpus pull request 2703, "LT WR3 H5 View Tests": H5_21_far `go:A19 A20 A21`, against H5_20_last `go:` and
+    /// H5_21_middle `go:`).
+    pub(super) fn goto_block_with_held_row(
+        &mut self,
+        st: &St,
+        block: &mut Option<(bool, Vec<Value>)>,
+    ) -> Result<Option<(bool, Vec<Value>)>, Signal> {
+        if block.is_none() {
+            let key = self.row_key(&self.page_rec(st))?;
+            let at_last = {
+                let s = st.borrow();
+                s.window.at(&key).is_some_and(|at| s.window.loads_on_at(at))
+            };
+            if at_last && self.goto_close_list(st)? && self.view_row_count(st)? as usize > st.borrow().window.len() {
+                assume(Assumption::ListValidateFilterGetRecordOnly);
+                *block = Some((true, key));
+            }
         }
-        assume(Assumption::ListValidateFilterGetRecordOnly);
-        Ok(true)
+        Ok(block.clone())
     }
 
     /// Whether page `st` is the list of the H5 cells (page "P2 AGR"), every fact by equality: a List page over a stored table
