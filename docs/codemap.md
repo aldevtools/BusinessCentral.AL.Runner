@@ -66,6 +66,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `filter.rs`: Record filters as data. Entry: `FilterExpr`.
 - `filter_option_caption.rs`: Captions an Option filter value may name. Entries: `with_captions`, `member`.
 - `filter_at_sign.rs`: `@` alone and `<>@` alone answer as BC reads the rows. Entry: `AtSignRows`.
+- `filter_date.rs`: Date and DateFormula filter texts that are words. Entry: `date_filter_value`.
 - `filter_collation.rs`: Filters on unmeasured letters. Entry: `collation_refusal`.
 - `format.rs`: `Format(Value [, Length] [, FormatNumber])`. Entry: `FormatCtx`.
 - `format/length.rs`: What a length does in `Format`.
@@ -274,6 +275,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lock_table_wait.rs`: Errors LockTable raises before it locks. Entry: `lock_table_wait_check`.
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
+- `query_group_key.rs`: Whole group key of an aggregated query, compared at the scan. Entry: `ScanKeys::of`.
 - `platform/` (35 files): Platform system table rows. Entry: `Providers`.
 - `queries.rs`: Query objects. Entry: `query_op`.
 - `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
