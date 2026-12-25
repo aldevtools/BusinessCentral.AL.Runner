@@ -12,7 +12,8 @@
 //! - the binding: a field of Rec, a page variable, an element of a page array of a type PR 2144 measured (`Qty`, `Plain`,
 //!   `PlainOwnOn`, `Cell1` in every `*Ro*` test);
 //! - the host: a Card that is no part, not in lookup mode, without a source table (`*_RoHost*`) or over a table
-//!   (`*_RoSrcHost`), with no page property but PageType, SourceTable, Editable, ApplicationArea and UsageCategory;
+//!   (`*_RoSrcHost`), with no page property but Caption (corpus PR 2735 `Ro_*_OpenView`), PageType, SourceTable, Editable,
+//!   ApplicationArea and UsageCategory;
 //! - the route (`host_route_measured`): the test's OpenEdit or OpenView (`OpenEdit_RoHost`, `OpenView_RoHost`), its
 //!   OpenNew over a table (`OpenNew_RoSrcHost`), TestPage.Trap with the static `Page.Run(Id)` (`PageRun_RoHost`), the
 //!   static `Page.RunModal(Id)` with a handler (`RunModal_RoHost`), still as opened; `Page.Run` or a Page variable's
@@ -28,7 +29,7 @@
 //!   `Last` too; no move but a filter on a host that shows no row; without a source table only OpenEdit's moves,
 //!   without `Last`);
 //! - the part: a ListPart or a CardPart that is not in lookup mode (`Cells`, `CardCells`), also one that says
-//!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but PageType, SourceTable,
+//!   `Editable = true` or `Editable = false` (`EdCells`, `RoCells`), with no page property but Caption, PageType, SourceTable,
 //!   InsertAllowed, DeleteAllowed, Editable, ApplicationArea and UsageCategory. InsertAllowed and DeleteAllowed change
 //!   nothing: each absent, true or false (corpus PR 2759, al-runner issue 11681, same file, `Bare*`, `Two*`);
 //! - the part control (`PART_CONTROL_PROPS`): no property, `Editable = true` (`CellsEdOn`), ApplicationArea All, a
@@ -100,6 +101,7 @@ const FIELD_CONTROL_PROPS: &[(&str, Measured)] = &[
 
 /// The host Card's page properties the cells had (None: any value).
 const HOST_PAGE_PROPS: &[(&str, Option<&str>)] = &[
+    ("caption", None),
     ("pagetype", None),
     ("sourcetable", None),
     ("editable", None),
@@ -109,6 +111,7 @@ const HOST_PAGE_PROPS: &[(&str, Option<&str>)] = &[
 
 /// The part page's properties the cells had (None: any value).
 const PART_PAGE_PROPS: &[(&str, Option<&str>)] = &[
+    ("caption", None),
     ("pagetype", None),
     ("sourcetable", None),
     ("insertallowed", None),

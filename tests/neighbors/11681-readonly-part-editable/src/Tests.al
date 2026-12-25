@@ -16,6 +16,7 @@ table 81901 "NB Line"
 
 page 81902 "NB Bare"
 {
+    Caption = 'NB Bare';
     PageType = ListPart;
     SourceTable = "NB Line";
 
@@ -103,6 +104,7 @@ page 81905 "NB NoMod"
 
 page 81906 "NB Host Bare"
 {
+    Caption = 'NB Host Bare';
     PageType = Card;
     SourceTable = "NB Head";
     Editable = false;
