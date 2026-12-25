@@ -82,7 +82,9 @@ codeunit 69962 C
 fn editable_of_a_repeater_control_follows_the_row_a_move_goes_to() {
     take_hits();
     assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "Run")), "A:No;B:Yes");
-    assert!(take_hits().is_empty());
+    // Close() reads the row the second GoToRecord stands on again: BC 28.5 measured this case (`GoToRecord` to A, then to
+    // B, `Close()`: the close runs OnAfterGetRecord for B).
+    assert_eq!(take_hits(), [al_builtins::assumptions::Assumption::ListCloseReadsRowAgain]);
 }
 
 #[test]

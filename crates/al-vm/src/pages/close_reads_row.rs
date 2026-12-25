@@ -24,6 +24,9 @@ impl Session {
     /// Not measured, so nothing is read, as before:
     /// - a close that reads as LookupOK, and every other action;
     /// - a page tree with an unsaved value, and a page on an unsaved new row;
+    /// - a page tree on which `CurrPage.Update` ran (`part_unsettled.rs` and `refill.rs` own a part's reads after it);
+    /// - a page tree that holds a validation error of a control: after a `SetValue` BC refused, `Close()` reads nothing on
+    ///   the measured page (corpus:"LT RVR Tests"/Lines_SetValueQtyNotANumber_ValidationError `close` empty);
     /// - a row deleted or changed elsewhere since the page read it, and a row outside the rows the page holds;
     /// - a list whose open stepped back over the rows above its row (`PageState::window_held_above`): `held_above.rs` and
     ///   `held_above_quiet_close.rs` own its reads at the close;
@@ -45,7 +48,11 @@ impl Session {
         }
         let mut tree = vec![st.clone()];
         tree.extend(st.borrow().parts.iter().map(|(_, part)| part.clone()));
-        if tree.iter().any(|page| page.borrow().dirty) {
+        let unmeasured = |page: &St| {
+            let s = page.borrow();
+            s.dirty || s.updates_asked > 0 || !s.errors.is_empty()
+        };
+        if tree.iter().any(unmeasured) {
             return Ok(());
         }
         let mut reading = Vec::new();
