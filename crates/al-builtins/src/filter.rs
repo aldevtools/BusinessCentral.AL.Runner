@@ -1921,8 +1921,7 @@ impl FilterExpr {
             (
                 Range(..) | Eq(_) | RangeSame(_) | Ne(_) | Lt(_) | Le(_) | Gt(_) | Ge(_) | Or(_) | And(_) | Like(..)
                 | NotLike(..) | AtSignAlone(_) | AtSignAloneCode(_) | EmptyViewValue | NumCode(_) | UnpinnedMatch(..)
-                | UnpinnedText(_)
-                | TrimmedIn(_),
+                | UnpinnedText(_) | TrimmedIn(_),
                 _,
             ) => false,
         }
