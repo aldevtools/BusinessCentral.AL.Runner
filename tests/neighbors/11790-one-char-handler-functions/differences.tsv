@@ -1,3 +1,3 @@
 # key	entry
 # No row: every test has the same outcome on main and head. The refused shapes do not compile, so they are
-# al-sema tests (alcodes/tests/handler_functions_char.rs) and corpus case 6220.
+# al-sema tests (alcodes/tests/handler_functions_char.rs) and case 6220 of corpus PR 2816.

@@ -1,5 +1,5 @@
 //! AL0133 for a `[HandlerFunctions]` argument of one character: AL reads such a literal as a Char, and the
-//! attribute takes a Text (must-not-compile 6220-handlerfunctions-one-character of the corpus; al-runner issue
+//! attribute takes a Text (must-not-compile 6220-handlerfunctions-one-character of corpus PR 2816; al-runner issue
 //! 11790). The length is in UTF-16 code units, as alc measures it: a surrogate pair is a Text. Only an attribute with
 //! one argument is judged. Other attributes take one-character literals.
 

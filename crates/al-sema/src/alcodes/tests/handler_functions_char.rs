@@ -1,5 +1,5 @@
 //! al-runner issue 11790: a one-character `[HandlerFunctions]` argument is a Char literal, AL0133 (must-not-compile
-//! 6220-handlerfunctions-one-character of the corpus). Every other length is a Text.
+//! 6220-handlerfunctions-one-character of corpus PR 2816). Every other length is a Text.
 
 use super::*;
 
