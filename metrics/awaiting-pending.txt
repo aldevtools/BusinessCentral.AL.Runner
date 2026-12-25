@@ -50,7 +50,6 @@ email-body-rgba-replace-keeps-content
 empty-view-header-validate-update
 enum-lists-base-and-derived-interface
 enum-plain-name-outside-namespace
-errorinfo-add-action-run
 errorinfo-internal-text
 evaluate-date-variable-time-dropped
 evaluate-guid-hex-groups
@@ -152,9 +151,6 @@ option-enum-number-format
 page-control-rec-method-source
 page-handler-caught-error-close
 part-left-view-test-filter
-part-link-again-after-host-refill
-part-opened-view-at-host-open
-part-opened-view-without-update
 part-update-first-row-find-forward
 part-view-kept-at-host-move
 partner-login-azure-ad-subscribers

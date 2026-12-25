@@ -259,6 +259,8 @@ mod read_backwards;
 mod read_only_host_part;
 mod relation_lookup;
 pub(crate) mod relation_lookup_close;
+mod relation_lookup_close_only;
+pub(crate) use relation_lookup_close_only::LookupCall;
 mod relation_text_entry;
 mod row_var_outside_call;
 mod split_key_view;
@@ -319,6 +321,7 @@ mod report_preview_open;
 use empty_view_update::EmptyViewMove;
 mod blank_record;
 mod blank_record_held;
+mod close_in_action;
 mod control_as;
 mod ext_column_visible;
 mod ext_validate_part_reads;
@@ -339,6 +342,7 @@ mod held_page_part;
 mod host_follows;
 mod inserted_rows;
 mod leave_new_line;
+mod linked_part_saves_host_edit;
 mod list_factbox_new_line;
 mod list_refresh;
 mod list_view_switch;
@@ -402,6 +406,7 @@ mod page_var_view;
 mod pageops;
 mod part_assist_edit;
 mod part_call_save_pins;
+mod part_call_saves_host_edit;
 mod part_caption;
 mod part_field_gate;
 mod part_filter_find;
@@ -435,6 +440,7 @@ mod rows_client;
 mod runobject;
 mod server_row_lag;
 mod shown;
+mod sourceless_host_filter;
 pub(crate) mod state;
 mod table_values_allowed;
 mod temp_list_gone_row;
@@ -443,7 +449,6 @@ mod test_end;
 pub(crate) mod tree_gap;
 mod typed_handler_temp;
 mod typed_new_host_part_visible;
-mod unlinked_part_saves_host_edit;
 mod validate_left_row;
 mod validate_view_cells;
 mod validate_view_refresh;
@@ -453,9 +458,9 @@ pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
     ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
-    LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, PartSaveSwallowed, ReadBackwards,
-    ReadUpFromLast, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control,
-    test_control_by_id,
+    LiteralClassesAtOpen, LookupKind, MainClose, ModalRun, OpenEditable, PageMode, PageState, PartSaveSwallowed,
+    ReadBackwards, ReadUpFromLast, ShownRow, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value,
+    st_of, test_control, test_control_by_id,
 };
 
 impl Session {

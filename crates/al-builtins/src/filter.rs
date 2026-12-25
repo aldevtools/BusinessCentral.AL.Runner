@@ -352,6 +352,8 @@ pub const EMPTY_TERM: &str = "empty filter term";
 /// `setfilter_empty_or_side`).
 pub const LEFT_OF_OR_EMPTY: &str = "The left side of '|' operators cannot be empty.";
 pub const RIGHT_OF_OR_EMPTY: &str = "The right side of '|' operators cannot be empty.";
+/// The reason BC gives for a range without a value on either side (corpus:"Filter Dots Only Types"/SetFilter_DotsOnly_PerType).
+pub const BOTH_SIDES_EMPTY: &str = "Both sides of the range ('..') cannot be empty.";
 
 /// The prefix of the error for a filter value BC cannot evaluate into the field's type: the type's name, a tab, the value
 /// (`The value "abc" can't be evaluated into type Integer.`, corpus:"LT RcA SetFilter"/SetFilter_Integer_Invalid,
@@ -762,7 +764,7 @@ pub fn set_filter_text_error(text: &str, ty: &crate::value::RtType) -> Option<&'
         return None;
     }
     match text {
-        ".." => Some("Both sides of the range ('..') cannot be empty."),
+        ".." => Some(BOTH_SIDES_EMPTY),
         ">" => Some("A value is expected after the '>'."),
         _ if text
             .strip_suffix('&')
@@ -1777,9 +1779,7 @@ impl Parser<'_> {
                 self.i += 1;
                 // `..` alone on a Date (corpus:"LT P81 Date Filters"/SetFilter_Date_RangeForms).
                 if self.date() && self.i == self.toks.len() && self.i == 1 {
-                    return Err(format!(
-                        "{FILTER_SYNTAX}Both sides of the range ('..') cannot be empty."
-                    ));
+                    return Err(format!("{FILTER_SYNTAX}{BOTH_SIDES_EMPTY}"));
                 }
                 let hi = self.value().ok_or("value expected after ..")?;
                 if let Some(e) = self.datetime_range(None, Some(hi.clone()))? {
@@ -1858,9 +1858,19 @@ pub struct FieldFilter {
     pub expr: FilterExpr,
     /// The filter group it was set in (`FilterGroup(n)`); every group applies at once.
     pub group: i32,
-    /// `SetFilter` set it from a text without placeholders that is a range with two equal ends (`'X..X'`), which `expr` holds as
-    /// `SetRange(F, X, X)` holds it. Only the stamp of a page over an empty view reads it (al-vm `pages/open/or_group.rs`).
-    pub typed_equal_ends: bool,
+    /// `SetFilter` set it as a range with two equal ends, which `expr` holds as `SetRange(F, X, X)` holds it. The stamp of a
+    /// page over an empty view reads it (al-vm `pages/open/or_group.rs`), and the filter text of an Option field (al-vm
+    /// `views.rs`).
+    pub equal_ends: Option<EqualEnds>,
+}
+
+/// How the text of a `SetFilter` wrote a range with two equal ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EqualEnds {
+    /// In the text itself, without placeholders (`'X..X'`).
+    Text,
+    /// With placeholders (`'%1..%2'`).
+    Placeholders,
 }
 
 impl FilterExpr {
@@ -1919,7 +1929,7 @@ impl FieldFilter {
             field,
             expr,
             group,
-            typed_equal_ends: false,
+            equal_ends: None,
         }
     }
 }
@@ -2561,7 +2571,7 @@ mod tests {
     #[test]
     fn the_or_group_is_alternatives_and_the_other_groups_all_apply() {
         let ff = |field, v: i32, group| FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: crate::filter::filter_language(),
             field,
             expr: FilterExpr::Eq(Value::Integer(v)),

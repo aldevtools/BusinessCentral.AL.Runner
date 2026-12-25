@@ -204,8 +204,12 @@ impl al_builtins::native::Ctx for Session {
     fn translated_option_caption(&self, table: i32, field: i32) -> Result<Option<String>, Signal> {
         Session::translated_option_caption(self, table, field)
     }
-    fn source_option_captions_in_force(&self, table: i32) -> bool {
-        Session::source_option_captions_in_force(self, table)
+    fn option_captions_in_force(
+        &self,
+        table: i32,
+        field: i32,
+    ) -> Result<Option<al_builtins::conv::option_field_variant::CaptionsInForce>, Signal> {
+        Session::option_captions_in_force(self, table, field)
     }
 
     fn http_send(
@@ -263,6 +267,9 @@ impl al_builtins::native::Ctx for Session {
     fn set_last_error(&mut self, e: AlError) {
         self.set_last_error_of_builtin(e);
     }
+    fn mark_last_error(&mut self, a: al_builtins::assumptions::Assumption) {
+        self.last_error.read_hits = self.last_error.read_hits.with(a);
+    }
     fn field_error_with_form(
         &mut self,
         rec: Option<&mut Value>,
@@ -294,7 +301,10 @@ impl al_builtins::native::Ctx for Session {
                     op: crate::sequence_start::RecordCall::Other,
                     temporary: rc.borrow().temporary,
                 };
-                self.al_table_call(kind, |s| Session::record_validate_variant(s, &rc, args))
+                self.al_table_call(kind, |s| {
+                    s.held_options_into_record(&rc, false, args)?;
+                    Session::record_validate_variant(s, &rc, args)
+                })
             }
             other => Err(Signal::unsupported(format!("Record.Validate on {}", other.describe()))),
         }
@@ -370,6 +380,10 @@ impl al_builtins::native::Ctx for Session {
         self.note_other_tx_call();
         Some(&mut self.media)
     }
+    fn note_media_set_import(&mut self, set: [u8; 16], member: [u8; 16]) {
+        self.bg_note_set_import(set, member);
+    }
+
     fn is_stored_tenant_media_id(&mut self, id: [u8; 16]) -> bool {
         Session::is_stored_tenant_media_id(self, id)
     }
@@ -648,22 +662,44 @@ impl al_builtins::native::Ctx for Session {
         let Some(o) = self.engine.compiled_codeunit(Some(id)).filter(|&o| o == any) else {
             return CodeunitShape::Other("a codeunit of a dependency app that was not compiled");
         };
-        // Corpus PR 1601 (EnTErrorInfoRunAction.al) measures a codeunit of no Subtype with neither OnRun nor TableNo
-        // (73027) and with both (75840); no other shape (assumption errorinfo-add-action-run).
         let obj = &self.engine.program.objects[o];
         let on_run = obj
             .routines
             .iter()
             .any(|r| r.is_trigger && r.name.eq_ignore_ascii_case("OnRun"));
-        let table_no = obj.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case("TableNo"));
-        match (
-            crate::transactions::declared_subtype(&obj.properties),
-            on_run == table_no,
-        ) {
-            (None, true) => CodeunitShape::Normal { on_run },
-            (None, false) => CodeunitShape::Other("a codeunit with only one of an OnRun trigger and TableNo"),
-            (Some(_), _) => CodeunitShape::Other("a codeunit that declares a Subtype"),
+        let sets = |p: &str| obj.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(p));
+        // Codeunit Math declares `Access = Public` (corpus:"LT EnT ErrorInfo Run Action"/RunCell_SystemApplicationCodeunit).
+        let internal =
+            |(k, v): &(String, String)| k.eq_ignore_ascii_case("Access") && !v.trim().eq_ignore_ascii_case("Public");
+        let other_property =
+            sets("SingleInstance") || sets("EventSubscriberInstance") || obj.properties.iter().any(internal);
+        match crate::transactions::declared_subtype(&obj.properties) {
+            None if other_property => CodeunitShape::Other(
+                "a codeunit that sets SingleInstance, EventSubscriberInstance or Access = Internal",
+            ),
+            None if on_run == sets("TableNo") => CodeunitShape::Normal { on_run },
+            None => CodeunitShape::OnRunOrTableNo,
+            Some(s) if s.eq_ignore_ascii_case("Test") => CodeunitShape::Test,
+            Some(_) => CodeunitShape::Other("a codeunit that declares a Subtype"),
         }
+    }
+    fn procedures_named(
+        &self,
+        id: u32,
+        named: &dyn Fn(&str) -> bool,
+    ) -> Option<Vec<al_builtins::native::DeclaredProcedure>> {
+        let o = self.engine.compiled_codeunit(Some(id))?;
+        let routines = self.engine.program.objects[o].routines.iter();
+        let declared = |r: &al_ir::Routine| al_builtins::native::DeclaredProcedure {
+            name: r.name.clone(),
+            signature: r.signature.clone(),
+        };
+        Some(
+            routines
+                .filter(|r| !r.is_trigger && named(&r.name))
+                .map(declared)
+                .collect(),
+        )
     }
     fn codeunit_procedure(&self, id: u32, name: &str) -> al_builtins::native::ProcedureLookup {
         use al_builtins::native::ProcedureLookup;
@@ -908,6 +944,9 @@ impl al_builtins::native::Ctx for Session {
     fn ret_used(&self) -> bool {
         self.ret_used
     }
+    fn receiver_holders(&self, object: &Value) -> usize {
+        self.receiver.of(object)
+    }
     fn ui_message(&mut self, text: String) -> Result<(), Signal> {
         Session::ui_message(self, text)
     }
@@ -1122,6 +1161,7 @@ impl Session {
                     _ => None,
                 };
                 self.al_table_call(kind, |s| {
+                    s.held_options_into_record(&rc, matches!(call, Some(Call::RecordSetRange)), args)?;
                     if let Some(call) = call {
                         s.record_setrange_convert(call, &rc, args, written)?;
                     }

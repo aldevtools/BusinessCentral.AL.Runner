@@ -25,6 +25,7 @@
 
 use super::part_refill_at_open::{Served, WriteCode};
 use super::pinned_body::table_lines;
+use super::sourceless_host_filter::{ProbeCalls, Round};
 use super::*;
 use crate::pages::state::{AfterOpenCall, PreviousOnTopRow};
 use al_builtins::builtin_id::ids;
@@ -175,6 +176,16 @@ pub(super) fn test_calls_but_reads(s: &PageState) -> Option<Vec<TestCall>> {
     (!s.test_calls_overflow).then(|| s.test_calls.iter().copied().filter(|c| *c != TestCall::Read).collect())
 }
 
+/// Whether object `object` declares no property but PageType, SourceTable, ApplicationArea, UsageCategory and Caption (which
+/// run nothing and change no read) and those of `extra` (lower case).
+pub(super) fn properties_within(engine: &Engine, object: usize, extra: &[&str]) -> bool {
+    const PLAIN: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
+    engine.program.objects[object].properties.iter().all(|(k, _)| {
+        let k = k.to_ascii_lowercase();
+        PLAIN.contains(&k.as_str()) || extra.contains(&k.as_str())
+    })
+}
+
 /// Whether every property of `props` is one of `allowed` (by name): the allow-list a pinned shape checks the controls, tables
 /// or fields it covers with.
 pub(in crate::pages) fn props_in<V>(props: &[(String, V)], allowed: &[&str]) -> bool {
@@ -273,6 +284,11 @@ impl Session {
         // for a Close or OK that reads the part, refused there (`unlinked_parts_read_at_end`).
         if part.is_some() && call.is_some_and(|c| !Self::call_only_reads(c)) {
             self.refuse_marked_since_open(&root)?;
+        }
+        // A closed host opens again: the open starts the progress over.
+        let served = root.borrow().open && root.borrow().sourceless_filter_served;
+        if served && let Some(call) = call {
+            self.refuse_after_sourceless_host_filter(st, call, control)?;
         }
         let Some(end) = root.borrow().pinned_end else {
             return Ok(());
@@ -416,7 +432,7 @@ impl Session {
     }
 
     /// Whether test call `call` reads a value of the row a control shows (`Value()`, `AssertEquals`, the `As*` methods).
-    fn call_reads_row(call: TestCall) -> bool {
+    pub(super) fn call_reads_row(call: TestCall) -> bool {
         match call {
             TestCall::Read => true,
             TestCall::Page(m) | TestCall::Other(m) => m == PageMethod::AssertEquals || Self::field_read(m),
@@ -463,6 +479,9 @@ impl Session {
             _ => None,
         };
         self.note_tree_call(st, call, on);
+        if let Some(log) = self.pages.lookup_calls.borrow_mut().as_mut() {
+            log.push((Rc::downgrade(st), call));
+        }
         self.note_shown_vars(st, method, call, control);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
@@ -541,6 +560,19 @@ impl Session {
         if kind == AfterOpenCall::PartStep && !Self::moved_rec_part_step_measured(&r.parts, part, call) {
             r.calls_after_open.leave_steps();
         }
+        // The cells' second refill starts with `Rec.Reset()`: no filter is left on the part's Rec when the test filters.
+        if part.is_some()
+            && call == TestCall::Other(PageMethod::SetFilter)
+            && r.probe_calls == ProbeCalls::Acted(Round::Second)
+            && !self.page_rec(st).borrow().filters.is_empty()
+        {
+            r.probe_calls = ProbeCalls::Broken;
+        }
+        // A call that starts while another one still runs (a handler reads the part): no probe has one.
+        if r.probe_call.is_some() {
+            r.probe_calls = ProbeCalls::Broken;
+        }
+        r.probe_call = Some((part.is_some(), call));
         r.calls_after_open.started(kind, stepped_up);
         r.tree_call_running = r.tree_calls.len() < KEPT_TREE_CALLS;
         if r.tree_calls.len() < KEPT_TREE_CALLS {
@@ -563,11 +595,23 @@ impl Session {
         }
         let (root, _) = Self::tree_root(st);
         let stepped_up = Self::stepped_up(st);
+        let no = matches!(result, Ok(Value::Boolean(false)));
+        let pending = root.borrow_mut().probe_call.take();
+        let progress = pending.map(|(on_part, call)| {
+            let next = root.borrow().probe_calls.after(on_part, call, no);
+            match next {
+                _ if result.is_err() => ProbeCalls::Broken,
+                ProbeCalls::Filtered(Round::First) if !self.filtered_the_shown_column(st) => ProbeCalls::Broken,
+                next => next,
+            }
+        });
         let mut r = root.borrow_mut();
         r.tree_calls_mark = Some(self.write_mark());
         r.tree_call_end = Some(self.call_end());
         r.tree_call_running = false;
-        let no = matches!(result, Ok(Value::Boolean(false)));
+        if let Some(progress) = progress {
+            r.probe_calls = progress;
+        }
         (r.calls_after_open).ended(no, result.is_err(), stepped_up);
         r.tree_call_set.ended(method.method(), no || result.is_err());
         if result.is_err() || no {
@@ -843,7 +887,6 @@ impl Session {
 
     /// The page half of `page_code_is`: its first two points, the source table not read (`pin.table_triggers` unused).
     pub(super) fn page_own_code_is(&self, st: &St, pin: &PinnedCode) -> bool {
-        const PLAIN: [&str; 5] = ["pagetype", "sourcetable", "applicationarea", "usagecategory", "caption"];
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let page = page_of(&engine, st);
@@ -858,10 +901,7 @@ impl Session {
             && page.extensions.is_empty()
             && page.ext_triggers.is_empty()
             && !engine.events.any_subscriber_of(object);
-        let properties = engine.program.objects[object].properties.iter().all(|(k, _)| {
-            let k = k.to_ascii_lowercase();
-            PLAIN.contains(&k.as_str()) || pin.properties.contains(&k.as_str())
-        });
+        let properties = properties_within(&engine, object, pin.properties);
         let controls = page.controls.iter().all(|c| {
             let kind = match c.kind {
                 ir::ControlKind::Repeater | ir::ControlKind::Group => c.binding == ir::Binding::None,
