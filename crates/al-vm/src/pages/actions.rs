@@ -2532,6 +2532,9 @@ impl Session {
             return Ok(());
         }
         let rec = self.page_rec(st);
+        if by_update {
+            self.start_row_before_update(st, &rec)?;
+        }
         if self.stored_row(&rec)?.is_none() || (by_update && self.refresh_temp_ws_preloaded(st)?) {
             return Ok(());
         }
