@@ -432,6 +432,7 @@ fn cached_local_outcomes() -> Vec<(String, Outcome)> {
     let split = LOCAL.find("page 50451").unwrap();
     let (dep, main) = (&LOCAL[..split], &LOCAL[split..]);
     let manifest = |publisher: &str, version: &str| Manifest {
+        links: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,

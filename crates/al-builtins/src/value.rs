@@ -2202,7 +2202,7 @@ pub struct ModuleInfoState {
     /// for the app's floors (al-vm `app_graph.rs`, `application-floor-implies-dependencies`). `None` for every other list.
     pub dependencies_assume: Option<crate::assumptions::Assumption>,
     /// The links its manifest states; `None` for a module whose links are not known or not measured (`module_links`).
-    pub links: Option<crate::module_links::ManifestLinks>,
+    pub links: Option<Box<crate::module_links::ManifestLinks>>,
 }
 
 /// The global variables of one codeunit instance.

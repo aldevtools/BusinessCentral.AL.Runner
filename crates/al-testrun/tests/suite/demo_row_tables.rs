@@ -58,6 +58,7 @@ fn outcome(rt: &CorpusRuntime, name: &str) -> Outcome {
 #[test]
 fn a_count_of_an_empty_corpus_demo_table_is_refused() {
     let manifest = |p: &str| Manifest {
+        links: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,

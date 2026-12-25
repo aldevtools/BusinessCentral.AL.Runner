@@ -96,7 +96,7 @@ mod tests {
             dependencies: Vec::new(),
             synthesized: false,
             dependencies_assume: None,
-            links,
+            links: links.map(Box::new),
         }
     }
 
@@ -114,7 +114,7 @@ mod tests {
     fn a_link_answers_only_in_the_measured_forms() {
         let longest = format!("https://example.com/{}", "a".repeat(LINK_COLUMN - 20));
         for text in ["", "https://example.com/?a=1&b=2", &longest] {
-            assert_eq!(help(text).unwrap(), Value::Text(text.into()), "{text}");
+            assert!(matches!(help(text), Ok(Value::Text(t)) if &*t == text), "{text}");
         }
         let longer = format!("{longest}a");
         for text in [
@@ -137,15 +137,12 @@ mod tests {
                 ..Default::default()
             })
         };
-        let empty = Value::Text("".into());
-        assert_eq!(
-            context_sensitive_help_url(&module(SYSTEM_APPLICATION, url())).unwrap(),
-            empty
-        );
-        assert_eq!(
-            context_sensitive_help_url(&module(OTHER, Some(Default::default()))).unwrap(),
-            empty
-        );
+        for m in [
+            module(SYSTEM_APPLICATION, url()),
+            module(OTHER, Some(Default::default())),
+        ] {
+            assert!(matches!(context_sensitive_help_url(&m), Ok(Value::Text(t)) if t.is_empty()));
+        }
         assert!(matches!(
             context_sensitive_help_url(&module(OTHER, url())),
             Err(Signal::Unsupported(_))

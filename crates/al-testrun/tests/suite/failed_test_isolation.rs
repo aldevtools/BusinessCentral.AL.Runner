@@ -507,6 +507,7 @@ codeunit 50783 "P4 Own Trigger"
 #[test]
 fn session_builtins_of_microsofts_subscribers_count_with_the_record_call() {
     let manifest = |p: &str| al_testrun::runtime::Manifest {
+        links: Default::default(),
         implied_dependencies: Vec::new(),
         propagate_dependencies: None,
         listed_dependencies: None,

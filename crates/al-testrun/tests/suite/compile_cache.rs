@@ -48,6 +48,7 @@ fn apps(base: &str) -> (Vec<AppSource>, Vec<al_sema::AppKind>, Vec<Manifest>) {
         vec![al_sema::AppKind::Workspace, al_sema::AppKind::Dependency],
         vec![
             Manifest {
+                links: Default::default(),
                 implied_dependencies: Vec::new(),
                 propagate_dependencies: None,
                 listed_dependencies: None,
@@ -72,6 +73,7 @@ fn apps(base: &str) -> (Vec<AppSource>, Vec<al_sema::AppKind>, Vec<Manifest>) {
                 symbols: vec![],
             },
             Manifest {
+                links: Default::default(),
                 implied_dependencies: Vec::new(),
                 propagate_dependencies: None,
                 listed_dependencies: None,
