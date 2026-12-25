@@ -1,3 +1,13 @@
+table 50102 "LVF Row"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Info; Text[30]) { }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
 interface "LVF Reader"
 {
     procedure Read(V: Variant): Text;
