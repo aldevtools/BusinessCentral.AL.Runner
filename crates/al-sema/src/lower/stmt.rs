@@ -314,6 +314,7 @@ impl Lowerer<'_> {
             has_with: self.has_with,
             local: r.is_local(),
             internal: r.is_internal(),
+            signature: signature(r),
         }
     }
 
@@ -880,6 +881,7 @@ impl Lowerer<'_> {
             has_with: false,
             local: r.is_local(),
             internal: r.is_internal(),
+            signature: signature(r),
         }
     }
 
@@ -2263,6 +2265,27 @@ impl Lowerer<'_> {
         let base = self.place(&n.children().next().ok_or("member base")?)?;
         Ok(ir::Place::RecGlobal(Box::new(base), object, slot))
     }
+}
+
+/// `ir::Routine::signature`.
+fn signature(r: &ast::Routine) -> al_builtins::native::Signature {
+    use al_builtins::native::{DeclaredParameter, Signature};
+    if r.is_trigger() || r.is_local() {
+        return Signature::Other;
+    }
+    let mut params = r.params();
+    let Some(one) = params.next() else {
+        return Signature::NoParameter;
+    };
+    let (Some(ty), None) = (one.type_ref(), params.next()) else {
+        return Signature::Other;
+    };
+    let array = ty.type_name().eq_ignore_ascii_case("array");
+    let element = if array { ty.type_args().into_iter().next() } else { None };
+    Signature::One(DeclaredParameter {
+        type_name: element.unwrap_or(ty).type_name(),
+        array,
+    })
 }
 
 /// A call as a statement: its result is not used.
