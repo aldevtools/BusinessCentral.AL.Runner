@@ -650,7 +650,8 @@ pub struct PageState {
     /// The page's source is temporary and its OnOpenPage left Rec as it stood before (key, order, filters and row): the row
     /// was set before the open, for example by a procedure of the page variable (see `rec_moved_by_onopenpage`).
     pub onopenpage_kept_rec: bool,
-    /// Rec as it stood when OnOpenPage started, and whether OnOpenPage left it on another primary key (`handed_moved.rs`).
+    /// Until the page has its first row, a Card's Rec as it stood when OnOpenPage started; and whether OnOpenPage left Rec on
+    /// another primary key (`handed_moved.rs`).
     pub rec_before_onopenpage: Option<Rc<RefCell<RecordState>>>,
     pub rec_moved_from_before_onopenpage: bool,
     /// The value the page's DataCaptionExpression returned at its last evaluation, which happens when a row arrives

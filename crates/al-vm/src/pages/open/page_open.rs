@@ -351,7 +351,7 @@ impl Session {
     /// `PagesState::run_page_link_opening` while the trigger runs.
     fn on_open_page(&mut self, st: &St, linked: bool) -> Result<Option<Value>, Signal> {
         self.pages.run_page_link_opening += u32::from(linked);
-        let before = self.rec_before_open(st);
+        let before = self.rec_before_open(st)?;
         let none_before = self.no_filters_before_open(st);
         let caption_before = st.borrow().caption.clone();
         let opened = self.page_trigger(st, "onopenpage", vec![]);

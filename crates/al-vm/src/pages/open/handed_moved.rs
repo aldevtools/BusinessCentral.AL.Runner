@@ -91,20 +91,40 @@ impl Session {
         }
     }
 
-    /// Rec as it stands when OnOpenPage starts (a page with a source table).
-    pub(super) fn rec_before_open(&mut self, st: &St) -> Option<Rec> {
-        self.has_source(st)
-            .then(|| Rc::new(RefCell::new(self.page_rec(st).borrow().clone())))
+    /// Rec's primary key when OnOpenPage starts (a page with a source table), and for a Card that no TestPage opened Rec's values
+    /// too ([`Self::card_opens_from_row_before_open`]). The copy has no temporary table and exists for no other page: it would
+    /// count as one more holder of the page's rows (`TempId::sharers`) and Blobs.
+    pub(super) fn rec_before_open(&mut self, st: &St) -> Result<Option<(Vec<Value>, Option<Rec>)>, Signal> {
+        if !self.has_source(st) {
+            return Ok(None);
+        }
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let opened_by_code = {
+            let s = st.borrow();
+            s.host.is_none() && !s.opened_by_test
+        };
+        let values = (opened_by_code && self.is_card(st)).then(|| {
+            let mut copy = rec.borrow().clone();
+            copy.temp_id = None;
+            Rc::new(RefCell::new(copy))
+        });
+        Ok(Some((key, values)))
     }
 
     /// After OnOpenPage of a page: Rec as it stood before, and whether OnOpenPage left it on another primary key.
-    pub(super) fn note_rec_before_open(&mut self, st: &St, before: Option<Rec>) -> Result<(), Signal> {
-        let moved = match &before {
-            Some(before) => !Self::same_key(&self.row_key(before)?, &self.row_key(&self.page_rec(st))?),
+    pub(super) fn note_rec_before_open(
+        &mut self,
+        st: &St,
+        before: Option<(Vec<Value>, Option<Rec>)>,
+    ) -> Result<(), Signal> {
+        let (key, values) = before.unzip();
+        let moved = match key {
+            Some(key) => !Self::same_key(&key, &self.row_key(&self.page_rec(st))?),
             None => false,
         };
         let mut s = st.borrow_mut();
-        s.rec_before_onopenpage = before;
+        s.rec_before_onopenpage = values.flatten();
         s.rec_moved_from_before_onopenpage = moved;
         Ok(())
     }
