@@ -89,7 +89,8 @@ codeunit 50111 "NB Xml Content Refused"
         L: XmlNodeList;
     begin
         Doc := XmlDocument.Create();
-        asserterror Doc.Add(0D);
+        // corpus PR 2762, XmlDocument_Add_ValueStatementRaises: 0D adds nothing.
+        Doc.Add(0D);
     end;
 
     local procedure Dump(E: XmlElement): Text

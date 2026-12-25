@@ -14,8 +14,10 @@ pub(super) fn add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
     }
     let h = recv(r)?;
     reject_unassigned_element_content(&h, a, "Add")?;
+    let has_value = kind(&h) == "XmlElement" && a.iter().any(is_converted);
     let converted = as_content(&h, a)?;
     let a = &*converted;
+    let had_empty = a.iter().any(is_empty_string);
     // A text given as a string joins the text node it follows; an XmlText node is its own node
     // (corpus:"PA Xml Contracts"/AdjacentTextNodes_NotMerged).
     let single_element = is_single_element(a);
@@ -32,6 +34,13 @@ pub(super) fn add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         {
             // Pinned by corpus:"LT DE Xml Declaration Encoding" TV_WriteToOutStream_BuiltWithoutDeclaration_Options, TV_WriteToOutStream_Utf8Declaration_OtherStreams, TV_WriteToOutStream_Utf16AndNoEncodingDeclarations, TV_XmlWriteOptions_AsContent_DocumentAdd (was assumption `xml-write-to-outstream-built`).
             continue;
+        }
+        if let Some(done) = add_value_to_document(c.ret_used(), &h, a) {
+            return done;
+        }
+        // A document type after a value raises in the loop, the value written (`cut_at_refused`); only that form is measured.
+        if has_value && is_document_type(arg) && (c.ret_used() || had_empty) {
+            return unsupported("a document type next to a value in Add, result used or after an empty value (not measured)");
         }
         if doc_blank_text(&h, arg)? {
             continue;
@@ -128,8 +137,12 @@ pub(super) fn add_first(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value])
     let h = recv(r)?;
     reject_unassigned_element_content(&h, a, "AddFirst")?;
     let single_element = is_single_element(a);
-    let Content { nodes, empty_string } = element_content(&h, a)?;
+    let (Content { nodes, empty_string }, refused) = cut_element_content(&h, a, Some(Writes::AddFirst))?;
     reject_declaration_in_document(&h, &nodes)?;
+    if let Some(refused) = refused {
+        insert(&h, Some(0), nodes)?;
+        return raise_cut(c.ret_used(), Writes::AddFirst, refused);
+    }
     if never_attached(&h) && attribute_refused(&h, &nodes, a) {
         // The pin: an element with child nodes and an attribute, the attribute the only argument; the statement form.
         return attribute_refusal(
@@ -198,32 +211,33 @@ fn attribute_refused(h: &Handle, nodes: &[Handle], a: &[Value]) -> bool {
         && !attrs.iter().any(|a| name(a) == name(n))
 }
 
-/// Content of a sibling operation of a text, CDATA, comment, processing instruction, document type or declaration
-/// (the receivers xml/lt-xml-remaining-node-methods/P104Tree*.al pin):
-/// - an Integer becomes its text (corpus:"LT P104 Tree1 CData"/P104_AddAfterSelf_Contents#'c8' `c8` AddAfterSelf(42), corpus:"LT P104 Tree1 CData"/P104_AddBeforeSelf_Contents#'c8' AddBeforeSelf(42); corpus:"LT P104 Tree2 Text"/P104_ReplaceWith_Contents#'c8'
-///   ReplaceWith(42)). Only 0..=999 runs: whether a larger number is written with digit grouping (Format) or without
-///   (.NET) is not pinned, nor is the sign of a negative;
-/// - an empty text adds nothing (corpus:"LT P104 Tree1 Comment"/P104_AddAfterSelf_Contents#'c15', corpus:"LT P104 Tree1 Comment"/P104_AddBeforeSelf_Contents#'c15' `c15`; corpus:"LT P104 Tree2 Comment"/P104_ReplaceWith_Contents#'c15' `c15`).
-///
-/// The arguments of a sibling operation that need no `as_content`: nodes, strings, and an Integer from 0 to 999 next to a
-/// receiver that is no element, document or attribute.
-fn served_as_sibling_content(h: &Handle, a: &Value) -> bool {
-    match a {
-        Value::Text(_) | Value::Code(_) | Value::Library(..) => true,
-        Value::Integer(n) => (0..=999).contains(n) && !matches!(kind(h), "XmlElement" | "XmlDocument" | "XmlAttribute"),
-        _ => false,
-    }
+/// An Integer from 0 to 999 next to a receiver that is no element, document or attribute becomes its text:
+/// corpus:"LT P104 Tree1 CData"/P104_AddAfterSelf_Contents#'c8' `c8` AddAfterSelf(42), corpus:"LT P104 Tree1 CData"/P104_AddBeforeSelf_Contents#'c8' AddBeforeSelf(42); corpus:"LT P104 Tree2 Text"/P104_ReplaceWith_Contents#'c8'
+/// ReplaceWith(42).
+fn is_narrow_integer(h: &Handle, a: &Value) -> bool {
+    matches!(a, Value::Integer(n) if (0..=999).contains(n))
+        && !matches!(kind(h), "XmlElement" | "XmlDocument" | "XmlAttribute")
 }
 
+/// The content of a sibling operation. An empty text adds nothing for a text, CDATA, comment, processing instruction,
+/// document type or declaration (corpus:"LT P104 Tree1 Comment"/P104_AddAfterSelf_Contents#'c15', corpus:"LT P104 Tree1 Comment"/P104_AddBeforeSelf_Contents#'c15' `c15`; corpus:"LT P104 Tree2 Comment"/P104_ReplaceWith_Contents#'c15' `c15`).
+///
 /// An element whose parent is an element takes an empty string as `Create`, `Add` and the others do (`element_content`;
 /// corpus-pr2393:"LT PnA Xml Empty Text" `c70`..`c80`): it adds nothing, and `ReplaceWith` of the only child leaves the parent holding
-/// the empty string. Another value there becomes its text first (`as_content`, by the parent of the receiver), and its
-/// strings are appended to text nodes before them (`append_strings_to_text`; `at` is the child position the content
-/// lands at). `ReplaceWith` of an XmlText in an element
-/// does the same (`replace_with`).
+/// the empty string. Another value there becomes its text first (`as_content`, by the parent of the receiver).
+///
+/// Next to a node of an element, a string is appended to the text node before it, and strings in a row make one node
+/// (corpus PR 2762, `TextReceiver_IntegerAndTextSiblings_NodeCount`; `append_strings_to_text`, `at` is the child position
+/// the content lands at). With a value among the arguments the call writes up to the node it cannot take
+/// (`cut_at_refused`, its kind is the second result); with strings only the callers keep their own refusal of attributes.
 ///
 /// For other parents no value is pinned: content_nodes refuses it, and an empty text is refused here.
-pub(super) fn sibling_content_nodes(h: &Handle, parent: &Handle, at: usize, args: &[Value]) -> Result<Content, Signal> {
+pub(super) fn sibling_content_nodes(
+    h: &Handle,
+    parent: &Handle,
+    at: usize,
+    args: &[Value],
+) -> Result<(Content, Option<&'static str>), Signal> {
     let pinned = with(h, |d| {
         !matches!(
             d,
@@ -231,23 +245,34 @@ pub(super) fn sibling_content_nodes(h: &Handle, parent: &Handle, at: usize, args
         )
     });
     let element_in_element = kind(h) == "XmlElement" && parent_of(h).is_some_and(|p| kind(&p) == "XmlElement");
-    // An Integer this narrow next to these receivers was served before `as_content` and stays unflagged.
+    let in_element = kind(parent) == "XmlElement";
+    let has_value = in_element && args.iter().any(is_converted);
+    // A declaration on a text, CDATA, comment or processing instruction receiver is not measured: strings keep main's
+    // answer.
+    let declaration_on_text = is_text_like(h) && args.iter().any(|a| declaration_markup(a).is_some());
+    if declaration_on_text && args.iter().any(|a| is_converted(a) && !is_narrow_integer(h, a)) {
+        return unsupported("an XML declaration next to a value in a sibling operation of a text node (not measured)");
+    }
+    // A narrow Integer was served before `as_content` and stays unflagged.
     let args: Vec<Value> = args
         .iter()
         .map(|a| match a {
-            Value::Integer(n) if served_as_sibling_content(h, a) => Value::Text(n.to_string().into()),
+            Value::Integer(n) if is_narrow_integer(h, a) => Value::Text(n.to_string().into()),
             other => other.clone(),
         })
         .collect();
-    let content = as_content(parent, &args)?;
-    // With a converted value among them the strings join, as `element_content` joins them; strings alone keep main's
-    // one node each.
-    let converted = matches!(content, Cow::Owned(_));
+    let content = if declaration_on_text {
+        Cow::Borrowed(args.as_slice())
+    } else {
+        as_content(parent, &args)?
+    };
     let mut conv: Vec<Value> = Vec::with_capacity(args.len());
     let mut empty_string = false;
+    let mut had_empty = false;
     for a in content.iter() {
         conv.push(match a {
             a if is_empty_string(a) => {
+                had_empty = true;
                 if element_in_element {
                     assume(Assumption::XmlEmptyStringContent);
                     empty_string = true;
@@ -262,42 +287,33 @@ pub(super) fn sibling_content_nodes(h: &Handle, parent: &Handle, at: usize, args
             other => other.clone(),
         });
     }
-    if converted {
+    let refused_argument = conv.iter().any(|a| is_document_type(a) || is_attribute(a));
+    let joins = in_element && !declaration_on_text && (has_value || !refused_argument);
+    let given = conv.len();
+    if joins {
         conv = join_strings(&conv);
     }
     let mut nodes = content_nodes(&conv)?;
-    if converted {
+    let mut refused = None;
+    if joins {
+        if has_value {
+            refused = cut_at_refused(Writes::Sibling, had_empty, &conv, &mut nodes)?;
+        }
         let previous = at.checked_sub(1).and_then(|k| children_of(parent).get(k).cloned());
-        nodes = strings_of_sibling_content(h, previous, &conv, nodes);
+        nodes = append_strings_to_text(previous, &conv, nodes);
+        if refused.is_none() && nodes.len() < given {
+            assume(Assumption::XmlContentOfValues);
+        }
     }
-    Ok(Content { nodes, empty_string })
+    Ok((Content { nodes, empty_string }, refused))
 }
 
-/// [`append_strings_to_text`] for a sibling operation, whose attribute raises: the strings right before it are never
-/// written, and an element receiver adds nothing at all, so the text node before the content stays as it was (corpus PR
-/// 2762, `XmlElement_Content_ValueBeforeAttributeSibling_IsNotWritten`).
-fn strings_of_sibling_content(
-    h: &Handle,
-    previous: Option<Handle>,
-    args: &[Value],
-    mut nodes: Vec<Handle>,
-) -> Vec<Handle> {
-    let Some(attribute) = nodes.iter().position(|n| kind(n) == "XmlAttribute") else {
-        return append_strings_to_text(previous, args, nodes);
-    };
-    if !is_text_like(h) {
-        return nodes;
-    }
-    let pending = args[..attribute]
-        .iter()
-        .rev()
-        .take_while(|a| matches!(a, Value::Text(_) | Value::Code(_)))
-        .count();
-    let rest = nodes.split_off(attribute);
-    nodes.truncate(attribute - pending);
-    let mut out = append_strings_to_text(previous, &args[..attribute - pending], nodes);
-    out.extend(rest);
-    out
+fn is_attribute(a: &Value) -> bool {
+    matches!(a, Value::Library(_, v) if is_xml(v) && kind(v) == "XmlAttribute")
+}
+
+fn is_document_type(a: &Value) -> bool {
+    matches!(a, Value::Library(_, v) if is_xml(v) && kind(v) == "XmlDocumentType")
 }
 
 /// A text, CDATA, comment or processing instruction whose sibling operation gets one unassigned `XmlNode` raises
@@ -377,7 +393,11 @@ pub(super) fn add_after_self(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
     reject_unassigned_sibling_arg(&h, a)?;
     reject_unassigned_element_content(&h, a, "AddAfterSelf")?;
     let (p, i) = position_in_parent(&h, a)?;
-    let nodes = sibling_content_nodes(&h, &p, i + 1, a)?.nodes;
+    let (Content { nodes, .. }, refused) = sibling_content_nodes(&h, &p, i + 1, a)?;
+    if let Some(refused) = refused {
+        insert(&p, Some(i + 1), nodes)?;
+        return raise_cut(c.ret_used(), Writes::Sibling, refused);
+    }
     if kind(&h) == "XmlElement" && kind(&p) == "XmlElement" && attribute_refused(&h, &nodes, a) {
         // Main raised for the attribute as the only argument: the statement form is its answer (the arguments as written).
         return attribute_refusal(c, a.len() == 1);
@@ -386,12 +406,16 @@ pub(super) fn add_after_self(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Va
     Ok(Value::Boolean(true))
 }
 
-pub(super) fn add_before_self(_: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+pub(super) fn add_before_self(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv_text_kind_or_uninit(r)?;
     reject_unassigned_sibling_arg(&h, a)?;
     reject_unassigned_element_content(&h, a, "AddBeforeSelf")?;
     let (p, i) = position_in_parent(&h, a)?;
-    let nodes = sibling_content_nodes(&h, &p, i, a)?.nodes;
+    let (Content { nodes, .. }, refused) = sibling_content_nodes(&h, &p, i, a)?;
+    if let Some(refused) = refused {
+        insert(&p, Some(i), nodes)?;
+        return raise_cut(c.ret_used(), Writes::Sibling, refused);
+    }
     insert_siblings(&h, &p, i, nodes)?;
     Ok(Value::Boolean(true))
 }
@@ -459,7 +483,8 @@ pub(super) fn replace_with(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
     // DocLevel_BeforeSelf_AndReplace, corpus:"LT P90 PI Read").
     if kind(&p) == "XmlDocument" && with(&h, |d| matches!(d, XData::Comment(_) | XData::Pi { .. })) {
         detach(&h);
-        let nodes = sibling_content_nodes(&h, &p, i, a)?.nodes;
+        // A document takes no value, so nothing is cut here.
+        let nodes = sibling_content_nodes(&h, &p, i, a)?.0.nodes;
         reject_attributes(&nodes)?;
         for n in &nodes {
             check_fits(&p, n, &[], Some(i))?;
@@ -472,20 +497,31 @@ pub(super) fn replace_with(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Valu
     // (corpus:"LT P90 CData Edit"/ReplaceWith_Attached_InvalidKinds ReplaceWith_Attached_InvalidKinds `k6`..`k9`,
     // ReplaceWith_Attached_ExistingNodes `k11`, ReplaceWith_ThreeNodes_OneInvalid `t1_6_3`).
     if is_text_like(&h) {
-        // Measured for an XmlText in an element only; the parent is read before the text goes.
-        let text_in_element = kind(&h) == "XmlText" && kind(&p) == "XmlElement";
+        // The parent is read before the receiver goes.
+        let in_element = kind(&p) == "XmlElement";
         detach(&h);
-        let nodes = sibling_content_nodes(&h, &p, i, a)?.nodes;
+        let (Content { nodes, .. }, refused) = sibling_content_nodes(&h, &p, i, a)?;
+        if let Some(refused) = refused {
+            insert(&p, Some(i), nodes)?;
+            return raise_cut(c.ret_used(), Writes::Sibling, refused);
+        }
         insert_siblings(&h, &p, i, nodes)?;
-        if text_in_element && children_of(&p).is_empty() && as_content(&p, a)?.iter().any(is_empty_string) {
-            // The only child gone: main left the element without a child node and not holding the empty string (flagged). With
-            // siblings left both answer the same (corpus:"LT P104 Tree2 Text"/P104_ReplaceWith_Contents `c15`).
+        if in_element && children_of(&p).is_empty() && as_content(&p, a)?.iter().any(is_empty_string) {
+            // The only child gone for an empty string or value: the element holds the empty string (corpus PR 2762,
+            // `ReplaceWith_EmptyValueOfOnlyChild_LeavesEmptyContent`; flagged). With siblings left both answer the same
+            // (corpus:"LT P104 Tree2 Text"/P104_ReplaceWith_Contents `c15`).
             assume(Assumption::XmlEmptyStringContent);
             settle_empty_string(&p, true);
         }
         return Ok(Value::Boolean(true));
     }
-    let Content { nodes, empty_string } = sibling_content_nodes(&h, &p, i, a)?;
+    let (Content { nodes, empty_string }, refused) = sibling_content_nodes(&h, &p, i, a)?;
+    if let Some(refused) = refused {
+        // The receiver is removed before the call raises.
+        detach(&h);
+        insert(&p, Some(i), nodes)?;
+        return raise_cut(c.ret_used(), Writes::Sibling, refused);
+    }
     reject_attributes(&nodes)?;
     // A document type that cannot be replaced is removed all the same (corpus:"LT P83 DocType Node"/ReplaceWith_Element: the document
     // is `<a />` afterwards).
@@ -518,14 +554,20 @@ pub(super) fn remove_nodes(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Valu
 
 pub(super) fn replace_nodes(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let h = recv(r)?;
-    let content = element_content(&h, a)?;
+    let (content, refused) = cut_element_content(&h, a, Some(Writes::ReplaceNodes))?;
+    if refused.is_some() && content.nodes.is_empty() {
+        return unsupported("ReplaceNodes with a document type before a value (not measured)");
+    }
     let old = children_of(&h);
     for n in &content.nodes {
         check_fits(&h, n, &old, None)?;
     }
     remove_nodes(c, Some(&mut tagged("XmlElement", h.clone())), &mut [])?;
     content.insert_into(&h, None)?;
-    Ok(Value::Boolean(true))
+    match refused {
+        Some(refused) => raise_cut(c.ret_used(), Writes::ReplaceNodes, refused),
+        None => Ok(Value::Boolean(true)),
+    }
 }
 
 pub(super) fn get_root(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {

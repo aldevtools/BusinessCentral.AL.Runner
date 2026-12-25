@@ -94,29 +94,140 @@ pub(super) fn is_empty_string(a: &Value) -> bool {
 /// | Label, DateFormula, Byte below 0x80 | `La <b>`, `1M+2D`, `A` | probe `LabelV`, `DateFormulaV`, `ByteV` |
 /// | Variant or record field of the above | as the value | probe `VariantDate`, `VariantDec`, `RecDate`, `RecOption` |
 ///
+/// An XML declaration given to an element next to a value or a non-empty string becomes its markup text here, before the
+/// strings are joined (corpus PR 2762, `Declaration_NextToValue_*`).
+///
 /// Adjacent values and strings, mixed content, `0D`, a closing date and the other insert methods: cells of the reporter of
 /// al-runner issue 11627 and of our probe (assumption `xml-content-of-values`). Probe: a local standalone app, test
 /// codeunit "Obs Xml Values". A RecordId that holds a record is measured (its `Format`) and still refused: the text needs
 /// the table's name, which this module cannot read.
 pub(super) fn as_content<'a>(container: &Handle, args: &'a [Value]) -> Result<Cow<'a, [Value]>, Signal> {
-    if kind(container) != "XmlElement" || !args.iter().any(is_converted) {
+    let string = |a: &Value| !is_empty_string(a) && matches!(a, Value::Text(_) | Value::Code(_));
+    let joins = args.iter().any(is_converted)
+        || args.iter().any(|a| declaration_markup(a).is_some()) && args.iter().any(string);
+    if kind(container) != "XmlElement" || !joins {
         return Ok(Cow::Borrowed(args));
     }
     assume(Assumption::XmlContentOfValues);
     let out = args.iter().map(|a| {
+        if let Some(markup) = declaration_markup(a) {
+            return Ok(Value::Text(markup.into()));
+        }
         if !is_converted(a) {
             return Ok(a.clone());
         }
-        match format_value(a, 0, 9, &Invariant) {
-            Ok(t) => Ok(Value::Text(t.into())),
-            Err(e) => Err(format_fail(e)),
-        }
+        Ok(Value::Text(standard_text(a)?.into()))
     });
     Ok(Cow::Owned(out.collect::<Result<_, Signal>>()?))
 }
 
+/// `Format(V, 0, 9)`.
+fn standard_text(a: &Value) -> Result<String, Signal> {
+    format_value(a, 0, 9, &Invariant).map_err(format_fail)
+}
+
+/// The markup of an argument that holds an XML declaration.
+pub(super) fn declaration_markup(a: &Value) -> Option<String> {
+    match a {
+        Value::Library(_, h) if is_xml(h) => markup_of(h),
+        _ => None,
+    }
+}
+
+fn markup_of(h: &Handle) -> Option<String> {
+    with(h, |d| match d {
+        XData::Declaration {
+            version,
+            encoding,
+            standalone,
+            explicit,
+        } => Some(declaration_text(version, encoding, standalone, *explicit)),
+        _ => None,
+    })
+}
+
+/// `Doc.Add(V)` of one value of the measured types raises an Argument error and answers No with the result used; `0D` adds
+/// nothing and answers Yes (corpus PR 2762, `XmlDocument_Add_Value*`). `None`: not such a call.
+pub(super) fn add_value_to_document(used: bool, container: &Handle, args: &[Value]) -> Option<NResult> {
+    let [a] = args else { return None };
+    let measured = match a {
+        Value::Date(..) | Value::Integer(_) | Value::Decimal(_) | Value::Boolean(_) => true,
+        // A text raises as a statement through `check_fits`; only the used result differs.
+        Value::Text(t) | Value::Code(t) => used && !t.has_lone() && !t.to_string().trim().is_empty(),
+        _ => false,
+    };
+    if !measured {
+        return None;
+    }
+    if kind(container) != "XmlDocument" {
+        return None;
+    }
+    assume(Assumption::XmlContentOfValues);
+    Some(match standard_text(a) {
+        Ok(t) if t.is_empty() => Ok(Value::Boolean(true)),
+        Ok(_) if used => Ok(Value::Boolean(false)),
+        Ok(_) => Err(nav_argument()),
+        Err(e) => Err(e),
+    })
+}
+
+/// A call that writes its content up to the first node it cannot take.
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Writes {
+    AddFirst,
+    ReplaceNodes,
+    Sibling,
+}
+
+/// With a value among the arguments, BC writes what stands before the first node the call cannot take and then raises.
+/// A document type is such a node for all three; an attribute for `AddFirst` and the sibling calls, which also leave out
+/// the strings right before it (corpus PR 2762, `AddFirst_ValueAndAttribute_*`, `SiblingCall_*_WrittenBeforeTheError`,
+/// `ParentCall_ValueThenDocumentType_WrittenBeforeTheError`). `args` are the arguments `nodes` were made from, one each.
+/// Gives the kind of that node. `empty` says whether an argument was `''` or an empty value: measured for `AddFirst` only.
+pub(super) fn cut_at_refused(
+    call: Writes,
+    empty: bool,
+    args: &[Value],
+    nodes: &mut Vec<Handle>,
+) -> Result<Option<&'static str>, Signal> {
+    let holds_back = call != Writes::ReplaceNodes;
+    let Some((at, refused)) = nodes.iter().enumerate().find_map(|(i, n)| match kind(n) {
+        "XmlDocumentType" => Some((i, "XmlDocumentType")),
+        "XmlAttribute" if holds_back => Some((i, "XmlAttribute")),
+        _ => None,
+    }) else {
+        return Ok(None);
+    };
+    if empty && call != Writes::AddFirst {
+        return unsupported(
+            "an attribute or document type next to a value and an empty string or value in this call (not measured)",
+        );
+    }
+    let pending = args[..at]
+        .iter()
+        .rev()
+        .take_while(|a| holds_back && matches!(a, Value::Text(_) | Value::Code(_)))
+        .count();
+    nodes.truncate(at - pending);
+    Ok(Some(refused))
+}
+
+/// The end of a call [`cut_at_refused`] cut: an Argument error as a statement. With the result used only `AddFirst` of an
+/// attribute is measured: it answers No.
+pub(super) fn raise_cut(used: bool, call: Writes, refused: &str) -> NResult {
+    if !used {
+        return Err(nav_argument());
+    }
+    if call == Writes::AddFirst && refused == "XmlAttribute" {
+        return Ok(Value::Boolean(false));
+    }
+    unsupported(
+        "the result used of a call that cannot take an attribute or document type next to a value (not measured)",
+    )
+}
+
 /// The value types the table of [`as_content`] lists.
-fn is_converted(a: &Value) -> bool {
+pub(super) fn is_converted(a: &Value) -> bool {
     match a {
         Value::Boolean(_)
         | Value::Integer(_)
@@ -156,6 +267,17 @@ pub(super) fn join_strings(args: &[Value]) -> Vec<Value> {
 }
 
 pub(super) fn element_content(container: &Handle, args: &[Value]) -> Result<Content, Signal> {
+    Ok(cut_element_content(container, args, None)?.0)
+}
+
+/// [`element_content`] of a call that writes part of it before it raises (`cut_at_refused`): the content up to there, and
+/// the kind of the node the call cannot take.
+pub(super) fn cut_element_content(
+    container: &Handle,
+    args: &[Value],
+    call: Option<Writes>,
+) -> Result<(Content, Option<&'static str>), Signal> {
+    let has_value = args.iter().any(is_converted);
     let args = as_content(container, args)?;
     let converted = matches!(args, Cow::Owned(_));
     let args = &*args;
@@ -174,10 +296,14 @@ pub(super) fn element_content(container: &Handle, args: &[Value]) -> Result<Cont
         assume(Assumption::XmlEmptyStringContent);
     }
     let mut nodes = content_nodes(&joined)?;
+    let mut refused = None;
     if converted {
+        if let Some(call) = call.filter(|_| has_value) {
+            refused = cut_at_refused(call, empty_string, &joined, &mut nodes)?;
+        }
         nodes = append_strings_to_text(None, &joined, nodes);
     }
-    Ok(Content { empty_string, nodes })
+    Ok((Content { empty_string, nodes }, refused))
 }
 
 /// Content with a converted value in it: a string behind a text node is appended to that node, as .NET's XML tree does
@@ -297,19 +423,9 @@ pub(super) fn insert(container: &Handle, at: Option<usize>, nodes: Vec<Handle>) 
     let nodes: Vec<Handle> = if kind(container) == "XmlElement" {
         nodes
             .into_iter()
-            .map(|n| {
-                match with(&n, |d| match d {
-                    XData::Declaration {
-                        version,
-                        encoding,
-                        standalone,
-                        explicit,
-                    } => Some(declaration_text(version, encoding, standalone, *explicit)),
-                    _ => None,
-                }) {
-                    Some(markup) => new_node(XData::Text(markup)),
-                    None => n,
-                }
+            .map(|n| match markup_of(&n) {
+                Some(markup) => new_node(XData::Text(markup)),
+                None => n,
             })
             .collect()
     } else {
