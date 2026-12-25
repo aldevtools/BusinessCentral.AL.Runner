@@ -1,4 +1,4 @@
-//! `Round` and `Power`. Only the forms a corpus test pins are computed; the rest is refused.
+//! `Round` and `Power`. Only the forms a corpus test pins, or an assumption entry measures, are computed; the rest is refused.
 
 use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
