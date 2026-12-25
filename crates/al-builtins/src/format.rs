@@ -14,6 +14,8 @@ mod region;
 pub use region::{Region, region_column};
 #[cfg(test)]
 mod region_tests;
+#[cfg(test)]
+mod separator_cells_tests;
 
 /// What formatting needs from the running program.
 pub trait FormatCtx {
@@ -97,7 +99,7 @@ pub fn en_us_session(c: &dyn FormatCtx) -> bool {
 }
 
 /// A context without the format region, for the plain en-US text a region then rewrites.
-struct WithoutRegion<'a>(&'a dyn FormatCtx);
+pub(crate) struct WithoutRegion<'a>(pub(crate) &'a dyn FormatCtx);
 
 impl FormatCtx for WithoutRegion<'_> {
     fn enum_name(&self, id: u32, ordinal: i32) -> String {
@@ -489,6 +491,31 @@ fn guid_text(g: &[u8; 16], standard: i32) -> Result<String, FormatFail> {
 /// The format region `CurrReport.FormatRegion` set, None where none is in force (an empty one included).
 pub(crate) fn region_in_force(ctx: &dyn FormatCtx) -> Option<String> {
     ctx.region().filter(|r| !r.is_empty())
+}
+
+/// The thousands and decimal separator of the format region, en-US's without one (or with one that is unknown or unread).
+pub(crate) fn region_separators(ctx: &dyn FormatCtx) -> (char, char) {
+    region_in_force(ctx)
+        .filter(|_| ctx.region_unpinned().is_none())
+        .and_then(|name| Region::parse_setter(&name))
+        .map_or((',', '.'), Region::separators)
+}
+
+/// A number's text of a format string, given with en-US's `,` and `.`, with the format region's thousands separator and
+/// `decimal` (`None`: the region's decimal separator). The one place a format string's number elements get their
+/// separators; literal text of the string never comes here (corpus PR 2711, format-evaluate/format-length/
+/// FormatLengthNumberRegion.al, not yet pinned). The caller says whether a changed text is assumed.
+pub(crate) fn in_region_separators(plain: &str, decimal: Option<char>, ctx: &dyn FormatCtx) -> String {
+    let (thousands, region_decimal) = region_separators(ctx);
+    let decimal = decimal.unwrap_or(region_decimal);
+    plain
+        .chars()
+        .map(|c| match c {
+            ',' => thousands,
+            '.' => decimal,
+            c => c,
+        })
+        .collect()
 }
 
 /// `Format(Value, Length, Standard)` with BC's own errors kept apart from refusals.
