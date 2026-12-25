@@ -222,6 +222,7 @@ mod state_stamp;
 mod stream_holder;
 mod table_facts;
 mod table_filter_captions;
+pub mod tables;
 mod tasks;
 mod temp_blob_impl_field;
 mod temp_blob_share;
@@ -270,8 +271,8 @@ pub struct Engine {
     pub program: Arc<ir::Program>,
     /// Per object, per routine: why it cannot run, if it cannot.
     pub blocked: Vec<Vec<Option<String>>>,
-    /// Store schema per table object.
-    pub tables: Arc<[Option<Arc<al_data::TableDef>>]>,
+    /// Store schema per table object; a look-up marks the table's assumption (`tables.rs`).
+    pub tables: tables::Tables,
     /// Event publishers and their subscribers, resolved by name.
     /// Shared with the engine's siblings ([`Engine::sibling`]): it does not change once the engine is set up.
     pub events: Arc<events::Registry>,
@@ -477,7 +478,7 @@ pub(crate) struct RoutineFacts {
     /// never for a publisher, whose subscribers would see them).
     pub var_lens: bool,
     /// A `var` Option parameter declared with members, of a routine that is no publisher: a call hands it whether its argument
-    /// is a variable the probes measure handing on to a publisher (`var_option::option_hops_of`, `Frame::option_hops`).
+    /// is a variable the probes measure handing on to a publisher (`var_option::option_shown_of`, `Frame::option_shown`).
     pub option_hops: bool,
     /// A `var` Option parameter declared without members (`var_option::option_carried_of`, `Frame::option_carried`).
     pub option_carries: bool,
@@ -643,10 +644,11 @@ impl Engine {
                 }
             }
         }
+        let tables = tables::Tables::new(tables, &program.assumed_objects);
         Arc::new(Engine {
             program,
             blocked,
-            tables: tables.into(),
+            tables,
             events: Arc::new(events),
             target,
             dotnet,
@@ -1278,9 +1280,9 @@ pub struct Session {
     pub(crate) permission_caller: Option<usize>,
     /// The xmlport whose export runs: the reads the runtime makes for it (not AL code) are decided as that object's.
     pub(crate) permission_run_object: Option<usize>,
-    /// The KeyRef method that runs was called on a declared local variable of a codeunit procedure, from `run_native` to
-    /// `unopened_refs.rs` `keyref_unassigned_measured`.
-    pub(crate) keyref_receiver_local: bool,
+    /// The method of a KeyRef or of a FieldRef never assigned that runs was called on a declared local variable of a codeunit
+    /// procedure, from `run_native` to `unopened_refs.rs` `keyref_unassigned_measured` and `fieldref_never_assigned_filter`.
+    pub(crate) ref_receiver_local: bool,
     /// The object index of the test codeunit being run (set by the test runner).
     pub(crate) test_object: test_object::TestObject,
     /// The `TestHttpRequestPolicy` of the running test codeunit (`None`: the property is absent).
@@ -1311,6 +1313,8 @@ pub struct Session {
     pub commits: u64,
     /// Whether a record of the session may be a measured Blob source (`blob_transfer::Sources`).
     pub(crate) blob_sources: blob_transfer::Sources,
+    /// What the assumed tables the session used mark later tests and rows with (`tables.rs`).
+    pub(crate) marks: tables::SessionMarks,
     /// The `[ErrorBehavior(Collect)]` scopes on the call stack and the errors they hold (see `errorcollect.rs`).
     pub(crate) error_scopes: errorcollect::Scopes,
     /// The field values of a fresh record, by table: see `Session::initial_fields`.
@@ -1719,7 +1723,7 @@ impl Session {
             report_refusal_after_denial: None,
             permission_caller: None,
             permission_run_object: None,
-            keyref_receiver_local: false,
+            ref_receiver_local: false,
             permissions: None,
             test_object: Default::default(),
             http_policy: None,
@@ -1733,6 +1737,7 @@ impl Session {
             stop: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             commits: 0,
             blob_sources: Default::default(),
+            marks: Default::default(),
             error_scopes: Default::default(),
             initial_cache: Default::default(),
             adhoc_tables: Default::default(),
@@ -2656,7 +2661,7 @@ impl Session {
             locals[i] = self.bind_blobs(argument, bound)?;
         }
         self.return_vec(args);
-        let (option_hops, hand_on_origins, option_carried) = self.take_option_marks(&facts);
+        let (option_shown, hand_on_origins, option_carried) = self.take_option_marks(&facts);
         let mut frame = Frame {
             object,
             routine,
@@ -2666,7 +2671,7 @@ impl Session {
             aliases,
             var_lens: self.take_var_lens(facts.var_lens),
             direct_dotnet: self.dotnet.take_direct_params((object, routine)),
-            option_hops,
+            option_shown,
             hand_on_origins,
             option_carried,
             var_codeunits: self.take_var_codeunits(facts.var_codeunits),
@@ -2937,8 +2942,8 @@ struct Frame {
     /// `dotnet/mock_param.rs`). Empty for a frame no procedure call made.
     direct_dotnet: Vec<dotnet::mock_param::Bound>,
     /// Per parameter: the caller handed this `var` Option parameter with members a variable the probes measure handing on
-    /// to an event publisher with a memberless subscriber (set by `finish_call`, `var_option::option_hops_of`).
-    option_hops: Vec<bool>,
+    /// to an event publisher with a memberless subscriber (set by `finish_call`, `var_option::option_shown_of`).
+    option_shown: Vec<Option<crate::var_option::Shown>>,
     /// Per parameter: bound to a value the probe measures handing on to a memberless one (`carried::hand_on_origins_of`).
     hand_on_origins: Vec<bool>,
     /// Per parameter: a memberless `var` Option parameter's origin (`var_option::option_carried_of`, `raise_to_subscribers`).

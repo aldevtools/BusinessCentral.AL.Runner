@@ -52,6 +52,9 @@ impl Parser<'_> {
         use ReadInto::{Array, Object, Token};
         use StringAt::{Element, Member, Root};
         use Tolerated::*;
+        if self.zero_stream {
+            return takes_from_zero_stream(shape, at);
+        }
         self.reader == Reader::ReadFromText
             && matches!(
                 (shape, self.into, at, self.depth),
@@ -100,5 +103,19 @@ impl Parser<'_> {
         self.line_comment = before;
         // A second comment right after the first was not measured: `ws` sets `line_comment` again.
         self.ws();
+    }
+}
+
+/// The shapes a stream with a zero byte takes, at any depth (`Assumption::JsonStreamZeroByte`): BC reads the texts that
+/// `OutStream.Write(Text)` wrote more widely than a Text (corpus PR 2680, `JsonReadFromUtf16NoBom.al`).
+fn takes_from_zero_stream(shape: Tolerated, at: Option<StringAt>) -> bool {
+    use Tolerated::*;
+    match shape {
+        // `.5`, `5.`, `0x10`, `-Infinity` and `undefined` as a member, an element and the root.
+        LeadingDot | TrailingDot | HexNumber | InfinityWord | UndefinedWord => at.is_some(),
+        // `[,1]`, `{"a":[,1]}` and a root that starts with a comma (`,1` is `undefined`, which a JsonObject and a
+        // JsonArray do not take).
+        EmptyElement => true,
+        _ => false,
     }
 }

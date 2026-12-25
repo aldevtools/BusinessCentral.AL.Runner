@@ -848,11 +848,8 @@ impl Session {
         v: &Value,
         read: ControlRead,
     ) -> Result<String, Signal> {
-        // Rendered content is shown only to `TestField.Value()` (`rendered_field_value`): every other reader of a control's
-        // text compares, parses or prints it.
-        if let Some(refusal) = Self::rendered_field_refusal(v) {
-            return Err(refusal);
-        }
+        // Rendered content is shown only to `TestField.Value()`: every other reader of a control's text compares, parses or prints it.
+        self.rendered_text_shows(st, idx, v, read)?;
         // A placeholder's size shows its digits (ADR-040 amendment 2026-11-12b, point 4).
         al_builtins::placeholder_output::size_read(v, "a page control showing the value")?;
         // A Media control shows the id of its media, a MediaSet control the id of the first media
@@ -958,7 +955,7 @@ impl Session {
         // A DateTime control writes a plain space before AM / PM on every version (the corpus re-pinned it for the newer
         // service image: corpus:"LT P82 TestField" `dt-value`, pages/parts/
         // corpus:"LT P106 TestField AsDateTime"/P106_AsDateTime_Values; the older pin with a narrow no-break space is gone).
-        Ok(text)
+        Ok(self.line_breaks_shown(st, idx, v, read, text))
     }
 
     /// The type of the value a control holds.
@@ -999,7 +996,7 @@ impl Session {
         let actual_text = if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
             String::new()
         } else {
-            self.control_text(st, idx, &actual)?
+            self.control_text_for(st, idx, &actual, ControlRead::AssertEquals)?
         };
         let expected = args.first().cloned().unwrap_or(Value::Null);
         // A text is compared as written; any other value is converted to the field's type and
