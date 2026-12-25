@@ -158,7 +158,8 @@ fn a_store_with_a_dialog_a_page_and_a_report_variable_refuses_only_a_run_or_a_vi
 fn a_page_or_report_variable_whose_temporary_table_a_record_shares_is_refused() {
     for (cell, global) in [("PageShared", "Pg"), ("ReportShared", "Rp")] {
         let got = refusal(cell);
-        let why = format!("another variable shares a temporary table global \"{global}\" of \"TwShown\" holds (depth 0)");
+        let why =
+            format!("another variable shares a temporary table global \"{global}\" of \"TwShown\" holds (depth 0)");
         assert!(got.starts_with(COMMON) && got.ends_with(&why), "{cell}: {got}");
     }
 }
