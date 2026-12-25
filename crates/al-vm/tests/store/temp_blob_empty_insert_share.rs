@@ -725,6 +725,16 @@ codeunit 50994 C
         exit(Lib.ReadGet(R, 1));
     end;
 
+    // Opened while the variable is still on the key of the last of three empty rows, and written there.
+    procedure OutStreamAtKeyWritten3Rows(): Text
+    var R: Record "Tbs Row" temporary; O: OutStream; K: Integer;
+    begin
+        for K := 1 to 3 do begin R.Key1 := K; R.Insert(); end;
+        R.Data.CreateOutStream(O, TextEncoding::UTF8);
+        O.WriteText('X');
+        exit(Lib.ReadGet(R, 1));
+    end;
+
     // The record's fields moved by TransferFields keep the Blob in hand.
     procedure TransferredRecordHolds(): Text
     var R: Record "Tbs Row" temporary; Held: Record "Tbs Row" temporary; Hand: Boolean;
@@ -980,6 +990,12 @@ fn an_open_stream_or_another_holder_keeps_the_empty_blob() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn a_write_through_a_stream_opened_beside_other_rows_refuses() {
+    // The open is served and changes nothing; main refused this procedure at the open.
+    assert!(refused("OutStreamAtKeyWritten3Rows").starts_with(REFUSED));
 }
 
 #[test]

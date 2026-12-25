@@ -506,7 +506,8 @@ fn measured_open(
         && t.fields.iter().filter(|f| is_blob(&f.ty)).count() == 1
         && (integer_key || code_key)
         && !xrec;
-    if measured && !(!h.at_key && h.all_found && integer_key && matches!((h.elsewhere, h.sharers), (1 | 2, 1 | 2))) {
+    let pinned = !h.at_key && h.all_found && integer_key && matches!((h.elsewhere, h.sharers), (1 | 2, 1 | 2));
+    if measured && !pinned {
         assume(Assumption::TempBlobManyEmptyRows);
     }
     measured

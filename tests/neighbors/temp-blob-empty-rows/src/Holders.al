@@ -903,6 +903,18 @@ codeunit 78722 "NEB Open Holders"
     begin
         Lib.Same(Cells.OldStreamCell(), 'R=PX');
     end;
+
+    // Opened while the variable is still on the key of the last of three empty rows: the open is served, the write is not.
+    [Test]
+    procedure OutStreamOpenedAtKey_Written_ThreeRows()
+    var
+        R: Record "NEB Row" temporary;
+        O: OutStream;
+    begin
+        Lib.InsertEmpty(R, 3);
+        R.Data.CreateOutStream(O, TextEncoding::UTF8);
+        O.WriteText('X');
+    end;
 }
 
 codeunit 78723 "NEB Kept Holders"

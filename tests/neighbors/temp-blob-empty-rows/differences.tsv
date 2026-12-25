@@ -53,5 +53,6 @@ NEB Unchanged::KeyMovedBetweenOpenAndWrite_ThreeRows	REFUSED a write into the Bl
 NEB Unchanged::WriteOfAnEmptyText_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
 NEB Unchanged::StreamOpenedBeforeTheKeyMoved_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
 NEB Open Holders::OldOutStreamWrittenAfterTheWrite	REFUSED a write into the Blob Data of a temporary record of NEB Row
+NEB Open Holders::OutStreamOpenedAtKey_Written_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
 NEB Unchanged::InsertThenWriteThenModify_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
 NEB Unchanged::ModifyOfAnEmptyRow_ThreeRows	REFUSED a write into the Blob Data of a temporary record of NEB Row
