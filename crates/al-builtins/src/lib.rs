@@ -3,7 +3,7 @@
 //!
 //! Crate root of the AL standard library: values, builtins, catalog.
 
-mod array_builtins;
+pub mod array_builtins;
 mod blob_form;
 mod closing_date_days;
 mod conv_undefined;

@@ -644,6 +644,10 @@ impl Render<'_> {
                 ))
             }
             L::Json(_) | L::Xml(_) => self.tree(kind, &lv, depth).map(|t| format!("{kind} {t}")),
+            // A Json variable object (al-builtins `json/var.rs`): the node it is on, numbered when shared.
+            L::JsonVar(node) => self
+                .top_node(kind, node, depth)
+                .map(|t| format!("{kind} variable over {t}")),
             L::XmlList(nodes, _) => {
                 let mut held = Vec::with_capacity(nodes.len());
                 for h in nodes {

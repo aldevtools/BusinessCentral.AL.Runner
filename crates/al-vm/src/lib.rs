@@ -30,6 +30,7 @@ mod clientless;
 mod consistent_marks;
 mod decimal_column;
 mod get_key_value;
+mod json_vars;
 mod lock_table_wait;
 mod module_dependencies;
 mod package_data;
@@ -487,6 +488,8 @@ pub(crate) struct RoutineFacts {
     pub binds_fields: bool,
     /// A DotNet parameter passed by reference: a call hands the frame how each one is bound (`dotnet/mock_param.rs`).
     pub dotnet_refs: bool,
+    /// A `var` parameter of a Json type (`json_vars.rs`).
+    pub var_json: bool,
 }
 
 fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
@@ -514,6 +517,7 @@ fn routine_facts(r: &ir::Routine, publisher: bool) -> RoutineFacts {
     f.var_codeunits = !publisher
         && (r.locals.iter().zip(&r.by_var).take(r.params)).any(|(l, v)| *v && matches!(l.ty, RtType::Codeunit(_)));
     f.binds_fields = var_decimal_field::may_bind_fields(r);
+    f.var_json = json_vars::has_var_json_param(r);
     f.dotnet_refs = dotnet::mock_param::has_dotnet_ref_param(r);
     f.option_hops = !publisher && crate::var_option::has_var_option_param(r, false);
     f.option_carries = crate::var_option::has_var_option_param(r, true);
@@ -1171,6 +1175,8 @@ pub struct Session {
     pub(crate) seed_refusal: Option<String>,
     /// Whether the builtin being called has its result used (ADR-011 `ret_used`).
     pub(crate) ret_used: bool,
+    /// The handles of a Json object that are no name of it.
+    pub(crate) receiver: json_vars::ReceiverHandles,
     /// The routine `call` returned from last ended by running `exit(value)` (al-vm pages/record_trigger_answer.rs).
     pub(crate) exited_with_value: bool,
     /// The form of the text of the `FieldError` being called, for the text `GetLastErrorText(true)` answers
@@ -1464,34 +1470,6 @@ fn backed_companies(engine: &Engine) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// The number sequences of the restored database, as a new session starts with them: the company's own under its
-/// name, the others under none. A sequence that is not known to have handed out a value (its current value is its
-/// start) hands out the start first.
-fn restored_sequences(
-    engine: &Engine,
-    company: &str,
-) -> std::collections::HashMap<(String, String), sessionops::Sequence> {
-    let mut out = std::collections::HashMap::new();
-    if let Some(td) = &engine.test_data {
-        for s in td.provider.sequences() {
-            let scope = if s.company_specific {
-                company.to_string()
-            } else {
-                String::new()
-            };
-            out.insert(
-                (scope, s.name),
-                sessionops::Sequence {
-                    increment: s.increment,
-                    seed: s.start,
-                    last: (s.current != s.start).then_some(s.current),
-                },
-            );
-        }
-    }
-    out
-}
-
 /// The platform identity of a session on `host`, its companies resolved: those `host` declares, or with a restored database
 /// that declares all of them, the companies the database knows.
 fn session_ident(engine: &Engine, host: &al_host::Host, company: &str) -> platform::Ident {
@@ -1561,14 +1539,8 @@ impl Session {
         let event_stats = Rc::new(platform::EventStats::default());
         let media = al_builtins::media::MediaStore::default();
         let store = testdata::session_store(&engine, &ident, &event_stats, &media);
-        let sequences = restored_sequences(&engine, &company);
-        // A restored database hands out row versions after its own: every row a session writes sorts after the restored
-        // rows, as on BC, where the counter is database wide (`TableProvider::last_row_version`).
-        let restored_row_version = engine
-            .test_data
-            .as_ref()
-            .and_then(|td| td.provider.last_row_version())
-            .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX));
+        let sequences = testdata::restored_sequences(&engine, &company);
+        let restored_row_version = testdata::restored_row_version(&engine);
         let mut session = Session {
             global_language: session_language::SessionLanguage::unset(),
             caption_translations: Vec::new(),
@@ -1672,6 +1644,7 @@ impl Session {
             baseline_origin: None,
             seed_refusal: None,
             ret_used: true,
+            receiver: Default::default(),
             exited_with_value: false,
             field_error_form: None,
             error_finals: None,

@@ -997,6 +997,7 @@ impl Session {
             self.single_wrote(inst, *g);
             inst.borrow_mut().globals[*g] = f.locals[*slot].clone();
             self.single_written(inst, *g);
+            self.receiver.synced(inst, *g, &f.locals[*slot]);
         }
         // While the call runs, the global is the current value of a parameter of this frame that aliases it.
         let own_aliases = self.set_alias_live(f, false);
@@ -1054,7 +1055,13 @@ impl Session {
         let mock_assigns = self.dotnet.mock_param_assigns;
         let shared_event = facts.publisher && self.shared_to_event();
         self.dotnet.shared_in_event += u32::from(shared_event);
+        let json_bound = self.receiver.bound.len();
+        if facts.var_json {
+            let r = &self.engine.program.objects[object].routines[routine];
+            (self.receiver).bind_arguments(r, args, &values, &f.instance, facts.publisher);
+        }
         let result = self.call_with_facts(object, routine, inst, values, facts);
+        self.receiver.bound.truncate(json_bound);
         self.dotnet.shared_in_event -= u32::from(shared_event);
         if try_call {
             self.leave_used_try();
@@ -1093,6 +1100,7 @@ impl Session {
         }
         for (slot, inst, g) in &f.aliases {
             f.locals[*slot] = inst.borrow().globals[*g].clone();
+            self.receiver.synced(inst, *g, &f.locals[*slot]);
         }
         if own_aliases {
             self.set_alias_live(f, true);

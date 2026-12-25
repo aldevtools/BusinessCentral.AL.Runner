@@ -740,6 +740,13 @@ pub trait Ctx: FormatCtx {
     fn ret_used(&self) -> bool {
         true
     }
+    /// How many handles the changed Json object `object` has when it has one name: the place it was read from (the
+    /// receiver, or `Evaluate`'s `var` argument) and the copy the native gets, or the copy only for a return value
+    /// (`List.Get(1).ReadFrom(..)`), and one handle for each `var` argument of a running call that is this object, since a
+    /// `var` parameter is the caller's variable. A holder beyond them is another name.
+    fn receiver_holders(&self, _object: &Value) -> usize {
+        2
+    }
     /// `Message(text)` after argument substitution. The runner decides what a
     /// message does (a test handler, an "Unhandled UI" refusal); a context
     /// with no UI refuses explicitly.
