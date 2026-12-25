@@ -1325,7 +1325,7 @@ codeunit 50187 "LT NC S50187"
         Reads: Codeunit "LT NC Reads";
     begin
         Reads.AddRecord('CRONUS International Ltd.', 'A', 'FindLastChar');
-        Reads.Save('UNMEASUREDFINDLASTCHAR');
+        Reads.Save('NAMEDFINDLASTCHAR');
     end;
 }
 codeunit 50188 "LT NC S50188"

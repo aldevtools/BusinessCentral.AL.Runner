@@ -481,9 +481,9 @@ codeunit 50300 "LT NC Tests"
     end;
 
     [Test]
-    procedure UnmeasuredFindLastChar()
+    procedure NamedFindLastChar()
     begin
-        Check('UNMEASUREDFINDLASTCHAR', 'Yes B/20');
+        Check('NAMEDFINDLASTCHAR', 'Yes B/20');
     end;
 
     [Test]

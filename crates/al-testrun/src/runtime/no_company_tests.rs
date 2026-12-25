@@ -165,8 +165,7 @@ const HEADS: &str = "table 60900 Db { DataPerCompany = false; fields { field(1; 
         field(13; Words; Text[30]) { FieldClass = FlowField; CalcFormula = lookup(Line.Words where(K = field(K))); }
         field(14; Most; Integer) { FieldClass = FlowField; CalcFormula = max(Line.Amount where(K = field(K))); }
         field(15; Others; Integer) { FieldClass = FlowField; CalcFormula = count(Other); }
-        field(16; SharedNo; Integer) { FieldClass = FlowField; CalcFormula = count(Shared where(K = field(K))); }
-        field(17; Nested; Integer) { FieldClass = FlowField; CalcFormula = count(Other where(K = field(Words))); } } keys { key(PK; K) { } } }
+        field(16; SharedNo; Integer) { FieldClass = FlowField; CalcFormula = count(Shared where(K = field(K))); } } keys { key(PK; K) { } } }
     codeunit 60907 Inst { Subtype = Install;
         trigger OnInstallAppPerCompany() var C: Record Company; D: Record Db; S: Record Shared; I: Integer; begin
             C.Name := 'My Company'; C.Insert();
@@ -257,10 +256,10 @@ fn per_database_install_code_calculates_flowfields_in_the_company_a_record_names
 }
 
 // CalcFields of a record that names no company, in the shapes no cell gives an answer for: a Blob (BC's error ends the whole
-// install), FlowFields over two per-company tables, also when a condition names the second one, and a normal field.
+// install), FlowFields over two per-company tables, and a normal field.
 #[test]
 fn an_unmeasured_calcfields_with_no_company_refuses() {
-    for fields in ["Picture", "Lines, Picture", "Lines, Others", "Nested", "K"] {
+    for fields in ["Picture", "Lines, Picture", "Lines, Others", "K"] {
         let src = format!(
             "{}
             codeunit 60909 Calc {{ Subtype = Install;
@@ -283,7 +282,7 @@ fn an_unmeasured_calcfields_with_no_company_refuses() {
 #[test]
 fn an_unmeasured_operation_on_a_named_company_refuses_with_its_own_reason() {
     for (op, named) in [
-        ("P.Find('+')", "Find"),
+        ("P.Find('>')", "Find"),
         ("P.FindSet(true)", "FindSet"),
         ("P.CalcSums(V)", "CalcSums"),
         ("P.Insert()", "Insert"),
@@ -312,4 +311,146 @@ fn an_unmeasured_operation_on_a_named_company_refuses_with_its_own_reason() {
             );
         }
     }
+}
+
+/// The tables and rows of the review round 4 cells: line rows A 2, B 0, C 1 per company, the same in the shared table, so that
+/// every FlowField order differs from the primary key order.
+const SORTED: &str = "table 60900 Db { DataPerCompany = false; fields { field(1; K; Code[30]) { } field(2; Info; Text[250]) { } } }
+    table 2000000006 Company { DataPerCompany = false;
+        fields { field(1; Name; Text[30]) { } field(2; \"Evaluation Company\"; Boolean) { } field(3; \"Display Name\"; Text[250]) { } field(8000; Id; Guid) { } }
+        keys { key(PK; Name) { } } }
+    table 60903 Line { Caption = 'Line Words'; fields { field(1; K; Code[10]) { } field(2; No; Integer) { } } keys { key(PK; K, No) { } } }
+    table 60904 Shared { DataPerCompany = false; Caption = 'Shared Words'; fields { field(1; K; Code[10]) { } field(2; No; Integer) { }
+        field(3; HasLine; Boolean) { FieldClass = FlowField; CalcFormula = exist(Line where(K = field(K))); } } keys { key(PK; K, No) { } } }
+    table 60906 Leaf { Caption = 'Leaf Words'; fields { field(1; K; Code[10]) { } } }
+    table 60907 Mid { Caption = 'Mid Words'; fields { field(1; K; Code[10]) { } field(2; No; Integer) { }
+        field(3; HasLeaf; Boolean) { FieldClass = FlowField; CalcFormula = exist(Leaf where(K = field(K))); } } }
+    table 60905 Head { fields { field(1; K; Code[10]) { }
+        field(10; Lines; Integer) { FieldClass = FlowField; CalcFormula = count(Line where(K = field(K))); }
+        field(11; SharedNo; Integer) { FieldClass = FlowField; CalcFormula = count(Shared where(K = field(K))); }
+        field(20; SharedWithLine; Integer) { FieldClass = FlowField; CalcFormula = count(Shared where(HasLine = const(true))); }
+        field(22; Leaves; Integer) { FieldClass = FlowField; CalcFormula = count(Leaf where(K = field(K))); }
+        field(23; SharedByOwn; Integer) { FieldClass = FlowField; CalcFormula = count(Shared where(No = field(Lines))); }
+        field(25; MidWithLeaf; Integer) { FieldClass = FlowField; CalcFormula = count(Mid where(HasLeaf = const(true))); }
+        field(26; MidByOwn; Integer) { FieldClass = FlowField; CalcFormula = count(Mid where(No = field(Leaves))); }
+        field(27; TwoOwn; Integer) { FieldClass = FlowField; CalcFormula = count(Shared where(No = field(Leaves), K = field(LineKey))); }
+        field(28; SharedAll; Integer) { FieldClass = FlowField; CalcFormula = count(Shared); }
+        field(29; LineKey; Code[10]) { FieldClass = FlowField; CalcFormula = lookup(Line.K where(K = field(K))); } } keys { key(PK; K) { } } }";
+
+// A read of a named company sorted by a FlowField (assumption install-named-company-reads, the sort cells): the order comes from
+// the FlowField's values in that company, ties in primary key order, and the row holds that FlowField's value and 0 in the other.
+#[test]
+fn per_database_install_code_sorts_by_a_flowfield_of_the_company_a_record_names() {
+    let src = format!(
+        "{SORTED}
+        codeunit 60908 Inst {{ Subtype = Install;
+            trigger OnInstallAppPerCompany() var C: Record Company; D: Record Db; begin
+                C.Name := 'My Company'; C.Insert(); D.K := 'SESSION'; D.Info := CopyStr(CompanyName(), 1, 250); D.Insert();
+                Head('A'); Head('B'); Head('C'); Row('A', 1); Row('A', 2); Row('C', 1); end;
+            local procedure Head(K: Code[10]) var H: Record Head; begin H.K := K; H.Insert(); end;
+            local procedure Row(K: Code[10]; No: Integer) var L: Record Line; S: Record Shared; begin
+                L.K := K; L.No := No; L.Insert(); S.K := K; S.No := No; S.Insert(); end;
+            trigger OnInstallAppPerDatabase() var D: Record Db; KeyName: Text; Op: Text; Facts: Text; Company: Text; begin
+                D.Get('SESSION'); Company := D.Info;
+                foreach KeyName in 'PK,LINE,SHARED'.Split(',') do foreach Op in 'FF,FL,F-,F+,FS,DESC'.Split(',') do begin
+                    Clear(Facts); Clear(D); D.K := CopyStr(KeyName + Op, 1, 30);
+                    if TryRead(CopyStr(Company, 1, 30), KeyName, Op, Facts) then D.Info := CopyStr(Facts, 1, 250) else D.Info := CopyStr('error:' + GetLastErrorText(), 1, 250);
+                    D.Insert(); end; end;
+            [TryFunction] local procedure TryRead(Company: Text[30]; KeyName: Text; Op: Text; var Facts: Text) var H: Record Head; begin
+                H.ChangeCompany(Company);
+                case KeyName of 'LINE': H.SetCurrentKey(Lines); 'SHARED': H.SetCurrentKey(SharedNo); end;
+                case Op of
+                    'FF': H.FindFirst(); 'FL': H.FindLast(); 'F-': H.Find('-'); 'F+': H.Find('+');
+                    else begin if Op = 'DESC' then H.Ascending(false);
+                        if H.FindSet() then repeat Facts += H.K; until H.Next() = 0; exit; end; end;
+                Facts := StrSubstNo('%1 %2/%3', H.K, H.Lines, H.SharedNo); end; }}
+        codeunit 60102 T {{ Subtype = Test;
+            [Test] procedure Cells() begin
+                Check('PK', 'A 0/0', 'C 0/0', 'ABC', 'CBA');
+                Check('LINE', 'B 0/0', 'A 2/0', 'BCA', 'ACB');
+                Check('SHARED', 'B 0/0', 'A 0/2', 'BCA', 'ACB'); end;
+            local procedure Check(KeyName: Text; First: Text; Last: Text; Up: Text; Down: Text) begin
+                Is(KeyName + 'FF', First); Is(KeyName + 'F-', First); Is(KeyName + 'FL', Last); Is(KeyName + 'F+', Last);
+                Is(KeyName + 'FS', Up); Is(KeyName + 'DESC', Down); end;
+            local procedure Is(K: Text; Expected: Text) var R: Record Db; begin
+                R.Get(CopyStr(K, 1, 30)); if R.Info <> Expected then Error('%1: %2, expected %3', K, R.Info, Expected); end; }}"
+    );
+    let o = outcomes(&src);
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
+}
+
+/// Runs `calc` in per-database install code that chose no company; the test passes when it answered `expected`.
+fn calculated_with_no_company(calc: &str, expected: &str) -> String {
+    format!(
+        "{SORTED}
+        codeunit 60908 Inst {{ Subtype = Install;
+            trigger OnInstallAppPerCompany() var L: Record Line; S: Record Shared; I: Integer; begin
+                L.K := 'A'; L.Insert(); for I := 1 to 2 do begin S.K := 'A'; S.No := I; S.Insert(); end; end;
+            trigger OnInstallAppPerDatabase() var D: Record Db; Facts: Text; begin
+                if not TryCalc(Facts) then Facts := GetLastErrorText(); D.Info := CopyStr(Facts, 1, 250); D.Insert(); end;
+            [TryFunction] local procedure TryCalc(var Facts: Text) var H: Record Head; R: RecordRef; F: FieldRef; begin
+                H.K := 'A'; {calc} end; }}
+        codeunit 60102 T {{ Subtype = Test; [Test] procedure Answer() var D: Record Db; begin
+            if not D.Get('') then Error('no row'); if D.Info <> '{expected}' then Error(D.Info); end; }}"
+    )
+}
+
+fn by_record(field: &str) -> String {
+    format!("H.CalcFields({field}); Facts := Format(H.{field});")
+}
+
+fn by_field_ref(field: &str) -> String {
+    format!("R.GetTable(H); F := R.Field(H.FieldNo({field})); F.CalcField(); Facts := Format(F.Value());")
+}
+
+// A FlowField of a record that names no company (assumption install-named-company-reads, the cells without a company): a compared
+// FlowField of the record is calculated first and its table is named, else the source table; a condition on an inner FlowField of a
+// per-company source table does not change that.
+#[test]
+fn a_flowfield_with_no_company_names_the_table_bc_reads_first() {
+    for (field, table) in [
+        ("SharedByOwn", "Line Words"),
+        ("MidByOwn", "Leaf Words"),
+        ("MidWithLeaf", "Mid Words"),
+    ] {
+        for calc in [by_record(field), by_field_ref(field)] {
+            let text = format!("You must choose a company before you can access the \"{table}\" table.");
+            let o = outcomes(&calculated_with_no_company(&calc, &text));
+            assert_eq!(o[0].1, Outcome::Pass, "{calc} {o:?}");
+        }
+    }
+    for calc in [by_record("SharedAll"), by_field_ref("SharedAll")] {
+        let o = outcomes(&calculated_with_no_company(&calc, "2"));
+        assert_eq!(o[0].1, Outcome::Pass, "{calc} {o:?}");
+    }
+}
+
+// A condition on a FlowField of a source table that is not per company: BC's install fails and no TryFunction catches it, so the
+// runner refuses, also for FieldRef.CalcField, which answered 2 (a pass BC does not have).
+#[test]
+fn a_shared_source_table_filtered_by_its_own_per_company_flowfield_ends_the_install() {
+    for calc in [by_record("SharedWithLine"), by_field_ref("SharedWithLine")] {
+        let o = super::tests::after_refused_of(&calculated_with_no_company(&calc, "2"), "T");
+        assert!(
+            o[0].3
+                .as_ref()
+                .is_some_and(|line| line.contains("(BC: the whole install fails")),
+            "{calc} {o:?}"
+        );
+    }
+}
+
+// Two compared FlowFields over two per-company tables: no cell says which table BC names. CalcFields refuses and
+// FieldRef.CalcField answers, both as before.
+#[test]
+fn a_flowfield_that_compares_two_per_company_flowfields_is_not_measured() {
+    let o = super::tests::after_refused_of(&calculated_with_no_company(&by_record("TwoOwn"), ""), "T");
+    assert!(
+        o[0].3
+            .as_ref()
+            .is_some_and(|line| line.contains("could not run: CalcFields on the per-company table Head with no")),
+        "{o:?}"
+    );
+    let o = outcomes(&calculated_with_no_company(&by_field_ref("TwoOwn"), "0"));
+    assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
 }

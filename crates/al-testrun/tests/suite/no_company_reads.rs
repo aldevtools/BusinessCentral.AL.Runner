@@ -57,7 +57,9 @@ codeunit 50313 "Dep Log Install"
 }
 table 50304 "Head" { fields { field(1; K; Code[10]) { }
     field(2; "Has Period"; Boolean) { FieldClass = FlowField; CalcFormula = exist("Accounting Period"); }
-    field(3; "Series Count"; Integer) { FieldClass = FlowField; CalcFormula = count("No. Series"); } } keys { key(PK; K) { } } }
+    field(3; "Series Count"; Integer) { FieldClass = FlowField; CalcFormula = count("No. Series"); }
+    field(4; Until; Date) { }
+    field(5; Periods; Integer) { FieldClass = FlowField; CalcFormula = count("Accounting Period" where("Starting Date" = field(upperlimit(Until)))); } } keys { key(PK; K) { } } }
 table 50305 "Head Log" { DataPerCompany = false; fields { field(1; K; Integer) { } field(2; Rows; Integer) { } } keys { key(PK; K) { } } }
 codeunit 50314 "Head Install"
 {
@@ -82,6 +84,18 @@ codeunit 50317 "Calc Install"
     trigger OnInstallAppPerDatabase() var S: Record "Session Company"; H: Record "Head"; L: Record "Head Log"; begin
         S.Get(0); H.ChangeCompany(S.Name); H.CalcFields("Has Period"); if H."Has Period" then L.Rows := 1; L.K := 3; L.Insert(); end;
 }
+codeunit 50318 "Sort Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerDatabase() var S: Record "Session Company"; H: Record "Head"; L: Record "Head Log"; begin
+        S.Get(0); H.ChangeCompany(S.Name); H.SetCurrentKey(Periods); H.FindFirst(); L.K := 4; L.Insert(); end;
+}
+codeunit 50319 "Sorted Walk Install"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerDatabase() var S: Record "Session Company"; H: Record "Head"; L: Record "Head Log"; begin
+        S.Get(0); H.ChangeCompany(S.Name); H.SetCurrentKey(Periods); if H.FindSet() then L.K := 5; L.Insert(); end;
+}
 codeunit 50320 "Log Tests"
 {
     Subtype = Test;
@@ -90,6 +104,8 @@ codeunit 50320 "Log Tests"
     [Test] procedure FlowFieldFilter() var L: Record "Head Log"; begin L.Get(1); if L.Rows <> 1 then Error('rows %1', L.Rows); end;
     [Test] procedure FlowFieldAuto() var L: Record "Head Log"; begin L.Get(2); if L.Rows = 0 then Error('rows %1', L.Rows); end;
     [Test] procedure FlowFieldCalc() var L: Record "Head Log"; begin L.Get(3); if L.Rows <> 1 then Error('rows %1', L.Rows); end;
+    [Test] procedure FlowFieldSort() var L: Record "Head Log"; begin L.Get(4); end;
+    [Test] procedure FlowFieldSortedWalk() var L: Record "Head Log"; begin L.Get(5); end;
     [Test] procedure DependencyRows() var L: Record "Dep Log"; begin L.Get(0); if L.Rows <> 2 then Error('rows %1', L.Rows); end;
 }
 "#;
@@ -139,6 +155,8 @@ fn a_named_company_is_read_in_a_partner_table_and_refused_in_a_microsoft_table()
         ("FlowFieldFilter", "a FlowField"),
         ("FlowFieldAuto", "a FlowField"),
         ("FlowFieldCalc", "a FlowField"),
+        ("FlowFieldSort", "a FlowField"),
+        ("FlowFieldSortedWalk", "a FlowField"),
     ] {
         let o = outcome(name);
         let why = format!("could not run: {read} on the Microsoft table");
