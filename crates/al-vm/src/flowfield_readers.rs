@@ -1,8 +1,8 @@
 //! Who reads a FlowField, for the formulas whose answer is measured for some readers only: a `-min`, a `-max` and a
 //! `-lookup`, and the upper limit of a FlowFilter (`field(upperlimit(F))`, `field(upperlimit(filter(F)))`).
 //!
-//! A `-lookup` of a Decimal is the reason the reader counts: `CalcFields` and `SetAutoCalcFields` show the looked-up value
-//! without the sign, and a filter or a key on the same FlowField compares it with the sign
+//! A `-lookup` of a Decimal is the reason the reader counts: `CalcFields`, and `SetAutoCalcFields` on a `Get`, show the
+//! looked-up value without the sign, and a filter or a key on the same FlowField compares it with the sign
 //! (corpus:"FFM Ops Tests"/FlowFieldFilter_SetRangeSetFilter_Group3: a header whose `NLkDecF` shows 10.5 passes `<-10`).
 //! A reader no test measures refuses. Entry points: `Session::reader_of`, `Session::signed_value`, `Session::upper_limit`,
 //! `Session::upper_limit_of_filter`, `Session::dates_match_no_integer`, `Session::asked_by_rows`.
@@ -22,8 +22,11 @@ use rust_decimal::Decimal;
 /// Who reads the value of a FlowField, as far as the formulas of this module are measured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Reader {
-    /// AL reads the value from a database record: `Record.CalcFields`, or a row read under `SetAutoCalcFields`.
+    /// `Record.CalcFields` of a database record.
     Shown,
+    /// `Record.Get` of a database record under `SetAutoCalcFields`. No test measures a signed
+    /// formula on the other reads (`FindSet`, `Next`, ...), and the sign depends on the reader, so they are [`Reader::Other`].
+    Got,
     /// A filter or the key of a database record compares the value: `Record.Count`, `FindSet` or `Next`.
     Compared,
     /// Any other reader, a temporary record, or a page background task (its query cache is not measured for these formulas).
@@ -40,7 +43,8 @@ impl Session {
         match stack.last() {
             Some(f) if f.temporary || self.in_worker() => Reader::Other,
             Some(f) => match f.asked {
-                Asked::CalcFields | Asked::CalcFieldsWider | Asked::AutoCalc => Reader::Shown,
+                Asked::CalcFields | Asked::CalcFieldsWider => Reader::Shown,
+                Asked::AutoGet => Reader::Got,
                 Asked::RowRead => Reader::Compared,
                 Asked::SourceRow | Asked::RecordFilter | Asked::Other => Reader::Other,
             },
@@ -55,6 +59,15 @@ impl Session {
             && f.calc
                 .as_ref()
                 .is_some_and(|c| c.negate && c.method == ir::CalcMethod::Lookup)
+    }
+
+    /// Who asks for the FlowFields of a row read into `rec` under `SetAutoCalcFields`: [`Asked::AutoGet`] for an AL `Record.Get`.
+    pub(crate) fn asked_by_auto_calc(&self, rec: &Rec) -> Asked {
+        if self.is_al_record_call(RecordOp::Get, rec) {
+            Asked::AutoGet
+        } else {
+            Asked::Other
+        }
     }
 
     /// Who asks for the FlowField `pos` of a row of `rec` that a filter or the key compares: [`Asked::RowRead`] for a `-lookup`
@@ -94,8 +107,8 @@ impl Session {
             // corpus:"FFM MinMax Tests"/FlowFieldNegatedMax_WhereConstFieldFilter_Values, corpus:"LT PnA CF Odd Tests"/Negated_MinMaxLookup).
             (M::Min | M::Max, RtType::Decimal, Reader::Shown) => Ok(turned(v)),
             // The looked-up value without the sign (corpus:"FFM Lookup Tests"/FlowFieldNegatedLookupDecimal_WhereConstFieldFilter_Values,
-            // corpus:"LT PnA CF Odd Tests"/Negated_MinMaxLookup; SetAutoCalcFields: corpus:"FFM Ops Tests"/SetAutoCalcFields_EveryKind_GetFindSetNext).
-            (M::Lookup, RtType::Decimal, Reader::Shown) => Ok(v),
+            // corpus:"LT PnA CF Odd Tests"/Negated_MinMaxLookup; SetAutoCalcFields and Get: corpus:"FFM Ops Tests"/SetAutoCalcFields_EveryKind_GetFindSetNext `get.more`).
+            (M::Lookup, RtType::Decimal, Reader::Shown | Reader::Got) => Ok(v),
             // With the sign (filter: corpus:"FFM Ops Tests"/FlowFieldFilter_SetRangeSetFilter_Group3; key:
             // corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder, corpus:"FFM Ops Tests"/FlowFieldSort_FlowFieldFirstThenStoredField_RowOrder).
             (M::Lookup, RtType::Decimal, Reader::Compared) => Ok(turned(v)),
@@ -166,7 +179,7 @@ impl Session {
             Some(_) => {}
         }
         unsupported(
-            "field(upperlimit(filter())) other than over a Date FlowFilter that is not set or holds a range of two dates, read by CalcFields or SetAutoCalcFields (not pinned)",
+            "field(upperlimit(filter())) other than over a Date FlowFilter that is not set or holds a range of two dates, read by CalcFields (not pinned)",
         )
     }
 
@@ -276,7 +289,7 @@ fn two_dates(e: &FilterExpr) -> bool {
 }
 
 /// The rows of a record ordered by a `-lookup` FlowField, for [`Session::scan`]: the place of the row `after` names by its
-/// primary key, whatever the buffer holds for the FlowField (`CalcFields` and `SetAutoCalcFields` put the value without the sign there).
+/// primary key, whatever the buffer holds for the FlowField (`CalcFields` puts the value without the sign there).
 /// Refused when the row left the rows.
 pub(crate) fn place_by_primary_key(rows: &[(Vec<Value>, Vec<Value>)], after: &[Value]) -> Result<Vec<Value>, Signal> {
     for (place, _) in rows {

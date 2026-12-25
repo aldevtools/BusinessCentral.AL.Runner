@@ -3,8 +3,8 @@ NFF Changed::SignedMin_CalcFields	PINNED corpus:"FFM MinMax Tests"/FlowFieldNega
 NFF Changed::SignedMax_CalcFields	PINNED corpus:"FFM MinMax Tests"/FlowFieldNegatedMax_WhereConstFieldFilter_Values
 NFF Changed::SignedMin_NoRow	PINNED corpus:"FFM MinMax Tests"/FlowFieldNegatedMin_NoMatchingRows_EmptyResult
 NFF Changed::SignedLookup_CalcFields	PINNED corpus:"FFM Lookup Tests"/FlowFieldNegatedLookupDecimal_WhereConstFieldFilter_Values
-NFF Changed::SignedLookup_CalcFieldsOfThree	PINNED corpus:"FFM Ops Tests"/SetAutoCalcFields_EveryKind_GetFindSetNext
-NFF Changed::SignedLookup_SetAutoCalcFields	PINNED corpus:"FFM Ops Tests"/SetAutoCalcFields_EveryKind_GetFindSetNext
+NFF Changed::SignedLookup_CalcFieldsOfThree	PINNED corpus:"FFM Lookup Tests"/FlowFieldNegatedLookupDecimal_WhereConstFieldFilter_Values
+NFF Changed::SignedLookup_SetAutoCalcFieldsGet	PINNED corpus:"FFM Ops Tests"/SetAutoCalcFields_EveryKind_GetFindSetNext
 NFF Changed::SignedLookup_CalcFieldsInTableCode	PINNED corpus:"FFM Lookup Tests"/FlowFieldNegatedLookupDecimal_WhereConstFieldFilter_Values
 NFF Changed::SignedLookup_FilterCount	PINNED corpus:"FFM Ops Tests"/FlowFieldFilter_SetRangeSetFilter_Group3
 NFF Changed::SignedLookup_FilterRows	PINNED corpus:"FFM Ops Tests"/FlowFieldFilter_SetRangeSetFilter_Group3
@@ -17,3 +17,4 @@ NFF Changed::UpperLimitOfFilter_NotSet	PINNED corpus:"FFM SumAvg Tests"/FlowFiel
 NFF Changed::UpperLimit_DecimalFromValue	PINNED corpus:"FFM SumAvg Tests"/FlowFieldSum_WhereUpperLimit_UnsetAndSet
 NFF Changed::UpperLimit_LastTwoEnumMembers	PINNED corpus:"FFM CountExist Tests"/FlowFieldCount_WhereUpperLimit_UnsetAndSet
 NFF Changed::DateRangeOverIntegerField	PINNED corpus:"FFM SumAvg Tests"/FlowFieldSum_WhereMixed_UnsetAndSet
+NFF Changed::UpperLimit_LastTwoMembersOfAnExtendedEnum	PINNED corpus:"FFM CountExist Tests"/FlowFieldCount_WhereUpperLimit_UnsetAndSet

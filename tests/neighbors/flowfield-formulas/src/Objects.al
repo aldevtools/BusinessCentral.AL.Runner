@@ -6,6 +6,18 @@ enum 50100 "NFF State"
     value(2; Held) { }
 }
 
+enum 50101 "NFF More"
+{
+    Extensible = true;
+    value(0; First) { }
+    value(1; Second) { }
+}
+
+enumextension 50101 "NFF More Third" extends "NFF More"
+{
+    value(2; Third) { }
+}
+
 table 50100 "NFF Line"
 {
     fields
@@ -16,6 +28,7 @@ table 50100 "NFF Line"
         field(4; Qty; Integer) { }
         field(5; Day; Date) { }
         field(6; State; Enum "NFF State") { }
+        field(7; More; Enum "NFF More") { }
     }
 
     keys
@@ -33,6 +46,7 @@ table 50101 "NFF Head"
         field(3; DateF; Date) { FieldClass = FlowFilter; }
         field(4; DecF; Decimal) { FieldClass = FlowFilter; }
         field(5; StateF; Enum "NFF State") { FieldClass = FlowFilter; }
+        field(6; MoreF; Enum "NFF More") { FieldClass = FlowFilter; }
         field(10; Low; Decimal) { FieldClass = FlowField; CalcFormula = min("NFF Line".Amt where(Owner = field("Code"))); }
         field(11; High; Decimal) { FieldClass = FlowField; CalcFormula = max("NFF Line".Amt where(Owner = field("Code"))); }
         field(12; Look; Decimal) { FieldClass = FlowField; CalcFormula = lookup("NFF Line".Amt where(Owner = field("Code"))); }
@@ -41,7 +55,6 @@ table 50101 "NFF Head"
         field(15; NMax; Decimal) { FieldClass = FlowField; CalcFormula = -max("NFF Line".Amt where(Owner = field("Code"))); }
         field(16; NLook; Decimal) { FieldClass = FlowField; CalcFormula = -lookup("NFF Line".Amt where(Owner = field("Code"))); }
         field(17; NTotal; Decimal) { FieldClass = FlowField; CalcFormula = -sum("NFF Line".Amt where(Owner = field("Code"))); }
-        field(18; NCount; Integer) { FieldClass = FlowField; CalcFormula = -count("NFF Line" where(Owner = field("Code"))); }
         field(19; NExist; Boolean) { FieldClass = FlowField; CalcFormula = -exist("NFF Line" where(Owner = field("Code"))); }
         field(20; NMinInt; Integer) { FieldClass = FlowField; CalcFormula = -min("NFF Line".Qty where(Owner = field("Code"))); }
         field(21; UpTo; Decimal) { FieldClass = FlowField; CalcFormula = sum("NFF Line".Amt where(Day = field(upperlimit(DateF)))); }
@@ -51,6 +64,7 @@ table 50101 "NFF Head"
         field(25; InRange; Decimal) { FieldClass = FlowField; CalcFormula = sum("NFF Line".Amt where(Day = field(filter(DateF)))); }
         field(26; Mixed; Decimal) { FieldClass = FlowField; CalcFormula = sum("NFF Line".Amt where(Qty = field(filter(DateF)))); }
         field(27; OverSigned; Integer) { FieldClass = FlowField; CalcFormula = count("NFF Line" where(Amt = field(NLook))); }
+        field(28; UpToMore; Integer) { FieldClass = FlowField; CalcFormula = count("NFF Line" where(More = field(upperlimit(MoreF)))); }
     }
 
     keys

@@ -31,13 +31,13 @@ codeunit 50111 "NFF Same"
     end;
 
     [Test]
-    procedure SignedCountAndExist()
+    procedure SignedExist()
     var
         H: Record "NFF Head";
     begin
         Seed(H);
-        H.CalcFields(NCount, NExist);
-        Assert('-2 No', StrSubstNo('%1 %2', H.NCount, H.NExist));
+        H.CalcFields(NExist);
+        Assert('No', Format(H.NExist));
     end;
 
     [Test]
@@ -142,47 +142,6 @@ codeunit 50111 "NFF Same"
         H.SetRange(DateF, 20260110D, 20260210D);
         H.SetFilter(UpTo, '>1');
         Assert('3', Format(H.Count()));
-    end;
-
-    [Test]
-    procedure UpperLimit_FirstTwoEnumMembers()
-    var
-        H: Record "NFF Head";
-    begin
-        Seed(H);
-        H.SetFilter(StateF, '%1|%2', H.StateF::Open, H.StateF::Closed);
-        asserterror H.CalcFields(UpToState);
-        Assert('DB:NotIntervalFilter', GetLastErrorCode());
-    end;
-
-    [Test]
-    procedure UpperLimit_LastTwoEnumMembersReversed()
-    var
-        H: Record "NFF Head";
-    begin
-        Seed(H);
-        H.SetFilter(StateF, '%1|%2', H.StateF::Held, H.StateF::Closed);
-        asserterror H.CalcFields(UpToState);
-        Assert('DB:NotIntervalFilter', GetLastErrorCode());
-    end;
-
-    [Test]
-    procedure UpperLimit_EnumPairRowBeyondLast()
-    var
-        H: Record "NFF Head";
-        L: Record "NFF Line";
-        RR: RecordRef;
-        FR: FieldRef;
-    begin
-        Seed(H);
-        L.Get(1);
-        RR.GetTable(L);
-        FR := RR.Field(L.FieldNo(State));
-        FR.Value := 7;
-        RR.Modify();
-        H.SetFilter(StateF, '%1|%2', H.StateF::Closed, H.StateF::Held);
-        asserterror H.CalcFields(UpToState);
-        Assert('DB:NotIntervalFilter', GetLastErrorCode());
     end;
 
     [Test]

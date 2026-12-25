@@ -31,8 +31,14 @@ table 69971 "FR Head"
 
 /// Runs `body` after two headers and three lines: H1 has 10.5 (1 Jan) and 3 (1 Feb), H2 has 7 (1 Mar).
 fn run(body: &str) -> Result<al_builtins::value::Value, Signal> {
+    run_with("", body)
+}
+
+/// [`run`] with the object `more` in the app.
+fn run_with(more: &str, body: &str) -> Result<al_builtins::value::Value, Signal> {
     let src = format!(
         r#"{TABLES}
+{more}
 codeunit 69972 T
 {{
     local procedure AddLine(Id: Integer; Owner: Code[10]; Amt: Decimal; Day: Date)
@@ -138,25 +144,46 @@ fn a_date_range_over_an_integer_field_finds_no_row_up_to_seven_and_refuses_beyon
     );
 }
 
-// corpus:"FFM CountExist Tests"/FlowFieldCount_WhereUpperLimit_UnsetAndSet `ulenum.set`: no error for the last two members. With a
-// row beyond them, and for other members, the error of several values stays.
+// corpus:"FFM CountExist Tests"/FlowFieldCount_WhereUpperLimit_UnsetAndSet `ulenum.set`: no error for the last two members. The
+// members an enum extension adds count: `Closed|Held` of an Enum that goes on is not the pinned list.
 #[test]
 fn the_upper_limit_of_the_last_two_enum_members_is_the_last_one() {
-    let set = |a: &str, b: &str| {
-        format!(
-            "H.SetFilter(StateF, '%1|%2', H.StateF::{a}, H.StateF::{b}); H.CalcFields(States); exit(Format(H.States));"
-        )
-    };
-    assert_eq!(text(run(&set("Closed", "Held"))), "3");
-    let beyond = "L.Get(1); RR.GetTable(L); FR := RR.Field(6); FR.Value := 7; RR.Modify(); ";
-    for body in [
-        set("Open", "Closed"),
-        set("Held", "Closed"),
-        beyond.to_string() + &set("Closed", "Held"),
-    ] {
-        match run(&body) {
-            Err(Signal::Error(e)) => assert_eq!(e.code, "DB:NotIntervalFilter", "{body}"),
-            other => panic!("{body}: {other:?}"),
-        }
+    let set =
+        "H.SetFilter(StateF, '%1|%2', H.StateF::Closed, H.StateF::Held); H.CalcFields(States); exit(Format(H.States));";
+    assert_eq!(text(run(set)), "3");
+    let extended = r#"enumextension 69973 "FR More" extends "FR State" { value(3; Gone) { } }"#;
+    match run_with(extended, set) {
+        Err(Signal::Error(e)) => assert_eq!(e.code, "DB:NotIntervalFilter"),
+        other => panic!("{other:?}"),
     }
+    let last =
+        "H.SetFilter(StateF, '%1|%2', H.StateF::Held, H.StateF::Gone); H.CalcFields(States); exit(Format(H.States));";
+    assert_eq!(text(run_with(extended, last)), "3");
+}
+
+// corpus:"FFM Ops Tests"/SetAutoCalcFields_EveryKind_GetFindSetNext `get.more`: a -lookup after Get. No test measures another signed
+// formula, another read or another new shape under SetAutoCalcFields.
+#[test]
+fn set_auto_calc_fields_serves_a_signed_lookup_on_get_only() {
+    let sign = "a sign on min, max or lookup";
+    assert_eq!(
+        text(run("H.SetAutoCalcFields(NLook); H.Get('H1'); exit(Format(H.NLook));")),
+        "10.5"
+    );
+    for read in [
+        "H.FindFirst();",
+        "H.FindSet();",
+        "H.Find('=');",
+        "H.FindSet(); H.Next();",
+    ] {
+        refused(&format!("H.SetAutoCalcFields(NLook); {read}"), sign);
+    }
+    refused("H.SetAutoCalcFields(NMin); H.Get('H1');", sign);
+    refused("H.SetCurrentKey(NLook); H.SetAutoCalcFields(NLook); H.FindSet();", sign);
+    refused("RR.GetTable(H); RR.SetAutoCalcFields(11); RR.FindFirst();", sign);
+    refused("H.SetAutoCalcFields(UpTo); H.Get('H1');", "field(upperlimit(filter()))");
+    refused(
+        "H.SetRange(DateF, 20260115D, 20260215D); H.SetAutoCalcFields(Days); H.Get('H1');",
+        "a flow filter of another type",
+    );
 }

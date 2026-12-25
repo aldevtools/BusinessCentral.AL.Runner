@@ -55,8 +55,8 @@ pub(crate) enum Asked {
     /// `Record.CalcFields` as AL wrote it, in a form [`Asked::CalcFields`] leaves out: several fields, or page, table or other
     /// code on the call stack.
     CalcFieldsWider,
-    /// A row read into a record with `SetAutoCalcFields`.
-    AutoCalc,
+    /// `Record.Get` under `SetAutoCalcFields` (`Session::asked_by_auto_calc`).
+    AutoGet,
     /// A filter or the key compares a `-lookup` FlowField of a row (`Session::asked_by_rows`).
     RowRead,
     /// Any other caller: a query, a page, a field(..) condition, a FlowField key.
@@ -1569,7 +1569,7 @@ impl Session {
         // A temporary record loads an auto-calculated Blob like a stored row (corpus:"LT TB Temporary Blob":
         // Temporary_SetAutoCalcFields_ThenFind).
         self.permission_autocalc = true;
-        let r = self.calc_fields_asked(rec, &auto, Asked::AutoCalc);
+        let r = self.calc_fields_asked(rec, &auto, self.asked_by_auto_calc(rec));
         self.permission_autocalc = false;
         r
     }

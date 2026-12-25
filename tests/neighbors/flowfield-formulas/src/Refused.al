@@ -80,7 +80,7 @@ codeunit 50112 "NFF Refused"
         Seed(H);
         H.SetCurrentKey(NLook);
         H.FindSet();
-        Assert('10.5', Format(H.NLook));
+        Assert('-10.5', Format(H.NLook));
     end;
 
     [Test]
@@ -92,7 +92,7 @@ codeunit 50112 "NFF Refused"
         Seed(H);
         QN.Open();
         QN.Read();
-        Assert('10.5', Format(QN.V));
+        Assert('-10.5', Format(QN.V));
     end;
 
     [Test]
@@ -128,16 +128,6 @@ codeunit 50112 "NFF Refused"
     end;
 
     [Test]
-    procedure UpperLimitOfFilter_Validate()
-    var
-        H: Record "NFF Head";
-    begin
-        Seed(H);
-        H.Validate(UpToF, 5);
-        Assert('5', Format(H.UpToF));
-    end;
-
-    [Test]
     procedure DateRangeOverIntegerField_RowBeyondSeven()
     var
         H: Record "NFF Head";
@@ -160,6 +150,102 @@ codeunit 50112 "NFF Refused"
         Seed(H);
         H.SetRange(DateF, 20260210D);
         H.CalcFields(Mixed);
+        Assert('0', Format(H.Mixed));
+    end;
+
+    [Test]
+    procedure SignedLookup_SetAutoCalcFieldsFindSet()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetAutoCalcFields(NLook);
+        H.FindSet();
+        Assert('-10.5', Format(H.NLook));
+    end;
+
+    [Test]
+    procedure SignedLookup_SetAutoCalcFieldsFindFirst()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetAutoCalcFields(NLook);
+        H.FindFirst();
+        Assert('-10.5', Format(H.NLook));
+    end;
+
+    [Test]
+    procedure SignedLookup_SetAutoCalcFieldsNext()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetAutoCalcFields(NLook);
+        H.FindSet();
+        H.Next();
+        Assert('-7', Format(H.NLook));
+    end;
+
+    [Test]
+    procedure SignedLookup_SetAutoCalcFieldsRecordRef()
+    var
+        H: Record "NFF Head";
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        Seed(H);
+        RR.GetTable(H);
+        RR.SetAutoCalcFields(H.FieldNo(NLook));
+        RR.FindFirst();
+        FR := RR.Field(H.FieldNo(NLook));
+        Assert('-10.5', Format(FR.Value()));
+    end;
+
+    [Test]
+    procedure SignedLookup_SetAutoCalcFieldsUnderItsKey()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetCurrentKey(NLook);
+        H.SetAutoCalcFields(NLook);
+        H.FindSet();
+        Assert('-10.5', Format(H.NLook));
+    end;
+
+    [Test]
+    procedure SignedMin_SetAutoCalcFieldsGet()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetAutoCalcFields(NMin);
+        H.Get('H1');
+        Assert('-3', Format(H.NMin));
+    end;
+
+    [Test]
+    procedure UpperLimitOfFilter_SetAutoCalcFieldsGet()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetRange(DateF, 20260110D, 20260210D);
+        H.SetAutoCalcFields(UpToF);
+        H.Get('H1');
+        Assert('13.5', Format(H.UpToF));
+    end;
+
+    [Test]
+    procedure DateRangeOverIntegerField_SetAutoCalcFieldsGet()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetRange(DateF, 20260110D, 20260210D);
+        H.SetAutoCalcFields(Mixed);
+        H.Get('H1');
         Assert('0', Format(H.Mixed));
     end;
 

@@ -56,17 +56,6 @@ codeunit 50110 "NFF Changed"
     end;
 
     [Test]
-    procedure SignedLookup_SetAutoCalcFields()
-    var
-        H: Record "NFF Head";
-    begin
-        Seed(H);
-        H.SetAutoCalcFields(NLook, NMin);
-        H.Get('H2');
-        Assert('7 -7', StrSubstNo('%1 %2', H.NLook, H.NMin));
-    end;
-
-    [Test]
     procedure SignedLookup_CalcFieldsInTableCode()
     var
         H: Record "NFF Head";
@@ -196,6 +185,28 @@ codeunit 50110 "NFF Changed"
         H.SetRange(DateF, 20260110D, 20260210D);
         H.CalcFields(Mixed);
         Assert('0', Format(H.Mixed));
+    end;
+
+    [Test]
+    procedure SignedLookup_SetAutoCalcFieldsGet()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetAutoCalcFields(NLook);
+        H.Get('H2');
+        Assert('7', Format(H.NLook));
+    end;
+
+    [Test]
+    procedure UpperLimit_LastTwoMembersOfAnExtendedEnum()
+    var
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        H.SetFilter(MoreF, '%1|%2', H.MoreF::Second, H.MoreF::Third);
+        H.CalcFields(UpToMore);
+        Assert('3', Format(H.UpToMore));
     end;
 
     local procedure Seed(var H: Record "NFF Head")
