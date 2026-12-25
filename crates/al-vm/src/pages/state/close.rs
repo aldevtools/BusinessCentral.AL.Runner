@@ -79,6 +79,9 @@ pub struct CloseOutcome {
     retries_once_corrected: bool,
     /// The client's save at a close runs now (`Session::close_save_row`).
     pub saving: bool,
+    /// The save at this close is the one of a request page's edited row: it runs the modify code also when the values are the
+    /// stored ones (`Session::request_edit_at_close` sets it, `request_edit_saved` clears it).
+    pub request_edit: bool,
     /// A `TestPage.Close()` in the modal page's handler was refused by OnQueryClosePage and closed the TestPage all the same.
     test_vetoed_in_handler: bool,
     /// A `TestPage.Close()` in the modal page's handler closed the page (no veto).

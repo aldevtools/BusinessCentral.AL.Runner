@@ -734,9 +734,11 @@ impl Session {
         // Y45SaveBeforeAction.al:371 Card_SetSameName_Action `pM old/old;...;eAM`), Close does not (handlers/
         // corpus:"SVM Tests" SetValue_WithTheSameValue_DoesNotRunOnModify). Other steps keep the Close rule.
         // So does the part read after the typed insert after New(): a Name set back to '' still runs OnModify (corpus PR
-        // 2610 "NSI Tests"/*_NameBlank_PartValue).
+        // 2610 "NSI Tests"/*_NameBlank_PartValue), and OK or Cancel on a request page (`request_edit_at_close`).
         let set_value_held = std::mem::take(&mut st.borrow_mut().set_value_held)
-            && (st.borrow().running_action.is_some() || st.borrow().typed_new_row == TypedRow::Saving);
+            && (st.borrow().running_action.is_some()
+                || st.borrow().typed_new_row == TypedRow::Saving
+                || st.borrow().close.request_edit);
         if Self::same_values(&rec.borrow().fields, &self.page_xrec_fields(st)) && !set_value_held {
             st.borrow_mut().dirty = false;
             return Ok(None);
@@ -831,9 +833,11 @@ impl Session {
         // record/PWTableGlobals.al:408-431: OnModify reads Counter 0 though the action set 7).
         self.reset_table_globals(&rec)?;
         self.pages.page_xrec = Some(self.page_xrec_fields(st));
+        self.pages.request_page_modify = st.borrow().close.request_edit;
         let changes_before = self.store.change_counter();
         let modified = self.record_op(RecordOp::Modify, &rec, &mut [Value::Boolean(true)]);
         self.pages.page_xrec = None;
+        self.pages.request_page_modify = false;
         // The page keeps the row it read; when code behind it has changed that row since, whether the client has read it again
         // first is not pinned (no corpus page test reaches DB:RecordChanged), so the page's own save refuses rather than fails.
         if let Err(Signal::Error(e)) = &modified {

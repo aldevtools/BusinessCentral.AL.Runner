@@ -289,6 +289,8 @@ fn the_request_page_opens_on_the_row_onopenpage_left_rec_on_and_ok_writes_a_type
     let rt = outcomes();
     assert_eq!(outcome(&rt, 50533, "ModifyAndInsert"), Outcome::Pass);
     assert_eq!(outcome(&rt, 50533, "TypedAtOk"), Outcome::Pass);
+    // A table with OnModify: the row is written too (corpus PR 2814 `RequestPage_DbTableCode_Run_SetOne_OK_RowWritten`).
+    assert_eq!(outcome(&rt, 50536, "Hooked"), Outcome::Pass);
 }
 
 #[test]
@@ -297,7 +299,6 @@ fn what_the_corpus_does_not_pin_is_refused() {
     for (codeunit, name, says) in [
         (50534, "NoRow", "key no row has"),
         (50535, "Filtered", "filter"),
-        (50536, "Hooked", "changed row"),
         (50537, "Raises", "error out of the OnOpenPage"),
     ] {
         match outcome(&rt, codeunit, name) {

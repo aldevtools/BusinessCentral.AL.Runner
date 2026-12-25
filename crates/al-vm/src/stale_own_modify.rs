@@ -337,9 +337,12 @@ impl Session {
         rec: &Rec,
         xrec: Option<&Rec>,
         stored: Option<&[Value]>,
-        (run, ret_used): (bool, bool),
+        (request_page, run, ret_used): (bool, bool, bool),
         entry: (&[Value], Option<&Value>, u64),
     ) -> Result<Option<i64>, Signal> {
+        if request_page {
+            self.request_page_global_modify(t, rec, xrec)?;
+        }
         let before_callback =
             (!run && !ret_used && !rec.borrow().temporary && self.global_enabled(t, GlobalOp::Modify)?)
                 .then(|| self.failed_insert_hook_buffer(rec, 1))

@@ -45,7 +45,9 @@ pub(super) enum ModifyCaller {
     ModifyAllRow,
     /// The Modify statement of AL code on a RecordRef.
     RecordRefStatement,
-    /// A page save, ModifyAll(.., false) row by row, the platform's own Modify.
+    /// The save of a row edited on a report's request page (`PageClients::request_page_modify`).
+    RequestPage,
+    /// Any other page save, ModifyAll(.., false) row by row, the platform's own Modify.
     Other,
 }
 
@@ -153,7 +155,9 @@ impl Write {
 impl Session {
     /// Who calls the Modify starting now; takes its mark (`TxState::write_of_al`).
     pub(super) fn take_modify_caller(&mut self) -> ModifyCaller {
-        if self.take_write_of_al(WriteOfAl::Modify) {
+        if std::mem::take(&mut self.pages.request_page_modify) {
+            ModifyCaller::RequestPage
+        } else if self.take_write_of_al(WriteOfAl::Modify) {
             ModifyCaller::Statement
         } else if self.take_write_of_al(WriteOfAl::ModifyAllRow) {
             ModifyCaller::ModifyAllRow

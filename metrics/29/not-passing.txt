@@ -6556,15 +6556,6 @@
 94251 Y81_Letters_FollowingToday
 94251 Y81_Letters_TFamily
 94251 Y81_Y_InRanges
-94295 Y80_RX_NextSet_Cancel
-94295 Y80_RX_NextSet_OK
-94295 Y80_RX_Next_OK
-94295 Y80_RX_SetBoth_Cancel
-94295 Y80_RX_SetBoth_OK
-94295 Y80_RX_SetTwice_Cancel
-94295 Y80_RX_SetTwice_OK
-94295 Y80_RX_SetTxt_Cancel
-94295 Y80_RX_SetTxt_OK
 94575 R6806_ABL_OtherBNextFirst
 94575 R6806_ABL_OtherBNextFirstAfterCancel
 94575 R6806_ABL_ResourcesNextFirst

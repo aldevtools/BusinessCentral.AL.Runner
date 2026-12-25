@@ -13,7 +13,8 @@
 //! - A database event is raised only when `GetDatabaseTableTriggerSetup` enabled it for the table
 //!   ("when database triggers are enabled", :125-165).
 //! - `OnGlobalInsert`, `OnGlobalModify` and `OnGlobalDelete` are not published in BC 27.5 and 28.1,
-//!   even when `GetGlobalTableTriggerMask` answers 15; `OnGlobalRename` is (:125-165).
+//!   even when `GetGlobalTableTriggerMask` answers 15, for a write of AL code; `OnGlobalRename` is (:125-165). The save of a
+//!   row edited on a report's request page raises `OnGlobalModify` (`request_page_global_modify`).
 //! - With the mask 4 alone and OnDatabaseDelete the one database event on, neither `DeleteAll` nor `Delete` raises
 //!   `OnGlobalDelete` (corpus:"DRO Probe"/AllRowCode_PrimaryKey_Order, corpus:"DRO Probe"/AllRowCode_SingleDelete_Control).
 //!   Only the writes that probe makes run there ([`GlobalSetup::delete_mask`]).
@@ -332,6 +333,40 @@ impl Session {
         self.global_setup(&t).is_ok_and(|s| {
             s.answer() == [false; 6] && s.uses.read.is_empty() && s.uses.wrote.is_empty() && !s.uses.wrote_not_single
         })
+    }
+
+    /// Whether `GetGlobalTableTriggerMask` turned `OnGlobalModify` on for table `t`. Of the masks with the Rename bit only all
+    /// four low bits are served (`ask_global_setup`), so Modify's is on with it.
+    pub(crate) fn request_page_modify_raised(&mut self, t: &TableDef) -> Result<bool, Signal> {
+        Ok(self.engine.events.has_global_triggers && self.global_setup(t)?.global_rename)
+    }
+
+    /// Raises `OnGlobalModify` for the save of a row edited on a report's request page, after the table's own trigger and before
+    /// `OnDatabaseModify`: BC raises it there and not for a Modify of AL code (assumption `request-page-edited-row-written`,
+    /// corpus PR 2814 `RequestPage_DbTableCode_*`). `xrec` is the xRec of the table's OnModify.
+    pub(crate) fn request_page_global_modify(
+        &mut self,
+        t: &TableDef,
+        rec: &Rec,
+        xrec: Option<&Rec>,
+    ) -> Result<(), Signal> {
+        if rec.borrow().temporary || !self.request_page_modify_raised(t)? {
+            return Ok(());
+        }
+        let Some(x) = xrec else {
+            return unsupported("Global Triggers: a request page save without its old row");
+        };
+        let call = EventCall {
+            object: self.engine.events.global_key,
+            event: "onglobalmodify",
+            element: None,
+            isolated: false,
+            names: &names(&["RecRef", "xRecRef"]),
+            sender: None,
+        };
+        crate::object_ids::declared_id(self.engine.program.objects[t.object as usize].id)?;
+        let mut args = [crate::refs::record_ref_shared(rec), crate::refs::record_ref_value(x)];
+        self.raise_global(&call, &mut args)
     }
 
     /// Raises the `Global Triggers` events of `op` on the record `rec` (`xrec`: the old row of a

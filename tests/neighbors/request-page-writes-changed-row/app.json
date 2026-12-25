@@ -1,0 +1,10 @@
+{
+  "id": "5b1f0f5e-3c7e-4c0e-8f53-118530000001",
+  "name": "NB Request Row",
+  "publisher": "Neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "idRanges": [{ "from": 50100, "to": 50149 }],
+  "runtime": "16.0"
+}
