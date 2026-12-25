@@ -1,5 +1,4 @@
 # key	entry
-LT CopyArray Self Dict::VARIANT_DICTIONARY_P1	ASSUMED copy-array-same-array (corpus PR 2770)
 LT CopyStream Zip Sources::HTTP_DOCX_NO_IMPORT	ASSUMED copy-stream-resource-content-stays (corpus PR 2770)
 LT CopyStream Zip Sources::HTTP_FAKEZIP_NO_IMPORT	ASSUMED copy-stream-resource-content-stays (corpus PR 2770)
 LT CopyStream Zip Sources::HTTP_PPTX_NO_IMPORT	ASSUMED copy-stream-resource-content-stays (corpus PR 2770)
