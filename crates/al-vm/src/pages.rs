@@ -230,6 +230,7 @@ mod filter;
 mod filter_enum;
 mod filter_eq_text;
 mod filter_link_numbers;
+mod filter_new_line;
 mod filter_option_ne;
 mod filter_reading;
 mod first_last_stays;

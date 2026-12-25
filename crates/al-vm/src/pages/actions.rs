@@ -1498,6 +1498,9 @@ impl Session {
     /// new-row line, a list or a card opened for view that shows nothing (corpus:"LT PnG Show Row", corpus:"W1 Show Row Tests").
     /// A page with OnFindRecord or OnNextRecord, a part, a host of parts, and a page with an edit pending are not this shape.
     fn empty_page_shape(&mut self, st: &St) -> Result<Option<EmptyShape>, Signal> {
+        if self.on_filter_line(st) {
+            return Ok(Some(EmptyShape::FilterLine));
+        }
         let shape = {
             let s = st.borrow();
             if !s.open || s.host.is_some() || !s.parts.is_empty() || !s.window.is_empty() || s.dirty {
@@ -1641,6 +1644,9 @@ impl Session {
     /// `List.AGR(,);ReadTable(,No);...`), and nothing when the view is still empty (corpus:"LT PnG Show Row"/QG_ViewEmptyList_InsertViaRec_StepLog).
     /// Rows stored before the action are pinned for no other shape.
     fn empty_page_before_action(&mut self, st: &St, shape: EmptyShape) -> Result<(), Signal> {
+        if shape == EmptyShape::FilterLine {
+            return self.filter_line_before_action(st);
+        }
         let n = self.view_row_count(st)?;
         match (shape, n) {
             (_, 0) => Ok(()),
@@ -1701,6 +1707,15 @@ impl Session {
         if !st.borrow().open {
             return Ok(false);
         }
+        if shape == EmptyShape::FilterLine && self.filter_line_after_action(st)? {
+            return Ok(true);
+        }
+        // An empty view that holds at most one row after the action: the pins of any empty list.
+        let shape = if shape == EmptyShape::FilterLine {
+            EmptyShape::EditList
+        } else {
+            shape
+        };
         let n = self.view_row_count(st)?;
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;
@@ -2056,7 +2071,9 @@ impl Session {
         let Some(start) = filters_before else {
             return Ok(false);
         };
-        if self.validate_view_refresh(st, without_curr, without_parts)? {
+        if self.validate_view_refresh(st, without_curr, without_parts)?
+            || self.filter_refresh_from_new_line(st, &start, without_curr)?
+        {
             return Ok(true);
         }
         let shape = {
@@ -2072,13 +2089,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         let now = rec.borrow().filters.clone();
-        let same = start.filters.len() == now.len()
-            && start.filters.iter().zip(&now).all(|(a, b)| {
-                a.field == b.field
-                    && a.group == b.group
-                    && matches!((self.filter_text(&a.expr), self.filter_text(&b.expr)), (Ok(x), Ok(y)) if x == y)
-            });
-        if same {
+        if self.same_filters(&start.filters, &now) {
             return self.same_filters_on_empty_new_line(st, without_curr, without_parts);
         }
         match (self.declares(st, "onfindrecord"), self.declares(st, "onnextrecord")) {
@@ -3245,6 +3256,8 @@ pub(super) fn action_error_code(code: &str, message: &str) -> String {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum EmptyShape {
     EditList,
+    /// The new-row line of `filter_new_line.rs`.
+    FilterLine,
     View,
     ViewCard,
 }

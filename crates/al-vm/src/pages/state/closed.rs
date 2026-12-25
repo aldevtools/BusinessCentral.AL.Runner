@@ -196,6 +196,7 @@ closed_check! {
     empty_list_row_behind: !*empty_list_row_behind,
     empty_list_rec_left: empty_list_rec_left.is_empty(),
     empty_list_action_pinned: !*empty_list_action_pinned,
+    filter_line: filter_line.is_none(),
     action_landed_on_new_row: !*action_landed_on_new_row,
     card_landed: !*card_landed,
     card_landed_flag_field: card_landed_flag_field.is_none(),
