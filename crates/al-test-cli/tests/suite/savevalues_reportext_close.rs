@@ -132,6 +132,8 @@ fn a_run_on_values_taken_at_first_use_is_flagged() {
         "DeleteAll_AfterUseRequestPage_RunWithoutPage",
         "DeleteAll_AfterAGetter_RunWithoutPage",
         "DeleteAll_AfterASetter_RunWithoutPage",
+        "Global_FailedRunWithoutPage",
+        "Global_LaterRunAfterDeleteAll",
     ] {
         assert_eq!(ids(test), [Assumption::ReportExtSaveValues], "{test}");
     }

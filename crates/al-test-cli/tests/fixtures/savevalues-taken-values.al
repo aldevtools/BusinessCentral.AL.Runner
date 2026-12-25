@@ -20,6 +20,18 @@ report 50890 "SVT Saved"
     var
         Qty: Integer;
         Note: Text[30];
+        Fail: Boolean;
+
+    trigger OnPreReport()
+    begin
+        if Fail then
+            Error('stop');
+    end;
+
+    procedure SetFail(NewFail: Boolean)
+    begin
+        Fail := NewFail;
+    end;
 
     procedure GetQty(): Integer
     begin
@@ -48,6 +60,7 @@ codeunit 50890 T
 
     var
         Mode: Option Store,Read;
+        Kept: Report "SVT Saved";
 
     // First: no earlier test has stored a value.
     [Test]
@@ -202,6 +215,28 @@ codeunit 50890 T
         Saved.UseRequestPage(false);
         Saved.RunModal();
         Same(Saved, 7);
+    end;
+
+    // `Kept` is a global of the codeunit, so the second test runs the variable the first one started. Only a run that failed
+    // can be started again (`report-variable-started-once`).
+    [Test]
+    [HandlerFunctions('PageHandler')]
+    procedure Global_FailedRunWithoutPage()
+    begin
+        Store();
+        Kept.UseRequestPage(false);
+        Kept.SetFail(true);
+        asserterror Kept.RunModal();
+        Same(Kept, 7);
+    end;
+
+    [Test]
+    procedure Global_LaterRunAfterDeleteAll()
+    begin
+        DeleteRows();
+        Kept.SetFail(false);
+        Kept.RunModal();
+        Same(Kept, 7);
     end;
 
     local procedure Store()

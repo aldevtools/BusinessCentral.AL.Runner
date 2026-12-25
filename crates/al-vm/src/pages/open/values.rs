@@ -18,6 +18,9 @@ pub(crate) struct Taken {
     stored: Saved,
     /// Until the variable is started: its variables (owner, slot) that still hold a stored value other than their first one.
     changed: Vec<(Option<usize>, usize)>,
+    /// It was started while `changed` named a variable. A later start of the same instance, possible after a failed RunModal,
+    /// runs on the same values.
+    started_on_stored: bool,
 }
 
 /// What a SaveValues page stored when it closed (`PageClients::saved_values`).
@@ -321,7 +324,7 @@ impl Session {
     /// "RPT SVX First Use Tests" Own_*, Ext_*). The caller's value over the stored one: corpus:"LT P147 SaveValues Tests"
     /// P147_Text_StoredVsCaller_Ok, P147_Boolean_CallerFalseOverStoredTrue, P147_Option_CallerSelectedOverStoredAll; a variable the
     /// caller leaves alone keeps the stored value: corpus:"LT SVO Tests" SaveValues_CallerProcedureOnly_EditableFalse_SecondRun.
-    /// The filters of the data items stay with the run, where a view wins over them (`restore_values`). An extension that does not
+    /// The filters of the data items are taken here too and go on the records at the run (`with_taken_filters`). An extension that does not
     /// change the run gets its instance, and its stored values, when the page opens.
     pub(crate) fn take_stored_values(&mut self, inst: &Rc<RefCell<Instance>>) -> Result<(), Signal> {
         let object = inst.borrow().object;
@@ -352,6 +355,7 @@ impl Session {
             inst: Rc::downgrade(inst),
             stored,
             changed,
+            started_on_stored: false,
         });
         Ok(())
     }
@@ -410,17 +414,22 @@ impl Session {
                 inst: Rc::downgrade(inst),
                 stored: Saved::default(),
                 changed: Vec::new(),
+                started_on_stored: false,
             });
         } else if self.taken_starts(inst) {
             assume(Assumption::ReportExtSaveValues);
         }
     }
 
-    /// Report variable `inst` starts. Returns whether a variable still holds a stored value it took at its first use.
+    /// Report variable `inst` starts. Returns whether it runs on a stored value it took at its first use, also one an earlier start
+    /// already ran on.
     pub(crate) fn taken_starts(&mut self, inst: &Rc<RefCell<Instance>>) -> bool {
         let of = Rc::as_ptr(inst);
         let taken = self.report.stored_taken.iter_mut().find(|t| t.inst.as_ptr() == of);
-        taken.is_some_and(|t| !std::mem::take(&mut t.changed).is_empty())
+        taken.is_some_and(|t| {
+            t.started_on_stored |= !std::mem::take(&mut t.changed).is_empty();
+            t.started_on_stored
+        })
     }
 
     /// The stored values in a run of `inst` without its request page and without parameters, after that page's OnInit. A Run or
@@ -434,13 +443,14 @@ impl Session {
         start: crate::reports::UnshownStart,
     ) -> Result<(), Signal> {
         let object = inst.borrow().object;
-        let Some(stored) = self.pages.saved_values.get(&object).cloned() else {
-            return Ok(());
-        };
+        let stored = self.pages.saved_values.get(&object).cloned();
         let exts: Exts = (inst.borrow().exts.iter())
             .map(|(e, i)| (*e as usize, i.clone()))
             .collect();
         if start == crate::reports::UnshownStart::First {
+            let Some(stored) = stored else {
+                return Ok(());
+            };
             let differs = |(owner, slot, v): &(Option<usize>, usize, Value)| {
                 !Self::unshown_same(&held_by(inst, &exts, *owner).borrow(), *slot, v)
             };
@@ -451,7 +461,8 @@ impl Session {
             }
             return Ok(());
         }
-        let Some(stored) = self.saved_through_row(object, Some(stored), false)? else {
+        let stored = self.saved_through_row(object, stored, false)?;
+        let Some(stored) = self.with_taken_filters(inst, stored) else {
             return Ok(());
         };
         self.note_put_back_open(object);
@@ -575,11 +586,31 @@ impl Session {
         let Some(inst) = st.borrow().instance.clone() else {
             return Ok(());
         };
-        let Some(saved) = saved else {
+        let Some(saved) = self.with_taken_filters(&inst, saved) else {
             self.assume_kept(&inst, &exts, &Saved::default());
             return Ok(());
         };
         self.restore_values(&inst, &exts, saved, reader)
+    }
+
+    /// What a start of report `inst` restores where `now` is stored. A variable that took the stored values at its first use
+    /// takes the data item filters of that moment, whatever is stored since, also after a DeleteAll (corpus pull request 2736,
+    /// "RPT SVS Kept Filter Tests"). That rests on assumption `report-ext-save-values`.
+    fn with_taken_filters(&self, inst: &Rc<RefCell<Instance>>, now: Option<Saved>) -> Option<Saved> {
+        let Some(taken) = self.taken_of(inst) else {
+            return now;
+        };
+        let is_filter = |(.., v): &(Option<usize>, usize, Value)| matches!(v, Value::Record(_));
+        let then: Vec<_> = taken.stored.values.iter().filter(|e| is_filter(e)).cloned().collect();
+        if then.is_empty() && !now.as_ref().is_some_and(|n| n.values.iter().any(is_filter)) {
+            return now;
+        }
+        assume(Assumption::ReportExtSaveValues);
+        let mut restored = now.unwrap_or_default();
+        restored.values.retain(|e| !is_filter(e));
+        restored.values.extend(then);
+        restored.assumed |= taken.stored.assumed;
+        Some(restored)
     }
 
     /// The report variable of a run took stored values at its first use and goes on with what it holds, whatever is stored `now`.
