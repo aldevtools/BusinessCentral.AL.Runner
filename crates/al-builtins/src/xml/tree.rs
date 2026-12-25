@@ -40,7 +40,9 @@ pub(super) fn add(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NR
         }
         // A document type after a value raises in the loop, the value written (`cut_at_refused`); only that form is measured.
         if has_value && is_document_type(arg) && (c.ret_used() || had_empty) {
-            return unsupported("a document type next to a value in Add, result used or after an empty value (not measured)");
+            return unsupported(
+                "a document type next to a value in Add, result used or after an empty value (not measured)",
+            );
         }
         if doc_blank_text(&h, arg)? {
             continue;
