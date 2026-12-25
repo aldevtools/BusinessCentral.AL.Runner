@@ -42,6 +42,7 @@ impl Session {
     /// Runs the request page's OnInit `r` of `inst` where no page is open. The views of Rec and xRec are kept as in the
     /// OnInit of an open page (`page_trigger`), by the same owner (`SharedViews::page_trigger_starts`).
     fn request_page_on_init(&mut self, object: usize, r: usize, inst: &Inst) -> Result<(), Signal> {
+        self.dropped_view_page_opened(inst);
         let records = self.instance_records(object, inst);
         let own = self.shared_views.page_trigger_starts("oninit", &records);
         let result = self.call(object, r, inst.clone(), Vec::new());

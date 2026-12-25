@@ -40,7 +40,7 @@ pub(crate) struct DroppedView {
     with_page: bool,
     /// The data item got another view, or the report was saved or cleared: only a SaveAs still reads this one.
     ended: bool,
-    /// The instance is the one a `Clear` in the handler gave (`dropped_view_outlives_clear`).
+    /// The instance is the one a `Clear` in the handler gave (`dropped_view_outlives_clear`), and its page's OnInit has not run.
     after_clear: bool,
 }
 
@@ -193,6 +193,12 @@ impl Session {
             }
         }
         Ok(())
+    }
+
+    /// The request page's OnInit of the instance runs: a later SetTableView does not run it again.
+    pub(crate) fn dropped_view_page_opened(&mut self, inst: &Inst) {
+        let views = self.report.dropped_views.iter_mut();
+        views.filter(|d| d.is_of(inst)).for_each(|d| d.after_clear = false);
     }
 
     /// The report runs its data items: a view a hand-over dropped is missing there.
