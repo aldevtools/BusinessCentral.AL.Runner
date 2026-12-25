@@ -51,6 +51,9 @@ pub enum FilterExpr {
     /// written as a literal value (`=A*B`, `>A*B`, `A*B..AXB`, `..A*`). Only the placeholder and SetRange forms of such a value
     /// read back pinned (corpus:"REC PhWild Tests"/Text_EqualSignPlaceholder_WildcardValues, corpus:"REC PhWild Tests"/Text_TwoPlaceholders_WildcardValues, corpus:"REC PhWild Tests"/Text_SetRange_WildcardValues).
     UnpinnedText(Box<FilterExpr>),
+    /// Built by a query for a group column, never by the language: the text without its trailing blanks is one of these
+    /// (al-vm `queries.rs` `rows_of_passing_values`, assumption `query-text-trailing-blanks`).
+    TrimmedIn(std::sync::Arc<std::collections::HashSet<String>>),
 }
 
 /// Characters whose presence in a text value makes `GetFilter` quote the whole value (record/
@@ -143,6 +146,8 @@ impl FilterExpr {
             // Refused by `matches` and by a store before it asks (see `matches_checked`).
             FilterExpr::UnpinnedMatch(..) => false,
             FilterExpr::UnpinnedText(inner) => inner.matches_checked(raw),
+            FilterExpr::TrimmedIn(values) => matches!(raw, Value::Text(s)
+                if values.contains(crate::collation::without_trailing_blanks(s))),
         }
     }
 
@@ -191,7 +196,8 @@ impl FilterExpr {
             | FilterExpr::NotLike(..)
             | FilterExpr::AtSignAlone(_)
             | FilterExpr::AtSignAloneCode(_)
-            | FilterExpr::EmptyViewValue => None,
+            | FilterExpr::EmptyViewValue
+            | FilterExpr::TrimmedIn(_) => None,
         }
     }
 
@@ -222,7 +228,7 @@ impl FilterExpr {
                 )),
                 _ => None,
             },
-            FilterExpr::AtSignAlone(_) | FilterExpr::EmptyViewValue => None,
+            FilterExpr::AtSignAlone(_) | FilterExpr::EmptyViewValue | FilterExpr::TrimmedIn(_) => None,
             FilterExpr::UnpinnedMatch(..) | FilterExpr::AtSignAloneCode(_) => {
                 self.unpinned_match().map(Signal::unsupported)
             }
@@ -1909,12 +1915,14 @@ impl FilterExpr {
             (Like(a, x), Like(b, y)) | (NotLike(a, x), NotLike(b, y)) => a == b && x == y,
             (AtSignAlone(a), AtSignAlone(b)) | (AtSignAloneCode(a), AtSignAloneCode(b)) => a == b,
             (EmptyViewValue, EmptyViewValue) => true,
+            (TrimmedIn(a), TrimmedIn(b)) => a == b,
             (NumCode(a), NumCode(b)) | (UnpinnedText(a), UnpinnedText(b)) => a.identical(b),
             (UnpinnedMatch(a, s), UnpinnedMatch(b, t)) => s == t && a.identical(b),
             (
                 Range(..) | Eq(_) | RangeSame(_) | Ne(_) | Lt(_) | Le(_) | Gt(_) | Ge(_) | Or(_) | And(_) | Like(..)
                 | NotLike(..) | AtSignAlone(_) | AtSignAloneCode(_) | EmptyViewValue | NumCode(_) | UnpinnedMatch(..)
-                | UnpinnedText(_),
+                | UnpinnedText(_)
+                | TrimmedIn(_),
                 _,
             ) => false,
         }

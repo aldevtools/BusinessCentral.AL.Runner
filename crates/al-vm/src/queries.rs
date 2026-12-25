@@ -191,7 +191,8 @@ struct Plan {
 }
 
 /// The filters of `filters_group_value`, each checked the way a row filter at its place is: as a store's scan reads a
-/// record (`scan`), or as `Plan::outer` reads a joined row (`outer`). Both index into `sources`.
+/// record (`scan`, which `Session::admit_passing_values` also turns into a condition of that scan), or as `Plan::outer`
+/// reads a joined row (`outer`). Both index into `sources`.
 #[derive(Default)]
 struct GroupValueFilters {
     /// (query column, dataitem, field)
@@ -1262,28 +1263,9 @@ impl Session {
         }
         let outer = self.outer_join_restored(def, runtime);
         let def = outer.as_ref().unwrap_or(def);
-        let plan = self.query_plan(def, runtime)?;
-        // The joined rows: one row of each dataitem's table.
-        let mut joined: Vec<JoinedRow> = Vec::new();
-        self.expand(def, &plan, 0, &mut Vec::new(), &mut joined)?;
-        self.expand_unlinked(def, &plan, &mut joined)?;
-        if !plan.outer.is_empty() {
-            let mut kept = Vec::new();
-            for j in joined {
-                let mut ok = true;
-                for (item, field, expr) in &plan.outer {
-                    let row = self.filled(def.items[*item].table, &j[*item]);
-                    if let Some(why) = row[*field].unknown() {
-                        return unsupported(why.to_string());
-                    }
-                    ok &= expr.matches(&row[*field])?;
-                }
-                if ok {
-                    kept.push(j);
-                }
-            }
-            joined = kept;
-        }
+        let mut plan = self.query_plan(def, runtime)?;
+        self.admit_passing_values(def, &mut plan)?;
+        let mut joined = self.joined_rows(def, &plan)?;
         if !plan.group_values.sources.is_empty() {
             joined = self.rows_of_passing_values(def, &plan.group_values, joined)?;
         }
@@ -2038,6 +2020,68 @@ impl Session {
         Ok(out)
     }
 
+    /// The joined rows: one row of each dataitem's table, after the filters that act on the joined rows.
+    fn joined_rows(&mut self, def: &ir::Query, plan: &Plan) -> Result<Vec<JoinedRow>, Signal> {
+        let mut joined: Vec<JoinedRow> = Vec::new();
+        self.expand(def, plan, 0, &mut Vec::new(), &mut joined)?;
+        self.expand_unlinked(def, plan, &mut joined)?;
+        if !plan.outer.is_empty() {
+            let mut kept = Vec::new();
+            for j in joined {
+                let mut ok = true;
+                for (item, field, expr) in &plan.outer {
+                    let row = self.filled(def.items[*item].table, &j[*item]);
+                    if let Some(why) = row[*field].unknown() {
+                        return unsupported(why.to_string());
+                    }
+                    ok &= expr.matches(&row[*field])?;
+                }
+                if ok {
+                    kept.push(j);
+                }
+            }
+            joined = kept;
+        }
+        Ok(joined)
+    }
+
+    /// Turns the group filters of a dataitem's scan (`GroupValueFilters::scan`) into scan conditions. A first read, with
+    /// them as row filters, finds the values that pass; the query's read then admits the rows that hold one of them, up
+    /// to trailing spaces. So the store drops a row that no passing group can hold before any other check, and checks
+    /// the other rows of a passing group.
+    fn admit_passing_values(&mut self, def: &ir::Query, plan: &mut Plan) -> Result<(), Signal> {
+        if plan.group_values.scan.is_empty() {
+            return Ok(());
+        }
+        let conditions: Vec<(usize, FieldFilter)> = plan
+            .group_values
+            .scan
+            .iter()
+            .map(|f| {
+                let (_, item, field) = plan.group_values.sources[f.field];
+                (item, FieldFilter { field, ..f.clone() })
+            })
+            .collect();
+        let without = plan.scan.clone();
+        for (item, filter) in &conditions {
+            plan.scan[*item].push(filter.clone());
+        }
+        let passing = self.joined_rows(def, plan)?;
+        plan.scan = without;
+        for (item, filter) in conditions {
+            let values: HashSet<String> = passing
+                .iter()
+                .filter(|j| !j[item].is_empty())
+                .map(|j| trimmed_text(&self.filled(def.items[item].table, &j[item])[filter.field]))
+                .collect();
+            plan.scan[item].push(FieldFilter {
+                expr: FilterExpr::TrimmedIn(Arc::new(values)),
+                ..filter
+            });
+        }
+        Ok(())
+    }
+
     /// The rows a group that passes `filters` can be made of: the rows that pass, and the rows whose filtered values
     /// differ from a passing row's only in trailing spaces. No other row reaches grouping, sorting or a total.
     fn rows_of_passing_values(
@@ -2057,10 +2101,7 @@ impl Session {
                 }
                 values.push(row[field].clone());
             }
-            let trimmed: Vec<String> = values
-                .iter()
-                .map(|v| collation::without_trailing_blanks(&text_of(v).unwrap_or_default()).to_string())
-                .collect();
+            let trimmed: Vec<String> = values.iter().map(trimmed_text).collect();
             if filters.pass(&values)? {
                 passing.insert(trimmed.clone());
             }
@@ -2287,6 +2328,11 @@ fn unfiltered_blank_expression(c: &ir::QueryColumn, qs: &RefCell<QueryState>, co
         && text_of(&args[1]).is_some_and(|t| !t.is_empty() && t.bytes().all(|b| b == b' '))
         && c.static_filter.is_none()
         && !qs.borrow().filters.iter().any(|(f, _)| *f == col)
+}
+
+/// The text of a value without its trailing blanks.
+fn trimmed_text(v: &Value) -> String {
+    collation::without_trailing_blanks(&text_of(v).unwrap_or_default()).to_string()
 }
 
 /// Whether an aggregated query applies this filter to the value the group returns, not row by row: a wildcard filter

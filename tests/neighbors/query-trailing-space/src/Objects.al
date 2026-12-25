@@ -8,8 +8,14 @@ table 50100 "NQT Row"
         field(2; G; Text[20]) { }
         field(3; C; Code[20]) { }
         field(4; Amt; Integer) { }
+        field(5; N; Text[20]) { }
+        field(6; T; Time) { }
     }
-    keys { key(PK; "No.") { Clustered = true; } }
+    keys
+    {
+        key(PK; "No.") { Clustered = true; }
+        key(TKey; T) { }
+    }
 }
 
 table 50101 "NQT Head"
@@ -169,6 +175,43 @@ query 50108 "NQT Left Grouped"
                 column(G; G) { }
                 column(Cnt) { Method = Count; }
             }
+        }
+    }
+}
+
+query 50109 "NQT Grouped Two"
+{
+    elements
+    {
+        dataitem(Row; "NQT Row")
+        {
+            column(G; G) { }
+            column(N; N) { }
+            column(Cnt) { Method = Count; }
+        }
+    }
+}
+
+table 50103 "NQT Keyed"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; K; Text[20]) { }
+        field(2; G; Text[20]) { }
+    }
+    keys { key(PK; K) { Clustered = true; } }
+}
+
+query 50110 "NQT Grouped Keyed"
+{
+    elements
+    {
+        dataitem(Keyed; "NQT Keyed")
+        {
+            column(G; G) { }
+            column(Cnt) { Method = Count; }
         }
     }
 }

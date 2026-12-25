@@ -531,4 +531,78 @@ codeunit 50110 "NQT Tests"
         Add(5, 'A' + Tab, 16);
         Error(Grouped(Q));
     end;
+
+    [Test]
+    procedure Group_FilterDropsRolledTime()
+    var
+        Row: Record "NQT Row";
+        Q: Query "NQT Grouped";
+    begin
+        Three();
+        Row.Get(4);
+        Row.T := 235959.999T;
+        Row.Modify();
+        Q.SetFilter(G, 'A*');
+        Error(Grouped(Q));
+    end;
+}
+
+// Their own codeunit: no refused test runs before them, so a row with the same answer as on main shows no difference.
+codeunit 50111 "NQT Dropped Row Tests"
+{
+    Subtype = Test;
+
+    local procedure GroupedTwo(var Q: Query "NQT Grouped Two") Out: Text
+    begin
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.G + '|' + Q.N + '|' + Format(Q.Cnt) + ']';
+        Q.Close();
+    end;
+
+    [Test]
+    procedure Group_FilterDropsUnmeasuredOtherColumn()
+    var
+        Row: Record "NQT Row";
+        Q: Query "NQT Grouped Two";
+        Ae: Text[1];
+    begin
+        Ae[1] := 230;
+        Row.DeleteAll();
+        Row."No." := 1;
+        Row.G := 'A';
+        Row.N := 'x';
+        Row.Insert();
+        Row."No." := 2;
+        Row.G := 'B';
+        Row.N := Ae;
+        Row.Insert();
+        Q.SetFilter(G, 'A*');
+        Q.SetFilter(N, '>b');
+        Error(GroupedTwo(Q));
+    end;
+
+    [Test]
+    procedure Group_FilterDropsUnorderedKey()
+    var
+        Keyed: Record "NQT Keyed";
+        Q: Query "NQT Grouped Keyed";
+        Out: Text;
+        Ae: Text[1];
+    begin
+        Ae[1] := 230;
+        Keyed.DeleteAll();
+        Keyed.K := Ae;
+        Keyed.G := 'B';
+        Keyed.Insert();
+        Keyed.K := 'b';
+        Keyed.G := 'A';
+        Keyed.Insert();
+        Q.SetFilter(G, 'A*');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.G + '|' + Format(Q.Cnt) + ']';
+        Q.Close();
+        Error(Out);
+    end;
 }
