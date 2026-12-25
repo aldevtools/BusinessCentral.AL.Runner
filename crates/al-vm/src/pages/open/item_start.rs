@@ -7,7 +7,7 @@
 //! SaveValues (issue 11879) and the data items a reportextension adds are not measured and stay out.
 //! Entry points: `start_item_views` (by `values.rs`), `after_pre_report` (by `reports.rs`).
 
-use super::values::{Saved, user_filters};
+use super::values::{BodyLeft, Saved, user_filters};
 use super::*;
 use crate::hostvalues::same_value;
 use crate::records::View;
@@ -137,14 +137,29 @@ fn merge_stored(r: &mut RecordState, stored: &RecordState) {
     r.ascending &= stored.ascending;
 }
 
+/// Whether a later start takes the same from a request page that stored the view `a` and from one that stored `b` (`merge_stored`).
+fn stores_same(a: &View, b: &View) -> bool {
+    crate::records::same_filters(
+        &stored_filters(&a.filters, a.filter_group),
+        &stored_filters(&b.filters, b.filter_group),
+    ) && (a.key, &a.adhoc, a.ascending) == (b.key, &b.adhoc, b.ascending)
+}
+
 /// The stored record of the report's own data item in global `slot` that a start takes, with the request page (`page`) or without it.
-fn stored_item(stored: &Saved, slot: usize, page: bool) -> Option<Rec> {
-    if !page && stored.body_set.contains(&slot) {
-        return None;
-    }
-    match stored.iter().find(|(o, s, _)| o.is_none() && *s == slot) {
-        Some((.., Value::Record(r))) => Some(r.clone()),
-        _ => None,
+/// Without it, an item the report body changed counts with the filter group the body left (`BodyLeft`).
+pub(super) fn stored_item(stored: &Saved, slot: usize, page: bool) -> Option<Rec> {
+    let held = match stored.iter().find(|(o, s, _)| o.is_none() && *s == slot) {
+        Some((.., Value::Record(r))) => r,
+        _ => return None,
+    };
+    match stored.body_left(slot).filter(|_| !page) {
+        None => Some(held.clone()),
+        Some(left) if left.changed => None,
+        Some(left) => {
+            let mut held = held.borrow().clone();
+            held.filter_group = left.group;
+            Some(Rc::new(RefCell::new(held)))
+        }
     }
 }
 
@@ -176,32 +191,36 @@ impl Session {
         own.iter().map(|(_, rec)| View::of(&rec.borrow())).collect()
     }
 
-    /// `SaveAsXml` of a request page stored the values of `inst` after the run; its data items had the views `before` at the start.
-    /// Notes the items the report body left with another view to store (`Saved::body_set`), and gives each stored record the filter
-    /// group of the page: the next request page shows the filters of that group.
-    pub(in crate::pages) fn note_body_views(&mut self, inst: &Rc<RefCell<Instance>>, before: &[View]) {
-        let changed = |rec: &RecordState, before: &View| {
-            !crate::records::same_filters(
-                &stored_filters(&rec.filters, rec.filter_group),
-                &stored_filters(&before.filters, before.filter_group),
-            ) || (rec.key, &rec.adhoc, rec.ascending) != (before.key, &before.adhoc, before.ascending)
-        };
-        let own = self.own_item_records(inst);
-        let object = inst.borrow().object;
-        let Some(saved) = self.pages.saved_values.get_mut(&object) else {
-            return;
-        };
-        for ((slot, rec), before) in own.iter().zip(before) {
-            let rec = rec.borrow();
-            if changed(&rec, before) && !saved.body_set.contains(slot) {
-                saved.body_set.push(*slot);
-            }
-            if rec.filter_group != before.filter_group {
-                saved.body_group.push((*slot, rec.filter_group));
-                if let Some(stored) = stored_item(saved, *slot, true) {
-                    stored.borrow_mut().filter_group = before.filter_group;
+    /// Fills `Saved::body_left` of `saved`, the values the request page of `inst` is about to store over `before`. `page`: the views
+    /// its data items had before the report body ran, where the store comes after the run (`SaveAsXml`). Each stored record gets
+    /// the filter group of the page: the next request page shows the filters of that group.
+    pub(super) fn note_body_views(
+        &self,
+        inst: &Rc<RefCell<Instance>>,
+        page: Option<&[View]>,
+        saved: &mut Saved,
+        before: &Saved,
+    ) {
+        for (at, (slot, _)) in self.own_item_records(inst).into_iter().enumerate() {
+            let Some(stored) = stored_item(saved, slot, true) else {
+                continue;
+            };
+            let mut left = None;
+            if let Some(page) = page.and_then(|views| views.get(at)) {
+                let body = View::of(&stored.borrow());
+                let changed = !stores_same(&body, page);
+                if changed || body.filter_group != page.filter_group {
+                    let group = body.filter_group;
+                    left = Some(BodyLeft { slot, group, changed });
+                    stored.borrow_mut().filter_group = page.filter_group;
                 }
             }
+            // The page opened with what an earlier report body left, and stores it again.
+            let same = |held: Rec| stores_same(&View::of(&stored.borrow()), &View::of(&held.borrow()));
+            if left.is_none() && stored_item(before, slot, true).is_some_and(same) {
+                left = before.body_left(slot);
+            }
+            saved.body_left.extend(left);
         }
     }
 
@@ -372,8 +391,9 @@ impl Session {
             if page && !(by_caller && !rec.borrow().filters.is_empty()) {
                 if let Some(s) = &stored_now {
                     pinned = View::of(&s.borrow());
-                    let left = now.and_then(|s| s.body_group.iter().find(|(of, _)| *of == slot));
-                    pinned.filter_group = left.map_or(pinned.filter_group, |(_, group)| *group);
+                    if let Some(left) = now.and_then(|s| s.body_left(slot)) {
+                        pinned.filter_group = left.group;
+                    }
                 }
             }
             let (copy, stored) = match start {

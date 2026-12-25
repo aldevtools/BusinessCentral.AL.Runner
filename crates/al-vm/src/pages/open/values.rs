@@ -1,4 +1,4 @@
-use super::item_start::ItemStart;
+use super::item_start::{ItemStart, stored_item};
 use super::*;
 use crate::hostvalues::same_value;
 use crate::records::View;
@@ -39,13 +39,29 @@ pub(crate) struct Saved {
     /// A close that only assumption `report-ext-save-values` serves decided what is stored, and a reader sees it: whoever takes
     /// the values passes through the assumption, in a later test too.
     assumed: bool,
-    /// The own data items (global slots) that `SaveAsXml` of the request page stored with what the report body set on them. BC
-    /// stores what the page held (None_F_S); that is not served (issue 11911), so a start without the page takes no view of them.
-    /// A slot stays while later closes store the same view: the page opened with it.
-    pub(super) body_set: Vec<usize>,
-    /// The own data items (global slots) whose filter group the report body changed before `SaveAsXml`, with the group it left. The
-    /// stored record has the group of the page.
-    pub(super) body_group: Vec<(usize, i32)>,
+    /// The own data items the report body changed before `SaveAsXml` of the request page stored them. An entry stays while later
+    /// closes store the same view: the page opened with it.
+    pub(super) body_left: Vec<BodyLeft>,
+}
+
+/// What the report body left on an own data item that `SaveAsXml` of the request page stored after the run. BC stores what the page
+/// held (None_F_S); that is served only where the filter group the body left holds the same (None_V_S, Init_GS_V_S). Elsewhere a
+/// start without the page takes no view of the item (issue 11911).
+#[derive(Clone, Copy)]
+pub(super) struct BodyLeft {
+    /// The global slot of the item.
+    pub(super) slot: usize,
+    /// The filter group the body left. The stored record has that of the page.
+    pub(super) group: i32,
+    /// Whether the filters of that group, the sort key or the direction are not what the page held.
+    pub(super) changed: bool,
+}
+
+impl Saved {
+    /// What the report body left on the own data item in global `slot`, where it changed it.
+    pub(super) fn body_left(&self, slot: usize) -> Option<BodyLeft> {
+        (self.body_left.iter()).find(|left| left.slot == slot).copied()
+    }
 }
 
 impl std::ops::Deref for Saved {
@@ -358,9 +374,9 @@ impl Session {
         let items = self.item_view_copies(inst);
         let mut changed = Vec::new();
         for (owner, slot, v) in stored.iter() {
-            if let (None, Value::Record(item), false) = (owner, v, stored.body_set.contains(slot)) {
+            if let (None, Some(item)) = (owner, stored_item(&stored, *slot, false)) {
                 if let Value::Record(held) = &inst.borrow().globals[*slot] {
-                    self.item_takes_stored(held, item)?;
+                    self.item_takes_stored(held, &item)?;
                 }
             }
             if matches!(v, Value::Record(_)) || !self.changes_run(object, *owner) {
@@ -596,14 +612,20 @@ impl Session {
     }
 
     /// Stores what the page's variable-bound controls hold; a request page also asks for or notes its Object Options row
-    /// (`saved_row.rs`). `by_ok`: the OK action closed the page.
-    pub(in crate::pages) fn store_page_values(&mut self, st: &St, by_ok: bool) -> Result<(), Signal> {
+    /// (`saved_row.rs`). `by_ok`: the OK action closed the page. `before_run`: the views of the data items before the run, where the
+    /// store comes after it (`note_body_views`).
+    pub(in crate::pages) fn store_page_values(
+        &mut self,
+        st: &St,
+        by_ok: bool,
+        before_run: Option<&[View]>,
+    ) -> Result<(), Signal> {
         if !self.save_values(st) {
             return Ok(());
         }
-        if st.borrow().instance.is_none() {
+        let Some(inst) = st.borrow().instance.clone() else {
             return Ok(());
-        }
+        };
         let saved: Vec<Stored> = self
             .var_slots(st)
             .into_iter()
@@ -624,18 +646,13 @@ impl Session {
             && (saved.iter()).any(|(owner, slot, v)| self.shows_already(object, &before, *owner, *slot, v));
         let moved = before.assumed
             || !(saved.iter()).all(|(owner, slot, v)| self.shows_already(object, &before, *owner, *slot, v));
-        let body_set = (saved.iter())
-            .filter(|(owner, slot, _)| owner.is_none() && before.body_set.contains(slot))
-            .filter(|(_, slot, v)| self.shows_already(object, &before, None, *slot, v))
-            .map(|(_, slot, _)| *slot)
-            .collect();
-        let saved = Saved {
+        let mut saved = Saved {
             values: saved,
             moved,
             assumed,
-            body_set,
-            body_group: Vec::new(),
+            body_left: Vec::new(),
         };
+        self.note_body_views(&inst, before_run, &mut saved, &before);
         self.pages.saved_values.insert(object, saved);
         Ok(())
     }

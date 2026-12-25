@@ -271,6 +271,18 @@ report 50911 "SIS Xml Report"
                         end;
                     'Leave2':
                         FilterGroup(2);
+                    'FilterThenLeave2':
+                        begin
+                            SetRange("No.", 2, 4);
+                            FilterGroup(2);
+                        end;
+                    'FilterInBothGroups':
+                        begin
+                            SetRange("No.", 2, 4);
+                            FilterGroup(2);
+                            SetRange(Grp, 2);
+                            FilterGroup(0);
+                        end;
                     else
                         SetRange("No.", 2, 4);
                 end;
@@ -289,6 +301,14 @@ report 50911 "SIS Xml Report"
             }
         }
     }
+
+    trigger OnInitReport()
+    begin
+        if State.InitCode() = 'FilterInGroup2' then begin
+            Plain.FilterGroup(2);
+            Plain.SetRange(Grp, 2);
+        end;
+    end;
 
     var
         State: Codeunit "SIS State";
@@ -715,8 +735,9 @@ codeunit 50912 "T"
     [HandlerFunctions('XmlPageHandler')]
     procedure SaveAsXml_BodySetsAFilter_NextSaveAsStartsEmpty()
     begin
+        ForgetXmlReports();
         RunXmlReport('', '');
-        XmlReportStartsEmpty();
+        XmlReportStartsWith('', '0[]/');
     end;
 
     // Not measured: the second page opens with the filter of the first report body, and the second body sets it again.
@@ -724,9 +745,41 @@ codeunit 50912 "T"
     [HandlerFunctions('XmlPageHandler')]
     procedure SaveAsXml_Twice_BodySetsAFilter_NextSaveAsStartsEmpty()
     begin
+        ForgetXmlReports();
         RunXmlReport('', '');
         RunXmlReport('', '');
-        XmlReportStartsEmpty();
+        XmlReportStartsWith('', '0[]/');
+    end;
+
+    // Cell None_V_S: the report body leaves another filter group active than the one it set the filter in.
+    [Test]
+    [HandlerFunctions('XmlPageHandler')]
+    procedure SaveAsXml_BodySetsAFilterAndLeavesGroup2_NextSaveAsStartsEmpty()
+    begin
+        ForgetXmlReports();
+        RunXmlReport('', 'FilterThenLeave2');
+        XmlReportStartsWith('', '0[]/');
+    end;
+
+    // Cell Init_GS_V_S: the page stored no filter, and that replaces the one OnInitReport set in the active group.
+    [Test]
+    [HandlerFunctions('XmlPageHandler')]
+    procedure SaveAsXml_BodySetsAFilterAndLeavesGroup2_StoresThePagesEmptyView()
+    begin
+        ForgetXmlReports();
+        RunXmlReport('', 'FilterThenLeave2');
+        XmlReportStartsWith('FilterInGroup2', '2[]/');
+    end;
+
+    // Not measured: the filter of the first report body in group 2 is not on the second page, that in group 0 is.
+    [Test]
+    [HandlerFunctions('XmlPageHandler')]
+    procedure SaveAsXml_Twice_FirstBodyAlsoFiltersInGroup2_NextSaveAsStartsEmpty()
+    begin
+        ForgetXmlReports();
+        RunXmlReport('', 'FilterInBothGroups');
+        RunXmlReport('', '');
+        XmlReportStartsWith('', '0[]/');
     end;
 
     // Not measured: the second page opens with the filter of the first report body, and OK stores it again.
@@ -738,6 +791,7 @@ codeunit 50912 "T"
         Second: Report "SIS Xml OK Report";
         Third: Report "SIS Xml OK Report";
     begin
+        ForgetXmlReports();
         Store('');
         State.SetCode('', '');
         CloseByOK := false;
@@ -756,6 +810,7 @@ codeunit 50912 "T"
     [HandlerFunctions('XmlPageHandler')]
     procedure SaveAsXml_BodyFiltersInGroup2_NextPageShowsThePagesFilter()
     begin
+        ForgetXmlReports();
         RunXmlReport('3..5', 'FilterInGroup2');
         RunXmlReport('', 'FilterInGroup2');
         if Shown <> '3..5' then
@@ -767,6 +822,7 @@ codeunit 50912 "T"
     [HandlerFunctions('XmlPageHandler')]
     procedure SaveAsXml_BodyFiltersInGroup2_NextPageRunStartsInGroup0()
     begin
+        ForgetXmlReports();
         RunXmlReport('3..5', 'FilterInGroup2');
         RunXmlReport('', 'FilterInGroup2');
         if State.Seen() <> '0[No.: 3..5]/' then
@@ -777,10 +833,20 @@ codeunit 50912 "T"
     [HandlerFunctions('XmlPageHandler')]
     procedure SaveAsXml_BodyLeavesGroup2_NextPageRunStartsInGroup0()
     begin
+        ForgetXmlReports();
         RunXmlReport('3..5', 'Leave2');
         RunXmlReport('', 'Leave2');
         if State.Seen() <> '0[No.: 3..5]/' then
             Error('the data item starts with %1', State.Seen());
+    end;
+
+    local procedure ForgetXmlReports()
+    var
+        ObjectOptions: Record "Object Options";
+    begin
+        ObjectOptions.SetFilter("Object ID", '%1|%2', Report::"SIS Xml Report", Report::"SIS Xml OK Report");
+        ObjectOptions.DeleteAll();
+        Commit();
     end;
 
     local procedure RunXmlReport(NewPageFilter: Text; InBody: Text)
@@ -795,16 +861,16 @@ codeunit 50912 "T"
         Commit();
     end;
 
-    local procedure XmlReportStartsEmpty()
+    local procedure XmlReportStartsWith(AtInit: Text; Expected: Text)
     var
         Saved: Report "SIS Xml Report";
         Holder: Record "SIS Blob";
         Output: OutStream;
     begin
-        State.SetCode('', '');
+        State.SetCode(AtInit, '');
         Holder.Content.CreateOutStream(Output);
         Saved.SaveAs('', ReportFormat::Xml, Output);
-        if State.Seen() <> '0[]/' then
+        if State.Seen() <> Expected then
             Error('the data item starts with %1', State.Seen());
     end;
 

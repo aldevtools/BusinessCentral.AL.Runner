@@ -589,8 +589,7 @@ impl Session {
         st.borrow_mut().result = Some("SaveAsXml".into());
         // SaveValues: the close stores the values of the page and of its extensions; the next run opens with them (al-language-onprem/
         // corpus:"LT Y60 OP Ext SaveAsXml" ReportExt_SaveValues_SaveAsXml_NextRun).
-        self.store_page_values(st, false)?;
-        self.note_body_views(&inst, &items);
+        self.store_page_values(st, false, Some(&items))?;
         self.mark_closed(st);
         Ok(Value::Null)
     }
