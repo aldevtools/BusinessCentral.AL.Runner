@@ -125,7 +125,6 @@ list-next-onto-last-held-row-reads-on
 list-previous-on-top-held-row-close-code-reads-first
 list-reopen-after-mode-switch
 list-resources-names-order
-list-search-json
 list-validate-view-refresh
 local-trapped-card-empty-part
 local-trapped-card-enum-flowfilter

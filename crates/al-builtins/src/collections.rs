@@ -3,8 +3,8 @@
 //! existing key raise Unsupported.
 //!
 //! A search (`Contains`, `IndexOf`, `Remove`, a Dictionary key) refuses when `ops::compare` refuses
-//! (`eq`). A List of a JSON type compares by content where corpus PR 1742 (merged, not yet pinned) measures it (`search_eq`), a List
-//! of an XML node type by node (`xml::list_search_equal`).
+//! (`eq`). A List of a JSON type compares by content where the corpus measures it (`json::list_search_equal`),
+//! a List of an XML node type by node (`xml::list_search_equal`).
 
 use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
@@ -451,9 +451,9 @@ fn is_json(v: &Value) -> bool {
 }
 
 /// Whether the element `x` equals the searched `v` for `List.{member}`. Two XML values are equal when they are the same node
-/// (`xml::list_search_equal`, corpus:"COL List Search Xml" and assumption `list-search-xml`). Two JSON values compare by content in the cells of
-/// corpus PR 1742 (`json::list_search_equal`, assumption `list-search-json`); a pair in no cell refuses, as every JSON search
-/// did before. Any other value: `eq`.
+/// (`xml::list_search_equal`, corpus:"COL List Search Xml" and assumption `list-search-xml`). Two JSON values compare by content
+/// (`json::list_search_equal`, corpus:"List Json Search", corpus:"List Json Search Neighbors"; assumption `list-search-json`
+/// for an answer that skipped a value no cell searches); a pair in no cell refuses. Any other value: `eq`.
 fn search_eq(x: &Value, v: &Value, member: &str) -> Result<bool, Signal> {
     if crate::xml::is_searched_type(v) {
         use crate::xml::SearchEq;
@@ -475,9 +475,11 @@ fn search_eq(x: &Value, v: &Value, member: &str) -> Result<bool, Signal> {
         return eq(x, v);
     }
     match crate::json::list_search_equal(x, v)? {
-        Some(equal) => {
-            assume(Assumption::ListSearchJson);
-            Ok(equal)
+        Some(answer) => {
+            if answer.skipped {
+                assume(Assumption::ListSearchJson);
+            }
+            Ok(answer.equal)
         }
         None => Err(unmeasured_search(
             unmeasured_compare(v).unwrap_or("JSON values"),

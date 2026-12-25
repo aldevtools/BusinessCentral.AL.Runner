@@ -1,7 +1,9 @@
 //! Whether two JSON values are equal for a search of a List of JsonObject, JsonArray, JsonValue or JsonToken
-//! (`List.Contains`, `IndexOf`, `LastIndexOf`, `Remove`; the call site is `collections.rs`). Measured by corpus PR 1742
-//! (merged 2026-12-01, not in the pinned corpus yet; collections/ListSearchJson.al, assumption `list-search-json`): BC compares the content, not the handle. The
-//! cells below cite its lines. Every pair no cell measures answers `None`, and the search refuses as main did.
+//! (`List.Contains`, `IndexOf`, `LastIndexOf`, `Remove`; the call site is `collections.rs`). BC compares the content, not
+//! the handle (corpus:"List Json Search", corpus:"List Json Search Neighbors"; the line numbers below are those of their file,
+//! collections/ListSearchJson.al). Every pair no cell measures answers `None`, and the search refuses. An answer that skips a
+//! child of a kind no cell searches (the same handle, another key set, another kind of token) is assumption
+//! `list-search-json` ([`Compared::skipped`]).
 //! Entry: `list_search_equal`.
 
 use super::{Handle, JsonCell, JsonNode, Scalar, handle_of};
@@ -10,9 +12,46 @@ use crate::native::Signal;
 use crate::value::{LibraryValue, Value};
 use std::rc::Rc;
 
-/// `stored`, an element of a List of a JSON type, against `needle`, the value searched: `Some(equal)` in the measured
-/// cells, `None` elsewhere. The list holds one type, so both are of the same JSON type.
-pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option<bool>, Signal> {
+/// An answer of the comparison.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Compared {
+    pub(crate) equal: bool,
+    /// The answer looked past a value whose kind no cell finds (a number with a fraction, a Boolean, a date that AL set):
+    /// the pins hold the same answer beside integer numbers, texts and null only. The call site flags it.
+    pub(crate) skipped: bool,
+}
+
+impl Compared {
+    /// The answer of two scalars, or of values whose every part was compared.
+    fn whole(equal: bool) -> Self {
+        Compared { equal, skipped: false }
+    }
+
+    /// An answer that did not compare the scalars of `trees`.
+    fn unread<'a>(equal: bool, trees: impl IntoIterator<Item = &'a Handle>) -> Self {
+        Compared {
+            equal,
+            skipped: !trees.into_iter().all(searched_kinds),
+        }
+    }
+}
+
+/// Every scalar under `h` is of a kind the cells search and find: an integer number, a Text, null. A date in a JSON text is
+/// a Text like any other: a read keeps it as written (corpus:"LT P88 Value ReadFrom"/ReadFrom_Scalars#'string_datetime').
+fn searched_kinds(h: &Handle) -> bool {
+    match &*h.borrow() {
+        LibraryValue::Json(c) => match &c.node {
+            JsonNode::Object(fields) => fields.iter().all(|(_, kid)| searched_kinds(kid)),
+            JsonNode::Array(items) => items.iter().all(searched_kinds),
+            JsonNode::Scalar(s) => scalar_eq(s, s) == Some(true),
+        },
+        _ => false,
+    }
+}
+
+/// `stored`, an element of a List of a JSON type, against `needle`, the value searched: an answer in the measured cells,
+/// `None` elsewhere. The list holds one type, so both are of the same JSON type.
+pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option<Compared>, Signal> {
     let (Value::Library(kind, _), Value::Library(needle_kind, _)) = (stored, needle) else {
         return Ok(None);
     };
@@ -29,12 +68,13 @@ pub(crate) fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option
     if !measured_tree(&a) || !measured_tree(&b) {
         return Ok(None);
     }
+    let top = top_level_eq(kind, &a, &b);
     // The same handle: :103-:120 (JsonObject), :510-:543 (JsonArray), :545-:578 (JsonValue), :580-:619 (JsonToken); an object
     // read back through a JsonArray, a JsonToken or the list (:379-:426).
-    if Rc::ptr_eq(&a, &b) {
-        return Ok(Some(true));
+    if top.is_none() && Rc::ptr_eq(&a, &b) {
+        return Ok(Some(Compared::unread(true, [&a])));
     }
-    Ok(top_level_eq(kind, &a, &b).or_else(|| node_eq(&a, &b)))
+    Ok(top.or_else(|| node_eq(&a, &b)))
 }
 
 /// A value the cells measure: one that holds a cell, or a JsonObject, JsonArray or JsonValue never filled (two empty objects
@@ -81,7 +121,7 @@ fn measured_tree(h: &Handle) -> bool {
 /// JsonToken; [] against [null] :951 in a List of JsonArray; only the elements of those cells, see `measured_lengths`), and, in a List of JsonToken, tokens of different kinds: an
 /// object against an array (:913, :918) or against null (:915), an array against null (:914) or against a number
 /// (:917), a number against an array (:916). Everything else: `None`.
-fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<bool> {
+fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<Compared> {
     let (x, y) = (a.borrow(), b.borrow());
     let (LibraryValue::Json(x), LibraryValue::Json(y)) = (&*x, &*y) else {
         return None;
@@ -92,23 +132,23 @@ fn top_level_eq(kind: &K, a: &Handle, b: &Handle) -> Option<bool> {
         (S(Scalar::Val(Value::Boolean(true))), S(Scalar::Val(Value::Boolean(true))))
             if token || *kind == K::JsonValue =>
         {
-            Some(true)
+            Some(Compared::whole(true))
         }
         (S(Scalar::Val(Value::Boolean(false))), S(Scalar::Val(Value::BigInteger(0)))) if *kind == K::JsonValue => {
-            Some(false)
+            Some(Compared::whole(false))
         }
         (S(Scalar::Val(Value::Text(t))), S(Scalar::Null)) if t.is_empty() && (token || *kind == K::JsonValue) => {
-            Some(false)
+            Some(Compared::whole(false))
         }
         (Array(p), Array(q)) if p.len() < q.len() && (token || *kind == K::JsonArray) && measured_lengths(p, q) => {
-            Some(false)
+            Some(Compared::whole(false))
         }
         (Object(_), Array(_) | S(Scalar::Null)) | (Array(_), S(Scalar::Null | Scalar::Val(Value::BigInteger(_))))
             if token =>
         {
-            Some(false)
+            Some(Compared::unread(false, [a, b]))
         }
-        (S(Scalar::Val(Value::BigInteger(_))), Array(_)) if token => Some(false),
+        (S(Scalar::Val(Value::BigInteger(_))), Array(_)) if token => Some(Compared::unread(false, [a, b])),
         _ => None,
     }
 }
@@ -129,7 +169,7 @@ fn measured_lengths(shorter: &[Handle], longer: &[Handle]) -> bool {
 }
 
 /// Two nodes of trees `measured_tree` passed, by content; `None` when a pair of their parts is in no cell.
-fn node_eq(a: &Handle, b: &Handle) -> Option<bool> {
+fn node_eq(a: &Handle, b: &Handle) -> Option<Compared> {
     let (x, y) = (a.borrow(), b.borrow());
     let (LibraryValue::Json(x), LibraryValue::Json(y)) = (&*x, &*y) else {
         return None;
@@ -138,7 +178,7 @@ fn node_eq(a: &Handle, b: &Handle) -> Option<bool> {
         (JsonNode::Object(p), JsonNode::Object(q)) => object_eq(p, q),
         // Element by element, in order: `[1]` equals `[1]` (:510-:543), `[1,2]` does not equal `[2,1]` (:488, :649).
         (JsonNode::Array(p), JsonNode::Array(q)) if p.len() == q.len() => all_eq(p.iter().zip(q)),
-        (JsonNode::Scalar(s), JsonNode::Scalar(t)) => scalar_eq(s, t),
+        (JsonNode::Scalar(s), JsonNode::Scalar(t)) => scalar_eq(s, t).map(Compared::whole),
         _ => None,
     }
 }
@@ -146,27 +186,30 @@ fn node_eq(a: &Handle, b: &Handle) -> Option<bool> {
 /// Two objects: the same keys, compared case by case, in any order (:309-:352), each with an equal value. Another key set
 /// is not equal: a key `a` against `A`, a subset, a superset, a null key against no key (:482-:486); two empty objects are
 /// equal (:272-:288).
-fn object_eq(p: &[(String, Handle)], q: &[(String, Handle)]) -> Option<bool> {
+fn object_eq(p: &[(String, Handle)], q: &[(String, Handle)]) -> Option<Compared> {
+    let other_keys = || Some(Compared::unread(false, p.iter().chain(q).map(|(_, value)| value)));
     if p.len() != q.len() {
-        return Some(false);
+        return other_keys();
     }
     let mut pairs = Vec::with_capacity(p.len());
     for (key, value) in p {
         let Some((_, other)) = q.iter().find(|(k, _)| k == key) else {
-            return Some(false);
+            return other_keys();
         };
         pairs.push((value, other));
     }
     all_eq(pairs.into_iter())
 }
 
-/// All pairs equal: `Some(true)`; a pair not equal while every pair is measured: `Some(false)`; a pair in no cell: `None`.
-fn all_eq<'a>(pairs: impl Iterator<Item = (&'a Handle, &'a Handle)>) -> Option<bool> {
-    let mut equal = true;
+/// The answer of all pairs together: equal when every pair is; `None` when a pair is in no cell.
+fn all_eq<'a>(pairs: impl Iterator<Item = (&'a Handle, &'a Handle)>) -> Option<Compared> {
+    let mut all = Compared::whole(true);
     for (a, b) in pairs {
-        equal &= node_eq(a, b)?;
+        let pair = node_eq(a, b)?;
+        all.equal &= pair.equal;
+        all.skipped |= pair.skipped;
     }
-    Some(equal)
+    Some(all)
 }
 
 /// Two scalars, the stored one first, in the measured pairs only. A number ReadFrom reads is a BigInteger or a Decimal
@@ -197,6 +240,11 @@ fn scalar_eq(s: &Scalar, t: &Scalar) -> Option<bool> {
 mod tests {
     use super::*;
 
+    /// The answer without what it skipped.
+    fn list_search_equal(stored: &Value, needle: &Value) -> Result<Option<bool>, Signal> {
+        Ok(super::list_search_equal(stored, needle)?.map(|c| c.equal))
+    }
+
     fn obj(text: &str) -> Value {
         super::super::object_from_text(text).unwrap().unwrap()
     }
@@ -205,7 +253,7 @@ mod tests {
         list_search_equal(&obj(a), &obj(b)).unwrap()
     }
 
-    /// The measured objects of corpus PR 1742 (ListSearchJson.al:477-:491) by content, and pairs no cell measures as `None`.
+    /// The measured objects (corpus:"List Json Search"/JsonObject_ContentDiffers_IndexOf) by content, and pairs no cell measures as `None`.
     #[test]
     fn objects_compare_by_content_in_the_measured_pairs_only() {
         assert_eq!(eq(r#"{"a":1,"b":2}"#, r#"{"b":2,"a":1}"#), Some(true));
@@ -390,6 +438,62 @@ mod tests {
     fn the_same_handle_is_equal() {
         let o = obj(r#"{"a":1.5}"#);
         assert_eq!(list_search_equal(&o, &o.clone()).unwrap(), Some(true));
+    }
+
+    /// An answer that skipped a value of a kind no cell searches says so: the same handle, another key set at any depth,
+    /// tokens of different kinds. The same answers beside integer numbers, texts and null are the cells'.
+    #[test]
+    fn an_answer_past_an_unsearched_kind_is_marked() {
+        let ask = |a: &Value, b: &Value| super::list_search_equal(a, b).unwrap().map(|c| (c.equal, c.skipped));
+        for (kid, skipped) in [
+            ("1", false),
+            ("\"x\"", false),
+            ("null", false),
+            ("[1]", false),
+            ("1.5", true),
+            ("true", true),
+        ] {
+            let o = obj(&format!(r#"{{"a":{kid}}}"#));
+            assert_eq!(ask(&o, &o.clone()), Some((true, skipped)), "same handle {kid}");
+            assert_eq!(ask(&o, &obj(r#"{"b":1}"#)), Some((false, skipped)), "other key {kid}");
+            assert_eq!(ask(&obj("{}"), &o), Some((false, skipped)), "no key {kid}");
+            let nested = obj(&format!(r#"{{"n":{{"a":{kid}}}}}"#));
+            assert_eq!(
+                ask(&nested, &obj(r#"{"n":{}}"#)),
+                Some((false, skipped)),
+                "nested {kid}"
+            );
+            assert_eq!(
+                ask(&as_kind(&o, K::JsonToken), &child("[]", K::JsonToken)),
+                Some((false, skipped)),
+                "kinds {kid}"
+            );
+        }
+        let yes = child("true", K::JsonToken);
+        assert_eq!(ask(&yes, &yes.clone()), Some((true, false)));
+        // Every pair compared: a Boolean against a text is a cell.
+        assert_eq!(
+            ask(&obj(r#"{"a":true}"#), &obj(r#"{"a":"true"}"#)),
+            Some((false, false))
+        );
+    }
+
+    /// A token whose first use is a `ReadFrom` holds what was read; one a method touched before keeps the mark.
+    #[test]
+    fn a_first_read_assigns_the_token_and_a_read_after_a_touch_does_not() {
+        use super::super::{Reader, read_text_into};
+        for (touch, want) in [(false, Some(true)), (true, None)] {
+            let mut t = Value::Library(K::JsonToken, Rc::new(std::cell::RefCell::new(LibraryValue::Empty)));
+            if touch {
+                handle_of(&t).unwrap();
+            }
+            read_text_into(true, Some(&mut t), "1", None, Reader::ReadFromText, 2).unwrap();
+            assert_eq!(
+                list_search_equal(&child("1", K::JsonToken), &t).unwrap(),
+                want,
+                "{touch}"
+            );
+        }
     }
 
     /// A text that holds the call stack marker stands for unknown characters: no answer, also against itself.
