@@ -202,6 +202,10 @@ codeunit 78965 "NV State"
     var
         Other: Record "NV Line";
     begin
+        if Name.StartsWith('Same ') or Name.StartsWith('Other ') then begin
+            ReadSecond(Name.StartsWith('Same '), Name.Substring(Name.IndexOf(' ') + 1), L);
+            exit;
+        end;
         case Name of
             'Filter':
                 begin
@@ -290,6 +294,12 @@ codeunit 78965 "NV State"
                     L.SetRange(Parent, 10);
                     L.FilterGroup(0);
                 end;
+            'Group4IdFilter':
+                begin
+                    L.FilterGroup(4);
+                    L.SetFilter(Id, '<>110');
+                    L.FilterGroup(0);
+                end;
             'Group4LinkClear':
                 begin
                     L.FilterGroup(4);
@@ -314,6 +324,42 @@ codeunit 78965 "NV State"
                     Log += '[' + Other.GetFilters() + '|' + Format(Other.Count()) + ']';
                 end;
         end;
+    end;
+
+    // The filter of pass 1 hides no row of pass 2 (Same) or some of them; pass 2 reads the rows and then takes the filter away.
+    local procedure ReadSecond(Same: Boolean; Reader: Text; var L: Record "NV Line")
+    begin
+        if Hits = 1 then begin
+            case true of
+                Same:
+                    L.SetFilter(Id, '<>110');
+                Reader = 'IsEmpty':
+                    L.SetFilter(Id, '<>210&<>220');
+                else
+                    L.SetFilter(Id, '<>220');
+            end;
+            exit;
+        end;
+        case Reader of
+            'Count':
+                Log += '[n' + Format(L.Count()) + ']';
+            'IsEmpty':
+                Log += '[e' + Format(L.IsEmpty(), 0, 9) + ']';
+            'Walk':
+                if L.FindSet() then
+                    repeat
+                        Log += '[' + Format(L.Id) + ']';
+                    until L.Next() = 0;
+            'FindLast':
+                if L.FindLast() then
+                    Log += '[' + Format(L.Id) + ']';
+            'CalcSums':
+                begin
+                    L.CalcSums(Other);
+                    Log += '[s' + Format(L.Other) + ']';
+                end;
+        end;
+        L.SetRange(Id);
     end;
 
     procedure Got(): Text

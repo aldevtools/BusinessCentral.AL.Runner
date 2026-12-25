@@ -4,6 +4,7 @@ codeunit 78966 "NV Tests"
 
     var
         S: Codeunit "NV State";
+        Cut: Option None,OtherHeads,Lines;
 
     [Test]
     procedure FirstPassFilter()
@@ -516,6 +517,136 @@ codeunit 78966 "NV Tests"
         RunHeldFilters();
     end;
 
+    [Test]
+    procedure OneHeadResetText()
+    begin
+        Cut := Cut::OtherHeads;
+        S.Start('P', 'Reset', 1, 1);
+        RunText('', 0);
+    end;
+
+    [Test]
+    procedure FirstPassGroup4IdFilterText()
+    begin
+        S.Start('P', 'Group4IdFilter', 1, 1);
+        RunText('', 0);
+    end;
+
+    [Test]
+    procedure OneHeadResetXml()
+    begin
+        Cut := Cut::OtherHeads;
+        S.Start('P', 'Reset', 1, 1);
+        RunXml('', 0);
+    end;
+
+    [Test]
+    procedure FirstPassGroup4IdFilterXml()
+    begin
+        S.Start('P', 'Group4IdFilter', 1, 1);
+        RunXml('', 0);
+    end;
+
+    [Test]
+    procedure NoLinesHeadFieldText()
+    begin
+        Cut := Cut::Lines;
+        S.Start('P', 'HeadRef', 1, 1);
+        RunShape('Ref Text', '', false, false);
+    end;
+
+    [Test]
+    procedure NoLinesHeadFieldXml()
+    begin
+        Cut := Cut::Lines;
+        S.Start('P', 'HeadRef', 1, 1);
+        RunShape('Ref Xml', '', false, false);
+    end;
+
+    [Test]
+    procedure SecondPassCountSameRows()
+    begin
+        S.Start('P', 'Same Count', 1, 2);
+        RunText('', 0);
+    end;
+
+    [Test]
+    procedure SecondPassCountOtherRows()
+    begin
+        S.Start('P', 'Other Count', 1, 2);
+        RunText('', 0);
+    end;
+
+    [Test]
+    procedure SecondPassIsEmptySameRows()
+    begin
+        S.Start('P', 'Same IsEmpty', 1, 2);
+        RunText('', 0);
+    end;
+
+    [Test]
+    procedure SecondPassIsEmptyOtherRows()
+    begin
+        S.Start('P', 'Other IsEmpty', 1, 2);
+        RunText('', 0);
+    end;
+
+    [Test]
+    procedure SecondPassWalkSameRows()
+    begin
+        S.Start('P', 'Same Walk', 1, 2);
+        RunText('', 0);
+    end;
+
+    [Test]
+    procedure SecondPassWalkOtherRows()
+    begin
+        S.Start('P', 'Other Walk', 1, 2);
+        RunText('', 0);
+    end;
+
+    [Test]
+    procedure SecondPassFindLastSameRows()
+    begin
+        S.Start('P', 'Same FindLast', 1, 2);
+        RunText('', 0);
+    end;
+
+    [Test]
+    procedure SecondPassFindLastOtherRows()
+    begin
+        S.Start('P', 'Other FindLast', 1, 2);
+        RunText('', 0);
+    end;
+
+    [Test]
+    procedure SecondPassCalcSumsSameRows()
+    begin
+        S.Start('P', 'Same CalcSums', 1, 2);
+        RunText('', 0);
+    end;
+
+    [Test]
+    procedure SecondPassCalcSumsOtherRows()
+    begin
+        S.Start('P', 'Other CalcSums', 1, 2);
+        RunText('', 0);
+    end;
+
+    [Test]
+    procedure SecondPassWalkOtherRowsXml()
+    begin
+        S.Start('P', 'Other Walk', 1, 2);
+        RunXml('', 0);
+    end;
+
+    [Test]
+    procedure SecondPassWalkSameRowsXml()
+    begin
+        S.Start('P', 'Same Walk', 1, 2);
+        RunXml('', 0);
+    end;
+
     local procedure RunShape(Name: Text; Given: Text; Twice: Boolean; Held: Boolean)
     var
         Shapes: Codeunit "NV Shapes";
@@ -632,6 +763,26 @@ codeunit 78966 "NV Tests"
         AddLine(120, 10, 1);
         AddLine(210, 20, 2);
         AddLine(220, 20, 1);
+        CutRows();
+    end;
+
+    local procedure CutRows()
+    var
+        H: Record "NV Head";
+        L: Record "NV Line";
+    begin
+        case Cut of
+            Cut::OtherHeads:
+                begin
+                    H.SetFilter(Id, '<>10');
+                    H.DeleteAll();
+                    L.SetFilter(Parent, '<>10');
+                    L.DeleteAll();
+                end;
+            Cut::Lines:
+                L.DeleteAll();
+        end;
+        Clear(Cut);
     end;
 
     local procedure AddLine(Id: Integer; Parent: Integer; Other: Integer)
