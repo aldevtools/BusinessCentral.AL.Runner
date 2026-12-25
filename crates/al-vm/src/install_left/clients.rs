@@ -186,8 +186,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
     let EventState {
         bindings: _,
         caption_context_revision: _,
-        // Taken by the raise `publish` starts.
-        by_value_copies: _,
+        by_value_copies,
         binding_revision: _,
         login_bindings: _,
         page_held,
@@ -273,6 +272,7 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         reads::as_new(*raise_args == Default::default(), "events.raise_args"),
         reads::as_new(next_event_args.is_empty(), "events.next_event_args"),
         reads::as_new(blob_publisher.is_none(), "events.blob_publisher"),
+        reads::as_new(by_value_copies.is_empty(), "events.by_value_copies"),
         reads::as_new(!next_blob_event, "events.next_blob_event"),
         reads::as_new(subscriber_stack.is_empty(), "events.subscriber_stack"),
         reads::as_new(isolated_subscribers.is_empty(), "events.isolated_subscribers"),

@@ -7,7 +7,8 @@ use std::{cell::RefCell, rc::Rc};
 
 impl Session {
     /// The copy a parameter declared `temporary` (or of a TableType = Temporary table) gets of a record handed by value: an
-    /// empty table of its own, the current values, no filters, the primary key ascending, no marks (see `call_inner`).
+    /// empty table of its own, the current values, no filters, the primary key ascending, no marks, ReadIsolation Default, no
+    /// SetAutoCalcFields (see `call_inner`).
     pub(crate) fn temporary_param_copy(&mut self, rc: &Rc<RefCell<RecordState>>) -> Value {
         let mut st = rc.borrow().copy_as_new_variable();
         records::primary_view(&mut st);

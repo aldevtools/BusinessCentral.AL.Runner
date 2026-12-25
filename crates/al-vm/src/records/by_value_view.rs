@@ -53,7 +53,9 @@
 //! shape none of the rules above names gives the view of a fresh record where `by_value_view/fresh_call.rs`
 //! `fresh_call` says so (assumption `by-value-callee-view`, corpus PR 2611). A record of the session
 //! company that a codeunit hands to a codeunit's procedure called by name gets the view of `fresh_copy` where
-//! `session_caller_fresh` says so (assumption `by-value-session-company`, al-runner issue 11257, corpus PR 2591). Any other
+//! `session_caller_fresh` says so (assumption `by-value-session-company`, al-runner issue 11257, corpus PR 2591). Where no rule
+//! above decides, a procedure of a codeunit, table, report or page gives a stored and a temporary caller's record the view of
+//! `fresh_copy` where `record_copy_measured` says so (assumption `by-value-record-copy`, al-runner issues 11199 and 11341). Any other
 //! call with filters, or a subscriber
 //! copy of a page's or report's event whose publisher parameter is a by-value Record
 //! (`EventArg::PublisherByValueOther`) without the view of a fresh record (`fresh_view`),
@@ -1643,9 +1645,6 @@ impl Session {
                     .chain(measured.and_then(Evidence::assumption))
                     .collect();
             }
-            // Another callee, or one of `by-value-table-proc-other-table` whose view the probe did not measure: main's view. A
-            // report procedure's copy refuses there, whoever calls it: its cells show BC drops a secondary key main kept
-            // (record/filters/ByValueRecordView.al:1378 `ByValue_ReportProcedure_FromCodeunit_SecondaryKeyNoFilter`).
             None if session_caller => {
                 fresh_copy(&mut c);
                 c.view_assumptions = [Assumption::ByValueSessionCompany].into();
@@ -1654,6 +1653,9 @@ impl Session {
                 fresh_copy(&mut c);
                 c.view_assumptions = [Assumption::ByValueRecordCopy].into();
             }
+            // Another callee, or one of `by-value-table-proc-other-table` whose view the probe did not measure: main's view. A
+            // report procedure's copy refuses there, whoever calls it: its cells show BC drops a secondary key main kept
+            // (record/filters/ByValueRecordView.al:1378 `ByValue_ReportProcedure_FromCodeunit_SecondaryKeyNoFilter`).
             None if measured != Some(Evidence::Pinned) && callee_kind != ObjKind::Report && plain_view && no_filter => {
             }
             None => c.unpinned_buffer = Some(BY_VALUE_VIEW),
@@ -1756,7 +1758,8 @@ impl Session {
     /// A copy with the facts [`Session::temporary_adhoc_key_cell`] names gets the view of a fresh
     /// record, marked `by-value-temporary-adhoc-key`, and so does Rec handed on from an OnValidate a `Record.Validate`
     /// statement started ([`RowOrigin::ValidateStatement`]), marked `by-value-validate-hand-on` when its view differs from the
-    /// caller (an unmarked fresh view is main's). Every other copy keeps the
+    /// caller (an unmarked fresh view is main's). A copy [`Session::record_copy_measured`] names gets the view of a fresh
+    /// record, marked `by-value-record-copy` when its view differs from the caller. Every other copy keeps the
     /// caller's view (main; not pinned).
     pub(crate) fn temporary_into_stored_param(&self, rc: &Rec, call: &ByValueCall, index: usize) -> Value {
         let mut st = rc.borrow().copy_as_new_variable();

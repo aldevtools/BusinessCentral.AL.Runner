@@ -38,8 +38,8 @@ impl Session {
     /// after ChangeCompany (assumption `by-value-session-company`): `bound` is what `call_inner` bound to a by-value
     /// parameter, `param` its declared type: a record or an array of records. It has the view of [`fresh_copy`], and in a
     /// table of one company a field the caller did not load is loaded with the default of its type; a table with
-    /// DataPerCompany = false keeps the caller's buffer. Exceptions (`not_moved`): a `var` parameter holds the
-    /// caller's record and a subscriber's copy has its own rule, `subscriber_view`. `Codeunit.Run` hands the record itself
+    /// DataPerCompany = false keeps the caller's buffer. Exceptions: a `var` parameter holds the
+    /// caller's record, and a subscriber's copy in a parameter that is not temporary has its own rule, `subscriber_view`. `Codeunit.Run` hands the record itself
     /// and no parameter, and a CRM table keeps main's answer. A copy of a caller in the session company is not touched, and neither is a record that stands elsewhere
     /// without an AL `ChangeCompany`.
     /// A `Variant` parameter is not touched either: what was measured of it (`RecordRef.GetTable`) drops the company anyway.
@@ -50,9 +50,11 @@ impl Session {
         &mut self,
         bound: &Value,
         param: &RtType,
-        not_moved: bool,
+        by_var: bool,
+        subscriber: bool,
     ) -> Result<(), Signal> {
-        if not_moved {
+        let own_rule = subscriber && !matches!(bound, Value::Record(rc) if rc.borrow().temporary);
+        if by_var || own_rule {
             return Ok(());
         }
         match (bound, param) {

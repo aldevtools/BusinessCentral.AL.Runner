@@ -28,7 +28,7 @@ use crate::Session;
 use al_builtins::describe::Describe;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
-use al_builtins::value::{Instance, Value};
+use al_builtins::value::{Instance, RtType, Value};
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
@@ -52,9 +52,12 @@ pub(crate) struct EventCall<'a> {
 /// The Record arguments an event publisher takes by value (not a Variant's, which is copied once, at the raise). Business
 /// Central copies such an argument anew for each subscriber, from the record the publisher's caller holds at that moment:
 /// what an earlier subscriber changed in that record, through a `var` parameter, a global or the sender, is in the copy the
-/// next one gets.
+/// next one gets. The argument is a variable: any other one, such as the record a function returns, is a value of its own and
+/// is copied once, at the raise (`tests/neighbors/by-value-record-copy`, test `Pair_FunctionResult`).
 #[derive(Default)]
 pub(crate) struct EventCopies {
+    /// The arguments that are variables, by position (`finish_call`).
+    variables: Vec<usize>,
     /// The parameter and the caller's record.
     sources: Vec<(usize, crate::records::Rec)>,
     /// The publisher is one `blob_transfer::measured_publisher` names.
@@ -64,12 +67,23 @@ pub(crate) struct EventCopies {
 }
 
 impl EventCopies {
-    fn new(sources: Vec<(usize, crate::records::Rec)>, blob_publisher: bool) -> EventCopies {
+    /// The state of the raise a publisher call with `args` starts; `by_var` are the publisher's `var` parameters.
+    pub(crate) fn of_call(args: &[al_ir::Arg], values: &[Value], by_var: &[bool]) -> EventCopies {
+        // The lowering hands a record into its parameter's type as `Convert(Record, Load(variable))`.
+        let variable = |i: &usize| {
+            matches!(args.get(*i), Some(al_ir::Arg::Value(al_ir::Expr::Convert(RtType::Record(..), e)))
+                if matches!(**e, al_ir::Expr::Load(_)))
+                && by_var.get(*i) != Some(&true)
+                && matches!(values[*i], Value::Record(_))
+        };
         EventCopies {
-            sources,
-            blob_publisher,
-            raised: false,
+            variables: (0..values.len()).filter(variable).collect(),
+            ..Default::default()
         }
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.variables.is_empty() && self.sources.is_empty()
     }
 
     /// Puts a copy for the next subscriber into `args`. A copy whose field values are not the ones the subscriber before got
@@ -163,25 +177,29 @@ impl Session {
         let blob_publisher = crate::blob_transfer::measured_publisher(engine.program.objects[object].kind, r);
         let mut values = Vec::with_capacity(r.params);
         let mut item_row = false;
-        let mut by_value_sources = Vec::new();
+        let mut by_value_copies = std::mem::take(&mut self.events.by_value_copies);
+        by_value_copies.blob_publisher = blob_publisher.is_some();
         for (i, a) in args.into_iter().enumerate().take(r.params) {
             values.push(match (a, r.by_var.get(i).copied().unwrap_or(false)) {
                 (Value::Record(rc), false) => {
                     item_row |= self.item_row_handed(&rc);
-                    let variant = matches!(
-                        r.locals.get(i).map(|l| &l.ty),
-                        Some(al_builtins::value::RtType::Variant)
-                    );
-                    if variant {
-                        let copy = self.record_into_variant(&rc);
-                        crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
-                        crate::consistent_marks::page_view_into_variant(&rc, &copy);
-                        copy
-                    } else {
-                        // Copied before each subscriber, not here (`EventCopies`).
-                        by_value_sources.push((i, rc.clone()));
-                        Value::Record(rc)
+                    let variant = matches!(r.locals.get(i).map(|l| &l.ty), Some(RtType::Variant));
+                    if !variant && by_value_copies.variables.contains(&i) {
+                        // Copied before each subscriber, not here.
+                        by_value_copies.sources.push((i, rc.clone()));
+                        values.push(Value::Record(rc));
+                        continue;
                     }
+                    let copy = if variant {
+                        self.record_into_variant(&rc)
+                    } else {
+                        self.record_by_value_unmeasured(&rc)
+                    };
+                    crate::blob_transfer::publisher_copy(blob_publisher.is_some(), &rc, &copy);
+                    if variant {
+                        crate::consistent_marks::page_view_into_variant(&rc, &copy);
+                    }
+                    copy
                 }
                 // A Notification handed by value to an event is the caller's own notification: a subscriber's SetData and Message
                 // reach the publisher's caller (corpus:"LT NBV Tests"/Event_ByValueArgument_SubscriberChanges).
@@ -190,10 +208,9 @@ impl Session {
                 (a @ Value::Unknown(_), false) => a,
                 // A Variant holding a RecordRef for a Record parameter, as for a procedure (`record_ref_into_record_param`).
                 (Value::Library(name, h), false)
-                    if name.eq_ignore_ascii_case("RecordRef")
-                        && matches!(r.locals[i].ty, al_builtins::value::RtType::Record(..)) =>
+                    if name.eq_ignore_ascii_case("RecordRef") && matches!(r.locals[i].ty, RtType::Record(..)) =>
                 {
-                    let al_builtins::value::RtType::Record(table, _) = &r.locals[i].ty else {
+                    let RtType::Record(table, _) = &r.locals[i].ty else {
                         unreachable!()
                     };
                     self.record_ref_into_record_param(&h, *table)?
@@ -281,7 +298,7 @@ impl Session {
         });
         self.profile_enter(object, routine, true);
         self.events.publish_frame = true;
-        self.events.by_value_copies = EventCopies::new(by_value_sources, blob_publisher.is_some());
+        self.events.by_value_copies = by_value_copies;
         self.events.blob_publisher = blob_publisher;
         let raise_args = std::mem::take(&mut self.events.raise_args);
         self.events.by_value_publisher = Some((object, routine, raise_args, item_row));
