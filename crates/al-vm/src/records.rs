@@ -85,6 +85,7 @@ pub(crate) use by_value_view::{
     ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation, primary_view,
 };
 pub(crate) mod appended_key;
+mod no_company;
 mod op_inner;
 mod other_company_stale;
 mod own_rolled_back_modify;
@@ -600,13 +601,8 @@ impl Session {
     /// the code the test session runs when it opens the company the marks are kept apart (`company_open_assumed`): what
     /// that step wrote carries them to the tests that see it, not every test (al-testrun `install::company_open_marks`).
     pub(crate) fn install_assumed(&self, object: u32) {
-        if self.install_scope {
-            return;
-        }
-        let Some(facts) = self.engine.install_facts.get() else {
-            return;
-        };
-        for a in facts.assumed_for(object) {
+        let facts = self.engine.install_facts.get().filter(|_| !self.install_scope);
+        for a in facts.into_iter().flat_map(|f| f.assumed_for(object)) {
             match self.opening_company {
                 true => self.company_open_assumed.set(self.company_open_assumed.get().with(a)),
                 false => al_builtins::assumptions::assume(a),

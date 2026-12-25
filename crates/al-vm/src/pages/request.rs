@@ -380,7 +380,7 @@ impl Session {
             s.call(hobject, hroutine, hinst, vec![page_value(&st)])
         });
         self.ui_state.page_handler_depth -= 1;
-        if let Err(refused) = self.page_save_cancel_caught(&handled) {
+        if let Err(refused) = self.page_save_error_caught(&handled) {
             self.mark_closed(&st);
             return Err(refused);
         }
@@ -574,7 +574,7 @@ impl Session {
         }
         // A limit did not cancel this form at the same row counts as the others (`dataset_limit.rs`).
         self.dataset_limit_refuses_output(&schema)?;
-        let (written, run) = self.request_page_report_run(st, object, &inst, &schema)?;
+        let (written, run) = self.request_page_report_run(st, object, &inst, &schema, (true, None))?;
         let declared = self.data_file_items(&run)?;
         let data = written.finish_data_set(&declared)?;
         let parameters = self.save_as_xml_parameters();
@@ -648,7 +648,7 @@ impl Session {
                 "SaveAs{format} of a report that declares a TransactionType (not pinned)"
             ));
         }
-        let (written, _) = self.request_page_report_run(st, object, &inst, &schema)?;
+        let (written, _) = self.request_page_report_run(st, object, &inst, &schema, (false, placeholder.as_ref()))?;
         // The dataset is built to run the triggers and dropped.
         let rows = written.rows;
         drop(written);
@@ -660,13 +660,15 @@ impl Session {
     }
 
     /// Runs the report of the open request page there and then, with the page's values: the part of `SaveAsXml`,
-    /// `SaveAsPdf` and `SaveAsExcel` they share. Gives the dataset the run wrote.
+    /// `SaveAsPdf` and `SaveAsExcel` they share. Gives the dataset the run wrote. `xml`: the save is `SaveAsXml`;
+    /// `output`: what another save writes.
     fn request_page_report_run(
         &mut self,
         st: &St,
         object: usize,
         inst: &Inst,
         schema: &crate::reports::Schema,
+        (xml, output): (bool, Option<&crate::report_placeholder::SaveOutput>),
     ) -> Result<(crate::dataset::Dataset, crate::reports::Run), Signal> {
         self.admit_start(object, crate::reports::dependency_items::Start::Other)?;
         let ext: Vec<(Inst, usize)> = {
@@ -685,13 +687,16 @@ impl Session {
                 .collect()
         };
         let run = self.report_run_for(object, inst, ext, true);
-        let outer = self.report.dataset.replace(crate::dataset::Dataset::default());
+        let layout = self.layout_evaluates_once(output, schema, xml)?;
+        let evaluations = crate::reports::format_evaluations(true, xml, layout.once);
+        let fresh = crate::dataset::Dataset::for_request_page(evaluations);
+        let outer = self.report.dataset.replace(fresh);
         let ran = self.report_after_page(&run, schema);
         let written = std::mem::replace(&mut self.report.dataset, outer);
         match ran {
             Ok(true) => {}
             Ok(false) => return unsupported("CurrReport.Quit during a SaveAsXml (not pinned)"),
-            Err(Signal::Error(e)) => return Err(self.page_save_error(e)),
+            Err(Signal::Error(e)) => return Err(self.request_page_save_error(e, schema, xml, (output, layout))),
             Err(other) => return Err(other),
         }
         Ok((written.expect("a request page run has a dataset"), run))

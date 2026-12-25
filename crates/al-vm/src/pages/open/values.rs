@@ -1,5 +1,6 @@
 use super::item_start::ItemStart;
 use super::*;
+use crate::hostvalues::same_value;
 use crate::records::View;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FieldFilter;
@@ -76,7 +77,7 @@ fn same_kept(a: &Value, b: &Value) -> bool {
             crate::records::same_filters(&user_filters(&a.filters), &user_filters(&b.filters))
                 && (a.key, &a.adhoc, a.ascending) == (b.key, &b.adhoc, b.ascending)
         }
-        _ => Session::same_value(a, b),
+        _ => same_value(a, b),
     }
 }
 
@@ -144,7 +145,7 @@ impl Session {
     /// variable of the report's own (`own`) takes any type, as on the page; another type of an extension is refused.
     fn unshown_takes(&self, inst: &Rc<RefCell<Instance>>, own: bool, slot: usize, v: &Value) -> Result<bool, Signal> {
         let i = inst.borrow();
-        if Self::same_value(&i.globals[slot], v) {
+        if same_value(&i.globals[slot], v) {
             return Ok(false);
         }
         if !own && !ext_type_measured(&self.engine.program.objects[i.object as usize].globals[slot].ty) {
@@ -362,7 +363,7 @@ impl Session {
                 None => inst.clone(),
                 Some(e) => self.report_extension_state(inst, *e),
             };
-            if !Self::same_value(&holder.borrow().globals[*slot], v) {
+            if !same_value(&holder.borrow().globals[*slot], v) {
                 holder.borrow_mut().globals[*slot] = detached(v);
                 changed.push((*owner, *slot));
             }
@@ -511,8 +512,7 @@ impl Session {
                 return Ok(());
             };
             let differs = |(owner, slot, v): &Stored| {
-                !matches!(v, Value::Record(_))
-                    && !Self::same_value(&held_by(inst, &exts, *owner).borrow().globals[*slot], v)
+                !matches!(v, Value::Record(_)) && !same_value(&held_by(inst, &exts, *owner).borrow().globals[*slot], v)
             };
             let by_ext = |(owner, ..): &Stored| owner.is_some() && self.changes_run(object, *owner);
             if stored.iter().any(by_ext) && stored.iter().any(differs) {
@@ -675,14 +675,13 @@ impl Session {
         };
         let object = inst.borrow().object;
         let holds = |owner: Option<usize>, slot: usize, v: &Value| {
-            Self::same_value(&held_by(inst, exts, owner).borrow().globals[slot], v)
+            same_value(&held_by(inst, exts, owner).borrow().globals[slot], v)
         };
         let shows = |(owner, slot, v): &Stored| {
             !matches!(v, Value::Record(_))
                 && self.changes_run(object, *owner)
                 && !holds(*owner, *slot, v)
-                && (owner.is_some()
-                    || !(then.iter()).any(|(o, s, t)| (*o, *s) == (*owner, *slot) && Self::same_value(t, v)))
+                && (owner.is_some() || !(then.iter()).any(|(o, s, t)| (*o, *s) == (*owner, *slot) && same_value(t, v)))
         };
         let mut shown = now.iter().any(shows);
         for (owner, slot, v) in then.iter() {
@@ -724,7 +723,7 @@ impl Session {
             }
             let holder = held_by(inst, exts, owner);
             if reader == Reader::ParametersPage {
-                if Self::same_value(&holder.borrow().globals[slot], &v) {
+                if same_value(&holder.borrow().globals[slot], &v) {
                     continue;
                 }
                 self.rests_on_stored(inst);

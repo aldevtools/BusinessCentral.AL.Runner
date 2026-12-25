@@ -9,6 +9,7 @@
 
 use super::values::{Saved, Taken, user_filters};
 use super::*;
+use crate::hostvalues::same_value;
 use crate::records::View;
 use al_builtins::assumptions::Assumption;
 use al_builtins::filter::FieldFilter;
@@ -38,7 +39,7 @@ impl View {
             && self.marked_only == other.marked_only
             && self.marks.len() == other.marks.len()
             && (self.marks.iter().zip(&other.marks))
-                .all(|(a, b)| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Session::same_value(a, b)))
+                .all(|(a, b)| a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_value(a, b)))
     }
 
     /// The fields of the sorting that run descending, as bits of `RecordState::field_descending`.
@@ -156,12 +157,7 @@ impl Session {
 
     /// The view of a run's parameters went over data item `rec` of `inst`, which held `before`: its direction is descending when
     /// either is, as with a stored view (`merge_stored`). Only for an own item of a SaveValues report the caller gave no view.
-    pub(crate) fn parameter_view_applied(
-        &mut self,
-        inst: &Rc<RefCell<Instance>>,
-        rec: &Rec,
-        before: View,
-    ) {
+    pub(crate) fn parameter_view_applied(&mut self, inst: &Rc<RefCell<Instance>>, rec: &Rec, before: View) {
         let object = inst.borrow().object as usize;
         let own = self.own_item_records(inst).iter().any(|(_, r)| Rc::ptr_eq(r, rec));
         let turned = !before.ascending && rec.borrow().ascending;
@@ -216,7 +212,12 @@ impl Session {
             let at = items.iter().position(|(_, own)| Rc::ptr_eq(own, rec))?;
             let slot = items[at].0;
             let (first, stored) = (t.items.get(at)?, stored_item(&t.stored, slot)?);
-            Some(OnStored { inst, slot, first, stored })
+            Some(OnStored {
+                inst,
+                slot,
+                first,
+                stored,
+            })
         })
     }
 
@@ -247,11 +248,7 @@ impl Session {
 
     /// Puts the stored view over own data item `rec` at the first use of its report variable. Where that shows, a method that reads
     /// the view of `rec` before the start rests on assumption `report-ext-save-values` (`by_value_view_read`).
-    pub(super) fn item_takes_stored(
-        &self,
-        rec: &Rec,
-        stored: &Rec,
-    ) -> Result<(), Signal> {
+    pub(super) fn item_takes_stored(&self, rec: &Rec, stored: &Rec) -> Result<(), Signal> {
         let t = self.table(rec)?;
         let mut r = rec.borrow_mut();
         let before = View::of(&r);
