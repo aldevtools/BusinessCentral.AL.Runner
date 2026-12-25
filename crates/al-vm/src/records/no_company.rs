@@ -12,8 +12,8 @@ enum Calculated {
     Answers,
     /// The choose-company error with the caption of this table.
     Raises(usize),
-    /// The whole install fails: no AL code catches it.
-    EndsInstall,
+    /// The whole install fails: no AL code catches it. A condition on FlowField `field` of `table`, which is not per company.
+    EndsInstall { table: usize, field: usize },
     NotMeasured,
 }
 
@@ -23,6 +23,7 @@ impl Calculated {
         match (self, other) {
             (Calculated::Answers, only) | (only, Calculated::Answers) => only,
             (one, two) if one == two => one,
+            (one @ Calculated::EndsInstall { .. }, Calculated::EndsInstall { .. }) => one,
             _ => Calculated::NotMeasured,
         }
     }
@@ -65,7 +66,9 @@ impl Session {
         }
         match self.calculated_with_no_company(t.object as usize, field, &[]) {
             Calculated::Raises(table) => Err(self.assumed_choose_a_company(table)),
-            Calculated::EndsInstall => refused_with_no_company(t, "FieldRef.CalcField", INSTALL_FAILS),
+            Calculated::EndsInstall { table, field: of_source } => {
+                self.refused_install_ends("FieldRef.CalcField", t, field, (table, of_source))
+            }
             Calculated::Answers | Calculated::NotMeasured => Ok(()),
         }
     }
@@ -103,9 +106,33 @@ impl Session {
             so_far.and(self.calculated_with_no_company(calc.table, c.field, &path))
         });
         match of_source {
-            Calculated::Raises(_) => Calculated::EndsInstall,
+            Calculated::Raises(_) => {
+                let raises = |f| matches!(self.calculated_with_no_company(calc.table, f, &path), Calculated::Raises(_));
+                let field = calc.conds.iter().map(|c| c.field).find(|&f| raises(f));
+                Calculated::EndsInstall {
+                    table: calc.table,
+                    field: field.expect("a condition raised"),
+                }
+            }
             other => other,
         }
+    }
+
+    /// The refusal where [`Calculated::EndsInstall`] holds: it names the FlowField asked for and the condition that fails.
+    fn refused_install_ends(
+        &self,
+        read: impl std::fmt::Display,
+        t: &TableDef,
+        field: usize,
+        (table, of_source): (usize, usize),
+    ) -> Result<(), Signal> {
+        let asked = &self.schema(t.object as usize).fields[field].name;
+        let source = &self.engine.program.objects[table].name;
+        let condition = &self.schema(table).fields[of_source].name;
+        unsupported(format!(
+            "{read} of the FlowField {}.{asked} with no company chosen: it needs {source}.{condition}, a FlowField in a condition on the DataPerCompany = false table {source} that reads a per-company table (BC: the whole install fails, and no AL code catches that; measured on a local BC, not by a corpus case)",
+            t.name
+        ))
     }
 
     fn assumed_choose_a_company(&self, table: usize) -> Signal {
@@ -143,7 +170,16 @@ impl Session {
                     Ok(())
                 }
                 Calculated::Raises(table) => Err(self.assumed_choose_a_company(table)),
-                Calculated::EndsInstall => refused_with_no_company(t, method, INSTALL_FAILS),
+                Calculated::EndsInstall { table, field: of_source } => {
+                    let asked = fields.iter().copied().find(|&f| {
+                        matches!(
+                            self.calculated_with_no_company(t.object as usize, f, &[]),
+                            Calculated::EndsInstall { .. }
+                        )
+                    });
+                    let asked = asked.expect("a field ends the install");
+                    self.refused_install_ends(method, t, asked, (table, of_source))
+                }
                 Calculated::NotMeasured => refused(),
             };
         }
@@ -265,9 +301,6 @@ fn must_choose_a_company(caption: &str) -> Signal {
         ..Default::default()
     }))
 }
-
-/// What BC does where [`Calculated::EndsInstall`] holds, for the refusal.
-const INSTALL_FAILS: &str = "the whole install fails, and no AL code catches that";
 
 /// The refusal of `read` on a record of `t` that names no company, where `bc` says what BC does.
 fn refused_with_no_company(t: &TableDef, read: impl std::fmt::Display, bc: &str) -> Result<(), Signal> {

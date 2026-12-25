@@ -434,7 +434,7 @@ fn a_shared_source_table_filtered_by_its_own_per_company_flowfield_ends_the_inst
         (by_record("SharedWithLine"), "CalcFields"),
         (by_field_ref("SharedWithLine"), "FieldRef.CalcField"),
     ] {
-        let refusal = format!("could not run: {read} on the per-company table Head");
+        let refusal = format!("could not run: {read} of the FlowField Head.SharedWithLine with no company chosen");
         let o = super::tests::after_refused_of(&calculated_with_no_company(&calc, "2"), "T");
         assert!(
             o[0].3.as_ref().is_some_and(|line| line.contains(&refusal)),
