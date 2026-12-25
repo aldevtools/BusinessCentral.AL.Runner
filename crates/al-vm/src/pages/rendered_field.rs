@@ -3,6 +3,9 @@
 //! any text: the text itself, the empty text under `HideValue`, ten bullets under `ExtendedDatatype = Masked`. Every other reader of
 //! the control's text refuses (AssertEquals, the As* methods: A6, a test never fails with the mark in its message), and so does
 //! every other control: a format, an OptionCaption and any property or value the lists below do not name.
+//!
+//! On a request page the same was measured for Caption, Editable, MultiLine, HideValue, `ExtendedDatatype` Masked, Url and
+//! RichContent with MultiLine (cells `Req_Body`); RichContent without MultiLine does not compile (AL0223).
 
 use super::auto_format_writer_cell::ControlRead;
 use super::*;
@@ -51,8 +54,8 @@ impl Session {
         }
     }
 
-    /// Whether control `idx` is over a page variable of an unbounded Text and `v` is a Text: the only control both rules of a page
-    /// field's shown text (this one and `line_breaks`) are measured for.
+    /// Whether control `idx` is over a page variable of an unbounded Text and `v` is a Text: the only control the rendered content
+    /// rule of a page field's shown text is measured for.
     pub(super) fn over_text_variable(&self, st: &St, idx: usize, v: &Value) -> bool {
         let engine = self.engine();
         matches!(v, Value::Text(_))

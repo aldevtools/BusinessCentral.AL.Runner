@@ -5,7 +5,7 @@ NEB Tests::Breaks_Cr	ASSUMED page-control-line-breaks (corpus PR 2706)
 NEB Tests::Breaks_CrLfTwice	ASSUMED page-control-line-breaks (corpus PR 2706)
 NEB Tests::Breaks_Lf	ASSUMED page-control-line-breaks (corpus PR 2706)
 NEB Tests::Breaks_LfCr	ASSUMED page-control-line-breaks (corpus PR 2706)
-NEB Tests::Breaks_CrLf	PINNED corpus:"HT Rendered Text Tests"/FieldValue_LongTextWithBreaksAndMarkup
+NEB Tests::Breaks_CrLf	ASSUMED page-control-line-breaks (corpus PR 2706)
 NEB Tests::Body_Multi	ASSUMED report-html-rendered-text (corpus PR 2706)
 NEB Tests::Body_Rich	ASSUMED report-html-rendered-text (corpus PR 2706)
 NEB Tests::Body_VisExprNo	ASSUMED report-html-rendered-text (corpus PR 2706)
@@ -27,3 +27,14 @@ NEB Tests::Size_StoredCompare	ASSUMED report-output-stream-length (corpus PR 270
 NEB Tests::Body_HiddenLiteral	ASSUMED report-html-rendered-text (corpus PR 2706) main flags it ran-after-refused-step
 NEB Tests::Body_InHidden	ASSUMED report-html-rendered-text (corpus PR 2706) main flags it ran-after-refused-step
 NEB Tests::Size_Gt0	ASSUMED report-output-stream-length (corpus PR 2706) main flags it ran-after-refused-step
+NEB Tests::Breaks_AssertEquals	ASSUMED page-control-line-breaks (corpus PR 2706)
+NEB Tests::Breaks_AssertEqualsRaw	ASSUMED page-control-line-breaks (corpus PR 2706)
+NEB Tests::Breaks_Call	ASSUMED page-control-line-breaks (corpus PR 2706)
+NEB Tests::Breaks_Element	ASSUMED page-control-line-breaks (corpus PR 2706)
+NEB Tests::Breaks_FromTable	ASSUMED page-control-line-breaks (corpus PR 2706)
+NEB Tests::Breaks_RequestPage	ASSUMED page-control-line-breaks (corpus PR 2706)
+NEB Tests::Breaks_Sized	ASSUMED page-control-line-breaks (corpus PR 2706)
+NEB Tests::Breaks_Width	ASSUMED page-control-line-breaks (corpus PR 2706)
+NEB Tests::Body_Plain	ASSUMED report-html-rendered-text (corpus PR 2706)
+NEB Tests::Size_CopyLe	ASSUMED report-output-stream-length (corpus PR 2706)
+NEB Tests::Size_CopyLt	ASSUMED report-output-stream-length (corpus PR 2706)

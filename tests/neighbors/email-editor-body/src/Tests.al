@@ -38,11 +38,23 @@ page 50943 "NEB Card"
             field(Styled; BodyTxt) { ApplicationArea = All; Style = Strong; }
             field(MaskedLong; LongTxt) { ApplicationArea = All; MultiLine = true; ExtendedDatatype = Masked; }
             field(Phone; BodyTxt) { ApplicationArea = All; ExtendedDatatype = PhoneNo; }
+            field(Element; Parts[1]) { ApplicationArea = All; }
+            field(FromCall; Whole()) { ApplicationArea = All; }
+            field(Expression; BodyTxt + '') { ApplicationArea = All; }
+            field(Copied; CopyStr(BodyTxt, 1, 50)) { ApplicationArea = All; }
         }
         group(Hidden) { Visible = false; field(InHidden; BodyTxt) { ApplicationArea = All; } }
     } }
-    trigger OnOpenPage() var K: Codeunit "NEB Keep"; i: Integer; begin BodyTxt := K.Get(); ShortTxt := K.GetShort(); for i := 1 to 10 do LongTxt += K.Get(); end;
-    var LongTxt: Text; BodyTxt: Text; ShortTxt: Text[100]; Flag: Boolean;
+    trigger OnOpenPage() var K: Codeunit "NEB Keep"; i: Integer; begin BodyTxt := K.Get(); Parts[1] := K.Get(); ShortTxt := K.GetShort(); for i := 1 to 10 do LongTxt += K.Get(); end;
+    local procedure Whole(): Text begin exit(BodyTxt); end;
+    var Parts: array[2] of Text; LongTxt: Text; BodyTxt: Text; ShortTxt: Text[100]; Flag: Boolean;
+}
+report 50945 "NEB Req"
+{
+    UsageCategory = None; ProcessingOnly = true;
+    requestpage { layout { area(Content) { field(Plain; BodyTxt) { ApplicationArea = All; } } }
+        trigger OnOpenPage() var K: Codeunit "NEB Keep"; begin BodyTxt := K.Get(); end; }
+    var BodyTxt: Text;
 }
 codeunit 50944 "NEB Tests"
 {
@@ -106,9 +118,21 @@ codeunit 50944 "NEB Tests"
     [Test] procedure Kept_Tab() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(9) + 'zz'); Same(P.Plain.Value(), 'abc' + Ch(9) + 'zz'); end;
     [Test] procedure Kept_Multi() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); Same(P.Multi.Value(), 'abc' + Ch(10) + 'zz'); end;
     [Test] procedure Kept_Rich() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); Same(P.Rich.Value(), 'abc' + Ch(10) + 'zz'); end;
-    [Test] procedure Kept_Sized() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); Same(P.Sized.Value(), 'abc' + Ch(10) + 'zz'); end;
-    [Test] procedure Kept_FromTable() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); Same(P.FromTable.Value(), 'abc' + Ch(10) + 'zz'); end;
-    [Test] procedure Kept_AssertEquals() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); P.Plain.AssertEquals('abc' + Ch(10) + 'zz'); end;
+    [Test] procedure Breaks_Sized() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); Same(P.Sized.Value(), 'abc zz'); end;
+    [Test] procedure Breaks_FromTable() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); Same(P.FromTable.Value(), 'abc zz'); end;
+    [Test] procedure Breaks_Element() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); Same(P.Element.Value(), 'abc zz'); end;
+    [Test] procedure Breaks_Call() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); Same(P.FromCall.Value(), 'abc zz'); end;
+    [Test] procedure Breaks_Width() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); Same(P.Wide.Value(), 'abc zz'); end;
+    [Test] procedure Kept_Expression() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); Same(P.Expression.Value(), 'abc' + Ch(10) + 'zz'); end;
+    [Test] procedure Kept_Copied() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); Same(P.Copied.Value(), 'abc' + Ch(10) + 'zz'); end;
+    [Test] procedure Breaks_AssertEquals() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); P.Plain.AssertEquals('abc zz'); end;
+    [Test] procedure Breaks_AssertEqualsRaw() var P: TestPage "NEB Card"; begin Open(P, 'abc' + Ch(10) + 'zz'); asserterror P.Plain.AssertEquals('abc' + Ch(10) + 'zz'); end;
+    [Test] [HandlerFunctions('ReqBreaks')] procedure Breaks_RequestPage() var K: Codeunit "NEB Keep"; R: Report "NEB Req"; begin K.Put('abc' + Ch(10) + 'zz'); R.RunModal(); end;
+    [Test] [HandlerFunctions('ReqBody')] procedure Body_RequestPage() var K: Codeunit "NEB Keep"; R: Report "NEB Req"; T: Text; begin T := Body(); K.Put(T); R.RunModal(); end;
+    [RequestPageHandler] procedure ReqBreaks(var P: TestRequestPage "NEB Req") begin Same(P.Plain.Value(), 'abc zz'); P.Cancel().Invoke(); end;
+    [RequestPageHandler] procedure ReqBody(var P: TestRequestPage "NEB Req") begin if P.Plain.Value() = '' then Error('empty'); P.Cancel().Invoke(); end;
+    [Test] procedure Size_CopyLe() var Tmp: Record "NEB Row" temporary; I: InStream; A: BigInteger; B: BigInteger; begin Saved(Tmp, I); A := I.Length(); B := A; if (A <= B) <> true then Error('other'); end;
+    [Test] procedure Size_CopyLt() var Tmp: Record "NEB Row" temporary; I: InStream; A: BigInteger; B: BigInteger; begin Saved(Tmp, I); A := I.Length(); B := A; if (A < B) <> false then Error('other'); end;
     [Test] procedure Body_Plain() var P: TestPage "NEB Card"; T: Text; begin T := Body(); OpenBody(P, T); if P.Plain.Value() = '' then Error('empty'); end;
     [Test] procedure Body_Multi() var P: TestPage "NEB Card"; T: Text; begin T := Body(); OpenBody(P, T); if P.Multi.Value() = '' then Error('empty'); end;
     [Test] procedure Body_Rich() var P: TestPage "NEB Card"; T: Text; begin T := Body(); OpenBody(P, T); if P.Rich.Value() = '' then Error('empty'); end;
