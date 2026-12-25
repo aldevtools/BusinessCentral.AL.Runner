@@ -1,5 +1,6 @@
 //! The row window, navigation, `GoToKey`, `Find`, modal answers. Entry points: `populate_window`,
 //! `page_move`, `page_go_to_key`.
+use super::walk_parts::WalkParts;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
@@ -2204,7 +2205,8 @@ impl Session {
         // The last block this scan read: whether it was full and the key of its last row.
         let mut block: Option<(bool, Vec<Value>)> = None;
         // The parts read their rows for each host row the walk passes (`walk_parts.rs`).
-        let walk = self.walk_reads_parts(st);
+        let walk = self.walk_reads_parts(st, &table.primary_key(&before_fields), &want)?;
+        let mut read_first_twice = walk == Some(WalkParts::GoToRecordAgain);
         let mut parts_show = (walk.is_some() && before_cursor == Cursor::Row && !before_draft)
             .then(|| table.primary_key(&before_fields));
         st.borrow_mut().walk_synced_parts = false;
@@ -2216,6 +2218,12 @@ impl Session {
                     let r = self.read_window_block(st);
                     block = Some(self.torn_down_on_error(st, r)?);
                 }
+            }
+            if std::mem::take(&mut read_first_twice) {
+                // The first row's OnAfterGetRecord runs once before the row is arrived on
+                // (corpus:"PG PRC Tests"/GoToRecord_LogCard_RefillOnI1_ThenGoToRecordAgain_LogsRowTriggersAgain).
+                let r = self.populate_current(st);
+                self.torn_down_on_error(st, r)?;
             }
             let r = self.arrive(st);
             self.torn_down_on_error(st, r)?;

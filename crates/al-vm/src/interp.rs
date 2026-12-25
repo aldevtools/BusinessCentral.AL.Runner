@@ -100,14 +100,6 @@ impl Session {
         f: &mut Frame,
     ) -> Result<Value, Signal> {
         self.ret_used = ret_used;
-        // The global a query method is called on, for `query_reopen`; cleared once the native returns.
-        let query_call = matches!(recv, Some(Value::Query(_)));
-        if query_call {
-            self.query_receiver = match receiver {
-                Some(ir::Arg::Ref(ir::Place::Global(g))) => Some((f.object, *g)),
-                _ => None,
-            };
-        }
         // The variable a KeyRef method is called on, for `keyref_unassigned_measured`; cleared once the native returns.
         let keyref_call = matches!(
             recv,
@@ -121,9 +113,6 @@ impl Session {
         let drain_pending = self.pages.bg_drain_after_call.is_some();
         let before = crate::var_decimal_field::field_receiver_before(receiver, recv.as_ref());
         let ret = al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
-        if query_call {
-            self.query_receiver = None;
-        }
         if keyref_call {
             self.keyref_receiver_local = false;
         }
@@ -997,6 +986,7 @@ impl Session {
             self.single_wrote(inst, *g);
             inst.borrow_mut().globals[*g] = f.locals[*slot].clone();
             self.single_written(inst, *g);
+            self.receiver.synced(inst, *g, &f.locals[*slot]);
         }
         // While the call runs, the global is the current value of a parameter of this frame that aliases it.
         let own_aliases = self.set_alias_live(f, false);
@@ -1054,7 +1044,13 @@ impl Session {
         let mock_assigns = self.dotnet.mock_param_assigns;
         let shared_event = facts.publisher && self.shared_to_event();
         self.dotnet.shared_in_event += u32::from(shared_event);
+        let json_bound = self.receiver.bound.len();
+        if facts.var_json {
+            let r = &self.engine.program.objects[object].routines[routine];
+            (self.receiver).bind_arguments(r, args, &values, &f.instance, facts.publisher);
+        }
         let result = self.call_with_facts(object, routine, inst, values, facts);
+        self.receiver.bound.truncate(json_bound);
         self.dotnet.shared_in_event -= u32::from(shared_event);
         if try_call {
             self.leave_used_try();
@@ -1093,6 +1089,7 @@ impl Session {
         }
         for (slot, inst, g) in &f.aliases {
             f.locals[*slot] = inst.borrow().globals[*g].clone();
+            self.receiver.synced(inst, *g, &f.locals[*slot]);
         }
         if own_aliases {
             self.set_alias_live(f, true);
@@ -1831,6 +1828,9 @@ impl Session {
         let mut r = rc.borrow_mut();
         if let Some(why) = r.unpinned_buffer {
             crate::records::held_part_field_write(why)?;
+            if how != Store::HandedBack {
+                r.uncreated_import.end();
+            }
         }
         let transfer = if assign {
             crate::blob_transfer::assign_into(&r, &v)
@@ -2001,6 +2001,7 @@ impl Session {
     #[inline(never)]
     fn write_as_general(&mut self, p: &ir::Place, v: Value, f: &mut Frame, how: Store) -> Result<(), Signal> {
         let assign = how.assigns();
+        al_builtins::xml::note_stored(&v, assign, matches!(p, ir::Place::Index(..)));
         // A column a platform row leaves unknown never reaches a variable: every read of one is refused where it happens; this
         // catches a reader that missed it.
         if let Value::Unknown(why) = &v {
@@ -2149,6 +2150,9 @@ impl Session {
                         d.load.partial = load.partial;
                         d.load.write_mark = load.write_mark;
                         drop(d);
+                    } else if how == Store::Assign {
+                        // `R := R` writes nothing here; after a media import it is not measured.
+                        dst.borrow_mut().uncreated_import.end();
                     }
                     if let ir::Place::Global(i) = p {
                         self.single_written(&f.instance, *i);

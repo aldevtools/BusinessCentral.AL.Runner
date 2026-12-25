@@ -99,6 +99,7 @@ fn out_of_range(origin: ListOrigin, count: usize, i: i32) -> NResult {
 }
 
 pub(super) fn list_get(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
+    emptied::mark_output(&a[1]);
     let never_assigned = matches!(&r, Some(Value::Library(_, h)) if matches!(&*h.borrow(), LibraryValue::Empty));
     let origin = list_origin(&r);
     let items = list_items(r)?;
