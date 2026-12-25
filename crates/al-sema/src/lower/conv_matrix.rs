@@ -250,6 +250,27 @@ impl super::Lowerer<'_> {
         }
     }
 
+    /// `value`, of type Variant, handed to the by-value Text or Code parameter `param` of `callee` (object, routine). It goes in
+    /// as it is: the callee's binding converts it, and raises TypeConversion for every content that is no text
+    /// (corpus:"LT VarNum Text Param"; the text follows the session language, corpus:"LT P147 Date To Text"). The cells the
+    /// matrix pins for a Variant apply first (`Variant.Into#1`: a Byte is its character). An event has no binding of its own, and
+    /// for a TryFunction callee (`try_call`) it is not pinned whether an Option or a Duration raises inside the try: both
+    /// convert at the call.
+    pub(super) fn variant_into_text_param(
+        &self,
+        param: &Ty,
+        value: al_ir::Expr,
+        callee: (usize, usize),
+        try_call: bool,
+    ) -> super::L<al_ir::Arg> {
+        let value = if try_call || self.is_event_publisher(callee.0, callee.1) {
+            self.variant_into(param, value)?
+        } else {
+            self.variant_into_text(param, value, al_builtins::conv::BY_VALUE_ARGUMENT)?
+        };
+        Ok(al_ir::Arg::Value(value))
+    }
+
     /// `value`, of type Variant, used as an AL condition (`if`, `while`, `until`, `not`): `Variant.Into#1` with `AS_CONDITION`
     /// answers the Boolean for the values measured as a condition and refuses the others (`conv::variant`).
     pub(super) fn variant_condition(&self, value: al_ir::Expr) -> super::L<al_ir::Expr> {
