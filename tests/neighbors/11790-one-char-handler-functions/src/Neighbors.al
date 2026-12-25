@@ -64,6 +64,12 @@ codeunit 78622 "OCH Tests"
     begin
     end;
 
+    // alc rejects the next three shapes and the two objects below; no corpus case holds them, so they stay compiled.
+    [HandlerFunctions('M')]
+    local procedure LocalRoutine()
+    begin
+    end;
+
     [MessageHandler]
     procedure M(Message: Text[1024])
     begin
@@ -78,5 +84,26 @@ codeunit 78622 "OCH Tests"
     procedure Cf(Question: Text[1024]; var Reply: Boolean)
     begin
         Reply := true;
+    end;
+}
+
+codeunit 78623 "OCH Not A Test Codeunit"
+{
+    [HandlerFunctions('M')]
+    procedure P()
+    begin
+    end;
+}
+
+table 78624 "OCH Table"
+{
+    fields
+    {
+        field(1; K; Integer) { }
+    }
+
+    [HandlerFunctions('M')]
+    procedure P()
+    begin
     end;
 }
