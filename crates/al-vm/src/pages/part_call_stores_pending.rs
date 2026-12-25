@@ -101,6 +101,11 @@ impl Session {
             return Ok(false);
         }
         let typed = host.borrow().typed_new_row;
+        if edited && field_read && typed == TypedRow::None && host.borrow().typed_before_key && !self.key_typed(&hrec) {
+            // A new row with a blank key that the runner inserted at the second SetValue after New() and BC at the first one
+            // (New_SecondFieldRestored_LinesValue): `first_part_access` answers as before.
+            return Ok(false);
+        }
         let factbox = self.part_in_factboxes(host, child);
         let host_edit = if self.part_is_linked(host, child) {
             Assumption::LinkedPartCallSavesHostEdit

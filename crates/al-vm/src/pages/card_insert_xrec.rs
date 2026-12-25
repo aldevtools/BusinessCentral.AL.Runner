@@ -138,7 +138,7 @@ impl Session {
     }
 
     /// No field of the primary key of `rec`'s table holds its type's default value.
-    fn key_typed(&self, rec: &Rec) -> bool {
+    pub(super) fn key_typed(&self, rec: &Rec) -> bool {
         let Ok(table) = self.table(rec) else {
             return false;
         };

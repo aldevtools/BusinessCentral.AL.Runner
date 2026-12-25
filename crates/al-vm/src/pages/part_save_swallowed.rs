@@ -245,8 +245,9 @@ impl Session {
         };
         let on_part = !Rc::ptr_eq(&host, st);
         let any_error = swallowed != SwallowedSave::TestField;
-        // The part whose row failed, and the host's moves and error list then, are not measured (BC itself raises a CLR
-        // exception at the GoToRecord, S_GoToRecord).
+        // The part whose row failed, and the host's moves and error list then, are not measured. A GoToRecord of the host after a
+        // part call raises a CLR exception in BC itself (S_GoToRecord); without a part call before it, BC raises nothing
+        // (GoToRecord_AfterPartRowFailed_NoOtherPartCall), and nothing was swallowed here.
         if let SwallowedSave::Error { part: Some(part), .. } = swallowed
             && target.is_none()
             && match m {
