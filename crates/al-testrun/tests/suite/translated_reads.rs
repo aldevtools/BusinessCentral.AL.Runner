@@ -679,6 +679,7 @@ fn an_en_us_unit_that_repeats_the_source_is_not_flagged_for_its_state() {
         states: units.iter().map(|_| al_ir::UnitState::Translated).collect(),
         units,
         error: None,
+        irregular: false,
     };
     let mut m = manifest(true);
     m.translation_files = vec![file];
