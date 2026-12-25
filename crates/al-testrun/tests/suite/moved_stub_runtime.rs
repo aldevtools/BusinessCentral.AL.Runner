@@ -1252,6 +1252,28 @@ fn a_data_row_carries_what_its_source_read_without_a_record_of_the_moved_table()
     assert_marks(&plain, id, 4);
 }
 
+/// The source of the data rows runs `Database::` of a Moved table over a live table that `main` does not see.
+#[test]
+fn a_data_row_carries_the_number_of_the_moved_table_its_source_read() {
+    let target = al_version::Target::for_bc(al_version::BcVersion::parse("29.0").unwrap());
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let main = DATA_DRIVEN
+        .replace("Row: Record \"NB Mark Row\"", "Id: Integer")
+        .replace("Row.Count()", "Database::\"NB Far Row\"");
+    let apps = vec![
+        app("live", &[], FAR_LIVE),
+        app("lib", &[], FAR_MOVED),
+        app("mid", &["live"], "codeunit 50199 \"NB Far Mid\" { }"),
+        app(
+            "main",
+            &["lib", "mid", platform],
+            &format!("namespace NB.Main;\n{main}"),
+        ),
+    ];
+    let rt = run_marks_with(apps, Some(&target), &RunOptions::default());
+    assert_marks(&rt, "moved-table-without-live-app", 1);
+}
+
 const FAR_LINKS: &str = r#"
 namespace NB.Main;
 table 50730 "NB Far Line"
@@ -1265,34 +1287,54 @@ page 50733 "NB Far Sub Const" { layout { area(Content) { part(Lines; "NB Far Lis
 page 50734 "NB Far Sub Filter" { layout { area(Content) { part(Lines; "NB Far List") { ApplicationArea = All; SubPageLink = Id = filter(Database::"NB Far Row"); } } } }
 page 50735 "NB Far Run Const" { actions { area(Processing) { action(Go) { ApplicationArea = All; RunObject = page "NB Far Lines"; RunPageLink = Id = const(Database::"NB Far Row"); } } } }
 page 50736 "NB Far Run Filter" { actions { area(Processing) { action(Go) { ApplicationArea = All; RunObject = page "NB Far Lines"; RunPageLink = Id = filter(Database::"NB Far Row"); } } } }
+pageextension 50739 "NB Far Ext" extends "NB Far Base" { actions { addlast(Processing) { action(Go) { ApplicationArea = All; RunObject = page "NB Far Lines"; RunPageLink = Id = const(Database::"NB Far Row"); } } } }
+query 50752 "NB Far Query" { elements { dataitem(L; "NB Far Line") { DataItemTableFilter = Id = const(Database::"NB Far Row"); column(Id; Id) { } } } }
 page 50737 "NB Far No Number" { layout { area(Content) { part(Lines; "NB Far List") { ApplicationArea = All; SubPageLink = Id = const(Database::"NB Far Line"); } } } }
 "#;
 
-/// The link of a page holds the number of the Moved table: the page that opens carries it.
+/// A property holds the number of the Moved table: the page or query that opens carries it. A report and an XmlPort with
+/// such a view are refused (`SetView`), so no case here.
 #[test]
-fn a_page_whose_link_holds_the_number_of_a_moved_table_carries_its_assumption() {
+fn an_object_whose_property_holds_the_number_of_a_moved_table_carries_its_assumption() {
     let platform = al_sema::workspace::PLATFORM_APP_ID;
-    let pages = [
-        (50741, "SubPageLinkConst", "NB Far Sub Const"),
-        (50742, "SubPageLinkFilter", "NB Far Sub Filter"),
-        (50743, "RunPageLinkConst", "NB Far Run Const"),
-        (50744, "RunPageLinkFilter", "NB Far Run Filter"),
-        (50745, "CleanLinkOfAnotherTable", "NB Far No Number"),
+    let page = |id: u32, test: &str, page: &str| {
+        (
+            id,
+            test.to_string(),
+            format!("P: TestPage \"{page}\""),
+            "P.OpenView(); P.Close();",
+        )
+    };
+    let run = |id: u32, test: &str, var: &str, body: &'static str| (id, test.to_string(), var.to_string(), body);
+    let cases = [
+        page(50741, "SubPageLinkConst", "NB Far Sub Const"),
+        page(50742, "SubPageLinkFilter", "NB Far Sub Filter"),
+        page(50743, "RunPageLinkConst", "NB Far Run Const"),
+        page(50744, "RunPageLinkFilter", "NB Far Run Filter"),
+        page(50745, "CleanLinkOfAnotherTable", "NB Far No Number"),
+        page(50747, "PageExtensionLink", "NB Far Base"),
+        run(
+            50762,
+            "QueryFilter",
+            "Q: Query \"NB Far Query\"",
+            "Q.Open(); Q.Close();",
+        ),
     ];
-    let tests: String = (pages.iter())
-        .map(|(id, test, page)| {
+    let tests: String = (cases.iter())
+        .map(|(id, test, var, body)| {
             format!(
-                "codeunit {id} \"NB Far T{id}\" {{ Subtype = Test; [Test] procedure {test}() var P: TestPage \"{page}\"; begin P.OpenView(); P.Close(); end; }}\n"
+                "codeunit {id} \"NB Far T{id}\" {{ Subtype = Test; [Test] procedure {test}() var {var}; begin {body} end; }}\n"
             )
         })
         .collect();
+    let base = "page 50190 \"NB Far Base\" { layout { area(Content) { } } actions { area(Processing) { } } }";
     let rt = run_marks(vec![
         app("live", &[], FAR_LIVE),
-        app("lib", &[], FAR_MOVED),
+        app("lib", &[], &format!("{FAR_MOVED}{base}")),
         app("mid", &["live"], "codeunit 50199 \"NB Far Mid\" { }"),
         app("main", &["lib", "mid", platform], &format!("{FAR_LINKS}{tests}")),
     ]);
-    assert_marks(&rt, "moved-table-without-live-app", pages.len());
+    assert_marks(&rt, "moved-table-without-live-app", cases.len());
 }
 
 const KEPT_IN_SINGLE: &str = r#"
@@ -1329,10 +1371,15 @@ codeunit 50663 "NB Kept Reader"
 #[test]
 fn a_later_codeunit_that_reads_a_single_instance_carries_the_marks_of_the_one_that_used_it() {
     let platform = al_sema::workspace::PLATFORM_APP_ID;
-    let rt = run_marks(vec![
+    let apps = vec![
         app("live", &[], MARK_LIVE),
         app("stub", &["live"], MARK_STUB),
         app("main", &["live", "stub", platform], KEPT_IN_SINGLE),
-    ]);
-    assert_marks(&rt, "moved-table-stub-of-dependency", 4);
+    ];
+    // One session for all codeunits, as BC runs a suite: single instances last.
+    let opts = RunOptions {
+        strict_order: true,
+        ..Default::default()
+    };
+    assert_marks(&run_marks_with(apps, None, &opts), "moved-table-stub-of-dependency", 4);
 }

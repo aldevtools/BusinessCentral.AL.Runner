@@ -1,2 +1,4 @@
-# main flags every test of the program; the head flags the reader of what install code wrote, not a test of another table
+# main flags every test of the program; the head flags the reader of what install code wrote or a single instance kept, not a test of another table
 MTM Install Clean::Install_TestOfATableInstallDidNotWrite	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'
+MTM Single Not Used::Single_CodeunitThatDoesNotUseIt	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'
+MTM Single Reader::Single_BeforeTheFirstUse	PINNED corpus:"MV Moved Table Tests"/MovedStub_InsertGetAndRecordRef#'recRefCount'

@@ -140,11 +140,7 @@ impl Session {
     /// The marks of the rows read since the last call by the code that opens the company, kept apart from every test's: what
     /// that code wrote carries them (al-testrun `company_open_marks.rs`).
     pub fn take_company_open_marks(&mut self) -> HitBits {
-        let rows = match self.opening_company {
-            true => self.store.hold_row_marks(),
-            false => HitBits::EMPTY,
-        };
-        self.company_open_assumed.replace(HitBits::EMPTY) | rows
+        self.company_open_assumed.replace(HitBits::EMPTY) | al_data::memory::take_held_row_marks()
     }
 
     /// Whether a read of some table can mark its reader ([`Session::install_assumed`], [`RowMarks`]).

@@ -476,9 +476,10 @@ impl Workspace {
                     let named = |text: &str| self.written_in(text, table, by_id).next().is_some();
                     match o.kind {
                         ObjKind::Table | ObjKind::TableExtension => named(&n.syntax().text().to_string()),
-                        _ => (n.syntax().descendants().filter_map(al_syntax::ast::Property::cast))
-                            .map(|p| p.syntax().text().to_string())
-                            .any(|p| fold_name(&p).contains(&fold_name("Database::")) && named(&p)),
+                        _ => (n.syntax().descendants().filter_map(al_syntax::ast::Property::cast)).any(|p| {
+                            let mut tokens = p.syntax().descendants_with_tokens().filter_map(|e| e.into_token());
+                            tokens.any(|t| fold_name(t.text()) == "database") && named(&p.syntax().text().to_string())
+                        }),
                     }
                 })
         };

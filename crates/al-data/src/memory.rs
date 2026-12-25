@@ -29,7 +29,7 @@ mod order_carry;
 mod replace;
 mod row_changes;
 mod row_marks;
-pub use row_marks::RowMarks;
+pub use row_marks::{RowMarks, hold_row_marks, take_held_row_marks};
 mod row_writes;
 mod scan;
 mod shape;
@@ -168,8 +168,6 @@ struct AccessCounts {
     accesses: std::cell::Cell<u64>,
     writes: std::cell::Cell<u64>,
     mutations: std::cell::Cell<u64>,
-    /// While set, the marks of rows accessed since ([`MemStore::hold_row_marks`]).
-    held_marks: std::cell::Cell<Option<al_builtins::assumptions::HitBits>>,
 }
 
 #[derive(Clone, Default)]
