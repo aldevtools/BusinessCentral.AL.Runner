@@ -1680,6 +1680,7 @@ impl Session {
                 // (`relation_field_no_readers::transferred`, below).
                 if src_table != t.object as usize {
                     crate::platform::relation_field_no_readers::relation_field_no_value_read(&src_fields, sp);
+                    self.column_read(&from, df.id);
                 }
                 updates.push((dp, v));
             }

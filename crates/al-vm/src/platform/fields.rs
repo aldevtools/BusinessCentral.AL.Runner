@@ -11,7 +11,7 @@
 use super::mat::Entry;
 use super::objects::{Catalog, ident, prop, string_lit, truthy};
 use super::{Blank, Providers, blank, pos};
-use al_builtins::assumptions::Assumption;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
 use al_ir::{Field, ObjectHead as Object};
@@ -813,15 +813,26 @@ fn key_row(
     };
     r[pos(t, 11)] = blank.option(t, 11, state);
     r[pos(t, 13)] = Value::Boolean(unique);
-    // A primary key that says nothing and is not clustered because another key is: an earlier answer of this table was
-    // the opposite, so the value is flagged.
+    // A primary key that does not say `Clustered = true` (it says nothing, or false) and is not clustered because another
+    // key is: an earlier answer of this table was the opposite, so the value is flagged.
     let unclustered_primary = measured_type && primary && !default_clustered && !kprop("Clustered").is_some_and(truthy);
     let row = match unclustered_primary {
         true => Entry::ok(r).assuming_in(Assumption::KeyTableDeclaredKeyProperties, vec![pos(t, 10)]),
         false => Entry::ok(r),
     };
-    match disabled_sift {
+    let row = match disabled_sift {
+        true if unclustered_primary => row.and_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
         true => row.assuming_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
+        false => row,
+    };
+    with_sql_columns(row, t, measured_type)
+}
+
+/// SQLIndex and MaintainSQLIndex of a row rest on the assumption: a filter or an order on them marks it, and a read of one
+/// of their values marks it where it is read (`Session::column_read`, the lowering).
+fn with_sql_columns(row: Entry, t: &TableDef, measured_type: bool) -> Entry {
+    match measured_type {
+        true => row.and_in(Assumption::KeyTableDeclaredKeyProperties, vec![pos(t, 6), pos(t, 8)]),
         false => row,
     }
 }
@@ -833,6 +844,17 @@ fn name_list(value: &str) -> String {
         .map(|n| n.trim().trim_matches('"'))
         .collect::<Vec<_>>()
         .join(",")
+}
+
+impl crate::Session {
+    /// A value of field `field` of a record of `t` is read by its number (FieldRef.Value, TransferFields into another table):
+    /// mark the assumption a platform column awaiting its pin rests on. A read in AL code marks it where it is lowered.
+    pub(crate) fn column_read(&self, t: &TableDef, field: u32) {
+        let id = self.engine.program.objects[t.object as usize].id;
+        if let Some(a) = id.and_then(|id| al_builtins::platform::assumption_of_column(id, field)) {
+            assume(a);
+        }
+    }
 }
 
 pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
@@ -859,11 +881,6 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
         };
         let any_clustered = schema.key_props.iter().any(|p| declares_clustered(p))
             || schema.removed_keys.iter().any(|r| declares_clustered(&r.props));
-        // Where the table lists no SystemId key, its rows carry that claim.
-        let listed = |row: Entry| match system_key {
-            true => row,
-            false => row.assuming(Assumption::KeyTableDeclaredKeyProperties),
-        };
         // Where the order of the extensions' keys, live or Removed, is assumed, so is each declared key's row.
         let ordered = |row: Entry| match schema.key_order_assumed || schema.removed_row_order_assumed {
             true => row.assuming(Assumption::TableExtensionKeyOrder),
@@ -888,7 +905,7 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                     rk.unique,
                     measured_type,
                 );
-                out.push(listed(ordered(row.assuming(Assumption::KeyTableRemovedKeyRow))));
+                out.push(ordered(row.assuming(Assumption::KeyTableRemovedKeyRow)));
             }
             let Some(key) = schema.keys.get(n) else {
                 break;
@@ -910,15 +927,12 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 measured_type,
             );
             // Its No. counts the Removed keys before it.
-            out.push(listed(ordered(match no as usize > n + 1 {
+            out.push(ordered(match no as usize > n + 1 {
                 true => row.assuming(Assumption::KeyTableRemovedKeyRow),
                 false => row,
-            })));
+            }));
         }
         // BC adds a unique key on the SystemId after the declared ones (TestKeyVirtualTable.al:50-56).
-        if !system_key {
-            continue;
-        }
         let mut r = blank.row();
         r[pos(t, 1)] = Value::Integer(tid as i32);
         r[pos(t, 2)] = Value::Integer(no + 1);
@@ -933,7 +947,12 @@ pub(super) fn key_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
                 r[pos(t, col)] = super::unknown(t, col, "a table of this TableType");
             }
         }
-        let row = Entry::ok(r);
+        let row = with_sql_columns(Entry::ok(r), t, measured_type);
+        // Where the table has no such key, a read that would have found its row is flagged.
+        if !system_key {
+            out.push(row.left_out(Assumption::KeyTableDeclaredKeyProperties));
+            continue;
+        }
         out.push(match schema.removed_keys.is_empty() {
             true => row,
             false => row.assuming(Assumption::KeyTableRemovedKeyRow),
