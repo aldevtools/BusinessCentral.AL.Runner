@@ -519,7 +519,17 @@ impl Session {
                 .filter(|(i, c)| !self.part_eliminated(st, *i) && (opening || c.borrow().open)),
         );
         parts.sort_by_key(|(i, _)| *i);
-        let left_row = matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::Plain) && !st.borrow().draft;
+        // Whether this call can leave the row a part's held entry belongs to (`keeps_held_part`). Every kind chooses.
+        let left_row = match how {
+            Sync::Move { .. } | Sync::GoToKeyMoved | Sync::Plain => !st.borrow().draft,
+            // Only New() keeps the part's save: a filter that leaves no row also stands on a new line, and fails it
+            // (standalone-r6-host-moves-11383, `FiltNone`).
+            Sync::HostRows => {
+                let s = st.borrow();
+                !(s.draft && s.draft_from_new)
+            }
+            Sync::Open | Sync::Stayed => false,
+        };
         let mut reading = Vec::with_capacity(parts.len());
         for (i, child) in parts {
             if !self.keeps_held_part(st, &child, left_row)? {

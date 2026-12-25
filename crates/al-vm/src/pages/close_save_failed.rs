@@ -363,7 +363,9 @@ impl Session {
             )
         };
         let top = pending && self.top_level(st);
-        if top && matches!(route, Route::TestClose) && self.dialog_on_opened_line(st) {
+        // A dialog the test's code opens while a page handler runs stores nothing either
+        // (standalone-r6-host-moves-11383, `P5 Tests` Handled1 and Handled2), so this does not ask for `top`.
+        if pending && matches!(route, Route::TestClose) && self.dialog_on_opened_line(st) {
             assume(Assumption::OverlongEntryHeldForSave);
             return Some("Cancel");
         }
