@@ -547,18 +547,20 @@ impl Session {
     /// trigger, and none has an extension or an event subscriber (corpus:"WOE Tests"/HistPlain_EqText_OpenEdit; with a FactBox
     /// without a trigger, corpus:"WOE Tests"/HistCtls_EqText_OpenEdit).
     pub(super) fn rereads_unseen(&self, st: &St) -> bool {
+        Self::reads_no_trigger(page_of(&self.engine(), st)) && self.only_page_triggers_see_reads(st)
+    }
+
+    /// Whether the only triggers that see the reads of page `st` after a filter are the page's own: no extension and no
+    /// event subscriber on the page or a part of it, and no part declares a record-read trigger (corpus PR 2713 `G4_*`).
+    pub(super) fn only_page_triggers_see_reads(&self, st: &St) -> bool {
         let engine = self.engine();
-        if !self.unextended_unsubscribed(st) || !Self::reads_no_trigger(page_of(&engine, st)) {
-            return false;
-        }
         let mut parts = page_of(&engine, st).controls.iter().filter_map(|c| c.part_page);
-        parts.all(|p| {
-            !engine.events.any_subscriber_of(p)
-                && engine.program.objects[p]
-                    .page
-                    .as_ref()
-                    .is_some_and(|page| page.extensions.is_empty() && Self::reads_no_trigger(page))
-        })
+        self.unextended_unsubscribed(st)
+            && parts.all(|p| {
+                let page = engine.program.objects[p].page.as_ref();
+                !engine.events.any_subscriber_of(p)
+                    && page.is_some_and(|page| page.extensions.is_empty() && Self::reads_no_trigger(page))
+            })
     }
 
     /// Whether `page` declares no record-read trigger of its own.

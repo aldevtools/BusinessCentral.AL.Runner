@@ -220,7 +220,7 @@ impl Session {
     /// - a field and a page of `enum_text_field`;
     /// - every atom in a measured form;
     /// - no filter on the field, or only the test's own in a measured form;
-    /// - for a text with a `=` atom, measured reads after the filter (`own_reads_measured`, `extended_reads_measured`);
+    /// - for a text with a `=` atom, measured reads after the filter (`only_page_triggers_see_reads`, `extended_reads_measured`);
     /// - a `=` before an ordinal only on a temporary Worksheet (corpus PR 2827 "WLE Tests" `n_ord_base`, `n_ord_ext`);
     /// - a `=` atom after a filter on the field not on a Worksheet over a database table (no cell).
     ///
@@ -253,7 +253,7 @@ impl Session {
         let operator = atoms.len() > 1 && atoms.iter().any(|a| a.contains(['<', '>']) || a.contains(".."));
         let temporary_worksheet = !list && rec.borrow().temporary;
         let equals_ordinal = |a: &&str| a.strip_prefix('=').is_some_and(|o| members.is_ordinal(o));
-        let own_reads = !equals || self.own_reads_measured(st);
+        let own_reads = !equals || self.only_page_triggers_see_reads(st);
         let reads = (own_reads || (temporary_worksheet && self.extended_reads_measured(st)))
             && (temporary_worksheet || !atoms.iter().any(equals_ordinal))
             && (temporary_worksheet || list || !equals || filters == 0)
@@ -323,20 +323,6 @@ impl Session {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestfilterEnumTextAtoms);
         }
         measured
-    }
-
-    /// Whether the only triggers that see the reads after a text with a dropped `=` atom are the page's own (corpus PR 2713
-    /// `G4_*`): no extension, no FactBox with a record-read trigger, no subscriber. On a temporary Worksheet the reads of
-    /// `extended_reads_measured` are measured too.
-    fn own_reads_measured(&self, st: &St) -> bool {
-        let engine = self.engine();
-        let mut parts = page_of(&engine, st).controls.iter().filter_map(|c| c.part_page);
-        self.unextended_unsubscribed(st)
-            && parts.all(|p| {
-                let page = engine.program.objects[p].page.as_ref();
-                !engine.events.any_subscriber_of(p)
-                    && page.is_some_and(|page| page.extensions.is_empty() && Self::reads_no_trigger(page))
-            })
     }
 
     /// Whether a control of the page `st` is bound to the field at `pos` of its Rec.

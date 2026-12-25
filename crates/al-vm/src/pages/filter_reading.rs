@@ -19,14 +19,11 @@
 //!
 //! A read runs under its assumption only where it differs from what the plain read gives (`plain_filter_text`, filter.rs).
 //!
-//! The state is `PageState::filter_reading`: [`FilterReading::Main`] (main's text) at the open's start and at the close; the
-//! open's end (`Session::filter_reading_opened`) moves a measured route to `PageSources`; the test's SetFilter
-//! (`Session::filter_reading_test_set`) moves it to `TestSet` while every step is a measured one; anything else goes back
-//! to `Main` until the page closes. Where the rule has no reading for an Enum field, the test's filter on it starts a `TestSet`
-//! of its own (`enum_only`, `Session::enum_start`; corpus PR 2713 `G3_*`, `G5_*`). Entry points: `filter_reading_opened`
-//! (page_open.rs), `filter_reading_text`, `filter_reading_bool_text`, `filter_reading_option_text` and `filter_reading_test_set`
-//! (filter.rs), `filter_reading_action_started`, `filter_reading_action_ended` and `filter_reading_card_without_a_row`
-//! (action_body.rs).
+//! The state is `PageState::filter_reading` ([`FilterReading`]). Where the rule has no reading for an Enum field, the test's
+//! filter on it starts a `TestSet` of its own (`Session::enum_start`; corpus PR 2713 `G3_*`, `G5_*`). Entry points:
+//! `filter_reading_opened` (page_open.rs), `filter_reading_text`, `filter_reading_bool_text`, `filter_reading_option_text`
+//! and `filter_reading_test_set` (filter.rs), `filter_reading_action_started`, `filter_reading_action_ended` and
+//! `filter_reading_card_without_a_row` (action_body.rs).
 //! `HFS` is HandedFilterSources.al, `HPF` HandedFilterPageFacts.al.
 
 use super::*;
