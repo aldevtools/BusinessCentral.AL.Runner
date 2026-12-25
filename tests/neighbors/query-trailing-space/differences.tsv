@@ -35,6 +35,7 @@ NQT Tests::Plain_BlankElement	ASSUMED query-text-trailing-blanks,error-text-proc
 NQT Tests::Relation_Star_Space	ASSUMED query-text-trailing-blanks
 NQT Tests::Group_FilterDropsRolledTime	ASSUMED query-text-trailing-blanks
 NQT Group Key Tests::KeyHoldsAFlowField	ASSUMED query-text-trailing-blanks
+NQT Group Key Tests::KeyHoldsAnAssignedFlowField	ASSUMED query-text-trailing-blanks
 NQT Group Key Tests::KeyOnAParentItem	ASSUMED query-text-trailing-blanks
 NQT Group Key Tests::KeyOverTwoItems	ASSUMED query-text-trailing-blanks
 NQT Group Key Tests::NonTextColumnDiffers	ASSUMED query-text-trailing-blanks

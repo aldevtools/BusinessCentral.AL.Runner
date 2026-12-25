@@ -804,4 +804,25 @@ codeunit 50112 "NQT Group Key Tests"
             Out += '[' + Q.G + '|' + Format(Q.Heads) + '|' + Format(Q.Cnt) + ']';
         Error(Out);
     end;
+
+    [Test]
+    procedure KeyHoldsAnAssignedFlowField()
+    var
+        Row: Record "NQT Row";
+        Q: Query "NQT Grouped FlowField";
+        Out: Text;
+    begin
+        Clear();
+        Add(1, 'A', false);
+        Row.Init();
+        Row."No." := 2;
+        Row.G := 'A ';
+        Row.Heads := 5;
+        Row.Insert();
+        Q.SetFilter(G, '*A');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Q.G + '|' + Format(Q.Heads) + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
 }

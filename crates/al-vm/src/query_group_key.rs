@@ -1,6 +1,7 @@
 //! The whole group key of an aggregated query, compared at the scan of the one dataitem that holds it (assumption
-//! `query-text-trailing-blanks`, al-runner issue 11650). A group key that spans dataitems or holds a FlowField is known
-//! only after the scan: there the scan drops rows by their filtered columns alone (`Session::admit_passing_values`).
+//! `query-text-trailing-blanks`, al-runner issue 11650). A group key that spans dataitems is known only after the scan:
+//! there the scan drops rows by their filtered columns alone (`Session::admit_passing_values`). A FlowField is not
+//! stored, so every scanned row holds its default there and the stored group columns decide.
 
 use std::collections::HashMap;
 
@@ -28,7 +29,7 @@ pub(crate) struct ScanKeys {
 }
 
 impl ScanKeys {
-    /// The keys of `rows` (joined rows that pass the filters), when every group column is a stored field of dataitem
+    /// The keys of `rows` (joined rows that pass the filters), when every group column is a field of dataitem
     /// `item` of a type whose equality [`key_part`] keeps. `None` for every other query.
     pub(crate) fn of<'a>(
         def: &ir::Query,
