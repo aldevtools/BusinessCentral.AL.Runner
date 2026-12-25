@@ -29,7 +29,7 @@ mod order_carry;
 mod replace;
 mod row_changes;
 mod row_marks;
-pub use row_marks::{RowMarks, hold_row_marks, take_held_row_marks};
+pub use row_marks::{KeptState, RowMarks, add_kept_marks, hold_row_marks, take_held_row_marks};
 mod row_writes;
 mod scan;
 mod shape;

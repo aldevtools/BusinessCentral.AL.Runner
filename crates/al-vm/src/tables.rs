@@ -8,13 +8,17 @@
 //! (`Session::take_marks_for_later`): a global may hold a record or a value read from a marked row. A later codeunit carries
 //! them from its first use of a single instance that codeunit used (`Session::claim_single_marks`).
 //! What install code, a Disabled codeunit, OnRun and the login leave are rows: there the marks stay with the tables that were
-//! written (`RowMarks`, raised by the store at every access), and a test that touches one carries them.
+//! written (`RowMarks`, raised by the store at every access), and a test that touches one carries them. Isolated storage and
+//! the number sequences carry marks the same way (`Session::use_kept_state`), and a table an install routine wrote from a
+//! single instance carries the instance's (`Session::claim_install_single_marks`).
 //! Entry points: `Index`, `Tables::get`, `Session::mark_record_of`, `Session::take_kept_hit_bits`,
-//! `Session::take_marks_for_later`, `Session::mark_tables_written_by`.
+//! `Session::take_marks_for_later`, `Session::mark_tables_written_by`,
+//! `Session::use_kept_state`.
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, hit_bits, take_hit_bits};
 use al_data::TableDef;
+use al_data::memory::KeptState;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -96,6 +100,10 @@ pub(crate) struct SessionMarks {
     /// Per single instance an earlier codeunit left: what that codeunit's tests carried. Its first use in this session raises
     /// them ([`Session::claim_single_marks`]).
     pub(crate) singles: BTreeMap<usize, HitBits>,
+    /// Per single instance the install routines used: the marks of the routines that did.
+    install_singles: BTreeMap<usize, HitBits>,
+    /// An install routine runs: a single instance it first uses is one of an earlier routine.
+    pub(crate) in_install_routine: bool,
 }
 
 fn add_marks(on: &mut RowMarks, tables: BTreeSet<u32>, marks: HitBits) {
@@ -112,8 +120,19 @@ impl Session {
     pub fn mark_tables_written_by<T>(&mut self, routine: impl FnOnce(&mut Session) -> T) -> T {
         let (before, records) = (take_hit_bits(), self.marks.later);
         let counter = self.store.change_counter();
+        // Every instance an earlier routine left counts as unused until this one uses it.
+        self.singles_unclaimed.extend(self.singletons.keys().copied());
+        self.marks.in_install_routine = true;
         let out = routine(self);
+        self.marks.in_install_routine = false;
         let marks = self.engine.tables.own(hit_bits());
+        for &o in self.singletons.keys() {
+            if marks != HitBits::EMPTY && !self.singles_unclaimed.contains(&o) {
+                let of = self.marks.install_singles.entry(o).or_insert(HitBits::EMPTY);
+                *of = *of | marks;
+            }
+        }
+        self.singles_unclaimed.clear();
         if marks != HitBits::EMPTY {
             let mut rows = self.store.row_marks();
             add_marks(&mut rows, self.store.tables_changed_since(counter), marks);
@@ -192,6 +211,20 @@ impl Session {
         let marks = self.marks.singles.get(&object).copied().unwrap_or(HitBits::EMPTY);
         add_hit_bits(marks);
         self.marks.later = self.marks.later | marks;
+    }
+
+    /// The first use in this install routine of single instance `object` that an earlier routine left.
+    pub(crate) fn claim_install_single_marks(&mut self, object: usize) {
+        add_hit_bits(self.marks.install_singles.get(&object).copied().unwrap_or(HitBits::EMPTY));
+    }
+
+    /// Code calls isolated storage or a number sequence (`state`): it reads the state, and with `writes` it may change it.
+    pub(crate) fn use_kept_state(&mut self, state: KeptState, writes: bool) {
+        self.store.read_kept(state);
+        if writes {
+            let marks = self.marks.later | self.table_marks_now();
+            self.store.write_kept(state, marks);
+        }
     }
 
     fn keep_table_marks(&mut self) {

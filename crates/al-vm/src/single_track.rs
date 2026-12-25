@@ -655,8 +655,12 @@ impl Session {
         if self.singles_unclaimed.remove(&object)
             && let Some(inst) = self.singletons.get(&object)
         {
-            inst.borrow_mut().born = al_builtins::value::Born::default();
-            self.claim_single_marks(object);
+            if self.marks.in_install_routine {
+                self.claim_install_single_marks(object);
+            } else {
+                inst.borrow_mut().born = al_builtins::value::Born::default();
+                self.claim_single_marks(object);
+            }
         }
     }
 }

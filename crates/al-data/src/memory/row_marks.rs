@@ -1,6 +1,8 @@
 //! The marks of the rows of a table: what the code that wrote them rests on (al-vm `tables.rs`). Every read and write of a
 //! table passes `MemStore::seen`, so a marked row reaches no test without its marks, whatever reads it. A read of the whole
 //! store (`seen_all`) is the runtime's own and raises none.
+//! The store holds the marks of the two states that are no table too ([`KeptState`]: isolated storage and the number
+//! sequences, each as one unit): they go with the rows into every baseline.
 //! Entry points: `MemStore::mark_rows`, `hold_row_marks`.
 
 use super::MemStore;
@@ -8,8 +10,24 @@ use al_builtins::assumptions::{HitBits, add_hit_bits};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
-/// Table object -> the marks of its rows.
+/// Table object -> the marks of its rows; the last keys are those of [`KeptState`].
 pub type RowMarks = BTreeMap<u32, HitBits>;
+
+/// A state that is no table and lasts into a later codeunit. Its key in [`RowMarks`] names no object.
+#[derive(Clone, Copy, Debug)]
+pub enum KeptState {
+    IsolatedStorage = (u32::MAX - 1) as isize,
+    NumberSequences = u32::MAX as isize,
+}
+
+/// Adds the marks `from` holds of each [`KeptState`] to `into`: a baseline that takes its rows from elsewhere keeps the
+/// states it holds itself.
+pub fn add_kept_marks(into: &mut RowMarks, from: &RowMarks) {
+    for (&key, &marks) in from.range(KeptState::IsolatedStorage as u32..) {
+        let of = into.entry(key).or_insert(HitBits::EMPTY);
+        *of = *of | marks;
+    }
+}
 
 thread_local! {
     /// While [`hold_row_marks`] runs: the marks raised since the last [`take_held_row_marks`]. Of the thread, not of a
@@ -55,9 +73,25 @@ impl MemStore {
         self.row_marks.as_deref().cloned().unwrap_or_default()
     }
 
-    /// Whether the rows of some table are marked.
+    /// Whether the rows of some table, or a [`KeptState`], are marked.
     pub fn has_row_marks(&self) -> bool {
         self.row_marks.is_some()
+    }
+
+    /// Code reads `state`: raises its marks.
+    pub fn read_kept(&self, state: KeptState) {
+        self.raise_row_marks(state as u32);
+    }
+
+    /// Code that carries `marks` changes `state`: a later read of it raises them, and those the code that opens the
+    /// company holds.
+    pub fn write_kept(&mut self, state: KeptState, marks: HitBits) {
+        let marks = marks | HELD.get().unwrap_or(HitBits::EMPTY);
+        if marks != HitBits::EMPTY {
+            let mut rows = self.row_marks();
+            add_kept_marks(&mut rows, &[(state as u32, marks)].into());
+            self.mark_rows(rows);
+        }
     }
 
     /// Code reads or writes table `object`: raises the marks of its rows.
@@ -81,6 +115,26 @@ mod tests {
         let mut s = MemStore::default();
         s.mark_rows([(object, HitBits::EMPTY.with(mark))].into());
         s
+    }
+
+    #[test]
+    fn a_state_keeps_the_marks_of_its_writers_and_of_what_the_company_open_read() {
+        clear_hits();
+        let mut s = store(1, FIRST);
+        s.write_kept(KeptState::NumberSequences, HitBits::EMPTY);
+        s.read_kept(KeptState::NumberSequences);
+        assert_eq!(take_hit_bits(), HitBits::EMPTY);
+        hold_row_marks(|| {
+            s.raise_row_marks(1);
+            s.write_kept(KeptState::IsolatedStorage, HitBits::EMPTY);
+            take_held_row_marks()
+        });
+        s.write_kept(KeptState::IsolatedStorage, HitBits::EMPTY.with(SECOND));
+        s.read_kept(KeptState::IsolatedStorage);
+        assert_eq!(take_hit_bits(), HitBits::EMPTY.with(FIRST).with(SECOND));
+        let mut other = RowMarks::new();
+        add_kept_marks(&mut other, &s.row_marks());
+        assert_eq!(other.len(), 1, "the table's marks stay with its rows");
     }
 
     /// The marks held while the company opens outlive the store: `Session::restore_baseline` and

@@ -407,3 +407,62 @@ codeunit 50626 "MTM Other Kind"
             Error('no codeunit');
     end;
 }
+
+// Disabled codeunits keep the name in isolated storage and the number in a committed number sequence; a later codeunit
+// reads them.
+codeunit 50627 "MTM Keeps Storage"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Storage_KeepsAValueOfTheMarkedRow()
+    var
+        Obj: Record AllObj;
+    begin
+        Obj.Get(Obj."Object Type"::Table, 50600);
+        IsolatedStorage.Set('mtm', Obj."Object Name", DataScope::Module);
+    end;
+}
+
+codeunit 50628 "MTM Reads Storage"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Storage_LaterCodeunitReadsTheValue()
+    var
+        Kept: Text;
+    begin
+        if not IsolatedStorage.Get('mtm', DataScope::Module, Kept) then
+            Error('no value');
+    end;
+}
+
+codeunit 50629 "MTM Keeps Sequence"
+{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Sequence_KeepsANumberOfTheMarkedRow()
+    var
+        Obj: Record AllObj;
+    begin
+        Obj.Get(Obj."Object Type"::Table, 50600);
+        NumberSequence.Insert('MTM Kept', Obj."Object ID");
+        Commit();
+    end;
+}
+
+codeunit 50630 "MTM Reads Sequence"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Sequence_LaterCodeunitReadsTheNumber()
+    begin
+        if NumberSequence.Current('MTM Kept') <> 50600 then
+            Error('number');
+    end;
+}

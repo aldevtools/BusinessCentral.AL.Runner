@@ -467,9 +467,11 @@ impl Baseline {
     /// is: the counters, isolated storage, number sequences and last stamp. It holds data of its own, so it gets an origin
     /// of its own.
     pub fn with_rows_of(&self, start: &Baseline) -> Baseline {
+        let mut marked_tables = start.marked_tables.clone();
+        al_data::memory::add_kept_marks(&mut marked_tables, &self.marked_tables);
         Baseline {
             store: start.store.clone(),
-            marked_tables: start.marked_tables.clone(),
+            marked_tables,
             origin: new_origin(),
             ..self.clone()
         }
@@ -735,6 +737,7 @@ impl Session {
             return None;
         }
         b.sequences.extend(taken);
+        al_data::memory::add_kept_marks(&mut b.marked_tables, &self.store.row_marks());
         Some(Ok(()))
     }
 

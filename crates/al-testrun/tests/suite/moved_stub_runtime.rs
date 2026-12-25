@@ -1383,3 +1383,137 @@ fn a_later_codeunit_that_reads_a_single_instance_carries_the_marks_of_the_one_th
     };
     assert_marks(&run_marks_with(apps, None, &opts), "moved-table-stub-of-dependency", 4);
 }
+
+/// A codeunit that keeps the moved table's name in isolated storage or its number in a number sequence, and one that
+/// reads it in a later codeunit.
+const KEEPS_IN_STATE: &str = r#"
+codeunit 50664 "NB State Writer"
+{
+    WRITER
+}
+codeunit 50665 "NB State Not Read" { Subtype = Test; [Test] procedure CleanReadsNoState() begin end; }
+codeunit 50666 "NB State Reader"
+{
+    Subtype = Test;
+    [Test]
+    procedure CleanBeforeTheRead() begin end;
+    [Test]
+    procedure ReadsTheState()
+    var Kept: Text;
+    begin
+        READ;
+    end;
+}
+"#;
+
+const FIND_NAME: &str = r#"O.SetRange("Object Type", O."Object Type"::Table); O.SetRange("Object ID", 50600); O.FindFirst();"#;
+
+fn assert_kept_state_marks(writer: &str, read: &str, tests: usize) {
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let writer = writer.replace("FIND;", FIND_NAME);
+    let main = KEEPS_IN_STATE.replace("WRITER", &writer).replace("READ;", read);
+    let apps = vec![
+        app("live", &[], MARK_LIVE),
+        app("stub", &["live"], MARK_STUB),
+        app("main", &["live", "stub", platform], &main),
+    ];
+    let opts = RunOptions {
+        required_isolation: true,
+        ..Default::default()
+    };
+    assert_marks(&run_marks_with(apps, None, &opts), "moved-table-stub-of-dependency", tests);
+}
+
+const READ_STORAGE: &str =
+    "if not IsolatedStorage.Get('name', Kept) then Error('no value'); if Kept <> 'NB Mark Row' then Error('name')";
+const READ_SEQUENCE: &str = "if NumberSequence.Current('NBS') <> 50600 then Error('number')";
+
+#[test]
+fn a_later_codeunit_that_reads_isolated_storage_install_code_wrote_carries_the_marks() {
+    let writer = "Subtype = Install; trigger OnInstallAppPerCompany() var O: Record AllObj; begin FIND; \
+                  IsolatedStorage.Set('name', O.\"Object Name\"); end;";
+    assert_kept_state_marks(writer, READ_STORAGE, 3);
+}
+
+#[test]
+fn a_later_codeunit_that_reads_a_number_sequence_install_code_wrote_carries_the_marks() {
+    let writer = "Subtype = Install; trigger OnInstallAppPerCompany() var O: Record AllObj; begin FIND; \
+                  NumberSequence.Insert('NBS', O.\"Object ID\"); end;";
+    assert_kept_state_marks(writer, READ_SEQUENCE, 3);
+}
+
+#[test]
+fn a_later_codeunit_that_reads_a_number_sequence_a_disabled_codeunit_committed_carries_the_marks() {
+    let writer = "Subtype = Test; RequiredTestIsolation = Disabled; [Test] procedure KeepsTheNumber() var O: Record \
+                  AllObj; begin FIND; NumberSequence.Insert('NBS', O.\"Object ID\"); Commit(); end;";
+    assert_kept_state_marks(writer, READ_SEQUENCE, 4);
+}
+
+/// One install routine keeps the name in a single instance, a later one writes it to a table.
+#[test]
+fn a_table_install_code_wrote_from_a_single_instance_carries_the_marks_of_the_routine_that_filled_it() {
+    let platform = al_sema::workspace::PLATFORM_APP_ID;
+    let tables = &LEFT_PLAIN[..LEFT_PLAIN.find("codeunit").expect("a test codeunit")];
+    let installer = r#"
+codeunit 50660 "NB Kept Single" { SingleInstance = true; var Kept: Text; procedure Set(V: Text) begin Kept := V; end; procedure Get(): Text begin exit(Kept); end; }
+codeunit 50637 "NB Fill Single"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var O: Record AllObj; Single: Codeunit "NB Kept Single";
+    begin
+        O.SetRange("Object Type", O."Object Type"::Table);
+        O.SetRange("Object ID", 50600);
+        O.FindFirst();
+        Single.Set(O."Object Name");
+    end;
+}
+"#;
+    let second = r#"
+codeunit 50638 "NB Not Single"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var Other: Record "NB Mark Other";
+    begin
+        Other.Id := 1;
+        Other.Insert();
+    end;
+}
+codeunit 50640 "NB Write Single"
+{
+    Subtype = Install;
+    trigger OnInstallAppPerCompany()
+    var Plain: Record "NB Mark Plain"; Single: Codeunit "NB Kept Single";
+    begin
+        Plain.Id := 1;
+        if Single.Get() = '' then exit;
+        Plain.Insert();
+    end;
+}
+"#;
+    let readers = r#"
+codeunit 50669 "NB Single Table Reader"
+{
+    Subtype = Test;
+    [Test]
+    procedure CleanRowOfTheRoutineWithoutTheSingle()
+    var Other: Record "NB Mark Other";
+    begin
+        if not Other.Get(1) then Error('no row');
+    end;
+    [Test]
+    procedure ReadsTheRow()
+    var Plain: Record "NB Mark Plain";
+    begin
+        if not Plain.Get(1) then Error('no row');
+    end;
+}
+"#;
+    let apps = vec![
+        app("live", &[], MARK_LIVE),
+        app("stub", &["live"], MARK_STUB),
+        app("main", &["live", "stub", platform], &format!("{installer}{second}{tables}{readers}")),
+    ];
+    assert_marks(&run_marks(apps), "moved-table-stub-of-dependency", 2);
+}
