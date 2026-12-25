@@ -134,6 +134,26 @@ codeunit 50105 "KP Object Readers"
         CheckText(Buffer);
     end;
 
+    // The link takes SQLIndex out of the Key row's buffer; no column and no AL code of this report reads it.
+    [Test]
+    procedure Report_LinkFromSqlIndex()
+    var
+        KeyRow: Record "Key";
+        Linked: Record "KP Linked";
+        Buffer: Record "KP Blob" temporary;
+        Ref: RecordRef;
+        Out: OutStream;
+    begin
+        Linked.Name := 'City,Name';
+        Linked.Insert();
+        KeyRow.SetRange(TableNo, Database::"KP Spell");
+        KeyRow.SetRange("No.", 2);
+        Ref.GetTable(KeyRow);
+        Buffer.Data.CreateOutStream(Out);
+        Report.SaveAs(Report::"KP Key Link", '', ReportFormat::Xml, Out, Ref);
+        CheckText(Buffer);
+    end;
+
     local procedure CheckText(var Buffer: Record "KP Blob" temporary)
     var
         InS: InStream;
@@ -242,6 +262,39 @@ report 50100 "KP Keys"
         dataitem(KeyRow; "Key")
         {
             column(SqlIdx; SQLIndex) { }
+        }
+    }
+}
+
+table 50137 "KP Linked"
+{
+    fields
+    {
+        field(1; Name; Text[250]) { }
+    }
+
+    keys
+    {
+        key(PK; Name) { }
+    }
+}
+
+report 50101 "KP Key Link"
+{
+    UseRequestPage = false;
+
+    dataset
+    {
+        dataitem(KeyRow; "Key")
+        {
+            column(TableNo; TableNo) { }
+
+            dataitem(Linked; "KP Linked")
+            {
+                DataItemLink = Name = field(SQLIndex);
+
+                column(Name; Name) { }
+            }
         }
     }
 }
