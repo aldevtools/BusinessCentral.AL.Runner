@@ -209,7 +209,8 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `dispatch.rs`: Event dispatch: publishers run their subscribers. Entry: `publish`.
 - `emit_version.rs`: Emit version of the run's build… Entry: `EmitVersion`.
 - `ext_validate_order.rs`: Order of table extension triggers. Entry: `Session::ext_lists`.
-- `pages/` (189 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
+- `pages/` (190 files): Test client for pages (ADR-012), page state. Entry: `page_call`.
+- `pages/closed_on_no_row.rs`: Modal page closed on no row. Entry: `select_after_close_on_no_row`.
 - `page_held_bindings.rs`: Manual bindings a page's globals hold (issue 6924). Entry: `note_page_instance`.
 - `dotnet/` (36 files): `DotNet` calls (ADR-014): router and marshalling. Entry: `DotNetConfig`.
 - `errorcollect.rs`: ErrorBehavior::Collect scopes. Entry: `declares_collect`.
@@ -240,6 +241,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `interp.rs`: Helpers the bytecode calls: `read`, `write`, `element`.
 - `blob_transfer.rs`: Blob values on a move. Entry: `moved`.
 - `table_facts.rs`: Per-table facts. Entry: `of_heads`, `extensions_of`.
+- `tables.rs`: Table definitions by object index, with the mark of an assumed table. Entry: `Tables`.
 - `table_filter_captions.rs`: CaptionML captions `Evaluate` into a TableFilter reads. Entries: `table`, `field`.
 - `isolated_commit.rs`: What an isolated subscriber's error undoes. Entry: `isolated_subscriber_restore`.
 - `isolated_storage_reads.rs`: What an `IsolatedStorage` read answers beyond…
@@ -278,7 +280,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (66 files): `changed_system_id.rs`: Modify or Rename with a changed SystemId. `non_member_filter.rs`: SetFilter with a non-member. `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId.
+- `records/` (67 files): `changed_system_id.rs`: Modify or Rename with a changed SystemId. `non_member_filter.rs`: SetFilter with a non-member. `caption.rs`: table caption, `Get(RecordId)` error text. `filter_writer.rs`: filters a TestPage reads. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId. `no_company.rs`.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.
