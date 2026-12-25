@@ -17,6 +17,7 @@ use crate::unopened_refs::record_not_open;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::catalog::Catalog;
 use al_builtins::describe::Describe;
+use al_builtins::fieldref_variant_cells::WrittenArg;
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
@@ -1780,6 +1781,7 @@ impl Session {
             d.take_buffer_marks(&s);
             d.load.buffer = s.load.buffer.clone();
             d.load.partial = s.load.partial;
+            d.load.write_mark = s.load.write_mark;
             Self::set_table_load_list(&s, &mut d, share);
             // Record.IsDirty of the record compares with what the RecordRef last read or wrote
             // (corpus:"LT Y8 Record Is Dirty Shapes"/Y8_IsDirty_Copies `settable_read_row` No, `settable_changed_row` Yes).
@@ -1910,8 +1912,14 @@ impl Session {
         if matches!(&*lib.borrow(), LibraryValue::UserNameFieldRef { .. }) {
             return self.user_name_fieldref_op(method, lib, args);
         }
-        let (rec, pos) = match &*lib.borrow() {
-            LibraryValue::FieldRef(r, p) | LibraryValue::KeyFieldRef(r, p) => (r.clone(), *p),
+        let (rec, pos, written) = match &*lib.borrow() {
+            LibraryValue::FieldRef(r, p) => (r.clone(), *p, written),
+            // A FieldRef of `KeyRef.FieldIndex` given a typed Boolean is not measured: written as any other value.
+            LibraryValue::KeyFieldRef(r, p) => (
+                r.clone(),
+                *p,
+                written.filter(|w| !matches!(w, WrittenArg::FieldRefBoolean)),
+            ),
             // Name, Number, Value(), Type, Length and Record raise on a FieldRef that was never assigned
             // (corpus:"PS FieldRef Probe" UnassignedFieldRef_Members).
             _ if matches!(method, "Name" | "Number" | "Type" | "Length" | "Record")
@@ -2001,6 +2009,7 @@ impl Session {
                         kind,
                     )?;
                     crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
+                    crate::partial::note_buffer_write(&mut r);
                     if r.load.partial {
                         r.load.written(pos);
                     }
@@ -2133,6 +2142,7 @@ impl Session {
                 }
                 self.permission_gate_fieldref_calc_sum(&rec)?;
                 self.calc_sums(&rec, &[pos])?;
+                crate::partial::note_buffer_write(&mut rec.borrow_mut());
                 Ok(Value::Boolean(true))
             }
             "Validate" => self.fieldref_validate(&rec, &t, pos, args, written),

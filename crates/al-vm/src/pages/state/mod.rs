@@ -576,6 +576,8 @@ pub struct PageState {
     pub window_held_above: Option<HeldAbove>,
     /// The page is landing on its first row as it opens (the reads of a view that ends inside the window differ there).
     pub landing_first: bool,
+    /// What the landing running now must know of the first-row `=>` answer it follows (`open/first_row_which.rs`).
+    pub first_row_landing: crate::pages::open::FirstRowLanding,
     /// The landing read started with OnFindRecord(`-`) after a TestPart filter (`find_list_part`): the window starts
     /// at the first row of the view, so the open read's tail does not step back with OnNextRecord(-1).
     pub landed_from_view_start: bool,
@@ -875,6 +877,8 @@ pub struct PageState {
     /// The view a part kept from its own `CurrPage.Update` asked by a control's OnValidate or an action of its host
     /// (`state/part_kept_view.rs`, `part_kept_view.rs`).
     pub part_kept_view: PartKeptView,
+    /// What a part without a source table shows after its host moved (`part_shown_vars.rs`).
+    pub shown_vars: crate::pages::part_shown_vars::ShownVars,
     /// The fields of a part's Rec as its own OnOpenPage left them, from its open at its host's open (`open_parts`) until its
     /// first read (`sync_part`) or its close (`host_moved_part_rec.rs`).
     pub part_open_row: Option<Vec<Value>>,
@@ -1769,6 +1773,7 @@ impl PageState {
         self.left_view_test_filter = Default::default();
         self.left_view_asked_by = Default::default();
         self.part_kept_view = Default::default();
+        self.shown_vars = Default::default();
         self.test_writes = Vec::new();
         self.typed_key_dropped = false;
         self.pinned_end = None;
