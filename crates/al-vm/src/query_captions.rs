@@ -8,7 +8,7 @@ use crate::Session;
 use crate::hostvalues::{SYSTEM_ID, SYSTEM_ROW_VERSION};
 use crate::platform::language_names;
 use crate::recmeta::{WrittenCaption, string_literal};
-use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::assumptions::{Assumption, add_hit_bits, assume, with_marks_apart};
 use al_builtins::format::ml_entries;
 use al_builtins::native::{Signal, unsupported};
 use al_data::TableDef;
@@ -87,17 +87,19 @@ impl Session {
     }
 
     /// The caption a column over normal field `field` of table `table` takes. Where `FieldCaption` has the same text, or this
-    /// rule refuses, the column goes by that text as before; every other text is the assumption's.
+    /// rule refuses, the column goes by that text as before, with its marks alone; every other text is the assumption's.
     fn normal_field_caption(&self, c: &ir::QueryColumn, table: usize, field: usize) -> Result<String, Signal> {
         let t = self.engine.tables[table].clone().expect("table");
         let read = match self.field_caption_written(&t, field, false) {
             Ok(WrittenCaption::Text(text)) => Some(text),
             _ => None,
         };
-        match (self.caption_without_class(&t, field), read) {
+        let (rule, marks) = with_marks_apart(|| self.caption_without_class(&t, field));
+        match (rule, read) {
             (Ok(text), Some(read)) if text == read => Ok(text),
             (Err(_), Some(read)) => Ok(read),
             (Ok(text), _) => {
+                add_hit_bits(marks);
                 assume(Assumption::QueryFlowFieldColumnName);
                 Ok(text)
             }
