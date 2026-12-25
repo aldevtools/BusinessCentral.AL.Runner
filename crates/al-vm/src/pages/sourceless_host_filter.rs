@@ -144,9 +144,136 @@ impl Session {
             .all(|t| s.test_typed_filter(&rec, t.field).is_some())
     }
 
-    /// Whether the test writes on the blank line of part `st` on an OpenView host without a source table. BC inserts the
-    /// row and shows it under the filter; the runner does not (PR 2776 ValueFilter_SetValueOnBlankLine_RowShowsUnderFilter; al-runner issue 11830).
-    pub(super) fn writes_sourceless_view_blank_line(&self, st: &St, call: Option<TestCall>) -> bool {
+    /// The test's call `call` while a write on the blank line of a part of an OpenView host without a source table is in
+    /// play (al-runner issue 11830). BC inserts the row and shows it below the filtered row, though the filter does not
+    /// pass it (corpus PR 2776, NoSrcHostPartViewBlankLine.al:352 "PAG VBL Tests"/
+    /// ValueFilter_SetValueOnBlankLine_RowShowsUnderFilter): after the write First, then Next three times (the written row,
+    /// the blank line, No), value reads and the host's Close. Answers whether the call is such a step; refuses every
+    /// other write on that line and every other call after the write.
+    pub(super) fn sourceless_view_blank_insert(
+        &mut self,
+        st: &St,
+        call: TestCall,
+        control: Option<&ControlTarget>,
+    ) -> Result<bool, Signal> {
+        let (root, part) = Self::tree_root(st);
+        let (open, insert) = {
+            let r = root.borrow();
+            (r.open, r.blank_insert.as_ref().map(|i| i.step))
+        };
+        let Some(step) = insert.filter(|_| open) else {
+            if !self.writes_sourceless_view_blank_line(st, Some(call)) {
+                return Ok(false);
+            }
+            let before = self.sourceless_view_blank_insert_measured(st, control)?;
+            let Some(before) = before else {
+                return refuse_sourceless_host_filter().map(|()| false);
+            };
+            assume(Assumption::SourcelessHostPartFilter);
+            root.borrow_mut().blank_insert = Some(BlankInsert {
+                before,
+                step: InsertStep::Written,
+            });
+            return Ok(true);
+        };
+        let value = part.is_some() && Session::call_reads_row(call) && self.reads_shown_column(st, control);
+        let close = part.is_none() && call == TestCall::Page(PageMethod::Close);
+        if value || close || step.after(part.is_some(), call).is_some() {
+            return Ok(true);
+        }
+        refuse_sourceless_host_filter().map(|()| false)
+    }
+
+    /// The keys of part `st` when its blank line is written as the cell writes it: one action, the test's filter on the
+    /// shown column, First, one Next onto the line, one row under the filter.
+    fn sourceless_view_blank_insert_measured(
+        &mut self,
+        st: &St,
+        control: Option<&ControlTarget>,
+    ) -> Result<Option<Vec<Vec<Value>>>, Signal> {
+        let looked = Self::tree_root(st).0.borrow().probe_calls == ProbeCalls::Looking(Round::First);
+        if !looked
+            || !self.reads_shown_column(st, control)
+            || !self.filtered_the_shown_column(st)
+            || !self.sourceless_view_blank_line(st)
+        {
+            return Ok(None);
+        }
+        let rec = self.page_rec(st);
+        // Cell's part is temporary; a stored part's insert is not measured.
+        if !rec.borrow().temporary {
+            return Ok(None);
+        }
+        let used = self.ret_used;
+        let filtered = self.view_rows(&rec, 2);
+        self.ret_used = used;
+        if filtered?.len() != 1 {
+            return Ok(None);
+        }
+        let table = self.table(&rec)?;
+        let rows = self.unfiltered_rows(st)?;
+        Ok(Some(rows.iter().map(|r| table.primary_key(r)).collect()))
+    }
+
+    fn unfiltered_rows(&mut self, st: &St) -> Result<Vec<Vec<Value>>, Signal> {
+        let mut all = self.page_rec(st).borrow().clone();
+        all.filters.clear();
+        let used = self.ret_used;
+        let rows = self.view_rows(&Rc::new(RefCell::new(all)), usize::MAX);
+        self.ret_used = used;
+        rows
+    }
+
+    fn reads_shown_column(&self, st: &St, control: Option<&ControlTarget>) -> bool {
+        matches!(control, Some(ControlTarget::Control(c))
+            if matches!(page_of(&self.engine(), st).controls[*c].binding,
+                ir::Binding::Field(f) if Some(f) == self.shown_column(st)))
+    }
+
+    /// Next on part `st` after the test wrote its blank line: the written row, which the filter does not pass, and then
+    /// the blank line again. `None` for any other Next.
+    pub(super) fn next_after_blank_insert(&mut self, st: &St) -> Result<Option<bool>, Signal> {
+        let root = Self::tree_root(st).0;
+        let Some((step, before)) = root.borrow().blank_insert.as_ref().map(|i| (i.step, i.before.clone())) else {
+            return Ok(None);
+        };
+        if let Some(next) = step.after(true, TestCall::Page(PageMethod::Next))
+            && let Some(insert) = root.borrow_mut().blank_insert.as_mut()
+        {
+            insert.step = next;
+        }
+        match step {
+            InsertStep::First => {
+                let rec = self.page_rec(st);
+                let table = self.table(&rec)?;
+                let mut new = self.unfiltered_rows(st)?;
+                new.retain(|r| {
+                    let key = table.primary_key(r);
+                    !before.iter().any(|b| Self::same_key(b, &key))
+                });
+                let filtered = self.view_rows(&rec, 2)?;
+                // The cell writes one value the filter does not pass.
+                match (new.pop(), new.is_empty(), filtered.as_slice()) {
+                    (Some(row), true, [shown])
+                        if !Self::same_key(&table.primary_key(shown), &table.primary_key(&row)) =>
+                    {
+                        rec.borrow_mut().fields = row.into();
+                        st.borrow_mut().cursor = Cursor::Row;
+                        Ok(Some(true))
+                    }
+                    _ => refuse_sourceless_host_filter().map(|()| None),
+                }
+            }
+            InsertStep::Inserted => {
+                self.walk_onto_new_line(st)?;
+                Ok(Some(true))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// Whether the test writes on the blank line of part `st` on an OpenView host without a source table.
+    fn writes_sourceless_view_blank_line(&self, st: &St, call: Option<TestCall>) -> bool {
         matches!(call, Some(TestCall::Write(_)))
             && st.borrow().cursor == Cursor::NewLine
             && st
@@ -290,6 +417,50 @@ fn measured_column(table: &TableDef, f: usize) -> bool {
 /// One value the cells filter to: not blank, which no cell filters on.
 fn one_value(expr: &FilterExpr) -> bool {
     matches!(expr, FilterExpr::Eq(v) if !matches!(v, Value::Code(t) | Value::Text(t) if t.is_empty()))
+}
+
+/// The test's write on a part's blank line and how far the walk after it got (`sourceless_view_blank_insert`).
+#[derive(Debug, Clone)]
+pub struct BlankInsert {
+    /// The keys of the part's rows before the write.
+    before: Vec<Vec<Value>>,
+    step: InsertStep,
+}
+
+impl BlankInsert {
+    /// The test's `call` ended. Only First moves the step here: one call can be noted twice, so a Next moves it where it
+    /// runs (`next_after_blank_insert`).
+    pub(super) fn note_call(&mut self, on_part: bool, call: TestCall) {
+        if call == TestCall::Page(PageMethod::First)
+            && let Some(step) = self.step.after(on_part, call)
+        {
+            self.step = step;
+        }
+    }
+}
+
+/// The last step the test made after the write.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InsertStep {
+    Written,
+    First,
+    Inserted,
+    Line,
+    End,
+}
+
+impl InsertStep {
+    /// The step after the test's `call`, for the calls the cell makes then.
+    fn after(self, on_part: bool, call: TestCall) -> Option<Self> {
+        use PageMethod as M;
+        match (self, on_part, call) {
+            (Self::Written, true, TestCall::Page(M::First)) => Some(Self::First),
+            (Self::First, true, TestCall::Page(M::Next)) => Some(Self::Inserted),
+            (Self::Inserted, true, TestCall::Page(M::Next)) => Some(Self::Line),
+            (Self::Line, true, TestCall::Page(M::Next)) => Some(Self::End),
+            _ => None,
+        }
+    }
 }
 
 /// Which of the probes' two looks at the part the calls are in.
