@@ -1,15 +1,18 @@
-//! A key typed on a new Card without parts whose row a field outside the key stored with a blank key.
+//! A key typed on a row that a field outside the key stored with a blank key, on a Card without parts or a host with parts
+//! linked on the key, where BC writes and then drops it.
 //!
 //! BC drops the key: the card shows the blank key again, nothing is renamed, and the edit still waiting is saved at Close
 //! (corpus:"LT Part Link Unsaved Host"/PYB_NoPart_DescrFirstThenKey `db_after_code` `1 [|]`,
-//! `code_value` `[]`, `db_after_close` `1 [|d1]`). Pinned for that card only: a Card with no part and no SourceTableView; other
-//! pages keep the key they were given (and the save of the renamed row is refused when it finds no row).
+//! `code_value` `[]`, `db_after_close` `1 [|d1]`). Without parts it is pinned for that card only: a Card with no
+//! SourceTableView, a field typed before the key. Other pages with a stored single Code key ignore the write before it
+//! happens (`stored_key_write.rs`, which leaves these shapes here).
 
 use super::*;
 
 impl Session {
-    /// `pos`: the field the test just set. Answers whether the card dropped the key.
-    pub(super) fn drop_key_typed_on_stored_blank_row(&mut self, st: &St, pos: usize) -> Result<bool, Signal> {
+    /// Whether a blank-key row of this page is the Card shape above, so the write of its key field `pos` runs and is
+    /// dropped here.
+    pub(super) fn takes_key_typed_on_stored_blank_row(&mut self, st: &St, pos: usize) -> Result<bool, Signal> {
         let shape = {
             let s = st.borrow();
             s.open
@@ -23,7 +26,12 @@ impl Session {
             return Ok(false);
         }
         let facts = &self.engine.object_facts[st.borrow().object as usize];
-        if facts.has_source_table_view || !self.table(&self.page_rec(st))?.keys[0].contains(&pos) {
+        Ok(!facts.has_source_table_view && self.table(&self.page_rec(st))?.keys[0].contains(&pos))
+    }
+
+    /// `pos`: the field the test just set. Answers whether the card dropped the key.
+    pub(super) fn drop_key_typed_on_stored_blank_row(&mut self, st: &St, pos: usize) -> Result<bool, Signal> {
+        if !self.takes_key_typed_on_stored_blank_row(st, pos)? {
             return Ok(false);
         }
         self.revert_key_typed_on_stored_row(st, pos)?;

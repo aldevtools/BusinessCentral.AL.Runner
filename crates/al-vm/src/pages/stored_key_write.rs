@@ -4,7 +4,8 @@
 //! `testpage-stored-key-setvalue`, corpus-pr2506:"TVM Tests", corpus-pr2631:"TVM Tests", corpus-pr2702:"TVS Tests",
 //! corpus-pr2730:"TVR Tests", corpus-pr2767:"TVE Tests"). A new or edited host row, a sibling part's pending edit and a part's pending row under a host
 //! key are saved as before any write. One rule on the row the page is left on: it holds a stored row (loaded, or inserted by
-//! the page), not a blank new line nor a blank key on a page in create mode that has parts, and the control shows its single Code
+//! the page), not a blank new line nor a blank key on a page in create mode that has parts or on the Card
+//! of `blank_key_retyped.rs`, and the control shows its single Code
 //! primary key.
 //! Page triggers and what they left, properties, extensions, subscribers, `CurrPage.Editable`, pending edits and the way
 //! the row was reached make no difference (the same cells). A part counts in the content area of a Card or Document host. A field outside the
@@ -150,6 +151,10 @@ impl Session {
         // `parts.rs` `stored_blank_key_retyped`).
         let blank = matches!(&rec.borrow().fields[pos], Value::Code(k) if k.is_empty());
         if blank && st.borrow().mode == PageMode::New && !st.borrow().parts.is_empty() {
+            return Ok(false);
+        }
+        // The Card without parts keeps its own pinned route (`blank_key_retyped.rs`).
+        if blank && self.takes_key_typed_on_stored_blank_row(st, pos)? {
             return Ok(false);
         }
         Ok(self.stored_row(&rec)?.is_some())
