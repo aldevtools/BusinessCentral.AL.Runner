@@ -1804,7 +1804,7 @@ impl Session {
                 // entry is popped below on every way out (the result is held, not `?`-ed, until then), so no other
                 // record can get the address while it is on the stack (tests/store/xrec.rs).
                 let handle = entry.0;
-                let outer = self.outer_validate_before(handle, t.object as usize);
+                let outer = self.outer_validate_before(handle, entry.1, t.object as usize);
                 let before = self.validate_before_image(handle, outer.clone(), rec, args.get(1).is_some())?;
                 let old_value = rec.borrow().fields[pos].clone();
                 let snapshot = rec.borrow().fields.to_vec();

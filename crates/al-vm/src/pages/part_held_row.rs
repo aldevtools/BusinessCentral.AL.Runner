@@ -1,20 +1,23 @@
 //! The row a part holds while its host moves: what the part's next landing reads as xRec.
 //!
 //! One rule: a part on its untouched blank line holds the last row it stood on, over any number of host rows without part
-//! rows; a part that never stood on a row holds none. OnNewRecord of a landing on a blank line, of New() after it and the insert
-//! read that row (a blank record when there is none), OnAfterGetCurrRecord of a landing on a row reads it too (the new line
-//! with only its link values when there is none). A GoToKey or GoToRecord reads the host rows from the first one: at each row
-//! it passes that has part rows the part holds one of them, the last row at the first host row and the first row at a later one.
+//! rows; a part that never stood on a row holds none. A landing on a blank line and New() after it read that row in OnValidate
+//! of the link fields and in OnNewRecord, and so does the insert (a blank record when there is none). OnAfterGetCurrRecord of a
+//! landing on a row reads it too (the new line with only its link values when there is none). A GoToKey or GoToRecord reads the
+//! host rows from the first one: at each row it passes that has part rows the part holds one of them, the last row at the first
+//! host row and the first row at a later one.
 //!
 //! Next: corpus:"LT QJ Part Propagation Tests"/QN_EmptyPart_HostNext_ThenNextAgain `log-move = S.AGCR(50000 r=5 x=3)`, from H3
-//! without lines after H2's line 30000 r=3. GoToKey, GoToRecord, Previous, First and Last on a Card and a Document host: corpus PR 2803,
-//! codeunit "TBL QXP Tests" (assumption `xrec-ext-triggers-part-caller`: a read of a
-//! field whose value differs from the xRec main gives flags the test, `RecordState::buffer_assumption`).
+//! without lines after H2's line 30000 r=3. GoToKey, GoToRecord, Previous, First and Last on a Card and a Document host: corpus
+//! PR 2803, codeunit "TBL QXP Tests"; OnValidate of the link fields: codeunit "TBL QXT Tests" (assumption
+//! `xrec-ext-triggers-part-caller`: a read of a field whose value differs from the xRec main gives flags the test,
+//! `RecordState::buffer_assumption`).
 //! The triggers a part runs at the rows such a walk passes belong to `walk_parts.rs`. Entry points: `note_held_row`
 //! (`parts.rs` `sync_parts_with`), `pass_host_row` (`rows.rs` `page_go_to_key`).
 
 use super::walk_parts::WalkParts;
 use super::*;
+use crate::records::ValidateSite;
 use al_builtins::assumptions::Assumption;
 use al_builtins::filter::FieldFilter;
 use al_builtins::record_op::RecordOp;
@@ -170,15 +173,21 @@ impl Session {
 
     /// Whether a part's link stamp validates the record at `handle` now; `Some(true)`: with an xRec that is assumed.
     pub(crate) fn link_stamp(&self, handle: usize) -> Option<bool> {
-        self.stamp_validating.iter().find(|(h, _)| *h == handle).map(|(_, assumed)| *assumed)
+        let stamp = self.stamp_validating.iter().find(|(h, _)| *h == handle);
+        stamp.map(|(_, assumed)| *assumed)
     }
 
-    /// The xRec of a link stamp of `rec` that is assumed: a read of a field flags the test when main, which gives the line as
-    /// it is now, answers otherwise.
-    pub(crate) fn assumed_stamp_xrec(&self, handle: usize, rec: &Rec) -> Option<Rec> {
-        let (_, before) = self.validating.iter().rev().find(|(h, _)| *h == handle)?;
-        let xrec = Self::validate_xrec_handle(rec, before);
-        let fields = Self::differing_fields(&before.0, &rec.borrow().fields);
+    /// The xRec of a Validate of `rec` from `site` that an assumed link stamp runs or that the table's own code nests in it. A
+    /// read of a field flags the test when main answers otherwise: main gives the stamp's Validate the line as it is, and the
+    /// nested one the xRec of the Validate around it.
+    pub(crate) fn assumed_stamp_xrec(&self, handle: usize, site: Option<ValidateSite>, rec: &Rec) -> Option<Rec> {
+        let table = self.engine.tables[rec.borrow().table as usize].as_ref()?;
+        let before = self.outer_validate_before(handle, site, table.object as usize)?;
+        let fields = match self.validate_sites.iter().rev().find(|v| v.handle == handle) {
+            Some(around) => Self::assumed_fields(&around.xrec),
+            None => Self::differing_fields(&before.0, &rec.borrow().fields),
+        };
+        let xrec = Self::validate_xrec_handle(rec, &before);
         BufferAssumption::mark(&mut xrec.borrow_mut().buffer_assumption, UNDER, fields);
         Some(xrec)
     }
@@ -235,8 +244,13 @@ impl Session {
     /// The fields of the page's xRec that are assumed under [`UNDER`].
     fn assumed_xrec_fields(&self, st: &St) -> FieldSet {
         self.page_xrec_record(st)
-            .and_then(|x| x.borrow().buffer_assumption.clone())
-            .filter(|m| m.under == UNDER)
+            .map_or(FieldSet::Of(Vec::new()), |x| Self::assumed_fields(&x))
+    }
+
+    /// The fields of `xrec` that are assumed under [`UNDER`].
+    fn assumed_fields(xrec: &Rec) -> FieldSet {
+        let mark = xrec.borrow().buffer_assumption.clone();
+        mark.filter(|m| m.under == UNDER)
             .map_or(FieldSet::Of(Vec::new()), |m| m.fields)
     }
 

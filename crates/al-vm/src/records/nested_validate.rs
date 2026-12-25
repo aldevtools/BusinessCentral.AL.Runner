@@ -722,14 +722,21 @@ impl Session {
     /// AfterValidateSubscriber_* `B(rec=BLUE,x=BLUE)`, corpus:"LT VS Validate In Subscriber"/OnValidate_CodeunitValidatesSameFieldAgain
     /// OnValidate_CodeunitValidatesSameFieldAgain `B(rec=INNER,x=BLUE)`; al-runner issue 6924 item 3.9).
     /// A part's link stamp is the platform's own Validate: it sees the blank line it pushed whatever code runs
-    /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `T.Doc.V(H1 x= ln=0)`).
-    pub(crate) fn outer_validate_before(&self, handle: usize, table_object: usize) -> Option<BeforeImage> {
+    /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `T.Doc.V(H1 x= ln=0)`). Under an assumed stamp only
+    /// the stamp's own Validate does; one that other code nests in it sees the record as it is.
+    pub(crate) fn outer_validate_before(
+        &self,
+        handle: usize,
+        site: Option<ValidateSite>,
+        table_object: usize,
+    ) -> Option<BeforeImage> {
         let (_, before) = self.validating.iter().rev().find(|(h, _)| *h == handle)?;
         let own = self
             .frames
             .last()
             .is_some_and(|&o| self.table_or_its_extension(o, table_object));
-        (own || self.link_stamp(handle).is_some()).then(|| before.clone())
+        let stamp = |assumed: bool| !assumed || site == Some(ValidateSite::PartLink);
+        (own || self.link_stamp(handle).is_some_and(stamp)).then(|| before.clone())
     }
 
     /// The xRec handle a Validate of `rec` (at `handle`, called from `site`, `with_value` whether it hands a new value) hands
@@ -755,7 +762,11 @@ impl Session {
             return Some(Self::validate_xrec_handle(rec, &image));
         }
         if let Some(assumed) = self.link_stamp(handle) {
-            return self.assumed_stamp_xrec(handle, rec).filter(|_| assumed);
+            return if assumed {
+                self.assumed_stamp_xrec(handle, site, rec)
+            } else {
+                None
+            };
         }
         let from_al = Some(ValidateSite::AlRecordValidate);
         if site != from_al || !with_value {
