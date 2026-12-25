@@ -326,6 +326,100 @@ codeunit 50104 "HSC Language"
     end;
 }
 
+// A text in the report's language would be wrong: BC takes the session language.
+report 50107 "HSC Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    var
+        Status: Integer;
+
+    trigger OnPreReport()
+    var
+        Lib: Codeunit "HSC Lib";
+    begin
+        CurrReport.Language := 1031;
+        // The error carries the outcome to the caller.
+        Error('%1', Lib.Outcome(Status));
+    end;
+
+    procedure SetStatus(NewStatus: Integer)
+    begin
+        Status := NewStatus;
+    end;
+}
+
+codeunit 50108 "HSC Report Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "HSC Lib";
+
+    local procedure OutcomeInAGermanReport(Status: Integer): Text
+    var
+        Rep: Report "HSC Report";
+    begin
+        Rep.SetStatus(Status);
+        asserterror Rep.Run();
+        exit(GetLastErrorText());
+    end;
+
+    [Test]
+    procedure NewCodeInAGermanReport()
+    begin
+        Lib.Check(OutcomeInAGermanReport(399), Lib.Redirect(399));
+    end;
+
+    // The same text as on main, without a mark.
+    [Test]
+    procedure PinnedCodeInAGermanReport()
+    begin
+        Lib.Check(OutcomeInAGermanReport(418), Lib.NotValid(418));
+    end;
+}
+
+// What main read cleanly stays clean: the code of 301, 302 and 304, and the English text under another English id.
+codeunit 50109 "HSC Clean Reads"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Lib: Codeunit "HSC Lib";
+
+    [Test]
+    procedure CodeOfPinnedRedirects()
+    var
+        Response: TestHttpResponseMessage;
+        Codes: List of [Integer];
+        Status: Integer;
+    begin
+        Codes.AddRange(301, 302, 304);
+        foreach Status in Codes do begin
+            ClearLastError();
+            if Lib.TrySet(Response, Status) then
+                Error('%1 accepted', Status);
+            Lib.Check(GetLastErrorCode(), 'InvalidValue');
+        end;
+    end;
+
+    [Test]
+    procedure PinnedCodeUnderEnglishUnitedKingdom()
+    var
+        Before: Integer;
+        Got: Text;
+    begin
+        Before := GlobalLanguage();
+        GlobalLanguage(2057);
+        Got := Lib.Outcome(418);
+        GlobalLanguage(Before);
+        Lib.Check(Got, Lib.NotValid(418));
+    end;
+}
+
 // No text is served in French: reading it is refused. Last, since a refused test marks the later ones.
 codeunit 50105 "HSC Language Text"
 {

@@ -1,7 +1,8 @@
 //! `HttpResponseMessage`, `TestHttpRequestMessage`, `TestHttpResponseMessage` and `FileUpload`.
 
 use super::*;
-use crate::assumptions::Assumption;
+use crate::assumptions::{Assumption, HitBits, assume};
+use crate::native::AlError;
 
 // ------------------------------------------------------------------------------------------------ response
 
@@ -61,19 +62,36 @@ pub(super) fn test_request_secret(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mu
 /// a redirect, also one that no standard defines; every other code is not valid. The error comes before the write, so the
 /// response keeps its status.
 ///
-/// Pinned in English (no assumption) for 299, 418, 599, 0, 999, 1000 and -1: corpus:"LT AY Http Handler"/PY_ReasonPhrase_2,
-/// corpus:"LT AY Http Handler"/PY_ReasonPhrase_3 (its header: Windows BC 27.5 and 28.5 give the values of BC 29), and for 99, 600, 301
-/// and 304: corpus:"LT DA Http Handler Odd"/Handler_StatusCodes. The other codes and
-/// the texts in another language run through the entry `http-mocked-status-refused`.
-fn status_refusal(n: i32, language: i32) -> Option<crate::native::AlError> {
+/// The raise and the code are pinned (no assumption) for 299, 418, 599, 0, 999, 1000 and -1 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_2,
+/// corpus:"LT AY Http Handler"/PY_ReasonPhrase_3) and for 301, 302 and 304 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_1; the header of
+/// that file: Windows BC 27.5 and 28.5 give the values of BC 29), and on the newest major for 99 and 600
+/// (corpus:"LT DA Http Handler Odd"/Handler_StatusCodes). The English text is pinned for the first seven, and by the last test on
+/// the newest major for 99, 600, 301 and 304. The rest runs through the entry `http-mocked-status-refused`: a pinned raise with an
+/// unpinned text marks only the readers of the text.
+///
+/// The text follows `GlobalLanguage`, also inside a report that sets `CurrReport.Language`, so `Ctx::language` is not asked.
+fn status_refusal(c: &dyn Ctx, n: i32) -> Option<AlError> {
     if matches!(
         n,
         100..=103 | 200..=208 | 226 | 400..=417 | 421..=424 | 426 | 428 | 429 | 431 | 451 | 500..=508 | 510 | 511
     ) {
         return None;
     }
-    if language != 1033 || !matches!(n, 299 | 418 | 599 | 0 | 999 | 1000 | -1 | 99 | 600 | 301 | 304) {
-        crate::assumptions::assume(Assumption::HttpMockedStatusRefused);
+    let language = c.session_locale().map_or(1033, |(language, ..)| language);
+    let on_every_major = matches!(n, 299 | 418 | 599 | 0 | 999 | 1000 | -1);
+    let newest_major = c.http_handler_response_measured();
+    // Under the ids of the United Kingdom and Australia the first seven keep the answer they had, unmarked: it is the same text.
+    let text_pinned = match language {
+        1033 => on_every_major || newest_major && matches!(n, 99 | 600 | 301 | 304),
+        2057 | 3081 => on_every_major,
+        _ => false,
+    };
+    let raise_pinned = on_every_major || matches!(n, 301 | 302 | 304) || newest_major && matches!(n, 99 | 600);
+    let mut text_hits = HitBits::EMPTY;
+    if !raise_pinned {
+        assume(Assumption::HttpMockedStatusRefused);
+    } else if !text_pinned {
+        text_hits = text_hits.with(Assumption::HttpMockedStatusRefused);
     }
     let redirect = (300..=399).contains(&n);
     let message = match (language, redirect) {
@@ -90,15 +108,19 @@ fn status_refusal(n: i32, language: i32) -> Option<crate::native::AlError> {
         ),
         (1030, false) => format!("V\u{e6}rdien \"{n}\" er ikke en gyldig HTTP-statuskode."),
         _ => {
-            return Some(crate::native::unpinned_text_error(
-                "InvalidValue",
-                "the text of a refused mocked HTTP status code in this language",
-            ));
+            return Some(AlError {
+                text_hits,
+                ..crate::native::unpinned_text_error(
+                    "InvalidValue",
+                    "the text of a refused mocked HTTP status code in this language",
+                )
+            });
         }
     };
-    Some(crate::native::AlError {
+    Some(AlError {
         message,
         code: "InvalidValue".into(),
+        text_hits,
         ..Default::default()
     })
 }
@@ -108,7 +130,7 @@ pub(super) fn test_response_status(c: &mut dyn Ctx, r: Option<&mut Value>, a: &m
         None => with_test_response(c, r, |s| Value::Integer(s.status)),
         Some(Value::Integer(n)) => {
             let n = *n;
-            if let Some(error) = status_refusal(n, c.language()) {
+            if let Some(error) = status_refusal(c, n) {
                 return Err(Signal::Error(Box::new(error)));
             }
             with_test_response(c, r, |s| s.status = n).map(|()| Value::Null)
