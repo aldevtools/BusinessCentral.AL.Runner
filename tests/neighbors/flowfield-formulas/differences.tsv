@@ -26,3 +26,4 @@ NFF Changed::DateFilterOverIntegerField_OpenStart	ASSUMED date-flow-filter-over-
 NFF Changed::SignedLookup_KeyLoopMovesCurrentRow	ASSUMED flowfield-key-place-of-read (corpus pull request 2852 FlowFieldSort_LoopOverLookup_CurrentRowMovesLater)
 NFF Changed::SignedLookup_KeyLoopMovesCurrentRowWithCalcFields	ASSUMED flowfield-key-place-of-read (corpus pull request 2852 FlowFieldSort_LoopOverLookup_CurrentRowMovesLater)
 NFF Changed::Lookup_KeyLoopMovesCurrentRowWithCalcFields	ASSUMED flowfield-key-place-of-read (corpus pull request 2852 FlowFieldSort_LoopOverLookup_CurrentRowMovesToEnd)
+NFF Changed::SignedLookup_KeyLoopAfterAWriteTakenBack	ASSUMED flowfield-key-place-of-read (corpus pull request 2852 FlowFieldSort_NextAfterLookupRead_SecondRow_WriteTakenBack)

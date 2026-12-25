@@ -343,6 +343,24 @@ codeunit 50110 "NFF Changed"
         Assert('H3,H2,H1,H2,', T);
     end;
 
+    [Test]
+    procedure SignedLookup_KeyLoopAfterAWriteTakenBack()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.Get('H3');
+        G.Rank := 9;
+        G.Modify();
+        asserterror Error('taken back');
+        H.CalcFields(NLook);
+        Assert('0', Format(H.Next()));
+    end;
+
     local procedure Seed(var H: Record "NFF Head")
     var
         L: Record "NFF Line";

@@ -1450,8 +1450,8 @@ pub struct Session {
     pub(crate) tx: TxState,
     /// Handler functions and notifications of the running test method.
     pub(crate) ui_state: UiState,
-    /// Calls of `SelectLatestVersion` without and with a table (`records/flowfield_place.rs` compares them).
-    pub(crate) latest_version_selects: (u64, u64),
+    /// What closes the set of rows a loop in the order of a FlowField reads, besides the store's own changes.
+    pub(crate) set_closers: records::SetClosers,
     /// What the TestPage client keeps between calls.
     pub(crate) pages: PageClients,
     /// Event subscriptions and what the Event Subscription table reports.
@@ -1765,7 +1765,7 @@ impl Session {
                 ..TxState::fresh()
             },
             ui_state: UiState::default(),
-            latest_version_selects: (0, 0),
+            set_closers: Default::default(),
             pages: PageClients::default(),
             events: EventState {
                 event_stats,
@@ -1866,6 +1866,7 @@ impl Session {
     pub fn rollback_transaction(&mut self) {
         self.note_row_locks_rollback();
         self.note_rollback_for_stale_rule();
+        self.note_rollback_for_key_reads();
         al_data::Store::rollback(&mut self.store);
         (self.tx.followed).rolled_back(self.tx.committed_row_version);
         self.rollbacks += 1;
