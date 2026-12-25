@@ -221,18 +221,6 @@ codeunit 50110 "NQT Tests"
     end;
 
     [Test]
-    procedure Group_TabStillRefuses()
-    var
-        Q: Query "NQT Grouped";
-        Tab: Text[1];
-    begin
-        Three();
-        Tab[1] := 9;
-        Add(5, 'A' + Tab, 16);
-        Error(Grouped(Q));
-    end;
-
-    [Test]
     procedure GroupKey_WildcardOtherColumnDiffers()
     var
         Q: Query "NQT Grouped Key";
@@ -317,20 +305,6 @@ codeunit 50110 "NQT Tests"
     end;
 
     [Test]
-    procedure Group_BlankExpression()
-    var
-        Q: Query "NQT Grouped";
-        Out: Text;
-    begin
-        Three();
-        Q.SetFilter(G, ' ');
-        Q.Open();
-        while Q.Read() do
-            Out += '[' + Format(Q.G) + '|' + Format(Q.Cnt) + ']';
-        Error(Out);
-    end;
-
-    [Test]
     procedure Record_Temporary()
     var
         Row: Record "NQT Row";
@@ -401,5 +375,31 @@ codeunit 50110 "NQT Tests"
         Head.SetFilter("G Filter", '*A');
         Head.CalcFields("Flow Filtered");
         Error(Format(Head."Flow Filtered"));
+    end;
+
+    [Test]
+    procedure Group_BlankExpression()
+    var
+        Q: Query "NQT Grouped";
+        Out: Text;
+    begin
+        Three();
+        Q.SetFilter(G, ' ');
+        Q.Open();
+        while Q.Read() do
+            Out += '[' + Format(Q.G) + '|' + Format(Q.Cnt) + ']';
+        Error(Out);
+    end;
+
+    [Test]
+    procedure Group_TabStillRefuses()
+    var
+        Q: Query "NQT Grouped";
+        Tab: Text[1];
+    begin
+        Three();
+        Tab[1] := 9;
+        Add(5, 'A' + Tab, 16);
+        Error(Grouped(Q));
     end;
 }
