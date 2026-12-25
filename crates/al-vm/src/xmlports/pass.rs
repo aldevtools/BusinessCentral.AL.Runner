@@ -903,7 +903,11 @@ pub(super) fn for_each_row(
         if !skipped {
             body(me, inst, schema)?;
         }
-        let more = me.xp_step(&rec)?;
+        // The step is compared with the row read before the triggers, not with a Next() in the other view (`xport_view`).
+        let note = std::mem::take(&mut rec.borrow_mut().filters.xport);
+        let more = me.xp_step(&rec);
+        Session::xp_noted_read_end(&rec, Some(note));
+        let more = more?;
         let as_before = rows.next();
         let changed = match &as_before {
             Some(then) => !me.xp_same_stored_values(&rec, then)?,
@@ -911,6 +915,9 @@ pub(super) fn for_each_row(
         };
         if once && more || more != as_before.is_some() || changed {
             assume(Assumption::XmlportTextOnceElement);
+            if xport_view::view_differs(&rec.borrow()) {
+                assume(Assumption::XmlportLinkedPassView);
+            }
         }
         if once || !more {
             return Ok(RowsRead::Read);

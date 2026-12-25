@@ -619,13 +619,6 @@ codeunit 78966 "NV Tests"
     end;
 
     [Test]
-    procedure ViewHeldFiltersGroup4Left()
-    begin
-        S.Start('P', 'Group4', 2, 2);
-        RunHeldFilters();
-    end;
-
-    [Test]
     procedure ThriceFilterThenGroup2FilterText()
     begin
         S.Start('P', 'FilterThenGroup2Filter', 2, 4);
@@ -687,6 +680,13 @@ codeunit 78966 "NV Tests"
     begin
         S.Start('P', 'MarkedOnlyBack', 1, 2);
         RunText('', 0);
+    end;
+
+    [Test]
+    procedure ViewHeldFiltersGroup4Left()
+    begin
+        S.Start('P', 'Group4', 2, 2);
+        RunHeldFilters();
     end;
 
     local procedure RunShape(Name: Text; Given: Text; Twice: Boolean; Held: Boolean)
