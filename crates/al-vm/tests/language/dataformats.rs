@@ -1095,11 +1095,18 @@ fn json_parser_edge_cases() {
         "Ok := J.ReadFrom('{\"a\":1,\"a\":2}'); J.WriteTo(S); exit(Format(Ok) + ' ' + S);",
     );
     assert_eq!(t, "Yes {\"a\":2}");
-    // A key repeated after another member is not measured: still refused.
-    assert!(unsupported(
-        "J: JsonObject;",
-        "J.ReadFrom('{\"a\":1,\"b\":2,\"a\":3}'); exit('');"
-    ));
+    // The first key again after another member: its place, the later value (corpus PR 2300, `jx/j09.json`; assumption
+    // json-object-repeated-first-key).
+    let t = text_of(
+        "J: JsonObject; S: Text;",
+        "J.ReadFrom('{\"a\":1,\"b\":2,\"a\":3}'); J.WriteTo(S); exit(S);",
+    );
+    assert_eq!(t, "{\"a\":3,\"b\":2}");
+    // Another key than the first, or another kind of value, is not measured: still refused.
+    for text in ["{\"z\":0,\"a\":1,\"b\":2,\"a\":3}", "{\"a\":1,\"b\":2,\"a\":\"x\"}"] {
+        let body = format!("J.ReadFrom('{text}'); exit('');");
+        assert!(unsupported("J: JsonObject;", &body), "{text}");
+    }
 }
 
 #[test]

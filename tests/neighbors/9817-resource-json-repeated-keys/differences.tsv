@@ -1,7 +1,29 @@
 # key	entry
-NB RJ Served Tests::RepeatedFirstKey_KeepsLastValue	ASSUMED get-resource-as-json-object-value
-NB RJ Served Tests::RepeatedOnlyKey_KeepsLastValue	ASSUMED get-resource-as-json-object-value
-NB RJ Served Tests::ArrayRoot_InvalidJsonData	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
-NB RJ Served Tests::WholeNumberRoot_InvalidJsonData	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
-NB RJ Served Tests::ByteOrderMark_InvalidJsonData	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
-NB RJ Served Tests::ByteOrderMark_Utf8_InvalidJsonData	PINNED corpus:"LT NRS Resource Tests"/GetResourceAsJson_Values_TestSession
+NB RJ Object Tests::RepeatedKey_Directly	ASSUMED get-resource-as-json-object-value
+NB RJ Object Tests::RepeatedKey_Directly_Utf8	ASSUMED get-resource-as-json-object-value
+NB RJ Object Tests::RepeatedKey_Directly_ThreeTimes	ASSUMED get-resource-as-json-object-value
+NB RJ Object Tests::RepeatedKey_Directly_TextValues	ASSUMED get-resource-as-json-object-value
+NB RJ Object Tests::RepeatedKey_MemberBetween	ASSUMED get-resource-as-json-object-value,json-object-repeated-first-key
+NB RJ Object Tests::RepeatedKey_MemberBetween_Utf8	ASSUMED get-resource-as-json-object-value,json-object-repeated-first-key
+NB RJ Object Tests::LineCommentBehindObject	ASSUMED get-resource-as-json-object-value
+NB RJ Object Tests::ReadFromText_RepeatedKey_MemberBetween	ASSUMED json-object-repeated-first-key
+NB RJ Error Tests::Array	ASSUMED resource-json-one-error
+NB RJ Error Tests::Array_Utf8	ASSUMED resource-json-one-error
+NB RJ Error Tests::Array_Windows	ASSUMED resource-json-one-error
+NB RJ Error Tests::EmptyArray	ASSUMED resource-json-one-error
+NB RJ Error Tests::Array_TextBehind	ASSUMED resource-json-one-error
+NB RJ Error Tests::WholeNumber	ASSUMED resource-json-one-error
+NB RJ Error Tests::WholeNumber_LineFeedBehind	ASSUMED resource-json-one-error
+NB RJ Error Tests::Text	ASSUMED resource-json-one-error
+NB RJ Error Tests::Boolean	ASSUMED resource-json-one-error
+NB RJ Error Tests::Null	ASSUMED resource-json-one-error
+NB RJ Error Tests::Decimal	ASSUMED resource-json-one-error
+NB RJ Error Tests::DateLikeText	ASSUMED resource-json-one-error
+NB RJ Error Tests::LineCommentBeforeObject	ASSUMED resource-json-one-error
+NB RJ Error Tests::BlockCommentBeforeObject	ASSUMED resource-json-one-error
+NB RJ Error Tests::ByteOrderMark_Object	ASSUMED resource-json-one-error
+NB RJ Error Tests::ByteOrderMark_Object_Utf8	ASSUMED resource-json-one-error
+NB RJ Error Tests::ByteOrderMark_NoJson	ASSUMED resource-json-one-error
+NB RJ Error Tests::Utf16File	ASSUMED resource-json-one-error
+NB RJ Error Tests::OtherCharactersNoJson	ASSUMED resource-json-one-error
+NB RJ Refused Tests::ZeroBytesBetweenTokens	REFUSED GetResourceAsJson of a text with a zero byte outside a string

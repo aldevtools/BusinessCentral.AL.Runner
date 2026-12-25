@@ -570,33 +570,23 @@ fn get_resource_as_text(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value])
     Ok(Value::Text(enc.decode(&bytes).into()))
 }
 
+/// Reads the resource as `json::resource::read` does. The object carries its mark because the corpus tests that read one in
+/// install code do not run yet; the error carries one except where the pinned corpus measures it.
 fn get_resource_as_json(c: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]) -> Out {
-    use crate::json::resource_text;
     let name = name_arg(a)?;
     let bytes = resource(c, &name)?;
     let text = encoding_arg(a, 1, &name, &bytes)?.decode(&bytes);
-    let encoding_given = a.len() > 1;
-    let later = if encoding_given {
-        None
-    } else {
-        resource_text::without_repeated_first_member(&text)
-    };
-    match crate::json::read_object(later.as_deref().unwrap_or(&text))? {
-        crate::json::ObjectRead::Object(v) => {
-            crate::assumptions::assume(crate::assumptions::Assumption::GetResourceAsJsonObjectValue);
-            Ok(v)
+    match crate::json::resource::read(&text)? {
+        Some(object) => {
+            assume(Assumption::GetResourceAsJsonObjectValue);
+            Ok(object)
         }
-        // An ASCII text that is no JSON at all fails as ReadFrom does (corpus:"W5 NavApp Resource Tests"/GetResourceAsJson_NotJson
-        // GetResourceAsJson_NotJson: `Hello from packaged resource`, code InvalidJsonData). Other bytes that are not ASCII
-        // are not pinned.
-        crate::json::ObjectRead::NotJson if bytes.is_ascii() => Err(crate::json::invalid_json()),
-        _ if resource_text::is_no_object(&bytes, encoding_given) => Err(crate::json::invalid_json()),
-        crate::json::ObjectRead::NotJson => unsupported(format!(
-            "resource `{name}` holds bytes that are not ASCII and do not read as JSON (not pinned)"
-        )),
-        crate::json::ObjectRead::OtherKind => unsupported(format!(
-            "resource `{name}` is JSON but not a JSON object (error text not pinned)"
-        )),
+        None => {
+            if !crate::json::resource::error_is_pinned(&text) {
+                assume(Assumption::ResourceJsonOneError);
+            }
+            Err(crate::json::invalid_json())
+        }
     }
 }
 

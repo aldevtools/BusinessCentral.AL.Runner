@@ -1,5 +1,5 @@
 // Shapes main answers; the answer stays.
-codeunit 78642 "NB RJ Unchanged Tests"
+codeunit 78643 "NB RJ Unchanged Tests"
 {
     Subtype = Test;
 
@@ -7,7 +7,7 @@ codeunit 78642 "NB RJ Unchanged Tests"
         Reads: Codeunit "NB RJ Reads";
 
     [Test]
-    procedure KeysInOtherCase_AreTwoKeys()
+    procedure KeysInOtherCase()
     begin
         Reads.Equal(Reads.Read('case.json'), '{"k":1,"K":2}');
     end;
@@ -19,20 +19,56 @@ codeunit 78642 "NB RJ Unchanged Tests"
     end;
 
     [Test]
-    procedure PlainObject_Utf8()
+    procedure PlainObject_BlanksAround()
     begin
-        Reads.Equal(Reads.ReadUtf8('plain.json'), '{"a":{"b":1},"c":[1,2]}');
+        Reads.Equal(Reads.Read('blanks.json'), '{"x":1}');
     end;
 
     [Test]
-    procedure TextThatIsNoJson_InvalidJsonData()
+    procedure TextBehindObject()
+    begin
+        Reads.Equal(Reads.Read('tail.json'), '{"x":1}');
+    end;
+
+    [Test]
+    procedure TrailingComma()
+    begin
+        Reads.Equal(Reads.Read('comma.json'), '{"x":1}');
+    end;
+
+    [Test]
+    procedure NoJson()
     begin
         Reads.Equal(Reads.ReadError('text.txt'), 'InvalidJsonData|The data does not represent a valid JSON token.');
     end;
 
     [Test]
-    procedure ReadFromText_RepeatedKey()
+    procedure BrokenObject()
+    begin
+        Reads.Equal(Reads.ReadError('broken.json'), 'InvalidJsonData|The data does not represent a valid JSON token.');
+    end;
+
+    [Test]
+    procedure BlanksOnly()
+    begin
+        Reads.Equal(Reads.ReadError('blankonly.json'), 'InvalidJsonData|The data does not represent a valid JSON token.');
+    end;
+
+    [Test]
+    procedure ReadFromText_RepeatedKey_Directly()
     begin
         Reads.Equal(Reads.ReadFromText('{"a":1,"a":2}'), '{"a":2}');
+    end;
+
+    [Test]
+    procedure ReadFromText_Array()
+    begin
+        Reads.Equal(Reads.ReadFromTextError('[1]'), 'InvalidJsonType|JSON tokens of type ''Array'' are not supported by this implementation.');
+    end;
+
+    [Test]
+    procedure ReadFromText_WholeNumber()
+    begin
+        Reads.Equal(Reads.ReadFromTextError('42'), 'InvalidJsonType|JSON tokens of type ''Integer'' are not supported by this implementation.');
     end;
 }

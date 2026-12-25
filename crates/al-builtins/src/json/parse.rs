@@ -6,6 +6,7 @@
 use super::read_string::{RAW_CONTROL, StringAt};
 use super::tolerant::Tolerated;
 use super::{Handle, JsonNode, Scalar, adopt_children, error, new_handle, with_node};
+use crate::assumptions::{Assumption, assume};
 use crate::native::{Signal, unsupported};
 use crate::value::Value;
 use rust_decimal::Decimal;
@@ -209,13 +210,20 @@ impl Parser<'_> {
                 }
                 self.colon_form_feed();
                 let v = self.value(StringAt::Member)?;
-                if kids.iter().any(|(e, _)| *e == k) {
-                    match kids.last_mut() {
-                        Some((last, old)) if *last == k && self.tolerated(Tolerated::RepeatedLastKey, None) => *old = v,
-                        _ => return Err(ParseError::Unsupported("duplicate keys in a JSON object")),
+                match kids.iter().position(|(e, _)| *e == k) {
+                    None => kids.push((k, v)),
+                    Some(at) if at + 1 == kids.len() && self.tolerated(Tolerated::RepeatedLastKey, None) => {
+                        kids[at].1 = v;
                     }
-                } else {
-                    kids.push((k, v));
+                    Some(0)
+                        if self.tolerated(Tolerated::RepeatedFirstKey, None)
+                            && is_whole_number(&kids[0].1)
+                            && is_whole_number(&v) =>
+                    {
+                        assume(Assumption::JsonObjectRepeatedFirstKey);
+                        kids[0].1 = v;
+                    }
+                    Some(_) => return Err(ParseError::Unsupported("duplicate keys in a JSON object")),
                 }
                 self.ws_at(Tolerated::CommentAfterMember);
                 if self.eat(b',') {
@@ -396,6 +404,12 @@ impl Parser<'_> {
         };
         Ok(new_handle(JsonNode::Scalar(scalar)))
     }
+}
+
+fn is_whole_number(node: &Handle) -> bool {
+    with_node(node, |n| {
+        matches!(n, JsonNode::Scalar(Scalar::Val(Value::BigInteger(_))))
+    })
 }
 
 /// `text` as a reader other than `ReadFrom(Text)` reads it; `Ok(None)`: not valid JSON.

@@ -23,6 +23,8 @@ pub(super) enum Tolerated {
     EmptyElement,
     /// A key the object already holds as its last member: the later value replaces it.
     RepeatedLastKey,
+    /// The key of the object's first member after other members: the later value stands in the first place.
+    RepeatedFirstKey,
     /// The word `Infinity` or `-Infinity` as a value.
     InfinityWord,
     /// A number with an exponent beyond a double (`1e400`): positive infinity.
@@ -65,6 +67,8 @@ impl Parser<'_> {
                     | (EmptyElement, Some(Object), None, 2)
                     // `{"a":1,"a":2}` reads as `{"a":2}`.
                     | (RepeatedLastKey, Some(Object), None, 1)
+                    // `{"a":1,"b":2,"a":3}` reads as `{"a":3,"b":2}` (assumption json-object-repeated-first-key).
+                    | (RepeatedFirstKey, Some(Object), None, 1)
                     // `[Infinity]`, `[-Infinity]`, `{"a":Infinity}`, `{"a":-Infinity}`.
                     | (InfinityWord, Some(Array), Some(Element), 2)
                     | (InfinityWord, Some(Object), Some(Member), 2)
