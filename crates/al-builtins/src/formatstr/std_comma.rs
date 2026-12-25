@@ -79,7 +79,7 @@ pub(super) fn standard_comma(v: &Value, template: &str, ctx: &dyn FormatCtx) -> 
         }
         _ => false,
     };
-    let formatted = match (negative_zero, v) {
+    let render = |ctx: &dyn FormatCtx| match (negative_zero, v) {
         (true, Value::Decimal(d)) => {
             super::format_with_string(&Value::Decimal(d.abs()), 0, prefix, ctx).map(|s| match s.strip_suffix(' ') {
                 Some(t) => format!("{t}-"),
@@ -88,13 +88,18 @@ pub(super) fn standard_comma(v: &Value, template: &str, ctx: &dyn FormatCtx) -> 
         }
         _ => super::format_with_string(v, 0, prefix, ctx),
     };
+    let formatted = render(ctx);
     let out = match formatted {
         Ok(out) => out,
         Err(e) => return Some(Err(e)),
     };
-    // Only `.` separates the decimals here: the thousands separator of these Standard Formats is `,`.
+    // Under a `<Comma,x>` that changes the text, x and the region's thousands separator are written on the text without a
+    // region (`formatted` above keeps the region's refusals). A negative zero's sign is already in place there.
     let out = match point {
-        Some(x) => out.replacen('.', &x.to_string(), 1),
+        Some(x) => match render(&crate::format::WithoutRegion(ctx)) {
+            Ok(plain) => super::write_point(plain, Some(x), ctx),
+            Err(e) => return Some(Err(e)),
+        },
         None => out,
     };
     Some(Ok(out))

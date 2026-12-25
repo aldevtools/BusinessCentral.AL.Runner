@@ -210,23 +210,14 @@ pub(crate) fn with_format_string(
     ))
 }
 
-/// The format strings measured with a length under de-DE and fr-FR (corpus PR 2711, FormatLengthNumberString.al):
-/// their text is the one without a region, with the region's two separators.
-const REGION_NUMBER_STRINGS: [&str; 4] = [
-    "<Integer Thousand>",
-    "<Integer Thousand><Decimals>",
-    "<Sign><Integer><Decimals>",
-    "<Precision,2:2><Standard Format,0>",
-];
-
 /// `Format(v, length, template)` of an Integer, a BigInteger or a Decimal whose text without a length is `bare`: that
 /// text `fitted` to the length (the one rule of every format string: corpus PR 2711, format-evaluate/format-length/
 /// FormatLengthNumberString.al, not yet pinned: assumption format-length-number-string). The cells the pinned corpus
-/// measures run unmarked: a Decimal in a positive length (corpus:"LT P86 Format Decimal"/Len_WithFormatString,
-/// corpus:"LT FCM Tests"/Format_Prec11Std0CommaComma_Length12_En), `PINNED_NUMBER_STRING_CELLS`, and a lone
-/// `<Standard Format,N>` by `lone_standard_format`. Under a region other than en-US only the strings of
-/// `REGION_NUMBER_STRINGS` under de-DE and fr-FR are measured; any other call runs only where one of those pins names it,
-/// with its unmarked text.
+/// measures run unmarked: `PINNED_NUMBER_STRING_CELLS`, a lone `<Standard Format,N>` by `lone_standard_format`, and a
+/// Decimal in a positive length under a string without `<1000Character` and `<Decimals,3><Comma,.>`, where a `<Comma` string
+/// does not cut (corpus:"LT P86 Format Decimal"/Len_WithFormatString; a cut one is pinned by
+/// corpus:"LT FCM Tests"/Format_Prec11Std0CommaComma_Length12_En). `bare` already has the format region's separators
+/// (`format::in_region_separators`); an unknown or unread region refuses an unpinned call.
 pub(crate) fn number_in_length(
     v: &Value,
     length: i32,
@@ -238,7 +229,13 @@ pub(crate) fn number_in_length(
     let pinned = match lone_standard_format(v, length, template, &out, ctx) {
         Some(gate) => gate.is_ok(),
         None => {
-            matches!((v, length > 0), (Value::Decimal(_), true))
+            let cuts = bare.chars().count() > length.unsigned_abs() as usize;
+            let padded_decimal = matches!((v, length > 0), (Value::Decimal(_), true))
+                && (template == PINNED_COMMA_CUT
+                    || (!template.contains("<1000Character,")
+                        && template != "<Sign><Integer><Decimals,3><Comma,.>"
+                        && !(cuts && template.contains("<Comma"))));
+            padded_decimal
                 || string_cell(
                     integer_kind(v),
                     PINNED_NUMBER_STRING_CELLS,
@@ -248,39 +245,23 @@ pub(crate) fn number_in_length(
                 )
         }
     };
-    let region = region_in_force(ctx);
-    let read = ctx.region_unpinned().is_none();
-    let plain = read && matches!(region.as_deref(), None | Some("en-US"));
-    let measured = match region.as_deref() {
-        Some(name @ ("de-DE" | "fr-FR")) if read && REGION_NUMBER_STRINGS.contains(&template) => {
-            Region::parse(name).map(Region::separators)
-        }
-        _ => None,
-    };
-    let out = match measured {
-        Some((thousands, decimal)) => {
-            let text: String = bare
-                .chars()
-                .map(|c| match c {
-                    ',' => thousands,
-                    '.' => decimal,
-                    c => c,
-                })
-                .collect();
-            fitted(&text, length)
-        }
-        None if pinned => return Ok(out),
-        None if plain => out,
-        None => {
-            return Err(format!(
-                "Format of {} with length {length} and a format string under this format region (not pinned)",
-                v.describe()
-            ));
-        }
-    };
+    if pinned {
+        return Ok(out);
+    }
+    let known = ctx.region_unpinned().is_none()
+        && region_in_force(ctx).is_none_or(|name| Region::parse_setter(&name).is_some());
+    if !known {
+        return Err(format!(
+            "Format of {} with length {length} and a format string under this format region (not pinned)",
+            v.describe()
+        ));
+    }
     crate::assumptions::assume(crate::assumptions::Assumption::FormatLengthNumberString);
     Ok(out)
 }
+
+/// The one `<Comma` string a pinned case cuts in a positive length (corpus:"LT FCM Tests"/Format_Prec11Std0CommaComma_Length12_En).
+const PINNED_COMMA_CUT: &str = "<Precision,1:1><Standard Format,0><Comma,,>";
 
 /// Whether a value is an Integer (`false`) or a BigInteger (`true`), for the cells of `PINNED_NUMBER_STRING_CELLS`.
 fn integer_kind(v: &Value) -> Option<bool> {

@@ -257,7 +257,7 @@ pub(super) fn serve(
         }
     }
     crate::assumptions::assume(crate::assumptions::Assumption::FormatCommaPoint);
-    Some(format_pieces(v, 0, &stripped, places, PRECISION_PAIRS, ctx).map(|out| write_point(out, point)))
+    Some(format_pieces(v, 0, &stripped, places, PRECISION_PAIRS, ctx).map(|out| write_point(out, Some(point), ctx)))
 }
 
 #[cfg(test)]

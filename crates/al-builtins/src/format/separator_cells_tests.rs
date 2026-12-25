@@ -101,8 +101,10 @@ fn format_strings_with_a_length_of_the_probe() {
         if got != want {
             wrong.push(format!("{value} {length} {template}: {got:?}, BC {want:?}"));
         }
-        // A positive length of a Decimal under a `<Comma` string is measured by the open probe only.
-        if length > 0 && template.contains("<Comma") && !hits.contains(&Assumption::FormatLengthNumberString) {
+        // A Decimal cut in a positive length under a `<Comma` string is measured by the open probe only.
+        let cuts = length > 0 && text(&v, 0, template, None).chars().count() > length as usize;
+        if cuts && template.contains("<Comma") && !template.starts_with("<Precision,1:1><Standard Format,0>")
+            && !hits.contains(&Assumption::FormatLengthNumberString) {
             wrong.push(format!("{value} {length} {template}: unmarked"));
         }
     }
