@@ -347,9 +347,7 @@ impl Session {
         let has_rows = self.page_view_has_rows(st);
         let dropped = on_row && !has_rows && via_action && action == "LookupCancel" && typable.is_some();
         let mut blank = self.initial_fields(rec.borrow().table as usize);
-        // A ConfirmationDialog that found no row of a view that has rows and is answered Yes or No does the same.
-        let dialog_found_none = page_type == "confirmationdialog" && !on_row && !on_new && has_rows;
-        if (dropped && typable == Some(false)) || dialog_found_none {
+        if dropped && typable == Some(false) {
             for pos in 0..blank.len() {
                 // Two filters on one field, in two filter groups, are not copied, not even equal ones.
                 if let Some((value, false)) = Self::single_filter_value(&rec, pos) {
