@@ -53,7 +53,7 @@
 //! (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`), so the pass stays clean.
 //!
 //! Not served (main's path), as no cell measures them under a read-only host: the Edit action, the View action after
-//! another open, a host on no row or moved by another route, a Document or ListPlus host (measured only
+//! another open, a host on no row or moved when another route than the test's OpenEdit or OpenView opened it, a Document or ListPlus host (measured only
 //! over a table, by OpenEdit and OpenView, with a linked part: `*_RoDocHost`, `*_RoPlusHost`), a part of a part, a page
 //! extension of host or part, a control bound to another expression, any other property or value of the pages, the part
 //! control, the field control or a group around them (a literal Visible, a property expression that is false, a
