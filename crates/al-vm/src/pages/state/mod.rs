@@ -900,8 +900,12 @@ pub struct PageState {
     pub sort_reads_more: bool,
     /// The key and order the test set on a List of the measured shape.
     pub sorted_view: Option<(usize, bool)>,
-    /// The test moved the list after setting `sorted_view`.
-    pub sort_moved: bool,
+    /// The test moved the list, or changed a value, a filter or ran an action on an unsorted list.
+    pub touched: bool,
+    /// The test's key or order is one `plain_list_reads.rs` does not measure.
+    pub sort_lost: bool,
+    /// The writes of the page's table when the running action started.
+    pub action_writes: Option<u64>,
     /// The rows were read again for a sort and no action has read the row since.
     pub sort_unread: bool,
     /// The row an action on a sorted plain List started on.

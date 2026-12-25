@@ -419,23 +419,146 @@ page 77310 "NB LR Keyed"
     var
         Log: Codeunit "NB LR Log";
 
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No.");
+    end;
+}
+
+page 77311 "NB LR Extended"
+{
+    PageType = List;
+    SourceTable = "NB LR Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Peek)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Add('E' + Rec."No.");
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB LR Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No.");
+    end;
+}
+
+pageextension 77312 "NB LR Extension" extends "NB LR Extended"
+{
+    trigger OnAfterGetCurrRecord()
+    var
+        Log: Codeunit "NB LR Log";
+    begin
+        Log.Add('C' + Rec."No.");
+    end;
+}
+
+page 77313 "NB LR Desc"
+{
+    PageType = List;
+    SourceTable = "NB LR Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Peek)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Add('E' + Rec."No.");
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB LR Log";
+
     trigger OnOpenPage()
     begin
-        if ByName then
-            Rec.SetCurrentKey(Name);
+        Rec.SetAscending("No.", false);
     end;
 
     trigger OnAfterGetRecord()
     begin
         Log.Add('R' + Rec."No.");
     end;
+}
+
+page 77314 "NB LR Modifying"
+{
+    PageType = List;
+    SourceTable = "NB LR Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Peek)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Add('E' + Rec."No.");
+                    Rec.Name := 'q';
+                    Rec.Modify();
+                end;
+            }
+        }
+    }
 
     var
-        ByName: Boolean;
+        Log: Codeunit "NB LR Log";
 
-    procedure UseName()
+    trigger OnAfterGetRecord()
     begin
-        ByName := true;
+        Log.Add('R' + Rec."No.");
     end;
 }
 
@@ -1064,6 +1187,114 @@ codeunit 77340 "NB LR Tests"
         Log.Take();
         P.Last();
         P.Jump.Invoke();
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure NextThenSort()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Next();
+        P.Filter.SetCurrentKey(Name);
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure SortThenFirst()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Filter.SetCurrentKey(Name);
+        P.First();
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure ActionThenSort()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Peek.Invoke();
+        P.Filter.SetCurrentKey(Name);
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure SortThenBackToKey()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Filter.SetCurrentKey(Name);
+        P.Filter.SetCurrentKey("No.");
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure ExtendedPageAction()
+    var
+        P: TestPage "NB LR Extended";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Last();
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure DescByPageCodeAction()
+    var
+        P: TestPage "NB LR Desc";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Last();
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure ModifyingActionFirstRow()
+    var
+        P: TestPage "NB LR Modifying";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
         P.Peek.Invoke();
         P.Close();
         Error(Log.Take());
