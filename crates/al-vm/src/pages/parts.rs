@@ -263,7 +263,7 @@ impl Session {
     ) -> Result<Option<FilterExpr>, Signal> {
         let host_table = self.table(host)?;
         let text = if host_table.fields[hf].stored {
-            match &host.borrow().fields[hf] {
+            match &self.assumed_value_field(host, hf) {
                 Value::Text(t) | Value::Code(t) => t.to_string(),
                 other => {
                     return unsupported(format!(
@@ -1399,7 +1399,7 @@ impl Session {
                             .ok_or_else(|| Signal::Unsupported("a link to a table without a schema".into()))?;
                         Value::default_for(&host_ty)
                     } else {
-                        self.page_rec(src_page).borrow().fields[*hf].clone()
+                        self.assumed_value_field(&self.page_rec(src_page), *hf)
                     };
                     let value = ops::convert(value, &ty)?;
                     fresh.push(FieldFilter {

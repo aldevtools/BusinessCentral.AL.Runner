@@ -541,7 +541,7 @@ impl Session {
                 // Tables whose last record variable is gone are freed first.
                 if !self.temp_release.borrow().is_empty() {
                     for dead in self.temp_release.borrow_mut().drain(..) {
-                        self.relation_field_no_stored.free(&mut self.temps, dead);
+                        self.assumed_values_stored.free(&mut self.temps, dead);
                     }
                 }
                 (self.temps.entry(id).or_default(), unmeasured)
@@ -1856,7 +1856,7 @@ impl Session {
             let mut r = rec.borrow_mut();
             r.rolled_read = rolled_read;
             r.position = passes.then_some(pk);
-            self.relation_field_no_load(&mut r, &t, row);
+            self.assumed_value_load(&mut r, &t, row);
             r.row_origin = origin;
             r.version_entry = entry;
             r.row_id = row_id;
@@ -2421,7 +2421,7 @@ impl Session {
         self.appended_key_record_op(method, rec)?;
         self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);
-        let stored = self.relation_field_no_before_op(method, rec, args)?;
+        let stored = self.assumed_value_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {
             write_call_xrec::note_buffer_read(rec);
         }
@@ -2454,7 +2454,7 @@ impl Session {
         if recorded {
             self.cap_write_close(rec, &r);
         }
-        self.relation_field_no_after_op(stored, rec, &r);
+        self.assumed_value_after_op(stored, rec, &r);
         self.show_queued_to_test_session(hidden);
         if r.is_ok() {
             self.note_filter_writer(method, rec, args);
