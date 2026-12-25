@@ -205,6 +205,7 @@ impl Session {
             && !denied
             && !temporary
             && !self.global_enabled(&table, crate::globaltriggers::GlobalOp::Modify)?
+            && !self.request_page_modify_raised(&table)?
             && !self.has_write_hooks(&table)?;
         let measured = closes && st.borrow().errors.is_empty() && self.row_field_set(st);
         if !measured {
@@ -218,6 +219,11 @@ impl Session {
             if !differs || !pinned_write {
                 st.borrow_mut().dirty = false;
             }
+            return Ok(None);
+        }
+        // A field set back on a plain database row runs no code and leaves the values as they are: nothing to save.
+        if !differs && pinned_write && !self.runs_modify_record(st) {
+            st.borrow_mut().dirty = false;
             return Ok(None);
         }
         if denied {
@@ -238,6 +244,12 @@ impl Session {
             pinned_write,
             dropped_by_cancel: differs && action == "Cancel",
         }))
+    }
+
+    /// Whether OnModifyRecord of the page or of an extension, or a subscriber of its event, runs at a save of the row.
+    fn runs_modify_record(&self, st: &St) -> bool {
+        self.declares_or_ext_declares(st, "onmodifyrecord")
+            || (self.engine().events).is_subscribed(st.borrow().object as usize, "onmodifyrecordevent")
     }
 
     /// Whether the test set a control bound to a field of the page's row since the row was saved last.

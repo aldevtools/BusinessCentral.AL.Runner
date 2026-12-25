@@ -335,6 +335,12 @@ impl Session {
         })
     }
 
+    /// Whether `GetGlobalTableTriggerMask` turned `OnGlobalModify` on for table `t`. Of the masks with the Rename bit only all
+    /// four low bits are served (`ask_global_setup`), so Modify's is on with it.
+    pub(crate) fn request_page_modify_raised(&mut self, t: &TableDef) -> Result<bool, Signal> {
+        Ok(self.engine.events.has_global_triggers && self.global_setup(t)?.global_rename)
+    }
+
     /// Raises `OnGlobalModify` for the save of a row edited on a report's request page, after the table's own trigger and before
     /// `OnDatabaseModify`: BC raises it there and not for a Modify of AL code (assumption `request-page-edited-row-written`,
     /// corpus PR 2814 `RequestPage_DbTableCode_*`). `xrec` is the xRec of the table's OnModify.
@@ -344,11 +350,7 @@ impl Session {
         rec: &Rec,
         xrec: Option<&Rec>,
     ) -> Result<(), Signal> {
-        if !self.engine.events.has_global_triggers || rec.borrow().temporary {
-            return Ok(());
-        }
-        // Of the masks with the Rename bit only all four low bits are served (`ask_global_setup`): Modify's is on with it.
-        if !self.global_setup(t)?.global_rename {
+        if rec.borrow().temporary || !self.request_page_modify_raised(t)? {
             return Ok(());
         }
         let Some(x) = xrec else {
