@@ -162,6 +162,10 @@ impl Session {
         if handed.with_page || !self.report.dropped_views.iter().any(|d| d.is_of(inst)) {
             assume(Assumption::ReportHandlerRecordArgument);
         }
+        // Where the SaveAs is the first use of the instance, the request page's OnInit runs before and sees no view.
+        if self.request_page_init_unshown(inst, schema)? {
+            self.report.rp_init_done.push(Rc::downgrade(inst));
+        }
         self.report_set_view(inst, schema, view.as_ref())?;
         Ok(true)
     }
