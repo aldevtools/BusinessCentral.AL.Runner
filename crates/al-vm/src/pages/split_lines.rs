@@ -473,10 +473,13 @@ impl Session {
                 "AutoSplitKey of a part read in another order, started from the placeholder line or next to a negative number (not pinned)",
             );
         }
-        let formula = st.borrow().split.formula(&ty);
+        let (formula, at_end) = {
+            let s = st.borrow();
+            (s.split.formula(&ty), s.split.neighbors().1.is_none())
+        };
         let mut number = formula?;
         if number > D::ZERO {
-            number = self.split_free_number(rec, number, &ty)?;
+            number = self.split_free_number(rec, number, at_end, &ty)?;
         }
         ops::convert(Value::Decimal(number), &ty)
     }
@@ -494,7 +497,8 @@ impl Session {
             };
             let below = match lower {
                 Some(l) => {
-                    self.split_stored_after(rec, false, FilterExpr::Gt(ops::convert(Value::Decimal(l), &ty)?))?
+                    let after = FilterExpr::Gt(ops::convert(Value::Decimal(l), &ty)?);
+                    self.split_stored(rec, false, RecordOp::FindFirst, after)?
                 }
                 None => None,
             };
@@ -511,33 +515,45 @@ impl Session {
         Ok(())
     }
 
-    /// `number`, or when a stored row of its leading key has it, listed or not: half way to the next stored row, at most 10000
-    /// (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterLast 35000, corpus:"PG SK Split Key Other Order"/SeqDesc_NewAfterLast
-    /// 50000). No number free there is not measured: the insert raises as on main, and another order is refused.
-    fn split_free_number(&mut self, rec: &Rec, number: D, ty: &RtType) -> Result<D, Signal> {
+    /// `number`, or when a stored row of its leading key has it, listed or not, the next free one: half way to the next
+    /// stored row, at most 10000. In primary key order a line at the end of the list, or without room before that row, goes
+    /// 10000 below the last stored row (corpus branch probe-autosplitkey-numbering, "ASN Numbering
+    /// List"/HiddenRowsAtEndFarApart_NumberAfterTheLast 100000, TakenNumberWithoutRoom_NumberAfterLastRow 60000); in another
+    /// order the end is no exception (corpus:"PG SK Split Key Other Order"/SeqAsc_NewAfterLast 35000, corpus:"PG SK Split Key
+    /// Other Order"/SeqDesc_NewAfterLast 50000), and no room there is not measured.
+    fn split_free_number(&mut self, rec: &Rec, number: D, at_end: bool, ty: &RtType) -> Result<D, Signal> {
         let taken = ops::convert(Value::Decimal(number), ty)?;
         let same = FilterExpr::Range(Some(taken.clone()), Some(taken.clone()));
-        if self.split_stored_after(rec, true, same)?.is_none() {
+        if self.split_stored(rec, true, RecordOp::FindFirst, same)?.is_none() {
             return Ok(number);
         }
-        let step = match self.split_stored_after(rec, true, FilterExpr::Gt(taken))? {
-            None => D::from(10000),
-            Some(next) => match split_step(next - number, 1, ty) {
-                Ok(step) => step,
-                Err(_) if Self::reads_in_view_order(rec) => {
+        let below = FilterExpr::Gt(taken);
+        let in_view = Self::reads_in_view_order(rec);
+        let next = self.split_stored(rec, true, RecordOp::FindFirst, below.clone())?;
+        if let Some(next) = next.filter(|_| in_view || !at_end) {
+            match split_step(next - number, 1, ty) {
+                Ok(step) => return Ok(number + step),
+                Err(_) if in_view => {
                     return unsupported(
                         "AutoSplitKey of a part read in another order whose number is taken and no number is free after it (not pinned)",
                     );
                 }
-                Err(_) => D::ZERO,
-            },
-        };
-        Ok(number + step)
+                Err(_) => {}
+            }
+        }
+        let last = self.split_stored(rec, true, RecordOp::FindLast, below)?;
+        Ok(last.unwrap_or(number) + D::from(10000))
     }
 
-    /// The first number `expr` lets through among the rows with the leading key fields of `rec`, in primary key order: all
-    /// stored ones, or those of its view.
-    fn split_stored_after(&mut self, rec: &Rec, all_stored: bool, expr: FilterExpr) -> Result<Option<D>, Signal> {
+    /// The first or last (`find`) number `expr` lets through among the rows with the leading key fields of `rec`, in primary
+    /// key order: all stored ones, or those of its view.
+    fn split_stored(
+        &mut self,
+        rec: &Rec,
+        all_stored: bool,
+        find: RecordOp,
+        expr: FilterExpr,
+    ) -> Result<Option<D>, Signal> {
         let table = self.table(rec)?;
         let last = *table.keys[0].last().expect("a primary key");
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
@@ -556,10 +572,7 @@ impl Session {
             p.filters.push(split_filter(last, expr));
         }
         self.ret_used = true;
-        let found = matches!(
-            self.record_op(RecordOp::FindFirst, &probe, &mut [])?,
-            Value::Boolean(true)
-        );
+        let found = matches!(self.record_op(find, &probe, &mut [])?, Value::Boolean(true));
         Ok(found.then(|| key_number(&probe.borrow().fields[last])).flatten())
     }
 
