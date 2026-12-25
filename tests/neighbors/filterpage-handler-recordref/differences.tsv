@@ -1,10 +1,26 @@
 # key	entry
-FPN Tests::GetTableMovesTheBuilder	ASSUMED filter-page-handler-record-ref
-FPN Tests::CopyOfTheBuilderSeesTheMove	ASSUMED filter-page-handler-record-ref
-FPN Tests::RecordRefOfTheCallerFollowsAfterRun	ASSUMED filter-page-handler-record-ref
 FPN Tests::AssignedAliasInHandlerThenGetTable	ASSUMED filter-page-handler-record-ref
+FPN Tests::BooleanFilterInTheNumericViewOfARecord	ASSUMED numeric-view-boolean-filter
+FPN Tests::ByValueBuilderRunTwice	ASSUMED filter-page-handler-record-ref
+FPN Tests::ByValueRunThatClosesClosesTheBuilder	ASSUMED filter-page-handler-record-ref
+FPN Tests::ClearKeepsThatARunAnsweredTrue	ASSUMED filter-page-handler-record-ref
+FPN Tests::CloseAnswerFalseThenRunAgain	ASSUMED filter-page-handler-record-ref
+FPN Tests::CloseThenAddFieldNo	ASSUMED filter-page-handler-record-ref
+FPN Tests::CloseThenAddFieldNoWithAFilterRaises	ASSUMED filter-page-handler-record-ref
+FPN Tests::CloseThenAddTableRaises	ASSUMED filter-page-handler-record-ref
 FPN Tests::CloseThenGetViewRaises	ASSUMED filter-page-handler-record-ref
-FPN Tests::CloseThenAddFieldNo	REFUSED a FilterPageBuilder control whose [FilterPageHandler] closed its RecordRef
-FPN Tests::CloseAnswerFalseThenRunAgain	REFUSED FilterPageBuilder.RunModal after a [FilterPageHandler] closed its RecordRef
-FPN Tests::MovedAnswerFalseThenRunAgain	REFUSED another FilterPageBuilder.RunModal after a [FilterPageHandler] moved its RecordRef
+FPN Tests::CloseThenSetViewRaises	ASSUMED filter-page-handler-record-ref
+FPN Tests::CopyHandlerThatOpensTheClosedRecordRef	REFUSED a [FilterPageHandler] that opens the closed RecordRef of a copied builder
+FPN Tests::CopyOfTheBuilderSeesTheMove	ASSUMED filter-page-handler-record-ref
+FPN Tests::CopyWhoseRunClosedHandsANotOpenRecordRefNext	ASSUMED filter-page-handler-record-ref
+FPN Tests::CopyWhoseRunClosesKeepsBothViews	ASSUMED filter-page-handler-record-ref
+FPN Tests::CopyWhoseRunClosesLeavesTheCallersRecordRefOpen	ASSUMED filter-page-handler-record-ref
+FPN Tests::GetTableMovesTheBuilder	ASSUMED filter-page-handler-record-ref
+FPN Tests::MoveToATableWithoutOneOfTwoFilteredFields	REFUSED view field `Name`
+FPN Tests::MovedAnswerFalseThenRunAgain	ASSUMED filter-page-handler-record-ref
+FPN Tests::RaiseAfterMoveKeepsTheMove	ASSUMED filter-page-handler-record-ref
+FPN Tests::RaiseWithTheResultUsedAnswersFalse	ASSUMED filter-page-handler-record-ref
+FPN Tests::RecordRefOfTheCallerFollowsAfterRun	ASSUMED filter-page-handler-record-ref
 FPN Tests::SetFilterThenRunAgainStartsAsAdded	ASSUMED filter-page-handler-record-ref
+FPN Tests::SetViewBetweenRunsIsDropped	ASSUMED filter-page-handler-record-ref
+FPN Tests::UntouchedThenRunAgainDropsSetView	ASSUMED filter-page-handler-record-ref
