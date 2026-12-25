@@ -3,6 +3,74 @@ codeunit 50112 "NB Xml Content Measured"
 {
     Subtype = Test;
 
+    // These run first: main answers them, and a refused test before them would flag main's result.
+    [Test]
+    procedure DeclarationStringOnTextReceiver()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        Cm: XmlComment;
+        Pi: XmlProcessingInstruction;
+        Decl: XmlDeclaration;
+        Doc: XmlDocument;
+        V: Variant;
+        D1: Date;
+        Lbl: Label 'La <b>';
+    begin
+        D1 := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r'); X := XmlText.Create('x'); E.Add(X); Decl := XmlDeclaration.Create('1.0', 'utf-8', 'yes');
+        X.AddAfterSelf(Decl, 's');
+        Check(Nodes(E), 'T[x]T[<?xml version="1.0" encoding="utf-8" standalone="yes"?>]T[s]');
+    end;
+
+    [Test]
+    procedure TextReceiverStringsAttributeAsBefore()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        Cm: XmlComment;
+        Pi: XmlProcessingInstruction;
+        Decl: XmlDeclaration;
+        Doc: XmlDocument;
+        V: Variant;
+        D1: Date;
+        Lbl: Label 'La <b>';
+    begin
+        D1 := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r'); X := XmlText.Create('x'); E.Add(X);
+        asserterror X.AddAfterSelf('s', 't', XmlAttribute.Create('n', 'v'));
+        CheckArgument();
+        Check(Nodes(E), 'T[x]T[s]T[t]');
+    end;
+
+    [Test]
+    procedure VariantLabel()
+    var
+        E: XmlElement;
+        C: XmlElement;
+        X: XmlText;
+        Z: XmlText;
+        CD: XmlCData;
+        Cm: XmlComment;
+        Pi: XmlProcessingInstruction;
+        Decl: XmlDeclaration;
+        Doc: XmlDocument;
+        V: Variant;
+        D1: Date;
+        Lbl: Label 'La <b>';
+    begin
+        D1 := DMY2Date(5, 3, 2026);
+        E := XmlElement.Create('r'); V := Lbl;
+        E.Add(V);
+        Check(Nodes(E), 'T[La <b>]');
+    end;
+
     [Test]
     procedure AddFirstValueAttribute()
     var
@@ -569,28 +637,6 @@ codeunit 50112 "NB Xml Content Measured"
     end;
 
     [Test]
-    procedure DeclarationStringOnTextReceiver()
-    var
-        E: XmlElement;
-        C: XmlElement;
-        X: XmlText;
-        Z: XmlText;
-        CD: XmlCData;
-        Cm: XmlComment;
-        Pi: XmlProcessingInstruction;
-        Decl: XmlDeclaration;
-        Doc: XmlDocument;
-        V: Variant;
-        D1: Date;
-        Lbl: Label 'La <b>';
-    begin
-        D1 := DMY2Date(5, 3, 2026);
-        E := XmlElement.Create('r'); X := XmlText.Create('x'); E.Add(X); Decl := XmlDeclaration.Create('1.0', 'utf-8', 'yes');
-        X.AddAfterSelf(Decl, 's');
-        Check(Nodes(E), 'T[x]T[<?xml version="1.0" encoding="utf-8" standalone="yes"?>]T[s]');
-    end;
-
-    [Test]
     procedure BeforeSelfStringBehindText()
     var
         E: XmlElement;
@@ -676,51 +722,6 @@ codeunit 50112 "NB Xml Content Measured"
         E := XmlElement.Create('r'); X := XmlText.Create('x'); E.Add(X);
         X.AddBeforeSelf(1000);
         Check(Nodes(E), 'T[1000]T[x]');
-    end;
-
-    [Test]
-    procedure TextReceiverStringsAttributeAsBefore()
-    var
-        E: XmlElement;
-        C: XmlElement;
-        X: XmlText;
-        Z: XmlText;
-        CD: XmlCData;
-        Cm: XmlComment;
-        Pi: XmlProcessingInstruction;
-        Decl: XmlDeclaration;
-        Doc: XmlDocument;
-        V: Variant;
-        D1: Date;
-        Lbl: Label 'La <b>';
-    begin
-        D1 := DMY2Date(5, 3, 2026);
-        E := XmlElement.Create('r'); X := XmlText.Create('x'); E.Add(X);
-        asserterror X.AddAfterSelf('s', 't', XmlAttribute.Create('n', 'v'));
-        CheckArgument();
-        Check(Nodes(E), 'T[x]T[s]T[t]');
-    end;
-
-    [Test]
-    procedure VariantLabel()
-    var
-        E: XmlElement;
-        C: XmlElement;
-        X: XmlText;
-        Z: XmlText;
-        CD: XmlCData;
-        Cm: XmlComment;
-        Pi: XmlProcessingInstruction;
-        Decl: XmlDeclaration;
-        Doc: XmlDocument;
-        V: Variant;
-        D1: Date;
-        Lbl: Label 'La <b>';
-    begin
-        D1 := DMY2Date(5, 3, 2026);
-        E := XmlElement.Create('r'); V := Lbl;
-        E.Add(V);
-        Check(Nodes(E), 'T[La <b>]');
     end;
 
     [Test]

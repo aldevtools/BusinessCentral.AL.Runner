@@ -91,7 +91,7 @@ pub(super) fn is_empty_string(a: &Value) -> bool {
 /// | Char | the character | corpus PR 2442 `..._CharContent_..` |
 /// | empty RecordId | empty | corpus PR 2442 `..._EmptyRecordIdContent_..` |
 /// | Decimal field with DecimalPlaces | `5`, no forced places | probe `RecDecimal` |
-/// | Label, DateFormula, Byte below 0x80 | `La <b>`, `1M+2D`, `A` | probe `LabelV`, `DateFormulaV`, `ByteV` |
+/// | DateFormula, Byte below 0x80 | `1M+2D`, `A` | probe `DateFormulaV`, `ByteV` |
 /// | Variant or record field of the above | as the value | probe `VariantDate`, `VariantDec`, `RecDate`, `RecOption` |
 ///
 /// An XML declaration given to an element next to a value or a non-empty string becomes its markup text here, before the
@@ -241,7 +241,6 @@ pub(super) fn is_converted(a: &Value) -> bool {
         | Value::Guid(_)
         | Value::Option(..)
         | Value::Enum(..)
-        | Value::TextConst(..)
         | Value::DateFormula(_) => true,
         Value::Byte(b) => *b < 0x80,
         Value::Library(LibraryKind::RecordId, h) => matches!(&*h.borrow(), LibraryValue::Empty),
