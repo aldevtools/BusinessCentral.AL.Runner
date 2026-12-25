@@ -8,7 +8,7 @@
 //!
 //! A test name that ends in `_Refused` or `_KeepsMain` is older than the measurement. The expected value is what counts.
 
-use crate::record_copy_reports::{PASS, VIEW_REFUSED, check, run};
+use crate::record_copy_reports::{PASS, check, run};
 
 /// The refusal of two handlers of one kind on a test method.
 const NOT_RUN_HANDLERS: &str = "are both Confirm handlers";
