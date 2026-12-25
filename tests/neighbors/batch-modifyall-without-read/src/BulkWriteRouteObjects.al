@@ -180,6 +180,38 @@ table 50160 "LT DR Ext Media"
     }
 }
 
+table 50161 "LT DR Db"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(10; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
+table 50162 "LT DR Mask"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(10; Value; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; Id) { Clustered = true; }
+    }
+}
+
 tableextension 50151 "LT DR X Ext Before" extends "LT DR Ext Before"
 {
     trigger OnBeforeModify()
@@ -269,7 +301,9 @@ permissionset 50152 "LT DR R"
         tabledata "LT DR Trg" = R,
         tabledata "LT DR Media" = R,
         tabledata "LT DR MediaSet" = R,
-        tabledata "LT DR Ext Media" = R;
+        tabledata "LT DR Ext Media" = R,
+        tabledata "LT DR Db" = R,
+        tabledata "LT DR Mask" = R;
 }
 
 permissionset 50153 "LT DR Ind R"
@@ -285,7 +319,9 @@ permissionset 50153 "LT DR Ind R"
         tabledata "LT DR Trg" = r,
         tabledata "LT DR Media" = r,
         tabledata "LT DR MediaSet" = r,
-        tabledata "LT DR Ext Media" = r;
+        tabledata "LT DR Ext Media" = r,
+        tabledata "LT DR Db" = r,
+        tabledata "LT DR Mask" = r;
 }
 
 permissionset 50154 "LT DR MD"
@@ -301,7 +337,9 @@ permissionset 50154 "LT DR MD"
         tabledata "LT DR Trg" = MD,
         tabledata "LT DR Media" = MD,
         tabledata "LT DR MediaSet" = MD,
-        tabledata "LT DR Ext Media" = MD;
+        tabledata "LT DR Ext Media" = MD,
+        tabledata "LT DR Db" = MD,
+        tabledata "LT DR Mask" = MD;
 }
 
 permissionset 50155 "LT DR Ind MD"
@@ -317,7 +355,9 @@ permissionset 50155 "LT DR Ind MD"
         tabledata "LT DR Trg" = md,
         tabledata "LT DR Media" = md,
         tabledata "LT DR MediaSet" = md,
-        tabledata "LT DR Ext Media" = md;
+        tabledata "LT DR Ext Media" = md,
+        tabledata "LT DR Db" = md,
+        tabledata "LT DR Mask" = md;
 }
 
 permissionset 50156 "LT DR RMD"
@@ -333,7 +373,9 @@ permissionset 50156 "LT DR RMD"
         tabledata "LT DR Trg" = RMD,
         tabledata "LT DR Media" = RMD,
         tabledata "LT DR MediaSet" = RMD,
-        tabledata "LT DR Ext Media" = RMD;
+        tabledata "LT DR Ext Media" = RMD,
+        tabledata "LT DR Db" = RMD,
+        tabledata "LT DR Mask" = RMD;
 }
 
 codeunit 50151 "LT DR Log"
@@ -374,6 +416,45 @@ codeunit 50152 "LT DR Subs"
     end;
 }
 
+codeunit 50156 "LT DR Db Subs"
+{
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetGlobalTableTriggerMask', '', false, false)]
+    local procedure OnGetMask(TableId: Integer; var TableTriggerMask: Integer)
+    begin
+        if TableId = Database::"LT DR Mask" then
+            TableTriggerMask := 4;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure OnGetSetup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if TableId = Database::"LT DR Db" then begin
+            OnDatabaseModify := true;
+            OnDatabaseDelete := true;
+        end;
+        if TableId = Database::"LT DR Mask" then
+            OnDatabaseDelete := true;
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseModify', '', false, false)]
+    local procedure OnDatabaseModify(RecRef: RecordRef)
+    var
+        Log: Codeunit "LT DR Log";
+    begin
+        if RecRef.Number() = Database::"LT DR Db" then
+            Log.Add('d');
+    end;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'OnDatabaseDelete', '', false, false)]
+    local procedure OnDatabaseDelete(RecRef: RecordRef)
+    var
+        Log: Codeunit "LT DR Log";
+    begin
+        if RecRef.Number() in [Database::"LT DR Db", Database::"LT DR Mask"] then
+            Log.Add('d');
+    end;
+}
+
 codeunit 50153 "LT DR Acts"
 {
     procedure Go(TableId: Integer; Op: Text; RunTrigger: Boolean; NoMatch: Boolean)
@@ -388,6 +469,8 @@ codeunit 50153 "LT DR Acts"
         Media: Record "LT DR Media";
         MediaSet: Record "LT DR MediaSet";
         ExtMedia: Record "LT DR Ext Media";
+        Db: Record "LT DR Db";
+        Mask: Record "LT DR Mask";
     begin
         case TableId of
             Database::"LT DR Plain":
@@ -548,6 +631,30 @@ codeunit 50153 "LT DR Acts"
                             ExtMedia.Modify(RunTrigger);
                         'Delete':
                             ExtMedia.Delete(RunTrigger);
+                    end;
+                end;
+            Database::"LT DR Db":
+                begin
+                    if NoMatch then
+                        Db.SetRange(Id, 99);
+                    Db.Id := 1;
+                    case Op of
+                        'ModifyAll':
+                            Db.ModifyAll(Value, 5, RunTrigger);
+                        'DeleteAll':
+                            Db.DeleteAll(RunTrigger);
+                    end;
+                end;
+            Database::"LT DR Mask":
+                begin
+                    if NoMatch then
+                        Mask.SetRange(Id, 99);
+                    Mask.Id := 1;
+                    case Op of
+                        'ModifyAll':
+                            Mask.ModifyAll(Value, 5, RunTrigger);
+                        'DeleteAll':
+                            Mask.DeleteAll(RunTrigger);
                     end;
                 end;
         end;

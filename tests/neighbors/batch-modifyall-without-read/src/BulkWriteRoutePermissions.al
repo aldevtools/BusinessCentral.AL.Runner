@@ -285,6 +285,96 @@ codeunit 50155 "LT DR Route"
         Done();
     end;
 
+    // Claim: database events make a bulk write read its rows first, also the Delete events of a table whose trigger mask is 4.
+    [Test]
+    procedure DatabaseEvents_ReadsFirst()
+    begin
+        Start(true);
+        Cells('Rec', Database::"LT DR Db", 'ModifyAll', false, 'match', 'none=Read[];R=Modify[];MD=Read[];RMD=ok[ddd]');
+        Cells('Rec', Database::"LT DR Db", 'ModifyAll', false, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
+        Cells('Rec', Database::"LT DR Db", 'ModifyAll', false, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
+        Cells('Rec', Database::"LT DR Db", 'ModifyAll', true, 'match', 'none=Read[];R=Modify[];MD=Read[];RMD=ok[ddd]');
+        Cells('Rec', Database::"LT DR Db", 'ModifyAll', true, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
+        Cells('Rec', Database::"LT DR Db", 'ModifyAll', true, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
+        Cells('Rec', Database::"LT DR Db", 'DeleteAll', false, 'match', 'none=Read[];R=Delete[];MD=Read[];RMD=ok[ddd]');
+        Cells('Rec', Database::"LT DR Db", 'DeleteAll', false, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
+        Cells('Rec', Database::"LT DR Db", 'DeleteAll', false, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
+        Cells('Rec', Database::"LT DR Db", 'DeleteAll', true, 'match', 'none=Read[];R=Delete[];MD=Read[];RMD=ok[ddd]');
+        Cells('Rec', Database::"LT DR Db", 'DeleteAll', true, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
+        Cells('Rec', Database::"LT DR Db", 'DeleteAll', true, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
+        Done();
+    end;
+
+    [Test]
+    procedure DeleteMask_ReadsFirst()
+    begin
+        Start(true);
+        Cells('Rec', Database::"LT DR Mask", 'DeleteAll', false, 'match', 'none=Read[];R=Delete[];r=IndirectRead[];MD=Read[];md=Read[];RMD=ok[ddd]');
+        Cells('Rec', Database::"LT DR Mask", 'DeleteAll', false, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
+        Cells('Rec', Database::"LT DR Mask", 'DeleteAll', false, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
+        Cells('Rec', Database::"LT DR Mask", 'DeleteAll', true, 'match', 'none=Read[];R=Delete[];r=IndirectRead[];MD=Read[];md=Read[];RMD=ok[ddd]');
+        Cells('Rec', Database::"LT DR Mask", 'DeleteAll', true, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
+        Cells('Rec', Database::"LT DR Mask", 'DeleteAll', true, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
+        Cells('Ref', Database::"LT DR Mask", 'DeleteAll', false, 'match', 'none=Read[];R=Delete[];r=IndirectRead[];MD=Read[];md=Read[];RMD=ok[ddd]');
+        Cells('Ref', Database::"LT DR Mask", 'DeleteAll', false, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
+        Cells('Ref', Database::"LT DR Mask", 'DeleteAll', false, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
+        Cells('Ref', Database::"LT DR Mask", 'DeleteAll', true, 'match', 'none=Read[];R=Delete[];r=IndirectRead[];MD=Read[];md=Read[];RMD=ok[ddd]');
+        Cells('Ref', Database::"LT DR Mask", 'DeleteAll', true, 'nomatch', 'none=Read[];R=ok[];MD=Read[];RMD=ok[]');
+        Cells('Ref', Database::"LT DR Mask", 'DeleteAll', true, 'empty', 'none=ok[];R=ok[];MD=ok[];RMD=ok[]');
+        Done();
+    end;
+
+    // Claim: in a TryFunction whose result is used the write error comes before any row code, also where the write is allowed and only Read is denied.
+    [Test]
+    procedure UsedTryFunction_RowCodeRoutes()
+    begin
+        Start(true);
+        Cells('Try', Database::"LT DR Trg", 'ModifyAll', true, 'match', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Trg", 'ModifyAll', true, 'nomatch', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Trg", 'ModifyAll', true, 'empty', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Trg", 'DeleteAll', true, 'match', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Trg", 'DeleteAll', true, 'nomatch', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Trg", 'DeleteAll', true, 'empty', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Ext Before", 'ModifyAll', true, 'match', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Ext Before", 'ModifyAll', true, 'nomatch', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Ext Before", 'ModifyAll', true, 'empty', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Ext Before", 'DeleteAll', true, 'match', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Ext Before", 'DeleteAll', true, 'nomatch', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Ext Before", 'DeleteAll', true, 'empty', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Ext On", 'ModifyAll', true, 'match', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Ext On", 'ModifyAll', true, 'nomatch', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Ext On", 'ModifyAll', true, 'empty', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Ext On", 'DeleteAll', true, 'match', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Ext On", 'DeleteAll', true, 'nomatch', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Ext On", 'DeleteAll', true, 'empty', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Db", 'ModifyAll', true, 'match', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Db", 'ModifyAll', true, 'nomatch', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Db", 'ModifyAll', true, 'empty', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Db", 'DeleteAll', true, 'match', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Db", 'DeleteAll', true, 'nomatch', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Db", 'DeleteAll', true, 'empty', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Media", 'DeleteAll', true, 'match', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Media", 'DeleteAll', true, 'nomatch', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Media", 'DeleteAll', true, 'empty', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Mask", 'DeleteAll', false, 'match', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Db", 'DeleteAll', false, 'match', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Mask", 'DeleteAll', false, 'nomatch', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Db", 'DeleteAll', false, 'nomatch', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Mask", 'DeleteAll', false, 'empty', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Cells('Try', Database::"LT DR Db", 'DeleteAll', false, 'empty', 'none=TryWrite[];R=TryWrite[];MD=TryWrite[];RMD=TryWrite[]');
+        Done();
+    end;
+
+    // Claim: in a used TryFunction a set-based ModifyAll or DeleteAll over an empty table raises the write error; it stays a clean pass.
+    [Test]
+    procedure EmptySetBased_UsedTry_NoFlag()
+    begin
+        Start(false);
+        Cells('Try', Database::"LT DR Plain", 'ModifyAll', false, 'empty', 'none=TryWrite;R=TryWrite;MD=TryWrite;RMD=TryWrite');
+        Cells('Try', Database::"LT DR Plain", 'DeleteAll', false, 'empty', 'none=TryWrite;R=TryWrite;MD=TryWrite;RMD=TryWrite');
+        Done();
+    end;
+
     local procedure Start(CompareLog: Boolean)
     begin
         Different := '';
