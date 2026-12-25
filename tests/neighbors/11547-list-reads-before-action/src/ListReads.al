@@ -562,6 +562,52 @@ page 77314 "NB LR Modifying"
     end;
 }
 
+page 77315 "NB LR BothDelete"
+{
+    PageType = List;
+    SourceTable = "NB LR Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(NameF; Rec.Name) { ApplicationArea = All; }
+            }
+        }
+    }
+    actions
+    {
+        area(Processing)
+        {
+            action(Peek)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Log.Add('E' + Rec."No.");
+                    Rec.Delete();
+                end;
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NB LR Log";
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('C' + Rec."No.");
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('R' + Rec."No.");
+    end;
+}
+
 codeunit 77340 "NB LR Tests"
 {
     Subtype = Test;
@@ -1295,6 +1341,53 @@ codeunit 77340 "NB LR Tests"
         Seed(3);
         P.OpenEdit();
         Log.Take();
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure BothSortDelete()
+    var
+        P: TestPage "NB LR BothDelete";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Filter.SetCurrentKey(Name);
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure SortActionSort()
+    var
+        P: TestPage "NB LR Plain";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Filter.SetCurrentKey(Name);
+        P.Peek.Invoke();
+        P.Filter.Ascending(false);
+        P.Peek.Invoke();
+        P.Close();
+        Error(Log.Take());
+    end;
+
+    [Test]
+    procedure LastModifyClose()
+    var
+        P: TestPage "NB LR Modifying";
+        Log: Codeunit "NB LR Log";
+    begin
+        Seed(3);
+        P.OpenEdit();
+        Log.Take();
+        P.Last();
         P.Peek.Invoke();
         P.Close();
         Error(Log.Take());

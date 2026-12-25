@@ -21,3 +21,6 @@ NB LR Tests::SortedJump	ASSUMED plain-list-reads (corpus PR 2807 Agr_SortDesc ac
 NB LR Tests::ActionThenSort	ASSUMED plain-list-reads (corpus PR 2807 Agr_Plain: the first action reads from its row; the sort after it and what follows read as on main)
 NB LR Tests::SortThenBackToKey	ASSUMED plain-list-reads (corpus PR 2807 Agr_SortDesc step1: the read after SetCurrentKey; the sort back and what follows read as on main)
 NB LR Tests::SortThenFirst	ASSUMED plain-list-reads (corpus PR 2807 Agr_SortDesc step1; First() and what follows read as on main)
+NB LR Tests::BothSortDelete	ASSUMED plain-list-reads (corpus PR 2807 Both_SortDesc step1: the read after SetCurrentKey; the action deletes the row and what follows reads as on main)
+NB LR Tests::LastModifyClose	ASSUMED plain-list-reads (corpus PR 2807 Agr_Last: the read before the action after Last(); the action writes the row and what follows, Close too, reads as on main)
+NB LR Tests::SortActionSort	ASSUMED plain-list-reads (corpus PR 2807 Agr_SortDesc: the first sort and action; the sort after the action and what follows read as on main)

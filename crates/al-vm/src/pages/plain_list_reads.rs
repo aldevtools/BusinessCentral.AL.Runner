@@ -172,7 +172,7 @@ impl Session {
         let writes = self.source_table_writes(st);
         st.borrow_mut().action_writes = Some(writes);
         let sorted = st.borrow().sorted_view.is_some();
-        st.borrow_mut().touched |= !sorted;
+        st.borrow_mut().touched = true;
         let unread = std::mem::take(&mut st.borrow_mut().sort_unread);
         if !(sorted || st.borrow().unread_step.is_some()) || !self.is_plain_list(st) {
             return Ok(false);
@@ -202,7 +202,7 @@ impl Session {
         let Some(Some(acted)) = st.borrow().unread_step.clone() else {
             return Ok(());
         };
-        if self.is_plain_list(st) && self.gate_read(|this| this.step_row_unread(st))? {
+        if self.is_plain_list(st) && self.action_wrote_nothing(st) && self.gate_read(|this| this.step_row_unread(st))? {
             let rec = self.page_rec(st);
             if Self::same_key(&acted, &self.row_key(&rec)?) {
                 assume(Assumption::PlainListReads);

@@ -2176,7 +2176,7 @@ impl Session {
         // `update` `R:C;U;R:C;R:C;R:C;R:B;R:A;R:C;R:D;R:C;R:C;R:C;C:C;` against SG_Pk_FourRows_Moves, and the same in
         // SG_Key_OneRow_Open and SG_Key_ThirtyRows_Moves; corpus bump PR 738).
         let once_more = self.still_reads_once_more(st)
-            || self.sorted_reads_once_more(st)
+            || (read_first && self.sorted_reads_once_more(st))
             || self.part_reads_once_more(st, rec, key)?;
         let by_action_update_false = {
             let s = st.borrow();
