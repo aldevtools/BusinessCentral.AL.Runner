@@ -43,7 +43,8 @@ impl<'a> TableKeys<'a> {
             declared: &t.keys,
             system_id: t.fields.iter().position(|f| f.id == SYSTEM_ID),
             system_key: engine.object_facts[object].has_system_id_key(),
-            removed: (engine.program.objects[object].table.as_ref()).map_or(&[], |d| &d.removed_keys),
+            // From the head: the rows of the Key table ask for every table, and an object would be made for each (ADR-054).
+            removed: (engine.program.objects.heads()[object].table.as_ref()).map_or(&[], |d| &d.removed_keys),
         }
     }
 
