@@ -298,7 +298,14 @@ impl Session {
         let what = || format!("the caption of control {} of page {}", ctl.name, po.name);
         match self.app_translation(app as usize, &xliff, &what) {
             Ok(Some(t)) => Ok(ControlCaption::Text(t)),
-            Ok(None) => Ok(ControlCaption::Source),
+            Ok(None) => {
+                let source = match ctl.prop("caption") {
+                    Some(ir::PropVal::Lit(c)) => Some(unquote(c)),
+                    _ => None,
+                };
+                let enu = source.and_then(|s| self.enu_without_unit(app as usize, &xliff, &s));
+                Ok(enu.map_or(ControlCaption::Source, ControlCaption::Text))
+            }
             Err(why) => unsupported(why),
         }
     }

@@ -855,7 +855,7 @@ impl al_builtins::native::Ctx for Session {
             .collect();
         let (caption, caption_assumed) = match crate::table_filter_captions::table(self, &def) {
             Some(caption) => (caption, true),
-            None => (self.caption(&def), false),
+            None => (self.read_caption(&def), false),
         };
         Some(Ok(TableFilterLookup::Table(TableFilterTable {
             name: def.name.clone(),

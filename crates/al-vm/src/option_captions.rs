@@ -139,20 +139,10 @@ impl Session {
     /// table's own app declares, and the en-US file's unit where the language in force has none. `None` for a field with
     /// CaptionML, CaptionClass, no Caption, or a modified caption.
     pub(crate) fn filter_caption_unit(&self, t: &al_data::TableDef, pos: usize) -> Option<String> {
+        let (app, xliff, caption) = self.literal_field_caption(t, pos)?;
         let objects = &self.engine.program.objects;
-        let o = objects
-            .get(t.object as usize)
-            .filter(|o| o.kind == al_ir::ObjKind::Table)?;
-        let declares = |k| self.field_property(t, pos, k).is_some();
-        if o.table.as_ref()?.fields.get(pos)?.caption_modified
-            || !declares("Caption")
-            || declares("CaptionML")
-            || declares("CaptionClass")
-        {
-            return None;
-        }
+        let o = objects.get(t.object as usize)?;
         let declaring = self.declaring_extension(t, pos);
-        let (app, xliff) = self.field_unit(t, pos, o, declaring, "Field", "Caption");
         if al_builtins::format::FormatCtx::language(self) != 1033
             && let Some(caption) = self
                 .app_translation(app, &xliff, &String::new)
@@ -162,10 +152,28 @@ impl Session {
             let own_app_extension = declaring.and_then(|e| objects.get(e)).is_some_and(|e| e.app == o.app);
             return own_app_extension.then_some(caption);
         }
+        self.enu_unit(app, &xliff, &caption)
+    }
+
+    /// The app, XLIFF unit and source text of the literal `Caption` of field `pos` of `t`; `None` for a field with
+    /// CaptionML, CaptionClass, no Caption, or a modified caption.
+    pub(crate) fn literal_field_caption(&self, t: &al_data::TableDef, pos: usize) -> Option<(usize, String, String)> {
+        let o = self
+            .engine
+            .program
+            .objects
+            .get(t.object as usize)
+            .filter(|o| o.kind == al_ir::ObjKind::Table)?;
+        let declares = |k| self.field_property(t, pos, k).is_some();
+        if o.table.as_ref()?.fields.get(pos)?.caption_modified || declares("CaptionML") || declares("CaptionClass") {
+            return None;
+        }
         let caption = self
             .field_property(t, pos, "Caption")
             .and_then(|v| crate::recmeta::string_literal(&v))?;
-        self.enu_unit(app, &xliff, &caption)
+        let declaring = self.declaring_extension(t, pos);
+        let (app, xliff) = self.field_unit(t, pos, o, declaring, "Field", "Caption");
+        Some((app, xliff, caption))
     }
 
     /// The captions a reader of the Option field `field` of table `table` sees in the language in force

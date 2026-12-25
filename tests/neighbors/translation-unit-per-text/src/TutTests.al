@@ -5,6 +5,16 @@ codeunit 52100 "TUT Tests"
     TestPermissions = Disabled;
 
     [Test]
+    procedure RecordIdFormat_EnUsUnitOnly_1031()
+    var
+        R: Record "TUT Enu Only";
+    begin
+        GlobalLanguage(1031);
+        R."No." := 1;
+        Same('Enu tab US: 1', Format(R.RecordId(), 0, 1));
+    end;
+
+    [Test]
     procedure FieldCaption_NoUnit()
     var
         R: Record "TUT Row";
@@ -113,7 +123,7 @@ codeunit 52100 "TUT Tests"
     begin
         GlobalLanguage(1031);
         A := Format(E::One) + '|' + Format(E::Two);
-        Same('Enum one|Aufzaehlung zwei', A);
+        Same('Enum one US|Aufzaehlung zwei', A);
     end;
 
     [Test]
@@ -536,6 +546,26 @@ codeunit 52101 "TUT Refused"
         Same('true', Format(Ok, 0, 9));
     end;
 
+    [Test]
+    procedure ErrorText_EnUsUnitOnly_1031()
+    var
+        R: Record "TUT Enu Only";
+    begin
+        GlobalLanguage(1031);
+        asserterror R.TestField(Fld);
+        Same('never read', GetLastErrorText());
+    end;
+
+    [Test]
+    procedure ErrorText_FieldUnitTableWithout_1031()
+    var
+        R: Record "TUT Field Unit";
+    begin
+        GlobalLanguage(1031);
+        asserterror R.TestField(Fld);
+        Same('never read', GetLastErrorText());
+    end;
+
     local procedure Same(Expected: Text; Actual: Text)
     begin
         GlobalLanguage(1033);
@@ -613,14 +643,18 @@ codeunit 52102 "TUT Known Wrong"
     Subtype = Test;
 
     [Test]
-    procedure Enum_EnUsUnitOnly_1031()
+    procedure PageAndTableCaption_EnUsUnit_1033()
     var
+        P: TestPage "TUT Enu Card";
+        Row: Record "TUT Enu Only";
         A: Text;
     begin
-        GlobalLanguage(1031);
-        A := Format(Enum::"TUT Enum"::One);
-        // Local BC 28.5: a value without a de-DE unit reads the en-US file's unit (2026-12-25).
-        Same('Enum one US', A);
+        GlobalLanguage(1033);
+        P.OpenView();
+        A := P.Caption() + '|' + Row.TableCaption() + '|' + Row.FieldCaption(Fld);
+        P.Close();
+        // Local BC 28.5: the en-US unit stands under 1033 too (issue 11834).
+        Same('Enu page US|Enu tab US|Enu fld US', A);
     end;
 
     local procedure Same(Expected: Text; Actual: Text)
@@ -628,5 +662,56 @@ codeunit 52102 "TUT Known Wrong"
         GlobalLanguage(1033);
         if Expected <> Actual then
             Error('Expected <%1>, actual <%2>', Expected, Actual);
+    end;
+}
+
+// A text with an en-US unit and no de-DE unit, under 1031.
+codeunit 52103 "TUT Enu Unit"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PageCaption_EnUsUnitOnly()
+    var
+        P: TestPage "TUT Enu Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.Caption();
+        P.Close();
+        Same('Enu page US', A);
+    end;
+
+    [Test]
+    procedure ControlCaptions_EnUsUnitOnly()
+    var
+        P: TestPage "TUT Enu Card";
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        P.OpenView();
+        A := P.OwnCaption.Caption() + '|' + P.SourceCaption.Caption() + '|' + P.ClassText.Caption();
+        P.Close();
+        Same('Enu ctl US|Enu fld US|Enu class', A);
+    end;
+
+    [Test]
+    procedure TableAndFieldCaption_EnUsUnitOnly()
+    var
+        Row: Record "TUT Enu Only";
+        Ref: RecordRef;
+        A: Text;
+    begin
+        GlobalLanguage(1031);
+        Ref.Open(Database::"TUT Enu Only");
+        A := Row.TableCaption() + '|' + Ref.Caption() + '|' + Row.FieldCaption(Fld) + '|' + Ref.Field(2).Caption();
+        Same('Enu tab US|Enu tab US|Enu fld US|Enu fld US', A);
+    end;
+
+    local procedure Same(Expected: Text; Actual: Text)
+    begin
+        if Expected <> Actual then
+            Error('expected <%1>, got <%2>', Expected, Actual);
     end;
 }

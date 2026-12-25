@@ -9,6 +9,21 @@ impl Session {
     /// The table's caption for an error text. Where the caption is refused (`al_ir::CAPTION_REFUSED`) the text holds the
     /// unpinned-error mark, so a read of the error's text or code refuses (`al_builtins::native::text_unpinned`).
     pub(crate) fn caption(&self, t: &TableDef) -> String {
+        if self.error_caption_refused(t.object as usize) {
+            return al_builtins::native::UNPINNED_ERROR.to_string();
+        }
+        self.source_caption(t)
+    }
+
+    /// Whether an error text cannot name table `object`: any file of the language in force refuses, also one without a unit
+    /// for the caption. BC words the whole error text in the language and names fields by their units (BC 28.5 under 1031,
+    /// corpus PR 2733); the runtime has neither.
+    pub(crate) fn error_caption_refused(&self, object: usize) -> bool {
+        self.caption_refusal_by(object, false, false).is_some()
+    }
+
+    /// The caption of a read that is no error text: per text ([`Self::caption_refused`]).
+    pub(crate) fn read_caption(&self, t: &TableDef) -> String {
         if self.caption_refused(t.object as usize).is_some() {
             return al_builtins::native::UNPINNED_ERROR.to_string();
         }
@@ -16,10 +31,14 @@ impl Session {
     }
 
     /// The table's caption as its source declares it: a tableextension's Caption over its own, its Caption, or its name.
+    /// Under 1031, the en-US unit where the file of 1031 has none.
     pub(crate) fn source_caption(&self, t: &TableDef) -> String {
         let o = &self.engine.program.objects[t.object as usize];
         if let Some((_, v)) = o.properties.iter().find(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN) {
             return v.trim().trim_matches('\'').to_string();
+        }
+        if let Some(enu) = self.object_caption_without_unit(o) {
+            return enu;
         }
         o.properties
             .iter()
@@ -40,7 +59,7 @@ impl Session {
     /// extension shape is served (the readers a probe measured) or keeps the step 1 refusal.
     pub(crate) fn caption_checked(&self, t: &TableDef, reader: CaptionReader) -> Result<String, Signal> {
         let Some(why) = self.caption_refused(t.object as usize) else {
-            return Ok(self.caption(t));
+            return Ok(self.source_caption(t));
         };
         // A caption a translation file of its app gives in the language in force (ADR-053 step 2), also when only the
         // table's own app extends it without a Caption.
@@ -128,6 +147,10 @@ impl Session {
     /// [`Self::caption_refused`]; `ml_entry_read`: the reader takes the CaptionML entry of the session language itself, so a
     /// CaptionML without a unit is served like a Caption without one (`table_filter_captions::table`).
     pub(crate) fn caption_refusal(&self, object: usize, ml_entry_read: bool) -> Option<String> {
+        self.caption_refusal_by(object, ml_entry_read, true)
+    }
+
+    fn caption_refusal_by(&self, object: usize, ml_entry_read: bool, by_text: bool) -> Option<String> {
         let o = &self.engine.program.objects[object];
         // One tableextension that sets a Caption over the table's own: every text that names the table, TableCaption and
         // RecordRef.Caption give the extension's Caption (al-runner issues 5955 and 6378; corpus writer Y5, branch
@@ -153,7 +176,7 @@ impl Session {
         let ml = !ml_entry_read && crate::translations::has_property(&o.properties, "CaptionML");
         let part = al_ir::xliff_part("Property", "Caption");
         // An extended object keeps the per-file refusal too: [`Self::table_caption_translation`] serves what is measured of it.
-        let per_text = !ml && !self.extended(object);
+        let per_text = by_text && !ml && !self.extended(object);
         self.translated_text_refusal(object, per_text.then_some(part.as_str()), what)
     }
 }

@@ -344,7 +344,7 @@ impl Session {
         self.record_id_caption_shape(object) == Some(RecordIdCaptionShape::ExtendedByTranslatingApp)
     }
 
-    /// The caption `Format(RecordId, 0, 1)` names table `t` by: the caption as its source declares it, which no translation
+    /// The caption `Format(RecordId, 0, 1)` names table `t` by: [`Self::source_caption`], which no translation
     /// file changes (`TableCaption` reads the unit, `Self::caption_checked`). `None` where the format is refused. Where the
     /// language gate refuses the caption, only in the measured shapes ([`Self::record_id_caption_shape`]; al-runner issue
     /// 8135): localization/app-xliff/lt-r7144-ext-caption/R7184BaseAppCaption.al:305-336 R8123_RecordIdFormat1_Dutch_SourceCaptions,
@@ -356,7 +356,7 @@ impl Session {
     pub(crate) fn record_id_caption(&self, t: &al_data::TableDef) -> Option<String> {
         let object = t.object as usize;
         let Some(why) = self.caption_refused(object) else {
-            return Some(self.caption(t));
+            return Some(self.source_caption(t));
         };
         match (
             self.table_caption_translation(object, why, self.own_app_extension_only(object), false),
@@ -568,6 +568,31 @@ impl Session {
         }
     }
 
+    /// What a caption reads where the file of 1031 of app `app` has no unit for it: the en-US file's unit (assumption
+    /// `xliff-caption-without-unit`). Asked only after the 1031 file gave none. `None`: the source stands, also in an app
+    /// that ships no file of 1031 and in every other language.
+    pub(crate) fn enu_without_unit(&self, app: usize, xliff: &str, source: &str) -> Option<String> {
+        let a = self.engine.program.apps.get(app)?;
+        if al_builtins::format::FormatCtx::language(self) != 1031 || !translates_into(a, 1031) {
+            return None;
+        }
+        let text = self.enu_unit(app, xliff, source).filter(|t| t != source)?;
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XliffCaptionWithoutUnit);
+        Some(text)
+    }
+
+    /// [`Self::enu_without_unit`] of the literal `Caption` of object `o` (a page or a table).
+    pub(crate) fn object_caption_without_unit(&self, o: &al_ir::Object) -> Option<String> {
+        let source = crate::pages::unquote(literal_caption_only(o)?);
+        let owner = al_ir::xliff_object_kind(o.kind)?;
+        let xliff = format!(
+            "{} - {}",
+            al_ir::xliff_part(owner, &o.name),
+            al_ir::xliff_part("Property", "Caption")
+        );
+        self.enu_without_unit(o.app as usize, &xliff, &source)
+    }
+
     /// The target of unit `xliff` in app `app`'s en-US file; `None` without exactly one readable file of that culture, or
     /// without the unit (the source text then holds). A unit that repeats `source` gives that text whatever its state says,
     /// so it carries no `xliff-unit-state`.
@@ -612,16 +637,11 @@ impl Session {
     /// an enum with no XLIFF name keeps the step 1 refusal.
     pub(crate) fn enum_caption_translated(&self, id: u32, ordinal: i32) -> Result<Option<String>, String> {
         let Some(why) = self.enum_caption_refusal(id, Some(ordinal)) else {
-            // The en-US read is for a language that reads as the source. In a language the app translates into, a value
-            // without a unit keeps its source caption.
-            let captioned = self
-                .engine
-                .program
-                .objects
-                .get(id as usize)
-                .is_some_and(|o| o.enum_captions.iter().any(|(v, c)| !c.is_empty() && *v == ordinal));
-            let translated = captioned && self.translated_read_refusal(id as usize, String::new).is_some();
-            return Ok((!translated).then(|| self.enum_caption_enu(id, ordinal)).flatten());
+            // The en-US unit stands for a language that reads as the source, and under 1031 for a value without a unit of
+            // its own. Any other language the app translates into keeps the source caption of such a value.
+            let keeps_source = al_builtins::format::FormatCtx::language(self) != 1031
+                && self.translated_read_refusal(id as usize, String::new).is_some();
+            return Ok((!keeps_source).then(|| self.enum_caption_enu(id, ordinal)).flatten());
         };
         let o = &self.engine.program.objects[id as usize];
         let Some(name) = o
@@ -744,6 +764,20 @@ impl Session {
     /// Caption and for a CaptionML field (`implicit_field_caption_translation`, `caption_ml_without_unit`); every other reader
     /// keeps main's answer for them.
     pub(crate) fn field_caption_translation(
+        &self,
+        t: &al_data::TableDef,
+        pos: usize,
+        caption_read: bool,
+    ) -> Result<Option<String>, String> {
+        let translated = self.field_caption_of_language(t, pos, caption_read)?;
+        Ok(translated.or_else(|| {
+            let (app, xliff, source) = self.literal_field_caption(t, pos)?;
+            self.enu_without_unit(app, &xliff, &source)
+        }))
+    }
+
+    /// The caption of field `pos` of `t` that the files of the language in force give; `Ok(None)` for none.
+    fn field_caption_of_language(
         &self,
         t: &al_data::TableDef,
         pos: usize,

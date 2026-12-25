@@ -4,7 +4,6 @@ TUT Tests::ControlCaptionClass_NoUnit	ASSUMED xliff-caption-without-unit (corpus
 TUT Tests::ControlCaptions_NoUnit	PINNED corpus:"LPX Base Page Caption"/LPX_ExtendedPage_ControlCaptions_Dutch
 TUT Tests::Enum_ForeignExtension_NoUnit	PINNED corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate a value without a unit
 TUT Tests::Enum_ForeignExtension_UnitOfAnotherValue	PINNED corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate a value without a unit
-TUT Tests::Enum_NoUnit	PINNED corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate
 TUT Tests::OptionCaption_NoUnit	PINNED corpus:"LT EL Evaluate Language"/EL_Option_NLD_1043
 TUT Tests::PageCaption_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Tests::PageCaption_SetByForeignPageExtension	ASSUMED xliff-caption-without-unit (corpus PR 2733)
@@ -26,3 +25,8 @@ TUT Tests::PageCaption_PageUnit_ExtensionNoUnit_1033	ASSUMED xliff-caption-witho
 TUT Tests::PageCaption_TwoCaptions_1033	ASSUMED xliff-caption-without-unit (corpus PR 2733)
 TUT Tests::PageCaption_TwoPageExtensionCaptions	ASSUMED xliff-caption-without-unit,xliff-irregular-body (corpus PR 2733)
 TUT Tests::TableCaption_TwoExtensions_NoUnit	ASSUMED xliff-caption-without-unit,xliff-irregular-body (corpus PR 2733)
+TUT Enu Unit::ControlCaptions_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Enu Unit::PageCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Enu Unit::TableAndFieldCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::RecordIdFormat_EnUsUnitOnly_1031	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::Enum_NoUnit	ASSUMED translated-option-fieldref-value-text

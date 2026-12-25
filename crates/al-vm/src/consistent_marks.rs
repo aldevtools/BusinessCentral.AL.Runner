@@ -725,7 +725,7 @@ impl Session {
     /// GuardedRunId_InnerMarksCaptioned_Succeeds); a caption a tableextension or a translation sets is refused.
     pub(crate) fn inconsistent_error(&self, table: usize) -> Signal {
         let t = &self.engine.program.objects[table];
-        if self.caption_refused(table).is_some() || t.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN) {
+        if self.error_caption_refused(table) || t.properties.iter().any(|(k, _)| k == al_ir::EXT_CAPTION_OVER_OWN) {
             return Signal::unsupported(format!(
                 "the inconsistency error of table {}, whose caption a tableextension or a translation sets (not measured)",
                 t.name

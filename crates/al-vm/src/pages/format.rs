@@ -1286,6 +1286,11 @@ impl Session {
     pub(super) fn declared_page_caption(&self, object: usize) -> String {
         let engine = self.engine();
         let o = &engine.program.objects[object];
+        if o.kind == ir::ObjKind::Page
+            && let Some(enu) = self.object_caption_without_unit(o)
+        {
+            return enu;
+        }
         o.properties
             .iter()
             .find(|(k, _)| k.eq_ignore_ascii_case("Caption"))

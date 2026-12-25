@@ -173,3 +173,43 @@ pageextension 52106 "TUT Page Unit Ext" extends "TUT Page Unit Card"
 {
     Caption = 'Ext over page unit';
 }
+
+// Texts with a unit in the en-US file and none in the de-DE file.
+table 52110 "TUT Enu Only"
+{
+    Caption = 'Enu tab';
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Fld; Integer) { Caption = 'Enu fld'; }
+    }
+    keys { key(PK; "No.") { } }
+}
+
+page 52110 "TUT Enu Card"
+{
+    PageType = Card;
+    SourceTable = "TUT Enu Only";
+    Caption = 'Enu page';
+    layout
+    {
+        area(Content)
+        {
+            field(OwnCaption; Rec."No.") { ApplicationArea = All; Caption = 'Enu ctl'; }
+            field(SourceCaption; Rec.Fld) { ApplicationArea = All; }
+            field(ClassText; Rec."No.") { ApplicationArea = All; CaptionClass = '3,Enu class'; }
+        }
+    }
+}
+
+// A field with a de-DE unit in a table whose caption has none.
+table 52111 "TUT Field Unit"
+{
+    Caption = 'Field unit tab';
+    fields
+    {
+        field(1; "No."; Integer) { }
+        field(2; Fld; Integer) { Caption = 'Field unit fld'; }
+    }
+    keys { key(PK; "No.") { } }
+}

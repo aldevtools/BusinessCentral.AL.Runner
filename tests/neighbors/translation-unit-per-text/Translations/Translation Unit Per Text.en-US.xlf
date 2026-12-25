@@ -18,6 +18,31 @@
           <target>Enum one US</target>
           <note from="Xliff Generator" annotates="general" priority="3">Enum TUT Enum - EnumValue One - Property Caption</note>
         </trans-unit>
+        <trans-unit id="Table 2268132777 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu tab</source>
+          <target>Enu tab US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TUT Enu Only - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Table 2268132777 - Field 3731481282 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu fld</source>
+          <target>Enu fld US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Table TUT Enu Only - Field Fld - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 4196559753 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu page</source>
+          <target>Enu page US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Page TUT Enu Card - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 4196559753 - Control 2523546036 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu ctl</source>
+          <target>Enu ctl US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Page TUT Enu Card - Control OwnCaption - Property Caption</note>
+        </trans-unit>
+        <trans-unit id="Page 4196559753 - Control 620362397 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Enu class</source>
+          <target>Enu class US</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Page TUT Enu Card - Control ClassText - Property Caption</note>
+        </trans-unit>
       </group>
     </body>
   </file>

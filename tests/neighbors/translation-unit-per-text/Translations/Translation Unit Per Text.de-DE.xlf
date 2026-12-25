@@ -48,6 +48,10 @@
           <target>Unit ext caption DE</target>
           <note from="Xliff Generator" annotates="general" priority="3">PageExtension TUT Unit Cap Ext - Property Caption</note>
         </trans-unit>
+        <trans-unit id="Table 3538757571 - Field 3731481282 - Property 2879900210" translate="yes" xml:space="preserve">
+          <source>Field unit fld</source>
+          <target>Feld mit Einheit</target>
+        </trans-unit>
       </group>
     </body>
   </file>
