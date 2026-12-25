@@ -192,7 +192,7 @@ fn a_translated_caption_does_not_change_the_captured_name() {
         Default::default(),
         &[SuiteRun {
             name: String::new(),
-            app: Some(0),
+            apps: Some(vec![0]),
             runner: None,
             driver: None,
         }],
