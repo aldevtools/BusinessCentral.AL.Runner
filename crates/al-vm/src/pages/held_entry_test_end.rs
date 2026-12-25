@@ -58,7 +58,7 @@ impl Session {
         let Some(own) = raised.filter(|_| held.left_by_helper || !pages.is_empty()) else {
             return outcome;
         };
-        // An `asserterror` that met no error keeps its own text (corpus-pr2633:"LT OVN Miss Tests"/L_FPrevious_1, L_FPrevious_3).
+        // An `asserterror` that met no error keeps its own text (standalone-r9 cells P15 RawL FPrevious_1, FPrevious_3).
         if own.code == "AssertError" {
             return outcome;
         }
