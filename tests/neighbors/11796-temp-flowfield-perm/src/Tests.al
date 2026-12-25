@@ -484,7 +484,7 @@ codeunit 95511 "Neighbor TFF Controls"
         Temp.Insert();
         Start('LT TFF Parent R');
         Card.OpenView();
-        asserterror Card.SumCtl.Value();
+        asserterror Assert.AreEqual('', Card.SumCtl.Value(), 'TempPageControl');
         Assert.ExpectedErrorCode('TestFieldNotFound');
         Mock.Stop();
     end;
@@ -582,7 +582,7 @@ codeunit 95511 "Neighbor TFF Controls"
     end;
 }
 
-codeunit 95512 "Neighbor TFF TempFilterIsEmpty"
+codeunit 95512 "Neighbor TFF U12"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -644,7 +644,7 @@ codeunit 95512 "Neighbor TFF TempFilterIsEmpty"
     end;
 }
 
-codeunit 95513 "Neighbor TFF TempFilterFindSet"
+codeunit 95513 "Neighbor TFF U13"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -706,7 +706,7 @@ codeunit 95513 "Neighbor TFF TempFilterFindSet"
     end;
 }
 
-codeunit 95514 "Neighbor TFF TempFilterFindLast"
+codeunit 95514 "Neighbor TFF U14"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -768,7 +768,7 @@ codeunit 95514 "Neighbor TFF TempFilterFindLast"
     end;
 }
 
-codeunit 95515 "Neighbor TFF TempCalcSumsUnderFlowFilter"
+codeunit 95515 "Neighbor TFF U15"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -778,7 +778,7 @@ codeunit 95515 "Neighbor TFF TempCalcSumsUnderFlowFilter"
         Mock: Codeunit "Permissions Mock";
 
     [Test]
-    procedure TempCalcSumsUnderFlowFilter()
+    procedure TempCalcSumsFiltered()
     var
         Temp: Record "LT TFF Parent" temporary;
         Stored: Record "LT TFF Parent";
@@ -793,7 +793,7 @@ codeunit 95515 "Neighbor TFF TempCalcSumsUnderFlowFilter"
         Temp.Insert();
         Start('LT TFF Parent R');
         Temp.SetRange(SumAmount, 12); Temp.CalcSums(Id);
-        Assert.AreEqual('1', Format(Temp.Id), 'TempCalcSumsUnderFlowFilter');
+        Assert.AreEqual('1', Format(Temp.Id), 'TempCalcSumsFiltered');
         Mock.Stop();
     end;
 
@@ -830,7 +830,7 @@ codeunit 95515 "Neighbor TFF TempCalcSumsUnderFlowFilter"
     end;
 }
 
-codeunit 95516 "Neighbor TFF UnmeasuredRecordRefFilterCount"
+codeunit 95516 "Neighbor TFF U16"
 {
     Subtype = Test;
     TestPermissions = Disabled;
