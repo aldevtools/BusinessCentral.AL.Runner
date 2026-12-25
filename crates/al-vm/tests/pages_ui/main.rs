@@ -75,6 +75,7 @@ mod gotokey_walk_parts;
 mod gotorecord_action_insert;
 mod group_enabled_field;
 mod handed_record_boolean_filter;
+mod handed_record_integer_filter;
 mod held_above_close_code;
 mod hidden_part_journal_shape;
 mod host_save_record_parts;

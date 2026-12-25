@@ -1,0 +1,52 @@
+# key	entry
+TUT Refused::TableFilterName_CaptionML_NoUnit	ASSUMED tablefilter-name-forms,ran-after-refused-step
+TUT Tests::ControlCaptionClass_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::ControlCaptions_NoUnit	PINNED corpus:"LPX Base Page Caption"/LPX_ExtendedPage_ControlCaptions_Dutch
+TUT Tests::Enum_ForeignExtension_NoUnit	PINNED corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate a value without a unit
+TUT Tests::Enum_ForeignExtension_UnitOfAnotherValue	PINNED corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate a value without a unit
+TUT Tests::OptionCaption_NoUnit	PINNED corpus:"LT EL Evaluate Language"/EL_Option_NLD_1043
+TUT Tests::PageCaption_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::PageCaption_SetByForeignPageExtension	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::TableCaption_EmptyFileExtension_NoUnit	ASSUMED xliff-caption-without-unit,xliff-irregular-body (corpus PR 2733)
+TUT Tests::TableCaption_ForeignExtension_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::VariantOfOptionField_1033_NoUnit	ASSUMED translated-option-fieldref-value-text
+TUT Refused::ControlCaptionClass_OnPart	REFUSED translations are not supported: the caption of control ClassText
+TUT Refused::ExtendedPage_PageCaption_NoUnit	ASSUMED xliff-caption-without-unit,ran-after-refused-step (corpus PR 2733)
+TUT Refused::PageCaption_ExtendedPageAsPart_1031	ASSUMED xliff-caption-without-unit,ran-after-refused-step (corpus PR 2733)
+TUT Refused::PageCaption_ForeignPageExtension_OtherLanguage	ASSUMED ran-after-refused-step main answer under 1043: the page's own caption
+TUT Tests::PageCaption_CaptionAndNoCaptionExtension	ASSUMED xliff-caption-without-unit,xliff-irregular-body (corpus PR 2733)
+TUT Tests::PageCaption_CurrPageReadOfExtendedPage	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::PageCaption_ExtendedPageAsPart	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::PageCaption_ExtensionUnit_1031	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::PageCaption_ExtensionUnit_1033	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::PageCaption_OwnAppExtensionOfUncaptionedPage	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::PageCaption_PageUnit_ExtensionNoUnit_1031	ASSUMED xliff-caption-without-unit,xliff-irregular-body (corpus PR 2733)
+TUT Tests::PageCaption_PageUnit_ExtensionNoUnit_1033	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::PageCaption_TwoCaptions_1033	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::PageCaption_TwoPageExtensionCaptions	ASSUMED xliff-caption-without-unit,xliff-irregular-body (corpus PR 2733)
+TUT Tests::TableCaption_TwoExtensions_NoUnit	ASSUMED xliff-caption-without-unit,xliff-irregular-body (corpus PR 2733)
+TUT Enu Unit::ControlCaptions_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Enu Unit::PageCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Enu Unit::TableAndFieldCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::RecordIdFormat_EnUsUnitOnly_1031	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Tests::Enum_NoUnit	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Refused::PageCaption_WithUnit	ASSUMED xliff-caption-without-unit,ran-after-refused-step (corpus PR 2733)
+TUT Readers::Evaluate_OrdinalOfNoValue_DeDeUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::Evaluate_OrdinalOfNoValue_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::Evaluate_Captions_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::Evaluate_Statement_ReplacedSourceCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::ClosedPageCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::ClosedPageCaption_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::GetEnumValueCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::GetEnumValueCaption_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::GetEnumValueCaptionFromOrdinalValue_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::GetEnumValueCaptionFromOrdinalValue_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::OptionCaption_EnUsUnitOnly	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::OptionCaption_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::RecordIdFormat_BothUnits	ASSUMED xliff-caption-without-unit (corpus PR 2733)
+TUT Readers::Enum_OwnFile_AddedValue_IrregularBodyOfExtension	ASSUMED xliff-irregular-body (corpus PR 2733)
+TUT Readers::FieldCaption_OwnFile_ModifiedCaption_IrregularBodyOfExtension	ASSUMED xliff-irregular-body (corpus PR 2733)
+TUT Readers::FieldCaption_AddedField_IrregularBodyOfExtension	ASSUMED xliff-irregular-body (corpus PR 2733)
+TUT Readers Refused::Evaluate_Statement_ReplacedSourceCaption_ErrorText	REFUSED GetLastErrorText of an error whose text is not pinned
+TUT Readers Refused::Evaluate_Statement_ReplacedSourceCaption_OtherValueDeDe	REFUSED the error of Evaluate of `Enum one` into an Enum whose captions a translation file changes
+TUT Readers::Evaluate_OwnFile_ExtensionFileWithIrregularBody	PINNED corpus:"LT TA Xliff Tests"/TA_Enum_Format_And_Evaluate a translated caption and a value without a unit
