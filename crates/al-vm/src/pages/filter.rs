@@ -134,6 +134,7 @@ impl Session {
             Self::note_new_row_call_unmeasured(st);
         }
         let rec = self.page_rec(st);
+        Self::mark_handed_view_read(&rec);
         let table = self.table(&rec)?;
         match method {
             // The first filter on the field across the filter groups, in the order they were

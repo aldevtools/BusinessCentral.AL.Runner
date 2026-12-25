@@ -1,0 +1,16 @@
+{
+  "id": "7c2f41de-5b0a-4c1e-9d37-6a1f0e8b2c94",
+  "name": "Month Weekday Names",
+  "publisher": "alrunner",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "application": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "OnPrem",
+  "idRanges": [
+    {
+      "from": 59400,
+      "to": 59499
+    }
+  ]
+}
