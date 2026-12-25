@@ -10,7 +10,7 @@
 
 use super::empty_after_action::SettledRow;
 use super::part_field_gate::literal_false;
-use super::state::{ControlTarget, LookupKind, ModalRun};
+use super::state::{ControlTarget, LastSave, LookupKind, ModalRun};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
@@ -36,7 +36,9 @@ impl Session {
         let turned = match rec.borrow().marked_only {
             // Turned on by this action, or by an earlier one whose view the client holds. A list that had MarkedOnly on before
             // the action without such a view (OnOpenPage, OnDrillDown, OnValidate) keeps its own refresh.
-            true => !s.marked_action.on_before || s.marked_action.had_view,
+            // The client kept its rows after a SaveRecord: only an action that turns MarkedOnly off is measured
+            // (Run_SaveRecord_StayOnSave_ThenOff).
+            true => (!s.marked_action.on_before || s.marked_action.had_view) && !s.marked_action.kept,
             false => s.marked_action.on_before && s.marked_action.had_view,
         };
         // OpenEdit and OpenView (`B_route_oe_*`, `B_route_ov_*`), RunModal of a page variable with LookupMode(true) or without
@@ -103,7 +105,7 @@ impl Session {
         s.marked_action.had_view = s.marked_action.view;
         s.marked_action.on_before = marked_only_before;
         s.marked_action.refreshed = false;
-        s.marked_action.put_back = false;
+        s.marked_action.last_save = LastSave::None;
         Ok(())
     }
 
@@ -146,6 +148,13 @@ impl Session {
                     | PageOp::TestPageClose
             ));
         }
+        // Marked rows on a list with OnAfterGetCurrRecord: only the calls of the `Full_*` cells.
+        if !st.borrow().window.is_empty() && self.declares_or_ext_declares(st, "onaftergetcurrrecord") {
+            let moves = matches!(method, PageOp::TestPageFirst | PageOp::TestPageNext);
+            let reads = matches!(method, PageOp::TestFieldValue | PageOp::TestActionInvoke | PageOp::TestPageOK);
+            let saves = matches!(method, PageOp::PageUpdate | PageOp::PageSaveRecord);
+            return Ok(moves || reads || method == PageOp::TestPageClose || saves && st.borrow().running_action.is_some());
+        }
         // The new line of a view without rows: BC inserts what the test types there when the line is left, without OnModifyRecord
         // (`Cell_h1_db_m0_first_next`), which is not built.
         if method == PageOp::TestFieldSetValue && st.borrow().draft {
@@ -168,14 +177,14 @@ impl Session {
                 | PageOp::TestPageLast
                 | PageOp::TestPageGoToKey
                 | PageOp::TestPageClose
-        ) || method == PageOp::PageUpdate && st.borrow().running_action.is_some())
+        ) || matches!(method, PageOp::PageUpdate | PageOp::PageSaveRecord) && st.borrow().running_action.is_some())
     }
 
-    /// CurrPage.SaveRecord and CurrPage.Update(true) in the action that turned MarkedOnly on or off. True: nothing is saved.
-    /// Code that moved Rec to another row: Rec gets the primary key of the row shown back, keeps its other fields, and no row
-    /// is written (`Cell_save_MoveChangeSave`, `Cell_save_MoveChangeUpdate`, `Cell_save_GetUnchangedSave`,
-    /// `Cell_save_MoveChangeUpdateOff`). On the row shown, SaveRecord after MarkedOnly(true) saves, and the list keeps every row
-    /// (`Cell_save_StayChangeSave`): that refresh is not built, so the later calls keep their refusal.
+    /// CurrPage.SaveRecord and CurrPage.Update(true) in an action of a list. True: nothing is saved. Code that moved Rec to
+    /// another row: Rec gets the primary key of the row shown back, keeps its other fields, and no row is written
+    /// (`Cell_save_MoveChangeSave`, `Cell_save_MoveChangeUpdate`, `Cell_save_GetUnchangedSave`, `Cell_save_MoveChangeUpdateOff`).
+    /// On the row shown the save writes, and `MarkedAction::last_save` holds which call it was: what the client reads is decided
+    /// when the action ends (`refresh_marked_only_action`), from it and from the MarkedOnly Rec has then.
     pub(super) fn marked_action_update_back_to_row(&mut self, st: &St, method: PageOp) -> Result<bool, Signal> {
         if !(self.has_source(st) && st.borrow().running_action.is_some() && Self::on_view_row(st)) {
             return Ok(false);
@@ -183,23 +192,33 @@ impl Session {
         let rec = self.page_rec(st);
         let shown = self.page_xrec_fields(st);
         let same_key = Self::same_key(&self.table(&rec)?.primary_key(&shown), &self.row_key(&rec)?);
-        // A save before the action turns MarkedOnly on: BC's list keeps every row after SaveRecord (`Cell_save_SaveThenTurnOn`),
-        // and Update(true) with a moved Rec is not measured in this order. The refresh is not built for either.
-        let turned_on = rec.borrow().marked_only;
-        if !turned_on && !st.borrow().marked_action.had_view && (method != PageOp::PageUpdate || !same_key) {
-            st.borrow_mut().marked_action.reads_unbuilt = true;
+        let marked_only = rec.borrow().marked_only;
+        {
+            let mut s = st.borrow_mut();
+            let on_view = marked_only || s.marked_action.had_view;
+            // Not measured, so the refresh after it is not built: a save with a moved Rec before the action turns MarkedOnly on,
+            // and a SaveRecord after a save that wrote no row.
+            let unmeasured = match same_key {
+                true => method != PageOp::PageUpdate && s.marked_action.last_save == LastSave::WroteNoRow,
+                false => !on_view,
+            };
+            if unmeasured {
+                s.marked_action.reads_unbuilt = true;
+            }
+            if same_key {
+                s.marked_action.last_save = match (method, unmeasured) {
+                    (_, true) => LastSave::None,
+                    (PageOp::PageUpdate, _) => LastSave::StoredByUpdate,
+                    _ => LastSave::StoredBySaveRecord,
+                };
+                return Ok(false);
+            }
         }
         if !self.marked_only_action_refresh(st) {
             return Ok(false);
         }
-        if same_key {
-            if method != PageOp::PageUpdate && !st.borrow().marked_action.had_view {
-                st.borrow_mut().marked_action.reads_unbuilt = true;
-            }
-            return Ok(false);
-        }
         assume(Assumption::MarkedOnlyActionRows);
-        st.borrow_mut().marked_action.put_back = true;
+        st.borrow_mut().marked_action.last_save = LastSave::WroteNoRow;
         let table = self.table(&rec)?;
         for &field in &table.keys[0] {
             rec.borrow_mut().fields[field] = shown[field].clone();
@@ -207,16 +226,146 @@ impl Session {
         Ok(true)
     }
 
+    /// The list the cells save on and then change (`Run_*`, `Full_*`): OpenEdit, no part, its rows in one load, a stored table in
+    /// its primary key, and OnAfterGetRecord of its own.
+    fn save_measured_on(&self, st: &St) -> bool {
+        if !self.has_source(st) || !Self::on_view_row(st) {
+            return false;
+        }
+        let engine = self.engine();
+        let rec = self.page_rec(st);
+        let (rec, s) = (rec.borrow(), st.borrow());
+        s.opened_by_test
+            && s.mode == PageMode::Edit
+            && s.host.is_none()
+            && s.window.whole
+            && rec.key == 0
+            && !rec.temporary
+            && self.is_list_page(st)
+            && self.is_list(st)
+            && self.declares(st, "onaftergetrecord")
+            && !self.declares_or_ext_declares(st, "onfindrecord")
+            && !self.declares_or_ext_declares(st, "onnextrecord")
+            && page_of(&engine, st)
+                .controls
+                .iter()
+                .all(|c| c.kind != ir::ControlKind::Part)
+            && !self.has_tree_repeater(st)
+    }
+
+    /// Whether the refresh of a list with OnAfterGetCurrRecord is measured: the page's own trigger, on the list of the `Full_*`
+    /// cells. CurrPage.Update(false) has its own pinned refresh (corpus:"LT SU Refill Key Tests"/Name_Action_Mark).
+    fn current_row_refresh_measured(&self, st: &St) -> bool {
+        self.save_measured_on(st)
+            && self.declares(st, "onaftergetcurrrecord")
+            && !st.borrow().refresh.asked_by_update_false()
+    }
+
+    /// Whether Rec still stands on the row shown when the action started.
+    fn rec_on_row_shown(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let shown = self.page_xrec_fields(st);
+        Ok(Self::same_key(&self.table(&rec)?.primary_key(&shown), &self.row_key(&rec)?))
+    }
+
+    /// The action's SaveRecord stored the row shown, and what code assigned to Rec after it is never stored, with marked rows
+    /// or without (Run_SaveRecord_StayOnSaveAssign, Run_SaveRecord_NoViewSaveAssign `act:2/555/0` `stored2:999`).
+    pub(super) fn save_record_was_last(&mut self, st: &St) -> Result<bool, Signal> {
+        let stored = st.borrow().marked_action.last_save == LastSave::StoredBySaveRecord;
+        if !(stored && self.save_measured_on(st) && self.rec_on_row_shown(st)?)
+            || self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+        {
+            return Ok(false);
+        }
+        assume(Assumption::MarkedOnlyActionRows);
+        Ok(true)
+    }
+
     /// The action ended after a save that wrote no row (`marked_action_update_back_to_row`): Rec is the stored row again, so
     /// nothing is saved for the fields the code left in it (`Cell_save_MoveChangeSave`: the list then reads the stored values).
+    /// The same after an Update(true) that stored the row, for what code assigned to Rec later (Run_UpdateTrue_NoViewSaveAssign
+    /// `act:2/555/0` `a=2/999/Yes`).
     pub(super) fn reload_put_back_row(&mut self, st: &St) -> Result<(), Signal> {
-        if std::mem::take(&mut st.borrow_mut().marked_action.put_back) {
-            let rec = self.page_rec(st);
-            if let Some(row) = self.stored_row(&rec)? {
-                rec.borrow_mut().fields = row.into();
+        let last_save = st.borrow().marked_action.last_save;
+        let by_update = last_save == LastSave::StoredByUpdate && self.save_measured_on(st) && self.rec_on_row_shown(st)?;
+        if last_save != LastSave::WroteNoRow && !by_update {
+            return Ok(());
+        }
+        st.borrow_mut().marked_action.last_save = LastSave::None;
+        let rec = self.page_rec(st);
+        if let Some(row) = self.stored_row(&rec)? {
+            if by_update {
+                if Self::same_values(&rec.borrow().fields, &row) {
+                    return Ok(());
+                }
+                assume(Assumption::MarkedOnlyActionRows);
             }
+            rec.borrow_mut().fields = row.into();
         }
         Ok(())
+    }
+
+    /// The action's SaveRecord stored the row shown and no CurrPage.Update asked for a refresh: the client keeps the rows it
+    /// held, every row (Run_SaveRecord_StayOnThenSave) or the marked ones of an earlier action (Run_SaveRecord_ViewStaySave), and
+    /// the server reads one row, with OnAfterGetRecord alone. That is the row shown, with what code assigned after the save
+    /// (Run_SaveRecord_StayOnSaveAssign `a=2/555/Yes`). A row Rec's view does not hold: the next row of the view, and the page
+    /// shows the values it held with the page variables of the row read (Run_SaveRecord_UnmarkedOnThenSave `act:3/999/1 agr4`
+    /// `a=3/30/Yes`). False when no cell measures the shape. A plain list whose Rec has no MarkedOnly has its own read.
+    fn keep_rows_after_save_record(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let had_view = st.borrow().marked_action.had_view;
+        let measured = {
+            let s = st.borrow();
+            !s.refresh.asked() && !s.marked_action.kept && !s.marked_action.reads_unbuilt
+        };
+        if !measured || !self.save_measured_on(st) || !self.rec_on_row_shown(st)? {
+            return Ok(false);
+        }
+        // With OnAfterGetCurrRecord a move reads the row again, which is measured only where the client held the marked rows and
+        // the stored row is the one shown (Full_SaveRecord_ViewStaySave, Full_SaveRecord_ViewStaySaveOff).
+        if self.declares_or_ext_declares(st, "onaftergetcurrrecord") {
+            let unchanged = match self.stored_row(&rec)? {
+                Some(row) => Self::same_values(&rec.borrow().fields, &row),
+                None => false,
+            };
+            if !had_view || !unchanged {
+                return Ok(false);
+            }
+        }
+        let other_row = match self.settled_row(&rec)? {
+            SettledRow::InView => None,
+            SettledRow::Moved(fields) if self.row_beside(&rec, 1)? => Some(fields),
+            _ => return Ok(false),
+        };
+        let key = self.row_key(&rec)?;
+        let Some(at) = st.borrow().window.at(&key) else {
+            return Ok(false);
+        };
+        assume(Assumption::MarkedOnlyActionRows);
+        {
+            let mut s = st.borrow_mut();
+            s.take_over_marked_refresh();
+            s.save_record_called = false;
+            s.marked_action.kept = true;
+            s.marked_action.view = true;
+        }
+        match other_row {
+            None => {
+                let stored = self.stored_row(&rec)?;
+                let mut row = self.read_row_held(st, &rec)?;
+                row.stored = stored.unwrap_or(row.stored);
+                st.borrow_mut().window.replace(at, row);
+            }
+            Some(fields) => {
+                rec.borrow_mut().fields = fields;
+                self.populate_current(st)?;
+                let held = st.borrow().window.get(at).map(|w| w.shown.clone());
+                if let Some(held) = held {
+                    rec.borrow_mut().fields = held.into();
+                }
+            }
+        }
+        Ok(true)
     }
 
     /// The stored row of Rec where an action ends, after `reload_put_back_row`.
@@ -229,17 +378,25 @@ impl Session {
     /// it, else the first row after it, then the rows from there on, one load, that row again, and the rows before it, one load.
     /// With CurrPage.Update or without. False when the refresh is not this module's: nothing was read then.
     pub(super) fn refresh_marked_only_action(&mut self, st: &St) -> Result<bool, Signal> {
+        let saved = self.has_source(st) && st.borrow().marked_action.last_save == LastSave::StoredBySaveRecord;
+        if saved && (st.borrow().marked_action.had_view || self.page_rec(st).borrow().marked_only) {
+            if self.keep_rows_after_save_record(st)? {
+                return Ok(true);
+            }
+            st.borrow_mut().marked_action.reads_unbuilt = true;
+        }
+        self.reload_put_back_row(st)?;
         if !self.marked_only_action_refresh(st) {
             return Ok(false);
         }
-        self.reload_put_back_row(st)?;
         let rec = self.page_rec(st);
         // Rec is blank after a view without rows: no row was shown, so none is read before the load.
         let was_empty = st.borrow().cursor != Cursor::Row;
+        let with_current = self.declares_or_ext_declares(st, "onaftergetcurrrecord");
         match self.settled_row(&rec)? {
             SettledRow::NoRow => return self.refresh_empty_marked_view(st, &rec),
             _ if !self.declares(st, "onaftergetrecord")
-                || self.declares_or_ext_declares(st, "onaftergetcurrrecord")
+                || with_current && !self.current_row_refresh_measured(st)
                 || !self.settle_in_view(&rec)? =>
             {
                 return Ok(false);
@@ -251,6 +408,7 @@ impl Session {
             let mut s = st.borrow_mut();
             s.take_over_marked_refresh();
             s.marked_action.view = false;
+            s.marked_action.kept = false;
             s.cursor = Cursor::Row;
             s.empty_after_action = false;
         }
@@ -272,10 +430,20 @@ impl Session {
         if held.len() > 1 {
             held[0] = self.read_row_held(st, &rec)?;
         }
-        let shown = held[0].shown.clone();
-        rec.borrow_mut().fields = from;
+        let mut shown = held[0].shown.clone();
+        rec.borrow_mut().fields = from.clone();
         let mut before = Vec::new();
         let start_known = self.read_rows_held(st, &rec, -1, load_size(), &mut before)?;
+        if with_current {
+            // `Full_*`: `agr2 agr2 agr4 agr6 agr2 agr2 agcr2`, the last three after the rows above.
+            for _ in 0..2 {
+                rec.borrow_mut().fields = from.clone();
+                self.populate_current(st)?;
+            }
+            self.page_trigger(st, "onaftergetcurrrecord", vec![])?;
+            self.page_event(st, "onaftergetcurrrecordevent", None, None)?;
+            shown = rec.borrow().fields.to_vec();
+        }
         before.reverse();
         before.extend(held);
         rec.borrow_mut().fields = shown.into();

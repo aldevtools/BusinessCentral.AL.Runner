@@ -4,6 +4,21 @@
 
 use crate::Value;
 
+/// What the last `CurrPage.SaveRecord` or `CurrPage.Update(true)` of the action that runs did
+/// (`Session::marked_action_update_back_to_row`). It decides what the client reads when the action ends.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LastSave {
+    /// The action saved nothing yet, or in a shape no cell measures.
+    #[default]
+    None,
+    /// Rec stood on another row than the one shown: no row was written, and Rec got the key of the row shown back.
+    WroteNoRow,
+    /// Update(true) stored the row shown.
+    StoredByUpdate,
+    /// SaveRecord stored the row shown.
+    StoredBySaveRecord,
+}
+
 /// The marked rows after an action turned MarkedOnly on, and the row the server read last.
 #[derive(Debug, Clone, Default)]
 pub struct MarkedAction {
@@ -24,8 +39,11 @@ pub struct MarkedAction {
     /// last row of a full load whose end is not known (BC loads on at the GoToKey onto that row), or a GoToKey for the row
     /// already shown makes the action read it twice (`Cell_h3_Plain_s1`).
     pub reads_unbuilt: bool,
-    /// A save by the action wrote no row, and Rec is read again when it ends.
-    pub put_back: bool,
+    /// While an action runs: its last save.
+    pub last_save: LastSave,
+    /// The client kept the rows it held after a SaveRecord (`Session::keep_rows_after_save_record`), so they are not the rows of
+    /// Rec's view.
+    pub kept: bool,
     /// While an action runs: the refresh after it was `Session::refresh_marked_only_action`.
     pub refreshed: bool,
 }
@@ -41,5 +59,6 @@ impl MarkedAction {
             && !self.had_view
             && !self.reads_unbuilt
             && !self.refreshed
+            && !self.kept
     }
 }
