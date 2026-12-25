@@ -543,6 +543,24 @@ fn only_text_readers_mark_text_hits() {
     }
 }
 
+/// A place that hands the text to AL code asks `refuse_unpinned_text` and copies the message: the mark is set there.
+#[test]
+fn a_text_that_is_passed_on_marks_text_hits() {
+    use crate::assumptions::{Assumption, HitBits, clear_hits, take_hit_bits};
+    let a = Assumption::HttpMockedStatusRefused;
+    let e = AlError {
+        message: "boom".into(),
+        code: "InvalidValue".into(),
+        text_hits: HitBits::EMPTY.with(a),
+        ..Default::default()
+    };
+    clear_hits();
+    assert!(refuse_unpinned(&e, "the code").is_ok());
+    assert!(!take_hit_bits().has(a));
+    assert!(refuse_unpinned_text(&e, "a page's error list").is_ok());
+    assert!(take_hit_bits().has(a));
+}
+
 #[test]
 fn abs() {
     let r = call("System.Abs#1", vec![Value::Decimal((-2).into())]);

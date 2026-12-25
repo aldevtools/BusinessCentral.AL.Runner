@@ -214,6 +214,11 @@ impl AlError {
         crate::assumptions::add_hit_bits(self.read_hits | self.text_hits);
     }
 
+    /// Marks the assumptions of `text_hits` alone: a place that passes the text on to AL code without reading the last error.
+    pub fn mark_text(&self) {
+        crate::assumptions::add_hit_bits(self.text_hits);
+    }
+
     /// Marks the assumptions of `read_hits` alone: the readers that show no text (`GetLastErrorCode`,
     /// `GetLastErrorCallStack`) call it.
     pub fn mark_read_beside_text(&self) {

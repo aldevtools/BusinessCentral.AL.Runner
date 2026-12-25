@@ -420,24 +420,60 @@ codeunit 50109 "HSC Clean Reads"
     end;
 }
 
-// No text is served in French: reading it is refused. Last, since a refused test marks the later ones.
+// Which text each kind of language id gets: the French one, and the English one under an id without a translation. Not every
+// translation is served: reading the Spanish text is refused. Last, since a refused test marks the later ones.
 codeunit 50105 "HSC Language Text"
 {
     Subtype = Test;
     TestPermissions = Disabled;
 
-    [Test]
-    procedure FrenchTextOfAPinnedCode()
     var
         Lib: Codeunit "HSC Lib";
+
+    local procedure OutcomeIn(Language: Integer; Status: Integer) Got: Text
+    var
         Before: Integer;
-        Got: Text;
     begin
         Before := GlobalLanguage();
-        GlobalLanguage(1036);
-        Got := Lib.Outcome(418);
+        GlobalLanguage(Language);
+        Got := Lib.Outcome(Status);
         GlobalLanguage(Before);
-        if Got = '' then
+    end;
+
+    // The same text as on main, without a mark.
+    [Test]
+    procedure PinnedCodeUnderIdsWithoutATranslation()
+    var
+        Languages: List of [Integer];
+        Language: Integer;
+    begin
+        Languages.AddRange(3081, 4105, 5129, 6153, 7177, 1025, 2068, 18441);
+        foreach Language in Languages do
+            Lib.Check(OutcomeIn(Language, 418), Lib.NotValid(418));
+    end;
+
+    [Test]
+    procedure NewCodeUnderEnglishNewZealand()
+    begin
+        Lib.Check(OutcomeIn(5129, 399), Lib.Redirect(399));
+    end;
+
+    [Test]
+    procedure FrenchTextOfAPinnedCode()
+    begin
+        Lib.Check(OutcomeIn(1036, 418), 'La valeur « 418 » n’est pas un code statut HTTP valide.|InvalidValue');
+    end;
+
+    [Test]
+    procedure FrenchBelgiumRedirect()
+    begin
+        Lib.Check(OutcomeIn(2060, 399), 'La valeur « 399 » est en dehors de la plage autorisée pour les codes de statut HTTP simulés. Les codes de statut de redirection (3**) ne sont pas autorisés.|InvalidValue');
+    end;
+
+    [Test]
+    procedure SpanishTextOfAPinnedCode()
+    begin
+        if OutcomeIn(1034, 418) = '' then
             Error('no text');
     end;
 }
@@ -481,5 +517,152 @@ codeunit 50106 "HSC Value Types"
     begin
         asserterror Response.HttpStatusCode := Value;
         Lib.Check(GetLastErrorText() + '|' + GetLastErrorCode(), Lib.NotValid(0));
+    end;
+}
+
+// A page copies the text into an error of its own. The reader of that one reads the text too.
+page 50110 "HSC Card"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(StatusField; Status)
+            {
+                ApplicationArea = All;
+
+                trigger OnValidate()
+                var
+                    Client: HttpClient;
+                    Response: HttpResponseMessage;
+                begin
+                    Client.Get('https://example.invalid/s', Response);
+                end;
+            }
+        }
+    }
+
+    var
+        Status: Text;
+}
+
+codeunit 50111 "HSC Page Error"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [HttpClientHandler]
+    procedure StatusHandler(Request: TestHttpRequestMessage; var Response: TestHttpResponseMessage): Boolean
+    var
+        Status: Integer;
+    begin
+        Status := 302;
+        Response.HttpStatusCode := Status;
+        exit(false);
+    end;
+
+    [Test]
+    [HandlerFunctions('StatusHandler')]
+    procedure LastErrorTextOfSetValue()
+    var
+        TestCard: TestPage "HSC Card";
+    begin
+        TestCard.OpenEdit();
+        asserterror TestCard.StatusField.SetValue('x');
+        if StrPos(GetLastErrorText(), 'The value ''302'' is outside the allowed range') = 0 then
+            Error('other text: %1', GetLastErrorText());
+    end;
+}
+
+codeunit 50112 "HSC Page Validation Error"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [HttpClientHandler]
+    procedure StatusHandler(Request: TestHttpRequestMessage; var Response: TestHttpResponseMessage): Boolean
+    var
+        Status: Integer;
+    begin
+        Status := 302;
+        Response.HttpStatusCode := Status;
+        exit(false);
+    end;
+
+    [Test]
+    [HandlerFunctions('StatusHandler')]
+    procedure ValidationErrorOfTheField()
+    var
+        TestCard: TestPage "HSC Card";
+        Got: Text;
+    begin
+        TestCard.OpenEdit();
+        asserterror TestCard.StatusField.SetValue('x');
+        Got := TestCard.StatusField.GetValidationError(1);
+        if StrPos(Got, 'The value ''302'' is outside the allowed range') = 0 then
+            Error('other text: %1', Got);
+    end;
+}
+
+// The ErrorText parameter of OnPageBackgroundTaskError.
+codeunit 50113 "HSC Task Worker"
+{
+    trigger OnRun()
+    var
+        Response: TestHttpResponseMessage;
+        Status: Integer;
+    begin
+        Status := 302;
+        Response.HttpStatusCode := Status;
+    end;
+}
+
+page 50114 "HSC Task Card"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            field(SeenField; Seen)
+            {
+                ApplicationArea = All;
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    var
+        TaskId: Integer;
+    begin
+        CurrPage.EnqueueBackgroundTask(TaskId, Codeunit::"HSC Task Worker");
+    end;
+
+    trigger OnPageBackgroundTaskError(TaskId: Integer; ErrorCode: Text; ErrorText: Text; ErrorCallStack: Text; var IsHandled: Boolean)
+    begin
+        Seen := ErrorText;
+        IsHandled := true;
+    end;
+
+    var
+        Seen: Text;
+}
+
+codeunit 50115 "HSC Background Task"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure ErrorTextOfATask()
+    var
+        TaskCard: TestPage "HSC Task Card";
+    begin
+        TaskCard.OpenEdit();
+        if StrPos(TaskCard.SeenField.Value(), 'The value ''302'' is outside the allowed range') = 0 then
+            Error('other text: %1', TaskCard.SeenField.Value());
     end;
 }

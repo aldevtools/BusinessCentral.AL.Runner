@@ -58,6 +58,50 @@ pub(super) fn test_request_secret(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mu
     with_test_request(r, |s| Value::Boolean(s.has_secret_uri))
 }
 
+/// The languages whose texts of a refused mocked status are served.
+#[derive(Clone, Copy)]
+enum StatusTexts {
+    English,
+    German,
+    Danish,
+    French,
+}
+
+/// The texts BC shows under the session language `language`. It has translations under 44 of the 248 ids of table Windows
+/// Language and shows the English texts under all others. `None`: a translation that is not served. Measured by
+/// corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_EveryWindowsLanguage (which ids are translated, and which
+/// share their texts) and corpus-pr2818:"LT HtT Test Messages"/TestResponse_SetStatus_RefusedCodes_OtherLanguages (the texts).
+fn status_texts(language: i32) -> Option<StatusTexts> {
+    match language {
+        1031 | 3079 => Some(StatusTexts::German),
+        1030 => Some(StatusTexts::Danish),
+        1036 | 2060 | 4108 => Some(StatusTexts::French),
+        1026
+        | 1028
+        | 1029
+        | 1032
+        | 1034
+        | 1035
+        | 1038..=1046
+        | 1048..=1051
+        | 1053..=1055
+        | 1058
+        | 1060..=1063
+        | 1066
+        | 2052
+        | 2055
+        | 2058
+        | 2064
+        | 2067
+        | 2070
+        | 3076
+        | 3082
+        | 3084
+        | 9242 => None,
+        _ => Some(StatusTexts::English),
+    }
+}
+
 /// The error of a mocked status that is not one of the codes BC accepts, or `None` for an accepted one. A code from 300 to 399 is
 /// a redirect, also one that no standard defines; every other code is not valid. The error comes before the write, so the
 /// response keeps its status.
@@ -80,12 +124,10 @@ fn status_refusal(c: &dyn Ctx, n: i32) -> Option<AlError> {
     let language = c.session_locale().map_or(1033, |(language, ..)| language);
     let on_every_major = matches!(n, 299 | 418 | 599 | 0 | 999 | 1000 | -1);
     let newest_major = c.http_handler_response_measured();
-    // Under the ids of the United Kingdom and Australia the first seven keep the answer they had, unmarked: it is the same text.
-    let text_pinned = match language {
-        1033 => on_every_major || newest_major && matches!(n, 99 | 600 | 301 | 304),
-        2057 | 3081 => on_every_major,
-        _ => false,
-    };
+    let texts = status_texts(language);
+    // Under any other id with the English texts the first seven keep the answer they had, unmarked: it is the same text.
+    let text_pinned = matches!(texts, Some(StatusTexts::English))
+        && (on_every_major || language == 1033 && newest_major && matches!(n, 99 | 600 | 301 | 304));
     let raise_pinned =
         on_every_major || matches!(n, 301 | 302 | 304) || newest_major && language == 1033 && matches!(n, 99 | 600);
     let mut text_hits = HitBits::EMPTY;
@@ -95,27 +137,35 @@ fn status_refusal(c: &dyn Ctx, n: i32) -> Option<AlError> {
         text_hits = text_hits.with(Assumption::HttpMockedStatusRefused);
     }
     let redirect = (300..=399).contains(&n);
-    let message = match (language, redirect) {
-        (1033 | 2057 | 3081, true) => format!(
+    let Some(texts) = texts else {
+        return Some(AlError {
+            text_hits,
+            ..crate::native::unpinned_text_error(
+                "InvalidValue",
+                "the text of a refused mocked HTTP status code in this language",
+            )
+        });
+    };
+    let message = match (texts, redirect) {
+        (StatusTexts::English, true) => format!(
             "The value '{n}' is outside the allowed range for mocked HTTP status codes. Redirect (3**) status codes are not permitted."
         ),
-        (1033 | 2057 | 3081, false) => format!("The value '{n}' is not a valid HTTP status code."),
-        (1031, true) => format!(
+        (StatusTexts::English, false) => format!("The value '{n}' is not a valid HTTP status code."),
+        (StatusTexts::German, true) => format!(
             "Der Wert \u{201e}{n}\u{201c} liegt au\u{df}erhalb des zul\u{e4}ssigen Bereichs f\u{fc}r simulierte HTTP-Statuscodes. Weiterleitungs-Statuscodes (3**) sind nicht zul\u{e4}ssig."
         ),
-        (1031, false) => format!("Der Wert \u{201e}{n}\u{201c} ist kein zul\u{e4}ssiger HTTP-Statuscode."),
-        (1030, true) => format!(
+        (StatusTexts::German, false) => {
+            format!("Der Wert \u{201e}{n}\u{201c} ist kein zul\u{e4}ssiger HTTP-Statuscode.")
+        }
+        (StatusTexts::Danish, true) => format!(
             "V\u{e6}rdien \"{n}\" er uden for det tilladte interval for simulerede HTTP-statuskoder. Omdirigeringsstatuskoder (3**) er ikke tilladt."
         ),
-        (1030, false) => format!("V\u{e6}rdien \"{n}\" er ikke en gyldig HTTP-statuskode."),
-        _ => {
-            return Some(AlError {
-                text_hits,
-                ..crate::native::unpinned_text_error(
-                    "InvalidValue",
-                    "the text of a refused mocked HTTP status code in this language",
-                )
-            });
+        (StatusTexts::Danish, false) => format!("V\u{e6}rdien \"{n}\" er ikke en gyldig HTTP-statuskode."),
+        (StatusTexts::French, true) => format!(
+            "La valeur \u{ab}\u{a0}{n}\u{a0}\u{bb} est en dehors de la plage autoris\u{e9}e pour les codes de statut HTTP simul\u{e9}s. Les codes de statut de redirection (3**) ne sont pas autoris\u{e9}s."
+        ),
+        (StatusTexts::French, false) => {
+            format!("La valeur \u{ab}\u{a0}{n}\u{a0}\u{bb} n\u{2019}est pas un code statut HTTP valide.")
         }
     };
     Some(AlError {
