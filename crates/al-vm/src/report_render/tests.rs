@@ -469,10 +469,11 @@ fn an_app_with_a_translation_file_of_the_call_language_may_translate_the_caption
         crate::Session::new(crate::Engine::new(l.program, blocked))
     };
     let s = session(l);
-    assert!(!s.app_translates_into(object, 1033));
+    let caption = al_ir::xliff_part("Property", "Caption");
+    assert!(!s.text_may_have_unit(object, &caption, 1033));
     let mut l = al_testkit::compile(&src);
     // A translation file whose language is not known (no head read) may be of 1033.
     std::sync::Arc::make_mut(&mut l.program).apps[app].translations = true;
     let s = session(l);
-    assert!(s.app_translates_into(object, 1033));
+    assert!(s.text_may_have_unit(object, &caption, 1033));
 }

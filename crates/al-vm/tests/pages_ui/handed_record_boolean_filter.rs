@@ -672,6 +672,32 @@ codeunit 50142 T
         exit(Got);
     end;
 
+    procedure HandedInGroupThree(): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec List"; Got: Text;
+    begin
+        E."Entry No." := 1; E.Open := true; E.Insert();
+        E.FilterGroup(3);
+        E.SetRange(Open, true);
+        E.FilterGroup(0);
+        P.Trap();
+        Page.Run(Page::"Bool Rec List", E);
+        Got := P.Filter.GetFilter(Open);
+        P.Close();
+        exit(Got);
+    end;
+
+    procedure ActionOnACardTheTestFilteredToNoRow(): Text
+    var E: Record "Bool Rec Entry"; P: TestPage "Bool Rec Card"; Got: Text;
+    begin
+        E."Entry No." := 1; E.Insert();
+        P.OpenView();
+        P.Filter.SetFilter(Tag, 'X');
+        P.SetOpen.Invoke();
+        Got := P.Filter.GetFilter(Open);
+        P.Close();
+        exit(Got);
+    end;
+
     procedure ActionAfterTestPageSetFilter(): Text
     var P: TestPage "Bool Rec List"; Got: Text;
     begin
@@ -959,10 +985,28 @@ fn a_value_the_test_page_set_reads_yes_until_a_filter_is_replaced() {
 }
 
 #[test]
-fn an_action_after_a_test_page_set_filter_keeps_mains_text() {
+fn a_read_that_equals_the_plain_read_runs_under_no_assumption() {
+    // A handed filter in group 3 reads `1` without the rule too.
     take_hits();
-    assert_eq!(text(run_in(SRC, "T", "ActionAfterTestPageSetFilter")), "Yes|Yes");
-    assert!(take_hits().is_empty());
+    assert_eq!(text(run_in(SRC, "T", "HandedInGroupThree")), "1");
+    assert!(!take_hits().contains(&Assumption::TestFilterViewFilterNumber));
+}
+
+#[test]
+fn an_action_on_a_card_that_had_no_row_keeps_the_rule() {
+    // The action filtered nothing away: the Card stays open and reads on
+    // (corpus-pr2568:"LT SQZ Trap Tests"/SQZ_trap_card_step_action).
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", "ActionOnACardTheTestFilteredToNoRow")), "1");
+    assert!(take_hits().contains(&Assumption::TestFilterTestSetFilterReread));
+}
+
+#[test]
+fn an_action_that_changes_the_filters_after_a_test_page_set_filter_reads_numbers() {
+    // corpus-pr2568:"LT SQZ Trap Tests"/SQZ_trap_oview_step_action `FLAG`: both filters read 1 after the action.
+    take_hits();
+    assert_eq!(text(run_in(SRC, "T", "ActionAfterTestPageSetFilter")), "1|1");
+    assert!(take_hits().contains(&Assumption::TestFilterTestSetFilterReread));
 }
 
 #[test]
@@ -978,12 +1022,12 @@ fn an_editable_list_reads_the_number_as_every_page_does() {
 }
 
 #[test]
-fn a_temporary_page_handed_a_database_record_whose_view_has_stored_rows_keeps_mains_answer() {
-    // BC shows the stored rows of the view (HandedFilterPageFacts.al:2373 PT_Reads); the runner shows the page's own empty
-    // table (al-runner issue 10166), so the page reads as main reads it.
+fn a_temporary_page_handed_a_database_record_reads_the_number_and_keeps_mains_rows() {
+    // The filter reads the number (corpus-pr2568:"LT SQZ Trap Tests"/SQZ_trap_temp_range `FLAG`). BC shows the stored rows of
+    // the view (HandedFilterPageFacts.al:2373 PT_Reads); the runner shows the page's own empty table (al-runner issue 10166).
     take_hits();
-    assert_eq!(text(run_in(SRC, "T", "TempListHandedDatabaseRecord")), "Yes");
-    assert!(!take_hits().contains(&Assumption::TestFilterViewFilterNumber));
+    assert_eq!(text(run_in(SRC, "T", "TempListHandedDatabaseRecord")), "1");
+    assert!(take_hits().contains(&Assumption::TestFilterViewFilterNumber));
     assert_eq!(text(run_in(SRC, "T", "TempListHandedDatabaseRecordWalk")), "No");
     assert_eq!(text(run_in(SRC, "T", "TempListHandedDatabaseRecordGoToKey")), "No");
 }
@@ -1296,33 +1340,36 @@ fn a_landed_card_reads_a_number_after_the_first_set_filter_zero_or_one_over_the_
 }
 
 #[test]
-fn a_landed_card_keeps_mains_exact_read_for_every_other_text_and_order() {
+fn a_landed_card_reads_the_number_after_every_set_filter_that_replaces_a_filter() {
+    // corpus-pr2568:"LT SQZ Entry Card Tests"/SQZ_entry_landed_set_*: empty, no, 1_0, 0_0, empty_0, 0_1. A clear takes the
+    // landing's filter off, so the `0` after it replaces none and reads `No`.
     for (a, b, want) in [
         ("", "", ""),
-        ("No", "", "No"),
-        ("1", "0", "No"),
-        ("0", "0", "No"),
+        ("No", "", "0"),
+        ("1", "0", "0"),
+        ("0", "0", "0"),
         ("", "0", "No"),
-        ("0", "1", "Yes"),
+        ("0", "1", "1"),
     ] {
         assert_eq!(landed_set_filter(a, b, "", true), want, "{a:?} then {b:?}");
     }
 }
 
 #[test]
-fn a_landed_card_keeps_mains_read_when_an_action_a_move_a_write_or_a_filter_call_comes_between() {
+fn a_landed_card_reads_the_number_whatever_call_comes_between_the_set_filter_and_the_read() {
+    // corpus-pr2568:"LT SQZ Entry Card Tests"/SQZ_entry_landed_set_0_then_<chain>, one cell per line.
     for (chain, want) in [
-        ("invoke", "Yes"),
-        ("id", "No"),
-        ("first", "No"),
-        ("last", "No"),
-        ("previous", "No"),
-        ("goto", "No"),
-        ("ascending", "No"),
-        ("setcurrentkey", "No"),
-        ("asinteger", "No"),
-        // `Value` with an argument is a write (controls.rs `assign_control_value`), not a read the cells ran.
-        ("valuewrite", "No"),
+        ("invoke", "1"),
+        ("id", "0"),
+        ("first", "0"),
+        ("last", "0"),
+        ("previous", "0"),
+        ("goto", "0"),
+        ("ascending", "0"),
+        ("setcurrentkey", "0"),
+        ("asinteger", "0"),
+        // `Value` with an argument is a write (controls.rs `assign_control_value`).
+        ("valuewrite", "0"),
         ("reopen", ""),
     ] {
         assert_eq!(landed_set_filter("0", "", chain, true), want, "chain {chain}");
@@ -1338,7 +1385,8 @@ fn a_landed_card_keeps_serving_the_number_over_control_reads_and_get_filter() {
 }
 
 #[test]
-fn a_card_that_did_not_land_keeps_mains_read_after_set_filter() {
+fn a_card_no_action_filtered_reads_the_first_set_filter_as_the_record_does() {
+    // corpus-pr2568:"LT SQZ Entry Card Tests"/SQZ_entry_none_set_0 and SQZ_entry_none_set_1.
     assert_eq!(landed_set_filter("0", "", "", false), "No");
     assert_eq!(landed_set_filter("1", "", "", false), "Yes");
 }
@@ -1356,32 +1404,33 @@ fn landed_later_action(landing: &str, later: &str, field: &str) -> String {
 }
 
 #[test]
-fn a_flag_filter_a_later_action_set_is_not_the_one_the_landing_left() {
-    // Not measured: the landing left an Id filter and a later action set the Flag filter, or the landing left the Flag filter and a
-    // later action set another Boolean field's. Main's read (`No`) stays; the cells ran the SetFilter on the filter the landing left.
+fn a_flag_filter_a_later_action_set_reads_the_number_while_the_card_has_a_row() {
+    // The later action leaves no row: BC closes the Card and the SetFilter raises `The TestPage is not open.`
+    // (corpus-pr2568:"LT SQZ Entry Card Tests"/SQZ_entry_landed_three_action_open_set_0 and
+    // SQZ_entry_landed_open_action_positive_set_0). The runner keeps the Card open and reads `No` (al-runner issue 11858).
     assert_eq!(landed_later_action("three", "open", "open"), "No");
     assert_eq!(landed_later_action("open", "positive", "positive"), "No");
-    // The same field set again by a later action: the landing's record ended at that action.
-    assert_eq!(landed_later_action("open", "open", "open"), "No");
+    // The same action again: the Card keeps its row (SQZ_entry_landed_open_action_open_set_0).
+    assert_eq!(landed_later_action("open", "open", "open"), "0");
     // No later action: the cells' own sequence.
     assert_eq!(landed_later_action("open", "", "open"), "0");
 }
 
 #[test]
-fn a_call_between_the_landing_and_the_first_flag_set_filter_that_no_cell_makes_keeps_mains_read() {
+fn a_call_between_the_landing_and_the_first_flag_set_filter_does_not_change_the_reading() {
     use al_builtins::value::Value;
-    // The cells read the controls and GetFilter before the SetFilter (HandedFilterCardLanding.al :1264-:1268, :1408): those keep the serve.
+    // corpus-pr2568:"LT SQZ Entry Card Tests"/SQZ_entry_landed_<call>_set_0, one cell per line.
     for (pre, want) in [
-        ("first", "No"),
-        ("last", "No"),
-        ("previous", "No"),
-        ("goto", "No"),
-        ("setvalue", "No"),
-        ("asinteger", "No"),
-        ("setcurrentkey", "No"),
-        ("ascending", "No"),
-        ("id", "No"),
-        ("tag", "No"),
+        ("first", "0"),
+        ("last", "0"),
+        ("previous", "0"),
+        ("goto", "0"),
+        ("setvalue", "0"),
+        ("asinteger", "0"),
+        ("setcurrentkey", "0"),
+        ("ascending", "0"),
+        ("id", "0"),
+        ("tag", "0"),
         ("", "0"),
         ("value", "0"),
         ("getid", "0"),

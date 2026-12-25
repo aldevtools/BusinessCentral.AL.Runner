@@ -1856,8 +1856,7 @@ impl Session {
         }
         s.open_writes = Some(self.write_mark());
         s.card_landed = false;
-        s.card_landed_flag_field = None;
-        s.card_set_filter_fields.clear();
+        s.test_set_filter = false;
         if first_run {
             return;
         }
