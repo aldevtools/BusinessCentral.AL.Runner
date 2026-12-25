@@ -800,11 +800,7 @@ fn is_read_only(r: &Option<&mut Value>) -> bool {
 
 /// With the result used, Insert, RemoveAt, RemoveRange and Set on a read-only list answer false and leave the error
 /// they would raise as the last error (`Assumption::ListReadOnlyChange`).
-fn read_only_false_when_used(
-    c: &mut dyn Ctx,
-    read_only: bool,
-    done: Result<Value, Signal>,
-) -> Result<Value, Signal> {
+fn read_only_false_when_used(c: &mut dyn Ctx, read_only: bool, done: Result<Value, Signal>) -> Result<Value, Signal> {
     match done {
         Err(Signal::Error(e)) if read_only && c.ret_used() => {
             assume(Assumption::ListReadOnlyChange);
