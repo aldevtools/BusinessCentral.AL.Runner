@@ -5,7 +5,7 @@ DurationQuotients => {
     probe: "Corpus pull request 2825 (open), tests/al-language/types/duration/DurationDivModLargeQuotient.al, measured on a local Business Central of the 28 series, minor 5; result kinds of small values for every number type on either side: tests/al-language/types/operators-expressions/div-mod-result-type/DivDuration.al, ModDuration.al (merged, not pinned).",
     awaiting: Awaiting {
         issues: &[],
-        cases: &["corpus-pr2825:\"BV2 Duration Large\"/Duration_DivInt_Large", "corpus-pr2825:\"BV2 Duration Large\"/Duration_DivDecimal_Large", "corpus-pr2825:\"BV2 Duration Large\"/Duration_DivBigInt_Large", "corpus-pr2825:\"BV2 Duration Large\"/Duration_DivLeft_Large", "corpus-pr2825:\"BV2 Duration Large\"/Duration_Slash_LargeDurationPairs"],
+        cases: &[r#"corpus-pr2825:"BV2 Duration Large"/Duration_DivInt_Large"#, r#"corpus-pr2825:"BV2 Duration Large"/Duration_DivDecimal_Large"#, r#"corpus-pr2825:"BV2 Duration Large"/Duration_DivBigInt_Large"#, r#"corpus-pr2825:"BV2 Duration Large"/Duration_DivLeft_Large"#, r#"corpus-pr2825:"BV2 Duration Large"/Duration_Slash_LargeDurationPairs"#],
         since: "2026-12-25",
     },
 }
