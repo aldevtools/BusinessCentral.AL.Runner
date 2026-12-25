@@ -16,7 +16,7 @@
 //!   cell reads back count (`records/filter_writer.rs`): SetRange, SetFilter, a FieldRef with SetTable, and CopyFilters. A filter
 //!   SetView, Copy, SetRecFilter, SetSelectionFilter or CopyFilter wrote is not `held`: it reads as main reads it until a measured
 //!   writer or Reset replaces it, and a page that opens with one serves no TestPage SetFilter step. A Boolean or Integer filter of
-//!   the record handed to Page.Run or RunModal is `held` whatever wrote it (`page_oninit`, corpus PR 2568), and a handed Boolean
+//!   the record handed to Page.Run or RunModal is `held` whatever wrote it (`page_oninit`, corpus PR 2568), and a handed Boolean or Integer
 //!   filter serves the TestPage SetFilter step on a List over a stored table (`filter_reading_at_open`).
 //! - Only a filter a measured writer left on Rec reads as the number: the open's end, an action body that ended without a
 //!   subscriber or a page extension trigger around it, a TestPage SetFilter step the cells measured. The reading keeps the
@@ -317,20 +317,20 @@ impl Session {
         };
         // A TestPage SetFilter after a handed record is measured on a List over a stored table. Under Trap: a handed SetRange
         // on a Boolean or an Integer field (corpus: TempListOffPageBooleanFilter :709; HFS:1675, :1791, :1824, :1986). Under
-        // Trap and RunModal: a handed Boolean filter, a range or one value, whatever wrote it (corpus-pr2568:"LT SQX Handed Writer
-        // Tests", corpus pull request 2568).
+        // Trap and RunModal: a handed Boolean filter, a range or one value, and an Integer range, whatever wrote it
+        // (corpus-pr2568:"LT SQX Handed Writer Tests"; SetRecFilter hands both field types).
         let handed_modal = st.borrow().static_run_modal_with_record() && !now.is_empty();
         let handed_start = (handed_run || handed_modal)
             && list
             && !rec.borrow().temporary
             && record.is_some_and(|r| crate::records::same_filters(&r.borrow().filters, &now))
             && now.iter().all(|f| {
-                let measured = match (self.reading_kind(&table, f.field), &f.expr) {
-                    (Kind::Boolean, FilterExpr::Range(Some(_), Some(_)) | FilterExpr::Eq(_)) => true,
-                    (Kind::Integer, FilterExpr::Range(Some(_), Some(_))) => handed_run,
-                    _ => false,
-                };
-                f.group == 0 && measured
+                f.group == 0
+                    && matches!(
+                        (self.reading_kind(&table, f.field), &f.expr),
+                        (Kind::Boolean, FilterExpr::Range(Some(_), Some(_)) | FilterExpr::Eq(_))
+                            | (Kind::Integer, FilterExpr::Range(Some(_), Some(_)))
+                    )
             });
         FilterReading::PageSources {
             test_set: (fresh || handed_start) && held.len() == now.len(),
