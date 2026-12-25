@@ -187,8 +187,8 @@ impl Session {
     ///
     /// On the line below the rows of an earlier such refresh, a refresh these rules do not serve is refused: the page never
     /// stood on that line before these rules (the cells BothByRank_Three_One_First, Both_Three_TypeB1_One_First and
-    /// Both_Three_TypeY1_One_First of corpus pull request 2850 show other steps than the refresh of any other new-row line
-    /// gives). On the line of a view without rows the page stands as before these rules and keeps that refresh.
+    /// Both_Three_TypeY1_One_First of `list-header-filter-new-line` show other steps than the refresh of any other new-row
+    /// line gives). On the line of a view without rows the page stands as before these rules and keeps that refresh.
     pub(super) fn filter_refresh_from_new_line(
         &mut self,
         st: &St,
@@ -329,7 +329,7 @@ impl Session {
     }
 
     /// Whether row trigger `name` (lower case) runs code on the page: its own trigger, a page extension's, or a subscriber
-    /// of its event (corpus pull request 2850: the RecNewExtCurr, CurrExtGet, BareExtGet, RecNewExtTwo and RecNewSubCurr
+    /// of its event (`list-header-filter-new-line`: the RecNewExtCurr, CurrExtGet, BareExtGet, RecNewExtTwo and RecNewSubCurr
     /// cells show the steps of the page that declares that trigger itself).
     fn runs_row_trigger(&self, st: &St, name: &str) -> bool {
         let object = st.borrow().object as usize;
@@ -345,8 +345,8 @@ impl Session {
     }
 
     /// The client fills its rows from row `at` of the view `rows`: that row and up to 19 after it; that row again when
-    /// these were more than one; with more rows the 20th again and the rest; then the rows before it, backward (corpus
-    /// pull request 2850, the `R19`, `R20` and `R21` cells).
+    /// these were more than one; with more rows the 20th again and the rest; then the rows before it, backward (the
+    /// `R19`, `R20` and `R21` cells of `list-header-filter-new-line`).
     fn client_fill(&mut self, st: &St, line: &mut FilterLine, rows: &[Vec<Value>], at: usize) -> Result<(), Signal> {
         let end = rows.len().min(at + load_size());
         let mut order: Vec<usize> = (at..end).collect();
@@ -587,8 +587,8 @@ impl Session {
     }
 
     /// After that trigger, with or without `CurrPage.Update(false)` in it: the refresh from the line (`client_refresh`),
-    /// from the store as the trigger left it (corpus pull request 2850, the `Del*`, `Mod*`, `Add*`, `DelIns` and `Rename`
-    /// cells). `false`: the action goes on as one on any new-row line. That is a view that held no row and holds at most
+    /// from the store as the trigger left it (the `Del*`, `Mod*`, `Add*`, `DelIns` and `Rename` cells of
+    /// `list-header-filter-new-line`). `false`: the action goes on as one on any new-row line. That is a view that held no row and holds at most
     /// one (`empty_page_after_action` has it), and an action without a rule: one that changed Rec or its filters, or
     /// called `CurrPage.SaveRecord` or `CurrPage.Update(true)`.
     pub(super) fn filter_line_after_action(&mut self, st: &St) -> Result<bool, Signal> {
