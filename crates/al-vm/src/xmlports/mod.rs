@@ -552,6 +552,11 @@ impl Session {
                 .push((13, if dir == Dir::Import { "1" } else { "0" }.to_string()));
         };
         let unmark = |inst: &Inst| inst.borrow_mut().xp_text.retain(|(k, _)| *k != 13);
+        // The view every pass of a linked nested table element starts from is the one before OnPreXmlPort (`xp_linked_views`).
+        let linked = match dir {
+            Dir::Export => self.xp_linked_views(inst, &schema),
+            Dir::Import => Vec::new(),
+        };
         if let Some(r) = pre {
             mark(inst);
             self.xp_run_pre_trigger(inst, &schema, r)?;
@@ -587,7 +592,7 @@ impl Session {
         }
         Self::xp_clear_flow(inst);
         let run = match dir {
-            Dir::Export => self.xp_export(inst, &schema, ret_used),
+            Dir::Export => self.xp_export(inst, &schema, ret_used, &linked),
             Dir::Import => self.xp_import(inst, &schema, ret_used, static_form),
         };
         inst.borrow_mut().xp_text.retain(|(k, _)| *k != XP_STOPPED);
@@ -685,17 +690,9 @@ fn doc_name(schema: &Schema, c: usize) -> String {
 /// The filter group of a table element's SourceTableView: its own, as a report's DataItemTableView has.
 const XP_VIEW_GROUP: i32 = crate::reports::ITEM_VIEW_GROUP;
 
-/// The filter group of a measured root-with-lines port's link (`xp_link_filter`): BC's Link group, apart from the view's group and
-/// the caller's.
+/// The filter group of the link of a nested table element (`pass::linked_below`): BC's Link group, apart from the view's group
+/// and the caller's.
 const XP_LINK_GROUP: i32 = 4;
-
-/// The filter group of the link of linked element `n` where it is ANDed with the passed record's filters: below a measured
-/// root-with-lines element (`xp_link_filter`). `None`: the link replaces the filter of the record's current group.
-fn link_group(schema: &Schema, n: &ir::XmlNode) -> Option<i32> {
-    n.link_node
-        .filter(|&l| shape::zero_once_root_with_lines(schema, l))
-        .map(|_| XP_LINK_GROUP)
-}
 
 /// The `Instance::xp_text` kind that says an export ran on the instance (its SourceTableView keys are not set again).
 const XP_EXPORTED: u8 = 14;

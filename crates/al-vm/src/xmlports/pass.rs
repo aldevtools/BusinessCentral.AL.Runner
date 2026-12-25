@@ -1,6 +1,7 @@
 //! Table element passes of an export: the row loop, key snapshots, link filters.
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// One element per row of the table element, in the order of the table view (primary key
@@ -383,8 +384,21 @@ impl Session {
         inst: &Inst,
         schema: &Schema,
         view_keys: &[(usize, ViewKey)],
+        linked: &[(usize, ViewStart)],
     ) -> Result<(), Signal> {
         let addr = Rc::as_ptr(inst) as usize;
+        for (node, before) in linked {
+            let view = self.xp_linked_start(inst, schema, *node, before)?;
+            self.xp_pass_views.push((
+                addr,
+                *node,
+                PassView {
+                    view,
+                    pinned_key: true,
+                    started: true,
+                },
+            ));
+        }
         for node in 0..schema.xp().nodes.len() {
             let n = schema.node(node);
             if !nested_table(schema, node) || n.link_node.is_none() || !n.link_fields.is_empty() {
@@ -403,12 +417,7 @@ impl Session {
                     .any(|(i, (k, a))| *i == node && *k == r.key && *a == r.adhoc);
             let primary = !view.sorting && r.key == 0 && r.adhoc.is_none() && ascending;
             let v = PassView {
-                filters: Vec::new(),
-                filter_group: r.filter_group,
-                key: r.key,
-                adhoc: r.adhoc.clone(),
-                ascending: r.ascending,
-                field_descending: r.field_descending,
+                view: ViewStart::of(&r),
                 pinned_key: !view.order && (by_view || primary),
                 started: false,
             };
@@ -416,6 +425,39 @@ impl Session {
             self.xp_pass_views.push((addr, node, v));
         }
         Ok(())
+    }
+
+    /// The view of each linked nested table element's record as SetTableView left it ([`linked_below`]), read before OnPreXmlPort.
+    pub(super) fn xp_linked_views(&self, inst: &Inst, schema: &Schema) -> Vec<(usize, ViewStart)> {
+        (0..schema.xp().nodes.len())
+            .filter(|&node| linked_below(schema, node))
+            .filter_map(|node| {
+                let rec = self.xp_record(inst, schema.node(node)).ok()?;
+                let view = ViewStart::of(&rec.borrow());
+                Some((node, view))
+            })
+            .collect()
+    }
+
+    /// The view every pass of linked nested element `node` starts from: `before` ([`Session::xp_linked_views`]) with its
+    /// SourceTableView. What OnPreXmlPort did to the record stays on it until the first pass.
+    fn xp_linked_start(
+        &mut self,
+        inst: &Inst,
+        schema: &Schema,
+        node: usize,
+        before: &ViewStart,
+    ) -> Result<ViewStart, Signal> {
+        if schema.node(node).source_view.is_none() {
+            return Ok(before.clone());
+        }
+        let rec = self.xp_record(inst, schema.node(node))?;
+        let left = ViewStart::of(&rec.borrow());
+        before.clone().restore(&mut rec.borrow_mut());
+        self.xp_apply_source_view(inst, schema, node)?;
+        let start = ViewStart::of(&rec.borrow());
+        left.restore(&mut rec.borrow_mut());
+        Ok(start)
     }
 
     /// The start of a pass of table element `node` with LinkTable and no LinkFields below another table element: LinkTable adds no
@@ -427,9 +469,15 @@ impl Session {
     /// branch al-runtime-rs-staging-tu, corpus:"LT QR XP Container Tests" TU_LinkedKey_KeyAtFirstPass, _KeyDescendingAtFirstPass,
     /// _DescendingAtFirstPass, _ResetAtFirstPass, _KeyAtSecondPass, _KeyAtEveryPass). Filters, marks, a key or a direction of the
     /// code's own on the record at the first pass are not pinned.
+    ///
+    /// Every pass of an element with LinkFields ([`linked_below`]), the first included, starts from the one view fixed before
+    /// OnPreXmlPort: what SetTableView left and the SourceTableView. No key, direction, filter, filter group or MarkedOnly a trigger
+    /// set reaches a later pass (corpus-pr2678:"LT XTN View Tests", assumption `xmlport-text-once-element`: only a pass whose record holds another view
+    /// than that one is assumed).
     pub(super) fn xp_pass_start(&mut self, inst: &Inst, schema: &Schema, node: usize) -> Result<(), Signal> {
         let n = schema.node(node);
-        if !nested_table(schema, node) || n.link_node.is_none() || !n.link_fields.is_empty() {
+        let with_fields = linked_below(schema, node);
+        if !with_fields && (!nested_table(schema, node) || n.link_node.is_none() || !n.link_fields.is_empty()) {
             return Ok(());
         }
         let rec = self.xp_record(inst, n)?;
@@ -444,21 +492,18 @@ impl Session {
         if v.started {
             // Pinned by corpus:"LT QR XP Container Tests" TT_Confirm_Export_NpFilters, TT_Confirm_Export_NoKindFilter, TT_Confirm_Export_TwoReplies, TU_LinkedKey_KeyAtFirstPass, TU_LinkedKey_DescendingAtFirstPass (was assumption `xmlport-link-pass-reset`).
             let mut r = rec.borrow_mut();
-            r.filters = v.filters.into();
-            r.filter_group = v.filter_group;
-            r.key = v.key;
-            r.adhoc = v.adhoc;
-            r.ascending = v.ascending;
-            r.field_descending = v.field_descending;
-            r.marked_only = false;
+            if with_fields && !v.view.same_but_link(&r, n) {
+                assume(Assumption::XmlportTextOnceElement);
+            }
+            v.view.restore(&mut r);
             return Ok(());
         }
         let r = rec.borrow();
         if !v.pinned_key
-            || r.key != v.key
-            || r.adhoc != v.adhoc
-            || r.ascending != v.ascending
-            || r.field_descending != v.field_descending
+            || r.key != v.view.key
+            || r.adhoc != v.view.adhoc
+            || r.ascending != v.view.ascending
+            || r.field_descending != v.view.field_descending
         {
             return unsupported(format!(
                 "XmlPort export of table element {} (LinkTable without LinkFields below another table element) whose record has a key or direction other than its SourceTableView's sorting or the primary key ascending at the first pass (not pinned)",
@@ -471,12 +516,10 @@ impl Session {
                 n.name
             ));
         }
-        let filters = r.filters.clone();
-        let filter_group = r.filter_group;
+        let (filters, filter_group) = (r.filters.to_vec(), r.filter_group);
         drop(r);
         let e = &mut self.xp_pass_views[pos].2;
-        e.filters = filters.to_vec();
-        e.filter_group = filter_group;
+        (e.view.filters, e.view.filter_group) = (filters, filter_group);
         e.started = true;
         Ok(())
     }
@@ -487,10 +530,10 @@ impl Session {
         let Some(link) = n.link_node else { return Ok(()) };
         let rec = self.xp_record(inst, n)?;
         let parent = self.xp_record(inst, schema.node(link))?;
-        // A measured root-with-lines port: the link is ANDed with the passed record's filter on a link field (corpus PR 2361,
-        // XpRtFilters.al:33 Filter_*_LineRecord) and with the line's SourceTableView filter on it (XpRtLink.al), so it has a filter
-        // group of its own. Every other port keeps the replacing SetRange.
-        let anded = link_group(schema, n);
+        // The link of a nested element is ANDed with the passed record's filter on a link field (corpus PR 2361, XpRtFilters.al:33
+        // Filter_*_LineRecord; corpus-pr2678:"LT XTN View Tests") and with the line's SourceTableView filter on it (XpRtLink.al), and GetFilters does
+        // not show it: it has a filter group of its own. Every other link keeps the replacing SetRange.
+        let anded = linked_below(schema, node).then_some(XP_LINK_GROUP);
         for &(own, other) in &n.link_fields {
             let v = parent.borrow().fields[other].clone();
             self.ret_used = false;
@@ -555,7 +598,11 @@ impl Session {
         let n = schema.node(node);
         let rec = self.xp_record(inst, n)?;
         let t = self.table(&rec)?;
-        self.xp_link_filter(inst, schema, node)?;
+        if linked_below(schema, node) {
+            assume_link_as_left(schema, n, &rec.borrow());
+        } else {
+            self.xp_link_filter(inst, schema, node)?;
+        }
         let (key, asc) = {
             let r = rec.borrow();
             (r.key, r.ascending)
@@ -584,7 +631,7 @@ pub(crate) struct UnlinkedPass {
     pub(super) end_key: Option<String>,
 }
 
-/// The filters, key and direction of a table element record at the start of its first pass.
+/// The filters, key, direction and MarkedOnly of a table element record at the start of its first pass.
 #[derive(Clone)]
 pub(crate) struct ViewStart {
     filters: Vec<al_builtins::filter::FieldFilter>,
@@ -593,6 +640,7 @@ pub(crate) struct ViewStart {
     adhoc: Option<(usize, Vec<usize>)>,
     ascending: bool,
     field_descending: u32,
+    marked_only: bool,
 }
 
 impl ViewStart {
@@ -604,7 +652,27 @@ impl ViewStart {
             adhoc: r.adhoc.clone(),
             ascending: r.ascending,
             field_descending: r.field_descending,
+            marked_only: r.marked_only,
         }
+    }
+
+    /// Whether `r`, the record of linked element `n`, has this view, its link apart.
+    fn same_but_link(&self, r: &al_builtins::value::RecordState, n: &ir::XmlNode) -> bool {
+        let own = |list: &[al_builtins::filter::FieldFilter]| {
+            let link = |f: &&al_builtins::filter::FieldFilter| {
+                f.group == XP_LINK_GROUP && n.link_fields.iter().any(|(field, _)| *field == f.field)
+            };
+            list.iter().filter(|f| !link(f)).cloned().collect::<Vec<_>>()
+        };
+        (
+            self.filter_group,
+            self.key,
+            self.ascending,
+            self.field_descending,
+            self.marked_only,
+        ) == (r.filter_group, r.key, r.ascending, r.field_descending, r.marked_only)
+            && self.adhoc == r.adhoc
+            && crate::records::same_filters(&own(&self.filters), &own(&r.filters))
     }
 
     fn restore(self, r: &mut al_builtins::value::RecordState) {
@@ -614,7 +682,7 @@ impl ViewStart {
         r.adhoc = self.adhoc;
         r.ascending = self.ascending;
         r.field_descending = self.field_descending;
-        r.marked_only = false;
+        r.marked_only = self.marked_only;
     }
 }
 
@@ -665,22 +733,37 @@ pub(super) type ViewKey = (usize, Option<(usize, Vec<usize>)>);
 /// The view of a table element record at its first pass of an export (`Session::xp_pass_start`).
 #[derive(Clone)]
 pub(crate) struct PassView {
-    pub(super) filters: Vec<al_builtins::filter::FieldFilter>,
-    pub(super) filter_group: i32,
-    pub(super) key: usize,
-    pub(super) adhoc: Option<(usize, Vec<usize>)>,
-    pub(super) ascending: bool,
-    pub(super) field_descending: u32,
+    view: ViewStart,
     /// Whether the key at the export's start is one TU pinned (the view's sorting or the primary key, ascending).
-    pub(super) pinned_key: bool,
-    /// Whether the first pass ran (its filters are recorded).
-    pub(super) started: bool,
+    pinned_key: bool,
+    /// Whether `view` is the one each pass starts from: from the first pass on, and at once for an element with LinkFields.
+    started: bool,
 }
 
 /// Whether node `node` is a table element right below another table element.
 pub(super) fn nested_table(schema: &Schema, node: usize) -> bool {
     let n = schema.node(node);
     n.kind == ir::XmlNodeKind::Table && n.parent.is_some_and(|p| schema.node(p).kind == ir::XmlNodeKind::Table)
+}
+
+/// Whether `node` is a table element linked by LinkFields to the table element it stands right in: the shape whose view and link
+/// the cells of corpus-pr2678:"LT XTN View Tests" measure in both kinds of format (`Session::xp_pass_start`, `Session::xp_link_filter`).
+pub(super) fn linked_below(schema: &Schema, node: usize) -> bool {
+    let n = schema.node(node);
+    nested_table(schema, node) && n.link_node == n.parent && !n.link_fields.is_empty()
+}
+
+/// The rows of linked element `n` are read with the link as OnPreXmlItem left it: a Reset there removes it, and a filter of the
+/// code's own on a link field counts beside it (corpus-pr2678:"LT XTN View Tests"; that filter is pinned for `zero_once_root_with_lines`, corpus PR
+/// 2361 XpRtFilters.al:33).
+fn assume_link_as_left(schema: &Schema, n: &ir::XmlNode, r: &al_builtins::value::RecordState) {
+    let alone = n.link_fields.iter().all(|(own, _)| {
+        let on = r.filters.iter().filter(|f| f.field == *own && f.group != XP_VIEW_GROUP);
+        on.map(|f| f.group).eq([XP_LINK_GROUP])
+    });
+    if !alone && !n.link_node.is_some_and(|l| zero_once_root_with_lines(schema, l)) {
+        assume(Assumption::XmlportTextOnceElement);
+    }
 }
 
 /// What the field of a text export gives.
@@ -725,7 +808,10 @@ pub(super) fn for_each_row(
     node: usize,
     mut body: impl FnMut(&mut Session, &Inst, &Schema) -> Result<(), Signal>,
 ) -> Result<RowsRead, Signal> {
-    use al_builtins::assumptions::{Assumption, assume};
+    if linked_below(schema, node) {
+        me.xp_pass_start(inst, schema, node)?;
+        me.xp_link_filter(inst, schema, node)?;
+    }
     if me.xp_site(inst, schema, node, "onprexmlitem")? == Some(Flow::Break) {
         return Ok(RowsRead::NotStarted);
     }
