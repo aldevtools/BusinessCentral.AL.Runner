@@ -269,7 +269,7 @@ impl Session {
         // Pinned for a processing-only report with a request page (corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler).
         // One without a request page got the same answer before the entry, and its measured cells agree.
         if answered && !schema.report().processing_only {
-            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHandlerReportKinds);
+            assumptions::assume(Assumption::ReportHandlerReportKinds);
         }
         // A held SetupPrinters error is not held with a [ReportHandler] bound (`report_page_facts`).
         debug_assert!(!(answered && call.printers_error.is_some()));

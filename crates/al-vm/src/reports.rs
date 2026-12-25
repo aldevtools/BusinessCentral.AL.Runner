@@ -88,7 +88,7 @@ enum Entry {
 }
 
 /// Whether the report has a layout of any kind: DefaultLayout, a layout property or a rendering section.
-fn has_layout(report: &ir::Report) -> bool {
+pub(crate) fn has_layout(report: &ir::Report) -> bool {
     report.layout != ir::ReportLayout::None
         || report.layout_file_missing
         || report.output.iter().any(|r| r.contains("(a layout)"))

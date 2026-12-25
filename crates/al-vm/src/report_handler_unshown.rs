@@ -42,6 +42,13 @@ pub(crate) struct DroppedView {
     ended: bool,
 }
 
+impl DroppedView {
+    /// Whether the view was dropped for a run of this report instance.
+    fn is_of(&self, inst: &Inst) -> bool {
+        self.inst.ptr_eq(&Rc::downgrade(inst))
+    }
+}
+
 /// What `report_set_view` copies to a data item record besides the marks, each at its value in a new variable.
 fn has_no_view_but_marks(r: &RecordState) -> bool {
     r.filters.is_empty()
@@ -134,7 +141,7 @@ impl Session {
             .report
             .dropped_views
             .iter()
-            .position(|d| d.marked_only.is_some() && d.inst.ptr_eq(&Rc::downgrade(inst)));
+            .position(|d| d.marked_only.is_some() && d.is_of(inst));
         let Some(at) = saved else {
             return Ok(false);
         };
@@ -154,10 +161,7 @@ impl Session {
             return;
         };
         let views = &mut self.report.dropped_views;
-        let Some(d) = views
-            .iter()
-            .find(|d| d.marked_only.is_some() && d.inst.ptr_eq(&Rc::downgrade(old)))
-        else {
+        let Some(d) = views.iter().find(|d| d.marked_only.is_some() && d.is_of(old)) else {
             return;
         };
         let fresh = Value::default_for(&RtType::Codeunit(old.borrow().object));
@@ -176,7 +180,7 @@ impl Session {
 
     /// The report runs its data items: a view a hand-over dropped is missing there.
     pub(crate) fn dropped_view_runs(&mut self, inst: &Inst) {
-        self.dropped_view_seen(|d| !d.only_marks && d.inst.ptr_eq(&Rc::downgrade(inst)));
+        self.dropped_view_seen(|d| !d.only_marks && d.is_of(inst));
     }
 
     /// Code of a report or of its extension starts while the view is missing (`call_inner`): it sees that where it names the
@@ -189,7 +193,7 @@ impl Session {
             let holds = |globals: &[Value], slot: usize| {
                 matches!(globals.get(slot), Some(Value::Record(r)) if d.record.ptr_eq(&Rc::downgrade(r)))
             };
-            let of_report = |i: &Inst| d.inst.ptr_eq(&Rc::downgrade(i));
+            let of_report = |i: &Inst| d.is_of(i);
             (of_report(instance) || base.as_ref().is_some_and(of_report))
                 && engine.program.objects[object].routines[routine].body.read(|stmts| {
                     let sees = if d.only_marks { stmts_read_marks } else { stmts_name };
@@ -225,7 +229,7 @@ impl Session {
 
     /// The report was cleared: it holds no view, as if none had been given.
     pub(crate) fn dropped_view_cleared(&mut self, inst: &Inst) {
-        self.dropped_view_ends(|d| d.inst.ptr_eq(&Rc::downgrade(inst)));
+        self.dropped_view_ends(|d| d.is_of(inst));
     }
 
     /// Nothing can see any more that the views `ends` accepts were dropped, except a SaveAs, which reads a MarkedOnly one.
