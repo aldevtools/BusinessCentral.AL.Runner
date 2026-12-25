@@ -1394,7 +1394,7 @@ fn a_call_between_the_landing_and_the_first_flag_set_filter_that_no_cell_makes_k
     }
 }
 
-// ---- round 11: OnInit neither removes nor adds the note on a handed filter ----
+// ---- round 11: a handed filter reads the number whatever wrote it and whatever OnInit did ----
 
 const NOTES_SRC: &str = r#"
 table 50190 "Note Row" { fields { field(1; "No."; Integer) { } field(2; Flag; Boolean) { } } keys { key(PK; Flag, "No.") { } } }
@@ -1439,8 +1439,8 @@ codeunit 50193 T
 "#;
 
 #[test]
-fn oninit_neither_removes_nor_adds_the_writer_note_of_a_handed_filter() {
-    // corpus-pr2568:"LT SQX Handed Note Tests" (BC 28.5): the handed filter reads as after an OnInit without a write.
+fn a_handed_filter_reads_the_number_whatever_wrote_it_and_whatever_oninit_did() {
+    // corpus-pr2568:"LT SQX Handed Writer Tests" (BC 28.5).
     let get = |writer: &str, init: &str| {
         let args = vec![
             Value::Text(writer.to_string().into()),
@@ -1449,9 +1449,8 @@ fn oninit_neither_removes_nor_adds_the_writer_note_of_a_handed_filter() {
         text(run_with(NOTES_SRC, "T", "Go", args).map(|(v, _)| v))
     };
     for writer in ["RANGE", "CFILTER", "SETVIEW", "COPY", "RECFILTER"] {
-        let want = get(writer, "NONE");
-        for init in ["RESET", "SAME", "VIEW", "CFIL"] {
-            assert_eq!(get(writer, init), want, "{writer} {init}");
+        for init in ["NONE", "RESET", "SAME", "VIEW", "CFIL"] {
+            assert_eq!(get(writer, init), "1", "{writer} {init}");
         }
     }
 }

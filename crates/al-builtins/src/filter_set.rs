@@ -87,6 +87,11 @@ impl FilterSet {
         &self.unread_writer
     }
 
+    /// Ends the notes on the filters of the fields `which` names: a measured transfer of the set reads them.
+    pub fn forget_unread_writers(&mut self, which: impl Fn(usize) -> bool) {
+        self.unread_writer.retain(|k| !which(k.0));
+    }
+
     /// Whether `filter`, one of this set, is under a note of [`FilterSet::note_unread_writer`].
     pub fn has_unread_writer(&self, filter: &FieldFilter) -> bool {
         self.unread_writer.contains(&(filter.field, filter.group))

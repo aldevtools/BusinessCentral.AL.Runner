@@ -127,8 +127,17 @@ impl Session {
         let mut handed_record = false;
         if let Some((brings, view, generation)) = before {
             let rec = self.page_rec(st);
-            let mut r = rec.borrow_mut();
             handed_record = matches!(brings, Brings::HandedRecord);
+            let table = handed_record.then(|| self.table(&rec)).transpose()?;
+            let mut r = rec.borrow_mut();
+            // The handed filters of a Boolean or Integer field read as a measured writer's, whatever wrote them
+            // (corpus:"LT SQX Handed Writer Tests", corpus pull request 2568; assumption testfilter-view-filter-number).
+            // Here, before OnOpenPage: what page code writes from now on is noted again.
+            if let Some(table) = table {
+                r.filters.forget_unread_writers(|field| {
+                    matches!(table.fields[field].ty, RtType::Boolean | RtType::Integer)
+                });
+            }
             // A filter write that leaves the handed filters as they were (the same SetRange, a FilterGroup round trip) is
             // taken off too: the filter entry OnInit wrote does not stay.
             let filter_write = handed_record && r.filter_generation.get() != generation;
