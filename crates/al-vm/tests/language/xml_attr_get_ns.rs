@@ -124,7 +124,7 @@ fn a_pinned_answer_is_clean() {
 #[test]
 fn a_name_that_is_no_xml_name_refuses() {
     for name in [
-        "p:a", "a:", ":a", "", " ", "a b", "1a", "{}a", "{urn:p}", "{urn:p", "@a",
+        "p:a", "a:", ":a", "", " ", "a b", "1a", "a²", "{}a", "{urn:p}", "{urn:p", "@a",
     ] {
         let src = format!(
             "codeunit 69979 D {{ procedure F(): Text var Doc: XmlDocument; E: XmlElement; A: XmlAttribute; begin \

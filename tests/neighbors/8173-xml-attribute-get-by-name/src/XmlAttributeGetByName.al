@@ -182,6 +182,102 @@ codeunit 50100 "NB AG Tests"
     end;
 
     [Test]
+    procedure XmlLang_CollectionSet()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r');
+        E.Attributes().Set('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
+        AreEqual('No ', Get(E, 'lang'));
+    end;
+
+    [Test]
+    procedure XmlLang_SetAttribute()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r');
+        E.SetAttribute('lang', 'http://www.w3.org/XML/1998/namespace', 'en');
+        AreEqual('No ', Get(E, 'lang'));
+    end;
+
+    [Test]
+    procedure Declaration_CreatedInXmlns()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r');
+        E.Add(XmlAttribute.Create('p', 'http://www.w3.org/2000/xmlns/', 'urn:p'));
+        AreEqual('No ', Get(E, 'p'));
+    end;
+
+    [Test]
+    procedure Declaration_CollectionSet()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r');
+        E.Attributes().Set('p', 'http://www.w3.org/2000/xmlns/', 'urn:p');
+        AreEqual('No ', Get(E, 'p'));
+    end;
+
+    [Test]
+    procedure Declaration_SetAttribute()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r');
+        E.SetAttribute('p', 'http://www.w3.org/2000/xmlns/', 'urn:p');
+        AreEqual('No ', Get(E, 'p'));
+    end;
+
+    [Test]
+    procedure Xmlns_Created()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r');
+        asserterror E.Add(XmlAttribute.Create('xmlns', 'http://www.w3.org/2000/xmlns/', 'urn:d'));
+        AreEqual('Argument', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure Xmlns_SetAttribute()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r');
+        asserterror E.SetAttribute('xmlns', 'http://www.w3.org/2000/xmlns/', 'urn:d');
+        AreEqual('Argument', GetLastErrorCode());
+    end;
+
+    [Test]
+    procedure ByNamespace_DefaultDeclarationEmpty()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Result: Text;
+    begin
+        Load('<r xmlns="urn:d"/>', E);
+        if E.Attributes().Get('xmlns', '', A) then
+            Result := A.Value();
+        AreEqual('urn:d', Result);
+    end;
+
+    [Test]
+    procedure ByNamespace_DefaultDeclarationXmlns()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Result: Text;
+    begin
+        Load('<r xmlns="urn:d"/>', E);
+        if E.Attributes().Get('xmlns', 'http://www.w3.org/2000/xmlns/', A) then
+            Result := A.Value();
+        AreEqual('', Result);
+    end;
+
+    [Test]
     procedure Caller_TableProcedure()
     var
         Rec: Record "NB AG Row";
@@ -280,7 +376,7 @@ codeunit 50100 "NB AG Tests"
     end;
 
     [Test]
-    procedure Unchanged_SetAttribute_First()
+    procedure SetAttribute_First()
     var
         E: XmlElement;
     begin
@@ -316,6 +412,30 @@ codeunit 50100 "NB AG Tests"
     begin
         Load('<r a="1"/>', E);
         AreEqual('No ', Get(E, 'é'));
+    end;
+
+    [Test]
+    procedure Unchanged_DeclarationByXmlns()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+        Result: Text;
+    begin
+        Load('<r xmlns:p="urn:p"/>', E);
+        if E.Attributes().Get('p', 'http://www.w3.org/2000/xmlns/', A) then
+            Result := A.Value();
+        AreEqual('urn:p', Result);
+    end;
+
+    [Test]
+    procedure Unchanged_NamespaceUri()
+    var
+        E: XmlElement;
+        A: XmlAttribute;
+    begin
+        Load('<r xmlns="urn:d"/>', E);
+        E.Attributes().Get('xmlns', A);
+        AreEqual('', A.NamespaceUri());
     end;
 
     [Test]
@@ -423,5 +543,24 @@ codeunit 50100 "NB AG Tests"
     begin
         Load('<r xmlns:p="urn:p" p:a="ns" a="plain"/>', E);
         AreEqual('No ', Get(E, 'a b'));
+    end;
+
+    [Test]
+    procedure Refused_Superscript()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r');
+        AreEqual('No ', Get(E, 'a²'));
+    end;
+
+    [Test]
+    procedure Refused_SetXmlns()
+    var
+        E: XmlElement;
+    begin
+        E := XmlElement.Create('r');
+        E.Attributes().Set('xmlns', 'http://www.w3.org/2000/xmlns/', 'urn:d');
+        AreEqual('1', Format(E.Attributes().Count()));
     end;
 }

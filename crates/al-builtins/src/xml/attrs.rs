@@ -262,6 +262,15 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
         first = false;
         at = parent_of(&h);
     }
+    if attribute_namespace(&name, &ns).is_empty() {
+        // The open probe "XML Attribute Get By Name", XmlElement_SetAttribute_XmlnsInTheXmlnsNamespace_Throws. `Set` stops the
+        // test with an exception that nothing catches (its head comment).
+        if !by_set_attribute {
+            return unsupported("XmlAttributeCollection.Set of xmlns in the xmlns namespace");
+        }
+        assume(Assumption::XmlAttributeGetByName);
+        return Err(nav_argument());
+    }
     let attr = new_node(XData::Attribute {
         prefix: String::new(),
         local: name,
@@ -335,14 +344,14 @@ fn attrs_get_name_lookup(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]
         attrs_of(&owner).into_iter().find(|x| {
             with(
                 x,
-                |d| matches!(d, XData::Attribute { local: l, ns, .. } if l == local && ns == uri && !is_default_declaration(l, ns)),
+                |d| matches!(d, XData::Attribute { local: l, ns, .. } if l == local && attribute_namespace(l, ns) == uri),
             )
         })
     } else if may_be_ncname(&name) {
         let plain = attrs_of(&owner)
             .into_iter()
             .find(|x| has_local_name(x, &name) && !in_unprefixed_namespace(x));
-        if skips_a_namespaced_one(&owner, &name, c.ret_used() || plain.is_some()) {
+        if skips_a_namespaced_one(&owner, &name, c.ret_used() && plain.is_none()) {
             assume(Assumption::XmlAttributeGetByName);
         }
         plain
@@ -368,16 +377,13 @@ fn expanded_name(name: &str) -> Option<(&str, &str)> {
     (!uri.is_empty() && may_be_ncname(local)).then_some((uri, local))
 }
 
-/// Whether the ASCII characters of `name` allow an XML name. The others are not checked: BC takes a combining mark, which
-/// [`is_ncname`] has not, and stops the test at a superscript digit, which it has. Such a name keeps its answer, a miss.
+/// Whether the ASCII characters of `name` allow an XML name. Of the others only the superscript two is refused, at which BC was
+/// measured to stop the test. The rest keeps its answer: BC takes a combining mark, which [`is_ncname`] has not.
 fn may_be_ncname(name: &str) -> bool {
     name.chars().next().is_some_and(|c| !c.is_ascii() || is_name_start(c))
-        && name.chars().all(|c| !c.is_ascii() || is_name_char(c))
-}
-
-/// The default declaration `xmlns` is stored in the xmlns namespace; BC has it in none.
-fn is_default_declaration(local: &str, ns: &str) -> bool {
-    local == "xmlns" && ns == XMLNS_URI
+        && name
+            .chars()
+            .all(|c| if c.is_ascii() { is_name_char(c) } else { c != '\u{b2}' })
 }
 
 /// An attribute without a prefix whose local name is `name`.
@@ -392,17 +398,16 @@ fn has_local_name(x: &Handle, name: &str) -> bool {
 fn in_unprefixed_namespace(x: &Handle) -> bool {
     with(
         x,
-        |d| matches!(d, XData::Attribute { prefix, local, ns, .. } if prefix.is_empty() && !ns.is_empty() && !is_default_declaration(local, ns)),
+        |d| matches!(d, XData::Attribute { prefix, local, ns, .. } if prefix.is_empty() && !attribute_namespace(local, ns).is_empty()),
     )
 }
 
 /// Whether Get by `name` passes over an attribute only the probe measures: one in a namespace that a call made. Of the one
-/// [`set_by_set_attribute`] the pin `get_no_ns` has a miss with the result used, and a hit beside it was always answered so;
-/// `measured` tells these two from a miss as a statement.
-fn skips_a_namespaced_one(owner: &Handle, name: &str, measured: bool) -> bool {
+/// [`set_by_set_attribute`] the pin `get_no_ns` has a miss with the result used, which `pinned_form` tells.
+fn skips_a_namespaced_one(owner: &Handle, name: &str, pinned_form: bool) -> bool {
     attrs_of(owner)
         .iter()
-        .any(|x| has_local_name(x, name) && in_unprefixed_namespace(x) && !(measured && set_by_set_attribute(x)))
+        .any(|x| has_local_name(x, name) && in_unprefixed_namespace(x) && !(pinned_form && set_by_set_attribute(x)))
 }
 
 /// A Get that found nothing leaves its XmlAttribute variable empty and marked, so a later SelectNodes on it is told
@@ -415,12 +420,12 @@ fn marked_on_miss(res: &NResult, out: &Value) {
 
 /// An attribute that `XmlElement.SetAttribute(Name, NamespaceUri, Value)` made with a namespace and that still has no prefix:
 /// Get by its plain name does not find it, pinned by corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace `get_no_ns`. One
-/// made by another call is in the open probe only.
+/// made by another call, or in the xml or xmlns namespace, is in the open probe only.
 fn set_by_set_attribute(h: &Handle) -> bool {
     match &*h.borrow() {
         LibraryValue::Xml(c) => {
             c.set_with_namespace
-                && matches!(&c.data, XData::Attribute { prefix, ns, .. } if prefix.is_empty() && !ns.is_empty() && ns != XMLNS_URI)
+                && matches!(&c.data, XData::Attribute { prefix, ns, .. } if prefix.is_empty() && !ns.is_empty() && ns != XMLNS_URI && ns != XML_URI)
         }
         _ => false,
     }
@@ -438,7 +443,8 @@ pub(super) fn attr_not_found(name: &str) -> Signal {
 /// `Get(LocalName, NamespaceUri, var Attr)` finds the attribute by its local name and namespace: a prefixed attribute read
 /// from text (corpus:"LT XmT Attributes"/Attribute_Prefixed_Read#'get_p_a' `get_p_a`), one set with a namespace (corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace#'get_ns' `get_ns`, corpus:"LT XmT Attributes"/QZ_Attribute_ValueAssignment), not one in another
 /// namespace (corpus:"LT XmT Attributes"/SetGet_Attribute_Namespace#'get_wrong_ns' `get_wrong_ns`), and an unprefixed attribute is not in the default namespace (corpus:"LT XmT Attributes"/Attribute_Xmlns_Handling
-/// `get_a_default_ns`). An empty namespace URI or a qualified name is not pinned.
+/// `get_a_default_ns`). A default declaration read from text is in no namespace ([`attribute_namespace`]; for Get only the open
+/// probe "XML Attribute Get By Name" has it). An empty namespace URI or a qualified name is not pinned.
 pub(super) fn attrs_get_name_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let res = attrs_get_name_ns_lookup(c, r, a);
     marked_on_miss(&res, &a[2]);
@@ -448,6 +454,15 @@ pub(super) fn attrs_get_name_ns(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut 
 fn attrs_get_name_ns_lookup(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
     let owner = owner_of(r)?;
     let (name, uri) = (arg_text(a, 0)?, arg_text(a, 1)?);
+    let default_declaration = |x: &Handle| {
+        with(
+            x,
+            |d| matches!(d, XData::Attribute { local, ns, .. } if attribute_namespace(local, ns) != ns),
+        )
+    };
+    if name == "xmlns" && (uri.is_empty() || uri == XMLNS_URI) && attrs_of(&owner).iter().any(default_declaration) {
+        assume(Assumption::XmlAttributeGetByName);
+    }
     // An empty namespace URI finds the attribute of that name that has no namespace (corpus:"LT WD Xml Empty Ns"
     // WD_XmlAttrCollection_Set_EmptyNamespace `Get with empty namespace` Yes; corpus branch al-runtime-rs-staging-1030c). When
     // there is none (also when the name is only in a namespace) it answers No and leaves the variable as it was, and the statement
@@ -457,7 +472,7 @@ fn attrs_get_name_ns_lookup(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
         let found = attrs_of(&owner).into_iter().find(|x| {
             with(
                 x,
-                |d| matches!(d, XData::Attribute { local, ns, prefix, .. } if *local == name && ns.is_empty() && prefix.is_empty()),
+                |d| matches!(d, XData::Attribute { local, ns, prefix, .. } if *local == name && attribute_namespace(local, ns).is_empty() && prefix.is_empty()),
             )
         });
         let Some(at) = found else {
@@ -475,7 +490,7 @@ fn attrs_get_name_ns_lookup(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
     let found = attrs_of(&owner).into_iter().find(|x| {
         with(
             x,
-            |d| matches!(d, XData::Attribute { local, ns, .. } if *local == name && *ns == uri),
+            |d| matches!(d, XData::Attribute { local, ns, .. } if *local == name && attribute_namespace(local, ns) == uri),
         )
     });
     match found {

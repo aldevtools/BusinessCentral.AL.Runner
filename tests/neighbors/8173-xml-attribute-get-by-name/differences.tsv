@@ -18,3 +18,15 @@ NB AG Tests::Refused_NameWithSpace	REFUSED XmlAttributeCollection.Get of a name 
 NB AG Tests::Expanded_XmlLang	ASSUMED xml-attribute-get-by-name (corpus PR 2766 XmlAttributeCollection_Get_ExpandedName_XmlNamespace_FindsXmlLang)
 NB AG Tests::Expanded_Declaration	ASSUMED xml-attribute-get-by-name (corpus PR 2766 XmlAttributeCollection_Get_ExpandedName_XmlnsNamespace_FindsTheDeclaration)
 NB AG Tests::Expanded_DefaultDeclaration	ASSUMED xml-attribute-get-by-name (corpus PR 2766 XmlAttributeCollection_Get_ExpandedName_XmlnsNamespace_FindsTheDeclaration)
+NB AG Tests::XmlLang_CollectionSet	ASSUMED xml-attribute-get-by-name (corpus PR 2766 XmlAttributeCollection_Get_XmlLangCollectionSet_NotFoundByLocalName)
+NB AG Tests::XmlLang_SetAttribute	ASSUMED xml-attribute-get-by-name (corpus PR 2766 XmlAttributeCollection_Get_XmlLangSetAttribute_NotFoundByLocalName)
+NB AG Tests::Declaration_CreatedInXmlns	ASSUMED xml-attribute-get-by-name (corpus PR 2766 XmlAttributeCollection_Get_DeclarationCreatedXmlns_NotFoundByPrefix)
+NB AG Tests::Declaration_CollectionSet	ASSUMED xml-attribute-get-by-name (corpus PR 2766 XmlAttributeCollection_Get_DeclarationCollectionSetXmlns_NotFoundByPrefix)
+NB AG Tests::Declaration_SetAttribute	ASSUMED xml-attribute-get-by-name (corpus PR 2766 XmlAttributeCollection_Get_DeclarationSetAttributeXmlns_NotFoundByPrefix)
+NB AG Tests::Xmlns_Created	ASSUMED xml-attribute-get-by-name (corpus PR 2766 XmlAttribute_Create_XmlnsInTheXmlnsNamespace_Throws)
+NB AG Tests::Xmlns_SetAttribute	ASSUMED xml-attribute-get-by-name (corpus PR 2766 XmlElement_SetAttribute_XmlnsInTheXmlnsNamespace_Throws)
+NB AG Tests::ByNamespace_DefaultDeclarationEmpty	ASSUMED xml-attribute-get-by-name (corpus PR 2766 XmlAttributeCollection_GetWithNamespace_DefaultDeclarationParsed_IsInNoNamespace)
+NB AG Tests::ByNamespace_DefaultDeclarationXmlns	ASSUMED xml-attribute-get-by-name (corpus PR 2766 XmlAttributeCollection_GetWithNamespace_DefaultDeclarationParsed_IsInNoNamespace)
+NB AG Tests::SetAttribute_First	ASSUMED xml-attribute-get-by-name (corpus PR 2766 XmlAttributeCollection_Get_SetAttribute_NamespaceFirst_FindsTheOneWithout)
+NB AG Tests::Refused_Superscript	REFUSED XmlAttributeCollection.Get of a name that is no XML name
+NB AG Tests::Refused_SetXmlns	REFUSED XmlAttributeCollection.Set of xmlns in the xmlns namespace

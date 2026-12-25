@@ -257,6 +257,11 @@ pub(super) fn attribute_create_ns(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mu
         return unsupported("XmlAttribute.Create with a namespace and a colon in the name (not pinned)");
     }
     check_name(&local)?;
+    if attribute_namespace(&local, &ns).is_empty() {
+        // The open probe "XML Attribute Get By Name", XmlAttribute_Create_XmlnsInTheXmlnsNamespace_Throws.
+        assume(Assumption::XmlAttributeGetByName);
+        return Err(nav_argument());
+    }
     Ok(tagged(
         "XmlAttribute",
         new_node(XData::Attribute {
