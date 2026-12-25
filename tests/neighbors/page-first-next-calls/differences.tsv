@@ -17,3 +17,4 @@ PFN Tests::Served_Part_HostThereAndBack	ASSUMED page-moves-in-held-rows (corpus 
 PFN Tests::Served_Part_HostMove	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
 PFN Tests::Served_RowTriggersPage	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
 PFN Tests::Served_Temp_OpenOnFirstRow	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone run of this app)
+PFN Tests::Kept_LastSearch_Last	ASSUMED page-moves-in-held-rows (corpus PR 2821): only the flag differs, from the served Last before the search; the Last after the search answers as main
