@@ -279,18 +279,16 @@ fn a_set_of_the_first_20_characters_of_a_longer_name_is_refused() {
 
 #[test]
 fn no_match_shapes_off_the_pinned_case_are_denied() {
-    // BC 28.5 denies these (the fixture run as a standalone app); corpus PR 2487 measures the axes. The RecordRef one is
-    // the R-grant cell of "LT DR Route".RecordRef_DeleteAll_AsRecord (corpus PR 2783): set-based, no matching row.
+    // BC 28.5 denies the first two (the fixture run as a standalone app); corpus PR 2487 measures the axes. The RecordRef
+    // one was not run as this fixture: it is the R-grant cell of "LT DR Route".RecordRef_DeleteAll_AsRecord (corpus PR
+    // 2783), set-based over no matching row.
     // Assumption inherent-permissions-lower-case-letters.
     let outcome = &result("ModifyAllOfTheFilterFieldInTheTest").outcome;
     assert!(
         matches!(outcome, Outcome::Fail(why) if why.starts_with("Sorry, ")),
         "{outcome:?}"
     );
-    for test in [
-        "DeleteAllOnANonKeyFilterInTheTest",
-        "NoMatchDeleteAllThroughARecordRef",
-    ] {
+    for test in ["DeleteAllOnANonKeyFilterInTheTest", "NoMatchDeleteAllThroughARecordRef"] {
         assert_eq!(result(test).outcome, Outcome::Pass, "{test}");
     }
 }
