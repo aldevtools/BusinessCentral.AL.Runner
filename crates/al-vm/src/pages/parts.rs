@@ -2604,12 +2604,7 @@ impl Session {
                 // (`insert_untouched_new_host`: five runs in all on :2596 QN_EmptyPart_HostOpenNew).
                 self.insert_untouched_new_host(st)?;
                 let x = st.borrow().empty_part_xrec.clone().unwrap_or(x);
-                for _ in 0..2 {
-                    self.held_into_xrec(st, &x);
-                    self.land_on_new_line(st)?;
-                }
-                st.borrow_mut().blank_after_empty_last = true;
-                return Ok(Some(false));
+                return self.last_on_blank_line(st, &x);
             }
         }
         if matches!(how, PageMethod::Last | PageMethod::First) && self.find_part_view_held(st) {
@@ -2637,12 +2632,7 @@ impl Session {
                 }
                 return Ok(None);
             };
-            for _ in 0..2 {
-                self.held_into_xrec(st, &x);
-                self.land_on_new_line(st)?;
-            }
-            st.borrow_mut().blank_after_empty_last = true;
-            return Ok(Some(false));
+            return self.last_on_blank_line(st, &x);
         }
         if cursor != Cursor::Row || draft || dirty || empty {
             return Ok(None);

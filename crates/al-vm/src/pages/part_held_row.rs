@@ -15,6 +15,7 @@
 //! The triggers a part runs at the rows such a walk passes belong to `walk_parts.rs`. Entry points: `note_held_row`
 //! (`parts.rs` `sync_parts_with`), `pass_host_row` (`rows.rs` `page_go_to_key`).
 
+use super::open::StampXRec;
 use super::walk_parts::WalkParts;
 use super::*;
 use crate::records::{BeforeImage, ValidateSite};
@@ -160,7 +161,7 @@ impl Session {
 
     /// Stamps the link values of the new line of `st`. Their OnValidate reads the row the part holds, as OnNewRecord after it does:
     /// a blank record when it holds none (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `log-new`),
-    /// else the last row it stood on, one or two link fields alike (corpus PR 2803, codeunit "TBL QXT Tests"). A blank record
+    /// else the last row it stood on, each link field alike (corpus PR 2803, codeunit "TBL QXT Tests"). A blank record
     /// that a GoToKey over host rows without part rows hands on and every other row are assumed. Any other part, and a
     /// line started below a row the part shows, validates with the line as stamped.
     pub(super) fn stamp_links_on_blank_line(&mut self, st: &St, held: Option<&HeldXRec>) -> Result<(), Signal> {
@@ -202,7 +203,8 @@ impl Session {
             Some(around) if stamp_or_own => Self::assumed_fields(&around.xrec),
             None if assumed => Self::differing_fields(&before.0, &rec.borrow().fields),
             Some(_) if !assumed => {
-                let (_, (pushed, _)) = self.validating.iter().rev().find(|(h, _)| *h == handle)?;
+                // The first entry is the stamp's own: a Validate that other code nests pushes one more.
+                let (_, (pushed, _)) = self.validating.iter().find(|(h, _)| *h == handle)?;
                 Self::differing_fields(pushed, &before.0)
             }
             _ => return None,
@@ -215,8 +217,30 @@ impl Session {
         Some(xrec)
     }
 
+    /// `Last()` on a part that shows no row: two landings on its blank line, each reading the row the part holds
+    /// (`part_last_first`). It answers No.
+    pub(super) fn last_on_blank_line(&mut self, st: &St, held: &HeldXRec) -> Result<Option<bool>, Signal> {
+        for _ in 0..2 {
+            self.held_into_xrec(st, held);
+            if let Some(e) = self.land_on_new_line_as(st, StampXRec::Held(held))? {
+                return Err(Signal::Error(e));
+            }
+        }
+        st.borrow_mut().blank_after_empty_last = true;
+        Ok(Some(false))
+    }
+
+    /// The row xRec of `st` holds now, with the fields of it that are assumed.
+    pub(super) fn held_in_xrec(&self, st: &St) -> HeldXRec {
+        HeldXRec {
+            row: self.page_xrec_fields(st),
+            assumed: self.assumed_xrec_fields(st),
+        }
+    }
+
     /// The row `st` holds as it lands on a blank line: the one its host's move handed on, else xRec, the row it stood on.
-    /// `New()` on that line reads the same row; main gives it the new line there, so its link values count as assumed too.
+    /// `New()` on that line reads the same row; main gives it the new line there, so its link values count as assumed too,
+    /// unless the blank line the host left is a blank record like the row the part holds: main gives a blank record then.
     pub(super) fn held_row_on_blank_landing(&mut self, st: &St) -> Result<HeldXRec, Signal> {
         let handed_on = st.borrow().held_row.clone();
         let Some(HeldRow {
@@ -225,13 +249,13 @@ impl Session {
             pinned,
         }) = handed_on
         else {
-            return Ok(HeldXRec {
-                row: self.page_xrec_fields(st),
-                assumed: self.assumed_xrec_fields(st),
-            });
+            return Ok(self.held_in_xrec(st));
         };
         if !pinned {
             held.assumed = Self::differing_fields(&held.row, &blank_line);
+            if self.blank_held_xrec(st, &held.row).is_some() && Self::same_values(&held.row, &blank_line) {
+                return Ok(held);
+            }
             for (pos, value) in self.filter_stamps(st)?.1 {
                 if !Self::same_values(&held.row[pos..=pos], &[value]) {
                     held.assumed.add(pos);

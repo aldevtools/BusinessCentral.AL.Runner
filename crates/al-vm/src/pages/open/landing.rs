@@ -1,4 +1,5 @@
 use super::super::blank_record::{Cause, NoRow};
+use super::super::part_held_row::HeldXRec;
 use super::first_row_which::Forward;
 use super::*;
 use al_builtins::record_op::RecordOp;
@@ -12,6 +13,17 @@ pub(in crate::pages) enum Landing {
     NewRecordFailed(Box<al_builtins::native::AlError>),
     /// An OnNewRecordEvent subscriber raised.
     NewRecordEventFailed(Box<al_builtins::native::AlError>),
+}
+
+/// The xRec a landing on a new line validates its stamped key values with.
+#[derive(Clone, Copy)]
+pub(in crate::pages) enum StampXRec<'a> {
+    /// The line as stamped; a blank record on a part whose xRec is blank.
+    OfPage,
+    /// A blank record, the values in primary key order: a top-level page, only the cells of `empty_view_open.rs`.
+    EmptyViewCell,
+    /// The row a part on its untouched blank line holds (`part_held_row.rs` `stamp_links_on_blank_line`).
+    Held(&'a HeldXRec),
 }
 
 impl Session {
@@ -495,7 +507,7 @@ impl Session {
     /// Card_OpenEdit_EmptyTable). An error it or OnAfterGetCurrRecord raises there is not pinned for these shapes, so it is
     /// refused (`blank_record.rs` `land_blank_record` serves the error of the landing it owns).
     pub(in crate::pages) fn land_on_new_line_over_empty_view(&mut self, st: &St) -> Result<(), Signal> {
-        match self.land_on_new_line_staged(st, false) {
+        match self.land_on_new_line_staged(st, StampXRec::OfPage) {
             Ok(Landing::Done) => Ok(()),
             Ok(Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) | Landing::StampFailed(e)) => {
                 Self::refuse_empty_view_landing_error(Err(Signal::Error(e)))
@@ -515,21 +527,20 @@ impl Session {
     }
 
     pub(in crate::pages) fn land_on_new_line(&mut self, st: &St) -> Result<(), Signal> {
-        match self.land_on_new_line_as(st, false)? {
+        match self.land_on_new_line_as(st, StampXRec::OfPage)? {
             Some(e) => Err(Signal::Error(e)),
             None => Ok(()),
         }
     }
 
-    /// `land_on_new_line`; `empty_view_cell`: a top-level page validates its stamped key values with a blank xRec, in primary
-    /// key order (only the cells of `empty_view_open.rs` ask it). An error of that validation comes back as `Some`, before
-    /// OnNewRecord runs.
-    pub(super) fn land_on_new_line_as(
+    /// `land_on_new_line`, the stamped key values validated with `seen` as xRec. An error of that validation comes back as
+    /// `Some`, before OnNewRecord runs.
+    pub(in crate::pages) fn land_on_new_line_as(
         &mut self,
         st: &St,
-        empty_view_cell: bool,
+        seen: StampXRec,
     ) -> Result<Option<Box<al_builtins::native::AlError>>, Signal> {
-        match self.land_on_new_line_staged(st, empty_view_cell)? {
+        match self.land_on_new_line_staged(st, seen)? {
             Landing::Done => Ok(None),
             Landing::StampFailed(e) => Ok(Some(e)),
             Landing::NewRecordFailed(e) | Landing::NewRecordEventFailed(e) => Err(Signal::Error(e)),
@@ -541,7 +552,7 @@ impl Session {
     pub(in crate::pages) fn land_on_new_line_staged(
         &mut self,
         st: &St,
-        empty_view_cell: bool,
+        seen: StampXRec,
     ) -> Result<Landing, Signal> {
         // A repeater whose Editable is false or true by its value is pinned (`repeater_line`; New() on a repeater that says
         // false lands on a blank row and raises nothing, corpus:"LT Y65 RO Tests"/Y65_RO_List `new=ok:`).
@@ -572,12 +583,6 @@ impl Session {
             s.typed_before_key = false;
         }
         self.failed_step_arrives_on_new_line(st)?;
-        let held = self.page_xrec_fields(st);
-        let blank_held = if st.borrow().host.is_some() {
-            self.blank_held_xrec(st, &held)
-        } else {
-            None
-        };
         // The blank line of a part is a started record: the client runs NewRecord when it becomes
         // current (corpus testpage/TestPagePartDraftLineLink.al:LinkedPart_DraftLine_*,
         // corpus:"ONRC Tests"). A top-level list does the same, and both then
@@ -585,13 +590,17 @@ impl Session {
         // 258-273 TopLevelList_BlankLine_RunsOnNewRecord, Part_BlankLine_RunsOnNewRecord).
         // A part whose host record is not saved yet links to a blank value, which is validated like any other
         // (pages/parts/PartLineBeforeHostKey.al:398, :400; see `sync_part`).
-        let stamped = match blank_held {
-            None if empty_view_cell => {
+        let stamped = match seen {
+            StampXRec::Held(held) => self.stamp_links_on_blank_line(st, Some(held)),
+            StampXRec::EmptyViewCell => {
                 let blank = self.initial_fields(table).into_vec();
                 self.stamp_from_filters_seen_as_in(st, blank, super::part_links::StampOrder::PrimaryKey, false)
             }
-            Some(before) => self.stamp_from_filters_seen_as(st, before, false),
-            None => self.stamp_from_filters(st, true),
+            StampXRec::OfPage => {
+                let held = st.borrow().host.is_some().then(|| self.held_in_xrec(st));
+                let blank = held.filter(|h| self.blank_held_xrec(st, &h.row).is_some());
+                self.stamp_links_on_blank_line(st, blank.as_ref())
+            }
         };
         match stamped {
             Err(Signal::Error(e)) => return Ok(Landing::StampFailed(e)),

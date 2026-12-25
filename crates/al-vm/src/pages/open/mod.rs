@@ -16,7 +16,7 @@ pub(crate) use first_row_which::FirstRowLanding;
 pub(in crate::pages) use first_row_which::Forward;
 mod handed_moved;
 mod landing;
-pub(in crate::pages) use landing::Landing;
+pub(in crate::pages) use landing::{Landing, StampXRec};
 mod modal_card_find;
 mod or_group;
 mod page_open;
