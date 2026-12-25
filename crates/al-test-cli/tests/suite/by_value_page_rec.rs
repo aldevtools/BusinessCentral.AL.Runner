@@ -1,7 +1,8 @@
 //! A page's `Rec` handed by value from the page's own code (al-runner issue 8596, shapes 1 and 3), and a temporary record with
 //! an ad hoc key handed by value to a parameter that is not temporary (al-runner issue 9662). The copy has the view of a fresh
 //! record in the shapes corpus PR 1691 (record/filters/ByValuePageProcedureView.al, open) measures, flagged by
-//! `by-value-page-rec` and `by-value-temporary-adhoc-key`. The shapes it does not measure keep main's answer. The AL is the
+//! `by-value-page-rec` and `by-value-temporary-adhoc-key`. Shapes beyond them run through `by-value-record-copy`, and their
+//! expected results are what Business Central of the 27 and 28 series showed; the others keep main's answer. The AL is the
 //! neighbor app's (byvalue-page-callee of runner PR 9683), one copy: objects after the probe's, a log table in place of its
 //! SingleInstance log.
 
@@ -26,29 +27,61 @@ fn a_page_rec_handed_from_its_page_code_gets_a_fresh_view_in_the_measured_shapes
     check(&o, &want);
 }
 
-/// Each neighbor that keeps main's refusal runs in a test codeunit of its own: a test after a refused one of the same
-/// codeunit is not trusted, which would hide whether its own shape refuses.
+/// Each neighbor runs in a test codeunit of its own. Main refused each one; assumption `by-value-record-copy` serves it, and
+/// its expected failure is what Business Central of the 27 and 28 series showed.
 #[test]
-fn the_page_rec_shapes_no_cell_measures_keep_the_refusal() {
+fn the_page_rec_neighbor_shapes_give_business_centrals_failure() {
     let neighbors = [
-        ("BVPG N Card Proc", "Card_OwnLocalProc_Refused", false),
-        ("BVPG N Card RowProc", "Card_RowProcRow_Refused", false),
-        ("BVPG N List PK", "List_PrimaryKeyGroup0_OwnLocalProc_Refused", false),
-        ("BVPG N Action G0", "Worksheet_Action_Group0_RowProcRow_Refused", false),
-        ("BVPG N Action Via", "Worksheet_ActionViaPageProc_Refused", false),
-        ("BVPG N Local Rec", "Worksheet_LocalRecord_Refused", false),
-        ("BVPG N Two Params", "Worksheet_RowProcRowTwoParams_Refused", false),
+        (
+            "BVPG N Card Proc",
+            "Card_OwnLocalProc_Refused",
+            r#"Fail("grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3")"#,
+        ),
+        (
+            "BVPG N Card RowProc",
+            "Card_RowProcRow_Refused",
+            r#"Fail("grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3")"#,
+        ),
+        (
+            "BVPG N List PK",
+            "List_PrimaryKeyGroup0_OwnLocalProc_Refused",
+            r#"Fail("grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3")"#,
+        ),
+        (
+            "BVPG N Action G0",
+            "Worksheet_Action_Group0_RowProcRow_Refused",
+            r#"Fail("grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3")"#,
+        ),
+        (
+            "BVPG N Action Via",
+            "Worksheet_ActionViaPageProc_Refused",
+            r#"Fail("grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3")"#,
+        ),
+        (
+            "BVPG N Local Rec",
+            "Worksheet_LocalRecord_Refused",
+            r#"Fail("grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3")"#,
+        ),
+        (
+            "BVPG N Two Params",
+            "Worksheet_RowProcRowTwoParams_Refused",
+            r#"Fail("xgrp=0 key=Head No.,Line No. f={} g2={} g4={} n=3")"#,
+        ),
         (
             "BVPG N Line Filter G0",
             "Worksheet_RowProcRowSecondKeyFieldGroup0_Refused",
-            false,
+            r#"Fail("grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3")"#,
         ),
-        ("BVPG N Three Params", "Worksheet_RowProcRowThreeParams_Refused", false),
+        (
+            "BVPG N Three Params",
+            "Worksheet_RowProcRowThreeParams_Refused",
+            r#"Fail("8grp=0 key=Head No.,Line No. f={} g2={} g4={} n=3")"#,
+        ),
     ];
     let outcomes: Vec<_> = neighbors.iter().flat_map(|(codeunit, ..)| run(SRC, codeunit)).collect();
     let want: Vec<_> = neighbors
         .iter()
-        .map(|&(_, name, flagged)| (name, VIEW_REFUSED, flagged))
+        .map(|&(_, name, outcome)| (name, outcome, true))
         .collect();
     check(&outcomes, &want);
 }
@@ -68,7 +101,11 @@ fn a_temporary_record_with_an_ad_hoc_key_gives_a_stored_parameter_the_primary_ke
             PASS,
             false,
         ),
-        ("TemporaryDeclaredKey_ToStoredParameter_KeepsMain", PASS, false),
+        (
+            "TemporaryDeclaredKey_ToStoredParameter_KeepsMain",
+            r#"Fail("temp=No key=Head No.,Line No. view=VERSION(1) SORTING(Head No.,Line No.)")"#,
+            true,
+        ),
         ("TemporaryAdHocKey_TestCodeunitOwnLocal_KeepsMain", PASS, false),
         ("TemporaryAdHocKeyHeadNoFilter_ToStoredParameter_Flagged", PASS, true),
         ("TemporaryAdHocKeyOnKeyField_ToStoredParameter_KeepsMain", PASS, false),
