@@ -1,8 +1,8 @@
 PageRunUnopenedRefIntoVariant => {
     id: "page-run-unopened-ref-into-variant",
-    assumed: "`Page.Run(Card, V)` with a Variant that holds a RecordRef that is not open (never opened, after Open(0), closed, after a Get of a blank RecordId or of a missing row) raises the Conversion error, whatever way the RecordRef came into the Variant: `V := R`, passed directly to a by-value Variant parameter, returned by a function (as a RecordRef or as a Variant), read from an array of RecordRef or of Variant or from a copied array, read from a List or a Dictionary, chosen by a ternary, copied from another Variant or another RecordRef; and whatever table it was closed on or its Get looked in. The pinned corpus has `V := R` on the page's own table only (corpus:\"LT RUO Page Run Tests\"/Card_NeverOpened and the four other states there); a RecordRef that is not open does not keep how it came there, so those answers are flagged too. A RecordRef bound to a `var` Variant parameter refuses, as on main: BC does not compile that call.",
+    assumed: "`Page.Run(Card, V)` with a Variant that holds a RecordRef that is not open (never opened, after Open(0), closed, after a Get of a blank RecordId or of a missing row) raises the Conversion error, whatever way the RecordRef came into the Variant: `V := R`, passed directly to a by-value Variant parameter, returned by a function (as a RecordRef or as a Variant), read from an array of RecordRef or of Variant or from a copied array, read from a List or a Dictionary (Get, GetRange, Values, foreach, the old value of Set), through an event parameter, handed back by a `var` RecordRef parameter, chosen by a ternary, copied from another Variant or another RecordRef, taken out of a Variant, or by a chain of these steps (an interface method counts as a function); and whatever table it was closed on or its Get looked in. The pinned corpus has `V := R` on the page's own table only (corpus:\"LT RUO Page Run Tests\"/Card_NeverOpened and the four other states there); a RecordRef that is not open does not keep how it came there, so those answers are flagged too. A RecordRef bound to a `var` Variant parameter refuses, as on main: BC does not compile that call.",
     tests: "No Microsoft test (al-runner issue 10647, review of PR 11682).",
-    probe: "Written: corpus PR 2757 (open), tests/al-language/datatypes/recordref/data-type/LTRUOProbe.Codeunit.al, 19 tests of 7 states each, green on a local Business Central 28 container; its CI measures every supported major. Must-not-compile case 6216 there: a RecordRef passed to a `var` Variant parameter (AL0133).",
+    probe: "Written: corpus PR 2757 (open), tests/al-language/datatypes/recordref/data-type/LTRUOProbe.Codeunit.al, 27 tests of 7 states each, green on a local Business Central 28 container; its CI measures every supported major. Must-not-compile case 6216 there: a RecordRef passed to a `var` Variant parameter (AL0133).",
     awaiting: Awaiting {
         issues: &[10647],
         cases: &[
@@ -25,6 +25,14 @@ PageRunUnopenedRefIntoVariant => {
             r#"corpus-pr2757:"LT RUO Page Run Tests"/Card_NotOpen_DictionaryGetResult"#,
             r#"corpus-pr2757:"LT RUO Page Run Tests"/Card_NotOpen_ArrayCopied"#,
             r#"corpus-pr2757:"LT RUO Page Run Tests"/Card_NotOpen_ArrayByValue"#,
+            r#"corpus-pr2757:"LT RUO Page Run Tests"/Card_NotOpen_ListGetRange"#,
+            r#"corpus-pr2757:"LT RUO Page Run Tests"/Card_NotOpen_ListSetOldValue"#,
+            r#"corpus-pr2757:"LT RUO Page Run Tests"/Card_NotOpen_DictionaryValues"#,
+            r#"corpus-pr2757:"LT RUO Page Run Tests"/Card_NotOpen_DictionarySetOldValue"#,
+            r#"corpus-pr2757:"LT RUO Page Run Tests"/Card_NotOpen_TakenOutOfVariant"#,
+            r#"corpus-pr2757:"LT RUO Page Run Tests"/Card_NotOpen_VarParameterBack"#,
+            r#"corpus-pr2757:"LT RUO Page Run Tests"/Card_NotOpen_EventVariant"#,
+            r#"corpus-pr2757:"LT RUO Page Run Tests"/Card_NotOpen_EventRecordRef"#,
         ],
         since: "2026-12-24",
     },

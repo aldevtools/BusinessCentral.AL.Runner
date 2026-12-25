@@ -626,8 +626,8 @@ impl<'a> Compiler<'a> {
                 };
                 self.var_arg_writes(args);
                 let (arg_regs, site_args) = self.arg_regs(args)?;
-                self.end_try_args(guard);
                 self.note_refs_into_var_variant((*object, *routine), args, &arg_regs);
+                self.end_try_args(guard);
                 self.chunk.calls.push(CallSite {
                     object: *object,
                     routine: *routine,
@@ -944,27 +944,22 @@ impl<'a> Compiler<'a> {
         Ok((regs, out))
     }
 
-    /// Notes at run time each argument that is a RecordRef variable or array element and goes to a `var` Variant parameter of
-    /// `callee` (object, routine): `VariantRefs::note_bound_to_var`. `regs`: the registers of `args`.
+    /// Notes at run time each argument of a call that hands a RecordRef place to a `var` Variant parameter of `callee` (object,
+    /// routine): `VariantRefs::note_bound_to_var`. `regs`: the registers of `args`.
     fn note_refs_into_var_variant(&mut self, callee: (usize, usize), args: &[ir::Arg], regs: &[u16]) {
-        let r = &self.program.objects[callee.0].routines[callee.1];
-        let is_ref = |t: &RtType| matches!(t, RtType::Library(al_builtins::library_kind::LibraryKind::RecordRef));
-        let bound: Vec<u16> = (args.iter().zip(regs).enumerate())
-            .filter(|(i, (a, _))| {
-                r.by_var.get(*i) == Some(&true)
-                    && matches!(r.locals.get(*i).map(|s| &s.ty), Some(RtType::Variant))
-                    && match a {
-                        ir::Arg::Ref(ir::Place::Index(base, _)) => {
-                            matches!(self.variable_ty(base), Some(RtType::Array(_, t)) if is_ref(t))
-                        }
-                        ir::Arg::Ref(p) => self.variable_ty(p).is_some_and(is_ref),
-                        ir::Arg::Value(_) => false,
-                    }
-            })
-            .map(|(_, (_, r))| *r)
-            .collect();
-        for r in bound {
-            self.aux(AuxSite::RefIntoVarVariant, r, r);
+        let program = self.program;
+        let r = &program.objects[callee.0].routines[callee.1];
+        for (i, (a, reg)) in args.iter().zip(regs).enumerate() {
+            let into_var_variant =
+                r.by_var.get(i) == Some(&true) && matches!(r.locals.get(i).map(|s| &s.ty), Some(RtType::Variant));
+            // A variable known to be a Variant is what BC takes there; the type of every other place is read at run time.
+            if let ir::Arg::Ref(place) = a
+                && into_var_variant
+                && !matches!(self.variable_ty(place), Some(RtType::Variant))
+            {
+                let place = place.clone();
+                self.aux(AuxSite::IntoVarVariant { place }, *reg, *reg);
+            }
         }
     }
 
@@ -1711,7 +1706,8 @@ impl<'a> Compiler<'a> {
         Ok(true)
     }
 
-    /// Ends the `Op::TryArgs` at `guard` here: the arguments of the call are evaluated.
+    /// Ends the `Op::TryArgs` at `guard` here: the arguments of the call are evaluated. `Op::Call` must be the next instruction:
+    /// a trapped error of an argument skips exactly that one (`Session::op_try_args`).
     fn end_try_args(&mut self, guard: Option<usize>) {
         let Some(at) = guard else { return };
         let here = self.here();

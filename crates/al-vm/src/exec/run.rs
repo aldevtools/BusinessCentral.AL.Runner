@@ -890,8 +890,12 @@ impl Session {
                 self.var_param_store(f, *i, *store, &v)?;
                 v
             }
-            AuxSite::RefIntoVarVariant => {
-                self.variant_refs.note_bound_to_var(&v);
+            AuxSite::IntoVarVariant { place } => {
+                if let Value::Library(al_builtins::library_kind::LibraryKind::RecordRef, h) = &v
+                    && matches!(self.place_type(place, f), al_builtins::value::RtType::Library(_))
+                {
+                    self.variant_refs.note_bound_to_var(h);
+                }
                 v
             }
             AuxSite::TddStub { stub, ty } => {

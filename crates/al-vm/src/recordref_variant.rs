@@ -43,7 +43,7 @@ pub(crate) struct VariantRefs {
     typed_aliases: Vec<(WeakLib, WeakLib, PairMade)>,
     /// RecordRef handles a Variant holds (`variant_copy`): a RecordRef assigned from one makes no typed alias.
     variant_held: Vec<WeakLib>,
-    /// RecordRef handles that were not open when a call bound a RecordRef to a `var` Variant parameter (`note_bound_to_var`).
+    /// RecordRef handles that a call bound to a `var` Variant parameter (`note_bound_to_var`).
     bound_to_var: Vec<WeakLib>,
     /// RecordRef handles the write-back of a `var` parameter handed back (`note_handed_back`): a GetTable on a buffer one of
     /// them holds runs through an assumption (`install_get_table_buffer`).
@@ -292,17 +292,14 @@ impl VariantRefs {
             .filter(|(h, _)| holds_buffer(h, current))
     }
 
-    /// Notes the RecordRef `v`, a RecordRef place a call binds to a `var` Variant parameter (`AuxSite::RefIntoVarVariant`), when it
-    /// is not open. BC does not compile that call (AL0133, corpus PR 2757, must-not-compile 6216), the checker lets it through:
-    /// `Page.Run` of it refuses (`unopened_refs.rs`). A Variant shares the handle of a RecordRef that is not open (`own_copy`),
-    /// so the note holds for every Variant that has it.
-    pub(crate) fn note_bound_to_var(&mut self, v: &Value) {
-        if let Value::Library(LibraryKind::RecordRef, h) = v
-            && al_builtins::recordref_closed::not_open(&h.borrow())
-            && !self.bound_to_var(h)
-        {
+    /// Notes `handle`, the RecordRef of a RecordRef place that a call binds to a `var` Variant parameter
+    /// (`AuxSite::IntoVarVariant`). BC does not compile that call (AL0133, corpus PR 2757, must-not-compile 6216), the checker lets
+    /// it through: `Page.Run` of it refuses once it is not open (`unopened_refs.rs`). A Variant shares the handle of a RecordRef
+    /// that is not open (`own_copy`), so the note holds for every Variant that has it.
+    pub(crate) fn note_bound_to_var(&mut self, handle: &Lib) {
+        if !self.bound_to_var(handle) {
             self.bound_to_var.retain(|h| h.strong_count() > 0);
-            self.bound_to_var.push(Rc::downgrade(h));
+            self.bound_to_var.push(Rc::downgrade(handle));
         }
     }
 
