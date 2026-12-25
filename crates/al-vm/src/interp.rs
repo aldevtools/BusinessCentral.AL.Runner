@@ -2014,24 +2014,7 @@ impl Session {
         if how == Store::Assign && self.assign_notification(p, &v, f)? {
             return Ok(());
         }
-        // `:=` between FilterPageBuilders copies the control collection and shares the records
-        // (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
-        let v = match v {
-            Value::Library(al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => Value::Library(
-                al_builtins::library_kind::LibraryKind::FilterPageBuilder,
-                filterpage::copy_for_assignment(&cell),
-            ),
-            // `:=` from a KeyRef cleared after it held a key (`recordref_closed::keyref_assigned_copy`); a builtin's write-back
-            // (`Clear` itself) keeps the handle.
-            Value::Library(al_builtins::library_kind::LibraryKind::KeyRef, cell) if assign => {
-                let copy = al_builtins::recordref_closed::keyref_assigned_copy(&cell.borrow());
-                Value::Library(
-                    al_builtins::library_kind::LibraryKind::KeyRef,
-                    copy.map_or(cell, |c| Rc::new(std::cell::RefCell::new(c))),
-                )
-            }
-            v => v,
-        };
+        let v = handle_as_stored(v, assign);
         // `:=` between records copies the fields into the target record (ADR-010); the target keeps its own SecurityFiltering
         // (corpus:"LT AC Attributes"/PX_Attr_SecurityFiltering_ClearAndAssign).
         if let Value::Record(src) = &v {
@@ -2823,6 +2806,27 @@ pub(crate) fn date_key(v: &Value) -> i64 {
 /// The Date a [`date_key`] stands for.
 pub(crate) fn date_of_key(k: i64) -> Value {
     Value::Date((k.div_euclid(2)) as i32, k.rem_euclid(2) == 1)
+}
+
+/// `:=` between FilterPageBuilders copies the control collection and shares the records
+/// (corpus pages/filterpagebuilder/TestFilterPageBuilder.al:FilterPageBuilder_Assignment_*).
+fn handle_as_stored(v: Value, assign: bool) -> Value {
+    match v {
+        Value::Library(al_builtins::library_kind::LibraryKind::FilterPageBuilder, cell) => Value::Library(
+            al_builtins::library_kind::LibraryKind::FilterPageBuilder,
+            filterpage::copy_for_assignment(&cell),
+        ),
+        // `:=` from a KeyRef cleared after it held a key (`recordref_closed::keyref_assigned_copy`); a builtin's write-back
+        // (`Clear` itself) keeps the handle.
+        Value::Library(al_builtins::library_kind::LibraryKind::KeyRef, cell) if assign => {
+            let copy = al_builtins::recordref_closed::keyref_assigned_copy(&cell.borrow());
+            Value::Library(
+                al_builtins::library_kind::LibraryKind::KeyRef,
+                copy.map_or(cell, |c| Rc::new(std::cell::RefCell::new(c))),
+            )
+        }
+        v => v,
+    }
 }
 
 /// A value whose store into a local [`Session::write_as_general`] makes as it is, through `option_param_store` only: a
