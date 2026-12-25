@@ -1053,9 +1053,9 @@ pub(crate) struct ReportState {
     /// The report instances whose request page OnInit ran before their `[ReportHandler]` was called: a run the handler starts
     /// does not run it again (corpus:"LT AE Report Handler Calls"/Handler_RunsReport).
     pub(crate) rp_init_by_handler: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// The reports (object indexes) whose `[ReportHandler]` runs now for a run with the request page, of those that are not
-    /// processing-only, innermost last.
-    pub(crate) handed_with_page: Vec<usize>,
+    /// The reports (object indexes) whose `[ReportHandler]` runs now, of those that are not processing-only, innermost last, and
+    /// whether the run handed over showed its request page.
+    pub(crate) handed_over: Vec<(usize, bool)>,
     /// The views of record arguments that hand-overs to a `[ReportHandler]` dropped and nothing has seen missing.
     pub(crate) dropped_views: Vec<crate::report_handler_unshown::DroppedView>,
     /// For each report body running, innermost last: how it was started, which says what `CurrReport.Preview()` answers.

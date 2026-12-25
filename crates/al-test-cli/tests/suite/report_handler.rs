@@ -50,6 +50,12 @@ report 61508 "RH Closing"
         trigger OnClosePage() var L: Codeunit "RH Log"; begin L.Add('RP OnClosePage'); end;
     }
 }
+report 61509 "RH Batch"
+{
+    ProcessingOnly = true;
+    PreviewMode = PrintLayout;
+    requestpage { }
+}
 report 61503 "RH Layout"
 {
     dataset { dataitem(Row; "RH Row") { column(Id; Id) { } } }
@@ -192,4 +198,35 @@ fn a_save_as_with_parameters_in_the_handler_runs_no_trigger_of_a_page_with_on_cl
         [Test] [HandlerFunctions('SaveHandler')] procedure WithOnClosePage() var R: Record \"RH Row\"; begin Seed(); R.Get(2); R.Mark(true);
             R.MarkedOnly(true); Report.Run(Report::\"RH Closing\", false, false, R); Check('row 2;', L.Take()); end;";
     assert_eq!(marks(tests), [vec![]]);
+}
+
+/// A processing-only report that declares a layout property (corpus/tests/al-language/pages/properties/03-report-props.al:7) is
+/// handed over as main does it: the entry about reports with a layout is not for it.
+#[test]
+fn a_processing_only_report_with_a_layout_property_stays_a_clean_pass() {
+    let tests = "[ReportHandler] procedure BatchHandler(var R: Report \"RH Batch\") begin L.Add('batch-handler'); end;
+        [Test] [HandlerFunctions('BatchHandler')] procedure Batch() begin Seed(); Report.Run(Report::\"RH Batch\");
+            Check('batch-handler;', L.Take()); end;";
+    assert_eq!(marks(tests), [vec![]]);
+}
+
+/// The handler of a dataset report runs that report again and gets the run too. This rests on `report-handler-nested-run` as soon
+/// as one run on the way shows its request page, however deep it is; main ran the others already (corpus pull request 2707).
+#[test]
+fn a_nested_run_marks_the_test_where_the_outer_or_the_inner_run_shows_the_page() {
+    let test = |name: &str, outer: bool, inner: [bool; 2]| {
+        let [first, second] = inner;
+        format!(
+            "[ReportHandler] procedure {name}Handler(var R: Report \"RH Saved\") begin Mode += 1; L.Add('H' + Format(Mode)); case Mode of
+                1: begin R.UseRequestPage({first}); R.RunModal(); end; 2: begin R.UseRequestPage({second}); R.RunModal(); end; end; end;
+            [Test] [HandlerFunctions('{name}Handler')] procedure {name}() begin Seed(); Report.RunModal(Report::\"RH Saved\", {outer}, false);
+                Check('H1;H2;H3;', L.Take()); end;"
+        )
+    };
+    let tests = test("Nowhere", false, [false, false])
+        + &test("Outer", true, [false, false])
+        + &test("Inner", false, [true, false])
+        + &test("Innermost", false, [false, true]);
+    let nested = vec![Assumption::ReportHandlerNestedRun];
+    assert_eq!(marks(&tests), [vec![], nested.clone(), nested.clone(), nested]);
 }

@@ -21,7 +21,7 @@ impl Session {
     /// before the procedure's body, and the run does not run it again, with or without the request page
     /// (corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_TwoProceduresThenRun, corpus:"LT Y2 RP OnInit First Use"/OkHandler). Refused: an OnInit a reportextension adds, also when no
     /// run follows the call.
-    pub(super) fn request_page_init_at_first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
+    pub(crate) fn request_page_init_at_first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
         let object = inst.borrow().object as usize;
         let engine = self.engine.clone();
         let o = &engine.program.objects[object];

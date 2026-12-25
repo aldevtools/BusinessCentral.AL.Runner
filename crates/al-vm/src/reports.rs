@@ -159,7 +159,7 @@ impl Session {
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
                 let schema = self.report_schema(&inst)?;
                 self.report_set_view(&inst, &schema, args.first())?;
-                Ok(Value::Null)
+                self.dropped_view_page_init(&inst).map(|()| Value::Null)
             }
             // `CurrReport.Language := n` and `CurrReport.Language` read it back at once
             // (corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack, corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguageToZero_IsRejectedAsInvalid). Language 0 is rejected by BC with an error
@@ -1661,7 +1661,7 @@ impl Session {
                 schema.name()
             ));
         }
-        if has_layout(schema.report()) {
+        if !schema.report().processing_only && has_layout(schema.report()) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHandlerReportKinds);
         }
         self.hand_run_to_report_handler(inst, schema, true)
