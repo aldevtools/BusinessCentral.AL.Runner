@@ -5435,7 +5435,6 @@
 87319 Run0Db_Pure_Rows5Blocked2_Walk
 87319 Run0Db_Pure_Rows5_Caption
 87319 Run0Db_Pure_Rows5_Close
-87319 Run0First_Plain_Rows5Blocked2_Walk
 87319 Run0First_Pure_Rows5Blocked2_Caption
 87319 Run0First_Pure_Rows5Blocked2_CaptionMove
 87319 Run0First_Pure_Rows5Blocked2_Close
