@@ -33,3 +33,6 @@ WDE Cells::S_utf32_MSDos_stream	ASSUMED xml-write-declared-encoding (corpus PR 2
 WDE Cells::P_latin1_non_ascii	ASSUMED xml-write-declared-encoding (corpus PR 2447)
 WDE Cells::P_iso_8859_15_non_ascii	ASSUMED xml-write-declared-encoding (corpus PR 2447)
 WDE Neighbors::RoundTrip_Utf8Upper	ASSUMED xml-write-declared-encoding (corpus PR 2447)
+WDE Edges::BuiltLatin1_Reference	ASSUMED xml-write-declared-encoding (corpus PR 2447)
+WDE Edges::NewOutStreamAfter	ASSUMED xml-write-declared-encoding (corpus PR 2447)
+WDE Edges::SameOutStreamAfter	REFUSED a write into an OutStream after XmlDocument.WriteTo wrote a document in another declared encoding
