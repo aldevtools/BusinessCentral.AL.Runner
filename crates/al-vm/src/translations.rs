@@ -18,7 +18,7 @@
 
 use super::*;
 use crate::caption_in_force::object_caption_unit;
-use al_builtins::assumptions::{HitBits, add_hit_bits, take_hit_bits};
+use al_builtins::assumptions::{HitBits, add_hit_bits, with_marks_apart};
 use al_builtins::format::TRANSLATED_CAPTIONS_PROBE_LANGUAGE;
 
 /// Whether app `a` may translate a text in `language`: it ships a translation file of that language (any culture), or one
@@ -328,10 +328,9 @@ impl Session {
                 let change = part
                     .split_once(' ')
                     .map_or_else(String::new, |(_, rest)| format!("{extension} - Change {rest}"));
-                let before = take_hit_bits();
-                let found = has(e.app, &own) || has(e.app, &format!("{extension} - {part}")) || has(e.app, &change);
-                let marks = take_hit_bits();
-                add_hit_bits(before);
+                let (found, marks) = with_marks_apart(|| {
+                    has(e.app, &own) || has(e.app, &format!("{extension} - {part}")) || has(e.app, &change)
+                });
                 // An irregular file without the unit marks the read only of a text that such a file could decide.
                 if marks != HitBits::EMPTY && (found || extension_file_decides(p, o, e, part, language)) {
                     add_hit_bits(marks);

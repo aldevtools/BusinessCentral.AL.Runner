@@ -1,7 +1,7 @@
 //! `Evaluate` into an Enum.
 
 use super::{Parsed, Place, unsupported};
-use crate::assumptions::{Assumption, HitBits, add_hit_bits, assume, take_hit_bits};
+use crate::assumptions::{Assumption, HitBits, add_hit_bits, assume, with_marks_apart};
 use crate::native::{Ctx, EnumCaptionFile, Signal, unpinned_text_error};
 use crate::value::Value;
 
@@ -114,25 +114,24 @@ struct CaptionsRead {
 
 impl CaptionsRead {
     fn of(c: &dyn Ctx, id: u32) -> Result<Self, Signal> {
-        let before = take_hit_bits();
-        let refused = c.enum_caption_refused(id, None);
-        let read = refused.is_none().then(|| {
-            let source = c.enum_source_captions(id);
-            let file = source.is_some().then(|| c.enum_caption_file(id));
-            (c.enum_captions(id), source, file)
+        let (read, marks) = with_marks_apart(|| match c.enum_caption_refused(id, None) {
+            Some(why) => Err(why),
+            None => {
+                let source = c.enum_source_captions(id);
+                let file = source.is_some().then(|| c.enum_caption_file(id));
+                Ok((c.enum_captions(id), source, file))
+            }
         });
-        let marks = take_hit_bits();
-        add_hit_bits(before);
-        match (read, refused) {
-            (Some((in_force, source, file)), _) => Ok(Self {
+        match read {
+            Ok((in_force, source, file)) => Ok(Self {
                 in_force,
                 source,
                 file,
                 marks,
             }),
-            (None, why) => {
+            Err(why) => {
                 add_hit_bits(marks);
-                unsupported(why.unwrap_or_default())
+                unsupported(why)
             }
         }
     }

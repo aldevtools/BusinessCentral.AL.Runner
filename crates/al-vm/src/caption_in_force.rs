@@ -7,15 +7,12 @@
 
 use super::*;
 use crate::translations::{literal_caption_only, translates_into, unit_text};
-use al_builtins::assumptions::{Assumption, add_hit_bits, assume, take_hit_bits};
+use al_builtins::assumptions::{Assumption, add_hit_bits, assume, with_marks_apart};
 
 /// The answer of `read`, whose marks stay only where it is another text than `plain`, the caller's answer without a
 /// translation file: the same text rests on no assumption.
 pub(crate) fn marked_where_it_differs(plain: &str, read: impl FnOnce() -> Option<String>) -> Option<String> {
-    let before = take_hit_bits();
-    let text = read();
-    let marks = take_hit_bits();
-    add_hit_bits(before);
+    let (text, marks) = with_marks_apart(read);
     if text.as_deref().is_some_and(|t| t != plain) {
         add_hit_bits(marks);
     }
