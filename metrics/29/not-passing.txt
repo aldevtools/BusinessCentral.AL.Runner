@@ -2382,11 +2382,6 @@
 75829 WriteCaption_ModifyAllCard_Openings
 75829 WriteCaption_ModifyCard_Openings
 75829 WriteCaption_SelfModifyCard_Openings
-75842 RunCell_MixedCase
-75842 RunCell_OnRunWithoutTableNo
-75842 RunCell_TableNoWithoutOnRun
-75842 RunCell_TestSubtypeCodeunit
-75842 RunCell_UpperCase
 75869 EnumBlankOpenNew_Three_NewBare_NewRow
 75869 EnumBlankOpenNew_Three_NewBare_NewRowAfterDescr
 75869 EnumBlankOpenNew_Three_NewHeader_NewRow
@@ -3528,9 +3523,6 @@
 77804 FieldRows_PackageIds_PerTableKind
 77804 SetRange_PackageId_NoTableNo_FindSet
 77807 ExitFieldRefValue_OtherTypes
-77812 FieldRefSetFilter_DotsOnly
-77812 SetFilter_DotsOnly_PerType
-77812 SetFilter_DotsOnly_Variants
 77813 FieldRefValue_TextIntoBlob_InsertedThenModified
 77813 FieldRefValue_TextIntoBlob_NotInserted
 77814 PageRunModal_Zero_UnassignedVariant
@@ -4516,9 +4508,6 @@
 79897 ReadFromYaml_FailedRead
 79922 StoredRowChangedAfterRead
 79924 TargetOnOtherTable
-79926 DateFilter_TwoDigitYear_29To39
-79926 DateFilter_TwoDigitYear_40To50
-79926 DateFilter_TwoDigitYear_Range
 79926 ModifyAll_PK_OneRow
 79926 ModifyAll_PK_ZeroRows
 79926 PX_ByteValues
