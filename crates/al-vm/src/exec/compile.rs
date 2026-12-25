@@ -924,14 +924,10 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// A query column read; the site keeps the global slot when the query is a global variable (`query_reopen`).
+    /// A query column read.
     fn query_column(&mut self, query: &'a ir::Expr, column: usize, d: u16) -> R<()> {
         let a = self.expr_any(query)?;
-        let global = match query {
-            ir::Expr::Load(ir::Place::Global(g)) => Some(*g),
-            _ => None,
-        };
-        self.aux(AuxSite::QueryColumn { column, global }, d, a);
+        self.aux(AuxSite::QueryColumn { column }, d, a);
         Ok(())
     }
 

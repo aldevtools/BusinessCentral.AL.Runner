@@ -99,7 +99,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `pagefmt.rs`: Text a page control shows for a value, en-US. Entry: `Blank`.
 - `platform.rs`: Native platform tables. Entry: `Provider`.
 - `query_column_filter.rs`: Filter state of a query column. Entry: `ColumnFilterState`.
-- `query_reopen_step.rs`: Query's reopen state. Entry: `ReopenStep`.
+- `query_run.rs`: The open state of a query variable: rows, position, where the session stood at `Open`. Entry: `QueryRun::opened`.
 - `querybuiltins.rs`: `Query` variable methods.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` methods, and the FieldNotFound text. Entry: `field_not_found_text`.
 - `recordref_closed.rs`: RecordRef that is not open, never opened or closed. Entry: `not_open`.
@@ -271,7 +271,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `queries.rs`: Query objects. Entry: `query_op`.
 - `query_getter_pins.rs`: Pinned query getter states. Entry: `read_after`.
 - `query_save_as.rs`: Bytes Query.SaveAsXml and SaveAsJson write. Entry: `render`.
-- `query_reopen.rs`: Pinned second Query.Open. Entry: `query_reopen_step`.
+- `query_reopen.rs`: Query.Open on an open query. Entry: `query_open_started`.
 - `recmeta.rs`: Table metadata builtins. Entry: `string_literal`.
 - `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.

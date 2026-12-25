@@ -203,9 +203,9 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         // A cleared Query is a fresh one: no filters, no row cap, not open
         // (corpus:"Probe Query Contracts"/Query_GetFilters_ThreeFilters_OrderIsNotColumnOrder).
         Value::Query(q) => {
-            let object = q.borrow().object;
-            q.borrow_mut().reopen.cleared()?;
-            Value::Query(Rc::new(std::cell::RefCell::new(crate::value::QueryState::new(object))))
+            let mut fresh = crate::value::QueryState::new(q.borrow().object);
+            fresh.plain_variable = q.borrow().plain_variable;
+            Value::Query(Rc::new(std::cell::RefCell::new(fresh)))
         }
         // A codeunit or report variable nothing has used yet has no instance to release, so
         // clearing it changes nothing (corpus:"Test Report Run RequestPage": `Clear(Probe)`

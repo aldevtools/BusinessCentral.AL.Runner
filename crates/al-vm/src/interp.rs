@@ -100,14 +100,6 @@ impl Session {
         f: &mut Frame,
     ) -> Result<Value, Signal> {
         self.ret_used = ret_used;
-        // The global a query method is called on, for `query_reopen`; cleared once the native returns.
-        let query_call = matches!(recv, Some(Value::Query(_)));
-        if query_call {
-            self.query_receiver = match receiver {
-                Some(ir::Arg::Ref(ir::Place::Global(g))) => Some((f.object, *g)),
-                _ => None,
-            };
-        }
         // The variable a KeyRef method is called on, for `keyref_unassigned_measured`; cleared once the native returns.
         let keyref_call = matches!(
             recv,
@@ -121,9 +113,6 @@ impl Session {
         let drain_pending = self.pages.bg_drain_after_call.is_some();
         let before = crate::var_decimal_field::field_receiver_before(receiver, recv.as_ref());
         let ret = al_builtins::conv::option_field_variant::call_on_receiver(native, self, recv.as_mut(), &mut values);
-        if query_call {
-            self.query_receiver = None;
-        }
         if keyref_call {
             self.keyref_receiver_local = false;
         }
