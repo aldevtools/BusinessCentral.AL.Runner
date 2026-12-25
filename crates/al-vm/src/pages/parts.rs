@@ -2112,6 +2112,7 @@ impl Session {
             || host.borrow().cursor != Cursor::Row
             || self.is_list(&host)
             || !self.has_source(&host)
+            || Self::held_until_close(&host)
         {
             return Ok(());
         }
@@ -2267,17 +2268,14 @@ impl Session {
         Ok(())
     }
 
-    /// The first call that reaches part `child` since its host opened, while the Document host holds an unsaved edit of a
-    /// stored row: a read of a part field saves the host first, its OnModifyRecord and the table's OnModify, and nothing reads
-    /// again (corpus:"LT QI SP Tests"/QI_HostModify_ChangedValue and corpus:"LT QI SP Tests"/QI_HostPlain_ChangedValue
-    /// `after-part-read=H.MOD(D1);T.HeadModify(D1);`). A part reached before saves nothing (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue
-    /// `after-part-read=` after Lines.Last, New and SetValue, the host saved at Close). A SetValue goes its own way
-    /// (`save_host_before_part_edit`); any other first call, a host of another type, and a first call while another part was
-    /// reached before are refused. The row the SetValue after New() inserted has its own rule (`TypedRow`).
+    /// The first call that reaches part `child` since its host opened: `store_pending_at_first_part_call` stores what is
+    /// pending on the page. A part reached before saves nothing (corpus:"LT QI SP Tests"/QI_PartNewRow_ThenHostSetValue
+    /// `after-part-read=` after Lines.Last, New and SetValue, the host saved at Close), and a SetValue goes its own way
+    /// (`save_host_before_part_edit`).
     ///
-    /// A part without a link saves the host's edit at any first call corpus PR 2213 measures, on the ListPlus, Card and
-    /// Document hosts of its cells, and a part linked to the host's key by SubPageLink at any first call corpus PRs 2245,
-    /// 2508 and 2723 measure (`store_pending_at_first_part_call`).
+    /// The pages that rule does not admit keep their answer here: a field read on the only part reached of a Document saves
+    /// the host's edit (corpus:"LT QI SP Tests"/QI_HostModify_ChangedValue `after-part-read=H.MOD(D1);T.HeadModify(D1);`),
+    /// another first field read is refused, and any other call saves nothing.
     ///
     /// Every test call on a part passes here (`test_page_op` with no control target, `test_control_op` with its target and
     /// `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue

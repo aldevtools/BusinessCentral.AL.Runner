@@ -400,7 +400,6 @@ mod page_var_modeless_temp;
 mod page_var_view;
 mod pageops;
 mod part_assist_edit;
-mod part_call_save_pins;
 mod part_call_stores_pending;
 mod part_caption;
 mod part_field_gate;
@@ -452,9 +451,8 @@ pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
     ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
-    LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, PartSaveSwallowed, ReadBackwards,
-    ReadUpFromLast, SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control,
-    test_control_by_id,
+    LiteralClassesAtOpen, LookupKind, ModalRun, OpenEditable, PageMode, PageState, ReadBackwards, ReadUpFromLast,
+    SwallowedSave, UnreadEdges, WindowRow, control_of, into_st, page_value, st_of, test_control, test_control_by_id,
 };
 
 impl Session {

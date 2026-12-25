@@ -12,11 +12,15 @@
 //! (B_*_LinesReached_Others). The link of the part, its page type, the host's triggers and the route that opened the host do
 //! not change the answer. The cells are codeunit "PPH Tests" of the probe the assumption entries name.
 //!
-//! A host row whose triggers fail (`part_call_save_pins.rs`) is measured only for the steps of [`Session::failing_save_measured`]:
-//! the failure is swallowed (`part_save_swallowed.rs` `swallow_part_call_save`); any other failing save is refused. The insert
+//! A row such a call stored is held after a later edit in the same control: no part call and no write to a part stores it, Close
+//! does (F_*, H_Card_Name_Name_*, also on another row, H_Card_Name_Next_Name_Others). An edit in another control, or a write
+//! to a part in between, ends that (H_Card_Name_Qty_Others, H_Card_Name_OthersSetValue_Name_Extras): `held_until_close`.
+//!
+//! A save that fails is swallowed (`part_save_swallowed.rs` `swallow_part_call_save`). The insert
 //! of a new host nothing was typed into is another rule (`new_host_on_part_access`). A part without a source table has its own
 //! rule, `sourceless_part_first_call`, under assumption `sourceless-part-first-call-no-save` (corpus PRs 2519 and 2646).
 
+use super::new_row_focus::TypedRow;
 use super::pinned_body::{Callees, Names, callees_deep_are, page_lines, page_table};
 use super::pinned_shape::{PartStep, TestCall};
 use super::*;
@@ -38,9 +42,6 @@ const TRACE_ADD: &[&str] = &[
      Entry.Insert(); end; end",
 ];
 
-/// The position of the Name field in the probes' host tables.
-pub(super) const NAME: usize = 1;
-
 impl Session {
     /// The first test call on part `child` of `host` stores what is pending on the page (module header). `Ok(true)`: the
     /// host's pending row had its measured answer; `Ok(false)`: nothing was pending on the host, or its shape is not measured.
@@ -58,7 +59,11 @@ impl Session {
         let list = self.is_list(host);
         if !list && !Self::pending_siblings(host, child).is_empty() {
             assume(Assumption::FirstPartCallStoresPendingRow);
-            self.save_sibling_parts(child)?;
+            for sibling in Self::pending_siblings(host, child) {
+                if !Self::held_until_close(&sibling) {
+                    self.save_at_part_call(host, &sibling)?;
+                }
+            }
         }
         let (edited, new) = {
             let h = host.borrow();
@@ -72,6 +77,9 @@ impl Session {
         let known = (edited && self.stored_row(&hrec)?.is_some()) || (new && !list);
         if !known || hrec.borrow().temporary {
             return Ok(false);
+        }
+        if host.borrow().part_save_swallowed.is_some() || Self::held_until_close(host) {
+            return Ok(true);
         }
         let linked = self.part_is_linked(host, child);
         let typed = host.borrow().typed_new_row;
@@ -94,12 +102,7 @@ impl Session {
         if factbox {
             return Ok(true);
         }
-        let swallowed = if linked {
-            None
-        } else {
-            self.failing_save_measured(host, child, m, target)?
-        };
-        self.save_host_at_part_call(host, swallowed)?;
+        self.save_at_part_call(host, host)?;
         if typed != TypedRow::None {
             // A later part write keeps its answer for the row the SetValue after New() inserted.
             host.borrow_mut().typed_new_row = TypedRow::AsMain;
@@ -124,7 +127,7 @@ impl Session {
         h.open
             && h.host.is_none()
             && matches!(page_type(host), Some(Card | Document | ListPlus | List | Worksheet))
-            && matches!(page_type(child), Some(ListPart | CardPart))
+            && matches!(page_type(child), Some(Other(t)) if t == "listpart" || t == "cardpart")
             && link_measured
             && !child.borrow().host_write_served
             && self.has_source(host)
@@ -169,14 +172,41 @@ impl Session {
             .any(|(_, c)| !Rc::ptr_eq(c, child) && c.borrow().part_accessed)
     }
 
-    /// Saves `host`'s pending row at a part call. `swallowed`: the failure its cells swallow and the control the test typed.
-    fn save_host_at_part_call(&mut self, host: &St, swallowed: Option<(SwallowedSave, usize)>) -> Result<(), Signal> {
-        let before = self.page_rec(host).borrow().fields.clone();
+    /// Whether the pending edit of `st` is in the control that had the focus when a part call stored the row before: only Close
+    /// stores it (module header).
+    pub(super) fn held_until_close(st: &St) -> bool {
+        let held = st.borrow().dirty && st.borrow().saved_by_part_call.is_some();
+        if held {
+            assume(Assumption::FirstPartCallStoresPendingRow);
+        }
+        held
+    }
+
+    /// The test types into control `idx` of `st`: the focus leaves the control another page of the tree, or `st`, was saved at.
+    /// A held edit of another page stays held (F_Card_Name_Name_ExtrasSetValue).
+    pub(super) fn focus_left_saved_control(st: &St, idx: usize) {
+        if st.borrow().saved_by_part_call != Some(idx) {
+            st.borrow_mut().saved_by_part_call = None;
+        }
+        let (root, _) = Self::tree_root(st);
+        let parts = root.borrow().parts.iter().map(|(_, c)| c.clone()).collect::<Vec<_>>();
+        for page in parts.iter().chain([&root]).filter(|p| !Rc::ptr_eq(p, st)) {
+            let mut page = page.borrow_mut();
+            if !page.dirty {
+                page.saved_by_part_call = None;
+            }
+        }
+    }
+
+    /// Saves the pending row of `st`, which is `host` or a part of it, at a part call. The call's own answer stays: the triggers
+    /// of the save do not replace it.
+    fn save_at_part_call(&mut self, host: &St, st: &St) -> Result<(), Signal> {
+        let before = self.page_rec(st).borrow().fields.clone();
         let used = self.ret_used;
         let pending = self.tx.open.deferred_insert.is_some();
-        host.borrow_mut().part_call_saving = true;
-        let r = self.save_row(host);
-        host.borrow_mut().part_call_saving = false;
+        st.borrow_mut().part_call_saving = Rc::ptr_eq(host, st);
+        let r = self.save_row(st);
+        st.borrow_mut().part_call_saving = false;
         self.ret_used = used;
         if !pending && self.tx.open.deferred_insert.is_some() {
             // A duplicate Insert of the triggers, whose error waits for the next read (`records.rs`): corpus PR 2213 holds
@@ -185,15 +215,17 @@ impl Session {
                 "a duplicate Insert whose error waits, in the save at the first call on a part (not pinned)",
             );
         }
-        match (r, swallowed) {
-            (Err(Signal::Error(e)), Some((kind, typed))) => self.swallow_part_call_save(host, *e, &before, kind, typed),
-            (Err(Signal::Error(_)), None) => {
-                unsupported("a failing save at the first call on a part, of a host or a call no cell has (not pinned)")
+        match r {
+            Err(Signal::Error(e)) => {
+                self.swallow_part_call_save(host, st, *e, &before);
+                Ok(())
             }
-            (Ok(()), Some(_)) => unsupported(
-                "a save at the first call on a part without a link that stored the edit, of a host whose triggers fail in every cell (not pinned)",
-            ),
-            (r, _) => r,
+            Ok(()) => {
+                let focus = st.borrow().focus;
+                st.borrow_mut().saved_by_part_call = focus;
+                Ok(())
+            }
+            r => r,
         }
     }
 
@@ -448,62 +480,5 @@ impl Session {
     fn plain_rec(&self, rec: &Rec, group: Option<i32>) -> bool {
         let r = rec.borrow();
         !r.marked_only && !r.temporary && r.filters.iter().all(|f| Some(f.group) == group)
-    }
-
-    /// The failure and the host control the test typed, when the save of `host`'s edit at call `m` on `target` of part `child` follows the
-    /// steps of the Fail_* cells of corpus PR 2213 (every one reads `/N1//0`): the test opened the host with OpenNew, its
-    /// SetValue of the Name field inserted the row with the key blank, and its next call is this one, Visible() or Editable()
-    /// of the part, with no host read and no write to the database between (`part_steps`) and no call that raised; the
-    /// part's table holds no row, and the edit differs from the stored row in the Name field alone. `None` otherwise.
-    fn failing_save_measured(
-        &mut self,
-        host: &St,
-        child: &St,
-        m: PageMethod,
-        target: Option<&ControlTarget>,
-    ) -> Result<Option<(SwallowedSave, usize)>, Signal> {
-        // The Name field of every pinned host table (`part_call_save_pins.rs`): `field 2 "Name": Text[30]`.
-        if target.is_some() || !matches!(m, PageMethod::Visible | PageMethod::Editable) {
-            return Ok(None);
-        }
-        let Some(
-            &[
-                PartStep::Host(TestCall::Write(typed)),
-                PartStep::Own(TestCall::Page(call)),
-            ],
-        ) = Self::part_steps(child).as_deref()
-        else {
-            return Ok(None);
-        };
-        let typed_name = matches!(
-            page_of(&self.engine(), host).controls.get(typed).map(|c| &c.binding),
-            Some(ir::Binding::Field(NAME))
-        );
-        let state = {
-            let h = host.borrow();
-            h.mode == PageMode::New && h.draft_from_open && h.tree_calls.iter().all(|c| !c.failed)
-        };
-        // The moves after the swallow are measured with the one host row the SetValue inserted.
-        if call != m || !typed_name || !state || !self.source_table_empty(child) || !self.source_table_holds(host, 1) {
-            return Ok(None);
-        }
-        if !self.part_call_reaches_save_facts(host, child, m, target)
-            || !self.plain_rec(&self.page_rec(child), Some(super::parts::LINK_GROUP))
-        {
-            return Ok(None);
-        }
-        let hrec = self.page_rec(host);
-        let Some(stored) = self.stored_row(&hrec)? else {
-            return Ok(None);
-        };
-        let fields = hrec.borrow().fields.to_vec();
-        let key_blank = matches!(stored.first(), Some(Value::Code(k)) if k.is_empty());
-        let changed: Vec<usize> = (0..fields.len().max(stored.len()))
-            .filter(|&i| !(fields.get(i..=i).zip(stored.get(i..=i))).is_some_and(|(a, b)| Self::same_values(a, b)))
-            .collect();
-        let kind = (key_blank && changed == [NAME])
-            .then(|| self.failing_part_call_cell(host, child))
-            .flatten();
-        Ok(kind.map(|kind| (kind, typed)))
     }
 }

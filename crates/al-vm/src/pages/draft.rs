@@ -2,7 +2,6 @@
 //! modules share: `top_card_or_document`, `key_typed_since_draft_start` (`PageState::draft_start`).
 //! Close of the OpenNew row whose key was typed leaves the parts that show no row unread
 //! (`quiet_parts_at_new_host_close`).
-use super::new_row_focus::TypedRow;
 use super::pinned_shape::TestCall;
 use super::*;
 use al_builtins::page_op::PageMethod;
@@ -727,6 +726,10 @@ impl Session {
         if cursor == Cursor::None || !dirty || !self.has_source(st) {
             return Ok(None);
         }
+        if Self::stores_nothing_after_swallow(st) {
+            st.borrow_mut().dirty = false;
+            return Ok(None);
+        }
         // BC stores nothing typed on a line of a FactBoxes part whose Provider passes no row (`part_takes_no_line`).
         if self.part_takes_no_line(st) {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ProviderEmptyShowsNoRow);
@@ -1297,6 +1300,7 @@ impl Session {
             let s = st.borrow();
             (s.focus, s.focus_in_row)
         };
+        Self::focus_left_saved_control(st, idx);
         if setting_value {
             self.insert_document_before_variable_validation(st, idx, in_row && prev.is_some() && prev != Some(idx))?;
         }

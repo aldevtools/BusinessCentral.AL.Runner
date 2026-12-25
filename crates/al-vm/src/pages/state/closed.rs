@@ -310,6 +310,7 @@ closed_check! {
     host_stored_by_part_access: !*host_stored_by_part_access,
     part_insert_swallowed: !*part_insert_swallowed,
     part_save_swallowed: part_save_swallowed.is_none(),
+    saved_by_part_call: saved_by_part_call.is_none(),
     part_call_saving: !*part_call_saving,
     before_new: untouched(before_new),
     new_row_focus_was: new_row_focus_was.is_none(),
