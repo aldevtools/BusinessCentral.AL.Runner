@@ -65,7 +65,7 @@ pub(super) fn test_request_secret(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mu
 /// The raise and the code are pinned (no assumption) for 299, 418, 599, 0, 999, 1000 and -1 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_2,
 /// corpus:"LT AY Http Handler"/PY_ReasonPhrase_3) and for 301, 302 and 304 (corpus:"LT AY Http Handler"/PY_ReasonPhrase_1; the header of
 /// that file: Windows BC 27.5 and 28.5 give the values of BC 29), and on the newest major for 99 and 600
-/// (corpus:"LT DA Http Handler Odd"/Handler_StatusCodes). The English text is pinned for the first seven, and by the last test on
+/// (corpus:"LT DA Http Handler Odd"/Handler_StatusCodes, in English). The English text is pinned for the first seven, and by the last test on
 /// the newest major for 99, 600, 301 and 304. The rest runs through the entry `http-mocked-status-refused`: a pinned raise with an
 /// unpinned text marks only the readers of the text.
 ///
@@ -86,7 +86,8 @@ fn status_refusal(c: &dyn Ctx, n: i32) -> Option<AlError> {
         2057 | 3081 => on_every_major,
         _ => false,
     };
-    let raise_pinned = on_every_major || matches!(n, 301 | 302 | 304) || newest_major && matches!(n, 99 | 600);
+    let raise_pinned =
+        on_every_major || matches!(n, 301 | 302 | 304) || newest_major && language == 1033 && matches!(n, 99 | 600);
     let mut text_hits = HitBits::EMPTY;
     if !raise_pinned {
         assume(Assumption::HttpMockedStatusRefused);
