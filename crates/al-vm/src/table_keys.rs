@@ -14,9 +14,7 @@ use al_data::TableDef;
 use al_ir::RemovedKey;
 
 use crate::Engine;
-
-/// The number of the SystemId field.
-const SYSTEM_ID_FIELD: u32 = 2_000_000_000;
+use crate::hostvalues::SYSTEM_ID;
 
 /// The keys of one table. A place counts the keys `KeyIndex` counts, from 0.
 pub(crate) struct TableKeys<'a> {
@@ -43,7 +41,7 @@ impl<'a> TableKeys<'a> {
         let object = t.object as usize;
         TableKeys {
             declared: &t.keys,
-            system_id: t.fields.iter().position(|f| f.id == SYSTEM_ID_FIELD),
+            system_id: t.fields.iter().position(|f| f.id == SYSTEM_ID),
             system_key: engine.object_facts[object].has_system_id_key(),
             removed: (engine.program.objects[object].table.as_ref()).map_or(&[], |d| &d.removed_keys),
         }

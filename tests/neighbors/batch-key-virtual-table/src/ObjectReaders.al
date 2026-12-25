@@ -1,5 +1,5 @@
-// The readers of a Key row that are objects of their own: a page, an XMLport and a report. A query over Key is
-// not here: BC raises "A query cannot be based on a virtual table." when it opens (not implemented by the runner).
+// The readers of a Key row that are objects of their own: a page, a query, an XMLport and a report.
+// A query over Key raises at Open (corpus PR 2781, KeyTablePropertyReaders.al Query_*).
 codeunit 50105 "KP Object Readers"
 {
     Subtype = Test;
@@ -46,6 +46,49 @@ codeunit 50105 "KP Object Readers"
             until not Keys.Next();
         Keys.Close();
         Assert.AreEqual(17, Rows, 'rows of the page');
+    end;
+
+    [Test]
+    procedure Query_SqlIndexColumn()
+    var
+        Keys: Query "KP Keys";
+    begin
+        Keys.SetRange(TableNo, Database::"KP Spell");
+        Keys.SetRange(No, 2);
+        asserterror Keys.Open();
+        Assert.AreEqual('A query cannot be based on a virtual table. Please contact your system administrator.', GetLastErrorText(), 'error of Open');
+    end;
+
+    [Test]
+    procedure Query_ClusteredColumn()
+    var
+        Keys: Query "KP Keys";
+    begin
+        Keys.SetRange(TableNo, Database::"KP B");
+        Keys.SetRange(No, 1);
+        asserterror Keys.Open();
+        Assert.AreEqual('A query cannot be based on a virtual table. Please contact your system administrator.', GetLastErrorText(), 'error of Open');
+    end;
+
+    [Test]
+    procedure Query_RowsOfATemporaryType()
+    var
+        Keys: Query "KP Keys";
+    begin
+        Keys.SetRange(TableNo, Database::"KP T");
+        asserterror Keys.Open();
+        Assert.AreEqual('A query cannot be based on a virtual table. Please contact your system administrator.', GetLastErrorText(), 'error of Open');
+    end;
+
+    [Test]
+    procedure Query_FilterOnSqlIndexColumn()
+    var
+        Keys: Query "KP Key Filter";
+    begin
+        Keys.SetRange(TableNo, Database::"KP Spell");
+        Keys.SetRange(SqlIdx, 'City,Name');
+        asserterror Keys.Open();
+        Assert.AreEqual('A query cannot be based on a virtual table. Please contact your system administrator.', GetLastErrorText(), 'error of Open');
     end;
 
     [Test]
@@ -138,6 +181,37 @@ page 50100 "KP Keys"
                 field(SqlIdx; Rec.SQLIndex) { ApplicationArea = All; }
                 field(IsClustered; Rec.Clustered) { ApplicationArea = All; }
             }
+        }
+    }
+}
+
+query 50100 "KP Keys"
+{
+    QueryType = Normal;
+
+    elements
+    {
+        dataitem(KeyRow; "Key")
+        {
+            column(TableNo; TableNo) { }
+            column(No; "No.") { }
+            column(SqlIdx; SQLIndex) { }
+            column(IsClustered; Clustered) { }
+        }
+    }
+}
+
+query 50101 "KP Key Filter"
+{
+    QueryType = Normal;
+
+    elements
+    {
+        dataitem(KeyRow; "Key")
+        {
+            column(TableNo; TableNo) { }
+            column(No; "No.") { }
+            filter(SqlIdx; SQLIndex) { }
         }
     }
 }

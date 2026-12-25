@@ -282,9 +282,10 @@ impl Session {
                 run.saved_as = true;
             }
         }
+        let virtual_open = (method == "Open").then(|| self.virtual_table_query_open(def, object));
         match method {
-            "Open" if self.field_table_query_open(def, object) => {
-                al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::RelationFieldNoReaders);
+            "Open" if let Some(Some(assumption)) = virtual_open => {
+                al_builtins::assumptions::assume(assumption);
                 Err(crate::transactions::al_error_code(
                     "A query cannot be based on a virtual table. Please contact your system administrator.",
                     "DB:Ok",
@@ -1142,18 +1143,24 @@ impl Session {
         def.items.iter().any(|i| self.field_table_object(i.table))
     }
 
-    /// `Query.Open` of query object `object` raises 'A query cannot be based on a virtual table. ...' (code DB:Ok) when its one
-    /// data item is the Field table and it has no trigger: plain columns, a run-time filter on RelationFieldNo, a
-    /// DataItemTableFilter and a ColumnFilter on it alike (corpus PR 1477, FieldRelationFieldNoReaders.al:27-73, :327-353; assumption
-    /// relation-field-no-readers). Every other query over the Field table is refused at Open and in `query_rows`.
-    fn field_table_query_open(&self, def: &ir::Query, object: usize) -> bool {
-        let one_field_item = matches!(def.items.as_slice(), [item] if self.field_table_object(item.table));
-        let triggers = self.engine.program.objects[object]
-            .routines
-            .iter()
-            .filter(|r| r.is_trigger)
-            .count();
-        one_field_item && triggers == 0
+    /// The assumption under which `Query.Open` of query object `object` raises 'A query cannot be based on a virtual
+    /// table. ...' (code DB:Ok): its one data item is the Field table (corpus PR 1477,
+    /// FieldRelationFieldNoReaders.al:27-73, :327-353) or the Key table (corpus PR 2781,
+    /// KeyTablePropertyReaders.al Query_*), and it has no trigger. Every other query over the Field table is refused at
+    /// Open and in `query_rows`; another shape over Key runs.
+    fn virtual_table_query_open(&self, def: &ir::Query, object: usize) -> Option<al_builtins::assumptions::Assumption> {
+        use al_builtins::assumptions::Assumption;
+        let [item] = def.items.as_slice() else { return None };
+        let routines = &self.engine.program.objects[object].routines;
+        if routines.iter().any(|r| r.is_trigger) {
+            None
+        } else if self.field_table_object(item.table) {
+            Some(Assumption::RelationFieldNoReaders)
+        } else {
+            self.engine.table_facts[item.table]
+                .key_table
+                .then_some(Assumption::KeyTableDeclaredKeyProperties)
+        }
     }
 
     fn query_rows(
