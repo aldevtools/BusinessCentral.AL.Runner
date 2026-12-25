@@ -122,7 +122,7 @@ const VALUE_FAMILIES: [&str; 16] = [
 ];
 /// The `System` builtins the code may call, by name: values, dates, text and formats (round 19, MED 1: no `Sleep`, no
 /// error, encryption, object or code coverage call).
-const SYSTEM_VALUES: [&str; 43] = [
+const SYSTEM_VALUES: [&str; 44] = [
     "Abs",
     "ArrayLen",
     "CalcDate",
@@ -155,6 +155,7 @@ const SYSTEM_VALUES: [&str; 43] = [
     "FormatOptionColumn",
     "FormatRecordId",
     "FormatVariant",
+    "FormatXmlNode",
     "IsNull",
     "IsNullGuid",
     "NormalDate",

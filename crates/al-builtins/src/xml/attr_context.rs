@@ -172,7 +172,7 @@ const PINS: [Pin; 8] = [
 /// `Clear` emptied is another state.
 fn fresh_output(out: &Value) -> bool {
     match out {
-        Value::Library(_, h) => matches!(&*h.borrow(), LibraryValue::Empty) && emptied::emptied_of(h).is_none(),
+        Value::Library(_, h) => matches!(&*h.borrow(), LibraryValue::Empty) && emptied::unmarked(h),
         _ => false,
     }
 }
@@ -245,7 +245,7 @@ pub(super) fn recv_select(
     path: &str,
 ) -> Result<Handle, Signal> {
     if unassigned(&r, "XmlAttribute") {
-        let never_assigned = matches!(r.as_deref(), Some(Value::Library(_, h)) if emptied::emptied_of(h).is_none());
+        let never_assigned = matches!(r.as_deref(), Some(Value::Library(_, h)) if emptied::unmarked(h));
         let cell = match method {
             Method::Nodes => matches!(path, "." | ""),
             Method::Single => path == ".",

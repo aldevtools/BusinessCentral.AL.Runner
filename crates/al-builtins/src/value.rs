@@ -2438,8 +2438,8 @@ pub enum LibraryValue {
     XmlList(Vec<crate::json::Handle>, crate::xml::ListOrigin),
     /// An XmlAttributeCollection: a view of one element's attributes.
     XmlAttrs(crate::json::Handle),
-    /// An XmlNameTable (opaque).
-    XmlNameTable,
+    /// An XmlNameTable that was used or came from a document (an untouched one is `Empty`).
+    XmlNameTable(crate::xml::NameTable),
     /// An `XmlWriteOptions` that has been set: `PreserveWhitespace`.
     /// An `XmlReadOptions` that has been set: `PreserveWhitespace` (what is read does not depend on it).
     XmlReadOptions { preserve_whitespace: bool },
@@ -2621,7 +2621,9 @@ impl Value {
             RtType::Dictionary(..) => Value::Dictionary(Rc::default()),
             RtType::Array(dims, el) => {
                 let n = dims.iter().map(|d| *d as usize).product();
-                Value::Array(Rc::new(RefCell::new((0..n).map(|_| Value::default_for(el)).collect())))
+                let mut cells: Vec<Value> = (0..n).map(|_| Value::default_for(el)).collect();
+                crate::xml::share_array_elements(&mut cells);
+                Value::Array(Rc::new(RefCell::new(cells)))
             }
             RtType::Codeunit(id) => Value::Codeunit(crate::instance_cycles::shared(Instance {
                 object: *id,

@@ -74,6 +74,7 @@ pub(crate) fn copy_array(_: &mut dyn Ctx, _: Option<&mut Value>, a: &mut [Value]
         return unsupported("CopyArray range outside the source (not pinned)");
     }
     for i in 0..len {
+        crate::xml::note_collected(&src[pos + i]);
         dst[i] = src[pos + i].clone();
     }
     Ok(Value::Null)

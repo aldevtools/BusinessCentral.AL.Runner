@@ -604,7 +604,7 @@ impl Render<'_> {
             | L::DataTransferPlan(_)
             | L::Cookie(_)
             | L::Version(_)
-            | L::XmlNameTable
+            | L::XmlNameTable(_)
             | L::XmlReadOptions { .. }
             | L::XmlWriteOptions { .. }
             | L::XmlNamespaces(_) => Ok(format!("{kind} {}", content(&*lv))),

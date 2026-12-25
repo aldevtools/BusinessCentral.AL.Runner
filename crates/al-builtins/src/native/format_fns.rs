@@ -270,6 +270,16 @@ pub(super) fn format_record_id(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &
     }
 }
 
+/// `System.FormatXmlNode#1`, `Format(X)` of an argument typed as an XML node (al-sema `lower/call.rs`): the measured states
+/// ([`crate::xml::format_typed`]), else [`format_1`], which refuses.
+pub(super) fn format_xml_node(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+    let measured = args.first().and_then(crate::xml::format_typed);
+    match measured.filter(|_| crate::format::region_in_force(ctx).is_none() && ctx.region_unpinned().is_none()) {
+        Some(text) => text.map(|t| Value::Text(t.into())),
+        None => format_1(ctx, r, args),
+    }
+}
+
 /// `Format(R)` and `Format(R, 0, 9)` of the RecordId `Evaluate` made from a table number no table has: `Table <number>`, the
 /// key gone (corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumber.al:139, :158, :259; assumption
 /// `evaluate-record-id-unknown-table-number`). `None` for every other value and other arguments: `format_value` refuses
