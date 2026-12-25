@@ -1,7 +1,7 @@
 //! What `ImportStream` makes of a source that holds bytes and has none left: it imports 0 bytes, and a MIME type whose content
-//! BC loads (a picture, an Office document) fails on them. The type is the MIME argument; a blank one with a file name takes it
-//! from the name's extension, and a call with neither loads no content. Every value was read on a local BC of major 28
-//! (corpus PR 2771, assumption `media-import-nothing-left`; a source without bytes is `media::empty_import`'s).
+//! BC loads (a picture, an Office document) fails on them. The type is the MIME argument, whatever a file name says; a blank one
+//! with a file name takes it from the name's extension, and a call with neither loads no content. Every value was read on a local
+//! BC of major 28 (corpus PR 2771, assumption `media-import-nothing-left`; a source without bytes is `media::empty_import`'s).
 //!
 //! Entry point: `check`.
 
