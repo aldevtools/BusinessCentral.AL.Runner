@@ -3,14 +3,6 @@
 use super::*;
 use crate::assumptions::{Assumption, assume};
 
-pub(super) fn name_table(_: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
-    recv(r)?;
-    Ok(Value::Library(
-        "XmlNameTable".into(),
-        Rc::new(RefCell::new(LibraryValue::XmlNameTable)),
-    ))
-}
-
 // ----- attributes
 
 pub(super) fn set_attribute(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Value]) -> NResult {
@@ -262,24 +254,29 @@ pub(super) fn add_namespaced_attribute(owner: Handle, a: &mut [Value], by_set_at
         first = false;
         at = parent_of(&h);
     }
-    if attribute_namespace(&name, &ns).is_empty() {
-        // The open probe "XML Attribute Get By Name", XmlElement_SetAttribute_XmlnsInTheXmlnsNamespace_Throws. `Set` stops the
-        // test with an exception that nothing catches (its head comment).
-        if !by_set_attribute {
-            return unsupported("XmlAttributeCollection.Set of xmlns in the xmlns namespace");
+    let prefix = reserved_prefix(&ns);
+    if prefix.is_some() {
+        assume(Assumption::XmlCreatedAttributePrefix);
+        if ns == XMLNS_URI && !is_declarable(&name, &value) {
+            if by_set_attribute {
+                return Err(nav_argument());
+            }
+            // BC stops the test (corpus PR 2676, the comment on these calls in XmlAttributes.al).
+            return unsupported("XmlAttributeCollection.Set of a declaration XML does not allow");
         }
-        assume(Assumption::XmlAttributeGetByName);
-        return Err(nav_argument());
     }
+    let origin = match (prefix, by_set_attribute) {
+        (Some(_), _) => Origin::Reserved,
+        (None, true) => Origin::SetAttribute,
+        (None, false) => Origin::Other,
+    };
     let attr = new_node(XData::Attribute {
-        prefix: String::new(),
+        prefix: prefix.unwrap_or_default().into(),
         local: name,
         ns,
         value,
     });
-    if let LibraryValue::Xml(cell) = &mut *attr.borrow_mut() {
-        cell.set_with_namespace = by_set_attribute;
-    }
+    set_origin(&attr, origin);
     insert(&owner, None, vec![attr])?;
     Ok(Value::Null)
 }
@@ -402,12 +399,16 @@ fn in_unprefixed_namespace(x: &Handle) -> bool {
     )
 }
 
-/// Whether Get by `name` passes over an attribute only the probe measures: one in a namespace that a call made. Of the one
-/// [`set_by_set_attribute`] the pin `get_no_ns` has a miss with the result used, which `pinned_form` tells.
+/// Whether Get by `name` passes over an attribute only the probe measures: one in a namespace that a call made, with a reserved
+/// prefix ([`Origin::Reserved`]) or without one. Of the one [`set_by_set_attribute`] the pin `get_no_ns` has a miss with the
+/// result used, which `pinned_form` tells.
 fn skips_a_namespaced_one(owner: &Handle, name: &str, pinned_form: bool) -> bool {
-    attrs_of(owner)
-        .iter()
-        .any(|x| has_local_name(x, name) && in_unprefixed_namespace(x) && !(pinned_form && set_by_set_attribute(x)))
+    attrs_of(owner).iter().any(|x| {
+        let reserved = origin_of(x) == Origin::Reserved
+            && with(x, |d| matches!(d, XData::Attribute { local, .. } if local == name));
+        let unprefixed = has_local_name(x, name) && in_unprefixed_namespace(x);
+        reserved || (unprefixed && !(pinned_form && set_by_set_attribute(x)))
+    })
 }
 
 /// A Get that found nothing leaves its XmlAttribute variable empty and marked, so a later SelectNodes on it is told
@@ -424,8 +425,8 @@ fn marked_on_miss(res: &NResult, out: &Value) {
 fn set_by_set_attribute(h: &Handle) -> bool {
     match &*h.borrow() {
         LibraryValue::Xml(c) => {
-            c.set_with_namespace
-                && matches!(&c.data, XData::Attribute { prefix, ns, .. } if prefix.is_empty() && !ns.is_empty() && ns != XMLNS_URI && ns != XML_URI)
+            c.origin == Origin::SetAttribute
+                && matches!(&c.data, XData::Attribute { prefix, ns, .. } if prefix.is_empty() && !ns.is_empty() && ns != XMLNS_URI)
         }
         _ => false,
     }

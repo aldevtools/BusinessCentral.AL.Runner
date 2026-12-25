@@ -213,7 +213,7 @@ impl PlainFilter {
     /// The filter this plain filter is.
     pub(crate) fn filter(&self) -> FieldFilter {
         FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: self.lang,
             field: self.field,
             expr: self.expr.expr(),
