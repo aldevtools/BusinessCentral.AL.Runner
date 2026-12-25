@@ -2,7 +2,8 @@
 //! only in the pinned shape: an origin page opened with OpenEdit, a looked-up control and table field without triggers, a
 //! lookup page that is a List with Editable = false, OnQueryClosePage and OnClosePage only, no action, no part, no subscriber,
 //! a handler that calls only GoToKey, OK, Cancel or Close(), and a close nobody vetoes. Every other shape keeps main's
-//! behavior (only LookupOK writes the pick) or is refused, and the last error after a swallowed close error is not readable
+//! behavior (only LookupOK writes the pick) or is refused, and the last error after a swallowed close error is not readable.
+//! Four of those shapes are measured to write the row when the handler invokes nothing (`MEASURED_TO_WRITE`)
 //! (crates/al-vm/src/pages/relation_lookup_close.rs; PR 7816 review round 2, scenarios of the reviewer's probe).
 
 use al_testrun::Outcome;
@@ -162,12 +163,35 @@ fn the_pinned_shape_writes_the_row_the_list_stands_on() {
     assert!(text(a01).contains("OBS v=C1 log=Q LookupCancel;C;"), "{a01:?}");
 }
 
+/// Shapes outside the pinned one where BC writes the row although the handler invokes nothing: the lookup page closes itself
+/// in an action, has a FactBox, is a Card, or has a subscriber (corpus:"RLC Tests" Act_action, FB_ret, Card_ret, Sub_ret,
+/// open corpus PR 2804; this source measured on BC 28.5, result standalone-probe11518exact-0c7c1cdcc151.json).
+const MEASURED_TO_WRITE: &[(&str, &str)] = &[
+    ("C04_Card_CustomActionCurrPageClose", "OBS v=C1 log="),
+    ("E02_Card_LookupPageWithFactBox_Returns", "OBS v=C1 log="),
+    ("E04_Card_LookupPageIsCard_Returns", "OBS v=C1 log="),
+    ("E06_Card_LookupPageWithSubscriber_Returns", "OBS v=C1 log=evQ;"),
+];
+
+#[test]
+fn the_measured_returns_without_ok_write_the_row() {
+    let o = outcomes();
+    for (name, expected) in MEASURED_TO_WRITE {
+        let (_, outcome) = o.iter().find(|(n, _)| n == name).expect(name);
+        assert!(
+            matches!(outcome, Outcome::Fail(m) if m == expected),
+            "{name}: {outcome:?}"
+        );
+    }
+}
+
 #[test]
 fn neighbors_of_the_pinned_shape_do_not_write_the_pick() {
     let o = outcomes();
     let mut wrong = Vec::new();
     for (name, outcome) in &o {
-        if name == "A01_Card_Close" || name.starts_with("B0") {
+        let measured = MEASURED_TO_WRITE.iter().any(|(n, _)| n == name);
+        if name == "A01_Card_Close" || name.starts_with("B0") || measured {
             continue;
         }
         if text(outcome).contains("v=C") {
