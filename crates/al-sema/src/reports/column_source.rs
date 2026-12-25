@@ -6,6 +6,8 @@
 //! - [`measured_field`] of a column over a field of its own item, and [`parent_fields`] for a field of the direct parent
 //!   (`ir::MeasuredField`).
 //!
+//! [`unknown_field_members`] is no such gate: it gives the columns that do not compile (AL0132), for `alcodes.rs`.
+//!
 //! Every gate cites corpus PR 1652 (tests/al-language/reports/dataset/DataItemNamesDottedQualifier.al at cf6884b9, merged,
 //! not yet pinned) or the pinned corpus.
 
@@ -17,6 +19,8 @@ use crate::members::FieldInfo;
 /// `Owner::columns`, `caption_sources` and the gates of this module (issue 9449 moves the others here).
 pub(super) struct ColumnSource {
     pub parts: Vec<String>,
+    /// The parts as written: quotes, letter case and blanks kept.
+    pub written: Vec<String>,
     /// Every part is a name: an identifier or a quoted identifier (the tokens `ast::Section::arg_name_parts` reads).
     names: bool,
 }
@@ -28,6 +32,7 @@ impl ColumnSource {
         ColumnSource {
             names: raw_parts.iter().all(|p| is_name(p.trim())),
             parts: raw_parts.iter().map(|p| ast::unquote_ident(p.trim())).collect(),
+            written: raw_parts.iter().map(|p| p.to_string()).collect(),
         }
     }
 
@@ -258,6 +263,163 @@ fn dotted_text_measured(f: &FieldInfo, t: usize, column: &ast::Section, shape: C
         && field_prop(f, "Caption").is_some()
         && field_formats(f) == (None, None, None)
         && column_shape(column) == Some(shape)
+}
+
+/// A column whose source is a member its field's type does not have: AL0132.
+pub(crate) struct UnknownMember {
+    pub column: ast::Section,
+    pub type_name: &'static str,
+    pub member: String,
+}
+
+/// The columns of report or reportextension `obj` (object `oi`) whose source is a member a Decimal or Integer field does not
+/// have, `"Dq. Row".Qty.Foo` (corpus must-not-compile 3840-report-column-dotted-qualifier-three-part.al:1; the other shapes
+/// assumption `report-column-field-member`). The source is `<item>.<field>.<member>`, or `<member>()` in a column without
+/// property, where the item is the column's own data item or one it is nested in (in a reportextension: the data item whose
+/// `add` holds the column), the field is one the item's table declares, and the column states no property but Caption or
+/// IncludeCaption. Every other shape keeps compiling.
+pub(super) fn unknown_field_members(ws: &Workspace, oi: usize, obj: &ast::Object) -> Vec<UnknownMember> {
+    let mut out = Vec::new();
+    let file = ws.objects[oi].file;
+    let dataset: Vec<ast::Section> = obj.sections().collect();
+    if ws.objects[oi].kind == ObjKind::Report {
+        let mut open: Vec<(ast::Section, Vec<ast::Section>)> = dataset.into_iter().map(|s| (s, Vec::new())).collect();
+        while let Some((section, mut items)) = open.pop() {
+            if section.name().eq_ignore_ascii_case("dataitem") {
+                items.push(section.clone());
+                for column in section.sections() {
+                    judge_column(ws, file, &column, &items, &mut out);
+                }
+            }
+            open.extend(section.sections().map(|s| (s, items.clone())));
+        }
+        return out;
+    }
+    let Some(base) = ws.extension_target(oi).filter(|&b| !ws.is_dependency(b)) else {
+        return out;
+    };
+    let base_file = ws.objects[base].file;
+    let mut open = dataset;
+    while let Some(section) = open.pop() {
+        if section.name().eq_ignore_ascii_case("add") {
+            let Some(anchor) = section.args().first().map(|a| ast::unquote_ident(a)) else {
+                continue;
+            };
+            let Some(item) = data_item_named(&ws.object_ast(base), &anchor) else {
+                continue;
+            };
+            for column in section.sections() {
+                judge_column(ws, base_file, &column, std::slice::from_ref(&item), &mut out);
+            }
+        }
+        open.extend(section.sections());
+    }
+    out
+}
+
+/// The data item `name` of report `obj`.
+fn data_item_named(obj: &ast::Object, name: &str) -> Option<ast::Section> {
+    let mut open: Vec<ast::Section> = obj.sections().collect();
+    while let Some(section) = open.pop() {
+        if section.name().eq_ignore_ascii_case("dataitem")
+            && section
+                .args()
+                .first()
+                .is_some_and(|a| ast::unquote_ident(a).eq_ignore_ascii_case(name))
+        {
+            return Some(section);
+        }
+        open.extend(section.sections());
+    }
+    None
+}
+
+/// Adds `column` to `out` when its source is an unknown member of a field of one of `items` (the data items the column may
+/// name, whose tables resolve from `file`).
+fn judge_column(
+    ws: &Workspace,
+    file: usize,
+    column: &ast::Section,
+    items: &[ast::Section],
+    out: &mut Vec<UnknownMember>,
+) {
+    if !column.name().eq_ignore_ascii_case("column") || column.args_raw().len() != 2 {
+        return;
+    }
+    let properties: Vec<String> = column.properties().map(|p| p.name().to_ascii_lowercase()).collect();
+    if !properties.iter().all(|p| p == "caption" || p == "includecaption") {
+        return;
+    }
+    let source = ColumnSource::of(column);
+    let [qualifier, field, member] = source.written.as_slice() else {
+        return;
+    };
+    let mut member = member.trim();
+    if let Some(callee) = member.strip_suffix("()") {
+        if !properties.is_empty() {
+            return;
+        }
+        member = callee.trim_end();
+    }
+    if !is_name(qualifier.trim()) || !is_name(field.trim()) || !is_name(member) {
+        return;
+    }
+    let qualifier = ast::unquote_ident(qualifier.trim());
+    let Some(item) = items.iter().rev().find(|i| {
+        i.args()
+            .first()
+            .is_some_and(|a| ast::unquote_ident(a).eq_ignore_ascii_case(&qualifier))
+    }) else {
+        return;
+    };
+    let Some(table) = crate::types::section_object_name(item, 1) else {
+        return;
+    };
+    let Some(t) = table_object(ws, file, &table).filter(|&t| !ws.is_dependency(t)) else {
+        return;
+    };
+    let member = ast::unquote_ident(member);
+    let Some(type_name) = number_field(&ws.object_ast(t), &ast::unquote_ident(field.trim())) else {
+        return;
+    };
+    if !has_method(type_name, &member) {
+        out.push(UnknownMember {
+            column: column.clone(),
+            type_name,
+            member,
+        });
+    }
+}
+
+/// `Decimal` or `Integer` when table `table` declares the field `name` with that type and without ObsoleteState, Access or
+/// Enabled. Read from the syntax: `alcodes.rs` has no member table, so `FieldInfo` is not at hand.
+fn number_field(table: &ast::Object, name: &str) -> Option<&'static str> {
+    let field = table
+        .sections()
+        .filter(|s| s.name().eq_ignore_ascii_case("fields"))
+        .flat_map(|s| s.sections().collect::<Vec<_>>())
+        .find(|f| {
+            f.name().eq_ignore_ascii_case("field")
+                && f.args_raw()
+                    .get(1)
+                    .is_some_and(|a| ast::unquote_ident(a.trim()).eq_ignore_ascii_case(name))
+        })?;
+    let other_code = |p: &str| {
+        ["obsoletestate", "access", "enabled"]
+            .iter()
+            .any(|o| p.eq_ignore_ascii_case(o))
+    };
+    if field.properties().any(|p| other_code(&p.name())) {
+        return None;
+    }
+    let ty = field.args_raw().get(2)?.trim().to_string();
+    ["Decimal", "Integer"].into_iter().find(|t| ty.eq_ignore_ascii_case(t))
+}
+
+/// Whether the catalog has a method `name` of type `ty`, in any version.
+fn has_method(ty: &str, name: &str) -> bool {
+    let catalog = al_builtins::catalog::Catalog::shared();
+    !catalog.overloads(ty, name).is_empty() || !catalog.hidden(ty, name).is_empty()
 }
 
 /// The columns declared directly in data item `item`.

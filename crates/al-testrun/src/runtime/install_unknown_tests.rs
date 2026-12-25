@@ -574,3 +574,18 @@ fn a_dependency_install_routine_that_stops_after_a_recordref_write_refuses_its_r
     let o = on_baseline(dep, main);
     assert!(not_run(&o[0].1), "{o:?}");
 }
+
+// ADR-046 amendment 10 item 4: an install trigger spelled another way than `OnInstallAppPerCompany` has no measured
+// place among the routines of its codeunit, so a table both write stays refused.
+#[test]
+fn a_table_written_by_an_install_trigger_of_another_spelling_is_not_known() {
+    let main = "table 60900 Both { fields { field(1; K; Code[10]) { } } }
+            codeunit 70905 Subs { Subtype = Install;
+                trigger oninstallapppercompany() var B: Record Both; begin B.K := 'A'; B.Insert(); end;
+                [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Extension Triggers\", 'OnInstallAppPerCompany', '', false, false)]
+                local procedure Zz() var B: Record Both; begin B.K := 'B'; B.Insert(); end; }
+            codeunit 60102 T { Subtype = Test;
+                [Test] procedure ReadsBoth() var R: Record Both; begin if R.Count() <> 2 then Error('rows'); end; }";
+    let (o, _) = outcomes_and_hits_of_apps(&[("main", &[], main)], "T");
+    assert!(not_run_for(&o[0].1, "another spelling of the trigger's name"), "{o:?}");
+}
