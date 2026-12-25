@@ -406,6 +406,51 @@ codeunit 78698 "NWL File Streams"
         F.Close();
     end;
 
+    [Test]
+    procedure File_Opened_Utf8()
+    begin
+        H.Equal('10:6162636465005A5A5A5A', Opened(TextEncoding::UTF8));
+    end;
+
+    [Test]
+    procedure File_Opened_Utf16()
+    begin
+        H.Equal('12:610062006300640065000000', Opened(TextEncoding::UTF16));
+    end;
+
+    [Test]
+    procedure File_Opened_Windows()
+    begin
+        H.Equal('10:6162005A5A5A5A5A5A5A', Opened(TextEncoding::Windows));
+    end;
+
+    local procedure Opened(Encoding: TextEncoding) Result: Text
+    var
+        Row: Record "NWL Row" temporary;
+        F: File;
+        Ins: InStream;
+        Out: OutStream;
+        Name: Text;
+    begin
+        Name := 'nwl-write-length.txt';
+        F.Create(Name, TextEncoding::Windows);
+        F.CreateOutStream(Out);
+        Out.WriteText('ZZZZZZZZZZ');
+        F.Close();
+        F.WriteMode(true);
+        F.Open(Name, Encoding);
+        F.CreateOutStream(Out);
+        Out.Write('abcde', 2);
+        Result := Format(F.Len()) + ':';
+        F.Seek(0);
+        F.CreateInStream(Ins);
+        Row.Data.CreateOutStream(Out);
+        CopyStream(Out, Ins);
+        F.Close();
+        Erase(Name);
+        exit(Result + H.Hex(Row));
+    end;
+
     local procedure Created(Encoding: TextEncoding) Length: Text
     var
         F: File;

@@ -15,5 +15,7 @@ NWL Code Pages::Default_Pair_LengthBetweenHalves	ASSUMED outstream-write-length 
 NWL File Streams::File_Utf8	ASSUMED outstream-write-length (corpus PR 2832)
 NWL File Streams::File_Utf16	ASSUMED outstream-write-length (corpus PR 2832)
 NWL File Streams::File_AfterSeek	ASSUMED outstream-write-length (corpus PR 2832)
+NWL File Streams::File_Opened_Utf8	ASSUMED outstream-write-length (corpus PR 2832)
+NWL File Streams::File_Opened_Utf16	ASSUMED outstream-write-length (corpus PR 2832)
 NWL File Streams::File_Temporary	ASSUMED outstream-write-length (corpus PR 2832)
 NWL Report Streams::MergerStream_ThenOwnStream	ASSUMED outstream-write-length (corpus PR 2832)
