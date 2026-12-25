@@ -107,6 +107,18 @@ codeunit 50193 C
     end;
 
     [Test]
+    procedure EmptyNameResponseStatement()
+    var
+        Response: HttpResponseMessage;
+        Headers: HttpHeaders;
+        Vals: List of [Text];
+    begin
+        Headers := Response.Headers();
+        asserterror Headers.GetValues('', Vals);
+        if GetLastErrorCode() <> 'InvalidHeader' then Error(GetLastErrorCode());
+    end;
+
+    [Test]
     procedure EmptyNameOnContent()
     var
         Content: HttpContent;
@@ -143,7 +155,8 @@ fn get_values_keeps_the_earlier_answer_or_marks_the_empty_name() {
         ("KeptResponseStatement", "not run", false),
         ("EmptyNameUnread", "pass", false),
         ("EmptyNameRead", "pass", true),
-        ("EmptyNameStatement", "pass", true),
+        ("EmptyNameStatement", "pass", false),
+        ("EmptyNameResponseStatement", "pass", true),
         ("EmptyNameOnContent", "pass", false),
     ];
     assert_eq!(got, want.map(|(n, o, m)| (n, o.to_string(), m)).to_vec());

@@ -534,13 +534,15 @@ pub(super) fn headers_get_values(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut
             code: "InvalidHeader".into(),
             ..Default::default()
         };
-        // The empty name is pinned on content headers only; elsewhere a statement, and a reader of the last error, run
-        // through the assumption (corpus PR 2770 HttpGetValuesNamesLastError.al EMPTY_NAME_*).
+        // The empty name: a reader of the last error is pinned on content headers only, and so is what a statement on
+        // response headers raises; both run through the assumption (corpus PR 2770 HttpGetValuesNamesLastError.al
+        // EMPTY_NAME_*). A statement on request and client headers raises as for any missing name (pinned_missing;
+        // corpus:"LT AY Header Add Result"/Add_AsExpression_BadNames_1 reads it on request headers).
         if name.is_empty() && kind != HeaderKind::Content && !kept {
             if used {
                 error.read_hits =
                     crate::assumptions::HitBits::EMPTY.with(crate::assumptions::Assumption::HttpGetValuesTarget);
-            } else {
+            } else if kind == HeaderKind::Response {
                 assume(crate::assumptions::Assumption::HttpGetValuesTarget);
             }
         }
