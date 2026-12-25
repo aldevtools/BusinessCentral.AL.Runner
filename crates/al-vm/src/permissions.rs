@@ -1395,7 +1395,7 @@ impl Session {
                 access,
                 "a page control over a FlowField the session cannot read: BC leaves the control off the page",
             ))),
-            Verdict::Deny { .. } if self.temporary_holder_reads(id, stack) => {
+            Verdict::Deny { .. } if self.temporary_holder_reads(id, table, stack) => {
                 al_builtins::assumptions::assume(
                     al_builtins::assumptions::Assumption::TemporaryRecordFlowfieldReadUnchecked,
                 );

@@ -38,10 +38,10 @@ const USER: u32 = 2_000_000_120;
 const SYSTEM_TABLES: u32 = 2_000_000_000;
 
 impl Session {
-    /// Whether the read of source table `source` (object id) for the FlowFields on `stack` is made for a temporary holder:
+    /// Whether the read of source table `source` (object id; `table` its index) for the FlowFields on `stack` is made for a temporary holder:
     /// the outermost is asked for on a measured route, every further one is the condition of a source row of the one before,
-    /// only codeunit, table and page code is running, and `source` is an app table or User.
-    pub(crate) fn temporary_holder_reads(&self, source: u32, stack: &[CalcFrame]) -> bool {
+    /// only codeunit, table and page code is running, and the source is an app table that is not `TableType = Temporary`, or User.
+    pub(crate) fn temporary_holder_reads(&self, source: u32, table: usize, stack: &[CalcFrame]) -> bool {
         let measured = stack.split_first().is_some_and(|(outer, inner)| {
             outer.asked == Asked::TemporaryHolder && inner.iter().all(|f| f.asked == Asked::SourceRow)
         });
@@ -49,6 +49,10 @@ impl Session {
         let kinds = [ir::ObjKind::Codeunit, ir::ObjKind::Table, ir::ObjKind::Page];
         measured
             && (source < SYSTEM_TABLES || source == USER)
+            && matches!(
+                self.engine.object_facts[table].table_type,
+                None | Some(ir::TableType::Normal)
+            )
             && self
                 .frames
                 .iter()
