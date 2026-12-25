@@ -277,6 +277,8 @@ impl Walker<'_> {
             row_source,
             // The image thaws it unset: the mark in `unpinned_buffer` then refuses every use.
             uncreated_import: _,
+            // The image thaws it unset: CalcFields then decides from the buffer alone.
+            assigned_blob: _,
             // No kind of mark exists yet (ADR-088): the set is empty, and the thaw makes an empty one.
             value_marks: _,
         } = r;
@@ -670,6 +672,7 @@ impl Maker<'_> {
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: *buffer_assumption,
             uncreated_import: Default::default(),
+            assigned_blob: Default::default(),
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),

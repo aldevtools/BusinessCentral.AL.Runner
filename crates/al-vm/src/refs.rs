@@ -2042,6 +2042,7 @@ impl Session {
                     }
                     let mut r = rec.borrow_mut();
                     let kind = || self.blob_field_kind(t.object as usize, pos);
+                    let cell = crate::records::assigned(&r, self.commits, pos, &v, BlobMove::FieldRefValue, kind);
                     let v = crate::blob_transfer::moved(
                         Some(&r.fields[pos]),
                         v,
@@ -2050,6 +2051,7 @@ impl Session {
                         kind,
                     )?;
                     crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
+                    self.note_assigned_blob(&mut r, pos, cell);
                     crate::partial::note_buffer_write(&mut r);
                     if r.load.partial {
                         r.load.written(pos);

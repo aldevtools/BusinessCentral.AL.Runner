@@ -103,6 +103,8 @@ pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 mod lone_range_filter;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
+mod assigned_blob;
+pub(crate) use assigned_blob::assigned;
 mod uncreated_import;
 mod write_notes;
 pub(crate) use uncreated_import::{reads_imported_media, uncreated_import_end_for_operands};
@@ -1937,6 +1939,7 @@ impl Session {
     /// the buffer already holds it (an in-memory write is kept:
     /// corpus:"Test Blob CalcFields Uncomm"); a temporary record's Blob is always loaded.
     pub(crate) fn load_blobs(&mut self, rec: &Rec, positions: &[usize]) -> Result<(), Signal> {
+        assigned_blob::assigned_blob_loads(rec, positions);
         self.note_row_code_read();
         let t = self.table(rec)?;
         let cx = self.cx_for(rec, &t)?;
@@ -1959,7 +1962,7 @@ impl Session {
             // row is stored, as the buffer it was copied from does (al-runner issue 7360). A copy of a row that is not stored
             // reads empty (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes): see `copied_write`.
             let copied_write = buf.borrow().refetch && buf.borrow().written;
-            let keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
+            let mut keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
             if stored.is_none() {
                 let fields = rec.borrow().fields.clone();
                 let pk = Self::exact_key(rec, &t, &fields, "a Blob read")?;
@@ -1998,6 +2001,11 @@ impl Session {
                     }
                     _ => false,
                 };
+            match self.unsaved_blob_in_hand(rec, &t, pos, stored.as_deref()) {
+                Some(assigned_blob::InHand::Keeps) => continue,
+                Some(assigned_blob::InHand::ReadsRow) => keeps_content = false,
+                None => {}
+            }
             // An assigned Blob that nothing saved or wrote since is kept, as an unsaved stream write is, when the stored row's
             // Blob is empty (al-runner issue 7961; corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns (Assign_Ins_FromTmpIns)).
             let stored_empty =
@@ -2435,6 +2443,7 @@ impl Session {
         self.note_record_touch(Some(method), rec, args);
         self.note_write_call_touch(Some(method), rec);
         self.probed_source_before(method, rec, args);
+        assigned_blob::assigned_blob_before(method, rec);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);
         if method == RecordOp::DeleteAll {

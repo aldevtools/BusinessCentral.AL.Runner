@@ -325,6 +325,18 @@ impl LineBreakHistory {
         self.text_writes(content_edits) == Some(1)
     }
 
+    /// Whether the buffer is a copy of one that was edited, and nothing edited it since (al-vm `records/assigned_blob.rs`).
+    pub fn unedited_copy(&self, content_edits: u32) -> bool {
+        content_edits != 0 && content_edits == self.base_edits
+    }
+
+    /// Whether one `WriteText(Text)` through the one `CreateOutStream` of the default encoding wrote into the content the buffer
+    /// held when it was made, and nothing else edited it since (al-vm `records/assigned_blob.rs`).
+    pub fn one_text_write_over_content(&self, content_edits: u32) -> bool {
+        let edits = content_edits.wrapping_sub(self.base_edits);
+        (edits, self.out_opens, self.empty_opens, self.default_text_writes) == (2, 1, 0, 1)
+    }
+
     /// How many `WriteText(Text)` calls (0 or 1) wrote the buffer when every edit of it since it was made or cleared is the one
     /// `CreateOutStream` of the default encoding on it empty and those writes; `None` otherwise.
     fn text_writes(&self, content_edits: u32) -> Option<u32> {

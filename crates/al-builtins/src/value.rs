@@ -812,6 +812,9 @@ pub struct RecordState {
     pub unpinned_buffer: Option<&'static str>,
     /// The media import from an InStream never created that marked the buffer (see [`crate::stream_cleared::UncreatedImport`]).
     pub uncreated_import: crate::stream_cleared::AfterUncreatedImport,
+    /// The Blob the variable's last write assigned, while a cell measures what `CalcFields` does with it (see
+    /// [`crate::assigned_blob::AssignedBlobNote`]).
+    pub assigned_blob: crate::assigned_blob::AssignedBlobNote,
     /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
     /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks them. A set, since a copy
     /// holds the id of every step of its chain. Clones of the state keep it; `Reset`, `SetView` and `Clear` end it.

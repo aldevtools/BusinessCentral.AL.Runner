@@ -1,0 +1,24 @@
+# key	entry
+NCB Tests::Ins_Calc	PINNED corpus:"LT BACF Matrix"/Assign_Ins_FromCalc
+NCB Tests::Dirty_TempRow	PINNED corpus:"LT BACF Matrix"/Assign_Dirty_FromTmpIns
+NCB Tests::GetEmpty_TempRow	PINNED corpus:"LT BACF Matrix"/Assign_GetEmpty_FromTmpIns
+NCB Tests::GetEmpty_Calc	PINNED corpus:"LT BACF Matrix"/Assign_GetEmpty_FromCalc
+NCB Tests::NotInserted_TempRow	PINNED corpus:"LT BACF Matrix"/Assign_NotIns_FromTmpIns
+NCB Tests::NotInserted_Calc	PINNED corpus:"LT BACF Matrix"/Assign_NotIns_FromCalc
+NCB Tests::GetEmpty_StreamWrite	PINNED corpus:"LT BACF Neighbors"/Control_OutStreamWrite_GetEmpty_ThenCalcFields
+NCB Tests::Ins_Variant	PINNED corpus:"LT BACF Neighbors"/Assign_FromVariant_ThenCalcFields
+NCB Tests::Ins_FieldRefSource	PINNED corpus:"LT BACF Neighbors"/Assign_FromFieldRefValue_ThenCalcFields
+NCB Tests::Ins_ThenWrite	PINNED corpus:"LT BACF Neighbors"/Assign_ThenOutStreamWrite_ThenCalcFields
+NCB Tests::Old_OtherClears	PINNED corpus:"LT BACF Neighbors"/Assign_Old_OtherVarClearsBlob_ThenCalcFields
+NCB Tests::RecordRefGet_ValueSet	PINNED corpus:"LT BACF Neighbors"/FieldRefValueSet_ThenCalcField
+NCB Tests::Ins_Calc_ReadBetween	PINNED corpus:"LT BACF Matrix"/Assign_Ins_FromCalc
+NCB Tests::Ins_Calc_OtherModifiesField	PINNED corpus:"LT BACF Neighbors"/Assign_OtherVarModifiesField_ThenCalcFields
+NCB Tests::Ins_Calc_ByVarParameter	PINNED corpus:"LT BACF Matrix"/Assign_Ins_FromCalc
+NCB Tests::Ins_Calc_TryFunction	PINNED corpus:"LT BACF Matrix"/Assign_Ins_FromCalc
+NCB Tests::Ins_Calc_ResultUsed	PINNED corpus:"LT BACF Matrix"/Assign_Ins_FromCalc
+NCB Tests::Ins_Calc_TwoFields	PINNED corpus:"LT BACF Matrix"/Assign_Ins_FromCalc
+NCB Tests::Ins_Calc_OtherSourceField	PINNED corpus:"LT BACF Matrix"/Assign_Ins_FromCalc
+NCB Tests::Temp_TempRow	PINNED corpus:"LT BACF Matrix"/Assign_Temp_FromTmpIns
+NCB Tests::Temp_TempWritten	PINNED corpus:"LT BACF Matrix"/Assign_Temp_FromTmpMem
+NCB Tests::Temp_Calc	PINNED corpus:"LT BACF Matrix"/Assign_Temp_FromCalc
+NCB Tests::Temp_Written	PINNED corpus:"LT BACF Matrix"/Assign_Temp_FromMem

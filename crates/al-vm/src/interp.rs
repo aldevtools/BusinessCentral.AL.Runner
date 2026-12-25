@@ -1837,6 +1837,8 @@ impl Session {
         } else {
             BlobMove::WriteBack
         };
+        let table = r.table as usize;
+        let cell = crate::records::assigned(&r, self.commits, pos, &v, transfer, || self.blob_field_kind(table, pos));
         let v = crate::blob_transfer::moved(Some(&r.fields[pos]), v, transfer, Holder::Other, || FieldKind::Plain)?;
         // The callee marked the record when it wrote its `var` parameter (`var_decimal_field.rs`): the write-back marks only
         // a value that a write without a note left.
@@ -1847,6 +1849,7 @@ impl Session {
         };
         r.before_field_write();
         crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
+        self.note_assigned_blob(&mut r, pos, cell);
         r.touched = true;
         r.assigned |= written;
         if written {
