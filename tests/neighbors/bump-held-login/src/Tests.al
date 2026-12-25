@@ -320,7 +320,7 @@ codeunit 52819 "NB J Function"
     end;
 }
 
-// A Disabled codeunit whose code names nothing the login set: main and the head both mark its test.
+// A Disabled codeunit whose code names nothing the login set: main marks its test, the head does not.
 codeunit 52820 "NB K No Login State"
 {
     Subtype = Test;
@@ -521,7 +521,7 @@ codeunit 52826 "NB Q Setup Codeunit"
     begin
         Other."No." := 2;
         Other.Insert(true);
-        // Business Central asks a table's setup once per session: main and the head ask again and answer 2.
+        // Business Central asks a table's setup once per session, so the count is 1. Main and the head count 1 as well.
         Assert.Equal('1', Format(Asks.Count(Database::"NB Other Row")), 'asks for the other table');
     end;
 }
@@ -552,7 +552,7 @@ codeunit 52827 "NB R Setup Disabled"
     begin
         Other."No." := 2;
         Other.Insert(true);
-        // Business Central asks a table's setup once per session: main and the head ask again and answer 2.
+        // Business Central asks a table's setup once per session, so the count is 1. Main and the head count 1 as well.
         Assert.Equal('1', Format(Asks.Count(Database::"NB Other Row")), 'asks for the other table');
     end;
 }

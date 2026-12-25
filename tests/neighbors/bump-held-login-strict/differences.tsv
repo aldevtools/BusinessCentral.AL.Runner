@@ -1,11 +1,11 @@
 # key	entry
 NB A Holder::Holder_LoginLeftItsValue	PINNED corpus:"LGN HL Memo B"/HL_MemoB_AfterA1	28
 NB A Holder::Holder_LoginLeftItsValue	PINNED corpus:"LGN HL Memo B"/HL_MemoB_AfterA1	29
-NB P Setup Data::SetupData_AsksForAnotherTable	ASSUMED held-login-rest-state	28
-NB P Setup Data::SetupData_AsksForAnotherTable	ASSUMED held-login-rest-state	29
-NB P Setup Data::SetupData_SwitchesOn	ASSUMED held-login-rest-state	28
-NB P Setup Data::SetupData_SwitchesOn	ASSUMED held-login-rest-state	29
-NB R Setup Disabled::SetupDisabled_CountOfAnEarlierAsk	ASSUMED held-login-rest-state	28
-NB R Setup Disabled::SetupDisabled_CountOfAnEarlierAsk	ASSUMED held-login-rest-state	29
 NB Q Setup Codeunit::Setup_CountOfAnEarlierAsk	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, "LGH Read Codeunit" (85635) LGH_Codeunit_InsertAsked, not at the pin yet	28
 NB Q Setup Codeunit::Setup_CountOfAnEarlierAsk	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, "LGH Read Codeunit" (85635) LGH_Codeunit_InsertAsked, not at the pin yet	29
+NB P Setup Data::SetupData_SwitchesOn	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has no login of its own	28
+NB P Setup Data::SetupData_SwitchesOn	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has no login of its own	29
+NB P Setup Data::SetupData_AsksForAnotherTable	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite the first ask of a table in the session	28
+NB P Setup Data::SetupData_AsksForAnotherTable	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite the first ask of a table in the session	29
+NB R Setup Disabled::SetupDisabled_CountOfAnEarlierAsk	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, LGH_Disabled_InsertAsked, not at the pin yet	28
+NB R Setup Disabled::SetupDisabled_CountOfAnEarlierAsk	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, LGH_Disabled_InsertAsked, not at the pin yet	29

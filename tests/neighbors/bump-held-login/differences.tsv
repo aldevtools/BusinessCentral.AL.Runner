@@ -6,8 +6,6 @@ NB B Disabled::Disabled_UnchangedLoginRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_
 NB B Disabled::Disabled_UnchangedLoginRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA	29
 NB B Disabled::Disabled_SingleTheSetupAsksChanged	PINNED corpus:"LT LA Ask Cache Tests 2"/AskCaches_SecondCodeunit	28
 NB B Disabled::Disabled_SingleTheSetupAsksChanged	PINNED corpus:"LT LA Ask Cache Tests 2"/AskCaches_SecondCodeunit	29
-NB E Codeunit After Modify::Changed_LoginWouldAddARow	ASSUMED hub-disabled-login-once	28
-NB E Codeunit After Modify::Changed_LoginWouldAddARow	ASSUMED hub-disabled-login-once	29
 NB E Codeunit After Modify::Changed_LoginWouldLeaveTheRows	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	28
 NB E Codeunit After Modify::Changed_LoginWouldLeaveTheRows	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	29
 NB E Codeunit After Modify::Changed_ATestThatReadsNoLoginState	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA no step before it is refused	28
@@ -16,39 +14,57 @@ NB I Disabled After Delete::Deleted_DisabledIsolation	PINNED corpus:"LGN DLW G3 
 NB I Disabled After Delete::Deleted_DisabledIsolation	PINNED corpus:"LGN DLW G3 B"/DLW_G3B_AfterDelete	29
 NB H Codeunit After Delete::Deleted_CodeunitIsolation	PINNED corpus:"LGN DLW G3 C"/DLW_G3C_CodeunitAfterDelete	28
 NB H Codeunit After Delete::Deleted_CodeunitIsolation	PINNED corpus:"LGN DLW G3 C"/DLW_G3C_CodeunitAfterDelete	29
-NB E Codeunit After Modify::Changed_InsertedRow	ASSUMED hub-disabled-login-once	28
-NB E Codeunit After Modify::Changed_InsertedRow	ASSUMED hub-disabled-login-once	29
-NB E Codeunit After Modify::Changed_OneOfTwoRowsDeleted	ASSUMED hub-disabled-login-once	28
-NB E Codeunit After Modify::Changed_OneOfTwoRowsDeleted	ASSUMED hub-disabled-login-once	29
-NB L Global::Global_T1_Keeps	ASSUMED hub-disabled-login-once	28
-NB L Global::Global_T1_Keeps	ASSUMED hub-disabled-login-once	29
-NB L Global::Global_T2_Reads	ASSUMED hub-disabled-login-once	28
-NB L Global::Global_T2_Reads	ASSUMED hub-disabled-login-once	29
-NB S Global Instance::Instance_T1_Keeps	ASSUMED hub-disabled-login-once	28
-NB S Global Instance::Instance_T1_Keeps	ASSUMED hub-disabled-login-once	29
-NB S Global Instance::Instance_T2_Reads	ASSUMED hub-disabled-login-once	28
-NB S Global Instance::Instance_T2_Reads	ASSUMED hub-disabled-login-once	29
-NB M Single::Single_T1_Keeps	ASSUMED hub-disabled-login-once	28
-NB M Single::Single_T1_Keeps	ASSUMED hub-disabled-login-once	29
-NB M Single::Single_T2_Reads	ASSUMED hub-disabled-login-once	28
-NB M Single::Single_T2_Reads	ASSUMED hub-disabled-login-once	29
-NB N Second Table::Table_T1_Keeps	ASSUMED hub-disabled-login-once	28
-NB N Second Table::Table_T1_Keeps	ASSUMED hub-disabled-login-once	29
-NB N Second Table::Table_T2_Reads	ASSUMED hub-disabled-login-once	28
-NB N Second Table::Table_T2_Reads	ASSUMED hub-disabled-login-once	29
-NB O Nothing Kept::Nothing_T1_ReadsAChangedTable	ASSUMED hub-disabled-login-once	28
-NB O Nothing Kept::Nothing_T1_ReadsAChangedTable	ASSUMED hub-disabled-login-once	29
 NB O Nothing Kept::Nothing_T2_ReadsNoLoginState	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA no step before it is refused	28
 NB O Nothing Kept::Nothing_T2_ReadsNoLoginState	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA no step before it is refused	29
 NB Q Setup Codeunit::Setup_AnswerDependsOnChangedData	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures this case on the hub, "LGH Read Codeunit" (85635) LGH_Codeunit_InsertAsked, not at the pin yet	28
 NB Q Setup Codeunit::Setup_AnswerDependsOnChangedData	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures this case on the hub, "LGH Read Codeunit" (85635) LGH_Codeunit_InsertAsked, not at the pin yet	29
-NB Q Setup Codeunit::Setup_AskedAgainInALaterCodeunit	ASSUMED hub-disabled-login-once	28
-NB Q Setup Codeunit::Setup_AskedAgainInALaterCodeunit	ASSUMED hub-disabled-login-once	29
-NB K No Login State::NamesNoLoginState	ASSUMED held-login-rest-state (no probe pull request yet)	28
-NB K No Login State::NamesNoLoginState	ASSUMED held-login-rest-state (no probe pull request yet)	29
-NB P Setup Data::SetupData_SwitchesOn	ASSUMED held-login-rest-state (no probe pull request yet)	28
-NB P Setup Data::SetupData_SwitchesOn	ASSUMED held-login-rest-state (no probe pull request yet)	29
-NB P Setup Data::SetupData_AsksForAnotherTable	ASSUMED held-login-rest-state (no probe pull request yet)	28
-NB P Setup Data::SetupData_AsksForAnotherTable	ASSUMED held-login-rest-state (no probe pull request yet)	29
 NB R Setup Disabled::SetupDisabled_AnswerDependsOnChangedData	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures this case on the hub, "LGH Read Disabled" (85634) LGH_Disabled_InsertAsked, not at the pin yet	28
 NB R Setup Disabled::SetupDisabled_AnswerDependsOnChangedData	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures this case on the hub, "LGH Read Disabled" (85634) LGH_Disabled_InsertAsked, not at the pin yet	29
+NB D Modifies::Modifies_TheLoginRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has the login's rows and no login of its own	28
+NB D Modifies::Modifies_TheLoginRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has the login's rows and no login of its own	29
+NB D Modifies::Modifies_InsertsARow	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has the login's rows and no login of its own	28
+NB D Modifies::Modifies_InsertsARow	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has the login's rows and no login of its own	29
+NB D Modifies::Modifies_DeletesOneOfTwoRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has the login's rows and no login of its own	28
+NB D Modifies::Modifies_DeletesOneOfTwoRows	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has the login's rows and no login of its own	29
+NB E Codeunit After Modify::Changed_LoginWouldAddARow	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows; LgnLoginSecondTable.al, merged after the pin, measures the row modified (:525, :556)	28
+NB E Codeunit After Modify::Changed_LoginWouldAddARow	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows; LgnLoginSecondTable.al, merged after the pin, measures the row modified (:525, :556)	29
+NB E Codeunit After Modify::Changed_InsertedRow	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows; LgnLoginSecondTable.al, merged after the pin, measures the row inserted (:606, :637)	28
+NB E Codeunit After Modify::Changed_InsertedRow	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows; LgnLoginSecondTable.al, merged after the pin, measures the row inserted (:606, :637)	29
+NB E Codeunit After Modify::Changed_OneOfTwoRowsDeleted	PINNED corpus:"LGN DLW G3 C"/DLW_G3C_CodeunitAfterDelete a deleted login row stays deleted	28
+NB E Codeunit After Modify::Changed_OneOfTwoRowsDeleted	PINNED corpus:"LGN DLW G3 C"/DLW_G3C_CodeunitAfterDelete a deleted login row stays deleted	29
+NB F Disabled After Modify::DisabledChanged_LoginWouldAddARow	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA no login of its own, so the committed row stays	28
+NB F Disabled After Modify::DisabledChanged_LoginWouldAddARow	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA no login of its own, so the committed row stays	29
+NB F Disabled After Modify::DisabledChanged_InsertedRow	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA no login of its own, so the committed rows stay	28
+NB F Disabled After Modify::DisabledChanged_InsertedRow	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA no login of its own, so the committed rows stay	29
+NB F Disabled After Modify::DisabledChanged_OneOfTwoRowsDeleted	PINNED corpus:"LGN DLW G3 B"/DLW_G3B_AfterDelete a deleted login row stays deleted	28
+NB F Disabled After Modify::DisabledChanged_OneOfTwoRowsDeleted	PINNED corpus:"LGN DLW G3 B"/DLW_G3B_AfterDelete a deleted login row stays deleted	29
+NB G Deletes::Deletes_AllLoginRows	PINNED corpus:"LGN DLW G3 A"/DLW_G3A_Delete	28
+NB G Deletes::Deletes_AllLoginRows	PINNED corpus:"LGN DLW G3 A"/DLW_G3A_Delete	29
+NB K No Login State::NamesNoLoginState	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has no login of its own	28
+NB K No Login State::NamesNoLoginState	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has no login of its own	29
+NB L Global::Global_T1_Keeps	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	28
+NB L Global::Global_T1_Keeps	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	29
+NB L Global::Global_T2_Reads	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA the first test reads the committed rows, the second one the value it kept	28
+NB L Global::Global_T2_Reads	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA the first test reads the committed rows, the second one the value it kept	29
+NB S Global Instance::Instance_T1_Keeps	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	28
+NB S Global Instance::Instance_T1_Keeps	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	29
+NB S Global Instance::Instance_T2_Reads	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA the first test reads the committed rows, the second one the value it kept	28
+NB S Global Instance::Instance_T2_Reads	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA the first test reads the committed rows, the second one the value it kept	29
+NB M Single::Single_T1_Keeps	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	28
+NB M Single::Single_T1_Keeps	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	29
+NB M Single::Single_T2_Reads	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA the first test reads the committed rows, the second one the value it kept	28
+NB M Single::Single_T2_Reads	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA the first test reads the committed rows, the second one the value it kept	29
+NB N Second Table::Table_T1_Keeps	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	28
+NB N Second Table::Table_T1_Keeps	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	29
+NB N Second Table::Table_T2_Reads	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA the first test reads the committed rows, the second one the value it kept	28
+NB N Second Table::Table_T2_Reads	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA the first test reads the committed rows, the second one the value it kept	29
+NB O Nothing Kept::Nothing_T1_ReadsAChangedTable	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	28
+NB O Nothing Kept::Nothing_T1_ReadsAChangedTable	PINNED corpus:"LGN DLW G2 B"/DLW_G2B_AfterDisabledA a later codeunit reads the committed rows	29
+NB P Setup Data::SetupData_SwitchesOn	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has no login of its own	28
+NB P Setup Data::SetupData_SwitchesOn	PINNED corpus:"LGN DLW G1 B"/DLW_G1B_AfterDisabledA a later Disabled codeunit has no login of its own	29
+NB P Setup Data::SetupData_AsksForAnotherTable	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite the first ask of a table in the session	28
+NB P Setup Data::SetupData_AsksForAnotherTable	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite the first ask of a table in the session	29
+NB Q Setup Codeunit::Setup_AskedAgainInALaterCodeunit	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, LGH_Codeunit_InsertAsked, not at the pin yet	28
+NB Q Setup Codeunit::Setup_AskedAgainInALaterCodeunit	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, LGH_Codeunit_InsertAsked, not at the pin yet	29
+NB R Setup Disabled::SetupDisabled_AskedAgainInALaterCodeunit	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, LGH_Disabled_InsertAsked, not at the pin yet	28
+NB R Setup Disabled::SetupDisabled_AskedAgainInALaterCodeunit	PINNED corpus:"LT Table Trigger Setup Calls"/Setup_AskedPerWrite one ask of a table per session; corpus PR 2755 measures the hub case, LGH_Disabled_InsertAsked, not at the pin yet	29
