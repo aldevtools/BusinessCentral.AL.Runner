@@ -103,9 +103,9 @@ fn a_step_that_read_a_marked_table_marks_what_it_wrote() {
     assert_eq!(wrote.company_open_bindings, HitBits::EMPTY);
     // A test that touched the table the step wrote carries the mark; one that touched another table does not.
     clear_hits();
-    wrote.step_hit(&m.tables, &Default::default());
+    wrote.step_hit(&m.tables, &Default::default(), false);
     assert_eq!(take_hit_bits(), m.marks);
-    wrote.step_hit(&[object(&l, "Other") as u32].into(), &Default::default());
+    wrote.step_hit(&[object(&l, "Other") as u32].into(), &Default::default(), true);
     assert_eq!(take_hit_bits(), HitBits::EMPTY);
     // A read of the SingleInstance codeunit's global carries it; a test that reads no such codeunit does not.
     assert_eq!(wrote.mark_step_state(&mut session), HitBits::EMPTY);

@@ -237,6 +237,8 @@ fn events_not_as_new_rows(e: &EventState) -> Vec<Read> {
         no_client_test_session: _,
         // `Session::set_own_login`: set by al-testrun on a test codeunit's session after it is made, never on install code's.
         own_login: _,
+        // `Session::follow_identity_reads`: set by al-testrun on a test codeunit's session, never on install code's.
+        identity_read: _,
         // `Session::mark_binding_reads`: set by al-testrun on a test codeunit's session, never on install code's.
         binding_marks: _,
     } = &**event_stats;

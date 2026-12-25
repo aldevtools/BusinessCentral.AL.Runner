@@ -108,16 +108,19 @@ impl Session {
     /// A setup of `Global Triggers` the session asked before and now takes again (globaltriggers.rs `global_setup`): what
     /// that ask read of the company-open step's writes counts again, as the answer comes from it. Its reads of an instance
     /// with the mark [`SingleMark::Held`] now (the mark the instance carries in this codeunit, which an earlier codeunit's
-    /// ask did not see), and the watched `tables` it read (al-data `MemStore::note_again`).
-    pub(crate) fn reads_again(&mut self, uses: &MarkedUses, tables: &std::collections::BTreeSet<u32>) {
-        for o in &uses.read {
+    /// ask did not see), the watched tables it read (al-data `MemStore::note_again`), and its read of the session's identity.
+    pub(crate) fn reads_again(&mut self, setup: &crate::globaltriggers::GlobalSetup) {
+        for o in &setup.uses.read {
             if let Some(i) = self.singletons.get(o)
                 && let Some(SingleMark::Held(marks)) = i.borrow().unmeasured
             {
                 al_builtins::assumptions::add_hit_bits(marks);
             }
         }
-        self.store.note_again(tables);
+        self.store.note_again(&setup.tables);
+        if setup.identity {
+            self.events.event_stats.note_identity_read();
+        }
     }
 
     /// Gives the live instance of `object` the mark `mark` unless it holds one already.

@@ -846,6 +846,10 @@ fn run_codeunit_inner(
         // What a successful OnRun ran through (al-runner issue 8620): every test starts from what OnRun left, so its marks
         // count for each test, as the company open's do.
         let mut on_run_marks = al_builtins::assumptions::HitBits::EMPTY;
+        // The watched tables it touched or took an answer of, and whether it read the session's identity: with what a test
+        // does itself they decide the marks that need both (install.rs `StepMarks::with_identity`).
+        let mut on_run_tables = std::collections::BTreeSet::new();
+        let mut on_run_identity = false;
         if let Some(on_run) = (0..obj.routines.len())
             .find(|&r| obj.routines[r].is_trigger && obj.routines[r].name.eq_ignore_ascii_case("OnRun"))
             .filter(|_| !execute)
@@ -869,6 +873,7 @@ fn run_codeunit_inner(
                 session.start_sleep_budget(limit);
                 // What OnRun runs through does not count for the first test.
                 al_builtins::assumptions::clear_hits();
+                session.set_identity_read(false);
                 if let Err(why) = runner.before_on_run(session, obj) {
                     end_on_run_limit(session, watchdog);
                     break 'on_run Some(why);
@@ -887,7 +892,7 @@ fn run_codeunit_inner(
                 if let Some((_, why)) = skipped_install_hit(&skipped_installs, &hits, Refused) {
                     break 'on_run Some(format!("OnRun: {why}"));
                 }
-                if let Err(why) = company_open.after_on_run(&hits, &again, lowered) {
+                if let Err(why) = company_open.after_on_run(&hits, &again, session.identity_read(), lowered) {
                     break 'on_run Some(format!("OnRun: {why}"));
                 }
                 match ran {
@@ -963,6 +968,8 @@ fn run_codeunit_inner(
                     Err(_) => {}
                 }
                 on_run_marks = al_builtins::assumptions::take_hit_bits();
+                on_run_tables = &hits | &again;
+                on_run_identity = session.identity_read();
                 on_run_shape_assumed = on_run_rows == OnRunRows::TestRunner;
                 None
             };
@@ -1091,6 +1098,7 @@ fn run_codeunit_inner(
                             .watch_appends(company_open.partner_login.tables.clone());
                         session.last_error = Default::default();
                         al_builtins::assumptions::clear_hits();
+                        session.set_identity_read(on_run_identity);
                         mark_test_start_assumptions(lowered, on_run_shape_assumed, company_open_marks | on_run_marks);
                         assume_kept_bindings(&unfinished, &bound_before);
                         // The runner's steps before the method (runner_reset.rs); what they rely on counts for the test.
@@ -1331,7 +1339,8 @@ fn run_codeunit_inner(
             // table the test touched first (review of al-runner issue 7717, round five, probe p13).
             let touched = session.store_mut().watch_hits();
             let read = session.store_mut().watch_reads();
-            let hit = company_open.watch_hit(&touched, &read, &session.store_mut().watch_again(), began);
+            let again = &session.store_mut().watch_again() | &on_run_tables;
+            let hit = company_open.watch_hit(&touched, &read, &again, session.identity_read(), began);
             // A test that read or wrote a table install code that could not run touches, through a path its record
             // variables do not show (a RecordRef): flagged, as for the static check of a record variable (al-runner issue
             // 8115, scenario s03b; ADR-083 decision 2).

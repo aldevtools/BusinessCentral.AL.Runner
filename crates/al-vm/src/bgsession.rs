@@ -547,6 +547,7 @@ impl Session {
             }
             _ => self.sessions_started,
         };
+        self.events.event_stats.note_identity_read();
         self.session_id().saturating_add(count)
     }
 

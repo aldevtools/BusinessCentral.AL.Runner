@@ -371,6 +371,30 @@ fn only_a_runner_login_without_its_data_marks_its_readers() {
     assert_eq!((marks.len(), &marks[0].tables), (1, &[8].into()));
     assert!(marks[0].marks.has(Assumption::HubLoginLaterRunners));
     assert!(!marks[0].marks.has(Assumption::RunnerOnRunLoginRows));
+    // The touch of such a table marks only with a read of the session's id, each by the test or by OnRun of its codeunit
+    // (issue 11837); a table an OnRun changed marks without.
+    let marked = |marks: &[crate::install::StepMarks], touched: u32, again: &[u32], identity: bool| {
+        let wrote = crate::install::CompanyOpenWrites {
+            company_open_marks: marks.to_vec(),
+            ..Default::default()
+        };
+        al_builtins::assumptions::clear_hits();
+        wrote.step_hit(&[touched].into(), &again.iter().copied().collect(), identity);
+        al_builtins::assumptions::take_hit_bits() != al_builtins::assumptions::HitBits::EMPTY
+    };
+    assert!(marked(&marks, 8, &[], true));
+    assert!(marked(&marks, 9, &[8], true));
+    assert!(!marked(&marks, 8, &[8], false));
+    assert!(!marked(&marks, 9, &[], true));
+    left.held_logins.onrun_kept = Default::default();
+    left.held_logins.onrun_changed = std::sync::Arc::new([7].into());
+    session.restore_baseline(&left);
+    assert!(marked(
+        &runner_login_marks(&session, &kept, false, &wrote),
+        7,
+        &[],
+        false
+    ));
 }
 
 // The last error the login left is taken back on the hub either way; only a codeunit with an OnRun trigger can read it.

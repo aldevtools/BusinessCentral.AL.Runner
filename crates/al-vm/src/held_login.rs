@@ -42,8 +42,7 @@ pub struct HeldLogins {
     /// The tables whose rows the OnRun of an earlier codeunit of the session of `runner` changed so that what the later ones
     /// read rests on an assumption (al-testrun runtime/held_login.rs `onrun_rows_rolled_back`, their one writer).
     pub onrun_changed: Arc<std::collections::BTreeSet<u32>>,
-    /// The tables no login wrote whose rows such an OnRun left for the later codeunits, main's answer (the same writer,
-    /// issue 11837).
+    /// The tables no login wrote whose rows such an OnRun left for the later codeunits (the same writer, issue 11837).
     pub onrun_kept: Arc<std::collections::BTreeSet<u32>>,
 }
 
@@ -109,6 +108,41 @@ impl Session {
     /// The session runner 130450 runs its codeunits in after the held login ([`Session::set_own_login`]).
     pub fn own_login(&self) -> Option<OwnLogin> {
         self.events.event_stats.own_login.get()
+    }
+
+    /// From here on the session notes whether its identity was read: by `SessionId()`, `Session.IsSessionActive`, the id
+    /// `Session.StartSession` hands out, or a read of the Session or Active Session table, by Record or RecordRef
+    /// (platform/mod.rs `session_table_read`). al-testrun install.rs `CompanyOpenWrites::mark_step_state` asks for it, for
+    /// the marks that need such a read (`StepMarks::with_identity`). Each session starts without.
+    pub fn follow_identity_reads(&self) {
+        self.set_identity_read_note(Some(false));
+    }
+
+    /// The code that runs next starts with the identity read (`read`) or not yet read; nothing where it is not followed.
+    pub fn set_identity_read(&self, read: bool) {
+        let followed = self.events.event_stats.identity_read.get();
+        self.set_identity_read_note(followed.map(|_| read));
+    }
+
+    /// Whether the session's identity was read since [`Session::set_identity_read`]; `false` where it is not followed.
+    pub fn identity_read(&self) -> bool {
+        self.events.event_stats.identity_read.get() == Some(true)
+    }
+
+    fn set_identity_read_note(&self, note: Option<bool>) {
+        self.events.event_stats.identity_read.set(note);
+    }
+
+    /// Runs `f`, an ask whose answer the session keeps, and says whether it read the session's identity: that read is the
+    /// answer's, noted again where the answer is taken again ([`Session::reads_again`]). It is a read of the code that asks
+    /// too, except in one of the runner's own steps, which use the answer for triggers no test reads.
+    pub(crate) fn identity_read_in<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> (T, bool) {
+        let before = self.identity_read();
+        self.set_identity_read(false);
+        let r = f(self);
+        let read = self.identity_read();
+        self.set_identity_read(before || (read && self.runner_steps == 0));
+        (r, read)
     }
 
     /// Every later read of the manual event bindings in this session (a question whether a subscriber codeunit is bound, the
@@ -276,6 +310,13 @@ impl OwnLogin {
     }
 }
 
+impl crate::platform::EventStats {
+    /// A read of the session's identity ([`Session::follow_identity_reads`]).
+    pub(crate) fn note_identity_read(&self) {
+        self.identity_read.set(self.identity_read.get().map(|_| true));
+    }
+}
+
 impl std::fmt::Debug for HeldLogin {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("HeldLogin")
@@ -308,6 +349,39 @@ codeunit 50100 Probe
     begin
         exit(Session.StopSession(Id));
     end;
+    procedure Sessions(): Boolean
+    var
+        S: Record Session;
+    begin
+        exit(S.IsEmpty());
+    end;
+    procedure ActiveByRef(): Integer
+    var
+        R: RecordRef;
+    begin
+        R.Open(Database::"Active Session");
+        exit(R.Count());
+    end;
+    procedure Nothing(): Integer
+    begin
+        exit(1 + 2);
+    end;
+}
+table 2000000009 Session
+{
+    fields { field(1; "Connection ID"; Integer) { } field(2; "User ID"; Text[132]) { } field(3; "My Session"; Boolean) { }
+        field(5; "Login Time"; Time) { } field(6; "Login Date"; Date) { } field(16; "Database Name"; Text[128]) { }
+        field(17; "Application Name"; Text[80]) { } field(18; "Login Type"; Option) { OptionMembers = ,,"Username and Password"; }
+        field(19; "Host Name"; Text[250]) { } }
+    keys { key(PK; "Connection ID") { } }
+}
+table 2000000110 "Active Session"
+{
+    fields { field(1; "User SID"; Guid) { } field(2; "Server Instance ID"; Integer) { } field(3; "Session ID"; Integer) { }
+        field(4; "Server Computer Name"; Text[250]) { } field(5; "Server Instance Name"; Text[250]) { }
+        field(6; "User ID"; Text[132]) { } field(7; "Client Type"; Option) { OptionMembers = "Windows Client",,,,,Background,,"Web Client"; }
+        field(9; "Login Datetime"; DateTime) { } field(10; "Database Name"; Text[250]) { } field(11; "Session Unique ID"; Guid) { } }
+    keys { key(PK; "Server Instance ID", "Session ID") { } }
 }
 "#;
 
@@ -368,6 +442,80 @@ codeunit 50100 Probe
             answer(in_own(false, "Stop", vec![Integer(99999)])),
             answer(Ok(Boolean(false)))
         );
+    }
+
+    // A session told to follow the reads of its identity notes each reader of its id, by Record and by RecordRef, and the id
+    // of a session it starts; a routine that reads none of it, and StopSession of an id no session has, note nothing. A
+    // session that was not told notes none (issue 11837).
+    #[test]
+    fn each_read_of_the_session_identity_is_noted_where_it_is_followed() {
+        let l = al_testkit::compile(OWN_SRC);
+        let engine = Engine::new(l.program.clone(), al_testkit::blocked(&l));
+        let session = |followed: bool| {
+            let s = Session::new(engine.clone());
+            if followed {
+                s.follow_identity_reads();
+            }
+            s
+        };
+        let run = |followed: bool, routine: &str, args: Vec<Value>| {
+            let mut s = session(followed);
+            let ri = (s.engine.program.objects[0].routines.iter())
+                .position(|r| r.name == routine)
+                .expect("routine");
+            let inst = s.codeunit_instance(0);
+            let r = s.call(0, ri, inst, args);
+            assert!(r.is_ok(), "{routine}: {:?}", r.err());
+            s.identity_read()
+        };
+        for (routine, args) in [
+            ("Id", vec![]),
+            ("Active", vec![Integer(5)]),
+            ("Sessions", vec![]),
+            ("ActiveByRef", vec![]),
+        ] {
+            assert!(run(true, routine, args.clone()), "{routine} reads it");
+            assert!(!run(false, routine, args), "{routine} where it is not followed");
+        }
+        assert!(!run(true, "Nothing", vec![]));
+        assert!(!run(true, "Stop", vec![Integer(99999)]));
+        // The id `StartSession` (and a page background task) hands out follows the session's own (bgsession.rs).
+        for followed in [true, false] {
+            let mut s = session(followed);
+            s.next_background_session_id();
+            assert_eq!(s.identity_read(), followed);
+        }
+    }
+
+    // The read of the identity an ask of the Global Triggers setup made belongs to the answer, so taking it again reads the
+    // identity again. It is a read of the code that asks, but not of one of the runner's own steps, whose triggers no test
+    // reads; what was read before the ask stays read.
+    #[test]
+    fn an_asks_read_of_the_identity_is_the_answers_and_not_a_runner_steps() {
+        use crate::globaltriggers::GlobalSetup;
+        let l = al_testkit::compile("codeunit 50100 C { }");
+        let mut s = Session::new(Engine::new(l.program.clone(), al_testkit::blocked(&l)));
+        let ask = |s: &mut Session| s.identity_read_in(|s| s.events.event_stats.note_identity_read()).1;
+        assert!(!ask(&mut s), "not followed: the login's asks note nothing");
+        s.follow_identity_reads();
+        assert!(s.in_runner_step(ask));
+        assert!(!s.identity_read(), "a runner step's ask counted for the test");
+        assert!(ask(&mut s));
+        assert!(s.identity_read());
+        assert!(!s.identity_read_in(|_| ()).1);
+        assert!(
+            s.identity_read(),
+            "an ask that read nothing took the read before it back"
+        );
+        for identity in [true, false] {
+            s.set_identity_read(false);
+            let answer = GlobalSetup {
+                identity,
+                ..GlobalSetup::default()
+            };
+            s.reads_again(&answer);
+            assert_eq!(s.identity_read(), identity);
+        }
     }
 
     // Two codeunits runner 130450 runs in its one session after the held login: each is a new `Session`, on the data the

@@ -209,7 +209,9 @@ pub(super) fn held_reads(held: &al_vm::HeldLogin, own_login: bool, thawed: bool)
 ///   codeunits rests on it.
 /// - `runner-onrun-login-rows`: a test that touches a table whose rows an earlier codeunit of the session changed in OnRun, as
 ///   [`onrun_rows_rolled_back`] noted it.
-/// - `hub-login-later-runners`: a test that touches a table no login wrote whose rows such an OnRun left, noted there too.
+/// - `hub-login-later-runners`: a test that touches a table no login wrote whose rows such an OnRun left, noted there too,
+///   and reads the session's id: BC keeps a row of the discovery session there, so the count of all rows is BC's
+///   (corpus:"LGN RF R After"/RF_ReadAfter_Rows, 'GLOB rows' 1).
 pub(super) fn runner_login_marks(
     session: &Session,
     held: &al_vm::HeldLogin,
@@ -221,17 +223,19 @@ pub(super) fn runner_login_marks(
         out.push(crate::install::StepMarks {
             tables: written(wrote),
             singles: held.singles.iter().copied().collect(),
+            with_identity: false,
             marks: HitBits::EMPTY.with(Assumption::RunnerLoginDataNotKept),
         });
     }
-    for (tables, mark) in [
-        (session.tables_onrun_changed(), Assumption::RunnerOnRunLoginRows),
-        (session.tables_onrun_kept(), Assumption::HubLoginLaterRunners),
+    for (tables, with_identity, mark) in [
+        (session.tables_onrun_changed(), false, Assumption::RunnerOnRunLoginRows),
+        (session.tables_onrun_kept(), true, Assumption::HubLoginLaterRunners),
     ] {
         if !tables.is_empty() {
             out.push(crate::install::StepMarks {
                 tables: tables.clone(),
                 singles: Default::default(),
+                with_identity,
                 marks: HitBits::EMPTY.with(mark),
             });
         }
