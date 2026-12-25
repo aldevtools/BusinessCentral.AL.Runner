@@ -221,6 +221,7 @@ closed_check! {
     factbox_line: untouched(factbox_line),
     left_view_test_filter: untouched(left_view_test_filter),
     left_view_asked_by: untouched(left_view_asked_by),
+    left_view_row_held: !*left_view_row_held,
     test_writes: test_writes.is_empty(),
     factbox_blank_landing: !*factbox_blank_landing,
     first_since_open: !*first_since_open,
