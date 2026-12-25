@@ -37,6 +37,7 @@ impl Session {
         if !differing.is_empty() && !self.insert_xrec_pinned(st)? {
             xrec.assumed.add_all(differing);
         }
+        xrec.assumed.add_all(self.assumed_xrec_fields(st));
         let x = self.page_xrec_record(st);
         let kept = x.as_ref().and_then(|x| x.borrow().buffer_assumption.clone());
         self.held_into_xrec(st, &xrec);

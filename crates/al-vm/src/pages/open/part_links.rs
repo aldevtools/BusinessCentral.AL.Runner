@@ -1,3 +1,4 @@
+use super::super::part_held_row::HeldXRec;
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -160,7 +161,7 @@ impl Session {
             } else {
                 // The second run sees the table's blank record as xRec, not the line as stamped (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_Last
                 // QT_ValPartSplit_Empty_Last `log-openedit`: the second `V.NEW(H1 0 x= 0 below=Yes)`).
-                self.set_xrec_fields(st, table_blank.to_vec());
+                self.held_into_xrec(st, &HeldXRec::read(table_blank.to_vec()));
             }
             if validate {
                 // Each run starts from a fresh record: an OnValidate of a link field that appends to another field leaves

@@ -722,8 +722,8 @@ impl Session {
     /// AfterValidateSubscriber_* `B(rec=BLUE,x=BLUE)`, corpus:"LT VS Validate In Subscriber"/OnValidate_CodeunitValidatesSameFieldAgain
     /// OnValidate_CodeunitValidatesSameFieldAgain `B(rec=INNER,x=BLUE)`; al-runner issue 6924 item 3.9).
     /// A part's link stamp is the platform's own Validate: it sees the blank line it pushed whatever code runs
-    /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `T.Doc.V(H1 x= ln=0)`). Under an assumed stamp only
-    /// the stamp's own Validate does; one that other code nests in it sees the record as it is.
+    /// (corpus:"LT QJ Part Propagation Tests"/QT_ValPartSplit_Empty_New_ThenType `T.Doc.V(H1 x= ln=0)`). A Validate that other
+    /// code nests in the stamp sees the record as it is, as in any other Validate (corpus PR 2803, codeunit "TBL QXT Tests").
     pub(crate) fn outer_validate_before(
         &self,
         handle: usize,
@@ -735,8 +735,8 @@ impl Session {
             .frames
             .last()
             .is_some_and(|&o| self.table_or_its_extension(o, table_object));
-        let stamp = |assumed: bool| !assumed || site == Some(ValidateSite::PartLink);
-        (own || self.link_stamp(handle).is_some_and(stamp)).then(|| before.clone())
+        let stamp = site == Some(ValidateSite::PartLink) && self.link_stamp(handle).is_some();
+        (own || stamp).then(|| before.clone())
     }
 
     /// The xRec handle a Validate of `rec` (at `handle`, called from `site`, `with_value` whether it hands a new value) hands

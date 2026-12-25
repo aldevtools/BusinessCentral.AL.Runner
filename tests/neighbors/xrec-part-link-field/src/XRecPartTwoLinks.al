@@ -8,6 +8,9 @@
 // Log: VT and VN = OnValidate of "Doc Type" and "Doc No.", NR = OnNewRecord, AG = OnAfterGetCurrRecord, each with Rec and xRec as type|no|line no.
 // Measured on BC 28.5 (local container): both OnValidate triggers read the same xRec as the OnNewRecord that follows them: the last row the part stood on,
 // or a blank record when it never stood on a row. Card and Document hosts log the same.
+// Nest_* (one link field, Document host): OnValidate of "Doc No." sets Remark and then Descr is validated by the table's own code (OwnCode), by a
+// subscriber of OnAfterValidateEvent (Subscriber) or by a codeunit that OnValidate calls (Codeunit). VD = OnValidate of Descr; rows as no|line no|descr|remark.
+// Measured: OwnCode reads the xRec of the OnValidate around it, Subscriber and Codeunit read Rec as it was before that Validate.
 // local object: the triggers of the table and the link of the part are the thing under test.
 
 codeunit 79737 "TBL QXT Log"
@@ -16,10 +19,12 @@ codeunit 79737 "TBL QXT Log"
 
     var
         Lines: List of [Text];
+        CurrNestBy: Text;
 
     procedure Reset()
     begin
         Clear(Lines);
+        CurrNestBy := '';
     end;
 
     procedure Step(Name: Text)
@@ -32,6 +37,21 @@ codeunit 79737 "TBL QXT Log"
         Lines.Add(Tag + ' r=' + Row(Now) + ' x=' + Row(Before));
     end;
 
+    procedure AddNest(Tag: Text; Now: Record "TBL QXT Nest Line"; Before: Record "TBL QXT Nest Line")
+    begin
+        Lines.Add(Tag + ' r=' + NestRow(Now) + ' x=' + NestRow(Before));
+    end;
+
+    procedure SetNestBy(NestBy: Text)
+    begin
+        CurrNestBy := NestBy;
+    end;
+
+    procedure NestedBy(NestBy: Text): Boolean
+    begin
+        exit(CurrNestBy = NestBy);
+    end;
+
     procedure Count(): Integer
     begin
         exit(Lines.Count());
@@ -40,6 +60,11 @@ codeunit 79737 "TBL QXT Log"
     procedure Line(Index: Integer): Text
     begin
         exit(Lines.Get(Index));
+    end;
+
+    local procedure NestRow(NestLine: Record "TBL QXT Nest Line"): Text
+    begin
+        exit(NestLine."Doc No." + '|' + Format(NestLine."Line No.", 0, 9) + '|' + NestLine.Descr + '|' + NestLine.Remark);
     end;
 
     local procedure Row(QxtLine: Record "TBL QXT Line"): Text
@@ -217,6 +242,118 @@ page 79741 "TBL QXT One Doc"
                 field(CodeF; Rec.Code) { ApplicationArea = All; }
             }
             part(Lines; "TBL QXT Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Doc No." = field(Code);
+            }
+        }
+    }
+}
+
+table 79739 "TBL QXT Nest Line"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Doc No."; Code[10])
+        {
+            trigger OnValidate()
+            var
+                NestCall: Codeunit "TBL QXT Nest Call";
+            begin
+                QxtLog.AddNest('VN', Rec, xRec);
+                Remark := 'R';
+                if QxtLog.NestedBy('OwnCode') then
+                    Validate(Descr, 'N');
+                if QxtLog.NestedBy('Codeunit') then
+                    NestCall.ValidateDescr(Rec);
+            end;
+        }
+        field(2; "Line No."; Integer) { }
+        field(3; Descr; Text[30])
+        {
+            trigger OnValidate()
+            begin
+                QxtLog.AddNest('VD', Rec, xRec);
+            end;
+        }
+        field(4; Remark; Text[30]) { }
+    }
+
+    keys
+    {
+        key(PK; "Doc No.", "Line No.") { Clustered = true; }
+    }
+
+    var
+        QxtLog: Codeunit "TBL QXT Log";
+}
+
+codeunit 79739 "TBL QXT Nest Call"
+{
+    procedure ValidateDescr(var NestLine: Record "TBL QXT Nest Line")
+    begin
+        NestLine.Validate(Descr, 'N');
+    end;
+}
+
+codeunit 79740 "TBL QXT Nest Sub"
+{
+    var
+        QxtLog: Codeunit "TBL QXT Log";
+
+    [EventSubscriber(ObjectType::Table, Database::"TBL QXT Nest Line", 'OnAfterValidateEvent', 'Doc No.', false, false)]
+    local procedure OnAfterValidateDocNo(var Rec: Record "TBL QXT Nest Line")
+    begin
+        if QxtLog.NestedBy('Subscriber') then
+            Rec.Validate(Descr, 'N');
+    end;
+}
+
+page 79742 "TBL QXT Nest Lines"
+{
+    PageType = ListPart;
+    SourceTable = "TBL QXT Nest Line";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(DescrF; Rec.Descr) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+        QxtLog.AddNest('NR', Rec, xRec);
+    end;
+
+    var
+        QxtLog: Codeunit "TBL QXT Log";
+}
+
+page 79743 "TBL QXT Nest Doc"
+{
+    PageType = Document;
+    SourceTable = "TBL QXT Head";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(CodeF; Rec.Code) { ApplicationArea = All; }
+            }
+            part(Lines; "TBL QXT Nest Lines")
             {
                 ApplicationArea = All;
                 SubPageLink = "Doc No." = field(Code);
@@ -1090,6 +1227,555 @@ codeunit 79738 "TBL QXT Tests"
         Observer.Verify();
     end;
 
+    [Test]
+    procedure Nest_OwnCode_NoLines_GoToKey()
+    var
+        Host: TestPage "TBL QXT Nest Doc";
+    begin
+        InitializeNest(false, 'OwnCode');
+        Host.OpenEdit();
+        QxtLog.Step('H2');
+        Host.GoToKey('H2');
+        QxtLog.Step('H3');
+        Host.GoToKey('H3');
+        QxtLog.Step('new');
+        Host.Lines.New();
+        ObserveLog();
+        Observer.Expect('l1', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l2', 'VD r=H1|0|N|R x=|0||');
+        Observer.Expect('l3', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l4', 'NR r=H1|0|| x=|0||');
+        Observer.Expect('l5', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l6', 'VD r=H1|0|N|R x=|0||');
+        Observer.Expect('l7', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l8', '#H2');
+        Observer.Expect('l9', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l10', 'VD r=H2|0|N|R x=|0||');
+        Observer.Expect('l11', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l12', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l13', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l14', 'VD r=H2|0|N|R x=|0||');
+        Observer.Expect('l15', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l16', '#H3');
+        Observer.Expect('l17', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l18', 'VD r=H1|0|N|R x=|0||');
+        Observer.Expect('l19', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l20', 'NR r=H1|0|| x=|0||');
+        Observer.Expect('l21', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l22', 'VD r=H1|0|N|R x=|0||');
+        Observer.Expect('l23', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l24', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l25', 'VD r=H2|0|N|R x=|0||');
+        Observer.Expect('l26', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l27', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l28', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l29', 'VD r=H2|0|N|R x=|0||');
+        Observer.Expect('l30', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l31', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l32', 'VD r=H3|0|N|R x=|0||');
+        Observer.Expect('l33', 'NR r=H3|0|N|R x=|0||');
+        Observer.Expect('l34', 'NR r=H3|0|| x=|0||');
+        Observer.Expect('l35', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l36', 'VD r=H3|0|N|R x=|0||');
+        Observer.Expect('l37', 'NR r=H3|0|N|R x=|0||');
+        Observer.Expect('l38', '#new');
+        Observer.Expect('l39', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l40', 'VD r=H3|0|N|R x=|0||');
+        Observer.Expect('l41', 'NR r=H3|0|N|R x=|0||');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Nest_OwnCode_NoLines_Next()
+    var
+        Host: TestPage "TBL QXT Nest Doc";
+    begin
+        InitializeNest(false, 'OwnCode');
+        Host.OpenEdit();
+        QxtLog.Step('H2');
+        Host.Next();
+        QxtLog.Step('H3');
+        Host.Next();
+        QxtLog.Step('new');
+        Host.Lines.New();
+        ObserveLog();
+        Observer.Expect('l1', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l2', 'VD r=H1|0|N|R x=|0||');
+        Observer.Expect('l3', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l4', 'NR r=H1|0|| x=|0||');
+        Observer.Expect('l5', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l6', 'VD r=H1|0|N|R x=|0||');
+        Observer.Expect('l7', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l8', '#H2');
+        Observer.Expect('l9', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l10', 'VD r=H2|0|N|R x=|0||');
+        Observer.Expect('l11', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l12', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l13', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l14', 'VD r=H2|0|N|R x=|0||');
+        Observer.Expect('l15', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l16', '#H3');
+        Observer.Expect('l17', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l18', 'VD r=H3|0|N|R x=|0||');
+        Observer.Expect('l19', 'NR r=H3|0|N|R x=|0||');
+        Observer.Expect('l20', 'NR r=H3|0|| x=|0||');
+        Observer.Expect('l21', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l22', 'VD r=H3|0|N|R x=|0||');
+        Observer.Expect('l23', 'NR r=H3|0|N|R x=|0||');
+        Observer.Expect('l24', '#new');
+        Observer.Expect('l25', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l26', 'VD r=H3|0|N|R x=|0||');
+        Observer.Expect('l27', 'NR r=H3|0|N|R x=|0||');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Nest_OwnCode_LineOnFirst_GoToKey()
+    var
+        Host: TestPage "TBL QXT Nest Doc";
+    begin
+        InitializeNest(true, 'OwnCode');
+        Host.OpenEdit();
+        QxtLog.Step('H2');
+        Host.GoToKey('H2');
+        QxtLog.Step('H3');
+        Host.GoToKey('H3');
+        QxtLog.Step('new');
+        Host.Lines.New();
+        ObserveLog();
+        Observer.Expect('l1', '#H2');
+        Observer.Expect('l2', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l3', 'VD r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l4', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l5', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l6', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l7', 'VD r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l8', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l9', '#H3');
+        Observer.Expect('l10', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l11', 'VD r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l12', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l13', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l14', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l15', 'VD r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l16', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l17', 'VN r=H3|0|| x=H1|10000|A|R');
+        Observer.Expect('l18', 'VD r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Expect('l19', 'NR r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Expect('l20', 'NR r=H3|0|| x=|0||');
+        Observer.Expect('l21', 'VN r=H3|0|| x=H1|10000|A|');
+        Observer.Expect('l22', 'VD r=H3|0|N|R x=H1|10000|A|');
+        Observer.Expect('l23', 'NR r=H3|0|N|R x=H1|10000|A|');
+        Observer.Expect('l24', '#new');
+        Observer.Expect('l25', 'VN r=H3|0|| x=H1|10000|A|R');
+        Observer.Expect('l26', 'VD r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Expect('l27', 'NR r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Nest_OwnCode_LineOnFirst_Next()
+    var
+        Host: TestPage "TBL QXT Nest Doc";
+    begin
+        InitializeNest(true, 'OwnCode');
+        Host.OpenEdit();
+        QxtLog.Step('H2');
+        Host.Next();
+        QxtLog.Step('H3');
+        Host.Next();
+        QxtLog.Step('new');
+        Host.Lines.New();
+        ObserveLog();
+        Observer.Expect('l1', '#H2');
+        Observer.Expect('l2', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l3', 'VD r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l4', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l5', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l6', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l7', 'VD r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l8', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l9', '#H3');
+        Observer.Expect('l10', 'VN r=H3|0|| x=H1|10000|A|R');
+        Observer.Expect('l11', 'VD r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Expect('l12', 'NR r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Expect('l13', 'NR r=H3|0|| x=|0||');
+        Observer.Expect('l14', 'VN r=H3|0|| x=H1|10000|A|');
+        Observer.Expect('l15', 'VD r=H3|0|N|R x=H1|10000|A|');
+        Observer.Expect('l16', 'NR r=H3|0|N|R x=H1|10000|A|');
+        Observer.Expect('l17', '#new');
+        Observer.Expect('l18', 'VN r=H3|0|| x=H1|10000|A|R');
+        Observer.Expect('l19', 'VD r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Expect('l20', 'NR r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Nest_Subscriber_NoLines_GoToKey()
+    var
+        Host: TestPage "TBL QXT Nest Doc";
+    begin
+        InitializeNest(false, 'Subscriber');
+        Host.OpenEdit();
+        QxtLog.Step('H2');
+        Host.GoToKey('H2');
+        QxtLog.Step('H3');
+        Host.GoToKey('H3');
+        QxtLog.Step('new');
+        Host.Lines.New();
+        ObserveLog();
+        Observer.Expect('l1', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l2', 'VD r=H1|0|N|R x=H1|0||R');
+        Observer.Expect('l3', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l4', 'NR r=H1|0|| x=|0||');
+        Observer.Expect('l5', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l6', 'VD r=H1|0|N|R x=H1|0||R');
+        Observer.Expect('l7', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l8', '#H2');
+        Observer.Expect('l9', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l10', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l11', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l12', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l13', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l14', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l15', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l16', '#H3');
+        Observer.Expect('l17', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l18', 'VD r=H1|0|N|R x=H1|0||R');
+        Observer.Expect('l19', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l20', 'NR r=H1|0|| x=|0||');
+        Observer.Expect('l21', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l22', 'VD r=H1|0|N|R x=H1|0||R');
+        Observer.Expect('l23', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l24', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l25', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l26', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l27', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l28', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l29', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l30', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l31', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l32', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l33', 'NR r=H3|0|N|R x=|0||');
+        Observer.Expect('l34', 'NR r=H3|0|| x=|0||');
+        Observer.Expect('l35', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l36', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l37', 'NR r=H3|0|N|R x=|0||');
+        Observer.Expect('l38', '#new');
+        Observer.Expect('l39', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l40', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l41', 'NR r=H3|0|N|R x=|0||');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Nest_Subscriber_NoLines_Next()
+    var
+        Host: TestPage "TBL QXT Nest Doc";
+    begin
+        InitializeNest(false, 'Subscriber');
+        Host.OpenEdit();
+        QxtLog.Step('H2');
+        Host.Next();
+        QxtLog.Step('H3');
+        Host.Next();
+        QxtLog.Step('new');
+        Host.Lines.New();
+        ObserveLog();
+        Observer.Expect('l1', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l2', 'VD r=H1|0|N|R x=H1|0||R');
+        Observer.Expect('l3', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l4', 'NR r=H1|0|| x=|0||');
+        Observer.Expect('l5', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l6', 'VD r=H1|0|N|R x=H1|0||R');
+        Observer.Expect('l7', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l8', '#H2');
+        Observer.Expect('l9', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l10', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l11', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l12', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l13', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l14', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l15', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l16', '#H3');
+        Observer.Expect('l17', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l18', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l19', 'NR r=H3|0|N|R x=|0||');
+        Observer.Expect('l20', 'NR r=H3|0|| x=|0||');
+        Observer.Expect('l21', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l22', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l23', 'NR r=H3|0|N|R x=|0||');
+        Observer.Expect('l24', '#new');
+        Observer.Expect('l25', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l26', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l27', 'NR r=H3|0|N|R x=|0||');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Nest_Subscriber_LineOnFirst_GoToKey()
+    var
+        Host: TestPage "TBL QXT Nest Doc";
+    begin
+        InitializeNest(true, 'Subscriber');
+        Host.OpenEdit();
+        QxtLog.Step('H2');
+        Host.GoToKey('H2');
+        QxtLog.Step('H3');
+        Host.GoToKey('H3');
+        QxtLog.Step('new');
+        Host.Lines.New();
+        ObserveLog();
+        Observer.Expect('l1', '#H2');
+        Observer.Expect('l2', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l3', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l4', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l5', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l6', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l7', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l8', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l9', '#H3');
+        Observer.Expect('l10', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l11', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l12', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l13', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l14', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l15', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l16', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l17', 'VN r=H3|0|| x=H1|10000|A|R');
+        Observer.Expect('l18', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l19', 'NR r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Expect('l20', 'NR r=H3|0|| x=|0||');
+        Observer.Expect('l21', 'VN r=H3|0|| x=H1|10000|A|');
+        Observer.Expect('l22', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l23', 'NR r=H3|0|N|R x=H1|10000|A|');
+        Observer.Expect('l24', '#new');
+        Observer.Expect('l25', 'VN r=H3|0|| x=H1|10000|A|R');
+        Observer.Expect('l26', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l27', 'NR r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Nest_Subscriber_LineOnFirst_Next()
+    var
+        Host: TestPage "TBL QXT Nest Doc";
+    begin
+        InitializeNest(true, 'Subscriber');
+        Host.OpenEdit();
+        QxtLog.Step('H2');
+        Host.Next();
+        QxtLog.Step('H3');
+        Host.Next();
+        QxtLog.Step('new');
+        Host.Lines.New();
+        ObserveLog();
+        Observer.Expect('l1', '#H2');
+        Observer.Expect('l2', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l3', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l4', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l5', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l6', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l7', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l8', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l9', '#H3');
+        Observer.Expect('l10', 'VN r=H3|0|| x=H1|10000|A|R');
+        Observer.Expect('l11', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l12', 'NR r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Expect('l13', 'NR r=H3|0|| x=|0||');
+        Observer.Expect('l14', 'VN r=H3|0|| x=H1|10000|A|');
+        Observer.Expect('l15', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l16', 'NR r=H3|0|N|R x=H1|10000|A|');
+        Observer.Expect('l17', '#new');
+        Observer.Expect('l18', 'VN r=H3|0|| x=H1|10000|A|R');
+        Observer.Expect('l19', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l20', 'NR r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Nest_Codeunit_NoLines_GoToKey()
+    var
+        Host: TestPage "TBL QXT Nest Doc";
+    begin
+        InitializeNest(false, 'Codeunit');
+        Host.OpenEdit();
+        QxtLog.Step('H2');
+        Host.GoToKey('H2');
+        QxtLog.Step('H3');
+        Host.GoToKey('H3');
+        QxtLog.Step('new');
+        Host.Lines.New();
+        ObserveLog();
+        Observer.Expect('l1', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l2', 'VD r=H1|0|N|R x=H1|0||R');
+        Observer.Expect('l3', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l4', 'NR r=H1|0|| x=|0||');
+        Observer.Expect('l5', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l6', 'VD r=H1|0|N|R x=H1|0||R');
+        Observer.Expect('l7', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l8', '#H2');
+        Observer.Expect('l9', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l10', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l11', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l12', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l13', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l14', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l15', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l16', '#H3');
+        Observer.Expect('l17', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l18', 'VD r=H1|0|N|R x=H1|0||R');
+        Observer.Expect('l19', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l20', 'NR r=H1|0|| x=|0||');
+        Observer.Expect('l21', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l22', 'VD r=H1|0|N|R x=H1|0||R');
+        Observer.Expect('l23', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l24', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l25', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l26', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l27', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l28', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l29', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l30', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l31', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l32', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l33', 'NR r=H3|0|N|R x=|0||');
+        Observer.Expect('l34', 'NR r=H3|0|| x=|0||');
+        Observer.Expect('l35', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l36', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l37', 'NR r=H3|0|N|R x=|0||');
+        Observer.Expect('l38', '#new');
+        Observer.Expect('l39', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l40', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l41', 'NR r=H3|0|N|R x=|0||');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Nest_Codeunit_NoLines_Next()
+    var
+        Host: TestPage "TBL QXT Nest Doc";
+    begin
+        InitializeNest(false, 'Codeunit');
+        Host.OpenEdit();
+        QxtLog.Step('H2');
+        Host.Next();
+        QxtLog.Step('H3');
+        Host.Next();
+        QxtLog.Step('new');
+        Host.Lines.New();
+        ObserveLog();
+        Observer.Expect('l1', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l2', 'VD r=H1|0|N|R x=H1|0||R');
+        Observer.Expect('l3', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l4', 'NR r=H1|0|| x=|0||');
+        Observer.Expect('l5', 'VN r=H1|0|| x=|0||');
+        Observer.Expect('l6', 'VD r=H1|0|N|R x=H1|0||R');
+        Observer.Expect('l7', 'NR r=H1|0|N|R x=|0||');
+        Observer.Expect('l8', '#H2');
+        Observer.Expect('l9', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l10', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l11', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l12', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l13', 'VN r=H2|0|| x=|0||');
+        Observer.Expect('l14', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l15', 'NR r=H2|0|N|R x=|0||');
+        Observer.Expect('l16', '#H3');
+        Observer.Expect('l17', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l18', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l19', 'NR r=H3|0|N|R x=|0||');
+        Observer.Expect('l20', 'NR r=H3|0|| x=|0||');
+        Observer.Expect('l21', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l22', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l23', 'NR r=H3|0|N|R x=|0||');
+        Observer.Expect('l24', '#new');
+        Observer.Expect('l25', 'VN r=H3|0|| x=|0||');
+        Observer.Expect('l26', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l27', 'NR r=H3|0|N|R x=|0||');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Nest_Codeunit_LineOnFirst_GoToKey()
+    var
+        Host: TestPage "TBL QXT Nest Doc";
+    begin
+        InitializeNest(true, 'Codeunit');
+        Host.OpenEdit();
+        QxtLog.Step('H2');
+        Host.GoToKey('H2');
+        QxtLog.Step('H3');
+        Host.GoToKey('H3');
+        QxtLog.Step('new');
+        Host.Lines.New();
+        ObserveLog();
+        Observer.Expect('l1', '#H2');
+        Observer.Expect('l2', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l3', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l4', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l5', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l6', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l7', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l8', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l9', '#H3');
+        Observer.Expect('l10', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l11', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l12', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l13', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l14', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l15', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l16', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l17', 'VN r=H3|0|| x=H1|10000|A|R');
+        Observer.Expect('l18', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l19', 'NR r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Expect('l20', 'NR r=H3|0|| x=|0||');
+        Observer.Expect('l21', 'VN r=H3|0|| x=H1|10000|A|');
+        Observer.Expect('l22', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l23', 'NR r=H3|0|N|R x=H1|10000|A|');
+        Observer.Expect('l24', '#new');
+        Observer.Expect('l25', 'VN r=H3|0|| x=H1|10000|A|R');
+        Observer.Expect('l26', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l27', 'NR r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure Nest_Codeunit_LineOnFirst_Next()
+    var
+        Host: TestPage "TBL QXT Nest Doc";
+    begin
+        InitializeNest(true, 'Codeunit');
+        Host.OpenEdit();
+        QxtLog.Step('H2');
+        Host.Next();
+        QxtLog.Step('H3');
+        Host.Next();
+        QxtLog.Step('new');
+        Host.Lines.New();
+        ObserveLog();
+        Observer.Expect('l1', '#H2');
+        Observer.Expect('l2', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l3', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l4', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l5', 'NR r=H2|0|| x=|0||');
+        Observer.Expect('l6', 'VN r=H2|0|| x=H1|10000|A|');
+        Observer.Expect('l7', 'VD r=H2|0|N|R x=H2|0||R');
+        Observer.Expect('l8', 'NR r=H2|0|N|R x=H1|10000|A|');
+        Observer.Expect('l9', '#H3');
+        Observer.Expect('l10', 'VN r=H3|0|| x=H1|10000|A|R');
+        Observer.Expect('l11', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l12', 'NR r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Expect('l13', 'NR r=H3|0|| x=|0||');
+        Observer.Expect('l14', 'VN r=H3|0|| x=H1|10000|A|');
+        Observer.Expect('l15', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l16', 'NR r=H3|0|N|R x=H1|10000|A|');
+        Observer.Expect('l17', '#new');
+        Observer.Expect('l18', 'VN r=H3|0|| x=H1|10000|A|R');
+        Observer.Expect('l19', 'VD r=H3|0|N|R x=H3|0||R');
+        Observer.Expect('l20', 'NR r=H3|0|N|R x=H1|10000|A|R');
+        Observer.Verify();
+    end;
+
     local procedure Initialize(LineOnFirst: Boolean)
     var
         Head: Record "TBL QXT Head";
@@ -1112,6 +1798,21 @@ codeunit 79738 "TBL QXT Tests"
             QxtLine.Insert(false);
         end;
         QxtLog.Reset();
+    end;
+
+    local procedure InitializeNest(LineOnFirst: Boolean; NestBy: Text)
+    var
+        NestLine: Record "TBL QXT Nest Line";
+    begin
+        Initialize(false);
+        NestLine.DeleteAll(false);
+        if LineOnFirst then begin
+            NestLine."Doc No." := 'H1';
+            NestLine."Line No." := 10000;
+            NestLine.Descr := 'A';
+            NestLine.Insert(false);
+        end;
+        QxtLog.SetNestBy(NestBy);
     end;
 
     local procedure ObserveLog()

@@ -148,9 +148,11 @@ impl Session {
         Ok(())
     }
 
-    /// xRec holds `held`: a read of a field that is assumed flags the test under [`UNDER`].
+    /// xRec holds `held`, whatever it held before: a read of a field that `held` assumes flags the test under [`UNDER`], a read
+    /// of another field does not.
     pub(super) fn held_into_xrec(&mut self, st: &St, held: &HeldXRec) {
         self.set_xrec_fields(st, held.row.clone());
+        self.xrec_measured(st);
         self.assume_xrec_fields(st, held.assumed.clone());
     }
 
@@ -242,7 +244,7 @@ impl Session {
     }
 
     /// The fields of the page's xRec that are assumed under [`UNDER`].
-    fn assumed_xrec_fields(&self, st: &St) -> FieldSet {
+    pub(super) fn assumed_xrec_fields(&self, st: &St) -> FieldSet {
         self.page_xrec_record(st)
             .map_or(FieldSet::Of(Vec::new()), |x| Self::assumed_fields(&x))
     }
@@ -313,10 +315,9 @@ impl Session {
     }
 
     fn hold_passed_row(&mut self, part: &St, row: Vec<Value>) {
-        let held = HeldXRec {
-            assumed: Self::differing_fields(&row, &self.page_xrec_fields(part)),
-            row,
-        };
+        let mut assumed = Self::differing_fields(&row, &self.page_xrec_fields(part));
+        assumed.add_all(self.assumed_xrec_fields(part));
+        let held = HeldXRec { row, assumed };
         if Self::on_untouched_blank_line(&part.borrow()) {
             let mut c = part.borrow_mut();
             c.empty_part_xrec = Some(held);
