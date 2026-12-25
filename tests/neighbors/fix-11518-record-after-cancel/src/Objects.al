@@ -44,6 +44,39 @@ page 61002 "RAC Sets On Close"
     end;
 }
 
+page 61003 "RAC List Sets On Close"
+{
+    PageType = List;
+    SourceTable = "RAC Row";
+    ApplicationArea = All;
+    layout { area(Content) { repeater(Rows) { field("Code"; Rec."Code") { ApplicationArea = All; } field(Grp; Rec.Grp) { ApplicationArea = All; } } } }
+
+    trigger OnClosePage()
+    var
+        Other: Record "RAC Row";
+    begin
+        Other."Code" := 'SET';
+        CurrPage.SetRecord(Other);
+    end;
+}
+
+page 61004 "RAC Sets On Query Close"
+{
+    PageType = Card;
+    SourceTable = "RAC Row";
+    ApplicationArea = All;
+    layout { area(Content) { field("Code"; Rec."Code") { ApplicationArea = All; } field(Grp; Rec.Grp) { ApplicationArea = All; } } }
+
+    trigger OnQueryClosePage(CloseAction: Action): Boolean
+    var
+        Other: Record "RAC Row";
+    begin
+        Other."Code" := 'SET';
+        CurrPage.SetRecord(Other);
+        exit(true);
+    end;
+}
+
 codeunit 61000 "RAC Data"
 {
     // All rows are in group C; R is row A with a view on the group.
