@@ -326,13 +326,10 @@ impl Session {
         if first_row && !measured_edit_open(host) {
             return;
         }
-        let locked: Vec<(usize, St)> = host
-            .borrow()
-            .parts
-            .iter()
-            .filter(|(_, p)| own_lock_holds(p))
-            .cloned()
-            .collect();
+        // `LookupMode(true)` counts also where the lock ended as the parts opened (`PartRoute_*_LookupModeLocked_RowOn`).
+        let lookup = first_row && host.borrow().lookup;
+        let asked = |p: &St| own_lock_holds(p) || (lookup && p.borrow().editable_off);
+        let locked: Vec<(usize, St)> = host.borrow().parts.iter().filter(|(_, p)| asked(p)).cloned().collect();
         for (idx, part) in locked {
             if first_row && !self.list_part_on_row(&part) {
                 continue;
@@ -344,7 +341,7 @@ impl Session {
                     (true, false) => OwnLock::EndsOnFirstRow,
                     (false, _) => continue,
                 },
-                PartsLook::FirstRow if host.borrow().lookup => OwnLock::NeverCounts,
+                _ if lookup => OwnLock::NeverCounts,
                 PartsLook::FirstRow if part.borrow().own_lock == OwnLock::EndsOnFirstRow => OwnLock::Ended,
                 _ if denied => OwnLock::Ended,
                 _ => continue,
