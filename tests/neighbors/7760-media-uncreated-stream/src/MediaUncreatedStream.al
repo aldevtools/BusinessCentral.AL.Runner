@@ -63,6 +63,49 @@ codeunit 50106 "NB Media Delete Subs"
     end;
 }
 
+table 50108 "NB Media Global Delete"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Pic; Media) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+table 50109 "NB Media Asked"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; Pic; Media) { }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+}
+
+// Turns OnDatabaseDelete on for one table and counts how often another one is asked for.
+codeunit 50114 "NB Media Setup"
+{
+    SingleInstance = true;
+
+    var
+        Asked: Integer;
+
+    [EventSubscriber(ObjectType::Codeunit, Codeunit::"Global Triggers", 'GetDatabaseTableTriggerSetup', '', false, false)]
+    local procedure Setup(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+    begin
+        if TableId = Database::"NB Media Global Delete" then
+            OnDatabaseDelete := true;
+        if TableId = Database::"NB Media Asked" then
+            Asked += 1;
+    end;
+
+    procedure AskedCount(): Integer
+    begin
+        exit(Asked);
+    end;
+}
+
 codeunit 50103 "NB Media Subs"
 {
     [EventSubscriber(ObjectType::Table, Database::"NB Media Subscribed", 'OnBeforeInsertEvent', '', false, false)]
@@ -2614,6 +2657,20 @@ codeunit 50111 "NB Uncreated Refused"
     end;
 
     [Test]
+    procedure DeleteAllGlobalTriggerBefore_New_Read()
+    var
+        R: Record "NB Media Global Delete";
+        InS: InStream;
+        G: Guid;
+        B: Boolean;
+    begin
+        R.DeleteAll();
+        R.Id := 1;
+        G := R.Pic.ImportStream(InS, 'icon');
+        B := R.Pic.HasValue();
+    end;
+
+    [Test]
     procedure ResetBefore_New_Read()
     var
         R: Record "NB Media Row";
@@ -2869,6 +2926,20 @@ codeunit 50112 "NB Uncreated Kept"
 
     var
         GR: Record "NB Media Row";
+
+    // One test, because the table is asked for once per session.
+    [Test]
+    procedure Control_DeleteAll_AsksTheTriggerSetup()
+    var
+        TempR: Record "NB Media Asked" temporary;
+        R: Record "NB Media Asked";
+        Setup: Codeunit "NB Media Setup";
+    begin
+        TempR.DeleteAll();
+        AreEqual('0', Format(Setup.AskedCount()));
+        R.DeleteAll();
+        AreEqual('1', Format(Setup.AskedCount()));
+    end;
 
     [Test]
     procedure Control_NoImport_HasValue()

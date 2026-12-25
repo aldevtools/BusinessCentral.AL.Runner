@@ -2437,7 +2437,7 @@ impl Session {
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);
         if method == RecordOp::DeleteAll {
-            self.uncreated_import_delete_all(rec, args)?;
+            self.uncreated_import_before_delete_all(rec, args)?;
         }
         // On the store as it is: a view without the queued rows would show a change of the table (`bg_watched_read`).
         self.bg_watched_read(method, rec)?;
@@ -2467,6 +2467,9 @@ impl Session {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }
         self.own_read_after(method, rec, inserted, matches!(r, Ok(Value::Boolean(true))));
+        if method == RecordOp::DeleteAll {
+            self.uncreated_import_after_delete_all(rec, r.is_ok())?;
+        }
         self.end_record_op_for_query_cache();
         r
     }

@@ -131,7 +131,7 @@ impl Session {
         }
         // The record methods the variable ran: `ops`, or `DeleteAll()` and then `ops`. The steps of a database record start with a
         // DeleteAll on it (corpus:"LT UH Streams After Import"/Step), which writes no buffer
-        // ([`Session::uncreated_import_delete_all`]); the temporary record ran none.
+        // ([`Session::uncreated_import_before_delete_all`]); the temporary record ran none.
         let ran = |ops: &[RecordOp]| {
             let m = &r.methods;
             let after_delete_all: Vec<_> = std::iter::once(RecordOp::DeleteAll)
@@ -179,14 +179,14 @@ impl Session {
             && import.store_changes == self.store_changes(rec)
     }
 
-    /// A DeleteAll starts on `rec`. The steps call `DeleteAll()` on the untouched variable of a table without subscribers
-    /// (corpus:"LT UH Streams After Import"/Step); after any other one an import into the variable starts no note.
-    pub(super) fn uncreated_import_delete_all(&mut self, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
-        let t = self.table(rec)?;
-        let media = |f: &al_data::FieldDef| matches!(f.ty, RtType::Library(LibraryKind::Media | LibraryKind::MediaSet));
-        if rec.borrow().uncreated_import.ended || !t.fields.iter().any(media) {
+    /// A DeleteAll starts on `rec`. The steps call `DeleteAll()` on the untouched variable of a database table without
+    /// subscribers (corpus:"LT UH Streams After Import"/Step); after any other one an import into the variable starts no note.
+    /// It asks no global trigger setup, which AL code sees: [`Session::uncreated_import_after_delete_all`].
+    pub(super) fn uncreated_import_before_delete_all(&mut self, rec: &Rec, args: &[Value]) -> Result<(), Signal> {
+        if !self.may_start_note(rec)? {
             return Ok(());
         }
+        let t = self.table(rec)?;
         let initial = self.initial_fields(t.object as usize);
         let untouched = rec
             .borrow()
@@ -194,20 +194,42 @@ impl Session {
             .iter()
             .zip(initial.iter())
             .all(|(v, i)| v.identical(i));
+        let mut listened = |event| self.listened(&t, event, None);
         // An answer that is not known refuses later, at the use of the record after an import, not here.
-        if !args.is_empty() || !untouched || self.write_runs_code(&t, RecordOp::DeleteAll).unwrap_or(true) {
+        let runs_code =
+            listened("onbeforedeleteevent").unwrap_or(true) || listened("onafterdeleteevent").unwrap_or(true);
+        if !args.is_empty() || !untouched || runs_code {
             rec.borrow_mut().uncreated_import.end();
         }
         Ok(())
     }
 
-    /// Whether an `Insert()`, `Modify()` or `DeleteAll()` (no RunTrigger) of a row of `t` runs AL code: a subscriber of its table events or a
+    /// The DeleteAll on `rec` ended, `ok` without an error. It asked the table's global trigger setup itself: one that failed or
+    /// whose global trigger is not known to be off lets no later import start a note.
+    pub(super) fn uncreated_import_after_delete_all(&mut self, rec: &Rec, ok: bool) -> Result<(), Signal> {
+        if self.may_start_note(rec)? && !(ok && self.global_known_off(&*self.table(rec)?, GlobalOp::Delete)) {
+            rec.borrow_mut().uncreated_import.end();
+        }
+        Ok(())
+    }
+
+    /// Whether an import into `rec` after a DeleteAll may start a note: a database record with a Media or MediaSet field
+    /// whose state has not ended.
+    fn may_start_note(&self, rec: &Rec) -> Result<bool, Signal> {
+        let r = rec.borrow();
+        if r.temporary || r.uncreated_import.ended {
+            return Ok(false);
+        }
+        let media = |f: &al_data::FieldDef| matches!(f.ty, RtType::Library(LibraryKind::Media | LibraryKind::MediaSet));
+        Ok(self.table(rec)?.fields.iter().any(media))
+    }
+
+    /// Whether an `Insert()` or `Modify()` (no RunTrigger) of a row of `t` runs AL code: a subscriber of its table events or a
     /// global trigger. Any other method: true.
     fn write_runs_code(&mut self, t: &TableDef, method: RecordOp) -> Result<bool, Signal> {
         let (global, before, after) = match method {
             RecordOp::Insert => (GlobalOp::Insert, "onbeforeinsertevent", "onafterinsertevent"),
             RecordOp::Modify => (GlobalOp::Modify, "onbeforemodifyevent", "onaftermodifyevent"),
-            RecordOp::DeleteAll => (GlobalOp::Delete, "onbeforedeleteevent", "onafterdeleteevent"),
             _ => return Ok(true),
         };
         Ok(self.listened(t, before, None)? || self.listened(t, after, None)? || self.global_enabled(t, global)?)
