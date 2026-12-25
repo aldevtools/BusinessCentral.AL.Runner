@@ -25,3 +25,4 @@ NB PF Tests::After_HostNextThenPartNext	ASSUMED openedit-part-second-read (corpu
 NB PF Tests::After_HostGoToRecordMissing	REFUSED GoToRecord or GoToKey that answers No after the second read of a part at its host's open (not pinned)
 NB PF Tests::After_HostTypeOtherCode	REFUSED the close of a host after the second read of its part at the open and calls of the test no cell made (not pinned)
 NB PF Tests::After_PartNextThenHostFirst	ASSUMED openedit-part-second-read (corpus PR 2790)
+NB PF Tests::After_HostGoToKeyMissing	REFUSED GoToRecord or GoToKey that answers No after the second read of a part at its host's open (not pinned)

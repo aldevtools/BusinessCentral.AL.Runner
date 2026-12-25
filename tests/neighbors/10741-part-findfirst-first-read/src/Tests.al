@@ -630,6 +630,18 @@ codeunit 70430 "NB PF Tests"
     end;
 
     [Test]
+    procedure After_HostGoToKeyMissing()
+    var
+        Host: TestPage "NB PF First ListPlus";
+        Moved: Boolean;
+    begin
+        Initialize(1);
+        Host.OpenEdit();
+        Moved := Host.GoToKey('ZZ');
+        Host.Close();
+    end;
+
+    [Test]
     procedure After_HostOk()
     var
         Host: TestPage "NB PF First Card";

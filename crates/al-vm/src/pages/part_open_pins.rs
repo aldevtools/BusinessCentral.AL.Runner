@@ -8,7 +8,7 @@
 //! The cells: corpus PR 2007 (pages/parts/PartRefillFromHostVariable.al, pinned) `OpenEdit_Open_PartReadsTwice`;
 //! probe PR 2050 (pages/parts/PartOpenReadsTwiceShapes.al, pinned) and probe PR 2071
 //! (pages/parts/PartOpenReadsTwiceOpenPage.al, merged, not yet in the pin) and probe PR 2118
-//! (pages/parts/PartOpenReadsTwiceAfterCalls.al, open), each the same on every supported major. Name slots: `«T»` the host's
+//! (pages/parts/PartOpenReadsTwiceAfterCalls.al, merged, not yet in the pin), each the same on every supported major. Name slots: `«T»` the host's
 //! table, `«L»` the part's table, `«P»` the part page, `«W»` the log codeunit, `«O»` the once-flag codeunit. The find parts
 //! whose OnOpenPage ends with FindFirst or Get (probe PR 2071) ask `=>` at their open read too (`OpenRead::ForwardSecond`), after
 //! an earlier open of the host or with none (probe PR 2694 pages/parts/PartOpenColdFindFirstGet.al, merged, not yet in the pin,
@@ -34,7 +34,7 @@ pub(super) enum OpenRead {
     /// Again as it opened, from its first row (`sync_part`).
     Plain,
     /// As `Second`, after an open read that asked OnFindRecord `=>` where a page is asked `=><` (`open/first_row_which.rs`).
-    /// The calls measured after it, the host's among them, are those of probe PRs 2747 and 2768 (`part_refill_at_open.rs`
+    /// The calls measured after it, the host's among them, are those of probe PRs 2747, 2768 and 2790 (`part_refill_at_open.rs`
     /// `after_open_calls_measured`); a close after any other call is refused.
     ForwardSecond,
     /// The host asked its own `Update(false)` too: the part reads its row again with `OnFindRecord('=')`, the host reads its
