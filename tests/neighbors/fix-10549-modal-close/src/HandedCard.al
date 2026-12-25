@@ -59,7 +59,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
         Log.Start();
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('MST')]
     procedure ST_g0_m()
     var
         P: Page "NRF HC Card ST";
@@ -72,7 +72,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('RST')]
     procedure ST_g0_r()
     var
         P: Page "NRF HC Card ST";
@@ -85,7 +85,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('MST')]
     procedure ST_g0_mm()
     var
         P: Page "NRF HC Card ST";
@@ -115,7 +115,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('RST')]
     procedure ST_g0_rr()
     var
         P: Page "NRF HC Card ST";
@@ -130,7 +130,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('MST')]
     procedure ST_g1_m()
     var
         P: Page "NRF HC Card ST";
@@ -145,7 +145,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('RST')]
     procedure ST_g1_r()
     var
         P: Page "NRF HC Card ST";
@@ -160,7 +160,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('MST')]
     procedure ST_g1_mm()
     var
         P: Page "NRF HC Card ST";
@@ -194,7 +194,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('RST')]
     procedure ST_g1_rr()
     var
         P: Page "NRF HC Card ST";
@@ -211,7 +211,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('MST')]
     procedure ST_g2_m()
     var
         P: Page "NRF HC Card ST";
@@ -226,7 +226,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('RST')]
     procedure ST_g2_r()
     var
         P: Page "NRF HC Card ST";
@@ -241,7 +241,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('MST')]
     procedure ST_g2_mm()
     var
         P: Page "NRF HC Card ST";
@@ -258,7 +258,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('MST')]
     procedure ST_g9_m()
     var
         P: Page "NRF HC Card ST";
@@ -273,7 +273,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('RST')]
     procedure ST_g9_r()
     var
         P: Page "NRF HC Card ST";
@@ -288,7 +288,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('MST')]
     procedure ST_g9_mm()
     var
         P: Page "NRF HC Card ST";
@@ -305,7 +305,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('MST')]
     procedure ST_static1_m()
     var
         P: Page "NRF HC Card ST";
@@ -319,7 +319,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('RST')]
     procedure ST_static1_r()
     var
         P: Page "NRF HC Card ST";
@@ -333,7 +333,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('MST')]
     procedure ST_static2_m()
     var
         P: Page "NRF HC Card ST";
@@ -347,7 +347,7 @@ codeunit 65906 "NRF HC Handed ST Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MST,RST')]
+    [HandlerFunctions('RST')]
     procedure ST_static2_r()
     var
         P: Page "NRF HC Card ST";
@@ -409,7 +409,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
         Log.Start();
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('MTT')]
     procedure TT_g0_m()
     var
         P: Page "NRF HC Card TT";
@@ -422,7 +422,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('RTT')]
     procedure TT_g0_r()
     var
         P: Page "NRF HC Card TT";
@@ -435,7 +435,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('MTT')]
     procedure TT_g0_mm()
     var
         P: Page "NRF HC Card TT";
@@ -465,7 +465,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('RTT')]
     procedure TT_g0_rr()
     var
         P: Page "NRF HC Card TT";
@@ -480,7 +480,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('MTT')]
     procedure TT_g1_m()
     var
         P: Page "NRF HC Card TT";
@@ -495,7 +495,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('RTT')]
     procedure TT_g1_r()
     var
         P: Page "NRF HC Card TT";
@@ -510,7 +510,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('MTT')]
     procedure TT_g1_mm()
     var
         P: Page "NRF HC Card TT";
@@ -544,7 +544,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('RTT')]
     procedure TT_g1_rr()
     var
         P: Page "NRF HC Card TT";
@@ -561,7 +561,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('MTT')]
     procedure TT_g2_m()
     var
         P: Page "NRF HC Card TT";
@@ -576,7 +576,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('RTT')]
     procedure TT_g2_r()
     var
         P: Page "NRF HC Card TT";
@@ -591,7 +591,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('MTT')]
     procedure TT_g2_mm()
     var
         P: Page "NRF HC Card TT";
@@ -608,7 +608,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('MTT')]
     procedure TT_g9_m()
     var
         P: Page "NRF HC Card TT";
@@ -623,7 +623,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('RTT')]
     procedure TT_g9_r()
     var
         P: Page "NRF HC Card TT";
@@ -638,7 +638,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('MTT')]
     procedure TT_g9_mm()
     var
         P: Page "NRF HC Card TT";
@@ -655,7 +655,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('MTT')]
     procedure TT_static1_m()
     var
         P: Page "NRF HC Card TT";
@@ -669,7 +669,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('RTT')]
     procedure TT_static1_r()
     var
         P: Page "NRF HC Card TT";
@@ -683,7 +683,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('MTT')]
     procedure TT_static2_m()
     var
         P: Page "NRF HC Card TT";
@@ -697,7 +697,7 @@ codeunit 65907 "NRF HC Handed TT Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MTT,RTT')]
+    [HandlerFunctions('RTT')]
     procedure TT_static2_r()
     var
         P: Page "NRF HC Card TT";
@@ -755,7 +755,7 @@ codeunit 65908 "NRF HC Handed S Tests"
         Log.Start();
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('MS')]
     procedure S_g0_m()
     var
         P: Page "NRF HC Card S";
@@ -768,7 +768,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('RS')]
     procedure S_g0_r()
     var
         P: Page "NRF HC Card S";
@@ -781,7 +781,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('MS')]
     procedure S_g0_mm()
     var
         P: Page "NRF HC Card S";
@@ -811,7 +811,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('RS')]
     procedure S_g0_rr()
     var
         P: Page "NRF HC Card S";
@@ -826,7 +826,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('MS')]
     procedure S_g1_m()
     var
         P: Page "NRF HC Card S";
@@ -841,7 +841,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('RS')]
     procedure S_g1_r()
     var
         P: Page "NRF HC Card S";
@@ -856,7 +856,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('MS')]
     procedure S_g1_mm()
     var
         P: Page "NRF HC Card S";
@@ -890,7 +890,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('RS')]
     procedure S_g1_rr()
     var
         P: Page "NRF HC Card S";
@@ -907,7 +907,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('MS')]
     procedure S_g2_m()
     var
         P: Page "NRF HC Card S";
@@ -922,7 +922,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('RS')]
     procedure S_g2_r()
     var
         P: Page "NRF HC Card S";
@@ -937,7 +937,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('MS')]
     procedure S_g2_mm()
     var
         P: Page "NRF HC Card S";
@@ -954,7 +954,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('MS')]
     procedure S_g9_m()
     var
         P: Page "NRF HC Card S";
@@ -969,7 +969,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('RS')]
     procedure S_g9_r()
     var
         P: Page "NRF HC Card S";
@@ -984,7 +984,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('MS')]
     procedure S_g9_mm()
     var
         P: Page "NRF HC Card S";
@@ -1001,7 +1001,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('MS')]
     procedure S_static1_m()
     var
         P: Page "NRF HC Card S";
@@ -1015,7 +1015,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('RS')]
     procedure S_static1_r()
     var
         P: Page "NRF HC Card S";
@@ -1029,7 +1029,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('MS')]
     procedure S_static2_m()
     var
         P: Page "NRF HC Card S";
@@ -1043,7 +1043,7 @@ codeunit 65908 "NRF HC Handed S Tests"
             Error('OBS %1', Log.Get());
     end;
     [Test]
-    [HandlerFunctions('MS,RS')]
+    [HandlerFunctions('RS')]
     procedure S_static2_r()
     var
         P: Page "NRF HC Card S";
