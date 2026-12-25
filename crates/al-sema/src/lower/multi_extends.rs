@@ -7,14 +7,11 @@
 //! the derived interface when a base has a default member). Entry points: `gate_multi_extends`, `omitted_default_left_off`,
 //! `this_call_reaches`, `multi_extends_builtin`, `multi_extends_foreach`, `multi_extends_into_variant`.
 //!
-//! A family is served when it is of one app, or when every interface of another app in it is a root: a base that extends
-//! nothing, and none has a default member (`family_pinned`; corpus
-//! IxMultiExtends.al:510-545 `BaseFromAnotherApp`, IxMultiExtendsCrossApp.al `TwoRootsOfOtherApp`, `OneRootUnderTwoLists`,
-//! `LocalInterfaceBelowList`, `LocalBaseIsList`). Every other family that spans apps keeps being refused: a
-//! list or chain of the other app (cells `ChainOfOtherApp_LocalCodeunit`, `ListOfOtherApp_*`, `LocalExtendsListOfOtherApp` are
-//! measured but not served yet), a default member of the other app and a codeunit of the other app that implements a list of
-//! this app (not measured: header of IxMultiExtendsCrossApp.al). "Another app" is another app id, whatever the kinds of
-//! the two apps (two apps passed as APP are two apps).
+//! A family that spans two apps is served when each `extends` clause of it is one the cells of IxMultiExtendsCrossApp.al
+//! (and IxMultiExtends.al `BaseFromAnotherApp`) measure (`family_pinned`: `extends_clause_pinned`, `defaults_pinned`,
+//! `implementers_pinned`). A call or an assignment that passes several of these clauses is a chain of measured steps, so
+//! depth is not judged. The shapes that header lists as not measured are refused, and so is every other clause.
+//! "Another app" is another app id, whatever the kinds of the two apps (two apps passed as APP are two apps).
 use super::*;
 
 impl<'a> Lowerer<'a> {
@@ -22,51 +19,123 @@ impl<'a> Lowerer<'a> {
     pub(crate) fn gate_multi_extends(&self, iface: usize) -> L<()> {
         if self.ws.interface_multi_extends(iface) && !self.family_pinned(iface) {
             return Err(format!(
-                "interface \"{}\" is in a family with a list of bases that spans another app beyond a root interface of it: not measured (IxMultiExtendsCrossApp.al)",
+                "interface \"{}\" is in a family with a list of bases that spans another app beyond the measured shapes: not measured (IxMultiExtendsCrossApp.al)",
                 self.ws.objects[iface].name
             ));
         }
         Ok(())
     }
 
-    /// Whether the connected family (`connected_family`) of interface `iface` is the shape the corpus measures. The home app is
-    /// the app of the object being lowered, which must be a workspace app. Every interface of the family is of the home app,
-    /// or is a root of another app (it extends nothing, so no interface of another app extends another) and a direct base of a list of the family (the cells list the root so), and every codeunit or enum that implements an interface of the family with
-    /// two or more direct bases is of the home app (IxMultiExtends.al declares the lists and their codeunits in one app).
-    /// When an interface of another app is in the family, no interface of the family has a default member: the cells of
-    /// IxMultiExtendsCrossApp.al that mix them are not measured on every BC version.
+    /// Whether the connected family (`connected_family`) of interface `iface` is a shape the corpus measures. The home app is
+    /// the app of the object being lowered, which must be a workspace app.
     fn family_pinned(&self, iface: usize) -> bool {
-        let home = self.ws.objects[self.oi].app;
-        let of_home = |k: usize| self.ws.objects[k].app == home;
         let reach = self.connected_family(iface);
-        let spans = self.family_spans(iface);
         self.ws.is_workspace(self.oi)
+            && reach.iter().all(|&k| self.extends_clause_pinned(k, &reach))
+            && self.defaults_pinned(&reach)
+            && self.implementers_pinned(&reach)
+    }
+
+    /// Whether object `k` is of the app of the object being lowered.
+    fn of_home(&self, k: usize) -> bool {
+        self.ws.objects[k].app == self.ws.objects[self.oi].app
+    }
+
+    /// Whether interface `k` is of another app and extends something: a list or a chain declared there.
+    fn foreign_derived(&self, k: usize) -> bool {
+        !self.of_home(k) && !self.ws.interface_direct_bases(k).is_empty()
+    }
+
+    /// Whether the `extends` clause of interface `k` of the family `reach` is a measured one.
+    fn extends_clause_pinned(&self, k: usize, reach: &[usize]) -> bool {
+        let bases = self.ws.interface_direct_bases(k);
+        let own_app = |b: usize| self.ws.objects[b].app == self.ws.objects[k].app;
+        if self.of_home(k) {
+            // A list or chain of the other app is extended alone (`LocalExtendsListOfOtherApp`), never beside another
+            // base. Roots of the other app and interfaces of the home app stand in any list (`TwoRootsOfOtherApp`,
+            // `OneRootUnderTwoLists`, `LocalInterfaceBelowList`, `LocalBaseIsList`).
+            return bases.len() == 1 || !bases.iter().any(|&b| self.foreign_derived(b));
+        }
+        match bases {
+            // A root of the other app is a direct base of a list (every cell with a root; beside that list,
+            // `OneRootOfOtherApp_OneBase`).
+            [] => reach.iter().any(|&l| {
+                let list = self.ws.interface_direct_bases(l);
+                list.len() >= 2 && list.contains(&k)
+            }),
+            // "LT IXF ChainAB" extends "LT IXF ListAB" (`ChainOfOtherApp_LocalCodeunit`).
+            [base] => own_app(*base) && self.foreign_derived(*base),
+            // "LT IXF ListAB" extends "LT IXF RootA", "LT IXF RootB" (`ListOfOtherApp_LocalCodeunit`).
+            [first, second] => [*first, *second]
+                .into_iter()
+                .all(|b| own_app(b) && self.ws.interface_direct_bases(b).is_empty()),
+            _ => false,
+        }
+    }
+
+    /// Whether the default members of the family `reach` are where the cells have them. In a family of one app the calls
+    /// decide (`omitted_default_left_off`). In one that spans two apps: a root of the other app has them, under lists of
+    /// the home app (`DefaultInRootOfOtherApp_Overridden`, `DefaultInRootOfOtherApp_Omitted_ViaBase`), or a list of the
+    /// home app whose bases have none (`OwnDefault_RootOfOtherApp`).
+    fn defaults_pinned(&self, reach: &[usize]) -> bool {
+        let has_default = |k: usize| self.ws.interface_has_default_member(k);
+        if reach.iter().all(|&k| self.of_home(k)) || !reach.iter().any(|&k| has_default(k)) {
+            return true;
+        }
+        self.one_foreign_app(reach)
             && reach.iter().all(|&k| {
-                of_home(k)
-                    || (self.ws.interface_direct_bases(k).is_empty()
-                        && reach.iter().any(|&l| {
-                            let bases = self.ws.interface_direct_bases(l);
-                            bases.len() >= 2 && bases.contains(&k)
-                        }))
+                let bases = self.ws.interface_direct_bases(k);
+                if !self.of_home(k) {
+                    return bases.is_empty();
+                }
+                let own_measured =
+                    !has_default(k) || (bases.len() >= 2 && !self.ws.interface_bases(k).into_iter().any(has_default));
+                // With one base, BC fails on an omitted default called through `k` (header of
+                // IxMultiExtendsDefaults.al), and `omitted_default_left_off` judges only families with a list.
+                own_measured && !matches!(bases, [b] if !self.of_home(*b) && has_default(*b))
             })
-            && (!spans || reach.iter().all(|&k| !self.ws.interface_has_default_member(k)))
-            && reach
+    }
+
+    /// Whether the objects that implement the interfaces of the family `reach` are of the measured app and kind. The lists
+    /// of the home app are implemented there. With a list of the other app, a codeunit of the home app, or a codeunit or an
+    /// enum of the other app implements (`ListOfOtherApp_CodeunitOfOtherApp`, `ListOfOtherApp_EnumOfOtherApp`); beside
+    /// default members only a codeunit of the home app does.
+    fn implementers_pinned(&self, reach: &[usize]) -> bool {
+        let implementers = |k: usize| self.ws.implementers_of(&self.ws.objects[k].name).iter().copied();
+        let spans = reach.iter().any(|&k| !self.of_home(k));
+        let defaults = spans && reach.iter().any(|&k| self.ws.interface_has_default_member(k));
+        let foreign_list = reach.iter().any(|&k| self.foreign_derived(k));
+        if !defaults && !foreign_list {
+            return reach
                 .iter()
                 .filter(|&&k| self.ws.interface_direct_bases(k).len() >= 2)
-                .all(|&k| {
-                    self.ws
-                        .implementers_of(&self.ws.objects[k].name)
-                        .iter()
-                        .all(|&c| of_home(c))
+                .all(|&k| implementers(k).all(|c| self.of_home(c)));
+        }
+        self.one_foreign_app(reach)
+            && reach.iter().all(|&k| {
+                implementers(k).all(|c| {
+                    if self.of_home(c) {
+                        self.ws.objects[c].kind == ObjKind::Codeunit
+                    } else {
+                        !defaults && self.ws.objects[c].app == self.ws.objects[k].app
+                    }
                 })
+            })
+    }
+
+    /// Whether the interfaces of `reach` that are not of the home app are all of one app.
+    fn one_foreign_app(&self, reach: &[usize]) -> bool {
+        let mut apps = reach
+            .iter()
+            .filter(|&&k| !self.of_home(k))
+            .map(|&k| self.ws.objects[k].app);
+        let first = apps.next();
+        apps.all(|a| Some(a) == first)
     }
 
     /// Whether the connected family of interface `iface` has an interface of another app than the one being lowered.
     fn family_spans(&self, iface: usize) -> bool {
-        let home = self.ws.objects[self.oi].app;
-        self.connected_family(iface)
-            .iter()
-            .any(|&k| self.ws.objects[k].app != home)
+        self.connected_family(iface).iter().any(|&k| !self.of_home(k))
     }
 
     /// Gates it for the interface the expression `node` is typed as, when it is an interface variable.
@@ -128,12 +197,13 @@ impl<'a> Lowerer<'a> {
     /// Whether a call without a receiver of member of `iface` in a default body of the object being lowered calls it on the
     /// instance the body runs on: a member of the same interface (corpus:interface:"LT CW I68"/Chain), or of a base of
     /// an interface of a family with a list of bases (IxMultiExtendsDefaults.al `OwnCall`, cell
-    /// `OwnDefault_BasesHaveOnlyRequiredMembers_Omitted`).
+    /// `OwnDefault_BasesHaveOnlyRequiredMembers_Omitted`). A base of another app is not measured, so it is not reached.
     pub(crate) fn this_call_reaches(&self, iface: usize) -> bool {
         self.oi == iface
             || (self.ws.objects[self.oi].kind == ObjKind::Interface
                 && self.ws.interface_multi_extends(self.oi)
-                && self.ws.interface_bases(self.oi).contains(&iface))
+                && self.ws.interface_bases(self.oi).contains(&iface)
+                && self.of_home(iface))
     }
 
     /// Builtin `id` on `receiver` with `args`, where the receiver is a List or Dictionary of an interface of a family with a
