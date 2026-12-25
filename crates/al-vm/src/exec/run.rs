@@ -1584,9 +1584,7 @@ impl Session {
                     return Ok(Value::Null);
                 }
                 if let Some(v) = values.first_mut() {
-                    if self.clear_shared_codeunit(p, v, f)? {
-                        return Ok(Value::Null);
-                    }
+                    self.clear_shared_codeunit(p, v, f)?;
                     self.temp_blob_cleared(v);
                 }
                 // What Clear does to a row of a multi-dimensional array is not pinned (only a row as an argument is).
