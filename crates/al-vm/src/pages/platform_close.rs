@@ -65,7 +65,12 @@ pub struct VariableRuns {
     /// The handler of a non-modal Run raised. Business Central still asks OnQueryClosePage there (BC 28.5, probe cells
     /// ERR_C_r_var_err_*, corpus PR 2701), the runner does not, so what the page holds afterwards is not known.
     pub(crate) handler_raised: bool,
+    /// The run now starting is a Run that shows the form a RunModal left the variable.
+    pub(crate) run_shows_kept_form: bool,
 }
+
+/// The refusal of a Page variable's run of the other kind than the one before.
+pub(crate) const OTHER_KIND_RUN: &str = "a Page variable run modal after a non-modal run, or the other way round (whether OnInit runs again is not pinned)";
 
 impl VariableRuns {
     /// A RunModal that ended in an error leaves a variable without an earlier run, except after `closed_in_handler`.

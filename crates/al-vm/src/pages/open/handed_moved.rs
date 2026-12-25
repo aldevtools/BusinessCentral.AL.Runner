@@ -53,15 +53,19 @@ impl Session {
     /// Only where the source has a row with K's primary key, in the view or not; else OnOpenPage's Rec stays (`None`). A view
     /// gives no row, so K is blank then. Run modally over any source, or with Page.Run over a stored one: cells
     /// {S,ST,TT}{0,1}{L,F,N}_* of corpus PR 2701. `=><` starts from K's own values over a stored source (S0N_kf_mm) and from the
-    /// row's over a temporary one (ST0N_kf_mm). Lookup mode, a part, a trapped page, an action's run, marks and the find and
+    /// row's over a temporary one (ST0N_kf_mm). A Run over a temporary source that shows the form a RunModal left follows
+    /// the same rule on Business Central (ST0L_v_mr, TT1L_rf1_mr) and is not served: it refuses where the rule would change
+    /// the row, as every such Run did before. Lookup mode, a part, a trapped page, an action's run, marks and the find and
     /// next triggers are not measured and keep the open they had.
     pub(super) fn card_opens_from_row_before_open(&mut self, st: &St) -> Result<Option<bool>, Signal> {
         let rec = self.page_rec(st);
-        let (before, moved) = {
+        let (before, moved, served) = {
             let s = st.borrow();
-            let run = s.host.is_none() && !s.lookup && !s.caught_by_trap && (s.modal || !rec.borrow().temporary);
+            let served = s.modal || !rec.borrow().temporary;
+            let run = s.host.is_none() && !s.lookup && !s.caught_by_trap;
+            let run = run && (served || s.variable_runs.run_shows_kept_form);
             let before = s.rec_before_onopenpage.clone().filter(|_| run);
-            (before, s.rec_moved_from_before_onopenpage)
+            (before, s.rec_moved_from_before_onopenpage, served)
         };
         let Some(before) = before else {
             return Ok(None);
@@ -90,6 +94,9 @@ impl Session {
         let shown = self.row_passes(&rec, &table, &row)?;
         if !moved && shown {
             return Ok(None);
+        }
+        if !served {
+            return al_builtins::native::unsupported(crate::pages::platform_close::OTHER_KIND_RUN);
         }
         assume(Assumption::CardOpensOnHandedRecord);
         let own_values = !shown && !rec.borrow().temporary;

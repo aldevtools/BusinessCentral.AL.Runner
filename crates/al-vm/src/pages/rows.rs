@@ -2603,11 +2603,10 @@ impl Session {
         self.begin_variable_run(&st, modal, trapped)?;
         if let (false, Some(last)) = (trapped, last) {
             let kept_form = last && self.reopen_kept_form(&st, row_handed);
+            st.borrow_mut().variable_runs.run_shows_kept_form = kept_form && !modal;
             if last != modal {
                 if !kept_form {
-                    return unsupported(
-                        "a Page variable run modal after a non-modal run, or the other way round (whether OnInit runs again is not pinned)",
-                    );
+                    return unsupported(crate::pages::platform_close::OTHER_KIND_RUN);
                 }
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DialogCloseRefused);
             } else if !modal {
