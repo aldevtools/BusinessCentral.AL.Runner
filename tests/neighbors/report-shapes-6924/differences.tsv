@@ -214,3 +214,6 @@ RX Two Tests::Partner_Xml_ColumnError	ASSUMED report-column-source-error,report-
 RX Two Tests::Partner_Pdf_ColumnError	ASSUMED report-column-source-error,report-enable-external-images-inert (corpus PR 2752, 2674)
 RX Two Tests::Partner_Excel_ColumnError	ASSUMED report-column-source-error,report-enable-external-images-inert (corpus PR 2752, 2674)
 RX Two Tests::Partner_Word_ColumnError	ASSUMED report-column-source-error,report-enable-external-images-inert (corpus PR 2752, 2674)
+RX Gate Tests::Custom_CustomCodeRow_Xml_Calls	ASSUMED ran-after-refused-step,report-column-format-procedure (corpus PR 2670)
+RX Gate Tests::Custom_CustomEmptyRow_Pdf_Calls	ASSUMED custom-layout-merger,ran-after-refused-step,report-column-format-procedure (corpus PR 2670)
+RX Gate Tests::Custom_CustomEmptyRow_Pdf_ColumnError	ASSUMED ran-after-refused-step,report-column-source-error (corpus PR 2670)
