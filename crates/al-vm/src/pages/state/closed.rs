@@ -304,6 +304,7 @@ closed_check! {
     running_action: running_action.is_none(),
     set_controls: set_controls.is_empty(),
     agr_row: agr_row.is_none(),
+    agr_row_left: !*agr_row_left,
     agr_rows: agr_rows.is_empty(),
     row_vars: row_vars.is_empty(),
     row_vars_behind_outside_call: !*row_vars_behind_outside_call,

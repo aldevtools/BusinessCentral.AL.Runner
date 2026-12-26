@@ -2,6 +2,7 @@ use super::super::blank_record::{Cause, NoRow};
 use super::super::part_held_row::HeldXRec;
 use super::first_row_which::Forward;
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_op::RecordOp;
 
 /// How `land_on_new_line_staged` ended.
@@ -47,12 +48,12 @@ impl Session {
         // A Worksheet over a temporary source carries it opened with OpenView too: Next from its last row answers true on the
         // blank line (corpus:"LT QR Moved Tests" QR_TempWs_OpenView_NoMove `next` `Yes|`, `next log`
         // `C:;`, _FindLast, _RangeFindLast, _GetOutsideRange, QR_TempWsNext_OpenView_NoMove, writer Y57).
-        let temp_worksheet_view = st.borrow().mode == PageMode::View
-            && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet)
-            && self.page_rec(st).borrow().temporary;
+        // So does one over a stored source (`stored_worksheet_view`).
+        let worksheet_view = st.borrow().mode == PageMode::View
+            && engine.object_facts[object].page_type == Some(al_ir::PageType::Worksheet);
         let offered = has_repeater
             && !tree
-            && (st.borrow().mode == PageMode::Edit || temp_worksheet_view)
+            && (st.borrow().mode == PageMode::Edit || worksheet_view)
             && !self.lookup_list(st)
             && !prop_false("Editable")
             && !flag_denied(&engine, object, "InsertAllowed")?;
@@ -559,6 +560,9 @@ impl Session {
                 "the blank new-row line of a list whose repeater's Editable is an expression other than page variables (whether it shows is not pinned)",
             );
         }
+        if self.stored_worksheet_view(st) {
+            assume(Assumption::ListCloseReadsRowAgain);
+        }
         // A new line is not a row `start_draft` started: no typed key is told from it (`PageState::draft_start`).
         st.borrow_mut().draft_start = None;
         st.borrow_mut().draft_from_open = false;
@@ -574,6 +578,7 @@ impl Session {
             s.placeholder_line = true;
             s.split_burned = false;
             s.cursor = Cursor::NewLine;
+            s.agr_row_left = true;
             s.draft = true;
             s.new_line_entry = NewLineEntry::Moved;
             s.typed_before_key = false;
@@ -624,6 +629,18 @@ impl Session {
 }
 
 impl Session {
+    /// Whether `st` is a Worksheet over a stored source opened with OpenView, outside the cells of `ws_open_cell`: it has the
+    /// new line too, Next from its last row answers Yes there (corpus PR 2848, cell Sheet_View_NextPastEnd; assumption
+    /// list-close-reads-row-again).
+    fn stored_worksheet_view(&self, st: &St) -> bool {
+        let s = st.borrow();
+        s.new_line
+            && s.mode == PageMode::View
+            && s.ws_trigger_order.is_none()
+            && self.engine.object_facts[s.object as usize].page_type == Some(al_ir::PageType::Worksheet)
+            && !self.page_rec(st).borrow().temporary
+    }
+
     /// The page is a Worksheet over a temporary source.
     pub(in crate::pages) fn is_temp_worksheet(&self, st: &St) -> bool {
         self.page_rec(st).borrow().temporary
