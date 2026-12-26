@@ -1,0 +1,11 @@
+{
+  "id": "f89089c8-51e5-45c1-8ca2-888b7b402ec6",
+  "name": "NB 10741 Missed GoTo",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "16.0",
+  "target": "Cloud",
+  "idRanges": [{ "from": 70400, "to": 70449 }],
+  "dependencies": []
+}
