@@ -337,11 +337,10 @@ impl Session {
     /// `xrec-innermost-operation`, corpus PR 2671, the XRecInsDelCallSub cells).
     fn validate_event_leaves_out_xrec(&self, d: usize, table: usize) -> bool {
         let r = self.routine_at(d).1;
-        let declares = |name: &str| (r.locals.iter().take(r.params)).any(|p| p.name.eq_ignore_ascii_case(name));
         let subscriptions = (self.engine.events).subscriptions_of(self.frames[d], self.call_stack[d].routine);
         r.params == 2
-            && declares("Rec")
-            && declares("CurrFieldNo")
+            && Self::declares_param(r, "Rec")
+            && Self::declares_param(r, "CurrFieldNo")
             && (subscriptions.iter())
                 .any(|(t, event)| *t == table && matches!(&event[..], "onbeforevalidateevent" | "onaftervalidateevent"))
     }

@@ -163,11 +163,14 @@ impl Session {
         sub.params == publisher.params && (0..publisher.params).all(|i| sub.by_var.get(i) == publisher.by_var.get(i))
     }
 
+    /// Whether subscriber `sub` declares a parameter `name` (they bind by name).
+    pub(super) fn declares_param(sub: &Routine, name: &str) -> bool {
+        (sub.locals.iter().take(sub.params)).any(|p| p.name.eq_ignore_ascii_case(name))
+    }
+
     /// Whether subscriber `sub` leaves out a parameter of its event `publisher` and declares a later one (they bind by name).
     pub(super) fn leaves_out_middle_param(sub: &Routine, publisher: &Routine) -> bool {
-        let declared = |i: usize| {
-            (sub.locals.iter().take(sub.params)).any(|s| s.name.eq_ignore_ascii_case(&publisher.locals[i].name))
-        };
+        let declared = |i: usize| Self::declares_param(sub, &publisher.locals[i].name);
         let leading = (0..publisher.params).take_while(|i| declared(*i)).count();
         (leading..publisher.params).any(declared)
     }
