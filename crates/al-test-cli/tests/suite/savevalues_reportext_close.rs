@@ -50,7 +50,9 @@ fn a_close_runs_only_where_its_store_is_measured_or_unseen() {
 /// cells S_ModalPre_Get_Set and S_ModalPre_Modal_Set; corpus:"OBV Var Run Tests"/VarRunModal_OkInsideAsserterrorThenError_RowSurvivesTheRollback).
 #[test]
 fn what_ok_stored_stays_after_an_error_in_the_run() {
-    let ids = ids(r#"
+    let ids = ids(
+        &[],
+        r#"
 report 50867 "SVE Saved"
 {
     ProcessingOnly = true;
@@ -128,7 +130,8 @@ codeunit 50867 T
         end;
     end;
 }
-"#);
+"#,
+    );
     assert_eq!(ids("FailedRun"), []);
     assert_eq!(ids("RequestPageOnly"), []);
 }
@@ -193,11 +196,17 @@ codeunit 50867 T
     assert_eq!(read_held_by_a_later_test(true), [Assumption::ReportExtSaveValues]);
 }
 
-/// Each test's ids, with every test passing.
-fn ids(src: &str) -> impl Fn(&str) -> Vec<Assumption> {
+/// Each test's ids, with every test passing but the ones `fails` names with a part of their error.
+fn ids(fails: &[(&str, &str)], src: &str) -> impl Fn(&str) -> Vec<Assumption> {
     let o = run_isolated(&[(APP_ID, AppKind::Workspace, src)], TestIsolation::Codeunit, false);
     for (name, outcome, _) in &o {
-        assert_eq!(outcome, &Outcome::Pass, "{name}");
+        match fails.iter().find(|(test, _)| test == name) {
+            Some((_, why)) => assert!(
+                matches!(outcome, Outcome::Fail(text) if text.contains(why)),
+                "{name}: {outcome:?}"
+            ),
+            None => assert_eq!(outcome, &Outcome::Pass, "{name}"),
+        }
     }
     move |test| o.iter().find(|(name, ..)| name == test).unwrap().2.clone()
 }
@@ -207,7 +216,12 @@ fn ids(src: &str) -> impl Fn(&str) -> Vec<Assumption> {
 /// does a procedure a later test calls on a variable of such a run.
 #[test]
 fn a_run_on_values_taken_at_first_use_is_flagged() {
-    let ids = ids(include_str!("../fixtures/savevalues-taken-values.al"));
+    // BC 28.5: the error in the run before gave the variable a new instance, without its UseRequestPage(false), and the test has no
+    // handler for the page.
+    let ids = ids(
+        &[("Global_LaterRunAfterDeleteAll", "Unhandled UI: RequestPage 50890")],
+        include_str!("../fixtures/savevalues-taken-values.al"),
+    );
     for test in [
         "UseRequestPage_RunModal",
         "UseRequestPage_Execute",
@@ -226,7 +240,6 @@ fn a_run_on_values_taken_at_first_use_is_flagged() {
         "Global_NeverUsedLaterGetter",
         "Global_RunWithPageAfterDeleteAll",
         "Global_RunWithPageLaterGetter",
-        "Global_LaterRunAfterDeleteAll",
     ] {
         assert_eq!(ids(test), [Assumption::ReportExtSaveValues], "{test}");
     }
@@ -240,7 +253,7 @@ fn a_run_on_values_taken_at_first_use_is_flagged() {
 /// nothing; an item whose own view sorts is no difference.
 #[test]
 fn a_data_item_order_is_flagged_where_the_run_shows_it() {
-    let ids = ids(include_str!("../fixtures/savevalues-taken-order.al"));
+    let ids = ids(&[], include_str!("../fixtures/savevalues-taken-order.al"));
     for test in [
         "NoPage_FreshVariable_Descending",
         "Page_UsedBeforeADeleteAll_Descending",
@@ -324,7 +337,7 @@ fn a_data_item_starts_from_oninitreport_and_the_stored_view() {
 /// The mark of an assumed close stays with a value a later close stores unchanged, also a pinned close.
 #[test]
 fn the_mark_of_an_assumed_close_survives_a_close_that_changes_nothing() {
-    let ids = ids(include_str!("../fixtures/savevalues-assumed-mark.al"));
+    let ids = ids(&[], include_str!("../fixtures/savevalues-assumed-mark.al"));
     for t in ["A_AssumedClose", "B_PinnedCloseUnchanged", "C_Reads"] {
         assert_eq!(ids(t), [Assumption::ReportExtSaveValues], "{t}");
     }
