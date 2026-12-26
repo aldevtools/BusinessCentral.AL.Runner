@@ -237,7 +237,7 @@ fn a_record_handed_back_by_a_cancelled_lookup_flags_at_its_read() {
 }
 
 /// Pages of the assumption's rule for which no cell measures an action that takes the row out of the view: a Card with code per
-/// row, with a part or with its own OnFindRecord, and a dialog with a repeater. They answer by the rule before the assumption.
+/// row or with a part, and a StandardDialog with and without a repeater. They answer by the rule before the assumption.
 #[test]
 fn an_action_that_takes_the_row_out_keeps_the_earlier_rule_where_no_cell_measures_the_page() {
     let page = |id: u32, name: &str, page_type: &str, content: &str, code: &str| {
@@ -261,6 +261,7 @@ fn an_action_that_takes_the_row_out_keeps_the_earlier_rule_where_no_cell_measure
             "group(G) { field(\"No.\"; Rec.\"No.\") { } } part(P; \"LNR Part\") { }",
             "",
         ),
+        page(62725, "LNR Plain Dialog", "StandardDialog", fields, ""),
         "page 62724 \"LNR Part\" { PageType = CardPart; SourceTable = \"LNR Row\"; layout { area(Content) { field(\"No.\"; Rec.\"No.\") { } } } }\n".into(),
     ]
     .concat();
@@ -278,6 +279,8 @@ fn an_action_that_takes_the_row_out_keeps_the_earlier_rule_where_no_cell_measure
         test("RowCodeOut", "LNR Row Code", "DoOut"),
         test("DialogDel", "LNR Row Dialog", "DoDel"),
         test("DialogOut", "LNR Row Dialog", "DoOut"),
+        test("PlainDialogDel", "LNR Plain Dialog", "DoDel"),
+        test("PlainDialogOut", "LNR Plain Dialog", "DoOut"),
         test("PartDel", "LNR Part Card", "DoDel"),
         test("PartOut", "LNR Part Card", "DoOut"),
     ]

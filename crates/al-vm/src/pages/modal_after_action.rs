@@ -42,14 +42,21 @@ impl Session {
             && !self.view_changed_by_action(st)
     }
 
+    /// The running action called `CurrPage.SaveRecord()` and asked for no Update.
+    fn saved_alone(st: &St) -> bool {
+        let s = st.borrow();
+        s.save_record_called && !s.refresh.asked()
+    }
+
     /// Notes that the running action took the row of page `st` out of its view where no cell measures the record its caller gets
-    /// then: `modal_record_rule` is off until the next open. A StandardDialog without a repeater stays on its row and is measured
-    /// (cells D_*_ActOut and D_*_ActDel of the matrix).
+    /// then: `modal_record_rule` is off until the next open. Measured beside `left_row_page` is a StandardDialog without a repeater whose
+    /// action saves what the handler typed (cells D_*_SetOutSave_* of the matrix).
     fn note_left_row_unmeasured(&mut self, st: &St) -> Result<(), Signal> {
         let dialog_measured = {
             let engine = self.engine();
             engine.object_facts[st.borrow().object as usize].page_type_lower() == "standarddialog"
                 && !self.has_own_repeater(st)
+                && Self::saved_alone(st)
         };
         if dialog_measured || self.left_row_page(st) || !self.modal_record_rule(st) {
             return Ok(());
@@ -91,7 +98,7 @@ impl Session {
         let stored = stored.is_some();
         let view = self.view_at_close(st, &rec);
         view.borrow_mut().position = None;
-        let saved = st.borrow().save_record_called && !st.borrow().refresh.asked();
+        let saved = Self::saved_alone(st);
         match self.settled_row(&view)? {
             SettledRow::InView => return Ok(false),
             SettledRow::Moved(_) if !stored || (saved && !card) => return Ok(false),
