@@ -1,19 +1,25 @@
 # key	entry
-HXG Tests::All_Edit_EqOne_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
-HXG Tests::All_Edit_EqOrder_Enum_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
-HXG Tests::All_Edit_EqZero_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
-HXG Tests::All_View_EqOrder_Enum_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
-HXG Tests::PartOpen_Edit_EqOne_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
-HXG Tests::PartOpen_Edit_EqOrder_Enum_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
-HXG Tests::PartOpen_Edit_EqZero_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
+HXG Tests::All_Edit_EqOne_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet only the count of FactBox trigger runs differs (open, ids), al-runner issue 11901
+HXG Tests::All_Edit_EqOrder_AfterNotQuote_FilterNotQuote	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet only the count of FactBox trigger runs differs (open, ids), al-runner issue 11901
+HXG Tests::All_Edit_EqOrder_Enum_NoFilter	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet only the count of FactBox trigger runs differs (open, ids), al-runner issue 11901
+HXG Tests::All_Edit_EqZero_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet only the count of FactBox trigger runs differs (open, ids), al-runner issue 11901
+HXG Tests::All_Edit_EqZero_EqOrder_NotOrder_FilterNotOrder	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet only the count of FactBox trigger runs differs (open, ids), al-runner issue 11901
+HXG Tests::All_View_EqOrder_Enum_NoFilter	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet only the count of FactBox trigger runs differs (open, ids), al-runner issue 11901
+HXG Tests::PartOpen_Edit_EqOne_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet only the count of FactBox trigger runs differs (open, ids), al-runner issue 11901
+HXG Tests::PartOpen_Edit_EqOrder_AfterNotQuote_FilterNotQuote	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet only the count of FactBox trigger runs differs (open, ids), al-runner issue 11901
+HXG Tests::PartOpen_Edit_EqOrder_Enum_NoFilter	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet only the count of FactBox trigger runs differs (open, ids), al-runner issue 11901
+HXG Tests::PartOpen_Edit_EqZero_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet only the count of FactBox trigger runs differs (open, ids), al-runner issue 11901
+HXG Tests::PartOpen_Edit_EqZero_EqOrder_NotOrder_FilterNotOrder	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet only the count of FactBox trigger runs differs (open, ids), al-runner issue 11901
 HXG Tests::SubEvent_Edit_EqOne_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
-HXG Tests::SubEvent_Edit_EqOrder_AfterNotQuote_FilterNotQuote	ASSUMED testfilter-eq-text-extended-worksheet
-HXG Tests::SubEvent_Edit_EqOrder_Enum_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
+HXG Tests::SubEvent_Edit_EqOrder_AfterNotQuote_FilterNotQuote	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXG Tests::SubEvent_Edit_EqOrder_Enum_NoFilter	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
 HXG Tests::SubEvent_Edit_EqZero_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
-HXG Tests::SubEvent_Edit_EqZero_EqOrder_NotOrder_FilterNotOrder	ASSUMED testfilter-eq-text-extended-worksheet
+HXG Tests::SubEvent_Edit_EqZero_EqOrder_NotOrder_FilterNotOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
 HXG Tests::VisExt_Edit_EqOne_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
+HXG Tests::VisExt_Edit_EqOrder_AfterNotQuote_FilterNotQuote	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXG Tests::VisExt_Edit_EqOrder_Enum_NoFilter	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
 HXG Tests::VisExt_Edit_EqZero_Boolean_NoFilter	ASSUMED testfilter-eq-text-extended-worksheet
-HXG Tests::VisExt_Edit_EqZero_EqOrder_NotOrder_FilterNotOrder	ASSUMED testfilter-eq-text-extended-worksheet
-HXN Tests::PartQuiet_EqZero_EqOrder	ASSUMED testfilter-eq-text-extended-worksheet
+HXG Tests::VisExt_Edit_EqZero_EqOrder_NotOrder_FilterNotOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
+HXN Tests::PartQuiet_EqZero_EqOrder	ASSUMED filter-stay-parts,testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
 HXN Tests::SenderParam_EqZero	ASSUMED testfilter-eq-text-extended-worksheet
 HXN Tests::Sender_EqZero	ASSUMED testfilter-eq-text-extended-worksheet
