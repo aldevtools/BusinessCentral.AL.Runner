@@ -268,6 +268,25 @@ codeunit 79890 "NGL Tests"
     end;
 
     [Test]
+    procedure HostSavesPart_SameCode()
+    var
+        Row: Record "NGL Host";
+        Line: Record "NGL Line";
+        Host: TestPage "NGL Doc Save AGR";
+        Runs: Text;
+    begin
+        Seed('A');
+        Host.OpenEdit();
+        Log.Take();
+        Row.Get(2);
+        Host.GoToRecord(Row);
+        Runs := Log.Take();
+        if Runs <> 'x' then
+            Error('part runs [%1]', Runs);
+        Host.Close();
+    end;
+
+    [Test]
     procedure FilterSetByHost_SameCode()
     var
         Row: Record "NGL Host";

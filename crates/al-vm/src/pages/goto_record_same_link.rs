@@ -95,9 +95,12 @@ impl Session {
                 return Ok(false);
             }
         }
-        // The host asked the part to update while it moved: no cell has that, so it reads as before.
-        if child.borrow().refresh.asked() {
-            return Ok(false);
+        // A part the host asked to update or save, now or since it opened, reads as before: no cell has it.
+        {
+            let c = child.borrow();
+            if c.updates_asked != 0 || c.refresh.asked() || c.save_record_called {
+                return Ok(false);
+            }
         }
         let Some((part_field, host_field)) = self.measured_part_and_link(host, control, child) else {
             return Ok(false);

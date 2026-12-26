@@ -404,3 +404,28 @@ page 79899 "NGL Doc Own Upd AGCR"
         CurrPage.Update();
     end;
 }
+
+page 79900 "NGL Doc Save AGR"
+{
+    PageType = Document;
+    SourceTable = "NGL Host";
+    ApplicationArea = All;
+    layout
+    {
+        area(Content)
+        {
+            field("No."; Rec."No.") { ApplicationArea = All; }
+            part(Lines; "NGL Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Code" = field("Code");
+            }
+        }
+    }
+
+    trigger OnAfterGetRecord()
+    begin
+        CurrPage.Lines.Page.SaveRecord();
+    end;
+}
+
