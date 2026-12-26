@@ -291,6 +291,7 @@ mod part_insert_xrec;
 pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
 mod caption_translation;
 mod clear_test_page;
+mod close_reads_row;
 mod close_save_failed;
 mod code_close_veto;
 mod code_inserted_coded;
@@ -766,6 +767,7 @@ impl Session {
             let mut s = st.borrow_mut();
             s.agr_rows.insert(key.clone(), ());
             s.agr_row = Some(key);
+            s.agr_row_left = false;
         }
         // What the repeater's page-variable controls show for the row: what the variables hold after its OnAfterGetRecord, and for
         // the current row after OnAfterGetCurrRecord (pages/row-page-variable/QiRowPageVar.al:208 QI_RV_List_Navigation, :312

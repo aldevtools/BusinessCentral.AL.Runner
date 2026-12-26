@@ -1218,6 +1218,9 @@ pub struct PageState {
     /// The key of the row the page's OnAfterGetRecord ran with last: what the page's variables hold was computed for that
     /// row (see `Session::control_value`).
     pub agr_row: Option<Vec<Value>>,
+    /// The client passed the blank new line since OnAfterGetRecord ran last: BC's server stands on no row
+    /// (`Session::server_stands_elsewhere`).
+    pub agr_row_left: bool,
     /// The keys of every row OnAfterGetRecord ran with since the page opened.
     pub agr_rows: RowKeyed<()>,
     /// Per row of a repeater (its key): what the page variables its controls show held after the row's OnAfterGetRecord, and

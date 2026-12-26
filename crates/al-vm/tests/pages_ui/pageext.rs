@@ -349,7 +349,8 @@ fn an_extension_trigger_runs_in_the_pages_context_for_each_row() {
     );
     // A list with OnAfterGetRecord alone reads its window and then the current row once more, whether the view ends inside the window
     // or not (corpus:"Probe TestPage Contracts"/Initialize, corpus:"Probe TestPage Contracts"/CountOf, corpus:"Probe TestPage Contracts"/TestPage_List_OpenReads21Rows; corpus:"LT ListRows OpenAG"/OpenView_OnlyRec5Rows_ReadsAtOpen).
-    assert_eq!(text(r), "ext-open;ext-agr:A;ext-agr:B;ext-agr:A;");
+    // The last read is Close()'s of the current row, measured on BC 28.5 for this case (OpenView, First, Next, Close).
+    assert_eq!(text(r), "ext-open;ext-agr:A;ext-agr:B;ext-agr:A;ext-agr:B;");
 }
 
 // corpus:"PXR Tests": TrappedPageRun_ExtExpressionControl_ReadsTheCurrentRow,

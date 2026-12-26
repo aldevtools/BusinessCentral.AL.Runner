@@ -48,7 +48,9 @@ impl Session {
         }
         pages.reverse();
         for st in pages {
+            self.pages.test_end_close = true;
             let closed = self.page_close(&st);
+            self.pages.test_end_close = false;
             // Not `TestPage.Close()`: what the page's code reaches through a part afterwards is not measured
             // (`pages/held_page_part.rs`).
             if !st.borrow().open {
