@@ -31,6 +31,16 @@ codeunit 73874 "LT PnF Find List Moves"
         WdDaySeen := '';
     end;
 
+    // The same with other moves and another first day, for the states Previous leaves without a step-up.
+    local procedure WD_CloseRouteFrom(FirstDay: Integer; Moves: Text; ByClose: Boolean)
+    var
+        Walker: Codeunit "TP FL Wide Day Walker";
+    begin
+        WD_CloseRoute('', ByClose);
+        Walker.SetDays(60, FirstDay);
+        WdMoves := Moves;
+    end;
+
     local procedure WD_CloseRouteHost() HostRow: Record "LT SF Day Host"
     begin
         HostRow.SetRange(Code, 'A');
@@ -226,6 +236,78 @@ codeunit 73874 "LT PnF Find List Moves"
     end;
 
     [Test]
+    [HandlerFunctions('WD_DayCloseHostRouteHandler')]
+    procedure WD_DayCloseHost_RunModal_FromTheFirstDay_Ok()
+    begin
+        Initialize();
+        WD_CloseRouteFrom(21, PadStr('', 21, 'P'), false);
+        Page.RunModal(Page::"TP FL Wide Day Close Host", WD_CloseRouteHost());
+        WD_CloseRouteEnd('1', 'HQ;HC;');
+    end;
+
+    [Test]
+    [HandlerFunctions('WD_DayCloseHostRouteHandler')]
+    procedure WD_DayCloseHost_RunModal_AfterReadOn_Ok()
+    begin
+        Initialize();
+        WD_CloseRouteFrom(15, PadStr('', 19, 'N') + PadStr('', 35, 'P'), false);
+        Page.RunModal(Page::"TP FL Wide Day Close Host", WD_CloseRouteHost());
+        WD_CloseRouteEnd('1', 'R1;HQ;HC;');
+    end;
+
+    [Test]
+    procedure WD_DayCloseHost_Trap_ThenPreviousToDayOne_Close()
+    var
+        P: TestPage "TP FL Wide Day Close Host";
+    begin
+        Initialize();
+        WD_CloseRoute('PPPPPPPPPP', true);
+        P.Trap();
+        Page.Run(Page::"TP FL Wide Day Close Host", WD_CloseRouteHost());
+        WD_WalkDayCloseHost(P);
+        WD_CloseRouteEnd('1', 'HQ;HC;');
+    end;
+
+    [Test]
+    procedure WD_DayCloseHost_Trap_ThenFirst_Close()
+    var
+        P: TestPage "TP FL Wide Day Close Host";
+    begin
+        Initialize();
+        WD_CloseRoute('F', true);
+        P.Trap();
+        Page.Run(Page::"TP FL Wide Day Close Host", WD_CloseRouteHost());
+        WD_WalkDayCloseHost(P);
+        WD_CloseRouteEnd('1', 'HQ;HC;');
+    end;
+
+    [Test]
+    procedure WD_DayCloseHost_Trap_FromTheFirstDay_Close()
+    var
+        P: TestPage "TP FL Wide Day Close Host";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(21, PadStr('', 21, 'P'), true);
+        P.Trap();
+        Page.Run(Page::"TP FL Wide Day Close Host", WD_CloseRouteHost());
+        WD_WalkDayCloseHost(P);
+        WD_CloseRouteEnd('1', 'HQ;HC;');
+    end;
+
+    [Test]
+    procedure WD_DayCloseHost_Trap_AfterReadOn_Close()
+    var
+        P: TestPage "TP FL Wide Day Close Host";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(15, PadStr('', 19, 'N') + PadStr('', 35, 'P'), true);
+        P.Trap();
+        Page.Run(Page::"TP FL Wide Day Close Host", WD_CloseRouteHost());
+        WD_WalkDayCloseHost(P);
+        WD_CloseRouteEnd('1', 'R1;HQ;HC;');
+    end;
+
+    [Test]
     [HandlerFunctions('WD_DayExtHostRouteHandler')]
     procedure WD_DayExtHost_RunModal_ThenPreviousToDayOne_Ok()
     begin
@@ -253,6 +335,78 @@ codeunit 73874 "LT PnF Find List Moves"
         WD_CloseRoute('N', false);
         Page.RunModal(Page::"TP FL Wide Day Ext Host", WD_CloseRouteHost());
         WD_CloseRouteEnd('11', 'R11;XC;');
+    end;
+
+    [Test]
+    [HandlerFunctions('WD_DayExtHostRouteHandler')]
+    procedure WD_DayExtHost_RunModal_FromTheFirstDay_Ok()
+    begin
+        Initialize();
+        WD_CloseRouteFrom(21, PadStr('', 21, 'P'), false);
+        Page.RunModal(Page::"TP FL Wide Day Ext Host", WD_CloseRouteHost());
+        WD_CloseRouteEnd('1', 'XC;');
+    end;
+
+    [Test]
+    [HandlerFunctions('WD_DayExtHostRouteHandler')]
+    procedure WD_DayExtHost_RunModal_AfterReadOn_Ok()
+    begin
+        Initialize();
+        WD_CloseRouteFrom(15, PadStr('', 19, 'N') + PadStr('', 35, 'P'), false);
+        Page.RunModal(Page::"TP FL Wide Day Ext Host", WD_CloseRouteHost());
+        WD_CloseRouteEnd('1', 'R1;XC;');
+    end;
+
+    [Test]
+    procedure WD_DayExtHost_Trap_ThenPreviousToDayOne_Close()
+    var
+        P: TestPage "TP FL Wide Day Ext Host";
+    begin
+        Initialize();
+        WD_CloseRoute('PPPPPPPPPP', true);
+        P.Trap();
+        Page.Run(Page::"TP FL Wide Day Ext Host", WD_CloseRouteHost());
+        WD_WalkDayExtHost(P);
+        WD_CloseRouteEnd('1', 'XC;');
+    end;
+
+    [Test]
+    procedure WD_DayExtHost_Trap_ThenFirst_Close()
+    var
+        P: TestPage "TP FL Wide Day Ext Host";
+    begin
+        Initialize();
+        WD_CloseRoute('F', true);
+        P.Trap();
+        Page.Run(Page::"TP FL Wide Day Ext Host", WD_CloseRouteHost());
+        WD_WalkDayExtHost(P);
+        WD_CloseRouteEnd('1', 'XC;');
+    end;
+
+    [Test]
+    procedure WD_DayExtHost_Trap_FromTheFirstDay_Close()
+    var
+        P: TestPage "TP FL Wide Day Ext Host";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(21, PadStr('', 21, 'P'), true);
+        P.Trap();
+        Page.Run(Page::"TP FL Wide Day Ext Host", WD_CloseRouteHost());
+        WD_WalkDayExtHost(P);
+        WD_CloseRouteEnd('1', 'XC;');
+    end;
+
+    [Test]
+    procedure WD_DayExtHost_Trap_AfterReadOn_Close()
+    var
+        P: TestPage "TP FL Wide Day Ext Host";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(15, PadStr('', 19, 'N') + PadStr('', 35, 'P'), true);
+        P.Trap();
+        Page.Run(Page::"TP FL Wide Day Ext Host", WD_CloseRouteHost());
+        WD_WalkDayExtHost(P);
+        WD_CloseRouteEnd('1', 'R1;XC;');
     end;
 
     [Test]
@@ -286,6 +440,78 @@ codeunit 73874 "LT PnF Find List Moves"
     end;
 
     [Test]
+    [HandlerFunctions('WD_DayClosePartHostRouteHandler')]
+    procedure WD_DayClosePartHost_RunModal_FromTheFirstDay_Ok()
+    begin
+        Initialize();
+        WD_CloseRouteFrom(21, PadStr('', 21, 'P'), false);
+        Page.RunModal(Page::"TP FL Wide Day Close Part Host", WD_CloseRouteHost());
+        WD_CloseRouteEnd('1', 'PQ;PC;');
+    end;
+
+    [Test]
+    [HandlerFunctions('WD_DayClosePartHostRouteHandler')]
+    procedure WD_DayClosePartHost_RunModal_AfterReadOn_Ok()
+    begin
+        Initialize();
+        WD_CloseRouteFrom(15, PadStr('', 19, 'N') + PadStr('', 35, 'P'), false);
+        Page.RunModal(Page::"TP FL Wide Day Close Part Host", WD_CloseRouteHost());
+        WD_CloseRouteEnd('1', 'R1;PQ;PC;');
+    end;
+
+    [Test]
+    procedure WD_DayClosePartHost_Trap_ThenPreviousToDayOne_Close()
+    var
+        P: TestPage "TP FL Wide Day Close Part Host";
+    begin
+        Initialize();
+        WD_CloseRoute('PPPPPPPPPP', true);
+        P.Trap();
+        Page.Run(Page::"TP FL Wide Day Close Part Host", WD_CloseRouteHost());
+        WD_WalkDayClosePartHost(P);
+        WD_CloseRouteEnd('1', 'PQ;PC;');
+    end;
+
+    [Test]
+    procedure WD_DayClosePartHost_Trap_ThenFirst_Close()
+    var
+        P: TestPage "TP FL Wide Day Close Part Host";
+    begin
+        Initialize();
+        WD_CloseRoute('F', true);
+        P.Trap();
+        Page.Run(Page::"TP FL Wide Day Close Part Host", WD_CloseRouteHost());
+        WD_WalkDayClosePartHost(P);
+        WD_CloseRouteEnd('1', 'PQ;PC;');
+    end;
+
+    [Test]
+    procedure WD_DayClosePartHost_Trap_FromTheFirstDay_Close()
+    var
+        P: TestPage "TP FL Wide Day Close Part Host";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(21, PadStr('', 21, 'P'), true);
+        P.Trap();
+        Page.Run(Page::"TP FL Wide Day Close Part Host", WD_CloseRouteHost());
+        WD_WalkDayClosePartHost(P);
+        WD_CloseRouteEnd('1', 'PQ;PC;');
+    end;
+
+    [Test]
+    procedure WD_DayClosePartHost_Trap_AfterReadOn_Close()
+    var
+        P: TestPage "TP FL Wide Day Close Part Host";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(15, PadStr('', 19, 'N') + PadStr('', 35, 'P'), true);
+        P.Trap();
+        Page.Run(Page::"TP FL Wide Day Close Part Host", WD_CloseRouteHost());
+        WD_WalkDayClosePartHost(P);
+        WD_CloseRouteEnd('1', 'R1;PQ;PC;');
+    end;
+
+    [Test]
     procedure WD_DayQueryList_OpenView_PreviousFromTheTopRowHeld_Ok()
     var
         P: TestPage "TP FL Wide Day Query List";
@@ -307,6 +533,306 @@ codeunit 73874 "LT PnF Find List Moves"
         P.OpenView();
         WD_WalkDayOnCloseList(P);
         WD_CloseRouteEnd('10', 'R10;C;');
+    end;
+
+    [Test]
+    procedure WD_DayCloseList_OpenView_ThenPreviousToDayOne_Ok()
+    var
+        P: TestPage "TP FL Wide Day Close List";
+    begin
+        Initialize();
+        WD_CloseRoute('PPPPPPPPPP', false);
+        P.OpenView();
+        WD_WalkDayCloseList(P);
+        WD_CloseRouteEnd('1', 'Q;C;');
+    end;
+
+    [Test]
+    procedure WD_DayCloseList_OpenView_ThenFirst_Ok()
+    var
+        P: TestPage "TP FL Wide Day Close List";
+    begin
+        Initialize();
+        WD_CloseRoute('F', false);
+        P.OpenView();
+        WD_WalkDayCloseList(P);
+        WD_CloseRouteEnd('1', 'Q;C;');
+    end;
+
+    [Test]
+    procedure WD_DayCloseList_OpenView_ThenNext_Ok()
+    var
+        P: TestPage "TP FL Wide Day Close List";
+    begin
+        Initialize();
+        WD_CloseRoute('N', false);
+        P.OpenView();
+        WD_WalkDayCloseList(P);
+        WD_CloseRouteEnd('11', 'R11;Q;C;');
+    end;
+
+    [Test]
+    procedure WD_DayCloseList_OpenView_FromTheFirstDay_Ok()
+    var
+        P: TestPage "TP FL Wide Day Close List";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(21, PadStr('', 21, 'P'), false);
+        P.OpenView();
+        WD_WalkDayCloseList(P);
+        WD_CloseRouteEnd('1', 'Q;C;');
+    end;
+
+    [Test]
+    procedure WD_DayCloseList_OpenView_AfterReadOn_Ok()
+    var
+        P: TestPage "TP FL Wide Day Close List";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(15, PadStr('', 19, 'N') + PadStr('', 35, 'P'), false);
+        P.OpenView();
+        WD_WalkDayCloseList(P);
+        WD_CloseRouteEnd('1', 'R1;Q;C;');
+    end;
+
+    [Test]
+    procedure WD_DayQueryList_OpenView_ThenPreviousToDayOne_Close()
+    var
+        P: TestPage "TP FL Wide Day Query List";
+    begin
+        Initialize();
+        WD_CloseRoute('PPPPPPPPPP', true);
+        P.OpenView();
+        WD_WalkDayQueryList(P);
+        WD_CloseRouteEnd('1', 'Q;');
+    end;
+
+    [Test]
+    procedure WD_DayQueryList_OpenView_ThenFirst_Close()
+    var
+        P: TestPage "TP FL Wide Day Query List";
+    begin
+        Initialize();
+        WD_CloseRoute('F', true);
+        P.OpenView();
+        WD_WalkDayQueryList(P);
+        WD_CloseRouteEnd('1', 'Q;');
+    end;
+
+    [Test]
+    procedure WD_DayQueryList_OpenView_ThenNext_Close()
+    var
+        P: TestPage "TP FL Wide Day Query List";
+    begin
+        Initialize();
+        WD_CloseRoute('N', true);
+        P.OpenView();
+        WD_WalkDayQueryList(P);
+        WD_CloseRouteEnd('11', 'R11;Q;');
+    end;
+
+    [Test]
+    procedure WD_DayQueryList_OpenView_FromTheFirstDay_Close()
+    var
+        P: TestPage "TP FL Wide Day Query List";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(21, PadStr('', 21, 'P'), true);
+        P.OpenView();
+        WD_WalkDayQueryList(P);
+        WD_CloseRouteEnd('1', 'Q;');
+    end;
+
+    [Test]
+    procedure WD_DayQueryList_OpenView_AfterReadOn_Close()
+    var
+        P: TestPage "TP FL Wide Day Query List";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(15, PadStr('', 19, 'N') + PadStr('', 35, 'P'), true);
+        P.OpenView();
+        WD_WalkDayQueryList(P);
+        WD_CloseRouteEnd('1', 'R1;Q;');
+    end;
+
+    [Test]
+    procedure WD_DayQueryList_OpenView_ThenPreviousToDayOne_Ok()
+    var
+        P: TestPage "TP FL Wide Day Query List";
+    begin
+        Initialize();
+        WD_CloseRoute('PPPPPPPPPP', false);
+        P.OpenView();
+        WD_WalkDayQueryList(P);
+        WD_CloseRouteEnd('1', 'Q;');
+    end;
+
+    [Test]
+    procedure WD_DayQueryList_OpenView_ThenFirst_Ok()
+    var
+        P: TestPage "TP FL Wide Day Query List";
+    begin
+        Initialize();
+        WD_CloseRoute('F', false);
+        P.OpenView();
+        WD_WalkDayQueryList(P);
+        WD_CloseRouteEnd('1', 'Q;');
+    end;
+
+    [Test]
+    procedure WD_DayQueryList_OpenView_ThenNext_Ok()
+    var
+        P: TestPage "TP FL Wide Day Query List";
+    begin
+        Initialize();
+        WD_CloseRoute('N', false);
+        P.OpenView();
+        WD_WalkDayQueryList(P);
+        WD_CloseRouteEnd('11', 'R11;Q;');
+    end;
+
+    [Test]
+    procedure WD_DayQueryList_OpenView_FromTheFirstDay_Ok()
+    var
+        P: TestPage "TP FL Wide Day Query List";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(21, PadStr('', 21, 'P'), false);
+        P.OpenView();
+        WD_WalkDayQueryList(P);
+        WD_CloseRouteEnd('1', 'Q;');
+    end;
+
+    [Test]
+    procedure WD_DayQueryList_OpenView_AfterReadOn_Ok()
+    var
+        P: TestPage "TP FL Wide Day Query List";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(15, PadStr('', 19, 'N') + PadStr('', 35, 'P'), false);
+        P.OpenView();
+        WD_WalkDayQueryList(P);
+        WD_CloseRouteEnd('1', 'R1;Q;');
+    end;
+
+    [Test]
+    procedure WD_DayOnCloseList_OpenView_ThenPreviousToDayOne_Close()
+    var
+        P: TestPage "TP FL Wide Day OnClose List";
+    begin
+        Initialize();
+        WD_CloseRoute('PPPPPPPPPP', true);
+        P.OpenView();
+        WD_WalkDayOnCloseList(P);
+        WD_CloseRouteEnd('1', 'C;');
+    end;
+
+    [Test]
+    procedure WD_DayOnCloseList_OpenView_ThenFirst_Close()
+    var
+        P: TestPage "TP FL Wide Day OnClose List";
+    begin
+        Initialize();
+        WD_CloseRoute('F', true);
+        P.OpenView();
+        WD_WalkDayOnCloseList(P);
+        WD_CloseRouteEnd('1', 'C;');
+    end;
+
+    [Test]
+    procedure WD_DayOnCloseList_OpenView_ThenNext_Close()
+    var
+        P: TestPage "TP FL Wide Day OnClose List";
+    begin
+        Initialize();
+        WD_CloseRoute('N', true);
+        P.OpenView();
+        WD_WalkDayOnCloseList(P);
+        WD_CloseRouteEnd('11', 'R11;C;');
+    end;
+
+    [Test]
+    procedure WD_DayOnCloseList_OpenView_FromTheFirstDay_Close()
+    var
+        P: TestPage "TP FL Wide Day OnClose List";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(21, PadStr('', 21, 'P'), true);
+        P.OpenView();
+        WD_WalkDayOnCloseList(P);
+        WD_CloseRouteEnd('1', 'C;');
+    end;
+
+    [Test]
+    procedure WD_DayOnCloseList_OpenView_AfterReadOn_Close()
+    var
+        P: TestPage "TP FL Wide Day OnClose List";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(15, PadStr('', 19, 'N') + PadStr('', 35, 'P'), true);
+        P.OpenView();
+        WD_WalkDayOnCloseList(P);
+        WD_CloseRouteEnd('1', 'R1;C;');
+    end;
+
+    [Test]
+    procedure WD_DayOnCloseList_OpenView_ThenPreviousToDayOne_Ok()
+    var
+        P: TestPage "TP FL Wide Day OnClose List";
+    begin
+        Initialize();
+        WD_CloseRoute('PPPPPPPPPP', false);
+        P.OpenView();
+        WD_WalkDayOnCloseList(P);
+        WD_CloseRouteEnd('1', 'C;');
+    end;
+
+    [Test]
+    procedure WD_DayOnCloseList_OpenView_ThenFirst_Ok()
+    var
+        P: TestPage "TP FL Wide Day OnClose List";
+    begin
+        Initialize();
+        WD_CloseRoute('F', false);
+        P.OpenView();
+        WD_WalkDayOnCloseList(P);
+        WD_CloseRouteEnd('1', 'C;');
+    end;
+
+    [Test]
+    procedure WD_DayOnCloseList_OpenView_ThenNext_Ok()
+    var
+        P: TestPage "TP FL Wide Day OnClose List";
+    begin
+        Initialize();
+        WD_CloseRoute('N', false);
+        P.OpenView();
+        WD_WalkDayOnCloseList(P);
+        WD_CloseRouteEnd('11', 'R11;C;');
+    end;
+
+    [Test]
+    procedure WD_DayOnCloseList_OpenView_FromTheFirstDay_Ok()
+    var
+        P: TestPage "TP FL Wide Day OnClose List";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(21, PadStr('', 21, 'P'), false);
+        P.OpenView();
+        WD_WalkDayOnCloseList(P);
+        WD_CloseRouteEnd('1', 'C;');
+    end;
+
+    [Test]
+    procedure WD_DayOnCloseList_OpenView_AfterReadOn_Ok()
+    var
+        P: TestPage "TP FL Wide Day OnClose List";
+    begin
+        Initialize();
+        WD_CloseRouteFrom(15, PadStr('', 19, 'N') + PadStr('', 35, 'P'), false);
+        P.OpenView();
+        WD_WalkDayOnCloseList(P);
+        WD_CloseRouteEnd('1', 'R1;C;');
     end;
 
     local procedure WD_WalkDayCloseHost(var P: TestPage "TP FL Wide Day Close Host")
@@ -503,6 +1029,28 @@ codeunit 73874 "LT PnF Find List Moves"
     procedure WD_DayOnClosePartHostRouteHandler(var P: TestPage "TP FL Wide Day OnClosePartHost")
     begin
         WD_WalkDayOnClosePartHost(P);
+    end;
+
+    local procedure WD_WalkDayCloseList(var P: TestPage "TP FL Wide Day Close List")
+    var
+        Log: Codeunit "LT PnF FL Log";
+        I: Integer;
+    begin
+        for I := 1 to StrLen(WdMoves) do
+            case WdMoves[I] of
+                'N':
+                    P.Next();
+                'P':
+                    P.Previous();
+                'F':
+                    P.First();
+            end;
+        WdDaySeen := P."Day No.".Value();
+        Log.Take();
+        if WdByClose then
+            P.Close()
+        else
+            P.OK().Invoke();
     end;
 
     local procedure WD_WalkDayQueryList(var P: TestPage "TP FL Wide Day Query List")

@@ -18,7 +18,6 @@ table 73870 "LT PnF FL Row"
 }
 
 
-
 codeunit 89316 "TP FL Wide Day Walker"
 {
     // SingleInstance: the list, the part and the test share the range a test sets with SetDays (rows on every day 1 to LastDayNo,
@@ -232,7 +231,6 @@ codeunit 89316 "TP FL Wide Day Walker"
 }
 
 
-
 page 89317 "TP FL Wide Day List"
 {
     PageType = List;
@@ -276,7 +274,6 @@ page 89317 "TP FL Wide Day List"
 
 // The day list of writer WD with a descending view (second review of al-runner PR 9967).
 
-
 page 89325 "TP FL Wide Day List Desc"
 {
     PageType = List;
@@ -318,7 +315,6 @@ page 89325 "TP FL Wide Day List Desc"
         Walker: Codeunit "TP FL Wide Day Walker";
         Pos: Date;
 }
-
 
 
 page 89318 "TP FL Wide Day Part"
@@ -369,7 +365,6 @@ page 89318 "TP FL Wide Day Part"
 }
 
 
-
 page 89319 "TP FL Wide Day Host"
 {
     PageType = ListPlus;
@@ -401,7 +396,6 @@ page 89319 "TP FL Wide Day Host"
 
 // Writer WD, al-runner issue 10469: the day list with close triggers.
 // local object: its OnQueryClosePage and OnClosePage are what the tests check.
-
 
 page 89326 "TP FL Wide Day Close List"
 {
@@ -459,7 +453,6 @@ page 89326 "TP FL Wide Day Close List"
 // Writer WD, al-runner issue 10469: the day host with close triggers and a control whose OnValidate refills the part.
 // local object: its OnQueryClosePage and OnClosePage are what the tests check.
 
-
 page 89327 "TP FL Wide Day Close Host"
 {
     PageType = ListPlus;
@@ -515,7 +508,6 @@ page 89327 "TP FL Wide Day Close Host"
 // Writer WD, al-runner issue 10469: the day host with no close trigger of its own; page extension 89328 adds OnClosePage.
 // local object: page extension 89328 extends it, and its close is what the tests check.
 
-
 page 89329 "TP FL Wide Day Ext Host"
 {
     PageType = ListPlus;
@@ -559,7 +551,6 @@ page 89329 "TP FL Wide Day Ext Host"
 // Writer WD, al-runner issue 10469: OnClosePage of a page extension logs XC; its OnAfterValidate of the refill control logs XV.
 // local object: its OnClosePage is what the tests check.
 
-
 pageextension 89328 "TP FL Wide Day Ext Host Close" extends "TP FL Wide Day Ext Host"
 {
     layout
@@ -584,7 +575,6 @@ pageextension 89328 "TP FL Wide Day Ext Host Close" extends "TP FL Wide Day Ext 
 
 // Writer WD, al-runner issue 10469: the day part with close triggers.
 // local object: its OnQueryClosePage and OnClosePage are what the tests check.
-
 
 page 89331 "TP FL Wide Day Close Part"
 {
@@ -648,7 +638,6 @@ page 89331 "TP FL Wide Day Close Part"
 // Writer WD, al-runner issue 10469: a host of the day part with close triggers; no close trigger of its own.
 // local object: the host of part 89331, whose close triggers the tests check.
 
-
 page 89332 "TP FL Wide Day Close Part Host"
 {
     PageType = ListPlus;
@@ -681,7 +670,6 @@ page 89332 "TP FL Wide Day Close Part Host"
 // Writer WD, al-runner issue 10469: the value the refill control of the hosts sets; R refills the part.
 // local object: the enum page variable behind the refill control, as a period type control is.
 
-
 enum 89333 "TP FL Wide Day Refill Code"
 {
     Extensible = false;
@@ -692,7 +680,6 @@ enum 89333 "TP FL Wide Day Refill Code"
 
 // Writer WD, al-runner issue 10469: the day part again, for page extension 89335.
 // local object: page extension 89335 extends it.
-
 
 page 89334 "TP FL Wide Day Read Part"
 {
@@ -744,7 +731,6 @@ page 89334 "TP FL Wide Day Read Part"
 // Writer WD, al-runner issue 10469: OnAfterGetRecord of a page extension of the part logs XR after each read of a row.
 // local object: its OnAfterGetRecord is what the tests check.
 
-
 pageextension 89335 "TP FL Wide Day Read Part Ext" extends "TP FL Wide Day Read Part"
 {
     trigger OnAfterGetRecord()
@@ -759,7 +745,6 @@ pageextension 89335 "TP FL Wide Day Read Part Ext" extends "TP FL Wide Day Read 
 // Writer WD, al-runner issue 10469: a host of the part of page extension 89335 with a control whose OnValidate refills the
 // part; no close trigger of its own. Page extension 89337 adds OnAfterValidate of that control and OnClosePage.
 // local object: page extension 89337 extends it.
-
 
 page 89336 "TP FL Wide Day Read Host"
 {
@@ -804,7 +789,6 @@ page 89336 "TP FL Wide Day Read Host"
 // Writer WD, al-runner issue 10469: OnAfterValidate of the refill control logs XV; OnClosePage logs XC.
 // local object: its triggers are what the tests check.
 
-
 pageextension 89337 "TP FL Wide Day Read Host Ext" extends "TP FL Wide Day Read Host"
 {
     layout
@@ -829,7 +813,6 @@ pageextension 89337 "TP FL Wide Day Read Host Ext" extends "TP FL Wide Day Read 
 
 // Writer WD, al-runner issue 10469: the day list with OnQueryClosePage only.
 // local object: its OnQueryClosePage is what the tests check.
-
 
 page 89338 "TP FL Wide Day Query List"
 {
@@ -882,7 +865,6 @@ page 89338 "TP FL Wide Day Query List"
 // Writer WD, al-runner issue 10469: the day list with OnClosePage only.
 // local object: its OnClosePage is what the tests check.
 
-
 page 89339 "TP FL Wide Day OnClose List"
 {
     PageType = List;
@@ -933,7 +915,6 @@ page 89339 "TP FL Wide Day OnClose List"
 // Writer WD, al-runner issue 10469: a host of the day part with OnQueryClosePage only.
 // local object: its OnQueryClosePage is what the tests check.
 
-
 page 89340 "TP FL Wide Day Query Host"
 {
     PageType = ListPlus;
@@ -975,7 +956,6 @@ page 89340 "TP FL Wide Day Query Host"
 // Writer WD, al-runner issue 10469: a host of the day part with OnClosePage only.
 // local object: its OnClosePage is what the tests check.
 
-
 page 89341 "TP FL Wide Day OnClose Host"
 {
     PageType = ListPlus;
@@ -1015,7 +995,6 @@ page 89341 "TP FL Wide Day OnClose Host"
 
 // Writer WD, al-runner issue 10469: the day part with OnQueryClosePage only.
 // local object: its OnQueryClosePage is what the tests check.
-
 
 page 89342 "TP FL Wide Day Query Part"
 {
@@ -1074,7 +1053,6 @@ page 89342 "TP FL Wide Day Query Part"
 // Writer WD, al-runner issue 10469: a host of part 89342; no close trigger of its own.
 // local object: the host of part 89342, whose close trigger the tests check.
 
-
 page 89343 "TP FL Wide Day Query Part Host"
 {
     PageType = ListPlus;
@@ -1106,7 +1084,6 @@ page 89343 "TP FL Wide Day Query Part Host"
 
 // Writer WD, al-runner issue 10469: the day part with OnClosePage only.
 // local object: its OnClosePage is what the tests check.
-
 
 page 89344 "TP FL Wide Day OnClose Part"
 {
@@ -1164,7 +1141,6 @@ page 89344 "TP FL Wide Day OnClose Part"
 // Writer WD, al-runner issue 10469: a host of part 89344; no close trigger of its own.
 // local object: the host of part 89344, whose close trigger the tests check.
 
-
 page 89345 "TP FL Wide Day OnClosePartHost"
 {
     PageType = ListPlus;
@@ -1196,7 +1172,6 @@ page 89345 "TP FL Wide Day OnClosePartHost"
 
 // Writer WD, al-runner issue 10469: a host with its own close triggers over the part with its own (page 89331).
 // local object: its OnQueryClosePage and OnClosePage, with those of its part, are what the tests check.
-
 
 page 89346 "TP FL Wide Day Both Close Host"
 {

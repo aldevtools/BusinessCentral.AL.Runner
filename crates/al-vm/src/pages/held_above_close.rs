@@ -82,8 +82,8 @@ impl Session {
     /// the place of that code together with the way the page closes (`by_close`: `TestPage.Close()`, else an invoked OK) and the
     /// state Previous left (`reads_after_step_up`: the step-up ran and the cursor stands below the first row, so Close reads).
     /// Pinned in corpus:"LT PnF Find List Moves":
-    /// - the list: both triggers by either call (`WD_DayCloseList_..._Close`, `_OkInvoke`), in every state; one trigger by Close
-    ///   (`WD_DayQueryList_`, `WD_DayOnCloseList_`);
+    /// - the list: both triggers by Close in every state (`WD_DayCloseList_..._Close`), both by OK (`..._OkInvoke`) and one by
+    ///   Close (`WD_DayQueryList_`, `WD_DayOnCloseList_`) with a read after the step-up;
     /// - a host run by Page.RunModal: by OK, code in each place (`WD_Day*Host_RunModal_`), with a read after the step-up;
     /// - a host behind TestPage.Trap: by Close, both triggers of the host or the part, or the extension's OnClosePage
     ///   (`WD_DayCloseHost_Trap_`, `WD_DayClosePartHost_Trap_`, `WD_DayExtHost_Trap_`), with a read after the step-up.
@@ -100,7 +100,8 @@ impl Session {
             .count()
             == 1;
         let pinned = match &host {
-            None => by_close || !one_own_trigger,
+            None if one_own_trigger => by_close && reads_after_step_up,
+            None => by_close || reads_after_step_up,
             Some(h) if h.borrow().modal => !by_close && reads_after_step_up,
             Some(_) => by_close && reads_after_step_up && !one_own_trigger,
         };
