@@ -1381,7 +1381,7 @@ impl Session {
             };
             x.borrow_mut().unpinned_buffer = Some(miss.map_or_else(ExtXrecMiss::mark, |()| XREC_OF_INSERT_DELETE_CALL));
             if measured && order_on_read {
-                x.borrow_mut().buffer_assumption = Some(Assumption::SameAppTableExtOrderById);
+                x.borrow_mut().buffer_assumption = Some(Assumption::SameAppTableExtOrderById.into());
             }
             let handed = if measured {
                 live.view_touched.flag_handed_xrec(&mut x.borrow_mut());
