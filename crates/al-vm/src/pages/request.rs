@@ -343,11 +343,8 @@ impl Session {
             s.modal = true;
             s.parameters_wanted = want_parameters;
         }
-        // The OnInit ran at the procedure that used the variable first and does not run again when the page opens
-        // (corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_TwoProceduresThenRun, corpus:"LT Y2 RP OnInit First Use"/OkHandler).
-        if self.request_page_init_done(inst) {
-            st.borrow_mut().inited = true;
-        }
+        // The OnInit of a report's request page ran when the instance was made (`report_init_by`).
+        st.borrow_mut().inited = self.engine.program.objects[object].report.is_some();
         inst.borrow_mut().globals[page.curr_page_slot] = page_value(&st);
         // Each reportextension that extends the request page runs on an instance of its own: the
         // one the run uses when it is the extension that changes the run, so that what a handler

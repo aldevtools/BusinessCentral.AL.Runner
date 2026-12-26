@@ -28,12 +28,6 @@ impl Session {
                 Err(answer) => return Ok(answer),
             }
         }
-        // The request page's OnInit follows, as in a run without the page (corpus:"LT AE Report Handler":
-        // 133-145 SaveAs_WithReportHandler `OnInitReport;RP OnInit ...;` with an empty parameters string; with parameters the
-        // same error follows and OnPreReport does not run, corpus:"LT Y68 SC Tests"/Q1_SaveAs_SelfClosing_ProcessingOnlyIsRefused).
-        if xml.is_some() && !call.by_variable {
-            self.request_page_init_unshown(inst, schema)?;
-        }
         if let Some(stream) = xml
             && call.by_variable
             && quit

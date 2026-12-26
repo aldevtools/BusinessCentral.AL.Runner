@@ -510,7 +510,7 @@ impl Session {
                 self.run_of_running_instance(id, &inst)?;
                 let rebind = std::mem::take(&mut self.report.rebind_after_run);
                 let taken = self.handler_takes_variable_run(&inst, quit)?;
-                self.variable_run_again(id, &inst, &running, taken)?;
+                self.variable_run_again(id, &inst, taken)?;
                 let schema = self.report_variable_run_schema(&inst)?;
                 let window = self.variable_run_window(&inst, &report_of_running(), &schema)?;
                 self.request_ext_triggers_call(schema.object, window && !quit)?;
@@ -525,15 +525,9 @@ impl Session {
                             ran
                         }
                         // A RunModal whose request page the platform refuses to open (a pending write) leaves the
-                        // variable reset: the next Execute runs OnInitReport again
-                        // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute, WithRP_UseFalse_Run_RunModal_Execute). An error a
-                        // trigger raises is not pinned and leaves the variable as it is.
-                        Err(e) => {
-                            if id == ids::REPORT_RUNMODAL_1 && matches!(e, Signal::Error(_)) {
-                                self.report_clear(&inst)?;
-                            }
-                            Err(e)
-                        }
+                        // variable reset, as every RunModal that ends in an error (`exec/run.rs`): the next Execute runs
+                        // OnInitReport again (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute).
+                        Err(e) => Err(e),
                     }
                 };
                 // "With the Run method, the variable is automatically cleared after the method is
@@ -903,12 +897,6 @@ impl Session {
         if self.report_init_by(inst, crate::state::ReportStart::FirstUse)? {
             return unsupported("CurrReport.Quit in OnInitReport while a procedure first uses the report (not pinned)");
         }
-        // The request page's OnInit runs here, after OnInitReport and before the procedure's body, so what the procedure sets
-        // survives the run. Assumed (request-page-oninit-at-first-use) for Microsoft's tests: Library - Manufacturing
-        // RefreshProdOrder calls Refresh Production Order's InitializeRequest(CalcLines = false), whose request page OnInit sets
-        // CalcLines := true (Tests-SCM 137402 CapacityCostPostedToGLForTwoItemsInOneProductionOrder). A page variable's procedure
-        // before its open runs OnInit first in the same way (corpus:"POI Tests"/POI_SetterBeforeRunModal_RunsAfterOnInitAndSurvives).
-        self.request_page_init_at_first_use(inst)?;
         self.take_stored_values(inst)?;
         if self.report.report_trigger.is_none()
             && self.engine.program.objects[inst.borrow().object as usize]
@@ -926,7 +914,9 @@ impl Session {
         self.report_init_by(inst, crate::state::ReportStart::Init)
     }
 
-    /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport.
+    /// `report_init`; `start` is what `CurrReport.Preview()` sees in OnInitReport. The one place where an instance gets its two
+    /// OnInit triggers: OnInitReport, then at once the request page's OnInit (`request_page_on_init`), whatever used the
+    /// instance first, and never again for that instance.
     fn report_init_by(&mut self, inst: &Inst, start: ReportStart) -> Result<bool, Signal> {
         let first = self.first_report_use(inst);
         if first {
@@ -940,12 +930,6 @@ impl Session {
             self.report
                 .rests_on_stored
                 .retain(|w| w.strong_count() > 0 && w.as_ptr() != of);
-            self.report
-                .rp_init_done
-                .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
-            self.report
-                .rp_init_by_handler
-                .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
             self.dropped_view_cleared(inst);
         }
         self.ensure_initialized(inst);
@@ -957,12 +941,29 @@ impl Session {
         }
         let on_init = o.report.as_ref().and_then(|r| r.on_init);
         self.report_admission_at(object, start, on_init.is_some())?;
-        let Some(on_init) = on_init else { return Ok(false) };
+        let quit = match on_init {
+            Some(on_init) => self.report_init_trigger(inst, object, on_init, start)?,
+            None => false,
+        };
+        // Also after a quit, which stops the run and not this.
+        self.request_page_on_init(inst, object)?;
+        Ok(quit)
+    }
+
+    /// Runs OnInitReport, routine `on_init`. Returns whether it quit the report.
+    fn report_init_trigger(
+        &mut self,
+        inst: &Inst,
+        object: usize,
+        on_init: usize,
+        start: ReportStart,
+    ) -> Result<bool, Signal> {
         // CurrReport.Quit in OnInitReport stops OnPreReport and the body
         // (corpus:"Test OnInitReport Timing"/QuitInOnInitReport_StopsPreReportAndBody, QuitInOnInitReport_StopsPreReportAndBody).
         let saved = self.report.report_init_depth.replace(self.depth + 1);
         self.report.report_quit = false;
-        let region = o.report.as_ref().and_then(|r| r.format_region.clone());
+        let report = self.engine.program.objects[object].report.as_ref();
+        let region = report.and_then(|r| r.format_region.clone());
         let outer_region = std::mem::replace(&mut self.report.region_in_init, region);
         self.report.report_preview_pinned.push(start);
         let r = self.call(object, on_init, inst.clone(), Vec::new());
@@ -1546,7 +1547,6 @@ impl Session {
         let mut run = self.report_prepare(inst, schema, !shows_page)?;
         run.dataset = save_as.is_some();
         if !shows_page {
-            self.request_page_init_unshown(inst, schema)?;
             // A plain run without the page ignores the filters a procedure set on a data item too (reports/request-page/
             // corpus:"LT Y86 Filter Tests" Y86_ProcedureFilter_NoRequestPage: UseRequestPage(false), RunModal, all rows). Execute and SaveAs
             // apply parameters of their own and are left as they were. The stored filters come after, as on the page

@@ -1529,10 +1529,12 @@ impl Session {
             return Ok(answer);
         }
         if site.vm_class {
-            // `Report.Run` on a variable: the variable gets a new instance afterwards (see `report_fresh_instance`).
-            if site.id == al_builtins::builtin_id::ids::REPORT_RUN_1 {
+            // `Report.Run` on a variable gives it a new instance afterwards, and so does a RunModal that ends in an error
+            // (see `report_fresh_instance`).
+            let run = site.id == al_builtins::builtin_id::ids::REPORT_RUN_1;
+            if run || site.id == al_builtins::builtin_id::ids::REPORT_RUNMODAL_1 {
                 if let (Some(Value::Codeunit(old)), Some(ir::Arg::Ref(place))) = (recv.clone(), &site.receiver_arg) {
-                    self.report.rebind_after_run = true;
+                    self.report.rebind_after_run = run;
                     let r = self.vm_class_call(
                         site.id,
                         site.class,
@@ -1543,8 +1545,10 @@ impl Session {
                         f,
                     );
                     self.report.rebind_after_run = false;
-                    let fresh = self.report_fresh_instance(&old);
-                    self.write(place, Value::Codeunit(fresh), f)?;
+                    if run || matches!(r, Err(Signal::Error(_))) {
+                        let fresh = self.report_fresh_instance(&old);
+                        self.write(place, Value::Codeunit(fresh), f)?;
+                    }
                     return r;
                 }
             }

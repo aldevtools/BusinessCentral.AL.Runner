@@ -1052,12 +1052,6 @@ pub(crate) struct ReportState {
     /// The runs whose request page closed with stored values of a reportextension in play, until they end without an error
     /// (`pages/open/values.rs`).
     pub(crate) ext_closes: Vec<crate::pages::ExtClose>,
-    /// Report variables whose request page OnInit ran at a procedure's first use (`Session::first_use`): the run does not
-    /// run it again.
-    pub(crate) rp_init_done: Vec<std::rc::Weak<RefCell<Instance>>>,
-    /// The report instances whose request page OnInit ran before their `[ReportHandler]` was called: a run the handler starts
-    /// does not run it again (corpus:"LT AE Report Handler Calls"/Handler_RunsReport).
-    pub(crate) rp_init_by_handler: Vec<std::rc::Weak<RefCell<Instance>>>,
     /// The runs whose `[ReportHandler]` runs now, innermost last.
     pub(crate) handed_over: Vec<crate::report_handler_unshown::HandedOver>,
     /// The views of record arguments that hand-overs to a `[ReportHandler]` dropped and nothing has seen missing.

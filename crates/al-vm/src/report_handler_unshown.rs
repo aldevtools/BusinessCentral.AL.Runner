@@ -214,30 +214,8 @@ impl Session {
             .marked_only
             .clone()
             .map(|r| Value::Record(Rc::new(RefCell::new(r))));
-        // Where the SaveAs is the first use of the instance, the request page's OnInit runs before and sees no view.
-        if self.request_page_init_unshown(inst, schema)? {
-            self.report.rp_init_done.push(Rc::downgrade(inst));
-        }
         self.report_set_view(inst, schema, view.as_ref())?;
         Ok(true)
-    }
-
-    /// A method that does not run the report (SetTableView, UseRequestPage, ObjectId) is the first use of `inst` and ran its
-    /// OnInitReport. In a handler with a MarkedOnly record the request page's OnInit runs right after it, before the method does
-    /// anything: it sees no view, and SetTableView replaces a filter it sets. Everywhere else it runs with the report, as before
-    /// (issue 11933).
-    pub(crate) fn handler_first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
-        let report = inst.borrow().object as usize;
-        if self.handler_with_record(report).is_some() {
-            // It ran already where the report has a SaveValues request page (`used_first_without_start`): no entry there.
-            if !self.request_page_init_done(inst) {
-                self.request_page_init_at_first_use(inst)?;
-                if self.request_page_init_done(inst) {
-                    assume(Assumption::ReportHandlerRecordArgument);
-                }
-            }
-        }
-        Ok(())
     }
 
     /// The report runs its data items: a view a hand-over dropped is missing there.
@@ -291,7 +269,7 @@ impl Session {
         self.report.dropped_views.retain(|d| !d.is_of(inst));
     }
 
-    /// The request page's OnInit, then the handler gets the report, and the run ends there. A run the handler of a report that
+    /// The handler gets the report, and the run ends there. A run the handler of a report that
     /// is not processing-only starts of that report goes to the handler again (`report-handler-nested-run`, where this run or
     /// one of the outer ones shows its request page: the others always went there).
     pub(crate) fn hand_run_to_report_handler(
@@ -307,8 +285,6 @@ impl Session {
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::ReportPage);
         let mut dropped = self.report.dropped_views.iter_mut();
         let marked_only = dropped.find(|d| d.is_of(inst)).and_then(|d| d.marked_only.take());
-        self.request_page_init_unshown(inst, schema)?;
-        self.report.rp_init_by_handler.push(Rc::downgrade(inst));
         let (o, r, hi) = self.bind_page_handler(UiKind::Report, schema.object as u32)?;
         // The handler takes the run over: its Run or RunModal of the instance runs it (corpus:"LT AE Report Handler Calls"/Handler_RunsReport, corpus:"LT AE Report Handler Calls"/Handler_RunsReportModal), so the
         // instance does not count as running while the handler runs.

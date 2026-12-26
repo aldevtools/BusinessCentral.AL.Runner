@@ -52,7 +52,6 @@ impl Session {
                 // Used again after a Run, it is a new instance: OnInitReport runs.
                 // A second Run on one variable runs OnInitReport again (corpus:"LT RpT Trigger Order"/VariableRun_Twice_InitReportEachTime
                 // VariableRun_Twice_InitReportEachTime; corpus:"LT PnH Ext Tests"/One_Extension_Variable_RunTwice_ExtensionGlobals).
-                let first = !rc.borrow().initialized;
                 if std::mem::take(&mut rc.borrow_mut().rerun) {
                     rc.borrow_mut().initialized = false;
                 }
@@ -60,9 +59,6 @@ impl Session {
                 let quit = starts && self.report_init(&rc)?;
                 if starts && !quit && matches!(how, InitQuit::Refuses | InitQuit::Defers) {
                     self.used_first_without_start(&rc)?;
-                    if first {
-                        self.handler_first_use(&rc)?;
-                    }
                 }
                 match how {
                     InitQuit::Defers if quit => self.defer_quit(&rc).map(|()| (rc, false)),
