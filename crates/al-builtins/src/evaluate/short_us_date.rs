@@ -178,9 +178,10 @@ fn pinned(datetime: bool, ret_used: bool, s: &Shape) -> bool {
         // corpus:"FE ShortUsDate Tests"/DateTime_WithTime_NoNumber_Return; the statement form of `25:00` only
         // (corpus:"FE ShortUsDate Tests"/DateTime_Statement_NoNumber).
         (DateForm::TwoDigits, tail) if datetime => ret_used || tail == Tail::H2500,
-        // corpus:"FE ShortUsDate Tests"/Date_WithTime_NoNumber_Return holds every tail, the statement form
+        // corpus:"FE ShortUsDate Tests"/Date_WithTime_NoNumber_Return holds every tail but ` 1:20 AM`, the statement form
         // (corpus:"FE ShortUsDate Tests"/Date_Statement_NoNumber) `12:00 PM` and `noon`.
-        (DateForm::TwoDigits, tail) => ret_used || matches!(tail, Tail::Pm1200 | Tail::Noon),
+        (DateForm::TwoDigits, tail) if ret_used => tail != Tail::Am0120,
+        (DateForm::TwoDigits, tail) => matches!(tail, Tail::Pm1200 | Tail::Noon),
     }
 }
 
@@ -276,6 +277,7 @@ mod tests {
             (false, false, "01/04/25 noon", false),
             (false, true, "01/04/25 noon", false),
             (false, true, "01/04/25 1:20 AM", true),
+            (false, false, "01/04/25 1:20 AM", true),
             (false, false, "1/4/25 1:20 AM", false),
             (false, false, "1/4/25 12:00 PM", true),
             (false, true, "1/4/25 1:20 AM", true),

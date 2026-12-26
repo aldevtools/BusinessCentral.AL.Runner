@@ -165,7 +165,7 @@ pub fn format_with_field_places(
     let out = format_with_places(v, length, template, places, ctx)?;
     // An Option or an Enum formatted with a `<Number>` code got its text from `option_number`: flagged only when the whole
     // string is served, so a refused string (another code, a length that is not pinned) carries no assumption.
-    if template.contains("<Number") && !option_number_pinned(v, template) {
+    if template.contains("<Number") && !option_number_pinned(v, template, ctx) {
         crate::assumptions::assume(crate::assumptions::Assumption::OptionEnumNumberFormat);
     }
     Ok(out)
@@ -1353,12 +1353,20 @@ fn option_number(v: &Value, code: &str) -> Option<Result<String, String>> {
     Some(Ok(out))
 }
 
-/// Whether the corpus pins the text `option_number` gave: `<Number>` or `<Number,N>` as the whole string on an ordinal that is
-/// not negative (the tests cited there). A negative ordinal, and text or a second code beside it, rest on assumption
-/// `option-enum-number-format`. Every value that is no Option or Enum has its own pins.
-fn option_number_pinned(v: &Value, template: &str) -> bool {
-    let (Value::Option(n, _) | Value::Enum(_, n)) = v else {
-        return true;
+/// Whether the corpus pins the text `option_number` gave: `<Number>` or `<Number,N>` as the whole string on the ordinal of a
+/// member of an app's Option or Enum (the tests cited there). An ordinal that names no member (a negative one, 99, any ordinal
+/// of an Option without known members), a platform option (`sysenum::is_platform`, Action), and text or a second code beside
+/// it rest on assumption `option-enum-number-format`. Every value that is no Option or Enum has its own pins.
+fn option_number_pinned(v: &Value, template: &str, ctx: &dyn FormatCtx) -> bool {
+    let member = match v {
+        Value::Option(n, members) => {
+            usize::try_from(*n).is_ok_and(|n| n < members.len())
+                && !crate::sysenum::is_platform(members)
+                && !crate::sysenum::ordinals_hidden(members, 2)
+        }
+        // `enum_name` of an ordinal without a value is the ordinal itself.
+        Value::Enum(id, n) => ctx.enum_name(*id, *n) != n.to_string(),
+        _ => return true,
     };
     let whole = template
         .strip_prefix("<Number")
@@ -1368,7 +1376,7 @@ fn option_number_pinned(v: &Value, template: &str) -> bool {
                 || w.strip_prefix(',')
                     .is_some_and(|w| w.bytes().all(|b| b.is_ascii_digit()))
         });
-    *n >= 0 && whole
+    member && whole
 }
 
 /// `Format(v, length, '<Number>')` of an Option or an Enum in a positive length: the ordinal padded on the right with blanks to
@@ -1564,7 +1572,7 @@ mod tests {
         call("System.Format#2", vec![v, Value::Integer(0), t(template)])
     }
 
-    /// `<Number>` alone on an ordinal that is not negative is pinned; a negative ordinal and text beside the code rest on
+    /// `<Number>` alone on the ordinal of a member is pinned; another ordinal, a platform option and text beside the code rest on
     /// `option-enum-number-format`, and a refused string carries no assumption (neighbor app sshadows-t1-option-text of runner
     /// PR 10096, `NOT Refused`).
     #[test]
@@ -1572,6 +1580,10 @@ mod tests {
         use crate::assumptions::{Assumption, take_hits};
         let members: std::sync::Arc<[String]> = vec![" ".to_string(), "Open".into(), "Closed".into()].into();
         let option = Value::Option(2, members.clone());
+        let platform =
+            |names: &[&str]| Value::Option(1, names.iter().map(|n| n.to_string()).collect::<Vec<_>>().into());
+        let action = platform(&crate::value::ACTION_MEMBERS);
+        let field_class = platform(&["Normal", "FlowField", "FlowFilter"]);
         take_hits();
         assert!(
             call(
@@ -1586,7 +1598,11 @@ mod tests {
             (&option, "<Number,5>", false),
             (&option, "x<Number>", true),
             (&option, "<Number><Number>", true),
-            (&Value::Option(-1, members), "<Number>", true),
+            (&Value::Option(-1, members.clone()), "<Number>", true),
+            (&Value::Option(3, members), "<Number>", true),
+            (&Value::Option(0, Vec::new().into()), "<Number>", true),
+            (&action, "<Number>", true),
+            (&field_class, "<Number>", true),
         ] {
             assert!(fmt(v.clone(), template).is_ok(), "{template}");
             let hit = take_hits().contains(&Assumption::OptionEnumNumberFormat);

@@ -31,11 +31,11 @@ impl Session {
             return Ok(None);
         }
         // `-1` through Validate is the ordinal -1 (corpus:"LT OT Validate Tests"/ValidateText_OptionField `negative`), measured there on
-        // a field with captions.
+        // a field with captions and a blank first member.
         if let RtType::Option(m) = ty
             && s == "-1"
         {
-            if self.option_without_captions(t, pos) {
+            if !self.captioned_with_blank_member(t, pos) {
                 assume(Assumption::FieldrefOptionText);
             }
             return Ok(Some(Ok(Value::Option(-1, m.clone()))));
@@ -58,18 +58,23 @@ impl Session {
         Ok(al_builtins::fieldref_variant_cells::text_evaluate_error(s, ty, from28).map(Err))
     }
 
-    /// Whether the corpus pins the error of `s`, a text that names a member: on an Option field with captions in any case and
-    /// also blank (corpus:"LT OT Validate Tests"/ValidateText_OptionField), elsewhere the name or caption as written, not blank
-    /// (corpus:"LT OT Validate Tests"/ValidateText_OptionFieldNoCaption, corpus:"LT OT Validate Tests"/ValidateText_EnumField,
+    /// Whether the corpus pins the error of `s`, a text that names a member: on an Option field with captions and a blank first
+    /// member in any case and also blank (corpus:"LT OT Validate Tests"/ValidateText_OptionField), on an Option field without captions and an Enum field
+    /// the name or caption as written, not blank (corpus:"LT OT Validate Tests"/ValidateText_OptionFieldNoCaption, corpus:"LT OT Validate Tests"/ValidateText_EnumField,
     /// corpus:"LT OT Validate Tests"/AssignText_OptionAndEnumField).
     fn pinned(&self, t: &TableDef, pos: usize, s: &str) -> Result<bool, Signal> {
         if matches!(t.fields[pos].ty, RtType::Option(_)) && !self.option_without_captions(t, pos) {
-            return Ok(true);
+            return Ok(self.captioned_with_blank_member(t, pos));
         }
         let as_written = self
             .members_of_field(t, pos)?
             .is_some_and(|(_, members)| members.iter().any(|(_, name, caption)| name == s || caption == s));
         Ok(as_written && !s.trim().is_empty())
+    }
+
+    /// Whether the field is the captioned one of the tests: an OptionCaption that differs from the members, and a blank first member.
+    fn captioned_with_blank_member(&self, t: &TableDef, pos: usize) -> bool {
+        matches!(self.measured_option_captions(t, pos), Some((_, true)))
     }
 
     /// Whether the text `s` names a member of the Option or Enum field at `pos` by its name or caption, in any case; `None` when
