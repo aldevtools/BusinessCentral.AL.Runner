@@ -1,23 +1,24 @@
-//! The Value a TestPage reads from a field control in a cuegroup (al-runner issue 8845), by its name and through
-//! `TestPage.GetField`: an Integer or a Decimal field shows its value as anywhere else, an Option or an Enum field its ordinal,
-//! and a field of any other measured type `0`. Corpus pull request 1538, testpage/GetFieldByControlId.al (assumption
-//! `cuegroup-field-value`): on a Card :742 (Text, a Text holding a number, Code, a Code holding a number, Integer, Decimal,
-//! Boolean, Date, BigInteger, Option, Time, DateTime, Guid, Enum and Duration; in a cuegroup with `CuegroupLayout = Wide`
-//! Code and Integer) and :653 (Text), and the same on a CardPart :856, a ListPart :923, a List :990 and a Document :2116, each
-//! opened as a TestPage of its own, and on a CardPart read through the Card that shows it as a part :2166 (by its id through the
-//! TestPart :3159); on a Card also a DateFormula, and a Boolean in a wide cuegroup :2216 (a blank formula and false :3209). Pinned without the entry: a Text on a List (corpus:"LT AB Tests"/CueShowAsTreeAndFileUploadActionListAllRows, cuegroups with and without
-//! ShowAsTree) and a Text in a wide cuegroup on a Card (pages/properties/ABLayouts.al:68, :70). On a RoleCenter BC finds no
-//! field there, by its name or its id (:1076): a Text in a plain cuegroup and an Integer in a wide one raise that it is not
-//! found (`role_center_cue_cell`, pinned), every other shape there refuses. A Decimal, and an Integer outside a wide cuegroup, read
-//! as anywhere else on the other page kinds and in a part too (pinned); an Integer in a wide cuegroup only on the measured
-//! pages (:742 `WideIntValue`, under the entry), and every other type there refuses, as main refused the wide Integer.
+//! The Value a TestPage reads from a field control in a cuegroup, by its name and through `TestPage.GetField` (al-runner issue
+//! 8845): a Decimal its value as anywhere else, an Integer its value and an Option or an Enum its ordinal, both `999+` when the text is
+//! longer than three characters, a label its caption, and any other measured type `0`.
 //!
-//! The Value a TestPage reads from a field control in a cuegroup, by its name or through GetField
-//! (al-runner issue 8845, assumption `cuegroup-field-value`): an Integer or a Decimal its value, an
-//! Option or an Enum its ordinal, the other measured types `0`, on a Card, a CardPart, a ListPart,
-//! a List or a Document opened on its own, or a CardPart a Card shows (a DateFormula and a wide
-//! Boolean on a Card only); a RoleCenter raises for the two pinned types and refuses the others. Entry points: `cue_value_shown` (by
-//! `controls.rs`).
+//! Pinned by testpage/GetFieldByControlId.al for a control that shows a Normal field of the source table and at most three
+//! characters (`cue_source_pinned`; the other sources, longer numbers, and a wide Text or Boolean off a Card run under the assumption `cuegroup-value-other-source`): on a
+//! Card corpus:"LT GFI Tests"/CueTypes_ValueByNameAndById (Text, a Text holding a number, Code, a Code holding a number, Integer,
+//! Decimal, Boolean, Date, BigInteger, Option, Time, DateTime, Guid, Enum and Duration; with `CuegroupLayout = Wide` Code and
+//! Integer), and the same on a CardPart, a ListPart, a List and a Document opened as a TestPage of its own
+//! (corpus:"LT GFI Tests"/CueTypesCardPart_ValueByNameAndById, corpus:"LT GFI Tests"/CueTypesListPart_ValueByNameAndById,
+//! corpus:"LT GFI Tests"/CueTypesList_ValueByNameAndById, corpus:"LT GFI Cue More Tests"/CueTypesDocument_ValueByNameAndById) and on
+//! a CardPart read through the Card that shows it (corpus:"LT GFI Cue More Tests"/CueTypesPartThroughHost_ValueByName,
+//! corpus:"LT GFI Cue Review Tests"/CueTypesPartThroughHost_ValueById); on a Card also a DateFormula and a wide Boolean
+//! (corpus:"LT GFI Cue More Tests"/CueDateFormulaAndWideBoolean_ValueByNameAndById,
+//! corpus:"LT GFI Cue Review Tests"/CueBlankDateFormulaAndWideFalse_ValueByNameAndById). Also pinned: a Text on a List
+//! (corpus:"LT AB Tests"/CueShowAsTreeAndFileUploadActionListAllRows) and a Text in a wide cuegroup on a Card (pages/properties/ABLayouts.al:68, :70).
+//!
+//! On a RoleCenter BC finds no field there, by its name or its id (GetFieldByControlId.al:1076): a Text in a plain cuegroup and an
+//! Integer in a wide one raise that it is not found (`role_center_cue_cell`, pinned), every other shape there refuses. On the
+//! other page kinds and in other parts a Decimal and an Integer outside a wide cuegroup read as anywhere else (pinned for
+//! short numbers), and every other type refuses. Entry point: `cue_value_shown` (by `controls.rs`).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -32,6 +33,12 @@ fn measured_kind(kind: Option<&al_ir::PageType>) -> Option<&'static str> {
         Some(al_ir::PageType::Other(o)) if o == "listpart" => Some("listpart"),
         _ => None,
     }
+}
+
+/// Whether the text of `n` is longer than the three characters a cue shows of an Integer or of the ordinal of an Option or an Enum:
+/// BC shows `999+` for 1000 and for -100, and 999 and -99 as they are (corpus-pr99999:"LT GFI Other Kinds Tests"/CueSourcesCard_ValueByNameAndById).
+fn is_longer_than_a_cue_shows(n: i32) -> bool {
+    !(-99..=999).contains(&n)
 }
 
 impl Session {
@@ -70,22 +77,25 @@ impl Session {
         // A Decimal, and an Integer outside a wide cuegroup, read as anywhere else, also in a part (pages/properties/
         // corpus:"LT P119 Cue Tests"/P119_CueFields `level-value` `9`, corpus:"Probe Cue Fixed Grid"/PartPage_WithACueGroup_ReadsAndRunsItsAction `11`; a wide Decimal
         // pages/controls/AaControls.al:422).
-        if matches!(v, Value::Decimal(_)) || (!wide && matches!(v, Value::Integer(_))) {
+        // An Integer longer than a cue shows is measured on the pages below only; elsewhere it keeps its own text.
+        let own_or_card_part = host.is_none() || kind == Some("cardpart") && host_card;
+        let long_integer =
+            matches!(v, Value::Integer(n) if is_longer_than_a_cue_shows(*n)) && kind.is_some() && own_or_card_part;
+        if matches!(v, Value::Decimal(_)) || (!wide && matches!(v, Value::Integer(_)) && !long_integer) {
             return Ok(None);
         }
         // A page of its own, or a CardPart a Card shows as a part (:2166, by its id through the TestPart :3159).
-        let Some(kind) = kind.filter(|k| host.is_none() || *k == "cardpart" && host_card) else {
+        let Some(kind) = kind.filter(|_| own_or_card_part) else {
             return unsupported(
                 "Value of a field control in a cuegroup outside a Card, a CardPart, a ListPart, a List or a Document opened as a \
                  TestPage of its own, or a CardPart a Card shows (not measured)",
             );
         };
+        let label = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
         let measured = match v {
-            // A Text in a wide cuegroup is pinned on a Card only (ABLayouts.al:68).
-            Value::Text(_) => !wide || kind == "card",
-            Value::Code(_) | Value::Integer(_) => true,
-            // A wide Boolean and a DateFormula are measured on a Card only (:2216, :3209).
-            Value::Boolean(_) => !wide || kind == "card",
+            Value::Text(_) if label => !wide,
+            Value::Text(_) | Value::Code(_) | Value::Integer(_) | Value::Boolean(_) => true,
+            // A DateFormula is measured on a Card only (:2216, :3209).
             Value::DateFormula(_) => !wide && kind == "card",
             Value::Date(..)
             | Value::BigInteger(_)
@@ -104,19 +114,39 @@ impl Session {
                 v.describe()
             ));
         }
-        let pinned = matches!(v, Value::Text(_)) && (kind == "list" && !wide || kind == "card" && wide);
-        if !pinned {
-            assume(Assumption::CuegroupFieldValue);
+        // A Text and a Boolean in a wide cuegroup are pinned on a Card only (ABLayouts.al:68, :2216).
+        let wide_pinned = !wide || kind == "card" || !matches!(v, Value::Text(_) | Value::Boolean(_));
+        if !(wide_pinned && self.cue_source_pinned(st, idx, v)) {
+            assume(Assumption::CuegroupValueOtherSource);
         }
-        if matches!(v, Value::Integer(_)) {
+        // A label shows its caption.
+        if label {
             return Ok(None);
         }
-        Ok(Some(Value::Text(
-            match v {
-                Value::Option(ordinal, _) | Value::Enum(_, ordinal) => ordinal.to_string(),
-                _ => "0".to_string(),
+        Ok(match v {
+            Value::Integer(n) | Value::Option(n, _) | Value::Enum(_, n) if is_longer_than_a_cue_shows(*n) => {
+                Some(Value::Text("999+".into()))
             }
-            .into(),
-        )))
+            Value::Integer(_) => None,
+            Value::Option(ordinal, _) | Value::Enum(_, ordinal) => Some(Value::Text(ordinal.to_string().into())),
+            _ => Some(Value::Text("0".into())),
+        })
+    }
+
+    /// Whether control `idx` shows what the controls of the pinned cue pages show (corpus:"LT GFI Tests"/CueTypes_ValueByNameAndById and
+    /// its neighbors): a control of the page itself, bound to a Normal field of the source table, and an Option or an Enum with an
+    /// ordinal of one digit, or an Integer a cue shows in full.
+    fn cue_source_pinned(&self, st: &St, idx: usize, v: &Value) -> bool {
+        let table = self.page_rec(st).borrow().table as usize;
+        let engine = self.engine();
+        let ctl = &page_of(&engine, st).controls[idx];
+        let normal_field = matches!(ctl.binding, ir::Binding::Field(f)
+            if engine.field_facts[table].get(f).is_some_and(|x| x.class == ir::FieldClass::Normal));
+        let small = match v {
+            Value::Option(ordinal, _) | Value::Enum(_, ordinal) => (0..10).contains(ordinal),
+            Value::Integer(n) => !is_longer_than_a_cue_shows(*n),
+            _ => true,
+        };
+        ctl.owner.is_none() && normal_field && small
     }
 }

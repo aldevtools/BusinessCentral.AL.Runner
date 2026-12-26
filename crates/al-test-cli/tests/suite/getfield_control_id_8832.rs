@@ -1,10 +1,8 @@
 //! Al-runner issue 8832: `TestPage.GetField` and `TestPart.GetField` take the id the compiler gives a page control (al-vm
-//! pages/get_field.rs, assumption testpage-getfield-control-id). The reporter's repro, the cells of corpus pull request 1538
-//! (testpage/GetFieldByControlId.al) and the neighbors past them, as the neighbor app 8832-getfield-control-id of runner PR 8837
+//! pages/get_field.rs). The reporter's repro, the cells of the corpus (testpage/GetFieldByControlId.al) and the neighbors past them, as the neighbor app 8832-getfield-control-id of runner PR 8837
 //! holds them.
 
 use super::outside_fb_repros::assert_stub_outcomes as outcomes;
-use al_builtins::assumptions::Assumption::TestPageGetFieldControlId;
 use al_test_cli::report::Outcome;
 
 const PROBE: &str = include_str!("../fixtures/8832-getfield-control-id/Probe.al");
@@ -20,14 +18,10 @@ fn issue_8832_repro_passes() {
         include_str!("../fixtures/8832-getfield-control-id/ReproTests.al")
     );
     let o = outcomes(&src, "Repro GetField Tests");
-    assert!(
-        o.len() == 1 && o[0].1 == Outcome::Pass && o[0].2 == [TestPageGetFieldControlId],
-        "{o:#?}"
-    );
+    assert!(o.len() == 1 && o[0].1 == Outcome::Pass && o[0].2.is_empty(), "{o:#?}");
 }
 
-/// Every cell of the probe passes under the entry where GetField found a control, and without it where every id is one main
-/// already did not find (:484 a name of no control; :589 a page extension's field, from BC 28). Caption and Visible of what a
+/// Every cell of the probe passes, pinned, so no flag. Caption and Visible of what a
 /// part control's id gives (:692) read the part page's name and Yes (al-runner issue 10807).
 #[test]
 fn probe_cells_pass_where_measured() {
@@ -38,14 +32,12 @@ fn probe_cells_pass_where_measured() {
         // A field in a cuegroup reads as by its name (`cue_field_value_8845.rs`).
         .filter(|(n, ..)| !(n.starts_with("CueCard_") || n.starts_with("CueTypes")))
         .filter(|(n, r, marks)| match n.as_str() {
-            // GetField does not find a hidden field (:530, :1126 `hidden`), as main answered every id.
-            "List_IdsOfNoField" | "Card_HiddenControls" => *r != Outcome::Pass || !marks.is_empty(),
             // Compiled without a BC version symbol, the cell expects BC 27's answer (`#else` of BC28PLUS), and the runtime
             // answers as BC 29 does without a target; the neighbor check runs it on each major.
             "Card_ExtensionControl" => {
                 !matches!(r, Outcome::Fail(m) if m.contains("Expected:<x1>")) || !marks.is_empty()
             }
-            _ => *r != Outcome::Pass || *marks != [TestPageGetFieldControlId],
+            _ => *r != Outcome::Pass || !marks.is_empty(),
         })
         .collect();
     assert!(bad.is_empty(), "{bad:#?}");
@@ -61,7 +53,7 @@ fn neighbors_past_the_cells() {
         .iter()
         .filter(|(n, r, marks)| match n.as_str() {
             "WorksheetGetField" | "ListPlusOwnId" | "CardPartOwnId" | "PartIdCaption" => {
-                *r != Outcome::Pass || *marks != [TestPageGetFieldControlId]
+                *r != Outcome::Pass || !marks.is_empty()
             }
             _ => !matches!(r, Outcome::NotRun(why) if why.contains("on what TestPage.GetField found by a control id")),
         })
@@ -83,7 +75,7 @@ fn review_shapes() {
     let kinds = outcomes(&src, "LT GFI Kinds Tests");
     let bad: Vec<_> = kinds
         .iter()
-        .filter(|(_, r, marks)| *r != Outcome::Pass || *marks != [TestPageGetFieldControlId])
+        .filter(|(_, r, marks)| *r != Outcome::Pass || !marks.is_empty())
         .collect();
     assert!(kinds.len() == 11 && bad.is_empty(), "{kinds:#?}");
     let past = outcomes(&src, "LT GFN Kind Tests");
@@ -126,7 +118,7 @@ fn an_id_no_control_has_is_not_found_on_every_page_kind_measured() {
     o.extend(outcomes(&src, "LT GFN Missing Tests"));
     let bad: Vec<_> = o
         .iter()
-        .filter(|(_, r, marks)| *r != Outcome::Pass || *marks != [TestPageGetFieldControlId])
+        .filter(|(_, r, marks)| *r != Outcome::Pass || !marks.is_empty())
         .collect();
     assert!(o.len() == 10 && bad.is_empty(), "{o:#?}");
 }
@@ -143,10 +135,7 @@ fn an_extension_field_with_an_area_is_found_by_the_extensions_id() {
         include_str!("../fixtures/8944-getfield-extension-field/ReproTests.al")
     );
     let o = outcomes(&repro, "Repro ExtField Tests");
-    assert!(
-        o.len() == 1 && o[0].1 == Outcome::Pass && o[0].2 == [TestPageGetFieldControlId],
-        "{o:#?}"
-    );
+    assert!(o.len() == 1 && o[0].1 == Outcome::Pass && o[0].2.is_empty(), "{o:#?}");
     let cells = outcomes(PROBE, "LT GFI Ext Area Tests");
     let bad: Vec<_> = cells
         .iter()
@@ -154,7 +143,7 @@ fn an_extension_field_with_an_area_is_found_by_the_extensions_id() {
             "Card_ExtensionFieldWithoutArea_ByEitherId" => {
                 !matches!(r, Outcome::Fail(m) if m.contains("Expected:<found x1>")) || !marks.is_empty()
             }
-            _ => *r != Outcome::Pass || *marks != [TestPageGetFieldControlId],
+            _ => *r != Outcome::Pass || !marks.is_empty(),
         })
         .collect();
     assert!(cells.len() == 2 && bad.is_empty(), "{cells:#?}");
