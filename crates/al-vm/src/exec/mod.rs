@@ -61,12 +61,11 @@ pub(crate) enum Op {
         i: u32,
         kind: SingleWriteKind,
     },
-    /// `d := read(place p)` (any place: fields, array elements, base globals). `value` is true where the expression reads the
-    /// place as a value (`Expr::Load`), false where the place is taken by reference (`Session::read_place`).
+    /// `d := read(place p)` (any place: fields, array elements, base globals), read as `how` says.
     ReadPlace {
         d: u16,
         p: u32,
-        value: bool,
+        how: PlaceRead,
     },
     /// Local `i := a`; a Record or a Library value goes through `write` (copy semantics).
     StoreLocal {
@@ -508,6 +507,17 @@ pub(crate) enum FieldValueSite {
     TextExit,
 }
 
+/// How `Op::ReadPlace` reads its place.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PlaceRead {
+    /// An expression reads the place as a value (`Expr::Load`).
+    Value,
+    /// The place is taken by reference (`Session::read_place`).
+    Reference,
+    /// A Media or MediaSet field taken by reference as the receiver of this builtin (`Session::read_media_receiver`).
+    MediaReceiver(al_builtins::builtin_id::BuiltinId),
+}
+
 pub(crate) struct CallSite {
     pub object: usize,
     pub routine: usize,
@@ -545,6 +555,9 @@ pub(crate) struct BuiltinSite {
     pub native: Option<al_builtins::native::NativeFn>,
     pub class: al_builtins::builtin_id::Class,
     pub receiver: Option<u16>,
+    /// The receiver (without one, the `var` argument) is read from a place (a variable, an element, a
+    /// field), not the return value of a call.
+    pub receiver_place: bool,
     pub receiver_arg: Option<ir::Arg>,
     /// The global the builtin writes in place (see `Op::SingleWrite`): its refill is noted after the call.
     pub single_write: Option<u32>,
@@ -559,6 +572,8 @@ pub(crate) struct BuiltinSite {
     pub stream_local: Option<u16>,
     /// When the call runs `Session::temp_blob_share_guard` first (`temp_blob_share::site_check`).
     pub temp_blob: crate::temp_blob_share::SiteCheck,
+    /// A static `Page.Run` whose record is written as a Variant (`unopened_refs::page_run_names_variant`). Never `plain`.
+    pub page_run_variant: bool,
 }
 
 pub(crate) enum AuxSite {
@@ -578,16 +593,24 @@ pub(crate) enum AuxSite {
     FieldOf {
         pos: usize,
     },
+    /// `Call()[i]`: the array is the operand; the registers hold its indexes, in order. `dims` are the array's dimensions.
+    IndexOf {
+        dims: Vec<u32>,
+        indexes: Vec<u16>,
+    },
     QueryColumn {
         column: usize,
-        /// The query is a global variable of the routine's object: its slot (`query_reopen`).
-        global: Option<usize>,
     },
     /// The value `:=` or a loop stores into `var` parameter `i` (`Session::var_param_store`): checked before the store for a
     /// right side of a Decimal one `var_decimal_field::checked_store` names (`store`), and noting the write.
     VarParam {
         i: u16,
         store: Option<al_builtins::ops::VarStore>,
+    },
+    /// The value of `place`, which a call binds to a `var` Variant parameter: noted when the place is a RecordRef
+    /// (`VariantRefs::note_bound_to_var`).
+    IntoVarVariant {
+        place: ir::Place,
     },
     /// `--tdd` (ADR-051 decision 4): the initial value of `ty` (`Null` for a statement), noting that the stub ran.
     TddStub {

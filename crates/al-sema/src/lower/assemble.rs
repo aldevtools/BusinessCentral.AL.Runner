@@ -938,19 +938,24 @@ fn app_infos(ws: &Workspace) -> Vec<ir::AppInfo> {
         .collect()
 }
 
-/// The assumptions every test of the program runs through: a moved table stub of a dependency's table compiles
-/// (`alcodes::duplicate_ids`, al-runner issue 7914) in a shape the pinned corpus does not measure.
-fn program_assumes(ws: &Workspace) -> Vec<al_builtins::assumptions::Assumption> {
+/// `Program::assumed_objects`: the tables of a moved-stub pair the pinned corpus does not measure, and the Moved tables a
+/// name binds over a table its app does not see. The program compiles only through the assumption
+/// (`alcodes::duplicate_ids`, al-runner issue 7914), but only a test that uses the table can see what it assumes.
+fn assumed_objects(ws: &Workspace) -> Vec<(u32, al_builtins::assumptions::Assumption)> {
     use al_builtins::assumptions::Assumption;
-    [
-        ws.has_moved_table_stub_beyond_pin()
-            .then_some(Assumption::MovedTableStubOfDependency),
-        ws.binds_moved_table_over_unseen()
-            .then_some(Assumption::MovedTableWithoutLiveApp),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
+    let ids = |tables: Vec<usize>, a: Assumption| tables.into_iter().map(move |t| (t as u32, a));
+    let mut out: Vec<_> = ids(
+        ws.moved_table_stubs_beyond_pin(),
+        Assumption::MovedTableStubOfDependency,
+    )
+    .chain(ids(
+        ws.moved_tables_bound_over_unseen(),
+        Assumption::MovedTableWithoutLiveApp,
+    ))
+    .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
 }
 
 pub(crate) fn lower_core(
@@ -995,7 +1000,7 @@ pub(crate) fn lower_core(
         enum_value_order: super::ext_order::enum_value_order(ws),
         uncompiled_subscribers,
         tdd_stubs: tdd_stub_list(checked, &tdd_sites),
-        assumes: program_assumes(ws),
+        assumed_objects: assumed_objects(ws),
         table_extension_order: super::ext_order::table_extension_order(ws),
         ..Default::default()
     };
@@ -2640,15 +2645,30 @@ fn lower_report_extensions(
             routine_at,
         };
         let (ir, reasons) = crate::reports::build_ext(&cx, &ws.object_ast(ei));
-        let uses_foreign = ir
+        let foreign: Vec<_> = ir
             .modifies
             .iter()
-            .any(|m| matches!(m.item, al_ir::ItemAnchor::Foreign(_)));
+            .map(|m| m.item)
+            .chain(ir.adds.iter().map(|a| a.item))
+            .filter_map(|item| match item {
+                al_ir::ItemAnchor::Foreign(f) => Some(f),
+                _ => None,
+            })
+            .collect();
+        let uses_foreign = !foreign.is_empty();
+        let uses_sibling = foreign.iter().any(|f| {
+            let owner = ext_irs[f.extension].as_ref();
+            owner.is_some_and(|x| x.added[f.item].place.is_beside_base_item())
+        });
         ext_irs[ei] = Some(ir);
         // The extension's reasons stop the report it changes.
         let name = &ws.objects[ei].name;
         if let Some(r) = report_irs[base].as_mut() {
             r.dependency_items |= uses_foreign;
+            let sibling_items = al_builtins::assumptions::Assumption::ReportDependencySiblingItems;
+            if uses_sibling && !r.assumes.contains(&sibling_items) {
+                r.assumes.push(sibling_items);
+            }
             r.unsupported.extend(
                 reasons
                     .into_iter()

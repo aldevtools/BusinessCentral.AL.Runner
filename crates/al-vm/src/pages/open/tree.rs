@@ -230,7 +230,7 @@ impl Session {
     fn tree_level_cut(rec: &Rec, level: usize) -> al_builtins::filter::FieldFilter {
         rec.borrow_mut().tree_rows = None;
         al_builtins::filter::FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field: level,
             expr: al_builtins::filter::FilterExpr::Eq(Value::Integer(0)),
@@ -368,6 +368,12 @@ impl Session {
             Some(level) if expanded.is_empty() => Self::tree_level_cut(&rec, level),
             _ => self.tree_key_cut(&rec, &rows, &shown_keys)?,
         };
+        // A cut by keys refuses writes (`ROWS_CUT_END`); an edit the page already holds would be saved under it.
+        if st.borrow().dirty && rec.borrow().tree_rows.is_some() {
+            return unsupported(
+                "Expand on a tree whose rows no key field tells apart, with an unsaved edit (not pinned)",
+            );
+        }
         {
             let mut r = rec.borrow_mut();
             r.filters.retain(|f| f.group != TREE_GROUP);

@@ -382,6 +382,135 @@ codeunit 50216 "TV Event Sub"
     end;
 }
 
+page 50217 "TV Field Styled"
+{
+    PageType = List;
+    SourceTable = "TV Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowAsTree = true;
+                IndentationColumn = Rec.Level;
+                TreeInitialState = CollapseAll;
+                field("Entry No."; Rec."Entry No.") { }
+                field(Name; Rec.Name) { StyleExpr = StyleVar; }
+            }
+
+        }
+        area(FactBoxes)
+        {
+            part(Info; "TV Info") { }
+        }
+    }
+    var
+        IndentVar: Integer;
+        StyleVar: Text;
+        Log: Codeunit "TV Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        IndentVar := Rec.Level;
+        StyleVar := 'Strong';
+        Log.Add();
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Info.Page.SetRow(Rec."Entry No.");
+    end;
+}
+
+page 50218 "TV Bool Styled"
+{
+    PageType = List;
+    SourceTable = "TV Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowAsTree = true;
+                IndentationColumn = IndentVar;
+                TreeInitialState = CollapseAll;
+                field("Entry No."; Rec."Entry No.") { }
+                field(Name; Rec.Name) { Style = Strong; StyleExpr = IsLate; }
+            }
+
+        }
+        area(FactBoxes)
+        {
+            part(Info; "TV Info") { }
+        }
+    }
+    var
+        IndentVar: Integer;
+        IsLate: Boolean;
+        Log: Codeunit "TV Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        IndentVar := Rec.Level;
+        IsLate := true;
+        Log.Add();
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Info.Page.SetRow(Rec."Entry No.");
+    end;
+}
+
+page 50219 "TV Outside Styled"
+{
+    PageType = List;
+    SourceTable = "TV Row";
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowAsTree = true;
+                IndentationColumn = IndentVar;
+                TreeInitialState = CollapseAll;
+                field("Entry No."; Rec."Entry No.") { }
+                field(Name; Rec.Name) { }
+            }
+            group(Below)
+            {
+                field(Shown; Rec.Name) { StyleExpr = StyleVar; }
+            }
+        }
+        area(FactBoxes)
+        {
+            part(Info; "TV Info") { }
+        }
+    }
+    var
+        IndentVar: Integer;
+        StyleVar: Text;
+        Log: Codeunit "TV Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        IndentVar := Rec.Level;
+        StyleVar := 'Strong';
+        Log.Add();
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        CurrPage.Info.Page.SetRow(Rec."Entry No.");
+    end;
+}
+
 codeunit 50208 "TV Tests"
 {
     Subtype = Test;
@@ -720,6 +849,121 @@ codeunit 50208 "TV Tests"
         SeedRepeatingKeys();
         P.OpenView();
         P.First();
+        P.Expand(true);
+        P.Next();
+    end;
+
+    [Test]
+    procedure Kept_FieldTreeWithStyle()
+    var
+        P: TestPage "TV Field Styled";
+    begin
+        Seed('G', 1, 45, 5);
+        P.OpenView();
+        Check(Format(Log.Take()), '22');
+        P.IsExpanded();
+    end;
+
+    [Test]
+    procedure Refused_FilterAfterWalkStyled()
+    var
+        P: TestPage "TV Tree Styled";
+    begin
+        Seed('G', 1, 45, 5);
+        Seed('H', 1001, 30, 5);
+        P.OpenView();
+        P.First();
+        P.Next();
+        Log.Take();
+        P.Filter.SetFilter("Group Code", 'G');
+        Error('served, reads %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Refused_FilterAfterExpandStyled()
+    var
+        P: TestPage "TV Tree Styled";
+    begin
+        Seed('G', 1, 45, 5);
+        Seed('H', 1001, 30, 5);
+        P.OpenView();
+        P.First();
+        P.Expand(true);
+        Log.Take();
+        P.Filter.SetFilter("Group Code", 'G');
+        Error('served, reads %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Refused_FilterAfterExpandLinked()
+    var
+        P: TestPage "TV Tree";
+    begin
+        Seed('G', 1, 45, 5);
+        Seed('H', 1001, 30, 5);
+        P.OpenView();
+        P.Expand(true);
+        Log.Take();
+        P.Filter.SetFilter("Group Code", 'G');
+        Error('served, reads %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Refused_FilterAfterWriteBetween()
+    var
+        P: TestPage "TV Tree Styled";
+        Row: Record "TV Row";
+    begin
+        Seed('G', 1, 45, 5);
+        Seed('H', 1001, 30, 5);
+        P.OpenView();
+        Row.Get('G', 3);
+        Row.Name := 'z';
+        Row.Modify();
+        Log.Take();
+        P.Filter.SetFilter("Group Code", 'G');
+        Error('served, reads %1', Log.Take());
+    end;
+
+    [Test]
+    procedure Refused_BooleanStyleExpr()
+    var
+        P: TestPage "TV Bool Styled";
+    begin
+        Seed('G', 1, 45, 5);
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure Refused_StyleOutsideRepeater()
+    var
+        P: TestPage "TV Outside Styled";
+    begin
+        Seed('G', 1, 45, 5);
+        P.OpenView();
+    end;
+
+    [Test]
+    procedure Refused_GoToMissStyled()
+    var
+        P: TestPage "TV Tree Styled";
+        Row: Record "TV Row";
+    begin
+        Seed('G', 1, 45, 5);
+        P.OpenView();
+        Row.Get('G', 2);
+        P.GoToRecord(Row);
+    end;
+
+    [Test]
+    procedure Refused_ExpandWithUnsavedEdit()
+    var
+        P: TestPage "TV Field Tree";
+    begin
+        SeedRepeatingKeys();
+        P.OpenEdit();
+        P.First();
+        P.Name.SetValue('z');
         P.Expand(true);
         P.Next();
     end;

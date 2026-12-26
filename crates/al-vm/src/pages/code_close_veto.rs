@@ -10,17 +10,23 @@
 //! (Y89GoneSingleMove.al:4079 Y89_CA_Modal_False_CloseAct `Q:LookupCancel:10` three times: the close, the return of the
 //! action, the platform's close after the handler).
 //!
-//! In every pinned case the second query refuses again. A second query that allows the close, an error in it, a vetoed close
+//! In every pinned case the second query refuses again. A second query that allows the close a refusal stopped, a vetoed close
 //! from any other trigger or outside a TestPage call, on another page type or a part, with an extension's OnQueryClosePage,
 //! a subscriber to OnQueryClosePageEvent or a part that declares OnQueryClosePage are not pinned and are refused.
 //!
-//! A `CurrPage.Close()` the page's OnQueryClosePage refused is asked again when the TestPage call
-//! returns (a Card, from an action or from OnAfterGetCurrRecord at OpenView; corpus
-//! corpus:"LT Y37 PC Tests"); other shapes are refused. Entry points: `in_page_trigger` (by
+//! A `CurrPage.Close()` the page's OnQueryClosePage refused is asked again when the TestPage call returns (a Card, from an
+//! action or from OnAfterGetCurrRecord at OpenView; corpus:"LT Y37 PC Tests"); other shapes are refused.
+//!
+//! An error instead of a refusal, for a close in an action of a list on a measured route (`close_error_measured`), is asked
+//! again too, under assumption `close-in-action-restores-row` (`note_close_error_in_action`, corpus PRs 2643, 2679 and 2746):
+//! `true` of the second query closes the page and `false` leaves it open. The other routes keep the single query.
+//!
+//! Entry points: `in_page_trigger` (by
 //! `page_trigger` and an action's OnAction), `code_close_client_call` (by `page_op_inner`),
 //! `note_code_close_veto` (by `CurrPage.Close`).
 
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp, PageRecv};
 
 /// The kind of page trigger that runs now (only the ones the corpus pins are told apart).
@@ -53,6 +59,15 @@ pub(crate) struct CodeCloseVeto {
     action: String,
     kind: TriggerKind,
     depth: u32,
+    /// OnQueryClosePage raised an error rather than answering false.
+    error: bool,
+}
+
+impl CodeCloseVeto {
+    /// The queued second query of an error raised by `st`'s close.
+    pub(super) fn of_error(&self, st: &St) -> bool {
+        self.error && Rc::ptr_eq(&self.page, st)
+    }
 }
 
 impl Session {
@@ -193,15 +208,35 @@ impl Session {
                 method.method().name()
             ));
         }
-        let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .map(|m| m.to_string())
-            .collect();
-        let ordinal = al_builtins::value::ACTION_MEMBERS
-            .iter()
-            .position(|m| *m == veto.action)
-            .unwrap_or(0) as i32;
-        match self.query_close_answer(page, vec![Value::Option(ordinal, members)]) {
+        match self.query_close_answer(page, vec![crate::pages::platform_close::action_value(&veto.action)]) {
+            // The Invoke leaves PageCloseRequest with no text as the last error, whatever the second query answers
+            // (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen `invoke|code`). An error
+            // of it is shown and keeps the page open, as does `false`; `true` closes the page
+            // (corpus-pr2746:"TPG CAM Q Tests"/Page_CloseInAction_EdYes_CloseOnly_Edit_ClosedBySecondQuery, MdYes_Walk_Modal_ClosedBySecondQuery,
+            // TpNo_Walk_PageStaysOpen).
+            answer if veto.error => {
+                match answer {
+                    Err(Signal::Error(e)) => {
+                        al_builtins::native::refuse_unpinned_text(
+                            &e,
+                            "The message shown for an error of OnQueryClosePage",
+                        )?;
+                        self.ui_message(e.message)?;
+                    }
+                    Ok(Some(false)) => {}
+                    Ok(_) => {
+                        self.run_close_page_code(page, &veto.action, true, false, None, &[])?;
+                        page.borrow_mut().closed_by = Some(ClosedBy::PageCode);
+                    }
+                    Err(e) => return Err(e),
+                }
+                self.hold_error(al_builtins::native::AlError {
+                    message: String::new(),
+                    code: "PageCloseRequest".into(),
+                    ..Default::default()
+                })?;
+                Ok(())
+            }
             Ok(Some(false)) => {
                 if veto.kind == TriggerKind::AfterGetCurrRecord {
                     self.pages.open_vetoed.push(Rc::downgrade(page));
@@ -218,13 +253,46 @@ impl Session {
         }
     }
 
+    /// An error in OnQueryClosePage for a `CurrPage.Close()` in an action of a list: the page stays open and the client asks
+    /// again when the Invoke returns, as after a refusal
+    /// (corpus-pr2643:"TPG CAM More Tests"/Page_CloseInAction_MoreErr_CloseOnly_PageStaysOpen `M(query close)` twice).
+    fn note_close_error_in_action(&mut self, st: &St, action: &str) -> Result<(), Signal> {
+        let depth = self.pages.client_depth;
+        let in_action = matches!(
+            self.pages.trigger_kinds.last(),
+            Some(t) if t.page == Rc::as_ptr(st) && t.kind == TriggerKind::Action
+        );
+        if depth == 0 || !in_action || !Self::close_error_measured(st) {
+            // A moved Rec was refused before the restore was served; its error stays refused on the other routes.
+            if st.borrow().close_main_did == MainClose::Refused {
+                return super::close_in_action::refuse_moved_close();
+            }
+            return Ok(());
+        }
+        assume(Assumption::CloseInActionRestoresRow);
+        self.pages.code_close_vetoes.push(CodeCloseVeto {
+            page: st.clone(),
+            action: action.to_string(),
+            kind: TriggerKind::Action,
+            depth,
+            error: true,
+        });
+        Ok(())
+    }
+
     /// After `CurrPage.Close()` on `st` with the close action `action`: a close the page's OnQueryClosePage refused is
     /// noted, to be asked again when the TestPage call returns (`code_close_client_call`); the shapes the corpus does not
     /// pin are refused here.
     pub(super) fn note_code_close_veto(&mut self, st: &St, action: &str) -> Result<(), Signal> {
+        // Another close in the same action is not measured: the error of the first one is not asked again.
+        self.pages.code_close_vetoes.retain(|v| !v.of_error(st));
         {
             let s = st.borrow();
             if !(s.open && s.close.vetoed() && !s.close.error()) {
+                if s.open && s.close.error() {
+                    drop(s);
+                    self.note_close_error_in_action(st, action)?;
+                }
                 return Ok(());
             }
         }
@@ -270,6 +338,7 @@ impl Session {
             action: action.to_string(),
             kind,
             depth,
+            error: false,
         });
         Ok(())
     }

@@ -208,8 +208,9 @@ impl Session {
     /// The open of a collapsed tree over a temporary source whose view is longer than the window: after the window and the row
     /// it opens on, the client reads the last row of the window again and then every row after it, and opens on the row it
     /// stood on (corpus:"PNL Last On Long List"/Tree_TempSource_60Rows_OpenView_Walk#'reads of the open' Tree_TempSource_60Rows_OpenView_Walk `reads of the open` `62: 1..20,1,20..60`,
-    /// `opened on` 1; the walk then goes over the 12 rows without a parent and reads nothing). Only on that scenario
-    /// (`tree_open_reads_on_pinned`); every other tree keeps the open window only, as before.
+    /// `opened on` 1; the walk then goes over the 12 rows without a parent and reads nothing), on that scenario
+    /// (`tree_open_reads_on_pinned`), and on the shapes of a tree over a page variable (`read_long_var_tree`). Every other
+    /// tree keeps the open window only.
     pub(super) fn tree_open_reads_on(&mut self, st: &St) -> Result<(), Signal> {
         match self.tree_open_reads_on_pinned(st)? {
             Some(rows) => self.read_long_tree_to_end(st, rows),

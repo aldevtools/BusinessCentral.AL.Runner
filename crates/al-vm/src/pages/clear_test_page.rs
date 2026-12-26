@@ -20,6 +20,7 @@ impl Session {
         if busy {
             self.clear_test_page(st)?;
         }
+        self.ask_held(st)?;
         let object = st.borrow().object;
         Ok(state::closed_page(object))
     }

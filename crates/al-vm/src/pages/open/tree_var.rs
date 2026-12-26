@@ -37,6 +37,15 @@ const STYLED_END: PinnedEnd = PinnedEnd {
     ..PINNED_END
 };
 
+/// The calls a test may have made, from the open on, when a read of a long view goes on to its end.
+const READS_ON_CALLS: [TestCall; 5] = [
+    TestCall::Page(PageMethod::OpenView),
+    TestCall::Page(PageMethod::Filter),
+    TestCall::Other(PageMethod::SetFilter),
+    TestCall::Page(PageMethod::GoToRecord),
+    TestCall::Read,
+];
+
 /// Which measured shape reads a long view to its end.
 #[derive(Clone, Copy, PartialEq)]
 enum LongShape {
@@ -125,13 +134,10 @@ impl Session {
             part_props: Some(&["applicationarea", "subpagelink"]),
             ..PINNED
         };
-        const CALLS: [TestCall; 5] = [
-            TestCall::Page(PageMethod::OpenView),
-            TestCall::Page(PageMethod::Filter),
-            TestCall::Other(PageMethod::SetFilter),
-            TestCall::Page(PageMethod::GoToRecord),
-            TestCall::Read,
-        ];
+        // A tree over a field of Rec reaches this read too (its cut is on Rec at the open): no cell reads one on.
+        if self.tree_var_slot(st).is_none() {
+            return Ok(None);
+        }
         let rec = self.page_rec(st);
         let object = st.borrow().object as usize;
         let opened = {
@@ -145,7 +151,11 @@ impl Session {
                 && !s.draft
                 && !s.dirty
         };
-        if !(opened && self.is_list_page(st) && !rec.borrow().temporary && Self::long_tree_calls_only(st, &CALLS)) {
+        if !(opened
+            && self.is_list_page(st)
+            && !rec.borrow().temporary
+            && Self::long_tree_calls_only(st, &READS_ON_CALLS))
+        {
             return Ok(None);
         }
         let plain_view = {
@@ -217,12 +227,24 @@ impl Session {
             !k.eq_ignore_ascii_case("sourcetableview")
                 || (v.trim_start().starts_with("sorting") && !v.contains("where"))
         });
-        let styled_by_variable = page_of(&engine, st).controls.iter().any(|c| {
-            matches!(c.prop("styleexpr"), Some(ir::PropVal::Lit(name)) if {
-                let name = name.trim().trim_matches('"');
-                engine.program.objects[object].globals.iter().any(|g| g.name.eq_ignore_ascii_case(name))
-            })
-        });
+        let controls = &page_of(&engine, st).controls;
+        let in_repeater = |c: &ir::Control| {
+            std::iter::successors(c.parent, |p| controls[*p].parent)
+                .any(|p| controls[p].kind == ir::ControlKind::Repeater)
+        };
+        let text_variable = |name: &str| {
+            let name = name.trim().trim_matches('"');
+            engine.program.objects[object]
+                .globals
+                .iter()
+                .any(|g| g.name.eq_ignore_ascii_case(name) && matches!(g.ty, RtType::Text(_)))
+        };
+        // Every StyleExpr of the page as the cells have it: a column of the repeater, a Text variable.
+        let mut styled = controls.iter().filter(|c| c.prop("styleexpr").is_some()).peekable();
+        let styled_by_variable = styled.peek().is_some()
+            && styled.all(|c| {
+                in_repeater(c) && matches!(c.prop("styleexpr"), Some(ir::PropVal::Lit(name)) if text_variable(name))
+            });
         Ok(only_sorts
             && styled_by_variable
             && !["Editable", "InsertAllowed", "ModifyAllowed", "DeleteAllowed"]
@@ -306,6 +328,23 @@ impl Session {
         matches!(st.borrow().pinned_end, Some(e) if e == ASSUMED_END || e == STYLED_END)
     }
 
+    /// A test filter on a page that read a long tree, after a call or a write that no cell's filter follows (a walk, an
+    /// Expand, a write to a table): where the new view is longer than a window, how far BC reads it is not measured. The
+    /// probe is corpus PR 2888 (pages/long-list-open/LongOpenTreeReviewCells.al), open.
+    pub(in crate::pages) fn var_tree_refuse_unmeasured_filter(&mut self, st: &St) -> Result<(), Signal> {
+        if !Self::read_assumed_long_tree(st)
+            || st.borrow().expanded.is_empty() && Self::long_tree_calls_only(st, &READS_ON_CALLS)
+        {
+            return Ok(());
+        }
+        let all = Rc::new(RefCell::new(self.page_rec(st).borrow().clone()));
+        all.borrow_mut().filters.retain(|f| f.group != TREE_GROUP);
+        if self.view_rows(&all, load_size() + 1)?.len() > load_size() {
+            return unsupported(LONG_VIEW);
+        }
+        Ok(())
+    }
+
     /// The key of the row a page that read a long tree stands on, taken before a test filter reads its view again; `None` on
     /// every other page.
     pub(in crate::pages) fn var_tree_stood_on(&self, st: &St) -> Result<Option<Vec<Value>>, Signal> {
@@ -333,6 +372,27 @@ impl Session {
         }
         assume(Assumption::TreePageVariableLongView);
         Ok(st.borrow().pinned_end != Some(STYLED_END))
+    }
+
+    /// A GoToKey or GoToRecord that found no row, on a long tree of the StyleExpr shape: no cell has one (the probe is
+    /// corpus PR 2888, pages/long-list-open/LongOpenTreeReviewCells.al Facts_GoToHiddenRow, open). `answer` is what the
+    /// search came to.
+    pub(in crate::pages) fn var_tree_refuse_styled_miss(
+        &self,
+        st: &St,
+        answer: Result<Value, Signal>,
+    ) -> Result<Value, Signal> {
+        let missed = match &answer {
+            Ok(v) => matches!(v, Value::Boolean(false)),
+            Err(Signal::Error(e)) => e.code == "TestRowNotFound",
+            Err(_) => false,
+        };
+        if missed && st.borrow().pinned_end == Some(STYLED_END) {
+            return unsupported(
+                "a GoToRecord that finds no row on a tree over a page variable with a StyleExpr column (not pinned)",
+            );
+        }
+        answer
     }
 
     /// A GoToRecord that finds no row on a long tree leaves the page on its row and the parts on the last row the walk passed,
@@ -422,7 +482,7 @@ impl Session {
         rec.borrow_mut().tree_rows = field.is_none().then(|| std::rc::Rc::new(shown.to_vec()));
         let i = field.unwrap_or(0);
         Ok(al_builtins::filter::FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field: pk[i],
             expr: al_builtins::filter::FilterExpr::Or(

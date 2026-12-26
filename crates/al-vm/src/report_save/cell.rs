@@ -35,6 +35,7 @@ pub(crate) struct Key {
     pub own_layout: K<bool>,
     pub sole_layout: K<bool>,
     pub init_triggers: K<bool>,
+    pub stated_tree: K<bool>,
     pub custom: K<bool>,
     pub company_build: K<bool>,
     pub listed: K<bool>,
@@ -64,6 +65,7 @@ impl Key {
         own_layout: Unread,
         sole_layout: Unread,
         init_triggers: Unread,
+        stated_tree: Unread,
         custom: Unread,
         company_build: Unread,
         listed: Unread,
@@ -84,6 +86,8 @@ pub(crate) enum Renders {
     StoredRdlc,
     /// The user-defined Word layout a temporary selection named.
     Selected,
+    /// The Word or RDLC layout the company's or tenant's row selects.
+    RowBuiltin,
 }
 
 /// The errors a row may answer with (`errors`).
@@ -192,5 +196,7 @@ pub(crate) struct Cell {
     pub events: Events,
     /// The rgba replace of `Email Message.Create` is measured on the Html this row writes.
     pub rgba: bool,
+    /// The assumption that replace marks when an open probe measures it; the save itself does not mark it.
+    pub rgba_awaits: Option<Assumption>,
     pub evidence: Evidence,
 }

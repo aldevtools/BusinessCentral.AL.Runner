@@ -83,6 +83,7 @@ impl Session {
                     );
                 }
                 let rec = self.page_rec(st);
+                crate::records::write_call_xrec::note_buffer_read(&rec, Some(pos));
                 // The row the client shows of a part the host's code moved Rec of (`PageState::client_row`).
                 let shown = st.borrow().client_row.as_ref().map(|row| row[pos].clone());
                 let v = shown.unwrap_or_else(|| rec.borrow().fields[pos].clone());
@@ -847,11 +848,8 @@ impl Session {
         v: &Value,
         read: ControlRead,
     ) -> Result<String, Signal> {
-        // Rendered content is shown only to `TestField.Value()` (`rendered_field_value`): every other reader of a control's
-        // text compares, parses or prints it.
-        if let Some(refusal) = Self::rendered_field_refusal(v) {
-            return Err(refusal);
-        }
+        // Rendered content is shown only to `TestField.Value()`: every other reader of a control's text compares, parses or prints it.
+        self.rendered_text_shows(st, idx, v, read)?;
         // A placeholder's size shows its digits (ADR-040 amendment 2026-11-12b, point 4).
         al_builtins::placeholder_output::size_read(v, "a page control showing the value")?;
         // A Media control shows the id of its media, a MediaSet control the id of the first media
@@ -957,7 +955,7 @@ impl Session {
         // A DateTime control writes a plain space before AM / PM on every version (the corpus re-pinned it for the newer
         // service image: corpus:"LT P82 TestField" `dt-value`, pages/parts/
         // corpus:"LT P106 TestField AsDateTime"/P106_AsDateTime_Values; the older pin with a narrow no-break space is gone).
-        Ok(text)
+        Ok(self.line_breaks_shown(st, idx, v, read, text))
     }
 
     /// The type of the value a control holds.
@@ -995,10 +993,11 @@ impl Session {
     /// `AssertEquals for Field: <control> Expected = '<expected>', Actual = '<actual>'`.
     pub(super) fn control_assert_equals(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
         let actual = self.control_value(st, idx)?;
-        let actual_text = if self.shows_no_row(st, idx) || self.failed_step_reads_blank(st, idx) {
+        let no_row = self.shows_no_row(st, idx) && !self.emptied_list_shows_value(st, idx)?;
+        let actual_text = if no_row || self.failed_step_reads_blank(st, idx) {
             String::new()
         } else {
-            self.control_text(st, idx, &actual)?
+            self.control_text_for(st, idx, &actual, ControlRead::AssertEquals)?
         };
         let expected = args.first().cloned().unwrap_or(Value::Null);
         // A text is compared as written; any other value is converted to the field's type and
@@ -1120,27 +1119,6 @@ impl Session {
             return self.caption_class_text_for(st, idx, &c);
         }
         self.control_caption_plain(st, idx)
-    }
-
-    /// A caption a translation file of the page's app, or of the source field's, could change in the language in force
-    /// (ADR-053 step 1).
-    fn control_caption_refusal(&mut self, st: &St, idx: usize) -> Option<String> {
-        let engine = self.engine();
-        let ctl = &page_of(&engine, st).controls[idx];
-        let page = st.borrow().object as usize;
-        let what = || {
-            format!(
-                "the caption of control {} of page {}",
-                ctl.name, engine.program.objects[page].name
-            )
-        };
-        self.translated_read_refusal(page, what).or_else(|| {
-            if al_builtins::format::FormatCtx::language(self) == 1033 {
-                return None;
-            }
-            let table = self.control_field(st, idx)?.declared_in?;
-            self.translated_read_refusal(table as usize, what)
-        })
     }
 
     /// The control's caption with no CaptionClass of its own: its `Caption`, else the source field's `CaptionClass` or
@@ -1294,8 +1272,8 @@ impl Session {
         }
     }
 
-    /// The caption of the page in force: what `CurrPage.Caption := x` set, else its `Caption`
-    /// property, else the page name.
+    /// The caption of the page: what `CurrPage.Caption := x` set, else its `Caption` property, else the page name. No
+    /// translation file changes it (`page_caption_read`).
     pub(super) fn page_caption(&self, st: &Rc<RefCell<PageState>>) -> String {
         if let Some(c) = &st.borrow().caption {
             return c.clone();
@@ -1369,15 +1347,27 @@ impl Session {
     /// corpus:"LT P113 DataCaption" (P113_DC_CardCaption, _CardNewRecord, _PageLevelDataCaptionFields, _EmptyDataCaptionFields, _ListCaption,
     /// _EmptyTable). A `DataCaptionExpression` is refused: the expression is not evaluated here.
     pub(super) fn test_page_caption(&mut self, st: &St) -> Result<String, Signal> {
+        self.test_page_caption_from(st, true)
+    }
+
+    /// [`Self::test_page_caption`]; `extensions` false leaves out the caption the extensions of the page give it.
+    pub(super) fn test_page_caption_from(&mut self, st: &St, extensions: bool) -> Result<String, Signal> {
         self.refuse_kept_open_caption(st)?;
-        let base = self.page_caption(st);
-        let engine = self.engine();
+        self.caption_setting_read(st)?;
         let object = st.borrow().object as usize;
+        let assigned = st.borrow().caption.is_some();
+        // An assigned caption stands, so the extensions' caption is not read (and leaves no assumption).
+        let extended = (extensions && !assigned)
+            .then(|| self.extension_caption_shown(object, &self.page_caption(st)))
+            .flatten();
+        let base = match &extended {
+            Some(c) => c.clone(),
+            None => self.page_caption_read(st),
+        };
+        let engine = self.engine();
         // A caption a translation file of the page's app could change in the language in force (ADR-053 step 1).
-        if st.borrow().caption.is_none() {
-            if let Some(why) = self.translated_read_refusal(object, || {
-                format!("the caption of page {}", engine.program.objects[object].name)
-            }) {
+        if !assigned && extended.is_none() {
+            if let Some(why) = self.page_caption_refusal(st) {
                 return unsupported(why);
             }
         }
