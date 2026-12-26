@@ -271,7 +271,7 @@ codeunit 78668 "NCA Walk Single Procedure Tests"
     end;
 }
 
-codeunit 78669 "NCA Walk Single RequestPage Tests"
+codeunit 78669 "NCA Walk Single ReqPage Tests"
 {
     Subtype = Test;
 
@@ -280,7 +280,7 @@ codeunit 78669 "NCA Walk Single RequestPage Tests"
         Second: Codeunit "NCA Walk Report Store";
 
     [Test]
-    procedure WalkSingleRequestPage()
+    procedure WalkSingleReqPage()
     var
         Before: Text;
         After: Text;
@@ -370,7 +370,7 @@ codeunit 78672 "NCA Walk Array Procedure Tests"
     end;
 }
 
-codeunit 78673 "NCA Walk Array RequestPage Tests"
+codeunit 78673 "NCA Walk Array ReqPage Tests"
 {
     Subtype = Test;
 
@@ -379,7 +379,7 @@ codeunit 78673 "NCA Walk Array RequestPage Tests"
         Second: Codeunit "NCA Walk Report Array Store";
 
     [Test]
-    procedure WalkArrayRequestPage()
+    procedure WalkArrayReqPage()
     var
         Before: Text;
         After: Text;
