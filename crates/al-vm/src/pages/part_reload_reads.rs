@@ -57,6 +57,13 @@ impl Session {
         read: PartRead,
     ) -> Result<(), Signal> {
         assume(ENTRY);
+        self.part_reads(host, control, child, read)?;
+        child.borrow_mut().host_write_served = true;
+        Ok(())
+    }
+
+    /// The reads of `read` themselves; the caller names what measured them.
+    pub(super) fn part_reads(&mut self, host: &St, control: usize, child: &St, read: PartRead) -> Result<(), Signal> {
         let rec = self.page_rec(child);
         let table = self.table(&rec)?;
         match read {
@@ -109,7 +116,6 @@ impl Session {
                 self.part_window_rebuild(child, vec![(table.primary_key(&shown), shown)])?;
             }
         }
-        child.borrow_mut().host_write_served = true;
         Ok(())
     }
 

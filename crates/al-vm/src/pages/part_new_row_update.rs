@@ -3,6 +3,7 @@
 //! `host_after_part_update` (parts.rs). Pins: corpus:"LT QJ Part Propagation Tests" QL_*_NewPartRow_* and QN_*_NewPartRow_*; the
 //! other shapes: assumption `new-part-row-update` (open corpus pull request 2710, `NPR Tests`, 81 cells).
 
+use super::part_new_row_others::ChangedRows;
 use super::pinned_shape::{PartStep, TestCall, TreeCall};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -60,6 +61,30 @@ impl Session {
                     .iter()
                     .all(|s| matches!(s, PartStep::Own(TestCall::Write(_))))
         })
+    }
+
+    /// Whether a part of `child`'s host, `child` itself or the part that was updated, kept its row until the host's close: since
+    /// its last `New()` the test only typed values, there or on the host (`NC_1Rows_UpdateTrue_HostSame_Host` `close log`), and
+    /// read controls.
+    pub(super) fn updated_part_kept_row(child: &St) -> bool {
+        let Some(host) = child.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
+            return false;
+        };
+        let h = host.borrow();
+        let [calls @ .., TreeCall { part: None, call: TestCall::Page(PageMethod::Close), .. }] = &h.tree_calls[..] else {
+            return false;
+        };
+        let Some(new) = calls.iter().rposition(|c| c.part.is_some() && c.call == TestCall::Page(PageMethod::New)) else {
+            return false;
+        };
+        let (updated, later) = (calls[new].part, &calls[new + 1..]);
+        h.host.is_none()
+            && !h.tree_calls_unknown
+            && later.iter().any(|c| c.part == updated && matches!(c.call, TestCall::Write(_)))
+            && later.iter().all(|c| match c.call {
+                TestCall::Write(_) => c.part.is_none() || c.part == updated,
+                call => Self::call_only_reads(call),
+            })
     }
 
     /// Notes `CurrPage.Update(true)` called by OnAfterGetCurrRecord of a ListPart on a Card host while it shows a blank new line.
@@ -135,6 +160,12 @@ impl Session {
             }
             st.borrow_mut().refresh.cancel();
             self.host_reads_alone(host, u.start.host_read)?;
+            let (before, after) = Self::other_parts(host, st);
+            if !before.is_empty() || !after.is_empty() {
+                assume(Assumption::NewPartRowUpdate);
+            }
+            self.parts_read_with_host(host, &before)?;
+            self.parts_read_with_host(host, &after)?;
             return Ok(Some(true));
         }
         // A part without OnAfterGetCurrRecord ends the walk before the reads of the current row (`Walk::PartUnsettled`).
@@ -191,20 +222,10 @@ impl Session {
             assume(Assumption::NewPartRowUpdate);
         }
         st.borrow_mut().refresh.cancel();
-        // The other parts of the host are read with its row where main reads them: on the part's first row.
-        let siblings: Vec<_> = host
-            .borrow()
-            .parts
-            .iter()
-            .filter(|_| u.both && u.stored && at == 0)
-            .cloned()
-            .collect();
-        let own = siblings.iter().position(|(_, p)| Rc::ptr_eq(p, st)).unwrap_or(0);
+        let (before, after) = Self::other_parts(host, st);
         if u.both {
             self.host_reads_alone(host, u.start.host_read.clone())?;
-        }
-        for (c, sibling) in siblings.iter().take(own) {
-            self.sync_part(host, *c, sibling)?;
+            self.parts_read_with_host(host, &before)?;
         }
         if !u.stored {
             // The dropped line is gone with the row it was started below: the next one stands after the last row
@@ -244,8 +265,17 @@ impl Session {
                 self.land_on_new_line(st)?;
             }
         }
-        for (c, sibling) in siblings.iter().skip(own + 1) {
-            self.sync_part(host, *c, sibling)?;
+        if u.both {
+            self.parts_read_with_host(host, &after)?;
+        } else {
+            let host_row = self.stored_row(&self.page_rec(host))?.filter(|_| u.host_changed);
+            let changed = ChangedRows {
+                part: u.stored.then(|| &rows[at][..]),
+                host: host_row.as_deref(),
+            };
+            let part_table = rec.borrow().table;
+            self.parts_read_changed_rows(host, &before, &changed, part_table)?;
+            self.parts_read_changed_rows(host, &after, &changed, part_table)?;
         }
         if !u.both && u.host_changed {
             if u.stored && Self::first_update_in_modal_host(&host.borrow()) {

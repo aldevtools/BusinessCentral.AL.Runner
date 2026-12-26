@@ -159,7 +159,7 @@ impl Session {
         }
         // Outside the pinned pages: corpus pull request 2724, `CardNC_*` `close log` (`settles_without_current_read`).
         if !self.unsettled_pages_pinned(child)? || !matches!(self.unsettled_calls(child), Some((_, _, true))) {
-            if !Self::only_typed_since_new(child, true) {
+            if !Self::updated_part_kept_row(child) {
                 return Ok(());
             }
             assume(Assumption::NewPartRowUpdate);

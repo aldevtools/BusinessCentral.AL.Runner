@@ -422,6 +422,7 @@ mod part_host_state;
 mod part_host_update;
 mod part_kept_view;
 mod part_kept_view_pins;
+mod part_new_row_others;
 mod part_new_row_update;
 mod part_open_pins;
 mod part_reads_again;

@@ -429,7 +429,7 @@ impl Session {
 
     /// Whether test call `call` only reads the page or a control (`method_only_reads`) or the filter (`filter_read`), or is
     /// the page's `Filter`, which only hands the filter out.
-    fn call_only_reads(call: TestCall) -> bool {
+    pub(super) fn call_only_reads(call: TestCall) -> bool {
         match call {
             TestCall::Read => true,
             TestCall::Page(PageMethod::Filter) => true,
