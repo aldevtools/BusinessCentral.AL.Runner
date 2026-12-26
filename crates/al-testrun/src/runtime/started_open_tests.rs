@@ -287,16 +287,15 @@ fn a_subscriber_that_always_starts_a_session_leaves_mains_answer() {
     assert!(!marked());
 }
 
-/// No cell reads a host value in a session that a started session starts, and main starts no such session: the read is refused
-/// there, so the started session opens as if it had no subscriber, which is main's answer.
+/// A session that a started session starts answers its host values as the first one does, with what its starter holds
+/// (corpus-pr2924:"LT SHV Tests", cases StartedSession_NESTVAR_RUN2 and StartedSession_NESTRUN_RUN2; assumption
+/// `started-session-host-values`).
 #[test]
-fn a_session_a_started_session_starts_reads_no_host_value() {
-    for read in [
-        "GuiAllowed()",
-        "CurrentClientType()",
-        "WorkDate()",
-        "GlobalLanguage()",
-        "ApplicationArea()",
+fn a_session_a_started_session_starts_has_host_values_too() {
+    for (read, answer) in [
+        ("GuiAllowed()", "No"),
+        ("CurrentClientType()", "Background"),
+        ("ApplicationArea()", ""),
     ] {
         let reads = format!(
             "codeunit 50906 Reads {{ trigger OnRun() var S: Record Seen; begin S.E := Format({read}); S.Insert(); end; }}"
@@ -306,8 +305,9 @@ fn a_session_a_started_session_starts_reads_no_host_value() {
             "OnCompanyOpen",
             "if L.Count() < 1 then begin L.E := 'open'; L.Insert(); Commit(); StartSession(I, Codeunit::Reads); end;",
         );
-        assert_eq!(started(&[reads, open]), "true:run;", "{read}");
-        assert!(!marked(), "{read}");
+        assert_eq!(started(&[reads, open]), format!("true:open;{answer};run;"), "{read}");
+        assert!(hit_bits().has(Assumption::StartedSessionHostValues), "{read}");
+        take_hit_bits();
     }
 }
 
