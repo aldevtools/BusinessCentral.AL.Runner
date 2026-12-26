@@ -931,3 +931,159 @@ codeunit 95523 "Neighbor TFF U23"
         Mock.Stop();
     end;
 }
+
+codeunit 95530 "Neighbor TFF Routes"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        Assert: Codeunit "Library Assert";
+        Mock: Codeunit "Permissions Mock";
+
+    [Test]
+    procedure TableFieldRef()
+    var
+        Temp: Record "Neighbor TFF Route" temporary;
+    begin
+        Seed();
+        Temp.Id := 1;
+        Temp.Insert();
+        Mock.Start();
+        Mock.Set('LT TFF Parent R');
+        Assert.AreEqual('12', Temp.FieldRefHere(), 'TableFieldRef');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure TableCount()
+    var
+        Temp: Record "Neighbor TFF Route" temporary;
+    begin
+        Seed();
+        Temp.Id := 1;
+        Temp.Insert();
+        Mock.Start();
+        Mock.Set('LT TFF Parent R');
+        Assert.AreEqual('1', Temp.CountHere(), 'TableCount');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure TableFindFirst()
+    var
+        Temp: Record "Neighbor TFF Route" temporary;
+    begin
+        Seed();
+        Temp.Id := 1;
+        Temp.Insert();
+        Mock.Start();
+        Mock.Set('LT TFF Parent R');
+        Assert.AreEqual('Yes 1', Temp.FindFirstHere(), 'TableFindFirst');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure PageFieldRef()
+    var
+        Card: TestPage "Neighbor TFF Route Card";
+    begin
+        Seed();
+        Mock.Start();
+        Mock.Set('LT TFF Parent R');
+        Card.OpenView();
+        Card.ByFieldRef.Invoke();
+        Assert.AreEqual('12', Card.ShownCtl.Value(), 'PageFieldRef');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure PageCount()
+    var
+        Card: TestPage "Neighbor TFF Route Card";
+    begin
+        Seed();
+        Mock.Start();
+        Mock.Set('LT TFF Parent R');
+        Card.OpenView();
+        Card.ByCount.Invoke();
+        Assert.AreEqual('1', Card.ShownCtl.Value(), 'PageCount');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure PageFindFirst()
+    var
+        Card: TestPage "Neighbor TFF Route Card";
+    begin
+        Seed();
+        Mock.Start();
+        Mock.Set('LT TFF Parent R');
+        Card.OpenView();
+        Card.ByFindFirst.Invoke();
+        Assert.AreEqual('Yes 1', Card.ShownCtl.Value(), 'PageFindFirst');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure SystemHolderAccessControl()
+    var
+        Temp: Record "Access Control" temporary;
+        User: Record User;
+        Name: Text;
+    begin
+        Seed();
+        if User.Get(UserSecurityId()) then
+            Name := User."User Name";
+        Mock.Start();
+        Mock.Set('LT TFF Parent R');
+        Temp."User Security ID" := UserSecurityId();
+        Temp.CalcFields("User Name");
+        Assert.AreEqual(Name, Temp."User Name", 'SystemHolderAccessControl');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure SystemHolderPersonalization()
+    var
+        Temp: Record "Page Data Personalization" temporary;
+        User: Record User;
+        Name: Text;
+    begin
+        Seed();
+        if User.Get(UserSecurityId()) then
+            Name := User."User Name";
+        Mock.Start();
+        Mock.Set('LT TFF Parent R');
+        Temp."User SID" := UserSecurityId();
+        Temp.CalcFields("User ID");
+        Assert.AreEqual(Name, Temp."User ID", 'SystemHolderPersonalization');
+        Mock.Stop();
+    end;
+
+    [Test]
+    procedure ReportCallsCodeunit()
+    var
+    begin
+        Seed();
+        Mock.Start();
+        Mock.Set('LT TFF Parent R');
+        Report.Run(Report::"Neighbor TFF Caller", false);
+        Mock.Stop();
+    end;
+
+    local procedure Seed()
+    var
+        Child: Record "LT TFF Child";
+    begin
+        Mock.Stop();
+        Child.DeleteAll();
+        Child.Id := 1;
+        Child.ParentId := 1;
+        Child.Amount := 5;
+        Child.Insert();
+        Child.Id := 2;
+        Child.Amount := 7;
+        Child.Insert();
+    end;
+}

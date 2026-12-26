@@ -241,3 +241,128 @@ table 95521 "LT TFF Company Count"
     }
     keys { key(PK; Id) { Clustered = true; } }
 }
+
+table 95524 "Neighbor TFF Route"
+{
+    fields
+    {
+        field(1; Id; Integer) { }
+        field(2; SumAmount; Integer)
+        {
+            FieldClass = FlowField;
+            CalcFormula = sum("LT TFF Child".Amount where(ParentId = field(Id)));
+        }
+    }
+    keys { key(PK; Id) { Clustered = true; } }
+
+    procedure FieldRefHere(): Text
+    var
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+    begin
+        RecRef.GetTable(Rec);
+        FldRef := RecRef.Field(FieldNo(SumAmount));
+        FldRef.CalcField();
+        exit(Format(FldRef.Value));
+    end;
+
+    procedure CountHere(): Text
+    begin
+        SetFilter(SumAmount, '>11');
+        exit(Format(Count()));
+    end;
+
+    procedure FindFirstHere(): Text
+    begin
+        SetFilter(SumAmount, '>11');
+        exit(Format(FindFirst()) + ' ' + Format(Id));
+    end;
+}
+
+page 95525 "Neighbor TFF Route Card"
+{
+    PageType = Card;
+    SourceTable = "Neighbor TFF Route";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(ShownCtl; Shown) { }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(ByFieldRef)
+            {
+                trigger OnAction()
+                var
+                    RecRef: RecordRef;
+                    FldRef: FieldRef;
+                begin
+                    RecRef.GetTable(Rec);
+                    FldRef := RecRef.Field(Rec.FieldNo(SumAmount));
+                    FldRef.CalcField();
+                    Shown := Format(FldRef.Value);
+                end;
+            }
+            action(ByCount)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetFilter(SumAmount, '>11');
+                    Shown := Format(Rec.Count());
+                    Rec.SetRange(SumAmount);
+                end;
+            }
+            action(ByFindFirst)
+            {
+                trigger OnAction()
+                begin
+                    Rec.SetFilter(SumAmount, '>11');
+                    Shown := Format(Rec.FindFirst()) + ' ' + Format(Rec.Id);
+                    Rec.SetRange(SumAmount);
+                end;
+            }
+        }
+    }
+
+    var
+        Shown: Text;
+
+    trigger OnOpenPage()
+    begin
+        Rec.Id := 1;
+        Rec.Insert();
+    end;
+}
+
+codeunit 95526 "Neighbor TFF Helper"
+{
+    procedure CalcBuffer()
+    var
+        Temp: Record "LT TFF Parent" temporary;
+    begin
+        Temp.Id := 1;
+        Temp.Insert();
+        Temp.CalcFields(SumAmount);
+        if Temp.SumAmount <> 12 then
+            Error('Sum was %1', Temp.SumAmount);
+    end;
+}
+
+report 95527 "Neighbor TFF Caller"
+{
+    ProcessingOnly = true;
+
+    trigger OnPreReport()
+    var
+        Helper: Codeunit "Neighbor TFF Helper";
+    begin
+        Helper.CalcBuffer();
+    end;
+}

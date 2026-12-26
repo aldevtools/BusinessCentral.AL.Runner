@@ -9,7 +9,8 @@
 //! (corpus-pr2785:"LT TFF Tests"/TempRoutes), a page trigger (corpus-pr2785:"LT TFF Tests"/PagesAndChain), the sets and row
 //! states (corpus-pr2785:"LT TFF Tests"/TempSetsAndRows), a TableType = Temporary record and User as the source
 //! (corpus-pr2785:"LT TFF Tests"/MoreNeighbors), a table trigger, an event subscriber, `OnOpenPage`, a page action and a
-//! Decimal average (corpus-pr2785:"LT TFF Tests"/OtherCallers). A page control keeps its own rule (BC leaves it off).
+//! Decimal average (corpus-pr2785:"LT TFF Tests"/OtherCallers), the
+//! `FieldRef` and filter routes in table and page code and the system-table holders (corpus-pr2856:"LT TFF Route Tests"). A page control keeps its own rule (BC leaves it off).
 
 use al_builtins::record_op::RecordOp;
 use al_ir as ir;
@@ -36,6 +37,8 @@ pub(crate) fn temporary_field_ref_asked(rec: &Rec) -> Asked {
 
 /// "User", the one system table the probe reads this way.
 const USER: u32 = 2_000_000_120;
+/// "Access Control" and "Page Data Personalization".
+const HOLDERS_OVER_USER: [u32; 2] = [2_000_000_053, 2_000_000_080];
 
 impl Session {
     /// Whether the read of source table `source` (object id; `table` its index) for the FlowFields on `stack` is made for a temporary holder:
@@ -48,6 +51,7 @@ impl Session {
         let heads = self.engine.program.objects.heads();
         let kinds = [ir::ObjKind::Codeunit, ir::ObjKind::Table, ir::ObjKind::Page];
         measured
+            && self.temporary_holder_measured(source, stack)
             && (source < SYSTEM_TABLES || source == USER)
             && matches!(
                 self.engine.object_facts[table].table_type,
@@ -58,6 +62,16 @@ impl Session {
                 .frames
                 .last()
                 .is_some_and(|&o| kinds.into_iter().any(|k| heads[o].is_kind(k)))
+    }
+
+    /// Whether the record that holds the outermost FlowField is of a measured kind: a table of an app, or one of the two system
+    /// tables measured over User (corpus-pr2856:"LT TFF Route Tests"/SystemTableHolder).
+    fn temporary_holder_measured(&self, source: u32, stack: &[CalcFrame]) -> bool {
+        stack.first().is_some_and(|outer| {
+            let head = self.engine.program.objects.heads()[outer.table].id;
+            crate::object_ids::declared_id(head)
+                .is_ok_and(|holder| holder < SYSTEM_TABLES || (source == USER && HOLDERS_OVER_USER.contains(&holder)))
+        })
     }
 
     /// `asked` for a `CalcFields` of `rec`: [`Asked::TemporaryHolder`] for the AL call `Record.CalcFields` on a temporary
