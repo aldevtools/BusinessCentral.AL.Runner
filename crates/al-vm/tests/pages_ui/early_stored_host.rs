@@ -27,6 +27,17 @@ table 50872 "ESH Line"
     keys { key(PK; "Doc No.", "Line No.") { Clustered = true; } }
 }
 
+table 50873 "ESH Stats"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; "New Hosts"; Integer) { FieldClass = FlowField; CalcFormula = count("ESH Host" where(Name = const('new'))); }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
 codeunit 50870 "ESH Log"
 {
     SingleInstance = true;
@@ -158,6 +169,18 @@ codeunit 50871 C
         P.Lines.Amount.SetValue(22);
         P.Close();
         exit(Format(Rows) + ' ' + Stored());
+    end;
+
+    procedure TemporaryCalcFieldsBetween(): Text
+    var P: TestPage "ESH Document"; TempStats: Record "ESH Stats" temporary;
+    begin
+        Seed();
+        P.OpenEdit(); P.Name.SetValue('new');
+        P.Lines.GoToKey('H1', 20);
+        TempStats.CalcFields("New Hosts");
+        P.Lines.Amount.SetValue(22);
+        P.Close();
+        exit(Format(TempStats."New Hosts") + ' ' + Stored());
     end;
 
     procedure OtherTableReadBetween(): Text
@@ -331,6 +354,8 @@ fn an_early_store_that_nothing_sees_needs_no_assumption() {
 fn an_early_store_that_a_later_step_can_see_takes_the_assumption() {
     check("ReadBetween", "new new/22", true);
     check("CountBetween", "1 new/22", true);
+    // A FlowField reads its source table's stored rows also when the record that holds it is temporary.
+    check("TemporaryCalcFieldsBetween", "1 new/22", true);
     check("HostCallBetween", "newer/0", true);
     check("RollbackBetween", "old/0", true);
     check("CommitBetween", "new/0", true);

@@ -24,6 +24,17 @@ table 62591 "ESH Line"
     keys { key(PK; "Doc No.", "Line No.") { Clustered = true; } }
 }
 
+table 62592 "ESH Stats"
+{
+    DataClassification = SystemMetadata;
+    fields
+    {
+        field(1; "No."; Code[10]) { }
+        field(2; "New Hosts"; Integer) { FieldClass = FlowField; CalcFormula = count("ESH Host" where(Name = const('new'))); }
+    }
+    keys { key(PK; "No.") { Clustered = true; } }
+}
+
 page 62590 "ESH Lines"
 {
     PageType = ListPart;
@@ -145,6 +156,20 @@ codeunit 62590 "ESH Tests"
         P.Close();
         if Name <> 'new' then
             Error(Name);
+    end;
+
+    [Test]
+    procedure TemporaryFlowFieldReadBetween()
+    var
+        P: TestPage "ESH Document";
+        TempStats: Record "ESH Stats" temporary;
+    begin
+        FirstCall(P, false);
+        TempStats.CalcFields("New Hosts");
+        P.Lines.Amount.SetValue(22);
+        P.Close();
+        if TempStats."New Hosts" <> 1 then
+            Error('%1', TempStats."New Hosts");
     end;
 
     [Test]
