@@ -8,3 +8,4 @@ ADN Tests::NegativeInteger	ASSUMED testpage-field-as-conversions,testpage-field-
 ADN Tests::BooleanStillRaises	ASSUMED testpage-field-as-conversions
 ADN Tests::DecimalStillRaises	ASSUMED testpage-field-as-conversions
 ADN Tests::EnumOrdinalFive	ASSUMED testpage-field-as-conversions,testpage-field-as-date-of-whole-number
+ADN Tests::TimeAsDateTime	ASSUMED testpage-field-as-conversions,testpage-field-as-date-time-of-time

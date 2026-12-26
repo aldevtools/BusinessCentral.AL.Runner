@@ -1,7 +1,7 @@
 //! What TestField `AsInteger()`, `AsDecimal()`, `AsBoolean()`, `AsDate()`, `AsTime()` and `AsDateTime()` answer or raise for
 //! the value a control holds. It depends on the value alone: not on what the control is bound to, its page or
 //! how the page was opened (corpus-pr2502:"LT ASC Var Tests", corpus-pr2502:"LT ASC Field Tests", corpus-pr2502:"LT ASC Shape Tests",
-//! corpus-pr2624:"LT ASC More Tests", corpus-pr2860:"LT ADS Series Tests").
+//! corpus-pr2624:"LT ASC More Tests", corpus-pr2860:"LT ADS Series Tests", corpus-pr2860:"LT ADS Time Tests").
 
 use super::error_code;
 use al_builtins::assumptions::{Assumption, assume};
@@ -115,6 +115,16 @@ fn date_of(n: i64) -> Result<Value, Signal> {
         737..=LAST => Ok(Value::Date((n + 1) / 2 - 366, n % 2 == 0)),
         _ => Err(error_code("The date is not valid.", "DateInvalid")),
     }
+}
+
+/// AsDateTime of a Time: blank stays blank, any other is that time on 0001-01-02 in the session's time zone, which is
+/// always UTC here (corpus-pr2860:"LT ADS Time Tests", corpus-pr2502:"LT ASC Var Tests").
+fn date_time_of(t: i64) -> Value {
+    const MILLISECONDS_PER_DAY: i64 = 86_400_000;
+    measured();
+    assume(Assumption::TestPageFieldAsDateTimeOfTime);
+    // `Value::Time` and `Value::DateTime` both count from 1, and 0 is blank.
+    Value::DateTime(if t == 0 { 0 } else { MILLISECONDS_PER_DAY + t })
 }
 
 /// AsTime of a date or a date time: blank stays blank, any other raises.
@@ -232,6 +242,7 @@ pub(super) fn control_value_as(v: Value, to: &RtType) -> Result<Value, Signal> {
         }
         (Held::Temporal(&Value::Date(t, _)), RtType::Time) => no_time(i64::from(t), to),
         (Held::Temporal(&Value::DateTime(t)), RtType::Time) => no_time(t, to),
+        (Held::Temporal(&Value::Time(t)), RtType::DateTime) => Ok(date_time_of(t)),
         (Held::Temporal(_), _) => ops::convert(v, to),
         (_, RtType::DateTime) => Err(uncatchable("AsDateTime")),
         (Held::Text(text), _) => {

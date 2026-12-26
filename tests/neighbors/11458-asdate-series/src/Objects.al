@@ -98,7 +98,7 @@ codeunit 50100 "ADN Tests"
         Card: TestPage "ADN Card";
     begin
         Open(Card, 1500001, 0, "ADN Kind"::Zero);
-        Check(NormalDate(Card.Number.AsDate()), Card.Number.AsDate());
+        Check(Card.Number.AsDate(), DMY2Date(6, 6, 2053));
     end;
 
     [Test]
@@ -165,6 +165,16 @@ codeunit 50100 "ADN Tests"
     end;
 
     [Test]
+    procedure TimeAsDateTime()
+    var
+        Card: TestPage "ADN Card";
+    begin
+        Open(Card, 0, 0, "ADN Kind"::Zero);
+        if Card.Moment.AsDateTime() <> CreateDateTime(DMY2Date(2, 1, 1), 102030T) then
+            Error('got %1', Format(Card.Moment.AsDateTime(), 0, 9));
+    end;
+
+    [Test]
     procedure OptionOrdinalThreeStillRefused()
     var
         Card: TestPage "ADN Card";
@@ -189,16 +199,6 @@ codeunit 50100 "ADN Tests"
     begin
         Open(Card, 0, 0, "ADN Kind"::Thousand);
         Check(Card.Kind.AsDate(), ClosingDate(DMY2Date(14, 5, 1)));
-    end;
-
-    [Test]
-    procedure TimeAsDateTimeStillRefused()
-    var
-        Card: TestPage "ADN Card";
-    begin
-        Open(Card, 0, 0, "ADN Kind"::Zero);
-        if Card.Moment.AsDateTime() = 0DT then
-            Error('blank');
     end;
 
     [Test]

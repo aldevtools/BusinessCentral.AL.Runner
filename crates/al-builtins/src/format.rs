@@ -630,6 +630,9 @@ pub fn format_value(v: &Value, length: i32, standard: i32, ctx: &dyn FormatCtx) 
         Value::Date(0, _) | Value::Time(0) | Value::DateTime(0) => String::new(),
         Value::Date(day, closing) => format_date(*day, *closing, standard, length, ctx)?,
         Value::Time(t) => format_time(t - 1, standard)?,
+        // Format 9 writes the midnight that starts 0001-01-02 as year 0 (corpus:"LT DtT DateTimeFuncs"/RoundDateTime_Errors
+        // `precision huge`, corpus-pr2860:"LT ADS Time Tests"); a millisecond later it is 0001-01-02 again.
+        Value::DateTime(86_400_001) if standard == 9 => "0000-01-01T00:00:00Z".into(),
         Value::DateTime(t) => format_datetime(t - 1, standard)?,
         Value::Duration(ms) => format_duration(*ms, standard, ctx.language())?,
         Value::DateFormula(f) => date_formula_text(f, length, standard, ctx.language())?,
