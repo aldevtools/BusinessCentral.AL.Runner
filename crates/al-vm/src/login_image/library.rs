@@ -97,7 +97,7 @@ pub(crate) struct ErrorInfoNode {
     actions: u32,
     built: ErrorInfoBuilt,
     collected_field_error: Option<String>,
-    collected_internal: Option<Box<CollectedInternal>>,
+    collected_internal: Option<CollectedInternal>,
     /// The `Callstack` a collected error carries, kept by the cell in a thread-local side table (al-builtins
     /// errorinfo.rs `CALLSTACKS`), not in the state.
     pub(crate) callstack: Option<String>,

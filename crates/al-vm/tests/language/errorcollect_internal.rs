@@ -130,19 +130,19 @@ fn run(routine: &str) -> String {
     al_testkit::text(al_testkit::run_in(SRC, "LT PnB ErrorInfo", routine))
 }
 
-/// The correlation id is a fresh Guid each time, 8-4-4-4-12 without braces (corpus:"LT EIT Internal Text"/Internal_Collected_Message).
+/// The correlation id is a fresh Guid each time: `{8-4-4-4-12}`.
 fn strip_id(s: &str) -> String {
     let mut out = String::new();
     let mut rest = s;
     while let Some(i) = rest.find("Correlation ID: ") {
         let after = &rest[i + "Correlation ID: ".len()..];
         assert!(
-            after.len() >= 36 && after[..36].bytes().all(|b| b == b'-' || b.is_ascii_hexdigit()),
+            after.starts_with('{') && after.len() >= 38 && after.as_bytes()[37] == b'}',
             "{s}"
         );
         out.push_str(&rest[..i]);
         out.push_str("Correlation ID: x");
-        rest = &after[36..];
+        rest = &after[38..];
     }
     out.push_str(rest);
     out
