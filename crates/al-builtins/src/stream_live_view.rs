@@ -275,16 +275,27 @@ pub fn left_for(old: &BlobRef, new: &BlobRef) {
     old.borrow_mut().live_view.left_for = Some(Arc::downgrade(new));
 }
 
-/// A look at `b` through something other than the record that left it: the answer differs from a shared buffer's only when the
-/// two contents do, or when the record's is gone and not known.
+/// A look at `b` through something other than the record that left it: the answer differs from a shared buffer's when the content
+/// of the buffer the record ended at does, when another buffer took the place of that one, or when it is gone and not known.
 pub fn look_at_left(b: &BlobBuf) {
-    let same = match &b.live_view.left_for {
-        None => true,
-        Some(new) => new.upgrade().is_some_and(|n| n.borrow().bytes == b.bytes),
-    };
-    if !same {
+    if let Some(next) = &b.live_view.left_for
+        && !ends_at_content(next, &b.bytes)
+    {
         assume(Assumption::BlobCalcFieldsByStoredRow);
     }
+}
+
+/// Whether the record that went on with `next`, and maybe left that one too, has `bytes` now.
+fn ends_at_content(next: &std::sync::Weak<BlobCell>, bytes: &[u8]) -> bool {
+    let mut next = next.clone();
+    while let Some(b) = next.upgrade() {
+        let b = b.borrow();
+        match &b.live_view.left_for {
+            Some(further) => next = further.clone(),
+            None => return !b.live_view.has_replacement() && b.bytes == bytes,
+        }
+    }
+    false
 }
 
 /// A write to `b`: the record that left it does not see it.

@@ -265,3 +265,8 @@ NCB Writer Tests::PageGetRecord_EmptyRow_Direct	ASSUMED blob-calcfields-by-store
 NCB Writer Tests::PageGetRecord_EmptyRow_AfterRun	ASSUMED blob-calcfields-by-stored-row (corpus PR 2900)
 NCB Writer Tests::PageGetRecord_EmptyRow_InTrigger	ASSUMED blob-calcfields-by-stored-row (corpus PR 2900)
 NCB Writer Tests::StreamAcrossSplit_FailedRename_Temporary	ASSUMED blob-calcfields-by-stored-row (corpus PR 2900)
+NCB Left Twice Tests::StreamLeftTwice_CalcFieldsTwice_EmptyBlob	ASSUMED blob-calcfields-by-stored-row (corpus PR 2900)
+NCB Left Twice Tests::StreamLeftTwice_CalcFieldsTwice_WrittenBlob	ASSUMED blob-calcfields-by-stored-row (corpus PR 2900)
+NCB Left Twice Tests::StreamLeftTwice_CalcFields_ThenAssigned_EmptyBlob	ASSUMED blob-calcfields-by-stored-row (corpus PR 2900)
+NCB Left Twice Tests::StreamLeftTwice_CalcFields_ThenAssigned_WrittenBlob	ASSUMED blob-calcfields-by-stored-row (corpus PR 2900)
+NCB Left Twice Tests::StreamLeftTwice_KeyChanged_ThenAssigned_Temporary	ASSUMED blob-calcfields-by-stored-row (corpus PR 2900)
