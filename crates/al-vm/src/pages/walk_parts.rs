@@ -7,8 +7,8 @@
 //! the part of a Card host at a GoToRecord to a later row and at its repeat (corpus:"PG PRC Tests"),
 //! and the FactBoxes of a temporary Worksheet at a GoToKey (`temp_sheet_parts.rs`)
 //! (`WalkParts`, the passed row as `HostMove::passing`). Entry points: `walk_reads_parts`,
-//! `sync_parts_passed` (by `part_held_row.rs` `pass_host_row`), `sync_parts_stepped` (by `gotokey_find.rs`
-//! `go_to_key_current_only`).
+//! `sync_parts_passed` (by `part_held_row.rs` `pass_host_row`), `stepped_walk_reads_parts` (by `gotokey_find.rs`
+//! `go_to_key_current_only` and `rows_client.rs` `go_to_key_in_client_rows`).
 
 use super::*;
 use al_builtins::page_op::PageMethod;
@@ -27,7 +27,7 @@ pub(super) enum WalkParts {
     GoToRecordAgain,
     /// The same cards at the GoToRecord that first walks from the first row to that row.
     GoToRecordForward,
-    /// A temporary Worksheet at a GoToKey from its first row to a later one (`temp_sheet_parts.rs` `sheet_walk_measured`).
+    /// A temporary Worksheet at a GoToKey (`temp_sheet_parts.rs` `sheet_walk_measured`).
     TempSheet,
 }
 
@@ -86,11 +86,20 @@ impl Session {
         Ok(())
     }
 
-    /// A list with OnAfterGetCurrRecord alone among its row triggers steps from its first row to the key one row at a time
-    /// (`go_to_key_current_only`): at each row it passes, the part of a `WalkParts::TriggerCellList` host reads again
-    /// (`sync_parts_passed`); every other host's parts read nothing there, as before.
-    pub(super) fn sync_parts_stepped(&mut self, st: &St) -> Result<(), Signal> {
-        let walk = self.trigger_cell_walk(st).then_some(WalkParts::TriggerCellList);
-        self.sync_parts_passed(st, walk)
+    /// A list with OnAfterGetCurrRecord steps from its first row to the key one row at a time (`go_to_key_current_only`,
+    /// `go_to_key_in_client_rows`): the shape in which its parts read at each row it passes (`sync_parts_passed`). Every other
+    /// host's parts read nothing there, as before.
+    pub(super) fn stepped_walk_reads_parts(
+        &mut self,
+        st: &St,
+        stood_on: &[Value],
+        want: &[Value],
+    ) -> Result<Option<WalkParts>, Signal> {
+        if self.trigger_cell_walk(st) {
+            return Ok(Some(WalkParts::TriggerCellList));
+        }
+        Ok(self
+            .sheet_walk_measured(st, stood_on, want)?
+            .then_some(WalkParts::TempSheet))
     }
 }

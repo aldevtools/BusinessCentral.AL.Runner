@@ -748,15 +748,16 @@ impl Session {
     /// The stay is outside the measured cells in a way other than its host, open and earlier calls: on a host that finds its
     /// own rows (no cell's host declares OnFindRecord or OnNextRecord; neighbors Report_FindCard_*), from a new row, while a
     /// part waits for its refresh, after the host read the row of its part, or with a part outside them
-    /// (`stay_part_unmeasured`; `parts_find`: a part that finds its own rows is measured).
+    /// (`stay_part_unmeasured`). `temp_sheet`: `st` is the page of `temp_sheet_parts.rs`, whose cells also have a page and a
+    /// part that find their own rows and each link that module lets through.
     pub(super) fn stay_unmeasured(
         &mut self,
         st: &St,
         before: &StayBefore,
         waiting: &[(usize, St)],
-        parts_find: bool,
+        temp_sheet: bool,
     ) -> bool {
-        if self.finds_own_rows(st)
+        if (!temp_sheet && self.finds_own_rows(st))
             || before.on_new
             || !waiting.is_empty()
             || !self.parts_waiting_refresh(st).is_empty()
@@ -773,8 +774,9 @@ impl Session {
         let engine = self.engine();
         let page = page_of(&engine, st);
         self.kept_parts(st).into_iter().any(|(i, child)| {
-            (!parts_find && self.finds_own_rows(&child))
-                || self.stay_part_unmeasured(page.controls[i].part_link.as_ref(), &child)
+            let link = page.controls[i].part_link.as_ref();
+            (!temp_sheet && (self.finds_own_rows(&child) || Self::part_rows_unmeasured(link)))
+                || self.stay_part_unmeasured(link, &child)
         })
     }
 
@@ -878,7 +880,7 @@ impl Session {
         if moves == PartMoves::Other || (matches!(moves, PartMoves::One(_)) && part_type != "listpart") {
             return true;
         }
-        part_changed(&child.borrow()) || Self::part_rows_unmeasured(link)
+        part_changed(&child.borrow())
     }
 
     /// Part `child` (linked by `link`, of page type `part_type`), which the test moved onto its new line with one New, is
@@ -894,11 +896,10 @@ impl Session {
             || part_changed(&child.borrow())
             || link.is_none_or(|l| !l.entries.iter().any(|e| e.host_field().is_some()))
             || self.declares(child, "onnewrecord")
-            || Self::part_rows_unmeasured(link)
     }
 
     /// Page `st` declares OnFindRecord or OnNextRecord.
-    fn finds_own_rows(&self, st: &St) -> bool {
+    pub(super) fn finds_own_rows(&self, st: &St) -> bool {
         self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord")
     }
 

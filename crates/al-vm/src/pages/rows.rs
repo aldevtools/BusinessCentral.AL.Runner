@@ -2153,6 +2153,7 @@ impl Session {
                 "GoToKey on a descending find list whose open read stopped a full window above its last row (not pinned)",
             );
         }
+        st.borrow_mut().walk_synced_parts = false;
         if let Some(found) = self.go_to_key_find_without_row_triggers(st, &want)? {
             return Self::go_to_key_answer(found, result_used);
         }
@@ -2224,7 +2225,6 @@ impl Session {
         let mut read_first_twice = walk == Some(WalkParts::GoToRecordAgain);
         let stood_on = (before_cursor == Cursor::Row && !before_draft).then(|| table.primary_key(&before_fields));
         let mut passed = RowsPassed::new(walk, stood_on);
-        st.borrow_mut().walk_synced_parts = false;
         while at {
             st.borrow_mut().cursor = Cursor::Row;
             if self.is_list(st) && st.borrow().window.from_start && !st.borrow().window.is_empty() {
