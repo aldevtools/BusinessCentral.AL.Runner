@@ -1,7 +1,5 @@
 # key	entry
 # The third column: on the 27 series runner 130450 starts no session, so these differ from 28 on only.
-NB Tests::Application_Area_In_A_Session_A_Started_Session_Starts	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	28
-NB Tests::Application_Area_In_A_Session_A_Started_Session_Starts	ASSUMED company-open-pending-transaction,started-session-company-open,started-session-host-values (corpus PR 2655, 2924)	29
 NB Tests::Completed_Error_Ends_That_Subscriber_Only	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28
 NB Tests::Completed_Error_Ends_That_Subscriber_Only	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	29
 NB Tests::Dependency_App_Subscriber_Runs_First	ASSUMED company-open-pending-transaction,started-session-company-open (corpus PR 2655)	28

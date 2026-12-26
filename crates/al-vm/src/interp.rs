@@ -527,6 +527,7 @@ impl Session {
     pub(crate) fn application_area(&mut self, set: Option<Value>) -> Result<Value, Signal> {
         match set {
             None => {
+                self.refuse_in_nested_started_session("ApplicationArea")?;
                 // A session StartSession started has none, whatever its starter set (corpus-pr2924:"LT SHV Tests"/StartedSession_VAR_RUN).
                 if self.background_session && self.started_with_client() {
                     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::StartedSessionHostValues);

@@ -188,11 +188,12 @@ codeunit 50120 "NB Tests"
         Check('unknown-storage', 'true:run;');
     end;
 
-    // A session that a started session starts reads no application area, as one the test session starts. No cell reads it.
+    // No cell reads a host value in a session that a started session starts: the read is refused there, so the first started
+    // session opens as if it had no subscriber.
     [Test]
     procedure Application_Area_In_A_Session_A_Started_Session_Starts()
     begin
-        Check('area', 'true:[];run;');
+        Check('area', 'true:run;');
     end;
 
     // The answer the open asked for ends with the session: the test session asks again.
