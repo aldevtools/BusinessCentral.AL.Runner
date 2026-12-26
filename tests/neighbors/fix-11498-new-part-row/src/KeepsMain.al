@@ -712,6 +712,92 @@ page 53152 "NPX KM WithoutBoth Denied"
     end;
 }
 
+page 53153 "NPX KM TwoParts Denied"
+{
+    PageType = Card;
+    SourceTable = "NPX R2 Head";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(TotalF; Rec.Total) { ApplicationArea = All; }
+            }
+            part(Lines; "NPX KM Lines Plain")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Doc No." = field("No.");
+            }
+            part(Other; "NPX KM Lines Plain")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Doc No." = field("No.");
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NPX R2 Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR(t=' + Format(Rec.Total) + ' x.t=' + Format(xRec.Total) + ')');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR(t=' + Format(Rec.Total) + ' x.t=' + Format(xRec.Total) + ')');
+    end;
+}
+
+page 53154 "NPX KM TwoParts Worksheet"
+{
+    PageType = Worksheet;
+    SourceTable = "NPX R2 Head";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field(NoF; Rec."No.") { ApplicationArea = All; }
+                field(TotalF; Rec.Total) { ApplicationArea = All; }
+            }
+            part(Lines; "NPX KM Lines Plain")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Doc No." = field("No.");
+            }
+            part(Other; "NPX KM Lines Plain")
+            {
+                ApplicationArea = All;
+                SubPageLink = "Doc No." = field("No.");
+            }
+        }
+    }
+
+    var
+        Log: Codeunit "NPX R2 Log";
+
+    trigger OnAfterGetRecord()
+    begin
+        Log.Add('H.AGR(t=' + Format(Rec.Total) + ' x.t=' + Format(xRec.Total) + ')');
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Log.Add('H.AGCR(t=' + Format(Rec.Total) + ' x.t=' + Format(xRec.Total) + ')');
+    end;
+}
+
 codeunit 53130 "NPX KM Keeps Main Tests"
 {
     Subtype = Test;
@@ -765,6 +851,54 @@ codeunit 53130 "NPX KM Keeps Main Tests"
             Observer.ObserveError(Step);
         Observer.Observe(Step + ' log', Log.Take());
         Observer.Observe(Step + ' stored', Stored());
+    end;
+
+    [TryFunction]
+    local procedure TryNew9(var Host: TestPage "NPX KM TwoParts Denied")
+    begin
+        Host.Lines.New();
+    end;
+
+    [TryFunction]
+    local procedure TryItem9(var Host: TestPage "NPX KM TwoParts Denied")
+    begin
+        Host.Lines.ItemF.SetValue('NEW');
+    end;
+
+    [TryFunction]
+    local procedure TryQty9(var Host: TestPage "NPX KM TwoParts Denied")
+    begin
+        Host.Lines.QtyF.SetValue(7);
+    end;
+
+    [TryFunction]
+    local procedure TryClose9(var Host: TestPage "NPX KM TwoParts Denied")
+    begin
+        Host.Close();
+    end;
+
+    [TryFunction]
+    local procedure TryNew10(var Host: TestPage "NPX KM TwoParts Worksheet")
+    begin
+        Host.Lines.New();
+    end;
+
+    [TryFunction]
+    local procedure TryItem10(var Host: TestPage "NPX KM TwoParts Worksheet")
+    begin
+        Host.Lines.ItemF.SetValue('NEW');
+    end;
+
+    [TryFunction]
+    local procedure TryQty10(var Host: TestPage "NPX KM TwoParts Worksheet")
+    begin
+        Host.Lines.QtyF.SetValue(7);
+    end;
+
+    [TryFunction]
+    local procedure TryClose10(var Host: TestPage "NPX KM TwoParts Worksheet")
+    begin
+        Host.Close();
     end;
 
     [TryFunction]
@@ -1093,6 +1227,55 @@ codeunit 53130 "NPX KM Keeps Main Tests"
         ObserveStep('item', TryItem8(Host));
         ObserveStep('qty', TryQty8(Host));
         ObserveStep('close', TryClose8(Host));
+        Observer.Finish();
+    end;
+
+    [Test]
+    procedure Keeps_TwoPartsWithoutBoth_Denied()
+    var
+        Host: TestPage "NPX KM TwoParts Denied";
+    begin
+        Initialize(3, 1, true, 'ITEM,DENY');
+        Host.OpenEdit();
+        Host.GoToKey('H1');
+        Host.Lines.Next();
+        Log.Take();
+        ObserveStep('new', TryNew9(Host));
+        ObserveStep('item', TryItem9(Host));
+        ObserveStep('qty', TryQty9(Host));
+        ObserveStep('close', TryClose9(Host));
+        Observer.Finish();
+    end;
+
+    [Test]
+    procedure Keeps_WorksheetTwoPartsWithoutBoth_UpdateTrue()
+    var
+        Host: TestPage "NPX KM TwoParts Worksheet";
+    begin
+        Initialize(3, 1, true, 'ITEM');
+        Host.OpenEdit();
+        Host.GoToKey('H1');
+        Log.Take();
+        ObserveStep('new', TryNew10(Host));
+        ObserveStep('item', TryItem10(Host));
+        ObserveStep('qty', TryQty10(Host));
+        ObserveStep('close', TryClose10(Host));
+        Observer.Finish();
+    end;
+
+    [Test]
+    procedure Keeps_NoAfterGetCurrRecord_UpdateTrue()
+    var
+        Host: TestPage "NPX KM NoAGCR Denied";
+    begin
+        Initialize(3, 1, true, 'ITEM');
+        Host.OpenEdit();
+        Host.GoToKey('H1');
+        Log.Take();
+        ObserveStep('new', TryNew4(Host));
+        ObserveStep('item', TryItem4(Host));
+        ObserveStep('qty', TryQty4(Host));
+        ObserveStep('close', TryClose4(Host));
         Observer.Finish();
     end;
 }
