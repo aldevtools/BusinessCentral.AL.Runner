@@ -24,6 +24,8 @@
 //   HeldKey_*: the second key is not stored, and the parts stay on the stored key.
 //   Open_*: without a part call the pending host row is stored when the TestPage goes out of scope.
 // Not measured: a new note on the filter() link (Shape_Filter_NotesNewNote); what a TestPage left open stores at the end of a test.
+// Order: not the order of the corpus file. The tests with no assumption row in differences.tsv stand first in the codeunit,
+// so that main runs them before any test it refuses.
 // BC versions: 27-29
 
 codeunit 62505 "PPL Log"
@@ -690,6 +692,642 @@ codeunit 62506 "PPL Tests"
         Seen: Text;
 
     [Test]
+    procedure Shape_Provider_NotesEdit_Close()
+    var
+        P: TestPage "PPL Card Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        P.Close();
+        Snap('close');
+        Expect('typed=[] close=[N.M:1/H1/10/1/x;] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/x,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Provider_NotesNewKey_Close()
+    var
+        P: TestPage "PPL Card Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.New();
+        P.Notes.KeyCtl.SetValue(7);
+        Snap('typed');
+        P.Close();
+        Snap('close');
+        Expect('typed=[] close=[N.I:0/H1/10/7/;] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,0/H1/10/7/,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Provider_NotesNewNote_Close()
+    var
+        P: TestPage "PPL Card Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.New();
+        P.Notes.KeyCtl.SetValue(7);
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        P.Close();
+        Snap('close');
+        Expect('typed=[N.I:0/H1/10/7/;] close=[N.M:0/H1/10/7/x;] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,0/H1/10/7/x,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Provider_NotesEdit_NotesValue()
+    var
+        P: TestPage "PPL Card Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]x| call=[] close=[N.M:1/H1/10/1/x;] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/x,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Provider_NotesEdit_NotesNext()
+    var
+        P: TestPage "PPL Card Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.Notes.Next()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]Yes| call=[N.M:1/H1/10/1/x;] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/x,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_FbxProvider_NewHost_NotesValue()
+    var
+        P: TestPage "PPL Card Fbx Provider";
+    begin
+        Setup();
+        P.OpenNew();
+        P.NoCtl.SetValue('K1');
+        Snap('typed');
+        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]| call=[] close=[H.I:K1//0/;] rows=H1/S1/0/,H2/S2/0/,K1//0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_FbxProvider_NotesEdit_OthersValue()
+    var
+        P: TestPage "PPL Card Fbx Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.Others.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_FbxProvider_NotesNewKey_OthersValue()
+    var
+        P: TestPage "PPL Card Fbx Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.New();
+        P.Notes.KeyCtl.SetValue(7);
+        Snap('typed');
+        Seen += Format(P.Others.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_FbxProvider_NotesNewNote_OthersValue()
+    var
+        P: TestPage "PPL Card Fbx Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.New();
+        P.Notes.KeyCtl.SetValue(7);
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.Others.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_FbxProvider_NotesEdit_Close()
+    var
+        P: TestPage "PPL Card Fbx Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        P.Close();
+        Snap('close');
+        Expect('typed=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_FbxProvider_NotesNewKey_Close()
+    var
+        P: TestPage "PPL Card Fbx Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.New();
+        P.Notes.KeyCtl.SetValue(7);
+        Snap('typed');
+        P.Close();
+        Snap('close');
+        Expect('typed=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_FbxProvider_NotesNewNote_Close()
+    var
+        P: TestPage "PPL Card Fbx Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.New();
+        P.Notes.KeyCtl.SetValue(7);
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        P.Close();
+        Snap('close');
+        Expect('typed=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_FbxProvider_NotesEdit_NotesValue()
+    var
+        P: TestPage "PPL Card Fbx Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]x| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_FbxProvider_NotesEdit_OthersValue_NotesValue()
+    var
+        P: TestPage "PPL Card Fbx Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.Others.NoteCtl.Value()) + '|';
+        Snap('call');
+        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
+        Snap('again');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]o1| call=[]x| again=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_FbxProvider_NotesEdit_NotesNext()
+    var
+        P: TestPage "PPL Card Fbx Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.Notes.Next()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]Yes| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_FbxProvider_NotesEdit_LinesValue()
+    var
+        P: TestPage "PPL Card Fbx Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]a| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_FbxProvider_NotesNewKey_LinesValue()
+    var
+        P: TestPage "PPL Card Fbx Provider";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.New();
+        P.Notes.KeyCtl.SetValue(7);
+        Snap('typed');
+        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]a| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Fbx_NewHost_NotesValue()
+    var
+        P: TestPage "PPL Card Fbx";
+    begin
+        Setup();
+        P.OpenNew();
+        P.NoCtl.SetValue('K1');
+        Snap('typed');
+        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]| call=[] close=[H.I:K1//0/;] rows=H1/S1/0/,H2/S2/0/,K1//0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Fbx_NotesEdit_OthersValue()
+    var
+        P: TestPage "PPL Card Fbx";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.Others.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Fbx_NotesNewKey_OthersValue()
+    var
+        P: TestPage "PPL Card Fbx";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.New();
+        P.Notes.KeyCtl.SetValue(7);
+        Snap('typed');
+        Seen += Format(P.Others.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Fbx_NotesNewNote_OthersValue()
+    var
+        P: TestPage "PPL Card Fbx";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.New();
+        P.Notes.KeyCtl.SetValue(7);
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.Others.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Fbx_NotesEdit_Close()
+    var
+        P: TestPage "PPL Card Fbx";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        P.Close();
+        Snap('close');
+        Expect('typed=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Fbx_NotesNewKey_Close()
+    var
+        P: TestPage "PPL Card Fbx";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.New();
+        P.Notes.KeyCtl.SetValue(7);
+        Snap('typed');
+        P.Close();
+        Snap('close');
+        Expect('typed=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Fbx_NotesNewNote_Close()
+    var
+        P: TestPage "PPL Card Fbx";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.New();
+        P.Notes.KeyCtl.SetValue(7);
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        P.Close();
+        Snap('close');
+        Expect('typed=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Fbx_NotesEdit_NotesValue()
+    var
+        P: TestPage "PPL Card Fbx";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]x| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Fbx_NotesEdit_OthersValue_NotesValue()
+    var
+        P: TestPage "PPL Card Fbx";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.Others.NoteCtl.Value()) + '|';
+        Snap('call');
+        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
+        Snap('again');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]o1| call=[]x| again=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Shape_Fbx_NotesEdit_NotesNext()
+    var
+        P: TestPage "PPL Card Fbx";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Notes.NoteCtl.SetValue('x');
+        Snap('typed');
+        Seen += Format(P.Notes.Next()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]Yes| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Same_Document_Once_LinesValue()
+    var
+        P: TestPage "PPL Document";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.NameCtl.SetValue('S1');
+        Snap('typed');
+        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]a| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Same_Document_Once_LinesVisible()
+    var
+        P: TestPage "PPL Document";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.NameCtl.SetValue('S1');
+        Snap('typed');
+        Seen += Format(P.Lines.NoteCtl.Visible()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]Yes| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Same_Document_Once_OthersValue()
+    var
+        P: TestPage "PPL Document";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.NameCtl.SetValue('S1');
+        Snap('typed');
+        Seen += Format(P.Others.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Same_Card_OthersOnce_LinesValue()
+    var
+        P: TestPage "PPL Card View";
+    begin
+        Setup();
+        P.OpenEdit();
+        P.Others.NoteCtl.SetValue('o1');
+        Snap('typed');
+        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[]a| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure New_Enabled_LinesValue()
+    var
+        P: TestPage "PPL New Card";
+    begin
+        Setup();
+        P.OpenNew();
+        P.New();
+        P.NameCtl.SetValue('N1');
+        Snap('typed');
+        Seen += Format(P.QtyCtl.Enabled()) + '|';
+        Snap('enabled');
+        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[H.I://0/;]Yes| enabled=[]| call=[H.M:/N1/0/;] close=[] rows=/N1/0/,H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure New_CodeRestored_LinesValue()
+    var
+        P: TestPage "PPL New Card";
+    begin
+        Setup();
+        P.OpenNew();
+        P.New();
+        P.AltCtl.SetValue('C1');
+        Snap('alt');
+        P.AltCtl.SetValue(' ');
+        Snap('back');
+        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('alt=[H.I://0/;] back=[]| call=[H.M://0/;] close=[] rows=//0/,H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure New_IntegerRestored_LinesValue()
+    var
+        P: TestPage "PPL New Card";
+    begin
+        Setup();
+        P.OpenNew();
+        P.New();
+        P.QtyCtl.SetValue(5);
+        Snap('qty');
+        P.QtyCtl.SetValue(0);
+        Snap('back');
+        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('qty=[H.I://0/;] back=[]| call=[H.M://0/;] close=[] rows=//0/,H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure New_FreeAsInteger()
+    var
+        P: TestPage "PPL New Card";
+    begin
+        Setup();
+        P.OpenNew();
+        P.New();
+        P.NameCtl.SetValue('N1');
+        Snap('typed');
+        Seen += Format(P.Free.KeyCtl.AsInteger()) + '|';
+        Snap('integer');
+        P.Close();
+        Snap('close');
+        Expect('typed=[H.I://0/;]10| integer=[H.M:/N1/0/;] close=[] rows=/N1/0/,H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure New_FreeAsInteger_FreeValue()
+    var
+        P: TestPage "PPL New Card";
+    begin
+        Setup();
+        P.OpenNew();
+        P.New();
+        P.NameCtl.SetValue('N1');
+        Snap('typed');
+        Seen += Format(P.Free.KeyCtl.AsInteger()) + '|';
+        Snap('integer');
+        Seen += Format(P.Free.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[H.I://0/;]10| integer=[H.M:/N1/0/;]a| call=[] close=[] rows=/N1/0/,H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure New_FreeAsInteger_LinesValue()
+    var
+        P: TestPage "PPL New Card";
+    begin
+        Setup();
+        P.OpenNew();
+        P.New();
+        P.NameCtl.SetValue('N1');
+        Snap('typed');
+        Seen += Format(P.Free.KeyCtl.AsInteger()) + '|';
+        Snap('integer');
+        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
+        Snap('call');
+        P.Close();
+        Snap('close');
+        Expect('typed=[H.I://0/;]10| integer=[H.M:/N1/0/;]| call=[] close=[] rows=/N1/0/,H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Open_Document_Get()
+    var
+        Host: Record "PPL Host";
+    begin
+        Setup();
+        LeaveDocument(false);
+        Snap('left');
+        Host.Get('H1');
+        Seen += Host.Name + '|';
+        Expect('typed=[] call=[] left=[H.M:H1/N1/0/;]N1| rows=H1/N1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
+    procedure Open_Card_Get()
+    var
+        Host: Record "PPL Host";
+    begin
+        Setup();
+        LeaveCard(false);
+        Snap('left');
+        Host.Get('H1');
+        Seen += Host.Name + '|';
+        Expect('typed=[] call=[] left=[H.M:H1/N1/0/;]N1| rows=H1/N1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
+    end;
+
+    [Test]
     procedure Shape_View_HostEdit_NotesValue()
     var
         P: TestPage "PPL Card View";
@@ -1266,67 +1904,6 @@ codeunit 62506 "PPL Tests"
     end;
 
     [Test]
-    procedure Shape_Provider_NotesEdit_Close()
-    var
-        P: TestPage "PPL Card Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        P.Close();
-        Snap('close');
-        Expect('typed=[] close=[N.M:1/H1/10/1/x;] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/x,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_Provider_NotesNewKey_Close()
-    var
-        P: TestPage "PPL Card Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.New();
-        P.Notes.KeyCtl.SetValue(7);
-        Snap('typed');
-        P.Close();
-        Snap('close');
-        Expect('typed=[] close=[N.I:0/H1/10/7/;] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,0/H1/10/7/,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_Provider_NotesNewNote_Close()
-    var
-        P: TestPage "PPL Card Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.New();
-        P.Notes.KeyCtl.SetValue(7);
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        P.Close();
-        Snap('close');
-        Expect('typed=[N.I:0/H1/10/7/;] close=[N.M:0/H1/10/7/x;] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,0/H1/10/7/x,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_Provider_NotesEdit_NotesValue()
-    var
-        P: TestPage "PPL Card Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]x| call=[] close=[N.M:1/H1/10/1/x;] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/x,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
     procedure Shape_Provider_NotesEdit_OthersValue_NotesValue()
     var
         P: TestPage "PPL Card Provider";
@@ -1342,22 +1919,6 @@ codeunit 62506 "PPL Tests"
         P.Close();
         Snap('close');
         Expect('typed=[]o1| call=[N.M:1/H1/10/1/x;]x| again=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/x,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_Provider_NotesEdit_NotesNext()
-    var
-        P: TestPage "PPL Card Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.Notes.Next()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]Yes| call=[N.M:1/H1/10/1/x;] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/x,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
     end;
 
     [Test]
@@ -1426,22 +1987,6 @@ codeunit 62506 "PPL Tests"
     end;
 
     [Test]
-    procedure Shape_FbxProvider_NewHost_NotesValue()
-    var
-        P: TestPage "PPL Card Fbx Provider";
-    begin
-        Setup();
-        P.OpenNew();
-        P.NoCtl.SetValue('K1');
-        Snap('typed');
-        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]| call=[] close=[H.I:K1//0/;] rows=H1/S1/0/,H2/S2/0/,K1//0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
     procedure Shape_FbxProvider_OthersEdit_NotesValue()
     var
         P: TestPage "PPL Card Fbx Provider";
@@ -1455,185 +2000,6 @@ codeunit 62506 "PPL Tests"
         P.Close();
         Snap('close');
         Expect('typed=[]n1| call=[O.M:O1/x;] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/x,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_FbxProvider_NotesEdit_OthersValue()
-    var
-        P: TestPage "PPL Card Fbx Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.Others.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_FbxProvider_NotesNewKey_OthersValue()
-    var
-        P: TestPage "PPL Card Fbx Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.New();
-        P.Notes.KeyCtl.SetValue(7);
-        Snap('typed');
-        Seen += Format(P.Others.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_FbxProvider_NotesNewNote_OthersValue()
-    var
-        P: TestPage "PPL Card Fbx Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.New();
-        P.Notes.KeyCtl.SetValue(7);
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.Others.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_FbxProvider_NotesEdit_Close()
-    var
-        P: TestPage "PPL Card Fbx Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        P.Close();
-        Snap('close');
-        Expect('typed=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_FbxProvider_NotesNewKey_Close()
-    var
-        P: TestPage "PPL Card Fbx Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.New();
-        P.Notes.KeyCtl.SetValue(7);
-        Snap('typed');
-        P.Close();
-        Snap('close');
-        Expect('typed=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_FbxProvider_NotesNewNote_Close()
-    var
-        P: TestPage "PPL Card Fbx Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.New();
-        P.Notes.KeyCtl.SetValue(7);
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        P.Close();
-        Snap('close');
-        Expect('typed=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_FbxProvider_NotesEdit_NotesValue()
-    var
-        P: TestPage "PPL Card Fbx Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]x| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_FbxProvider_NotesEdit_OthersValue_NotesValue()
-    var
-        P: TestPage "PPL Card Fbx Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.Others.NoteCtl.Value()) + '|';
-        Snap('call');
-        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
-        Snap('again');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]o1| call=[]x| again=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_FbxProvider_NotesEdit_NotesNext()
-    var
-        P: TestPage "PPL Card Fbx Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.Notes.Next()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]Yes| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_FbxProvider_NotesEdit_LinesValue()
-    var
-        P: TestPage "PPL Card Fbx Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]a| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_FbxProvider_NotesNewKey_LinesValue()
-    var
-        P: TestPage "PPL Card Fbx Provider";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.New();
-        P.Notes.KeyCtl.SetValue(7);
-        Snap('typed');
-        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]a| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
     end;
 
     [Test]
@@ -1768,22 +2134,6 @@ codeunit 62506 "PPL Tests"
     end;
 
     [Test]
-    procedure Shape_Fbx_NewHost_NotesValue()
-    var
-        P: TestPage "PPL Card Fbx";
-    begin
-        Setup();
-        P.OpenNew();
-        P.NoCtl.SetValue('K1');
-        Snap('typed');
-        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]| call=[] close=[H.I:K1//0/;] rows=H1/S1/0/,H2/S2/0/,K1//0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
     procedure Shape_Fbx_OthersEdit_NotesValue()
     var
         P: TestPage "PPL Card Fbx";
@@ -1797,168 +2147,6 @@ codeunit 62506 "PPL Tests"
         P.Close();
         Snap('close');
         Expect('typed=[]n1| call=[O.M:O1/x;] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/x,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_Fbx_NotesEdit_OthersValue()
-    var
-        P: TestPage "PPL Card Fbx";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.Others.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_Fbx_NotesNewKey_OthersValue()
-    var
-        P: TestPage "PPL Card Fbx";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.New();
-        P.Notes.KeyCtl.SetValue(7);
-        Snap('typed');
-        Seen += Format(P.Others.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_Fbx_NotesNewNote_OthersValue()
-    var
-        P: TestPage "PPL Card Fbx";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.New();
-        P.Notes.KeyCtl.SetValue(7);
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.Others.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_Fbx_NotesEdit_Close()
-    var
-        P: TestPage "PPL Card Fbx";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        P.Close();
-        Snap('close');
-        Expect('typed=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_Fbx_NotesNewKey_Close()
-    var
-        P: TestPage "PPL Card Fbx";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.New();
-        P.Notes.KeyCtl.SetValue(7);
-        Snap('typed');
-        P.Close();
-        Snap('close');
-        Expect('typed=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_Fbx_NotesNewNote_Close()
-    var
-        P: TestPage "PPL Card Fbx";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.New();
-        P.Notes.KeyCtl.SetValue(7);
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        P.Close();
-        Snap('close');
-        Expect('typed=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_Fbx_NotesEdit_NotesValue()
-    var
-        P: TestPage "PPL Card Fbx";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]x| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_Fbx_NotesEdit_OthersValue_NotesValue()
-    var
-        P: TestPage "PPL Card Fbx";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.Others.NoteCtl.Value()) + '|';
-        Snap('call');
-        Seen += Format(P.Notes.NoteCtl.Value()) + '|';
-        Snap('again');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]o1| call=[]x| again=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Shape_Fbx_NotesEdit_NotesNext()
-    var
-        P: TestPage "PPL Card Fbx";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Notes.NoteCtl.SetValue('x');
-        Snap('typed');
-        Seen += Format(P.Notes.Next()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]Yes| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Same_Document_Once_LinesValue()
-    var
-        P: TestPage "PPL Document";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.NameCtl.SetValue('S1');
-        Snap('typed');
-        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]a| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
     end;
 
     [Test]
@@ -1976,38 +2164,6 @@ codeunit 62506 "PPL Tests"
         P.Close();
         Snap('close');
         Expect('typed=[]a| call=[H.M:H1/S1/0/;] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Same_Document_Once_LinesVisible()
-    var
-        P: TestPage "PPL Document";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.NameCtl.SetValue('S1');
-        Snap('typed');
-        Seen += Format(P.Lines.NoteCtl.Visible()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]Yes| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Same_Document_Once_OthersValue()
-    var
-        P: TestPage "PPL Document";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.NameCtl.SetValue('S1');
-        Snap('typed');
-        Seen += Format(P.Others.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]o1| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
     end;
 
     [Test]
@@ -2093,22 +2249,6 @@ codeunit 62506 "PPL Tests"
     end;
 
     [Test]
-    procedure Same_Card_OthersOnce_LinesValue()
-    var
-        P: TestPage "PPL Card View";
-    begin
-        Setup();
-        P.OpenEdit();
-        P.Others.NoteCtl.SetValue('o1');
-        Snap('typed');
-        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[]a| call=[] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
     procedure Same_Card_OthersSetBack_LinesValue()
     var
         P: TestPage "PPL Card View";
@@ -2123,25 +2263,6 @@ codeunit 62506 "PPL Tests"
         P.Close();
         Snap('close');
         Expect('typed=[]a| call=[O.M:O1/o1;] close=[] rows=H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure New_Enabled_LinesValue()
-    var
-        P: TestPage "PPL New Card";
-    begin
-        Setup();
-        P.OpenNew();
-        P.New();
-        P.NameCtl.SetValue('N1');
-        Snap('typed');
-        Seen += Format(P.QtyCtl.Enabled()) + '|';
-        Snap('enabled');
-        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[H.I://0/;]Yes| enabled=[]| call=[H.M:/N1/0/;] close=[] rows=/N1/0/,H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
     end;
 
     [Test]
@@ -2163,99 +2284,6 @@ codeunit 62506 "PPL Tests"
         P.Close();
         Snap('close');
         Expect('alt=[H.I://0/;] typed=[] back=[]| call=[H.M:/N1/0/;] close=[] rows=/N1/0/,H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure New_CodeRestored_LinesValue()
-    var
-        P: TestPage "PPL New Card";
-    begin
-        Setup();
-        P.OpenNew();
-        P.New();
-        P.AltCtl.SetValue('C1');
-        Snap('alt');
-        P.AltCtl.SetValue(' ');
-        Snap('back');
-        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('alt=[H.I://0/;] back=[]| call=[H.M://0/;] close=[] rows=//0/,H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure New_IntegerRestored_LinesValue()
-    var
-        P: TestPage "PPL New Card";
-    begin
-        Setup();
-        P.OpenNew();
-        P.New();
-        P.QtyCtl.SetValue(5);
-        Snap('qty');
-        P.QtyCtl.SetValue(0);
-        Snap('back');
-        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('qty=[H.I://0/;] back=[]| call=[H.M://0/;] close=[] rows=//0/,H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure New_FreeAsInteger()
-    var
-        P: TestPage "PPL New Card";
-    begin
-        Setup();
-        P.OpenNew();
-        P.New();
-        P.NameCtl.SetValue('N1');
-        Snap('typed');
-        Seen += Format(P.Free.KeyCtl.AsInteger()) + '|';
-        Snap('integer');
-        P.Close();
-        Snap('close');
-        Expect('typed=[H.I://0/;]10| integer=[H.M:/N1/0/;] close=[] rows=/N1/0/,H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure New_FreeAsInteger_FreeValue()
-    var
-        P: TestPage "PPL New Card";
-    begin
-        Setup();
-        P.OpenNew();
-        P.New();
-        P.NameCtl.SetValue('N1');
-        Snap('typed');
-        Seen += Format(P.Free.KeyCtl.AsInteger()) + '|';
-        Snap('integer');
-        Seen += Format(P.Free.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[H.I://0/;]10| integer=[H.M:/N1/0/;]a| call=[] close=[] rows=/N1/0/,H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure New_FreeAsInteger_LinesValue()
-    var
-        P: TestPage "PPL New Card";
-    begin
-        Setup();
-        P.OpenNew();
-        P.New();
-        P.NameCtl.SetValue('N1');
-        Snap('typed');
-        Seen += Format(P.Free.KeyCtl.AsInteger()) + '|';
-        Snap('integer');
-        Seen += Format(P.Lines.NoteCtl.Value()) + '|';
-        Snap('call');
-        P.Close();
-        Snap('close');
-        Expect('typed=[H.I://0/;]10| integer=[H.M:/N1/0/;]| call=[] close=[] rows=/N1/0/,H1/S1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
     end;
 
     [Test]
@@ -2419,19 +2447,6 @@ codeunit 62506 "PPL Tests"
     end;
 
     [Test]
-    procedure Open_Document_Get()
-    var
-        Host: Record "PPL Host";
-    begin
-        Setup();
-        LeaveDocument(false);
-        Snap('left');
-        Host.Get('H1');
-        Seen += Host.Name + '|';
-        Expect('typed=[] call=[] left=[H.M:H1/N1/0/;]N1| rows=H1/N1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
     procedure Open_Card_LinesVisible_Get()
     var
         Host: Record "PPL Host";
@@ -2442,19 +2457,6 @@ codeunit 62506 "PPL Tests"
         Host.Get('H1');
         Seen += Host.Name + '|';
         Expect('typed=[]Yes| call=[H.M:H1/N1/0/;] left=[]N1| rows=H1/N1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
-    end;
-
-    [Test]
-    procedure Open_Card_Get()
-    var
-        Host: Record "PPL Host";
-    begin
-        Setup();
-        LeaveCard(false);
-        Snap('left');
-        Host.Get('H1');
-        Seen += Host.Name + '|';
-        Expect('typed=[] call=[] left=[H.M:H1/N1/0/;]N1| rows=H1/N1/0/,H2/S2/0/,H1/10/a,H1/20/b,1/H1/10/1/n1,1/H1/10/2/n2,1/H1/20/1/n3,1/H2/10/1/n4,2/H1/10/1/m1,O1/o1,O2/o2,');
     end;
 
     [Test]
