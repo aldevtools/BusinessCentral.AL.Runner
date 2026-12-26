@@ -13,6 +13,7 @@
 use crate::caught_errors::TrappedBy;
 use crate::consistent_marks::{ArgRecord, DropCells, MarkerUses, RunArg, RunEnd, RunStart};
 use crate::storage_checkpoint::NotKept;
+use crate::transaction_type::TxSteps;
 use crate::used_try_name::TryScope;
 use crate::{AlError, Session, Signal};
 use al_builtins::builtin_id::ids;
@@ -267,6 +268,7 @@ impl Session {
         self.keep_type_at_commit(type_pinned);
         self.moment_after_commit();
         self.tx.open.calls = crate::transaction_type::TxCalls::started();
+        self.tx.steps = TxSteps::Nothing;
         Ok(())
     }
 
@@ -280,7 +282,7 @@ impl Session {
     /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInTryFunction and in Codeunit.Run
     /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInCodeunitRun.
     fn auto_rollback_commit_pinned(&self) -> bool {
-        self.tx.phase != TxPhase::Read
+        matches!(self.tx.steps, TxSteps::Nothing | TxSteps::Inserts)
             && !self.tx.open.locks.any()
             && self.report.report_running.is_empty()
             && self.only_codeunit_code_of_test(|r| {
@@ -812,6 +814,7 @@ impl Session {
         let Some(on_run) = on_run else {
             // No cell of `runner_rollback::statements_kept` runs a codeunit without an OnRun.
             self.runner_log_other_step(NotKept::RunWithoutOnRun);
+            self.tx.steps = TxSteps::Other;
             return Ok(if guarded { Value::Boolean(true) } else { Value::Null });
         };
 
@@ -860,6 +863,7 @@ impl Session {
             t.runs -= 1;
         }
         self.tx.tx_world -= 1;
+        self.tx.steps = TxSteps::Other;
         // What the run does with Consistent(false) marks as it ends (consistent_marks.rs); an inner refusal keeps its own reason.
         if let Some(end) = RunEnd::of(&result).filter(|_| guarded && self.pages.bg_worker.is_none()) {
             let start = RunStart {

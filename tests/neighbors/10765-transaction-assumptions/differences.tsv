@@ -16,9 +16,9 @@ NB TT Next::Browse_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN02_StartsWithT
 NB TT Next::Report_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN06_StartsWithReport
 NB TT Next::BrowseRead_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN08_StartsWithBrowseAfterARead
 NB TT Next::SnapshotCommit_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN10_StartsWithTheSnapshotACommitKept
-NB TT Next::None_b_NextStarts	ASSUMED transaction-type-carries-to-next-test (corpus pull request @PR@, TxO Type Next Test; main gives the type of the test between them)
-NB TT Next::None_e_NextOfNoneStarts	ASSUMED transaction-type-carries-to-next-test (corpus pull request @PR@, TxO Type Next Test; main gives the type of the test between them)
-NB TT Next::None_f_AutoRollbackStarts	ASSUMED transaction-type-carries-to-next-test (corpus pull request @PR@, TxO Type Next Test; main gives the type of the test between them)
+NB TT Next::None_b_NextStarts	ASSUMED transaction-type-carries-to-next-test (corpus pull request 2891, TxO Type Next Test; main gives the type of the test between them)
+NB TT Next::None_e_NextOfNoneStarts	ASSUMED transaction-type-carries-to-next-test (corpus pull request 2891, TxO Type Next Test; main gives the type of the test between them)
+NB TT Next::None_f_AutoRollbackStarts	ASSUMED transaction-type-carries-to-next-test (corpus pull request 2891, TxO Type Next Test; main gives the type of the test between them)
 NB TT F ErrorStatement::ErrorStatement	PINNED corpus:"TxF AssertError Update"/AssertError_SetUpdate_TakesEffect
 NB TT F InsertError::InsertError	PINNED corpus:"TxF AssertErrorWrite Update"/AssertErrorWrite_SetUpdate_TakesEffect
 NB TT F ErrorWithValue::ErrorWithValue	PINNED corpus:"TxF AssertError Update"/AssertError_SetUpdate_TakesEffect (an Error of a text, with a value in it)
@@ -26,8 +26,13 @@ NB TT AutoRollback::Commit_NoCall	PINNED corpus:"LT DB Duplicate Buffer"/TxAutoR
 NB TT AutoRollback::Commit_Insert	PINNED corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommit
 NB TT AutoRollback::Commit_Procedure	PINNED corpus:"LT DB Duplicate Buffer"/TxAutoRollback_PlainInsertThenCommitInCallee
 NB TT AutoRollback::Commit_CodeunitRun	PINNED corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInCodeunitRun
-NB TT AutoRollback::Commit_MessageHandler	ASSUMED autorollback-commit-error-code (corpus pull request @PR@, TxO AutoRollback Commit; main wraps the code)
-NB TT AutoRollback::Commit_ConfirmHandler	ASSUMED autorollback-commit-error-code (corpus pull request @PR@, TxO AutoRollback Commit; main wraps the code)
+NB TT AutoRollback::Commit_MessageHandler	ASSUMED autorollback-commit-error-code (corpus pull request 2891, TxO AutoRollback Commit; main wraps the code)
+NB TT AutoRollback::Commit_ConfirmHandler	ASSUMED autorollback-commit-error-code (corpus pull request 2891, TxO AutoRollback Commit; main wraps the code)
 NB TT Update Report::Update_NoCall	PINNED corpus:"TxU Update Report Tx"/TxU04_CommitSetUpdateRunModalNoRead_NoWorld
 NB TT Update Report::Update_Insert	PINNED corpus:"TxU Update Report Tx"/TxU06_CommitSetUpdateInsertRun_NoWorld
 NB TT Update Report::Snapshot_NoCall	PINNED corpus:"TxU Update Report Tx"/TxU13_CommitSetSnapshotRun_World
+NB TT Commit::NoLocks_InsertThenGet	PINNED corpus:"TxU Update Report Tx"/TxU01_LibrarySteps_GetPath
+NB TT Next::UpdateTwoTests_b_Empty	PINNED corpus:"TxU Type Next Test"/TxN12_StartsWithUpdateAndAnUpdateReportJoinsTheTransaction
+NB TT Next::UpdateCommit_b_Starts	PINNED corpus:"TxU Type Next Test"/TxN12_StartsWithUpdateAndAnUpdateReportJoinsTheTransaction (after the Commit of corpus:"TxU Update Report Tx"/TxU26_TypeAfterCommit_UpdateNoCall)
+NB TT Plain Report::LaterReport_AtUpdateNoLocks	PINNED corpus:"TxU Update Report Tx"/TxU34_TypeAfterCommit_UpdateNoLocksNoCall
+NB TT Plain Report::LaterReport	REFUSED Database.CurrentTransactionType after a report without a TransactionType that is not the codeunit's first

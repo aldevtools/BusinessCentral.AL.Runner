@@ -382,7 +382,13 @@ impl al_builtins::native::Ctx for Session {
     fn session_op(&mut self, id: al_ir::BuiltinId, args: &mut [Value]) -> Result<Value, Signal> {
         self.note_session_call(id);
         if id != al_builtins::builtin_id::ids::DATABASE_CURRENTTRANSACTIONTYPE_1 {
+            // The cells read CompanyName between the Insert and the Commit
+            // (corpus:"LT DB Duplicate Buffer"/TxAutoRollback_DupThenCommit).
+            let steps = self.tx.steps;
             self.note_other_tx_call();
+            if id == al_builtins::builtin_id::ids::DATABASE_COMPANYNAME_1 {
+                self.tx.steps = steps;
+            }
         }
         Session::session_op(self, id, args)
     }

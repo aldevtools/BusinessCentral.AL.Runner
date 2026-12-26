@@ -2506,7 +2506,7 @@ fn pinned_type_left(
     model: al_vm::TxModel,
     isolation: TestIsolation,
     outcome: &Outcome,
-) -> Option<i32> {
+) -> Option<al_vm::TypeLeft> {
     let like = isolation == TestIsolation::Codeunit && matches!(outcome, Outcome::Pass);
     like.then(|| session.type_left_like_the_cells(model)).flatten()
 }

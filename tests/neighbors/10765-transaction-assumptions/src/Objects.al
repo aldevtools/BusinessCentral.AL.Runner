@@ -88,6 +88,35 @@ codeunit 50104 "NB TT Committer"
     end;
 }
 
+query 50106 "NB TT Rows"
+{
+    elements
+    {
+        dataitem(Row; "NB TT Row")
+        {
+            column(EntryNo; "Entry No.") { }
+        }
+    }
+}
+
+codeunit 50107 "NB TT Setter"
+{
+    trigger OnRun()
+    begin
+        CurrentTransactionType(TransactionType::Update);
+    end;
+
+    [TryFunction]
+    procedure TrySet()
+    begin
+        CurrentTransactionType(TransactionType::Update);
+    end;
+}
+
+codeunit 50108 "NB TT Empty"
+{
+}
+
 codeunit 50105 "NB TT Check"
 {
     procedure TypeIs(Expected: Text)

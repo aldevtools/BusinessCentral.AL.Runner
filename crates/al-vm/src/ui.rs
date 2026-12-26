@@ -499,7 +499,7 @@ impl Session {
                 Err(Signal::Error(e))
             }
             // So does a Commit that AutoRollback refuses, marked where it is raised (`TxO_AutoRollback_Commit_MessageHandler_TextAndCode`
-            // and `_ConfirmHandler_` of corpus pull request @PR@).
+            // and `_ConfirmHandler_` of corpus pull request 2891).
             Err(Signal::Error(e))
                 if matches!(kind, UiKind::Message | UiKind::Confirm)
                     && e.code == crate::transactions::TEST_EXPLICIT_COMMIT_NOT_ALLOWED =>

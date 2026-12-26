@@ -318,7 +318,7 @@ impl Session {
             }
         };
         if shows_page || !update_report {
-            self.note_type_at_report();
+            self.note_type_at_report(!shows_page && report.transaction_type.is_none());
         }
         if !(shows_page || differs) {
             return Ok(false);
@@ -336,6 +336,7 @@ impl Session {
                     ));
                 }
                 Some(Cell::NoWorld) => {
+                    self.note_type_at_report(false);
                     let clean = self.tx.phase == TxPhase::Fresh && moment.is_some_and(|m| !m.read);
                     self.tx.open.moment = moment.map(|m| Moment {
                         runs: m.runs + 1,
@@ -344,7 +345,7 @@ impl Session {
                     });
                     return Ok(false);
                 }
-                Some(Cell::World) => self.note_type_at_report(),
+                Some(Cell::World) => self.note_type_at_report(false),
             }
         }
         if self.tx_model == TxModel::AutoRollback {

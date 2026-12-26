@@ -19,6 +19,10 @@ pub(crate) struct TxState {
     /// write call (also a DeleteAll that finds no row). `CurrentTransactionType` depends on it (`transactions.rs`). A Commit or
     /// a rollback ends a write phase (`Session::end_open_transaction`); a read phase stays.
     pub(crate) phase: transactions::TxPhase,
+    /// What ran since the last Commit statement or the test method's start (`transaction_type.rs`).
+    pub(crate) steps: crate::transaction_type::TxSteps,
+    /// A report without a TransactionType and a request page ran in this codeunit (`Session::note_type_at_report`).
+    pub(crate) plain_report_ran: bool,
     /// `Database.CurrentTransactionType`: a member index of the TransactionType option. A session starts at 0, UpdateNoLocks,
     /// and so does the first test method of a codeunit; a later test method starts with the type the one before it left
     /// (`start_test_method`), and a Commit keeps it.
@@ -33,7 +37,8 @@ pub(crate) struct TxState {
     /// A test method of this codeunit has ended (`Session::test_method_ended`): the next one starts with the type it left.
     pub(crate) test_ended: bool,
     /// The rollback of an asserterror in the code of the test ended the test runner's transaction in a codeunit's first test
-    /// method (`OpenTx::runner_tx`) and no Commit came after it: a set of the type then rests on
+    /// method (`OpenTx::runner_tx`) in another state than the cells (`Session::first_test_rollback_pinned`), and no Commit came
+    /// after it: a set of the type then rests on
     /// `first-test-rollback-ends-runner-transaction`.
     pub(crate) runner_tx_rolled_back: bool,
     /// `Database.LockTimeout`: whether a lock wait ends in a timeout error.
@@ -599,6 +604,8 @@ impl TxState {
             tx_world: 0,
             commit_behavior: Default::default(),
             phase: crate::transactions::TxPhase::Fresh,
+            steps: Default::default(),
+            plain_report_ran: false,
             transaction_type: 0,
             type_origin: Default::default(),
             none_type: Default::default(),

@@ -219,14 +219,135 @@ codeunit 50110 "NB TT Commit"
     end;
 
     [Test]
-    procedure Snapshot_ReportThenCommit()
+    procedure NoLocks_InsertThenGet()
     var
-        PlainReport: Report "NB TT Plain Report";
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        Row."Entry No." := 20;
+        Row.Insert();
+        Row.Get(20);
+        Commit();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure NoLocks_ReadThenInsert()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        if Row.FindFirst() then;
+        Row."Entry No." := 21;
+        Row.Insert();
+        Commit();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure NoLocks_InsertThenModify()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        Row."Entry No." := 22;
+        Row.Insert();
+        Row."Other No." := 1;
+        Row.Modify();
+        Commit();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure NoLocks_Query()
+    var
+        Check: Codeunit "NB TT Check";
+        RowQuery: Query "NB TT Rows";
+    begin
+        RowQuery.Open();
+        if RowQuery.Read() then;
+        RowQuery.Close();
+        Commit();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Snapshot_Query()
+    var
+        Check: Codeunit "NB TT Check";
+        RowQuery: Query "NB TT Rows";
+    begin
+        CurrentTransactionType(TransactionType::Snapshot);
+        RowQuery.Open();
+        if RowQuery.Read() then;
+        RowQuery.Close();
+        Commit();
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Snapshot_StorageRead()
+    var
         Check: Codeunit "NB TT Check";
     begin
         CurrentTransactionType(TransactionType::Snapshot);
-        PlainReport.Run();
+        if IsolatedStorage.Contains('NB') then;
         Commit();
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Snapshot_SequenceExists()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        CurrentTransactionType(TransactionType::Snapshot);
+        if NumberSequence.Exists('NB') then;
+        Commit();
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Snapshot_Rollback()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        CurrentTransactionType(TransactionType::Snapshot);
+        asserterror Error('trapped');
+        Commit();
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Snapshot_EmptyCodeunitRun()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        CurrentTransactionType(TransactionType::Snapshot);
+        Codeunit.Run(Codeunit::"NB TT Empty");
+        Commit();
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Snapshot_InAssertError()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        CurrentTransactionType(TransactionType::Snapshot);
+        asserterror begin
+            Commit();
+            Error('trapped');
+        end;
         Check.TypeIs('Snapshot');
         Check.SetBack();
     end;
@@ -521,6 +642,120 @@ codeunit 50111 "NB TT Next"
     begin
         Check.TypeIs('UpdateNoLocks');
     end;
+
+    [Test]
+    procedure UpdateRollback_a_Sets()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        CurrentTransactionType(TransactionType::Update);
+        asserterror Error('trapped');
+    end;
+
+    [Test]
+    procedure UpdateRollback_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure UpdateEmptyCodeunitRun_a_Sets()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        CurrentTransactionType(TransactionType::Update);
+        Codeunit.Run(Codeunit::"NB TT Empty");
+    end;
+
+    [Test]
+    procedure UpdateEmptyCodeunitRun_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure UpdateInCodeunitRun_a_Sets()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Codeunit.Run(Codeunit::"NB TT Setter");
+    end;
+
+    [Test]
+    procedure UpdateInCodeunitRun_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure UpdateInTryFunction_a_Sets()
+    var
+        Check: Codeunit "NB TT Check";
+        Setter: Codeunit "NB TT Setter";
+    begin
+        Setter.TrySet();
+    end;
+
+    [Test]
+    procedure UpdateInTryFunction_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure UpdateTwoTests_a_Sets()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        CurrentTransactionType(TransactionType::Update);
+    end;
+
+    [Test]
+    procedure UpdateTwoTests_b_Empty()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs(Format(CurrentTransactionType()));
+    end;
+
+    [Test]
+    procedure UpdateTwoTests_c_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure UpdateCommit_a_Sets()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        CurrentTransactionType(TransactionType::Update);
+        Commit();
+    end;
+
+    [Test]
+    procedure UpdateCommit_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
 }
 
 codeunit 50112 "NB TT F ErrorStatement"
@@ -781,6 +1016,34 @@ codeunit 50119 "NB TT AutoRollback"
     begin
         Commit();
     end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure Commit_ReadThenInsert()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        if Row.FindFirst() then;
+        Row."Entry No." := 30;
+        Row.Insert();
+        asserterror Commit();
+        Check.CodeIs('TestExplicitCommitNotAllowed');
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure Commit_Query()
+    var
+        Check: Codeunit "NB TT Check";
+        RowQuery: Query "NB TT Rows";
+    begin
+        RowQuery.Open();
+        if RowQuery.Read() then;
+        RowQuery.Close();
+        asserterror Commit();
+        Check.CodeIs('TestExplicitCommitNotAllowed');
+    end;
 }
 
 codeunit 50120 "NB TT Update Report"
@@ -926,6 +1189,121 @@ codeunit 50120 "NB TT Update Report"
         end;
         if Row.Get(107) <> false then
             Error('marker');
+        Check.SetBack();
+    end;
+}
+
+codeunit 50122 "NB TT F ReadInsertError"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ReadInsertError()
+    var
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+    begin
+        if Row.FindFirst() then;
+        Row."Entry No." := 31;
+        Row.Insert();
+        asserterror Error('trapped');
+        CurrentTransactionType(TransactionType::Update);
+        Check.TypeIs('Update');
+    end;
+}
+
+codeunit 50124 "NB TT First Report"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure FirstReport_a_Commit()
+    begin
+        Commit();
+    end;
+
+    [Test]
+    procedure Snapshot_ReportThenCommit()
+    var
+        PlainReport: Report "NB TT Plain Report";
+        Check: Codeunit "NB TT Check";
+    begin
+        CurrentTransactionType(TransactionType::Snapshot);
+        PlainReport.Run();
+        Commit();
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+}
+
+// Last: its refused steps flag what runs after them in the codeunit.
+codeunit 50123 "NB TT Plain Report"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure FirstReport()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        PlainReport.Run();
+        PlainReport.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure LaterReport_AfterARead()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+        Row: Record "NB TT Row";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        if Row.FindFirst() then;
+        PlainReport.Run();
+        Check.TypeIs('Update');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure LaterReport_AtUpdateNoLocks()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        PlainReport.Run();
+        Check.TypeIs('UpdateNoLocks');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure LaterReport_TypeNotRead()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        PlainReport.Run();
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure LaterReport()
+    var
+        Check: Codeunit "NB TT Check";
+        PlainReport: Report "NB TT Plain Report";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        PlainReport.Run();
+        Check.TypeIs('UpdateNoLocks');
         Check.SetBack();
     end;
 }
