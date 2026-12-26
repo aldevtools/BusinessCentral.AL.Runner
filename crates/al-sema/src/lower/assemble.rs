@@ -2639,15 +2639,30 @@ fn lower_report_extensions(
             routine_at,
         };
         let (ir, reasons) = crate::reports::build_ext(&cx, &ws.object_ast(ei));
-        let uses_foreign = ir
+        let foreign: Vec<_> = ir
             .modifies
             .iter()
-            .any(|m| matches!(m.item, al_ir::ItemAnchor::Foreign(_)));
+            .map(|m| m.item)
+            .chain(ir.adds.iter().map(|a| a.item))
+            .filter_map(|item| match item {
+                al_ir::ItemAnchor::Foreign(f) => Some(f),
+                _ => None,
+            })
+            .collect();
+        let uses_foreign = !foreign.is_empty();
+        let uses_sibling = foreign.iter().any(|f| {
+            let owner = ext_irs[f.extension].as_ref();
+            owner.is_some_and(|x| x.added[f.item].place.is_beside_base_item())
+        });
         ext_irs[ei] = Some(ir);
         // The extension's reasons stop the report it changes.
         let name = &ws.objects[ei].name;
         if let Some(r) = report_irs[base].as_mut() {
             r.dependency_items |= uses_foreign;
+            let sibling_items = al_builtins::assumptions::Assumption::ReportDependencySiblingItems;
+            if uses_sibling && !r.assumes.contains(&sibling_items) {
+                r.assumes.push(sibling_items);
+            }
             r.unsupported.extend(
                 reasons
                     .into_iter()

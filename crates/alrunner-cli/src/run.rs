@@ -1087,7 +1087,7 @@ fn scratch_suites(a: &TestArgs, inputs: &[AppInput]) -> Vec<SuiteRun> {
         })
         .map(|(i, input)| SuiteRun {
             name: input.source.name.clone(),
-            app: Some(i),
+            apps: Some(vec![i]),
             runner: None,
             driver: None,
         })
