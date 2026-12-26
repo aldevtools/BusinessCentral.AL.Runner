@@ -1,6 +1,8 @@
 //! A Worksheet with InsertAllowed = false over a temporary table runs its FactBox each time the row it shows changes (corpus PR
 //! 2870 "XA HXG Tests" `TestFilter_SetFilter_PartOpen*`, corpus PR 2669 "WGP Tests" `Cc_*`; assumption `filter-stay-parts`).
 
+use al_builtins::assumptions::{Assumption, take_hits};
+
 const SRC: &str = r#"
 table 51520 "TS Line" { fields { field(1; Id; Integer) { } field(2; "Kind Filter"; Integer) { FieldClass = FlowFilter; } } keys { key(PK; Id) { } } }
 codeunit 51521 "TS Log"
@@ -181,6 +183,31 @@ fn a_gotokey_from_a_later_row_runs_the_factbox_at_each_row_beside_the_current_ro
 #[test]
 fn a_gotokey_to_the_first_row_that_the_page_shows_keeps_its_one_read() {
     assert_eq!(run("WalkFirstOnFirst"), "P:1;");
+}
+
+/// Corpus PR 2919 `PlainIns_Read`: the FactBox's table has no row for one of the rows stored, so the fill keeps its one read;
+/// without a row on the first one, the part runs nothing, as on every page (BC: once, not served).
+#[test]
+fn an_action_that_stores_a_row_the_factbox_table_lacks_keeps_the_reads_it_had() {
+    let stored = "Stored := Rec; Stored.Insert();";
+    for (lacking, reads) in [(1, ""), (3, "P:1;")] {
+        let to = format!("Stored := Rec; if I <> {lacking} then Stored.Insert();");
+        assert_eq!(run_with("Fill", stored, &to), reads, "row {lacking}");
+    }
+}
+
+/// Corpus PR 2919 `Plain_Go1` while the page shows row 1: the walk passes no row and serves nothing, so no assumption is
+/// recorded. The part stands in the content area, where the open and the fill record none either.
+#[test]
+fn a_gotokey_to_the_first_row_that_the_page_shows_records_no_assumption() {
+    let content = "area(Content) { repeater(R) { field(IdF; Rec.Id) { } } part(Info; \"TS Info\") { SubPageLink = Id = field(Id); } }";
+    let records = |name: &str| {
+        take_hits();
+        run_with(name, FACTBOXES, content);
+        take_hits().iter().any(|a| *a == Assumption::FilterStayParts)
+    };
+    assert!(records("WalkOn"));
+    assert!(!records("WalkFirstOnFirst"));
 }
 
 /// Corpus PR 2919 `PlainDel_First`: the FactBox keeps the values it read.

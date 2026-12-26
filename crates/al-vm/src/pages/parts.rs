@@ -1321,6 +1321,30 @@ impl Session {
         loaded
     }
 
+    /// A link filter on part field `field`.
+    pub(in crate::pages) fn link_filter(field: usize, expr: FilterExpr) -> FieldFilter {
+        FieldFilter {
+            equal_ends: None,
+            lang: al_builtins::filter::filter_language(),
+            field,
+            expr,
+            group: LINK_GROUP,
+        }
+    }
+
+    /// The link filter of a `const(..)` or `filter(..)` entry on part field `field` of type `ty`.
+    /// An empty term selects the rows whose field is blank (corpus:"LT AO TestPage Probes"/RunLinked, corpus:"LT AO TestPage Probes"/RunPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/RunPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/FindList_OpenNew_EmptyTable RunPageLink, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank_OpenEdit
+    /// SubPageLink).
+    pub(in crate::pages) fn link_term_filter(&mut self, field: usize, text: &str, ty: &al_builtins::value::RtType) -> Result<FieldFilter, Signal> {
+        let expr = match blank_record_id_link(text, ty) {
+            Some(expr) => expr,
+            None => self
+                .parse_filter_text(text, ty)
+                .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
+        };
+        Ok(Self::link_filter(field, expr))
+    }
+
     /// The link filters (filter group 4) part `child` (control `control` of `host`) takes from the host's current row, and the
     /// part fields they set: one per SubPageLink entry, read through a Provider where the link names one.
     pub(in crate::pages) fn link_filters(
@@ -1391,13 +1415,7 @@ impl Session {
                         self.assumed_value_field(&self.page_rec(src_page), *hf)
                     };
                     let value = ops::convert(value, &ty)?;
-                    fresh.push(FieldFilter {
-                        equal_ends: None,
-                        lang: al_builtins::filter::filter_language(),
-                        field: *pf,
-                        expr: FilterExpr::Range(Some(value.clone()), Some(value)),
-                        group: LINK_GROUP,
-                    });
+                    fresh.push(Self::link_filter(*pf, FilterExpr::Range(Some(value.clone()), Some(value))));
                 }
                 ir::LinkEntry::FieldFilter(pf, hf) => {
                     fields.push(*pf);
@@ -1416,13 +1434,7 @@ impl Session {
                     let ty = table.fields[*pf].ty.clone();
                     let src_rec = self.page_rec(src_page);
                     if let Some(expr) = self.link_filter_of_host_field(&src_rec, *hf, &ty)? {
-                        fresh.push(FieldFilter {
-                            equal_ends: None,
-                            lang: al_builtins::filter::filter_language(),
-                            field: *pf,
-                            expr,
-                            group: LINK_GROUP,
-                        });
+                        fresh.push(Self::link_filter(*pf, expr));
                     }
                 }
                 ir::LinkEntry::Filter(pf, text) => {
@@ -1430,23 +1442,8 @@ impl Session {
                     if link.not_blank.contains(&at) {
                         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LinkFilterNotBlank);
                     }
-                    // An empty term selects the rows whose field is blank (corpus:"LT AO TestPage Probes"/RunLinked, corpus:"LT AO TestPage Probes"/RunPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/RunPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/FindList_OpenNew_EmptyTable RunPageLink, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_FilterBlank, corpus:"LT AO TestPage Probes"/SF_SubPageLink_ConstBlank_OpenEdit
-                    // SubPageLink).
                     fields.push(*pf);
-                    let ty = table.fields[*pf].ty.clone();
-                    let expr = match blank_record_id_link(text, &ty) {
-                        Some(expr) => expr,
-                        None => self
-                            .parse_filter_text(text, &ty)
-                            .map_err(|e| Signal::unsupported(format!("SubPageLink filter: {e}")))?,
-                    };
-                    fresh.push(FieldFilter {
-                        equal_ends: None,
-                        lang: al_builtins::filter::filter_language(),
-                        field: *pf,
-                        expr,
-                        group: LINK_GROUP,
-                    });
+                    fresh.push(self.link_term_filter(*pf, text, &table.fields[*pf].ty)?);
                 }
             }
         }

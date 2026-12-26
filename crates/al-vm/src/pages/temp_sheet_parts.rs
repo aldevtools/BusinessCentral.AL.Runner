@@ -7,8 +7,10 @@
 //! Assumption `filter-stay-parts`.
 
 use super::first_last_stays::{PartMoves, RowChange, StayBefore, StayHost};
+use super::parts::LINK_GROUP;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::filter::FilterExpr;
 
 impl Session {
     /// `st` is a Worksheet with InsertAllowed = false over a temporary table that the test opened with OpenEdit or OpenView, one
@@ -86,6 +88,7 @@ impl Session {
     /// CurrPage.Update(false): each part reads as the page shows that row, and once more in the refresh that follows (corpus PR 2870
     /// `TestFilter_SetFilter_PartOpen*` `open` `P:1;P:1;`, corpus PR 2669 `Cc_*_S1_*` `open` `C:R1;C:R1;`). Another row in Rec or no
     /// Update is not measured.
+    /// When the table of a part lacks the row of one of the rows stored, BC reads once (`PlainIns_*`): not served.
     pub(super) fn sheet_filled_by_action(&mut self, st: &St) -> Result<bool, Signal> {
         let update_false = {
             let s = st.borrow();
@@ -95,8 +98,60 @@ impl Session {
         if !update_false || !self.temp_sheet(st)? || !self.only_factboxes(st) || !self.on_first_row_of_view(&rec)? {
             return Ok(false);
         }
+        if !self.each_row_has_a_part_row(st)? {
+            return Ok(false);
+        }
         assume(Assumption::FilterStayParts);
         Ok(true)
+    }
+
+    /// Each part of `st` has a row under its link for each row of the page's view.
+    fn each_row_has_a_part_row(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        for row in self.view_rows(&rec, usize::MAX)? {
+            for (i, _) in self.kept_parts(st) {
+                if self.part_row_for(st, i, &row)?.is_none() {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
+    }
+
+    /// The row part control `i` of `st` shows while the page shows `host_row`: the first row under its link, whose source is
+    /// that row or the row the Provider shows for it. None when it has no row. Read on a copy of the part's record.
+    fn part_row_for(&mut self, st: &St, i: usize, host_row: &[Value]) -> Result<Option<Vec<Value>>, Signal> {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let Some(link) = page.controls[i].part_link.as_ref() else {
+            return Ok(None);
+        };
+        let source = match link.provider {
+            None => host_row.to_vec(),
+            Some(p) => match self.part_row_for(st, p, host_row)? {
+                Some(row) => row,
+                None => return Ok(None),
+            },
+        };
+        let Some((_, child)) = Self::open_parts_with_hidden(st).into_iter().find(|(c, _)| *c == i) else {
+            return Ok(None);
+        };
+        let rec = self.page_rec(&child);
+        let table = self.table(&rec)?;
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        probe.borrow_mut().filters.retain(|f| f.group != LINK_GROUP);
+        for entry in &link.entries {
+            let filter = match entry {
+                ir::LinkEntry::Field(pf, hf) => {
+                    let value = ops::convert(source[*hf].clone(), &table.fields[*pf].ty)?;
+                    Self::link_filter(*pf, FilterExpr::Range(Some(value.clone()), Some(value)))
+                }
+                ir::LinkEntry::Filter(pf, text) => self.link_term_filter(*pf, text, &table.fields[*pf].ty)?,
+                ir::LinkEntry::FieldFilter(..) => return Ok(None),
+            };
+            probe.borrow_mut().filters.push(filter);
+        }
+        Ok(self.view_rows(&probe, 1)?.pop())
     }
 
     /// The page `st` with InsertAllowed = false stays on its unchanged row, and the test moved no part: BC runs no trigger of a
