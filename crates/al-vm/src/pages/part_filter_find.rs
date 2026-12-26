@@ -24,7 +24,13 @@ const LOOKUP_HOST_TRIGGERS: [&str; 4] = ["oninit", "onopenpage", "onaftergetreco
 
 /// The same for its linked part, with OnFindRecord and OnNextRecord as a pair. OnAfterGetCurrRecord is measured too, but BC then
 /// asks OnFindRecord(`=`) once more after the open and after the filter, which the runner does not (runner issue 11574).
-const LOOKUP_PART_TRIGGERS: [&str; 5] = ["onfindrecord", "onnextrecord", "oninit", "onopenpage", "onaftergetrecord"];
+const LOOKUP_PART_TRIGGERS: [&str; 5] = [
+    "onfindrecord",
+    "onnextrecord",
+    "oninit",
+    "onopenpage",
+    "onaftergetrecord",
+];
 
 /// The pages of the pin (PartFilterExpressionControl.al, host 62656 and parts 62653, 62655), see `part_pages_are`: a ListPlus
 /// host whose only trigger is OnAfterGetRecord (:278), with fields of Rec and several parts (:261..:270); a ListPart with
@@ -193,8 +199,12 @@ impl Session {
     /// The facts of the pages of `linked_part_lands_at_start`: part `st` is the part control `control` of `host`.
     fn linked_part_of_lookup(&self, host: &St, st: &St, control: usize) -> Result<bool, Signal> {
         let engine = self.engine();
-        let triggers_among =
-            |p: &St, names: &[&str]| page_of(&engine, p).triggers.iter().all(|(t, _)| names.contains(&t.as_str()));
+        let triggers_among = |p: &St, names: &[&str]| {
+            page_of(&engine, p)
+                .triggers
+                .iter()
+                .all(|(t, _)| names.contains(&t.as_str()))
+        };
         Ok(Self::part_host_opened(st) == Some((false, PageMode::Edit, true, true))
             && self.page_type(host) == Some(&ir::PageType::ListPlus)
             && self.page_type(st) == Some(&ir::PageType::Other("listpart".into()))
