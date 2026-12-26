@@ -94,6 +94,18 @@ xmlport 50750 "MN XmlPort"
 
 codeunit 50750 "MN Inner"
 {
+    [TryFunction]
+    procedure TryCodeunit(Id: Integer)
+    begin
+        Codeunit.Run(Id);
+    end;
+
+    [Obsolete('A neighbor: an attribute.', '1.0')]
+    procedure RunReportObsoleteViaLocal(Id: Integer)
+    begin
+        LocalReport(Id);
+    end;
+
     procedure OpenTable(Id: Integer)
     var
         Ref: RecordRef;
@@ -181,8 +193,23 @@ codeunit 50750 "MN Inner"
     end;
 }
 
+page 50752 "MN Get Page"
+{
+    trigger OnAfterGetCurrRecord()
+    begin
+        Codeunit.Run(99999999);
+    end;
+}
+
 codeunit 50751 "MN Outer"
 {
+    procedure TryCodeunit(Id: Integer)
+    var
+        Inner: Codeunit "MN Inner";
+    begin
+        Inner.TryCodeunit(Id);
+    end;
+
     procedure RunCodeunit(Id: Integer)
     var
         Inner: Codeunit "MN Inner";
@@ -776,5 +803,99 @@ codeunit 50769 "MN N9"
     [IntegrationEvent(false, false)]
     local procedure OnOwnEvent(Id: Integer)
     begin
+    end;
+}
+
+codeunit 50770 "MN N10"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('RunHandler')]
+    procedure HandlerHelper_Codeunit()
+    var
+        Check: Codeunit "MN Check";
+    begin
+        asserterror Message('MN');
+        Check.Caller('MN N10');
+    end;
+
+    [MessageHandler]
+    procedure RunHandler(Msg: Text[1024])
+    var
+        Inner: Codeunit "MN Inner";
+    begin
+        Inner.RunCodeunit(99999999);
+    end;
+}
+
+codeunit 50771 "MN N11"
+{
+    Subtype = Test;
+
+    [Test]
+    [HandlerFunctions('RunHandler')]
+    procedure ConfirmHandlerLocal_Codeunit()
+    var
+        Check: Codeunit "MN Check";
+    begin
+        asserterror if Confirm('MN') then;
+        Check.Caller('MN N11');
+    end;
+
+    [ConfirmHandler]
+    procedure RunHandler(Question: Text[1024]; var Reply: Boolean)
+    begin
+        LocalRun();
+    end;
+
+    local procedure LocalRun()
+    begin
+        Codeunit.Run(99999999);
+    end;
+}
+
+codeunit 50772 "MN N12"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Nested_CodeunitTry()
+    var
+        Check: Codeunit "MN Check";
+        Outer: Codeunit "MN Outer";
+    begin
+        asserterror Outer.TryCodeunit(99999999);
+        Check.Caller('MN Outer');
+    end;
+}
+
+codeunit 50773 "MN N13"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PageAfterGet_Codeunit()
+    var
+        Check: Codeunit "MN Check";
+        CardPage: TestPage "MN Get Page";
+    begin
+        asserterror CardPage.OpenView();
+        Check.Caller('MN Get Page');
+    end;
+}
+
+codeunit 50774 "MN N14"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure NestedLocal_ReportObsolete()
+    var
+        Check: Codeunit "MN Check";
+        Inner: Codeunit "MN Inner";
+    begin
+        asserterror Inner.RunReportObsoleteViaLocal(99999999);
+        Check.Caller('MN Inner');
     end;
 }

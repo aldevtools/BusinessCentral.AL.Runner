@@ -490,8 +490,11 @@ impl Session {
                 assume(Assumption::RequestPageHandlerNoTransaction);
                 Err(Signal::Error(e))
             }
-            // A missing object's code comes out of a Message handler as it is (corpus PR 2875, Handler_Codeunit).
-            Err(Signal::Error(mut e)) if matches!(kind, UiKind::Message) && e.code == "AL:MetadataNotFound" => {
+            // A missing object's code comes out as it is (corpus PR 2875, Handler_Codeunit, Handler_CodeunitConfirm and
+            // Handler_RecordRefOpen).
+            Err(Signal::Error(mut e))
+                if matches!(kind, UiKind::Message | UiKind::Confirm) && e.code == "AL:MetadataNotFound" =>
+            {
                 e.read_hits = e.read_hits.with(Assumption::MissingObjectOneFrameCaller);
                 Err(Signal::Error(e))
             }

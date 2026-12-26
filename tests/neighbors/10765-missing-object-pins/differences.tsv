@@ -1,13 +1,18 @@
 # key	entry
-MN N1::Nested_ReportObsolete	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N2::Subscriber_RaiseObsolete	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N3::HelperLocal_Report	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N4::Nested_ReportTryFunction	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N5::PageAction_Report	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N6::PageAction_Procedure	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N7::PostReport_Codeunit	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N8::ConfirmHandler_Codeunit	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
-MN N9::OwnSubscriber_Table	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN N10::HandlerHelper_Codeunit	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN N11::ConfirmHandlerLocal_Codeunit	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN N12::Nested_CodeunitTry	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN N13::PageAfterGet_Codeunit	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN N14::NestedLocal_ReportObsolete	REFUSED GetLastErrorText of an error whose text is not pinned (probe wanted: the caller the missing-object error names
+MN N1::Nested_ReportObsolete	ASSUMED missing-object-one-frame-caller
+MN N2::Subscriber_RaiseObsolete	ASSUMED missing-object-one-frame-caller
+MN N3::HelperLocal_Report	ASSUMED missing-object-one-frame-caller
+MN N4::Nested_ReportTryFunction	ASSUMED missing-object-one-frame-caller
+MN N5::PageAction_Report	ASSUMED missing-object-one-frame-caller
+MN N6::PageAction_Procedure	ASSUMED missing-object-one-frame-caller
+MN N7::PostReport_Codeunit	ASSUMED missing-object-one-frame-caller
+MN N8::ConfirmHandler_Codeunit	ASSUMED missing-object-one-frame-caller
+MN N9::OwnSubscriber_Table	ASSUMED missing-object-one-frame-caller
 MN Tests::Deep_Codeunit	PINNED corpus:"MOC Missing Caller Tests"/Deep_All
 MN Tests::Deep_Report	PINNED corpus:"MOC Missing Caller Tests"/Deep_All
 MN Tests::Direct_Query	ASSUMED missing-object-emit-version-from-artifact
