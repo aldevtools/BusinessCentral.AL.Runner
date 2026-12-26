@@ -324,6 +324,7 @@ mod xml_create_names;
 mod xml_doctype;
 mod xml_get_document_dropped;
 mod xml_is_empty_open;
+mod xml_lone_halves;
 mod xml_name_table;
 mod xml_nametable_assign;
 mod xml_node_list_clear;
