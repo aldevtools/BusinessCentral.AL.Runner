@@ -15,7 +15,7 @@
 //! (`SplitLines::read_again`). The moves of the page walk the list and keep it (`moves.rs`). A row one `Delete` removed leaves the list, a row of a `DeleteAll` stays in it (`split_row_deleted`).
 //!
 //! Entry points: `split_lines_at_landing`, `split_lines_at_new`, `split_lines_after_action`, `split_room_at_new`,
-//! `split_room_at_last`, `split_page_used`, `fix_split_number`, `auto_split_key`, `split_row_deleted`.
+//! `split_room_at_last`, `split_value_used` (moves.rs), `fix_split_number`, `auto_split_key`, `split_row_deleted`.
 
 use super::state::row_block::load_size;
 use super::*;
@@ -52,12 +52,15 @@ pub struct SplitLines {
     /// `New()` found no room and left the page on the row below: only the error is pinned, so the next use of the page runs
     /// under `Assumption::AutoSplitKeyListedLines` (`page_used`).
     no_room_at_new: bool,
+    /// A move of the test landed where the view's order does not lead, and nothing has read that row yet: the next use of the
+    /// page that reads it runs under `Assumption::AutoSplitKeyListedLines`, a new read of the rows drops it.
+    moved_unpinned: bool,
 }
 
 impl SplitLines {
     /// No new line was started (`PageState::is_closed`).
     pub(in crate::pages) fn is_unset(&self) -> bool {
-        self.rows.is_empty() && self.number.is_none() && !self.no_room_at_new
+        self.rows.is_empty() && self.number.is_none() && !self.no_room_at_new && !self.moved_unpinned
     }
 
     /// The blank line an empty list shows; `pinned` where the corpus types into it (a part, a list with key filter values).
@@ -76,7 +79,8 @@ impl SplitLines {
 
     /// The page read its rows again (`SetFilter`, a host that moved).
     pub(in crate::pages) fn rows_read_again(st: &St) {
-        st.borrow_mut().split.read_again = true;
+        let split = &mut st.borrow_mut().split;
+        (split.read_again, split.moved_unpinned) = (true, false);
     }
 
     /// The numbers of the listed rows right above and right below the current line.
@@ -156,14 +160,6 @@ impl SplitLines {
 }
 
 impl Session {
-    /// The test uses page `st`.
-    pub(in crate::pages) fn split_page_used(st: &St) {
-        let split = &mut st.borrow_mut().split;
-        if std::mem::take(&mut split.no_room_at_new) {
-            assume(Assumption::AutoSplitKeyListedLines);
-        }
-    }
-
     /// The page lands on its blank line, by a move past the last row or because it shows no row. A pinned blank line of an
     /// empty list stays pinned when a move finds the list still empty (Codeunit 86889::QT_ValPartSplit_Empty_Last_ThenType).
     pub(in crate::pages) fn split_lines_at_landing(&mut self, st: &St) -> Result<(), Signal> {

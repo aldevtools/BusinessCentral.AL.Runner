@@ -13,6 +13,7 @@ impl Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         self.note_page_method_call(method, recv.as_deref(), args);
+        self.split_value_used(recv.as_deref(), method);
         if let Some(Value::TestControl(c)) = recv.as_deref()
             && let Some(v) = self.by_id_call(control_of(c), method.method(), args)?
         {
@@ -23,13 +24,11 @@ impl Session {
         }
         match recv.as_deref() {
             Some(Value::TestPage(st)) => {
-                Self::split_page_used(st_of(st));
                 self.request_ok_only_step(st_of(st), method, None)?;
                 self.format_procedure_step(st_of(st), method, None)?;
             }
             Some(Value::TestControl(c)) => {
                 let c = control_of(c);
-                Self::split_page_used(&c.page);
                 self.request_ok_only_step(&c.page, method, Some(&c.target))?;
                 self.format_procedure_step(&c.page, method, Some(&c.target))?;
             }

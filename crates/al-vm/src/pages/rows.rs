@@ -1423,34 +1423,6 @@ impl Session {
         Ok(self.has_to_close(st, e, caption))
     }
 
-    /// Whether the row the page stands on was saved by New() below `anchor` and is not the row after `anchor` in key order. The
-    /// client keeps such a row where it was started (corpus:"LT P81 Page Temp Source"/RunModal_TempRecord_NewRow
-    /// RunModal_TempRecord_NewRow: N1 started below T1 shows as row 2), so key order and the client's order differ. A page that
-    /// serves its rows from OnFindRecord or OnNextRecord is not asked.
-    pub(super) fn saved_row_out_of_key_order(&mut self, st: &St, anchor: Vec<Value>) -> Result<bool, Signal> {
-        if self.declares(st, "onnextrecord") || self.declares(st, "onfindrecord") {
-            return Ok(false);
-        }
-        let rec = self.page_rec(st);
-        if self.stored_row(&rec)?.is_none() {
-            return Ok(false);
-        }
-        let saved = rec.borrow().fields.clone();
-        let table = self.table(&rec)?;
-        let saved_key = table.primary_key(&saved);
-        rec.borrow_mut().fields = anchor.into();
-        self.ret_used = true;
-        let mut pk = table.primary_key(&rec.borrow().fields);
-        let found = matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true));
-        let next_is_saved = found && {
-            self.ret_used = true;
-            matches!(self.record_op(RecordOp::Next, &rec, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0)
-                && Self::same_key(&table.primary_key(&rec.borrow().fields), &saved_key)
-        };
-        rec.borrow_mut().fields = saved;
-        Ok(found && !next_is_saved)
-    }
-
     /// A list page of its own opened with OpenNew whose cursor still stands on an untouched new row (the pinned moves off a line
     /// `New()` started below a row the page saved are in `leave_new_line.rs`, which runs first).
     pub(super) fn open_new_list_untouched(&self, st: &St) -> bool {
@@ -2359,7 +2331,9 @@ impl Session {
             PageMethod::FindNextField => (PageMethod::Next, PageMethod::Next),
             _ => (PageMethod::Previous, PageMethod::Previous),
         };
+        // The search reads each row it moves to (`split_move_read`).
         let mut at = self.page_move(st, first_step)?;
+        Self::split_move_read(st);
         // A search that had no row to look at (FindPreviousField on the first row) raises nothing (misc/lt-probes-needed-3/
         // corpus:"LT PnC TestPage Validation"/FindField_MissWithUnusedResult `previous`).
         let searched = matches!(at, Value::Boolean(true));
@@ -2369,6 +2343,7 @@ impl Session {
                 return Ok(Value::Boolean(true));
             }
             at = self.page_move(st, step)?;
+            Self::split_move_read(st);
         }
         match listed_at.filter(|_| self.walks_split_list(st)) {
             Some(line) => drop(self.split_land_on(st, line)?),

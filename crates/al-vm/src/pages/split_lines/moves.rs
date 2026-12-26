@@ -10,6 +10,7 @@
 //! `page_find_field`), `split_key_behind_blank_line` (by `page_go_to_key`).
 
 use super::*;
+use al_builtins::page_op::PageOp;
 
 /// Where a move leads in the list.
 enum Step {
@@ -81,6 +82,51 @@ impl Session {
         Ok(st.borrow().split.position(&key))
     }
 
+    /// The test calls `method` on a TestPage or on a control of one: the marks that wait for the row to be read are set now.
+    /// Taking `Filter` and its `SetFilter` and `SetCurrentKey` read no row: they read the rows again (`rows_read_again`).
+    pub(in crate::pages) fn split_value_used(&self, recv: Option<&Value>, method: PageOp) {
+        let st = match recv {
+            Some(Value::TestPage(st)) => st_of(st).clone(),
+            Some(Value::TestControl(c)) => control_of(c).page.clone(),
+            _ => return,
+        };
+        if std::mem::take(&mut st.borrow_mut().split.no_room_at_new) {
+            assume(Assumption::AutoSplitKeyListedLines);
+        }
+        let rereads = matches!(
+            method,
+            PageOp::TestPageFilter
+                | PageOp::TestPartFilter
+                | PageOp::TestFilterSetFilter
+                | PageOp::TestFilterSetCurrentKey
+        );
+        if !rereads {
+            Self::split_move_read(&st);
+        }
+    }
+
+    /// The row the last move landed on is read (`moved_unpinned`).
+    pub(in crate::pages) fn split_move_read(st: &St) {
+        if std::mem::take(&mut st.borrow_mut().split.moved_unpinned) {
+            assume(Assumption::AutoSplitKeyListedLines);
+        }
+    }
+
+    /// Only the test's calls can read page `st`: the test opened it with OpenEdit, and the host of a part declares no code
+    /// (the page itself declares none, `walks_split_list`).
+    fn split_read_by_test_only(&self, st: &St) -> bool {
+        let (host, part) = Self::tree_root(st);
+        let quiet_host = || {
+            let engine = self.engine();
+            self.page_declares_within(&host, &[], &[])
+                && page_of(&engine, &host).controls.iter().all(|c| {
+                    use ir::ControlKind::{Field, Group, Part};
+                    matches!(c.kind, Group | Field | Part) && c.triggers.is_empty()
+                })
+        };
+        Self::part_host_opened(st) == Some((true, PageMode::Edit, false, false)) && (part.is_none() || quiet_host())
+    }
+
     /// The move `how` along the list, after the line the page left was saved; `anchor` is the row that line was started below.
     /// `None`: the page does not walk its list, and the move reads the rows again.
     pub(in crate::pages) fn split_list_move(
@@ -109,8 +155,9 @@ impl Session {
             _ => None,
         };
         let key = to.and_then(|to| st.borrow().split.rows[to].clone());
-        let as_main = match (self.split_view_target(st, how, anchor)?, &key) {
-            (Some(Some(view)), Some(key)) => Self::same_key(&view, key),
+        let view = self.split_view_target(st, how, anchor)?;
+        let as_main = match (&view, &key) {
+            (Some(Some(view)), Some(key)) => Self::same_key(view, key),
             (Some(None), None) => true,
             _ => false,
         };
@@ -120,7 +167,12 @@ impl Session {
             return Ok(None);
         }
         if !as_main {
-            assume(Assumption::AutoSplitKeyListedLines);
+            // Both move to a row and answer Yes: nothing differs until that row is read.
+            if matches!(view, Some(Some(_))) && key.is_some() && self.split_read_by_test_only(st) {
+                st.borrow_mut().split.moved_unpinned = true;
+            } else {
+                assume(Assumption::AutoSplitKeyListedLines);
+            }
         } else if to.is_some_and(|to| to + 1 == st.borrow().split.rows.len()) {
             // The blank line below the last row, reached as in "Test Page New Row Line Tests".
             let split = &mut st.borrow_mut().split;
@@ -201,5 +253,33 @@ impl Session {
             assume(Assumption::AutoSplitKeyListedLines);
         }
         behind
+    }
+
+    /// Whether the row the page stands on was saved by New() below `anchor` and is not the row after `anchor` in key order. The
+    /// client keeps such a row where it was started (corpus:"LT P81 Page Temp Source"/RunModal_TempRecord_NewRow
+    /// RunModal_TempRecord_NewRow: N1 started below T1 shows as row 2), so key order and the client's order differ. A page that
+    /// serves its rows from OnFindRecord or OnNextRecord is not asked.
+    pub(in crate::pages) fn saved_row_out_of_key_order(&mut self, st: &St, anchor: Vec<Value>) -> Result<bool, Signal> {
+        if self.declares(st, "onnextrecord") || self.declares(st, "onfindrecord") {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        if self.stored_row(&rec)?.is_none() {
+            return Ok(false);
+        }
+        let saved = rec.borrow().fields.clone();
+        let table = self.table(&rec)?;
+        let saved_key = table.primary_key(&saved);
+        rec.borrow_mut().fields = anchor.into();
+        self.ret_used = true;
+        let mut pk = table.primary_key(&rec.borrow().fields);
+        let found = matches!(self.record_op(RecordOp::Get, &rec, &mut pk)?, Value::Boolean(true));
+        let next_is_saved = found && {
+            self.ret_used = true;
+            matches!(self.record_op(RecordOp::Next, &rec, &mut [Value::Integer(1)])?, Value::Integer(n) if n != 0)
+                && Self::same_key(&table.primary_key(&rec.borrow().fields), &saved_key)
+        };
+        rec.borrow_mut().fields = saved;
+        Ok(found && !next_is_saved)
     }
 }
