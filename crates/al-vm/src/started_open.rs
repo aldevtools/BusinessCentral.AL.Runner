@@ -64,6 +64,13 @@ struct Before {
 }
 
 impl Session {
+    /// Whether a guarded static `XmlPort.Import` inside a TryFunction runs where a cell measured it: directly in one whose result
+    /// is used, in a company-open subscriber of a started session (corpus-pr2655:"LT COS Tests", the XMLPORT cells; assumption
+    /// `started-session-company-open`).
+    pub(crate) fn import_in_try_measured(&self) -> bool {
+        self.background_session && self.opening_company && self.used_try_in_this_world()
+    }
+
     /// The steps the sessions `StartSession` starts from now on open their company with (al-testrun `started_open::plan`).
     pub fn set_started_open(&mut self, plan: Vec<OpenStep>) {
         self.started_open.plan = plan.into();

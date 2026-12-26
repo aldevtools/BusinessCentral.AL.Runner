@@ -234,3 +234,43 @@ fn a_later_test_carries_the_assumption_only_for_a_table_a_subscriber_wrote() {
     assert!(!reads("ReadOther"));
     assert!(reads("ReadSeen"));
 }
+
+/// A port that imports into a temporary table (`Temp`) or into a database table (`Rows`), called guarded in a TryFunction.
+const IMPORT: &str = r#"
+xmlport 50930 Temp { Direction = Import; UseRequestPage = false; schema { textelement(Root) { tableelement(T; Other) { UseTemporary = true; MinOccurs = Zero; fieldelement(Id; T.Id) { } } } } }
+xmlport 50931 Rows { Direction = Import; UseRequestPage = false; schema { textelement(Root) { tableelement(T; Other) { MinOccurs = Zero; fieldelement(Id; T.Id) { } } } } }
+table 50932 Doc { fields { field(1; Id; Integer) { } field(2; B; Blob) { } } keys { key(PK; Id) { } } }
+codeunit 50933 Importer
+{
+    [TryFunction] procedure Try(Port: Integer; Xml: Text; var R: Text)
+    var D: Record Doc temporary; I: InStream; O: OutStream;
+    begin
+        D.B.CreateOutStream(O, TextEncoding::UTF8); O.WriteText(Xml); D.B.CreateInStream(I, TextEncoding::UTF8);
+        R := Format(Xmlport.Import(Port, I), 0, 9);
+    end;
+    procedure Do(Port: Integer; Xml: Text): Text var R: Text; begin if not Try(Port, Xml, R) then exit('ERR'); exit(R); end;
+}
+"#;
+
+/// What `Starter.Start` answers when `body` runs in a subscriber of `event`, with the ports of [`IMPORT`] and `M: Codeunit Importer`.
+fn started_with_import(event: &str, body: &str) -> String {
+    let open = sub(50920, event, body).replace("I: Integer;", "I: Integer; M: Codeunit Importer;");
+    started(&[IMPORT.to_string(), open])
+}
+
+/// A guarded static import inside a TryFunction whose result is used, nothing pending, no row written (corpus-pr2655:"LT COS Tests",
+/// the XMLPORT cells). An import that writes rows or fails is not measured there: the session opens as if no subscriber had run.
+#[test]
+fn a_subscriber_of_a_started_session_imports_in_a_try_function() {
+    for event in ["OnCompanyOpen", "OnCompanyOpenCompleted"] {
+        let import = |port: u32, xml: &str| {
+            started_with_import(
+                event,
+                &format!("L.E := CopyStr(M.Do({port}, '{xml}'), 1, 80); L.Insert();"),
+            )
+        };
+        assert_eq!(import(50930, "<Root></Root>"), "true:true;run;", "{event}");
+        assert_eq!(import(50931, "<Root><T><Id>1</Id></T></Root>"), "true:run;", "{event}");
+        assert_eq!(import(50930, "<Root>"), "true:run;", "{event}");
+    }
+}
