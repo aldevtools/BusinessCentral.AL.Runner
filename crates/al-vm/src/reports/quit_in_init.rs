@@ -44,9 +44,7 @@ impl Session {
     pub(super) fn report_instance(&mut self, receiver: Option<Value>, how: InitQuit) -> Result<(Inst, bool), Signal> {
         match receiver {
             Some(Value::Codeunit(rc)) => {
-                if let Some(report) = self.engine.program.objects[rc.borrow().object as usize].report.as_ref() {
-                    dependency_items::require_pinned_entry(report, false)?;
-                }
+                self.admit_start(rc.borrow().object as usize, Start::Variable)?;
                 if how == InitQuit::StopsTakingDeferred && self.quit_deferred_on(&rc) {
                     return Ok((rc.clone(), self.take_deferred_quit(&rc)));
                 }
@@ -58,9 +56,13 @@ impl Session {
                 if std::mem::take(&mut rc.borrow_mut().rerun) {
                     rc.borrow_mut().initialized = false;
                 }
-                let quit = !rc.borrow().initialized && self.report_init(&rc)?;
-                if first && !quit && matches!(how, InitQuit::Refuses | InitQuit::Defers) {
-                    self.handler_first_use(&rc)?;
+                let starts = !rc.borrow().initialized;
+                let quit = starts && self.report_init(&rc)?;
+                if starts && !quit && matches!(how, InitQuit::Refuses | InitQuit::Defers) {
+                    self.used_first_without_start(&rc)?;
+                    if first {
+                        self.handler_first_use(&rc)?;
+                    }
                 }
                 match how {
                     InitQuit::Defers if quit => self.defer_quit(&rc).map(|()| (rc, false)),

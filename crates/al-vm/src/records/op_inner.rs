@@ -6,6 +6,7 @@
 use super::sql_range::ModifyCaller;
 use super::*;
 use crate::state::{UnpinnedLock, WriteOfAl};
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver,
@@ -83,7 +84,8 @@ impl Session {
             && !r.change_company_called
             && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
-            && r.view_assumptions.is_empty()
+            // `copy-filters-filter-group` says which group the record stands in, not that a filter may be missing.
+            && r.view_assumptions.iter().all(|a| *a == Assumption::CopyFiltersFilterGroup)
     }
 
     /// The read-side checks of a record operation before it runs: the unseeded-read, coverage and company-table refusals.
@@ -598,7 +600,7 @@ impl Session {
                 let row = rec.borrow().fields.clone();
                 // A unique secondary key refuses the row after its AutoIncrement value was taken
                 // (corpus:"Test AutoInc Explicit Key"/AutoInc_CallerKeyIntoAGapBelowCounter_DoesNotLowerIt, corpus:"Test AutoInc Explicit Key"/AutoInc_CallerLowKeyAfterDeleteAll_DoesNotLowerCounter).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None, of_al && !run && !keep_id)? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, None)? {
                     // A table whose statement-form Insert the platform queues (al-runner issue 8287): whether the unique key's
                     // error comes at the Insert or with the queue is not pinned.
                     if !self.ret_used && self.insert_is_queued(rec) {
@@ -892,7 +894,7 @@ impl Session {
                 }
                 // A unique secondary key refuses the write after the trigger (corpus
                 // record/TestCalcFieldsTruncateUniqueContracts.al:UniqueIndex_Violation_..., Modify).
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk), caller.direct(run))? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&pk))? {
                     Self::restore_row_version(rec, old_version);
                     Self::unstamp(rec, stamped);
                     return self.fail_unique(&t, unique_key, &row);
@@ -1870,8 +1872,8 @@ impl Session {
             }
             RecordOp::Rename => {
                 let from_al = std::mem::take(&mut self.tx.rename_from_al);
-                // The statement form of Rename called from AL code, read before the triggers run.
-                let (statement_from_al, rename_note) = (from_al && !self.ret_used, self.rename_note(rec, &t));
+                // Whether the caller uses the answer, read here: the code of the triggers and events overwrites `ret_used`.
+                let (result_used, rename_note) = (self.ret_used, self.rename_note(rec, &t));
                 let old_key = Self::sql_key(rec, &t, &rec.borrow().fields);
                 self.note_bulk_write(rec, &t, crate::state::TxWriteKind::Other, &old_key);
                 if !rec.borrow().temporary {
@@ -1986,8 +1988,14 @@ impl Session {
                 let (_, mark) = self.marked(|s| s.bump_row_version(&t, rec));
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
-                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk), false)? {
+                if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
                     Self::rename_taken_back(rec, old.clone(), mark_at_call);
+                    // A Rename raises whether or not its result is used, like onto an existing primary key below
+                    // (corpus-pr2778:"LT DKS Temporary Writes", "LT DKS Key Shapes"/DependencyAppEnabledKey).
+                    if result_used {
+                        assume(Assumption::RenameDuplicateRaisesWhenUsed);
+                    }
+                    self.ret_used = false;
                     return self.fail_unique(&t, unique_key, &row);
                 }
                 // A temporary row whose Insert stored a FlowFilter value (`flow_filter_positions`): what a Rename keeps is not pinned.
@@ -2087,7 +2095,7 @@ impl Session {
                             self.profile_after_rename(&t, &old_fields, &row)?;
                         }
                         if !same_key {
-                            self.propagate_rename(rec, &t, &refs, &old_fields, &row, statement_from_al)?;
+                            self.propagate_rename(rec, &t, &refs, &old_fields, &row, from_al && !result_used)?;
                             // The platform moves the record's links with system rights: a set without any grant on
                             // Record Link renames (corpus:"LT Y19 Perm Writes"
                             // Y19_P1_Rename, rename_rim), so the session's sets do not apply here (ADR-062).

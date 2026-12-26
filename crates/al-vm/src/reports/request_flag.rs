@@ -3,7 +3,7 @@
 use crate::Session;
 use crate::clientless::RequestWindow;
 use crate::reports::{Inst, Schema};
-use al_builtins::native::Signal;
+use al_builtins::native::{Signal, unsupported};
 use al_builtins::value::{Instance, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -40,6 +40,27 @@ impl Session {
             inst.borrow_mut().globals[schema.report().request_flag_slot] = Value::Integer(flag);
         }
         Ok(explicit)
+    }
+
+    /// Whether a `Run` of `inst` opens the request page: the variable's own `UseRequestPage(..)`
+    /// first, else the report's property, which is true when it is not declared
+    /// (reports/TestReportRuntimeContracts.al:416-440).
+    pub(super) fn report_shows_page(inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
+        match inst.borrow().globals[schema.report().request_flag_slot] {
+            Value::Integer(REQUEST_PAGE_ON) => Ok(true),
+            Value::Integer(REQUEST_PAGE_OFF) => Ok(false),
+            Value::Integer(
+                REQUEST_PAGE_OFF_UNPINNED_GETTER
+                | REQUEST_PAGE_UNPINNED_GETTER
+                | REQUEST_PAGE_ON_IN_HANDLER
+                | REQUEST_PAGE_OFF_IN_HANDLER,
+            ) => unsupported(format!(
+                "UseRequestPage of report \"{}\" after a static RunModal(id, false) or after an Execute of a variable \
+                 whose UseRequestPage was set (not pinned)",
+                schema.name()
+            )),
+            _ => Ok(schema.report().use_request_page != Some(false)),
+        }
     }
 
     /// What an `Execute` of report variable `inst` leaves in its request-page flag. The getter of a variable whose
