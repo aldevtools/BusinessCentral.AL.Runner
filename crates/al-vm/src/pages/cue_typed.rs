@@ -5,8 +5,8 @@
 //!
 //! Measured by corpus-pr2898:"LT CTR Cue Typed Reads" for a stored row, a row of blank values and no row, on a Card, a CardPart, a
 //! ListPart, a List and a Document opened as a TestPage of their own and on a CardPart a Card shows, for each type in a wide cuegroup
-//! on a Card, and on a Card and a List for a filter no row matches and a new row; for a page variable by corpus-pr2890:"LT GFI Other
-//! Kinds Tests"/CueSourcesCard_VarBool_AsBoolean and the tests around it. All of it runs under the assumption `cuegroup-typed-reads`.
+//! on a Card, and on a Card and a List for a filter no row matches and a new row; for a page variable by
+//! corpus-pr2890:"LT GFI Other Kinds Tests"/CueSourcesCard_VarBool_AsBoolean and the tests around it. All of it runs under the assumption `cuegroup-typed-reads`.
 //! In any other place the control keeps its own value.
 
 use super::cue_value::{cue_type_measured, is_longer_than_a_cue_shows};

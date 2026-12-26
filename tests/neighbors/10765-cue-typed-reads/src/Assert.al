@@ -5,4 +5,10 @@ codeunit 60021 Assert
         if Expected <> Actual then
             Error('%1: expected %2, was %3', Msg, Expected, Actual);
     end;
+
+    procedure IsTrue(Condition: Boolean; Msg: Text)
+    begin
+        if not Condition then
+            Error(Msg);
+    end;
 }
