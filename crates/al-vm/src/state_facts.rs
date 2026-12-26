@@ -105,16 +105,18 @@ impl Session {
     /// How often the session committed (a record's own read is current against it, `state_render.rs`) and what the last
     /// Commit left that a later test reads: whether it made writes durable (`MinimumActiveRowVersion`), the transaction
     /// type and phase (`CurrentTransactionType`), the lock timeout, a rollback since, and whether the store changed since
-    /// (`Session::stale_verdict`).
+    /// (`Session::stale_verdict`). Not `steps`: a test method starts with none (`Session::start_test_transaction`).
     fn transaction_line(&self) -> String {
         let tx = &self.tx;
         format!(
-            "transaction commits {} last commit wrote {} type {} {} phase {} lock timeout {} {} rolled back {} changed since {}",
+            "transaction commits {} last commit wrote {} type {} {} of None {} phase {} plain report ran {} lock timeout {} {} rolled back {} changed since {}",
             self.commits,
             tx.last_commit_wrote,
             tx.transaction_type,
             content(&tx.type_origin),
+            content(&tx.none_type),
             content(&tx.phase),
+            tx.plain_report_ran,
             tx.lock_timeout,
             tx.lock_timeout_duration,
             tx.rolled_back,

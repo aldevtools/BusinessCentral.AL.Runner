@@ -208,6 +208,8 @@ impl crate::Session {
             read_started: _,
             // A database read sets it too, and every write shows in `writes` or the isolated storage.
             calls: _,
+            // Tells apart the calls `TxState::steps` is made of.
+            own_calls: _,
         } = &self.tx.open;
         // The reads of an open transaction that began at a rollback that main's rollback rule saw, as before the reads of every
         // open transaction were noted: a read the rule did not see changes nothing here.

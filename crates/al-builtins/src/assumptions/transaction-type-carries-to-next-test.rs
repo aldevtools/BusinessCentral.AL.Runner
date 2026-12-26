@@ -1,11 +1,13 @@
 TransactionTypeCarriesToNextTest => {
     id: "transaction-type-carries-to-next-test",
-    assumed: "A test method starts with the Database.CurrentTransactionType the test method before it in the codeunit left, not UpdateNoLocks: Browse, Snapshot and Report as well, and an Update report at the start of the test after one that left Update enters no transaction world. Marked where AL code reads such a carried type, Update as well (a CurrentTransactionType read or set, an Update report run without its request page), until a set that takes effect or a Commit at Update (Update carried into a test that commits and writes is pinned: corpus:\"Probe ClearAll TxType\"/CurrentTransactionType_AfterAWrite_IsUpdate_AndASetIsIgnored). Only a type a test method of the same codeunit left carries: the first test method starts at UpdateNoLocks whatever install code left (the file header of corpus:\"Probe ClearAll TxType\"), and a set to another type at its start, before a Commit or the rollback of an asserterror in the code of the test, is refused (whether the test runner's transaction has started there depends on the runner and on what ran before it: the description of corpus pull request 1520).",
-    tests: "The outside reporter's repro (al-runner issue 8606).",
-    probe: "session-system/TxTypeNextTestMethod.al of corpus pull request 1488, TxN01 to TxN12 (Browse, Snapshot, Report and Update left by a set after a Commit, Browse with a read after the set, Snapshot a Commit kept; the type at the next test's start, and an Update report there), green on a local Business Central container and in the corpus pull request's CI on every supported major.",
+    assumed: "A test method starts with the Database.CurrentTransactionType the test method before it in the codeunit left, also where no pinned case reads it (al-vm `Session::test_method_ended`): the test before ended at Update with a read, a write, a lock, a rollback or a Codeunit.Run, set the type in a trigger, a subscriber, a TryFunction, a Codeunit.Run or an asserterror, or left the type of an earlier test as it was, or under TransactionModel AutoRollback, or the next one runs under it. A test under TransactionModel None starts with the type the last such test left, and the test after it starts with UpdateNoLocks. Marked where AL code reads such a type (a CurrentTransactionType read or set, an Update report run without its request page), until a set that takes effect or a Commit at Update. Marked too, but not in the probe: a test before that ended with a read, a lock or a report at Snapshot, Browse or Report (Browse with a read is pinned), one that failed or did not run, and a test isolation other than Codeunit. (Pinned: a set to Browse, Snapshot, Report or Update as the last step, a read after Browse, a Commit after Snapshot, corpus:\"TxU Type Next Test\".)",
+    tests: "None known.",
+    probe: "session-system/transaction-type/TxTypeOtherStates.al of corpus pull request 2891, codeunit TxO Type Next Test.",
     awaiting: Awaiting {
-        issues: &[8606],
-        cases: &[r#"corpus-pr1488:"TxU Type Next Test""#],
-        since: "2026-11-21",
+        issues: &[10765],
+        cases: &[
+            r#"corpus-pr2891:"TxO Type Next Test""#,
+        ],
+        since: "2026-12-26",
     },
 }

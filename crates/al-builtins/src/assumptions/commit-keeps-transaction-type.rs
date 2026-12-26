@@ -1,11 +1,13 @@
 CommitKeepsTransactionType => {
     id: "commit-keeps-transaction-type",
-    assumed: "A Commit keeps Database.CurrentTransactionType: the transaction after it has the type the transaction before it had, UpdateNoLocks, Snapshot, Browse or Report as well as Update. Marked where AL code reads a type a Commit kept other than Update (a CurrentTransactionType read or set, an Update report run without its request page), also in a later test method that carried it, together with every other assumption the type rests on. (A Commit at Update reads Update after it: corpus:\"Probe System Enum Members\"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit; it clears the mark.)",
-    tests: "Library - Manufacturing.RefreshProdOrder reads the type right after its first Commit and sets it back after its second (al-runner issue 8605).",
-    probe: "record/TxTypeUpdateReport.al of corpus pull request 1488, cells TxU21 to TxU26 and TxU34 to TxU38 (a type set at the test's start, an Insert, a FindFirst or nothing, one or two Commits, then the type), TxU07, TxU08, TxU19 and TxU20 (an Update report after a Commit at UpdateNoLocks); green on a local Business Central container and in the corpus pull request's CI on every supported major.",
+    assumed: "A Commit keeps Database.CurrentTransactionType also outside the pinned states (al-vm `Session::commit_keeps_type_pinned`): at UpdateNoLocks after a read or a Modify, after a lock, a rollback, a report, a Codeunit.Run, a query, an isolated storage or a number sequence call at any type, inside an asserterror, in a codeunit's first test method, under TransactionModel None, and where the Commit runs in a trigger, an event subscriber, a Codeunit.Run, a report or a TryFunction. Marked where AL code reads such a type (a CurrentTransactionType read or set, an Update report run without its request page), also in a later test method that carried it. Marked too, but not in the probe: a Commit after a call of a page or an XmlPort, and one in install or login code, a page, a handler. (Pinned: corpus:\"TxU Update Report Tx\"/TxU21_TypeAfterCommit_DefaultWrite and its siblings; at Update every Commit, corpus:\"Probe System Enum Members\"/CurrentTransactionType_SetAfterReadOnlyAndAfterCommit.)",
+    tests: "None known.",
+    probe: "session-system/transaction-type/TxTypeOtherStates.al of corpus pull request 2891, codeunit TxO Commit Type.",
     awaiting: Awaiting {
-        issues: &[8605],
-        cases: &[r#"corpus-pr1488:"TxU Update Report Tx""#],
-        since: "2026-11-21",
+        issues: &[10765],
+        cases: &[
+            r#"corpus-pr2891:"TxO Commit Type""#,
+        ],
+        since: "2026-12-26",
     },
 }

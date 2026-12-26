@@ -1,0 +1,191 @@
+table 50100 "NB TT Row"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; "Commit Now"; Boolean)
+        {
+            trigger OnValidate()
+            begin
+                Commit();
+            end;
+        }
+        field(3; "Other No."; Integer) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+
+    trigger OnInsert()
+    var
+        Other: Record "NB TT Row";
+    begin
+        Other."Entry No." := "Other No.";
+        Other.Insert();
+    end;
+}
+
+report 50101 "NB TT Commit Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnPreReport()
+    begin
+        Commit();
+    end;
+}
+
+report 50102 "NB TT Plain Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+}
+
+report 50103 "NB TT Update Report"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+    TransactionType = Update;
+
+    trigger OnPreReport()
+    var
+        Marker: Record "NB TT Row";
+    begin
+        Marker."Entry No." := MarkerNo;
+        Marker.Insert();
+    end;
+
+    var
+        MarkerNo: Integer;
+
+    procedure SetMarker(NewMarkerNo: Integer)
+    begin
+        MarkerNo := NewMarkerNo;
+    end;
+}
+
+codeunit 50104 "NB TT Committer"
+{
+    trigger OnRun()
+    begin
+        Commit();
+    end;
+
+    procedure CommitNow()
+    begin
+        Commit();
+    end;
+
+    [TryFunction]
+    procedure TryCommit()
+    begin
+        Commit();
+    end;
+}
+
+query 50106 "NB TT Rows"
+{
+    elements
+    {
+        dataitem(Row; "NB TT Row")
+        {
+            column(EntryNo; "Entry No.") { }
+        }
+    }
+}
+
+table 50110 "NB TT Content"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Content; Blob) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+page 50108 "NB TT Row List"
+{
+    PageType = List;
+    SourceTable = "NB TT Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Entry No."; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+xmlport 50109 "NB TT Row Export"
+{
+    Direction = Export;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB TT Row")
+            {
+                MinOccurs = Zero;
+                fieldelement(EntryNo; Row."Entry No.") { }
+            }
+        }
+    }
+}
+
+codeunit 50107 "NB TT Setter"
+{
+    trigger OnRun()
+    begin
+        CurrentTransactionType(TransactionType::Update);
+    end;
+
+    [TryFunction]
+    procedure TrySet()
+    begin
+        CurrentTransactionType(TransactionType::Update);
+    end;
+}
+
+codeunit 50108 "NB TT Empty"
+{
+}
+
+codeunit 50105 "NB TT Check"
+{
+    procedure TypeIs(Expected: Text)
+    begin
+        if Format(CurrentTransactionType()) <> Expected then
+            Error('type %1, expected %2', CurrentTransactionType(), Expected);
+    end;
+
+    procedure CodeIs(Expected: Text)
+    begin
+        if GetLastErrorCode() <> Expected then
+            Error('code %1, expected %2', GetLastErrorCode(), Expected);
+    end;
+
+    procedure SetBack()
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::UpdateNoLocks);
+    end;
+}

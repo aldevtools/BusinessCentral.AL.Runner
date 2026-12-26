@@ -258,6 +258,7 @@ mod xmlports;
 mod xrec_blobs;
 pub use install_left::InstallLeft;
 pub use resource_reads::{ResourceReads, TextsRead};
+pub use transaction_type::TypeLeft;
 pub use transactions::TxModel;
 pub use ui::{UiHandler, UiKind, Unexecuted};
 
@@ -1877,6 +1878,7 @@ impl Session {
         let runner_tx = self.tx.open.runner_tx;
         self.end_open_transaction();
         self.tx.open.runner_tx = runner_tx;
+        self.tx.steps = Default::default();
         self.tx.rolled_back = true;
         self.isolated_storage = self.isolated_committed.clone();
         self.demo_written.rollback();

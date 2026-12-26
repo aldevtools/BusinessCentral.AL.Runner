@@ -445,7 +445,7 @@ pub(crate) fn tx_not_as_new(tx: &crate::state::TxState) -> Option<&'static str> 
 
 /// [`tx_not_as_new`]'s rows: the state of a call in progress, with no comparable form (`reads::Stop::AsNew`), and the
 /// stale-buffer rule's rollback marks ([`STALE_RULE`]). Not checked: what a Commit leaves for a later test to read
-/// (`phase`, `transaction_type`, `type_origin`, `lock_timeout`, `lock_timeout_duration`, `committed_row_version`,
+/// (`phase`, `steps`, `plain_report_ran`, `transaction_type`, `type_origin`, `lock_timeout`, `lock_timeout_duration`, `committed_row_version`,
 /// `commit_counter`, `write_counts`, `followed`, `ended`, `rolled_back`, `last_commit_wrote`), which the callers decide: no transaction is
 /// open and no call left anything behind.
 fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
@@ -453,8 +453,11 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
         tx_world,
         commit_behavior,
         phase: _,
+        steps: _,
+        plain_report_ran: _,
         transaction_type: _,
         type_origin: _,
+        none_type,
         test_ended,
         runner_tx_rolled_back,
         lock_timeout: _,
@@ -495,6 +498,7 @@ fn tx_rows(tx: &crate::state::TxState) -> Vec<reads::Read> {
     vec![
         reads::as_new(*tx_world == fresh.tx_world, "tx.tx_world"),
         reads::as_new(!test_ended, "tx.test_ended"),
+        reads::as_new(*none_type == fresh.none_type, "tx.none_type"),
         reads::as_new(!runner_tx_rolled_back, "tx.runner_tx_rolled_back"),
         reads::as_new(*commit_behavior == fresh.commit_behavior, "tx.commit_behavior"),
         reads::elsewhere(rollback_unpinned.is_none(), "tx.rollback_unpinned", STALE_RULE),

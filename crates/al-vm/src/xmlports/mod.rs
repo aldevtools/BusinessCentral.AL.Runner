@@ -207,6 +207,7 @@ impl Session {
         args: &[Value],
         ret_used: bool,
     ) -> Result<Value, Signal> {
+        self.note_page_or_xmlport_step();
         match id {
             ids::XMLPORT_SETSOURCE_1 | ids::XMLPORT_SETDESTINATION_1 => {
                 let inst = self.xp_instance(receiver)?;
