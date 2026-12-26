@@ -1,4 +1,4 @@
-# BC 28.5 measured these shapes with other object names; the results are those of the corpus probe (branch 11405-saveas-record-argument).
+# BC 28.5 measured these shapes with other object names; the results are those of the corpus probe (corpus PR 2894).
 # key	entry
 SOR Static Tests::Word_Xml_RefOther_Used	ASSUMED saveas-record-argument
 SOR Static Tests::Word_Xml_RefOther_Statement	ASSUMED saveas-record-argument
