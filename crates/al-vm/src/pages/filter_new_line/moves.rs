@@ -139,7 +139,7 @@ impl Session {
 
     /// `New()`. From a line below rows the page starts its new row from the last row of the view, whose values are the xRec of
     /// OnNewRecord, and the line stays the one of these rules (the `_New_First_Next`, `_New_Next` and `_New_Nothing` cells;
-    /// corpus pull request 2914, the group e cells). From a row, on a page of `FilterLine::main_refuses`, it starts it from
+    /// BC 28.5, probe app Probe11972R3, not in a corpus pull request yet: the e_ cells). From a row, on a page of `FilterLine::main_refuses`, it starts it from
     /// that row (the `_New` cells of groups b and c).
     pub(in crate::pages) fn filter_line_new(&mut self, st: &St) -> Result<Value, Signal> {
         let Some(mut line) = st.borrow_mut().filter_line.take() else {
@@ -153,9 +153,13 @@ impl Session {
         if line.cursor.is_some() && !line.main_refuses {
             return self.new_action(st);
         }
-        if !self.line_unseen(st, &line) {
+        // OnNewRecord sees another xRec than before these rules. Else the line owes the id: a value typed on it answers as
+        // before them and takes none.
+        let seen = line.main_refused() || self.new_record_reads_row(st);
+        if seen {
             assume(Assumption::ListHeaderFilterNewLine);
         }
+        let owes = !seen && !self.line_unseen(st, &line);
         if let Some(row) = from {
             let last = st.borrow().window.last().map(|w| w.key.clone());
             let last = match last {
@@ -169,7 +173,7 @@ impl Session {
         if s.open && s.cursor == Cursor::NewLine {
             s.placeholder_line = true;
             line.stood = Stood::Started;
-            (line.cursor, line.server, line.owes_id) = (None, None, false);
+            (line.cursor, line.server, line.owes_id) = (None, None, owes);
             s.filter_line = Some(line);
         }
         Ok(answer)

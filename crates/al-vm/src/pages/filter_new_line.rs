@@ -216,7 +216,7 @@ impl Session {
     /// codeunit 83939 "HFP Tests"). The calls with a rule:
     /// - Close, wherever the page stands (Close on the line runs no trigger, corpus pull request 2850,
     ///   RecNew_ThreeRows_Close);
-    /// - OK, which closes the page the same way (corpus pull request 2914, the `_OK` cells);
+    /// - OK, which closes the page the same way (BC 28.5, probe app Probe11972R3, not in a corpus pull request yet: the `_OK` cells);
     /// - on the line: Next, First, and a SetValue or an action, which `filter_line_call_ends` takes as without a rule when
     ///   nothing served it; on the line `New()` started no SetValue;
     /// - on a row of such a page: Next, First and Previous (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four, and corpus pull
@@ -304,7 +304,9 @@ impl Session {
                 TestCall::Page(Last) => false,
                 _ => line.owes_id && !change,
             };
-        if differs {
+        // On the line `New()` started, every step but a SetValue or an action.
+        let owed = on_line && matches!(line.stood, Stood::Started) && line.owes_id && !change;
+        if differs || owed {
             assume(Assumption::ListHeaderFilterNewLine);
         }
         if let Some(line) = &mut st.borrow_mut().filter_line {
@@ -574,8 +576,8 @@ impl Session {
             FilterExpr::Range(Some(a), Some(b)) => Self::same_values(std::slice::from_ref(a), std::slice::from_ref(b)),
             _ => false,
         };
-        // A filter the OnValidate left as it was may have any form (corpus pull request 2914, the VN, VB, ON and OB cells: a
-        // SourceTableView filter, and one of OnOpenPage next to it, change nothing).
+        // A filter the OnValidate left as it was may have any form (BC 28.5, probe app Probe11972R3, not in a corpus pull request yet:
+        // the b_VN, b_VB, b_ON and b_OB cells: a SourceTableView filter, and one of OnOpenPage next to it, change nothing).
         let same_filter_before = |f: &FieldFilter| crate::records::has_filter(&start.filters, f);
         // The Clear cells of `list-header-filter-new-line`.
         let filled = st.borrow().filter_line.as_ref().is_some_and(|l| l.bookmark.is_some());
@@ -736,6 +738,13 @@ impl Session {
         let ext = control.ext_triggers.iter();
         let ext = ext.filter(|(n, ..)| n == "onbeforevalidate" || n == "onaftervalidate");
         self.code_reads_row(st, own.chain(ext.map(|(_, e, r)| (*e, *r))).collect())
+    }
+
+    /// Whether the code of a new record reads the row Rec or xRec holds. A subscriber of its event gets both.
+    fn new_record_reads_row(&self, st: &St) -> bool {
+        let object = st.borrow().object as usize;
+        self.engine().events.is_subscribed(object, "onnewrecordevent")
+            || self.code_reads_row(st, self.page_code(st, &["onnewrecord"]))
     }
 
     /// Whether the code of a close reads the row Rec holds. A subscriber of its events gets Rec.
@@ -957,8 +966,7 @@ impl Session {
         self.current_record_trigger(st, before)
     }
 
-    /// The page shows its new-row line: OnNewRecord, whose xRec is the last row of the view (corpus pull request 2914, the
-    /// group e cells), then OnAfterGetCurrRecord for the blank Rec. The state is off the page here, so `end_filter_line`
+    /// The page shows its new-row line: OnNewRecord, whose xRec is the last row of the view (BC 28.5, probe app Probe11972R3, not in a corpus pull request yet: the e_ cells), then OnAfterGetCurrRecord for the blank Rec. The state is off the page here, so `end_filter_line`
     /// does not see it.
     fn client_line(&mut self, st: &St, line: &mut FilterLine) -> Result<(), Signal> {
         let last = st.borrow().window.last().map(|w| w.shown.clone());

@@ -1,5 +1,5 @@
 //! An action on the line of `filter_new_line.rs` whose code assigns fields of Rec, on a page without OnNewRecord whose new
-//! row the view does not hold (corpus pull request 2914, the group d cells of codeunit "NLM d Tests"). By what the code asks of `CurrPage`:
+//! row the view does not hold (BC 28.5, probe app Probe11972R3, not in a corpus pull request yet: the d_ cells). By what the code asks of `CurrPage`:
 //! - nothing, or `Update(true)`: the page stores the line as a new row and goes to the row of the view at the place of the
 //!   stored key: the nearest one after it, else the last one;
 //! - `SaveRecord`: the page stores the row and stays on an empty line;
