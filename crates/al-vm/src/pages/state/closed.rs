@@ -69,6 +69,12 @@ closed_check! {
     unmeasured_new_line_call: !*unmeasured_new_line_call,
     moved_since_open: !*moved_since_open,
     seen_visible: !*seen_visible,
+    shown_since_open: !*shown_since_open,
+    read_at_unchanged_link: !*read_at_unchanged_link,
+    host_key_read: {
+        let _ = host_key_read; // bookkeeping, not state a test can observe
+        true
+    },
     visible_at_sync: !*visible_at_sync,
     journal_turned: journal_turned.is_none(),
     journal_stayed: !*journal_stayed,
@@ -417,6 +423,7 @@ closed_check! {
     open_end: open_end.is_none(),
     open_writes: open_writes.is_none(),
     updates_asked: *updates_asked == 0,
+    row_trigger_ask: !*row_trigger_ask,
     asked_before_first_read: !*asked_before_first_read,
     object_opened_before: !*object_opened_before,
     part_row_read_deferred: !*part_row_read_deferred,

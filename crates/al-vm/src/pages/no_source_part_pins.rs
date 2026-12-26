@@ -12,7 +12,7 @@
 //!   reporter's run on a Business Central container (the issue's bc-container.txt). Name slots of the reporter's cell:
 //!   `«T»` the host's table, `«P»` the part page. A control's OnValidate is served only this way;
 //! - an action's ask on other pages, in the shape the cells of corpus PRs 1980, 2427 and 2512 agree on
-//!   (`measured_shape`).
+//!   (`measured_shape`), and beside row triggers in one more shape (`no_source_part_row_triggers.rs`).
 //!
 //! The probe's hidden part (cell 13) never reaches this gate: `keep_part_view` returns before it. Entry point:
 //! `Session::no_source_part_own_update` (by `keep_part_view`).
@@ -155,7 +155,7 @@ const REPORTER_TABLE: [&str; 4] = [
 /// How the host opened, on the routes the cells measure. Every route requires the host still as it opened
 /// (`PageState::still_as_opened`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Route {
+pub(super) enum Route {
     /// The test's own OpenView.
     View,
     /// The test's own OpenEdit.
@@ -522,7 +522,7 @@ fn routes(page_type: &str, has_source: bool) -> &'static [Route] {
 }
 
 /// The row and find triggers no page shown as a part, at any depth below the host, may declare in `measured_shape`.
-const ROW_TRIGGERS: [&str; 4] = [
+pub(super) const ROW_TRIGGERS: [&str; 4] = [
     "onaftergetcurrrecord",
     "onaftergetrecord",
     "onfindrecord",
@@ -549,7 +549,12 @@ impl Session {
     /// `CurrPage.Update` of part `part` over no table, asked from an action or a control's OnValidate of its host `host` (see
     /// the module): served when the pages are a measured cell's and the route and the ask are measured on them; refused
     /// otherwise.
-    pub(in crate::pages) fn no_source_part_own_update(&mut self, part: &St, host: &St) -> Result<(), Signal> {
+    pub(in crate::pages) fn no_source_part_own_update(
+        &mut self,
+        part: &St,
+        host: &St,
+        save: bool,
+    ) -> Result<(), Signal> {
         let route = Self::no_source_part_route(host);
         let asked = self.no_source_part_asked(host);
         let cell = match (route, &asked, self.no_source_part_cell(part, host)) {
@@ -557,7 +562,10 @@ impl Session {
             _ => false,
         };
         let shape = matches!(asked, Some(Asked::Action(_)))
-            && route.is_some_and(|route| self.measured_shape(part, host, route));
+            && !cell
+            && route.is_some_and(|route| {
+                self.measured_shape(part, host, route) || self.row_trigger_shape(part, host, route, save)
+            });
         if !cell && !shape {
             return unsupported(format!(
                 "CurrPage.Update of a part without a source table, asked from its host, in a shape no cell of {PROBE} or \

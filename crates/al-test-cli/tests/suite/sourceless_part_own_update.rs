@@ -306,6 +306,354 @@ fn a_part_shown_after_the_open_by_the_hosts_row_trigger_is_served() {
     assert_served(PAGES, SHOWN_LATER, "NSP Shown Later");
 }
 
+const SIBLINGS: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/SiblingTriggers.al");
+const SIB: &str = "NSP Sib Triggers";
+
+const EXT_AGCR: &str = "    trigger OnAfterGetCurrRecord()\n    begin\n        ShowPart := true;";
+const HAND_OVER: &str = "CurrPage.Added.Page.SetMessage(Rec.Message);";
+
+/// `SIBLINGS` with an action of the page extension that runs `body`, invoked in place of the host's.
+fn with_action(body: &str) -> String {
+    with_action_in(SIBLINGS, body)
+}
+
+fn with_action_in(base: &str, body: &str) -> String {
+    let action = format!(
+        "    actions\n    {{\n        addlast(Processing)\n        {{\n            action(Ask)\n            {{\n                \
+         ApplicationArea = All;\n\n                trigger OnAction()\n                begin\n                    \
+         {body}\n                end;\n            }}\n        }}\n    }}\n\n{EXT_AGCR}"
+    );
+    let added = changed_in(base, EXT_AGCR, &action);
+    changed_in(&added, "Doc.Noop.Invoke();", "Doc.Ask.Invoke();")
+}
+
+/// The measured shapes: the routes, hosts and siblings of the Sib_* cells, and the ask from an action's body.
+#[test]
+fn a_host_and_parts_with_row_triggers_are_served() {
+    assert_served(PAGES, SIBLINGS, SIB);
+    for (label, changed) in [
+        ("OpenView", changed_in(SIBLINGS, "Doc.OpenEdit();", "Doc.OpenView();")),
+        ("card", changed_in(SIBLINGS, "PageType = Document;", "PageType = Card;")),
+        ("no host trigger", changed_in(SIBLINGS, HOST_AGR, "}\n\npageextension")),
+        (
+            "a sourceless FactBox",
+            changed_in(
+                SIBLINGS,
+                "        area(FactBoxes)\n        {\n",
+                "        area(FactBoxes)\n        {\n            part(Quiet; \"NSP Quiet Part\") { ApplicationArea = All; }\n",
+            ),
+        ),
+        ("action", with_action(HAND_OVER)),
+        ("subform only", changed_in(SIBLINGS, BOX_PART, "")),
+        ("FactBox only", changed_in(SIBLINGS, LINES_PART, "")),
+    ] {
+        let (outcome, marks) = only_test_in(PAGES, &changed, SIB);
+        assert!(matches!(outcome, Outcome::Pass), "{label}: {outcome:?}");
+        assert_eq!(marks, vec![A], "{label}");
+    }
+}
+
+const FACTBOXES: &str = "        area(FactBoxes)\n        {\n";
+const SECOND_EXT: &str = "\npageextension 79946 \"NSP Sib Doc Ext2\" extends \"NSP Sib Doc\"\n{\n    trigger OnAfterGetCurrRecord()\n    \
+begin\n    end;\n}\n";
+
+/// `SIBLINGS` with a second part the extension adds that shows as `ShowOther` says.
+fn with_second_hidden(show: &str) -> String {
+    let part = changed_in(
+        SIBLINGS,
+        "        addlast(FactBoxes)\n        {\n",
+        "        addlast(FactBoxes)\n        {\n            part(Other; \"NSP Message Part\") { ApplicationArea = All; Visible = ShowOther; }\n",
+    );
+    let var = changed_in(
+        &part,
+        "        ShowPart: Boolean;",
+        "        ShowPart: Boolean;\n        ShowOther: Boolean;",
+    );
+    changed_in(
+        &var,
+        "        ShowPart := true;",
+        &format!("        ShowPart := true;\n        ShowOther := {show};"),
+    )
+}
+
+/// `link` with the measured pair of link fields, an Integer and a Text, in place of its one.
+fn two_fields(link: &str) -> String {
+    link.replace("\"No.\" = field(\"No.\")", "Num = field(Num), Message = field(Message)")
+}
+
+/// The Cnt_* cells have two and three of each thing beside the asking part, and links of two `field()` entries.
+#[test]
+fn more_than_one_of_each_beside_the_part_is_served() {
+    let second = |of: &str, name: &str| {
+        let added = changed_in(of, &format!("part({name};"), &format!("part({name}2;"));
+        format!("{of}{added}")
+    };
+    for (label, changed) in [
+        (
+            "two subforms",
+            changed_in(SIBLINGS, LINES_PART, &second(LINES_PART, "Lines")),
+        ),
+        (
+            "two list FactBoxes",
+            changed_in(SIBLINGS, BOX_PART, &second(BOX_PART, "Box")),
+        ),
+        (
+            "two sourceless FactBoxes",
+            changed_in(
+                SIBLINGS,
+                FACTBOXES,
+                &format!(
+                    "{FACTBOXES}            part(Quiet; \"NSP Quiet Part\") {{ ApplicationArea = All; }}\n            \
+                     part(Quiet2; \"NSP Quiet Part\") {{ ApplicationArea = All; }}\n"
+                ),
+            ),
+        ),
+        ("two link fields", changed_in(SIBLINGS, BOX_LINK, &two_fields(BOX_LINK))),
+        ("a second hidden part", with_second_hidden("false")),
+        ("a second extension", format!("{SIBLINGS}{SECOND_EXT}")),
+        (
+            "three list FactBoxes",
+            changed_in(
+                SIBLINGS,
+                BOX_PART,
+                &format!(
+                    "{}{}",
+                    second(BOX_PART, "Box"),
+                    BOX_PART.replace("part(Box;", "part(Box3;")
+                ),
+            ),
+        ),
+    ] {
+        let (outcome, marks) = only_test_in(PAGES, &changed, SIB);
+        assert!(matches!(outcome, Outcome::Pass), "{label}: {outcome:?}");
+        assert_eq!(marks, vec![A], "{label}");
+    }
+}
+
+/// No cell shows the second hidden part, or asks from the second extension.
+#[test]
+fn another_hidden_part_shown_or_another_extension_asking_is_refused() {
+    let (outcome, marks) = only_test_in(PAGES, &with_second_hidden("true"), SIB);
+    assert_refused_by_the_gate("second hidden part shown", &outcome, &marks);
+    let shows = format!("ShowOther := true;\n                    {HAND_OVER}");
+    let asking_action = with_action_in(&with_second_hidden("false"), &shows);
+    let (outcome, marks) = only_test_in(PAGES, &asking_action, SIB);
+    assert_refused_by_the_gate("shown by the asking action", &outcome, &marks);
+    // Shown by an earlier action, still shown when the next one starts, hidden by the asking action before it asks.
+    let earlier = changed_in(&asking_action, &format!("                    {HAND_OVER}\n"), "");
+    let earlier = changed_in(&earlier, "        ShowOther := false;\n", "");
+    // Only `Later` asks: not the extension's trigger, which would refuse on the visible part first.
+    let earlier = changed_in(&earlier, &format!("        {HAND_OVER}\n"), "");
+    let earlier = changed_in(
+        &earlier,
+        "Doc.Ask.Invoke();",
+        "Doc.Ask.Invoke();\n        Doc.Noop.Invoke();\n        Doc.Later.Invoke();",
+    );
+    let later = format!(
+        "            action(Later)\n            {{\n                ApplicationArea = All;\n\n                trigger OnAction()\n                \
+         begin\n                    ShowOther := false;\n                    {HAND_OVER}\n                end;\n            }}\n            action(Ask)\n"
+    );
+    let earlier = changed_in(&earlier, "            action(Ask)\n", &later);
+    let (outcome, marks) = only_test_in(PAGES, &earlier, SIB);
+    assert_refused_by_the_gate("shown by an earlier action", &outcome, &marks);
+    let second_asks = changed_in(SECOND_EXT, "    begin\n", &format!("    begin\n        {HAND_OVER}\n"));
+    let quiet_first = changed_in(SIBLINGS, &format!("        {HAND_OVER}\n"), "");
+    let (outcome, marks) = only_test_in(PAGES, &format!("{quiet_first}{second_asks}"), SIB);
+    assert_refused_by_the_gate("second extension asks", &outcome, &marks);
+}
+
+/// Sib_All_AGCR_UpdTrue_GoTo_PartFollowsRow measures `Update(true)` from the extension's OnAfterGetCurrRecord.
+#[test]
+fn an_update_true_beside_row_triggers_is_served() {
+    let saving = changed("CurrPage.Update(false);", "CurrPage.Update(true);");
+    assert_served(&saving, SIBLINGS, SIB);
+    let view = changed_in(SIBLINGS, "Doc.OpenEdit();", "Doc.OpenView();");
+    let (outcome, marks) = only_test_in(&saving, &view, SIB);
+    assert_refused_by_the_gate("Update(true) after OpenView", &outcome, &marks);
+}
+
+const BOX_PART: &str = "            part(Box; \"NSP Sib Box\")\n            {\n                ApplicationArea = All;\n                SubPageLink = \"No.\" = field(\"No.\");\n            }\n";
+const LINES_PART: &str = "            part(Lines; \"NSP Sib Lines\")\n            {\n                ApplicationArea = All;\n                SubPageLink = \"No.\" = field(\"No.\");\n            }\n";
+const BOX_LINK: &str = "part(Box; \"NSP Sib Box\")\n            {\n                ApplicationArea = All;\n                SubPageLink = \"No.\" = field(\"No.\")";
+const LINES_LINK: &str = "part(Lines; \"NSP Sib Lines\")\n            {\n                ApplicationArea = All;\n                SubPageLink = \"No.\" = field(\"No.\")";
+const HOST_AGR: &str = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npageextension";
+const BOX_AGCR: &str = "    trigger OnAfterGetCurrRecord()\n    begin\n    end;\n}\n\npage 79942";
+const LINES_AGR: &str = "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npage 79941";
+
+/// One fact changed away from the measured shape each.
+#[test]
+fn unmeasured_row_trigger_neighbors_are_refused() {
+    let changes: [(&str, &str, String); 26] = [
+        ("list plus", "PageType = Document;", "PageType = ListPlus;".into()),
+        ("sibling card part", "PageType = ListPart;", "PageType = CardPart;".into()),
+        ("no FactBox trigger", BOX_AGCR, "}\n\npage 79942".into()),
+        ("no subform trigger", LINES_AGR, "}\n\npage 79941".into()),
+        (
+            "subform with both triggers",
+            LINES_AGR,
+            "    trigger OnAfterGetRecord()\n    begin\n    end;\n\n    trigger OnAfterGetCurrRecord()\n    begin\n    end;\n}\n\npage 79941".into(),
+        ),
+        (
+            "subform with a find trigger",
+            LINES_AGR,
+            "    trigger OnFindRecord(Which: Text): Boolean\n    begin\n        exit(Rec.Find(Which));\n    end;\n}\n\npage 79941".into(),
+        ),
+        (
+            "host's own OnAfterGetCurrRecord",
+            HOST_AGR,
+            "    trigger OnAfterGetRecord()\n    begin\n    end;\n\n    trigger OnAfterGetCurrRecord()\n    begin\n    end;\n}\n\npageextension".into(),
+        ),
+        ("no link", LINES_LINK, "part(Lines; \"NSP Sib Lines\")\n            {\n                ApplicationArea = All;\n                Caption = 'L'".into()),
+        ("filter link", LINES_LINK, LINES_LINK.replace("field(\"No.\")", "filter('R*')")),
+        (
+            "three fields",
+            BOX_LINK,
+            format!("{BOX_LINK}, Message = field(Message), Extra = field(Extra)"),
+        ),
+        (
+            "a Boolean field",
+            BOX_LINK,
+            BOX_LINK.replace("\"No.\" = field(\"No.\")", "Flag = field(Flag)"),
+        ),
+        ("a Code and a Text field", BOX_LINK, format!("{BOX_LINK}, Message = field(Message)")),
+        ("const() on the subform", LINES_LINK, format!("{LINES_LINK}, Message = const('x')")),
+        ("SubPageView", LINES_LINK, format!("{LINES_LINK};\n                SubPageView = sorting(\"No.\")")),
+        ("host's ModifyAllowed", "PageType = Document;", "PageType = Document;\n    ModifyAllowed = false;".into()),
+        ("temporary subform", "PageType = ListPart;", "PageType = ListPart;\n    SourceTableTemporary = true;".into()),
+        ("UpdatePropagation on the subform", LINES_LINK, format!("{LINES_LINK};\n                UpdatePropagation = Both")),
+        ("UpdatePropagation on the FactBox", BOX_LINK, format!("{BOX_LINK};\n                UpdatePropagation = Both")),
+        ("const() on the FactBox", BOX_LINK, format!("{BOX_LINK}, Message = const('x')")),
+        ("editable subform", "    Editable = false;\n", "".into()),
+        ("subform without a row", LINES_LINK, LINES_LINK.replace("field(\"No.\")", "field(Message)")),
+        ("host's InsertAllowed", "PageType = Document;", "PageType = Document;\n    InsertAllowed = false;".into()),
+        (
+            "ModifyAllowed from the extension",
+            "extends \"NSP Sib Doc\"\n{",
+            "extends \"NSP Sib Doc\"\n{\n    ModifyAllowed = false;".into(),
+        ),
+        ("part shown at the open", "                Visible = ShowPart;\n", "".into()),
+        ("part outside the FactBoxes", "addlast(FactBoxes)", "addlast(Content)".into()),
+        (
+            "OnAfterGetRecord from the extension",
+            EXT_AGCR,
+            format!("    trigger OnAfterGetRecord()\n    begin\n    end;\n\n{EXT_AGCR}"),
+        ),
+    ];
+    for (label, from, to) in changes {
+        let (outcome, marks) = only_test_in(PAGES, &changed_in(SIBLINGS, from, &to), SIB);
+        assert_refused_by_the_gate(label, &outcome, &marks);
+    }
+}
+
+/// No cell asks from an action's triggers around OnAction, has the part or a sibling change visibility in the action, saves
+/// from an action's ask, or has the host ask an Update of its own.
+#[test]
+fn unmeasured_actions_beside_row_triggers_are_refused() {
+    let before_action = changed_in(
+        SIBLINGS,
+        EXT_AGCR,
+        &format!(
+            "    actions\n    {{\n        modify(Noop)\n        {{\n            trigger OnBeforeAction()\n            begin\n                \
+             {HAND_OVER}\n            end;\n        }}\n    }}\n\n{EXT_AGCR}"
+        ),
+    );
+    let first_shown = changed_in(
+        &with_action(&format!("ShowPart := true;\n                    {HAND_OVER}")),
+        EXT_AGCR,
+        "    trigger OnAfterGetCurrRecord()\n    begin",
+    );
+    let hidden_sibling = changed_in(
+        &changed_in(
+            &with_action(&format!("HideLines := true;\n                    {HAND_OVER}")),
+            "    var\n        ShowPart: Boolean;",
+            "    var\n        ShowPart: Boolean;\n        HideLines: Boolean;",
+        ),
+        "        addlast(FactBoxes)",
+        "        modify(Lines) { Visible = not HideLines; }\n        addlast(FactBoxes)",
+    );
+    let after_action = changed_in(&before_action, "trigger OnBeforeAction()", "trigger OnAfterAction()");
+    let trapped_action = changed_in(
+        SIBLINGS,
+        "Doc.OpenEdit();\n        Row.Get('R2');\n        Doc.GoToRecord(Row);",
+        "Doc.Trap();\n        Row.Get('R2');\n        Page.Run(Page::\"NSP Sib Doc\", Row);",
+    );
+    let saved_before = with_action(&format!("CurrPage.SaveRecord();\n                    {HAND_OVER}"));
+    let saved_after = with_action(&format!("{HAND_OVER}\n                    CurrPage.SaveRecord();"));
+    let host_update_after = with_action(&format!("{HAND_OVER}\n                    CurrPage.Update(false);"));
+    let host_update_before = with_action(&format!("CurrPage.Update(false);\n                    {HAND_OVER}"));
+    for (label, changed) in [
+        ("OnBeforeAction", before_action),
+        ("first shown by the action", first_shown),
+        ("sibling hidden by the action", hidden_sibling),
+        ("host update before", host_update_before),
+        ("OnAfterAction", after_action),
+        ("trapped run", trapped_action),
+        ("host SaveRecord before", saved_before),
+    ] {
+        let (outcome, marks) = only_test_in(PAGES, &changed, SIB);
+        assert_refused_by_the_gate(label, &outcome, &marks);
+    }
+    let saving = changed("CurrPage.Update(false);", "CurrPage.Update(true);");
+    let (outcome, marks) = only_test_in(&saving, &with_action(HAND_OVER), SIB);
+    assert_refused_by_the_gate("Update(true) from an action", &outcome, &marks);
+    // The sibling's source holds another number of rows than one: deleted or inserted before the ask, in the action or
+    // before the host moved onto the row.
+    for (label, body) in [
+        (
+            "deleted",
+            "Line.Get(Rec.\"No.\", 1);\n                    Line.Delete();",
+        ),
+        (
+            "inserted",
+            "Line.\"No.\" := Rec.\"No.\";\n                    Line.\"Line No.\" := 2;\n                    Line.Insert();",
+        ),
+    ] {
+        let changed = changed_in(
+            &with_action(&format!("{body}\n                    {HAND_OVER}")),
+            "                trigger OnAction()\n                begin\n                    Line",
+            "                trigger OnAction()\n                var\n                    Line: Record \"NSP Line\";\n                begin\n                    Line",
+        );
+        let (outcome, marks) = only_test_in(PAGES, &changed, SIB);
+        assert_refused_by_the_gate(label, &outcome, &marks);
+    }
+    for (label, from, to) in [
+        (
+            "the row moved to has two lines",
+            "        Line.\"No.\" := 'R2';\n        Line.Insert();",
+            "        Line.\"No.\" := 'R2';\n        Line.Insert();\n        Line.\"Line No.\" := 2;\n        Line.Insert();",
+        ),
+        (
+            "the row moved to has no line",
+            "        Line.\"No.\" := 'R2';\n        Line.Insert();\n",
+            "",
+        ),
+    ] {
+        let (outcome, marks) = only_test_in(PAGES, &changed_in(SIBLINGS, from, to), SIB);
+        assert_refused_by_the_gate(label, &outcome, &marks);
+    }
+    for (label, changed) in [
+        ("host update after", host_update_after),
+        ("host SaveRecord after", saved_after),
+    ] {
+        let (outcome, _) = only_test_in(PAGES, &changed, SIB);
+        assert!(
+            matches!(&outcome, Outcome::NotRun(why) if why.contains("beside row triggers")),
+            "{label}: {outcome:?}"
+        );
+    }
+}
+
+/// The host's own OnAfterGetRecord hands the part the row: BC shows that part later than this runner does.
+#[test]
+fn an_update_asked_in_the_hosts_after_get_record_is_refused() {
+    let asking = changed_in(
+        SIBLINGS,
+        "    trigger OnAfterGetRecord()\n    begin\n    end;\n}\n\npageextension",
+        "    trigger OnAfterGetRecord()\n    begin\n        CurrPage.Added.Page.SetMessage(Rec.Message);\n    end;\n}\n\npageextension",
+    );
+    assert_refused_in(PAGES, &asking, SIB);
+}
+
 /// A stand-in for the corpus fixture table "ALT Universal" with the code it has in a corpus run: no code of its own, one
 /// table extension whose field has an OnValidate (corpus:tableextension:"ALT Universal Validated Ext"), and a manual
 /// OnAfterInsertEvent subscriber no test binds (corpus:"ALT Manual Table Event Sub"), when `subscriber`.
@@ -759,15 +1107,15 @@ pageextension 79925 "NSP Quiet Part Ext" extends "NSP Quiet Part"
     assert_refused_in(&pages, NESTED, REPORTER);
 }
 
-/// A part shown after the open is served on a Document opened with OpenEdit only: not after OpenView, nor on a Card.
+/// The same shape after OpenView and on a Card: the routes and hosts of the Sib_* cells. A Card opened with OpenView has
+/// no cell.
 #[test]
-fn a_part_shown_after_the_open_elsewhere_is_refused() {
+fn a_part_shown_by_the_hosts_row_trigger_on_the_sibling_cells_routes_and_hosts() {
     const SHOWN_LATER: &str = include_str!("../fixtures/10340-sourceless-part-kept-view/ShownLater.al");
-    for (from, to) in [
-        ("        Card.OpenEdit();", "        Card.OpenView();"),
-        ("    PageType = Document;", "    PageType = Card;"),
-    ] {
-        let extra = changed_in(SHOWN_LATER, from, to);
-        assert_refused_in(PAGES, &extra, "NSP Shown Later");
-    }
+    let view = changed_in(SHOWN_LATER, "        Card.OpenEdit();", "        Card.OpenView();");
+    let card = changed_in(SHOWN_LATER, "    PageType = Document;", "    PageType = Card;");
+    assert_served(PAGES, &view, "NSP Shown Later");
+    assert_served(PAGES, &card, "NSP Shown Later");
+    let card_view = changed_in(&card, "        Card.OpenEdit();", "        Card.OpenView();");
+    assert_refused_in(PAGES, &card_view, "NSP Shown Later");
 }
