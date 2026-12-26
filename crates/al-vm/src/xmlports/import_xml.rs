@@ -1229,8 +1229,8 @@ impl Session {
                     None => None,
                 }
             };
-            let blank_time = after_assign::blank_time_element(n.kind, text, &ty);
-            match blank_time.map_or_else(|| self.xp_value_xml(text, &ty, members.map(|(_, m)| m)), Ok) {
+            let blank_time = after_assign::blank_time_element(schema, node, raw, &ty);
+            match blank_time.unwrap_or_else(|| self.xp_value_xml(text, &ty, members.map(|(_, m)| m))) {
                 Err(Signal::Error(_)) if ty == RtType::Date && prefixed_import::long_date_error(schema.xp()) => {
                     return Err(self.xp_date_format_error(text));
                 }

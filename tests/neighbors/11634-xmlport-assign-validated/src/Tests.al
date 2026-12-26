@@ -7,6 +7,12 @@ codeunit 50111 "NB Kept Tests"
         Shape: Codeunit "NB Shape";
 
     [Test]
+    procedure Elem_BlankTime_TwoSpaces()
+    begin
+        Shape.Check(Shape.Import(50110, '<Root><Row><Id>1</Id><Tim>  </Tim></Row></Root>', '', 0), 'A.Id 1, V.Tim , ## 1//0///; ');
+    end;
+
+    [Test]
     procedure AttrPlain_Value()
     begin
         Shape.Check(Shape.Import(50112, '<Root><Row Id="1" Txt="a"></Row></Root>', '', 0), 'V.Txt a, ## 1/a/0///own; ');
@@ -60,7 +66,7 @@ codeunit 50112 "NB Tests"
     [Test]
     procedure Elem_BlankTime_WhiteSpace()
     begin
-        Shape.Check(Shape.Import(50110, '<Root><Row><Id>1</Id><Tim> </Tim></Row></Root>', '', 0), 'A.Id 1, V.Tim 00:00:00, ## 1//0/00:00:00//; ');
+        Shape.Check(Shape.Import(50110, '<Root><Row><Id>1</Id><Tim> </Tim></Row></Root>', '', -2), 'A.Id 1, false Imported XML cannot validate with the schema: The ''Tim'' element is invalid - The value '' '' is invalid according to its datatype ''http://www.w3.org/2001/XMLSchema:time'' - The string '' '' is not a valid Time value., ## ');
     end;
 
     [Test]

@@ -85,7 +85,8 @@ impl Session {
             return Ok(None);
         };
         // A table extension's validate trigger, a TableRelation with a `Field = filter(x)` condition and the other field types
-        // are not measured.
+        // are not measured. A TableRelation a table extension sets without one is checked like the table's own
+        // (corpus:"LT P194 Rel Src Test"/P194_ModifyRelation_Validate).
         if !field.ext_before_validate.is_empty()
             || !field.ext_after_validate.is_empty()
             || !field.relation_runtime.is_empty()
@@ -345,7 +346,7 @@ impl Session {
 
 /// The next node of a row after `broken`, a field node of it whose OnAfterAssignField asked for Break. Business Central leaves
 /// out the rest of the row's fields and the table elements below it (a Break in an attribute: the rest of the attributes) and
-/// saves the row (corpus-pr9999:"XP AAV Port Tests"/XmlPort_AfterAssignValidated_ENo_TwoRows_TextBreak); the import does not do that
+/// saves the row (corpus-pr2909:"XP AAV Row Tests"/XmlPort_AfterAssignValidated_ENo_TwoRows_TextBreak); the import does not do that
 /// yet, so it refuses there (al-runner issue 10969). A Break in the last node changes nothing.
 pub(super) fn refuse_after_break(schema: &Schema, broken: Option<usize>) -> Result<(), Signal> {
     let Some(node) = broken else {
@@ -362,14 +363,31 @@ fn assume_order() {
     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportAssignTriggerThenValidate);
 }
 
-/// A blank element into a Time field with FormatEvaluate = Xml reads as 00:00:00, not as 0T
-/// (corpus-pr9999:"XP AAV Types Tests"/XmlPort_AfterAssignValidated_ETypes_FTim_Blank).
-pub(super) fn blank_time_element(kind: Node, text: &str, ty: &RtType) -> Option<Value> {
-    if kind != Node::Field || !text.is_empty() || *ty != RtType::Time {
+/// The value of a Time element without text where FormatEvaluate = Xml, `raw` its text as written: 00:00:00 for the empty
+/// element, not 0T (corpus-pr2909:"XP AAV Types Tests"/XmlPort_AfterAssignValidated_ETypesPlain_FTim_Blank), and the error of the
+/// schema check for one space (corpus-pr2909:"XP AAV Types Tests"/XmlPort_AfterAssignValidated_ETypesPlain_FTim_BlankSpace). `None`
+/// for any other text, and for other white space and PreserveWhiteSpace, which are not measured.
+pub(super) fn blank_time_element(
+    schema: &Schema,
+    node: usize,
+    raw: &str,
+    ty: &RtType,
+) -> Option<Result<Value, Signal>> {
+    let n = schema.node(node);
+    if n.kind != Node::Field || *ty != RtType::Time {
         return None;
     }
+    let value = match raw {
+        "" => Ok(al_builtins::iso::parse_time("00:00:00").map(Value::Time)?),
+        " " if !schema.xp().preserve_whitespace => Err(schema_error(format!(
+            "The '{}' element is invalid - The value ' ' is invalid according to its datatype \
+             'http://www.w3.org/2001/XMLSchema:time' - The string ' ' is not a valid Time value.",
+            n.xml_name
+        ))),
+        _ => return None,
+    };
     al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::XmlportBlankTimeElement);
-    al_builtins::iso::parse_time("00:00:00").map(Value::Time)
+    Some(value)
 }
 
 /// Whether the properties of field node `node` have an Xml import validate it: FieldValidate, or without it
