@@ -216,9 +216,7 @@ xliff-enum-fieldref-captions
 xliff-evaluate-option-translated
 xliff-implicit-field-caption
 xliff-label-cut-to-maxlength
-xml-attrs-get-out-of-range
 xml-invalid-chars
-xml-list-get-out-of-range
 xml-read-invalid-chars
 xml-write-to-outstream-state
 xmlport-autoupdate-assign-triggers
