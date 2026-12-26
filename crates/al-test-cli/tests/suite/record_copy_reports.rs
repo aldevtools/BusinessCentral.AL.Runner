@@ -2217,7 +2217,7 @@ codeunit 50155 "BW Test"
 
     // Measured by corpus PR 1451 (record/filters/ByValueTableProcedureView.al:301-321): the copy has no filters.
     [Test]
-    procedure TableProcedure_OtherTable_Flagged()
+    procedure TableProcedure_OtherTable_Pinned()
     var
         Line: Record "BW Row";
         Other: Record "BW Other";
@@ -2278,7 +2278,7 @@ fn by_value_views_of_the_probe_run_and_their_neighbors_refuse_or_keep_main() {
         ("PageProcedure_Group0Filter_Refused", VIEW_REFUSED, false),
         ("PageProcedure_NoFilter_KeepsMain", PASS, false),
         ("TableExtensionProcedure_Group0Filter_Refused", VIEW_REFUSED, false),
-        ("TableProcedure_OtherTable_Flagged", PASS, true),
+        ("TableProcedure_OtherTable_Pinned", PASS, false),
         ("ByVar_KeepsFilters", PASS, false),
     ];
     check(&o, &want);
