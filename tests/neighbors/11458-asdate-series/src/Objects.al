@@ -18,6 +18,7 @@ enum 50100 "ADN Kind"
     Extensible = false;
 
     value(0; Zero) { }
+    value(1; One) { }
     value(5; Five) { }
     value(1000; Thousand) { }
 }
@@ -34,6 +35,7 @@ page 50100 "ADN Card"
             field(Number; Rec.Number) { }
             field(Choice; Rec.Choice) { }
             field(Kind; Rec.Kind) { }
+            field(Negative; Negative) { }
             field(Big; Big) { }
             field(Dec; Dec) { }
             field(Flag; Flag) { }
@@ -43,6 +45,7 @@ page 50100 "ADN Card"
 
     trigger OnOpenPage()
     begin
+        Negative := -1;
         Big := 3000000000L;
         Dec := 1000;
         Flag := true;
@@ -50,6 +53,7 @@ page 50100 "ADN Card"
     end;
 
     var
+        Negative: Option A,B;
         Big: BigInteger;
         Dec: Decimal;
         Flag: Boolean;
@@ -186,5 +190,32 @@ codeunit 50100 "ADN Tests"
         Open(Card, 0, 0, "ADN Kind"::Zero);
         if Card.Moment.AsDateTime() = 0DT then
             Error('blank');
+    end;
+
+    [Test]
+    procedure EnumOrdinalOneStillRefused()
+    var
+        Card: TestPage "ADN Card";
+    begin
+        Open(Card, 0, 0, "ADN Kind"::One);
+        Check(Card.Kind.AsDate(), 0D);
+    end;
+
+    [Test]
+    procedure NegativeOptionStillRefused()
+    var
+        Card: TestPage "ADN Card";
+    begin
+        Open(Card, 0, 0, "ADN Kind"::Zero);
+        Check(Card.Negative.AsDate(), 0D);
+    end;
+
+    [Test]
+    procedure EnumOrdinalFive()
+    var
+        Card: TestPage "ADN Card";
+    begin
+        Open(Card, 0, 0, "ADN Kind"::Five);
+        Check(Card.Kind.AsDate(), 0D);
     end;
 }

@@ -1,9 +1,10 @@
 # key	entry
-ADN Tests::BigIntegerPastInt32	ASSUMED testpage-field-as-date-of-whole-number
-ADN Tests::FieldBoundInteger	ASSUMED testpage-field-as-date-of-whole-number
-ADN Tests::FieldBoundIntegerBetweenSamples	ASSUMED testpage-field-as-date-of-whole-number
-ADN Tests::ZeroStaysBlank	ASSUMED testpage-field-as-date-of-whole-number
-ADN Tests::OptionOrdinalOne	ASSUMED testpage-field-as-date-of-whole-number
-ADN Tests::NegativeInteger	ASSUMED testpage-field-as-date-of-whole-number
+ADN Tests::BigIntegerPastInt32	ASSUMED testpage-field-as-conversions,testpage-field-as-date-of-whole-number
+ADN Tests::FieldBoundInteger	ASSUMED testpage-field-as-conversions,testpage-field-as-date-of-whole-number
+ADN Tests::FieldBoundIntegerBetweenSamples	ASSUMED testpage-field-as-conversions,testpage-field-as-date-of-whole-number
+ADN Tests::ZeroStaysBlank	ASSUMED testpage-field-as-conversions,testpage-field-as-date-of-whole-number
+ADN Tests::OptionOrdinalOne	ASSUMED testpage-field-as-conversions,testpage-field-as-date-of-whole-number
+ADN Tests::NegativeInteger	ASSUMED testpage-field-as-conversions,testpage-field-as-date-of-whole-number
 ADN Tests::BooleanStillRaises	ASSUMED testpage-field-as-conversions
 ADN Tests::DecimalStillRaises	ASSUMED testpage-field-as-conversions
+ADN Tests::EnumOrdinalFive	ASSUMED testpage-field-as-conversions,testpage-field-as-date-of-whole-number
