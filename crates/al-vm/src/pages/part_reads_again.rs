@@ -322,14 +322,13 @@ impl Session {
 
     /// The first field read on `child` while its `host` holds an edit of a page variable alone, not of Rec: BC saves nothing
     /// and runs no trigger (corpus-pr2906:"LT SFL Tests" Page_SetSelectionFilter_NoCurr_Validate_Read_ShptRow_InvRow,
-    /// _PlainNoCurr_Validate_Read_ShptRow_InvRow, `log RS` is empty). The facts of those two cells: a ListPlus with no page
-    /// property that limits edits and OnOpenPage as its only trigger runs modal as a lookup; the test's only call on it but
-    /// for value reads is one SetValue of a control bound to a page variable, which left Rec as it was; its OnValidate read the
-    /// part's rows again; the parts are linked by fields. Main's refusal stays for the other two variants: a part with
-    /// OnAfterGetCurrRecord (_SortKey_, the open log lacks two runs, issue 11574) and a host with InsertAllowed,
-    /// ModifyAllowed and DeleteAllowed off (_BaseShape_, its close answers LookupCancel).
+    /// _PlainNoCurr_Validate_Read_ShptRow_InvRow, _BaseShape_Validate_Read_ShptRow_InvRow, `log RS` is empty). The facts of those
+    /// cells: a ListPlus with OnOpenPage as its only trigger runs modal as a lookup (`edit_limits_measured`); the test's only
+    /// call on it but for value reads is one SetValue of a control bound to a page variable, which left Rec as it was; its
+    /// OnValidate read the part's rows again; the parts are linked by fields. Main's refusal stays for a part with
+    /// OnAfterGetCurrRecord (_SortKey_, the open log lacks two runs, issue 11574).
     pub(super) fn first_read_after_variable_edit(&self, host: &St, child: &St) -> bool {
-        use super::pinned_shape::{TestCall, properties_within};
+        use super::pinned_shape::TestCall;
         let engine = self.engine();
         let page = page_of(&engine, host);
         let h = host.borrow();
@@ -348,7 +347,7 @@ impl Session {
             && h.modal
             && h.lookup
             && self.page_type(host) == Some(&al_ir::PageType::ListPlus)
-            && properties_within(&engine, h.object as usize, &[])
+            && edit_limits_measured(&engine, h.object as usize)
             && page.triggers.iter().map(|(n, _)| n.as_str()).eq(["onopenpage"])
             && self.unextended_unsubscribed(host)
             && !self.any_part_declares(host, "onaftergetcurrrecord")
@@ -838,4 +837,16 @@ impl Session {
             && self.declares(part, "onaftergetrecord")
             && self.declares(part, "onfindrecord") == self.declares(part, "onnextrecord"))
     }
+}
+
+/// Whether page `object` limits edits as the hosts of corpus-pr2906:"LT SFL Tests" do: InsertAllowed, ModifyAllowed and
+/// DeleteAllowed all `false` (the host of the _BaseShape_ cells) or none of them declared (the hosts of the other cells), next
+/// to the plain properties alone.
+fn edit_limits_measured(engine: &Engine, object: usize) -> bool {
+    const LIMITS: [&str; 3] = ["insertallowed", "modifyallowed", "deleteallowed"];
+    let properties = &engine.program.objects[object].properties;
+    let limits = || properties.iter().filter(|(k, _)| LIMITS.contains(&k.to_ascii_lowercase().as_str()));
+    super::pinned_shape::properties_within(engine, object, &LIMITS)
+        && matches!(limits().count(), 0 | 3)
+        && limits().all(|(_, v)| v.eq_ignore_ascii_case("false"))
 }
