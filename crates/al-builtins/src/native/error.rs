@@ -29,10 +29,9 @@ pub struct AlError {
     pub stackless: bool,
     /// The assumptions whose answer is the text, code or frames of this error where the rest of the call kept main's answer:
     /// each reader of the last error marks them (`AlError::mark_read`), so a test that reads only the call's result stays
-    /// clean. Set only for a key value Evaluate into a RecordId rejects where main rejected the text too (al-vm
-    /// `recordid_key_values.rs` `measured_key_values`, `refs.rs` `evaluate_record_id_text` on the number path), for the error
-    /// an empty-stream `ImportStream` with its result used leaves (`media.rs` `empty_import`), and for the last error a used
-    /// result of false leaves after a pinned filter text into a number (`evaluate/filter_text.rs`).
+    /// clean. Set only for the error an empty-stream `ImportStream` with its result used leaves (`media.rs` `empty_import`),
+    /// and for the last error a used result of false leaves after a pinned filter text into a number
+    /// (`evaluate/filter_text.rs`).
     pub read_hits: crate::assumptions::HitBits,
     /// Like `read_hits`, for an error whose raise and code are pinned and whose text alone is the assumption's answer:
     /// `GetLastErrorCode` and `GetLastErrorCallStack` do not mark them, every other reader does (`http/messages.rs`
@@ -513,13 +512,13 @@ mod tests {
     fn an_error_standing_for_another_keeps_its_marks() {
         use crate::assumptions::Assumption;
         let inner = AlError {
-            read_hits: crate::assumptions::HitBits::EMPTY.with(Assumption::EvaluateRecordIdKeyValues),
+            read_hits: crate::assumptions::HitBits::EMPTY.with(Assumption::MediaImportEmptyStream),
             code_read_hit: Some(Assumption::AutorollbackCommitErrorCode),
             text_read_hit: Some(Assumption::ErrorGlobalTextForms),
             ..Default::default()
         };
         let e = AlError::default().with_marks_of(&inner);
-        assert!(e.read_hits.has(Assumption::EvaluateRecordIdKeyValues));
+        assert!(e.read_hits.has(Assumption::MediaImportEmptyStream));
         assert_eq!(e.code_read_hit, Some(Assumption::AutorollbackCommitErrorCode));
         assert_eq!(e.text_read_hit, Some(Assumption::ErrorGlobalTextForms));
     }
