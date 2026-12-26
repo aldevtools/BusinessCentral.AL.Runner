@@ -795,7 +795,7 @@ impl Session {
     }
 
     /// Notes the row the server reads now on a List with its own source table (`MarkedAction::read_last`), when code of an action
-    /// or of a page variable's field can run before a rule asks for it: any other page never does, and pays nothing.
+    /// or of a page variable's field can run before a rule asks for it (`plain_list_reads.rs` reads the note too): any other page never does, and pays nothing.
     pub(super) fn note_row_read(&mut self, st: &St) -> Result<(), Signal> {
         let noted = st.borrow().marked_action.notes_reads;
         let notes = noted.unwrap_or_else(|| {
