@@ -205,6 +205,9 @@ fn one_top_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
 ///   `RequestFilterFields` and `RequestFilterHeading` (84860), `PrintOnlyIfDetail` or `CalcFields` (corpus pull request 2616);
 /// - an item below it on such a table may state `DataItemLink`, with or without `DataItemLinkReference` (84845-84847, 97256 states
 ///   no property at all), `DataItemTableView` (80390) and `UseTemporary` (80388, 80389, 80391, 97253-97255);
+/// - an item below it on a table of the app with `TableType = Temporary` may state `DataItemLink`, `DataItemTableView` and
+///   `UseTemporary`, or no property (corpus pull request 2722, reports 80336-80343; no report there states
+///   `DataItemLinkReference` on such a table, and a top-level item on one is not measured);
 /// - an item below it on Integer states `DataItemTableView`, and may state `DataItemLinkReference` (84848-84855, 84871);
 /// - a column may state `IncludeCaption` (84863), `DecimalPlaces` (80387), `AutoFormatType` (80382; 1 and 2, and in 97250 0, 10
 ///   and 11) and `AutoFormatExpression`, blank (80383-80386) or filled by a constant, a field or a function (97250-97252);
@@ -230,6 +233,7 @@ fn stated_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
         "dataitemtableview",
         "usetemporary",
     ];
+    const TEMPORARY_TABLE: &[&str] = &["dataitemlink", "dataitemtableview", "usetemporary"];
     const INTEGER: &[&str] = &["dataitemlinkreference", "dataitemtableview"];
     const COLUMN: &[&str] = &[
         "includecaption",
@@ -244,9 +248,13 @@ fn stated_tree(program: &al_ir::Program, report: &al_ir::Report) -> bool {
             && states(i, "dataitemtableview")
             && only(&i.stated_properties, INTEGER);
         // A `DataItemLinkReference` without a `DataItemLink` is measured on Integer only.
-        let table = app_table_without_type(program, i)
-            && (states(i, "dataitemlink") || !states(i, "dataitemlinkreference"))
-            && only(&i.stated_properties, TABLE);
+        let table = match app_table_type(program, i) {
+            Some(None) => {
+                (states(i, "dataitemlink") || !states(i, "dataitemlinkreference")) && only(&i.stated_properties, TABLE)
+            }
+            Some(Some(al_ir::TableType::Temporary)) => only(&i.stated_properties, TEMPORARY_TABLE),
+            _ => false,
+        };
         i.parent.is_some() && (integer || table)
     };
     let [top, rest @ ..] = report.items.as_slice() else {
@@ -358,13 +366,19 @@ fn item_source(program: &al_ir::Program, item: &al_ir::ReportItem, view: Option<
         && item.view.as_deref() == view
 }
 
-/// Whether the data item's table is one of the app's ids (below the platform's 2000000000) that states no TableType, as table
-/// 91820 (WrSaveAsNestedNoRows.al:338-351).
-fn app_table_without_type(program: &al_ir::Program, item: &al_ir::ReportItem) -> bool {
+/// The `TableType` the data item's table states, when that table is one of the app's ids (below the platform's 2000000000):
+/// `Some(None)` for a table that states none, `None` for any other source.
+fn app_table_type(program: &al_ir::Program, item: &al_ir::ReportItem) -> Option<Option<al_ir::TableType>> {
     const PLATFORM_IDS: u32 = 2_000_000_000;
-    item.table
-        .map(|t| &program.objects[t])
-        .is_some_and(|o| o.id.is_some_and(|id| id < PLATFORM_IDS) && al_ir::ObjectFacts::of(o).table_type.is_none())
+    let table = &program.objects[item.table?];
+    table.id.filter(|id| *id < PLATFORM_IDS)?;
+    Some(al_ir::ObjectFacts::of(table).table_type)
+}
+
+/// Whether the data item's table is one of the app's ids that states no TableType, as table 91820
+/// (WrSaveAsNestedNoRows.al:338-351).
+fn app_table_without_type(program: &al_ir::Program, item: &al_ir::ReportItem) -> bool {
+    app_table_type(program, item) == Some(None)
 }
 
 /// Whether the reportextension (object index) only adds columns to the report's data items.

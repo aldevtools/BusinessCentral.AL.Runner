@@ -247,7 +247,8 @@ impl Session {
     pub(super) fn window_past_first_block_unpinned(&mut self, st: &St, how: PageMethod) -> Result<bool, Signal> {
         let past = {
             let s = st.borrow();
-            s.window.holds_over_a_load() && !s.window.whole && !s.window_read_up
+            // Rows a part read upward: `moves_in_rows_read_up` has already decided the move.
+            s.window.holds_over_a_load() && !s.window.whole && !s.window_read_up && !s.window.above_unread
         };
         let triggers = [
             "onfindrecord",

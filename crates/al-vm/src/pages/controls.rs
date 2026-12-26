@@ -38,9 +38,10 @@ impl Session {
         let expanded = st.borrow().expanded.clone();
         // A control write ends the shape `next_held_row_read` reads in (`set_value_reading_held_row` read before this).
         st.borrow_mut().next_held_row = None;
+        let row_before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());
+        let dirty_before = st.borrow().dirty;
         // The row a part held before this write (`part_refresh_find_forward.rs` compares it with the row after).
-        let held_row =
-            (st.borrow().host.is_some() && self.has_source(st)).then(|| self.page_rec(st).borrow().fields.to_vec());
+        let held_row = row_before.clone().filter(|_| st.borrow().host.is_some());
         st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
         let r = match (
@@ -50,6 +51,9 @@ impl Session {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),
             (r, _) => r,
         };
+        if let Some(before) = row_before {
+            self.note_set_value(st, dirty_before, &before);
+        }
         if let (Ok(_), Some(held)) = (&r, refill_held) {
             if !st.borrow().refresh.asked()
                 && self.temp_refill_shape_or_tree(st)
@@ -240,7 +244,7 @@ impl Session {
         rec_bound: bool,
         own_onvalidate: bool,
         empty_view: bool,
-        start: ValidateStart,
+        mut start: ValidateStart,
     ) -> Result<(), Signal> {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
         let update_asked = st.borrow().refresh.asked();
@@ -248,10 +252,15 @@ impl Session {
             self.defer_lookup_refresh(st);
         }
         let part_updates = Self::part_updates_in_validate(st);
+        if own_onvalidate {
+            self.note_parts_moved_by_code(&start)?;
+            self.read_parts_turned_visible(st, &mut start)?;
+        }
         self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
         if own_onvalidate {
             self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
+            self.read_parts_that_asked_update(st, &part_updates, &mut start)?;
         }
         if saved && !update_asked && rec_bound {
             self.reread_parts_after_host_save_record(st)?;
@@ -1004,6 +1013,8 @@ impl Session {
         let rec = if rec_bound { Some(self.page_rec(st)) } else { None };
         let before = rec.as_ref().map(|r| r.borrow().fields.clone());
         let was_dirty = st.borrow().dirty;
+        let over_edit = was_dirty && !st.borrow().draft;
+        st.borrow_mut().typed_over_edit = over_edit;
         // A list opened for view that shows no row before a variable control's OnValidate (`update_on_empty_list_view`).
         let empty_view = !rec_bound && st.borrow().mode == PageMode::View && self.empty_list_view(st)?;
         // CurrPage.SaveRecord() inside the control's OnValidate must see the edit (corpus
@@ -1023,6 +1034,8 @@ impl Session {
         };
         st.borrow_mut().save_record_called = false;
         let was_validating = std::mem::replace(&mut st.borrow_mut().validating_control, rec_bound);
+        let typed_from = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());
+        let outer_typed_from = std::mem::replace(&mut st.borrow_mut().rec_before_control, typed_from);
         let result = (|| -> Result<(), Signal> {
             match ctl.binding.clone() {
                 ir::Binding::Field(pos) => {
@@ -1082,6 +1095,7 @@ impl Session {
             Ok(())
         })();
         st.borrow_mut().validating_control = was_validating;
+        st.borrow_mut().rec_before_control = outer_typed_from;
         let result = self.validate_step_close(st, result);
         // CurrPage.SaveRecord in the validation left xRec as it was; the row it stored is xRec from here on (the next SetValue's
         // OnValidate sees it: pages/parts/QjPartPropagation.al:735 QJ_SubformSaveRecord_StoredRow and :766 _NewRow
@@ -1353,6 +1367,7 @@ impl Session {
         // tests). The other field reads (properties, `As*`) read nothing more either (not pinned; kept for baseline cases 78862
         // Paging_GoToKey_Nav and 68164 TestPage_Control_Texts_GuidDurationAndBlankNumbers), and an action after them is refused
         // (`actions.rs`). Any other control call is refused.
+        self.sync_row_at_set_value(st, m, &c.target)?;
         if m != PageMethod::Invoke && st.borrow().after_goto.active() {
             // AsBoolean and AsInteger of a field, Visible, Editable and Caption of a field and Enabled of an action read
             // nothing either, and the action after them reads the row twice as after a Value read (pages/lt-wd/
@@ -1450,6 +1465,7 @@ impl Session {
                         self.populate_current(st)?;
                     }
                 }
+                self.sync_marked_row(st)?;
                 // OK and Yes confirm, Cancel and No cancel; a refused save keeps the page open
                 // (corpus:"TPC Closing Action Tests").
                 if name == "Cancel" {
@@ -1771,14 +1787,7 @@ impl Session {
             PageMethod::SetValue if self.read_only_expression_control(st, idx) => Ok(Value::Null),
             // The key field of a stored row keeps its value (`stored_key_write.rs`).
             PageMethod::SetValue if self.ignore_stored_key_write(st, idx, args.first())? => Ok(Value::Null),
-            PageMethod::SetValue => {
-                let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
-                let r = self.set_value_reading_held_row(st, idx, args)?;
-                self.trapped_card_blank_part_validated(st, idx, before.as_deref())?;
-                self.resync_parts_after_set_value(st, idx, before.as_deref())?;
-                self.refresh_host_after_part_edit(st)?;
-                Ok(r)
-            }
+            PageMethod::SetValue => self.set_value_on_control(st, idx, args),
             PageMethod::Activate => {
                 let (activated, origin) = self.traced(st, |s| s.activate(st, idx, false));
                 if let (Err(Signal::Error(_)), Some("oninsertrecord")) = (&activated, origin.as_deref()) {
@@ -2292,12 +2301,24 @@ impl Session {
         Ok(())
     }
 
+    /// SetValue on a control, with what the marked view, the parts and the host read after it.
+    fn set_value_on_control(&mut self, st: &St, idx: usize, args: &mut [Value]) -> Result<Value, Signal> {
+        let before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.clone());
+        let r = self.set_value_reading_held_row(st, idx, args)?;
+        self.set_value_on_no_marked_row(st)?;
+        self.trapped_card_blank_part_validated(st, idx, before.as_deref())?;
+        self.resync_parts_after_set_value(st, idx, before.as_deref())?;
+        self.refresh_host_after_part_edit(st)?;
+        Ok(r)
+    }
+
     /// What the client reads before Cancel closes the page: the row of a card, the row a static lookup finds again, and the
     /// current record of a page over no table in lookup mode (`no_source_lookup_cancel_reads`).
     fn cancel_reads(&mut self, st: &St) -> Result<(), Signal> {
         self.cancel_reads_card_row(st)?;
         self.cancel_refinds_static_lookup_row(st)?;
         self.static_lookup_list_cancel_reads(st)?;
+        self.marked_view_cancel_reads(st)?;
         self.no_source_lookup_cancel_reads(st)
     }
 
