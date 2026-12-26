@@ -235,6 +235,22 @@ table 51240 "LWN Host Two"
             TableRelation = "LWN Action".Code where("Parent Code" = const('P2'));
         }
         field(30; Plain; Code[10]) { }
+        field(44; "By Amp Const"; Code[10])
+        {
+            TableRelation = "LWN Child".Code where("Parent Code" = const('R&D'));
+        }
+        field(45; "By Changing Action"; Code[10])
+        {
+            TableRelation = "LWN ActFilter".Code where("Parent Code" = const('P2'));
+        }
+        field(46; "By Changing Current"; Code[10])
+        {
+            TableRelation = "LWN CurrFilter".Code where("Parent Code" = const('P2'));
+        }
+        field(47; "By Changing Record"; Code[10])
+        {
+            TableRelation = "LWN RecFilter".Code where("Parent Code" = const('P2'));
+        }
         field(31; "By Parent"; Code[10])
         {
             TableRelation = "LWN Child".Code where("Parent Code" = field("Parent Code"));
@@ -292,6 +308,12 @@ page 51225 "LWN Card Two"
                 field(CByShownPart; Rec."By ShownPart") { ApplicationArea = All; }
                 field(CByShowCaption; Rec."By ShowCaption") { ApplicationArea = All; }
                 field(CByShownColumn; Rec."By ShownColumn") { ApplicationArea = All; }
+                field(CByParent; Rec."By Parent") { ApplicationArea = All; }
+                field(CByAmpConst; Rec."By Amp Const") { ApplicationArea = All; }
+                field(CAmpConstControl; Rec."Plain") { ApplicationArea = All; TableRelation = "LWN Child".Code where("Parent Code" = const('R&D')); }
+                field(CByChangingAction; Rec."By Changing Action") { ApplicationArea = All; }
+                field(CByChangingCurrent; Rec."By Changing Current") { ApplicationArea = All; }
+                field(CByChangingRecord; Rec."By Changing Record") { ApplicationArea = All; }
             }
         }
     }
@@ -533,6 +555,177 @@ page 51245 "LWN Dialog Locked"
             {
                 field("No."; Rec."No.") { ApplicationArea = All; }
                 field(CByParentLocked; Rec."By Parent") { ApplicationArea = All; Editable = false; }
+            }
+        }
+    }
+}
+table 51245 "LWN ActFilter"
+{
+    LookupPageId = "LWN ActFilter List";
+    fields
+    {
+        field(1; "Parent Code"; Code[10]) { }
+        field(2; "Code"; Code[10]) { }
+    }
+
+    keys
+    {
+        key(PK; "Parent Code", "Code") { Clustered = true; }
+    }
+}
+table 51246 "LWN CurrFilter"
+{
+    LookupPageId = "LWN CurrFilter List";
+    fields
+    {
+        field(1; "Parent Code"; Code[10]) { }
+        field(2; "Code"; Code[10]) { }
+    }
+
+    keys
+    {
+        key(PK; "Parent Code", "Code") { Clustered = true; }
+    }
+}
+table 51247 "LWN RecFilter"
+{
+    LookupPageId = "LWN RecFilter List";
+    fields
+    {
+        field(1; "Parent Code"; Code[10]) { }
+        field(2; "Code"; Code[10]) { }
+    }
+
+    keys
+    {
+        key(PK; "Parent Code", "Code") { Clustered = true; }
+    }
+}
+page 51248 "LWN ActFilter List"
+{
+    PageType = List;
+    SourceTable = "LWN ActFilter";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Widen)
+            {
+                ApplicationArea = All;
+                trigger OnAction()
+                begin
+                    Rec.SetRange("Parent Code");
+                end;
+            }
+        }
+    }
+}
+page 51249 "LWN CurrFilter List"
+{
+    PageType = List;
+    SourceTable = "LWN CurrFilter";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        Rec.SetRange("Parent Code");
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+}
+page 51250 "LWN RecFilter List"
+{
+    PageType = List;
+    SourceTable = "LWN RecFilter";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Code"; Rec."Code") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnAfterGetCurrRecord()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        Rec.SetRange("Code", 'B2');
+    end;
+}
+page 51251 "LWN Card Temporary"
+{
+    PageType = Card;
+    SourceTable = "LWN Host Two";
+    SourceTableTemporary = true;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(CByConst; Rec."By Const") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+page 51252 "LWN Dialog Stored"
+{
+    PageType = StandardDialog;
+    SourceTable = "LWN Host Two";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            group(General)
+            {
+                field("No."; Rec."No.") { ApplicationArea = All; }
+                field(CByConst; Rec."By Const") { ApplicationArea = All; }
             }
         }
     }

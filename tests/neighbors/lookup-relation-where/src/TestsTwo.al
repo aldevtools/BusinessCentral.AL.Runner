@@ -262,6 +262,148 @@ codeunit 51231 "LWN Tests Two"
         Check(P.CByParentLocked.Value());
     end;
 
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure FieldValueWithAmpersand()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        PrepareSpecial('R&D');
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByParent.Lookup();
+        Check(P.CByParent.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure FieldValueWithPipe()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        PrepareSpecial('P|2');
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByParent.Lookup();
+        Check(P.CByParent.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure FieldValueWithStar()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        PrepareSpecial('P*');
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByParent.Lookup();
+        Check(P.CByParent.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure FieldValueWithRange()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        PrepareSpecial('A..B');
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByParent.Lookup();
+        Check(P.CByParent.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure TableFieldConstWithAmpersand()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        PrepareSpecial('R&D');
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByAmpConst.Lookup();
+        Check(P.CByAmpConst.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure ControlConstWithAmpersand()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        PrepareSpecial('R&D');
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CAmpConstControl.Lookup();
+        Check(P.CAmpConstControl.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickActFilter')]
+    procedure ListActionChangesTheFilter()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByChangingAction.Lookup();
+        Check(P.CByChangingAction.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickCurrFilter')]
+    procedure ListCurrRecordChangesTheFilter()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByChangingCurrent.Lookup();
+        Check(P.CByChangingCurrent.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('PickRecFilter')]
+    procedure ListAfterGetRecordChangesTheFilter()
+    var
+        P: TestPage "LWN Card Two";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByChangingRecord.Lookup();
+        Check(P.CByChangingRecord.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure TemporaryCard()
+    var
+        P: TestPage "LWN Card Temporary";
+    begin
+        Prepare();
+        P.OpenNew();
+        P.CByConst.Lookup();
+        Check(P.CByConst.Value());
+    end;
+
+    [Test]
+    [HandlerFunctions('Pick')]
+    procedure StoredDialogOpenedForEdit()
+    var
+        P: TestPage "LWN Dialog Stored";
+    begin
+        Prepare();
+        P.OpenEdit();
+        P.GoToKey('H1');
+        P.CByConst.Lookup();
+        Check(P.CByConst.Value());
+    end;
+
     [ModalPageHandler]
     procedure Pick(var L: TestPage "LWN Child List")
     begin
@@ -311,6 +453,42 @@ codeunit 51231 "LWN Tests Two"
         L.OK().Invoke();
     end;
 
+    [ModalPageHandler]
+    procedure PickActFilter(var L: TestPage "LWN ActFilter List")
+    begin
+        L.Widen.Invoke();
+        L.First();
+        L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure PickCurrFilter(var L: TestPage "LWN CurrFilter List")
+    begin
+        L.First();
+        L.OK().Invoke();
+    end;
+
+    [ModalPageHandler]
+    procedure PickRecFilter(var L: TestPage "LWN RecFilter List")
+    begin
+        L.First();
+        L.OK().Invoke();
+    end;
+
+    local procedure PrepareSpecial(ParentCode: Code[10])
+    var
+        Host: Record "LWN Host Two";
+        Child: Record "LWN Child";
+    begin
+        Prepare();
+        Host.Get('H1');
+        Host."Parent Code" := ParentCode;
+        Host.Modify();
+        Child."Parent Code" := ParentCode;
+        Child."Code" := 'S1';
+        Child.Insert();
+    end;
+
     local procedure Check(Value: Text)
     begin
         if Value <> '' then
@@ -330,7 +508,22 @@ codeunit 51231 "LWN Tests Two"
         ShowCaptionRow: Record "LWN ShowCaption";
         ShownPartRow: Record "LWN ShownPart";
         PartsRow: Record "LWN Parts";
+        ActFilterRow: Record "LWN ActFilter";
+        CurrFilterRow: Record "LWN CurrFilter";
+        RecFilterRow: Record "LWN RecFilter";
     begin
+        ActFilterRow.DeleteAll();
+        ActFilterRow."Parent Code" := 'P2';
+        ActFilterRow."Code" := 'B1';
+        ActFilterRow.Insert();
+        CurrFilterRow.DeleteAll();
+        CurrFilterRow."Parent Code" := 'P2';
+        CurrFilterRow."Code" := 'B1';
+        CurrFilterRow.Insert();
+        RecFilterRow.DeleteAll();
+        RecFilterRow."Parent Code" := 'P2';
+        RecFilterRow."Code" := 'B1';
+        RecFilterRow.Insert();
         PartsRow.DeleteAll();
         PartsRow."Parent Code" := 'P2';
         PartsRow."Code" := 'B1';

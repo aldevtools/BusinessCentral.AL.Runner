@@ -75,7 +75,7 @@ fn a_where_relation_lookup_is_filtered_and_refuses_a_page_that_filters_itself() 
     assert_eq!(get("PicksTheFilteredRow"), "Some(Pass)");
     let refused = get("OnOpenPageSetsAFilter");
     assert!(
-        refused.contains("NotRun") && refused.contains("OnOpenPage changes the filters"),
+        refused.contains("NotRun") && refused.contains("code changes the filters"),
         "{refused}"
     );
 }

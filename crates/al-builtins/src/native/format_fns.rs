@@ -270,6 +270,16 @@ pub(super) fn format_record_id(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &
     }
 }
 
+/// `System.FormatXmlNode#1`, `Format(X)` of an argument typed as an XML node (al-sema `lower/call.rs`): the measured states
+/// ([`crate::xml::format_typed`]), else [`format_1`], which refuses.
+pub(super) fn format_xml_node(ctx: &mut dyn Ctx, r: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
+    let measured = args.first().and_then(crate::xml::format_typed);
+    match measured.filter(|_| crate::format::region_in_force(ctx).is_none() && ctx.region_unpinned().is_none()) {
+        Some(text) => text.map(|t| Value::Text(t.into())),
+        None => format_1(ctx, r, args),
+    }
+}
+
 /// `Format(R)` and `Format(R, 0, 9)` of the RecordId `Evaluate` made from a table number no table has: `Table <number>`, the
 /// key gone (corpus PR 1863, format-evaluate/EvaluateRecordIdTableNumber.al:139, :158, :259; assumption
 /// `evaluate-record-id-unknown-table-number`). `None` for every other value and other arguments: `format_value` refuses
@@ -281,6 +291,13 @@ fn format_record_id_no_table(args: &[Value]) -> Option<Value> {
     }
     crate::assumptions::assume(crate::assumptions::Assumption::EvaluateRecordIdUnknownTableNumber);
     Some(Value::Text(format!("Table {table_no}").into()))
+}
+
+/// The value of the field `fr` points to, for `Format(FR, ...)`: an Option with the names it was read with, not the caption
+/// a held `FR.Value` shows (`conv::option_field_variant`), which is measured for `FR.Value` only.
+fn plain_fieldref_value(ctx: &mut dyn Ctx, fr: &mut Value) -> Result<Value, Signal> {
+    let value = ctx.ref_op("FieldRef.Value#1", Some(fr), &mut [])?;
+    Ok(crate::conv::option_field_variant::read(value, false))
 }
 
 pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]) -> Result<Value, Signal> {
@@ -370,7 +387,7 @@ pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
                 }
                 ctx.format_fieldref_read(&args[0])?;
                 let mut fr = args[0].clone();
-                let value = ctx.ref_op("FieldRef.Value#1", Some(&mut fr), &mut [])?;
+                let value = plain_fieldref_value(ctx, &mut fr)?;
                 let mut inner = [value, Value::Integer(len), Value::Integer(std)];
                 return format_1(ctx, None, &mut inner);
             }
@@ -387,7 +404,7 @@ pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
                 crate::value::LibraryValue::FieldRef(..) | crate::value::LibraryValue::KeyFieldRef(..)
             ) {
                 let mut fr = args[0].clone();
-                let value = ctx.ref_op("FieldRef.Value#1", Some(&mut fr), &mut [])?;
+                let value = plain_fieldref_value(ctx, &mut fr)?;
                 let Some(Ok(t)) = ctx.format_composite(&args[0]) else {
                     return Err(Signal::Unsupported(
                         "Format of a FieldRef with a length (not pinned)".into(),
@@ -455,6 +472,14 @@ pub(super) fn format_1(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Val
             return Ok(Value::Text(crate::text::Txt::from_unit(*c)));
         }
     }
+    if let Value::Boolean(b) = args[0]
+        && ctx
+            .session_locale()
+            .is_some_and(|l| crate::format::global_language_in_force(ctx, l.0))
+        && let Some(text) = crate::format::boolean_call_text(b, len, std, ctx)
+    {
+        return text.map(|s| Value::Text(s.into())).map_err(format_fail);
+    }
     format_value(&args[0], len, std, ctx)
         .map(|s| Value::Text(s.into()))
         .map_err(format_fail)
@@ -467,7 +492,7 @@ fn unmeasured_length(what: &str, text: String, len: i32) -> Result<Value, Signal
         .map_err(format_fail)
 }
 
-fn format_fail(f: FormatFail) -> Signal {
+pub(crate) fn format_fail(f: FormatFail) -> Signal {
     match f {
         FormatFail::Unsupported(s) => Signal::unsupported(s),
         FormatFail::Error { message, code } => Signal::Error(Box::new(AlError {

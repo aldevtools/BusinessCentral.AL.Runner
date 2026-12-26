@@ -178,6 +178,7 @@ pub fn kind_of(e: &Expr) -> u8 {
         Expr::ControlAddInCall { .. } => 26,
         Expr::VarSectionValue(_) => 27,
         Expr::CompoundFieldValue(_) => 28,
+        Expr::IndexOf(..) => 29,
     }
 }
 
@@ -360,6 +361,10 @@ pub fn children(e: &Expr, f: &mut dyn FnMut(&Expr)) {
             runtime: _,
         } => f(page),
         Expr::FieldOf(x, _) => f(x),
+        Expr::IndexOf(x, _, idx) => {
+            f(x);
+            idx.iter().for_each(&mut *f);
+        }
         Expr::QueryColumn { query, column: _ } => f(query),
         Expr::DotNet {
             ty: _,
@@ -476,6 +481,7 @@ mod tests {
             has_with: false,
             local: false,
             internal: false,
+            signature: Default::default(),
         }
     }
 

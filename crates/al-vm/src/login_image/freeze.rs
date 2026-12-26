@@ -322,10 +322,11 @@ impl<'a> Walker<'a> {
             top,
             security_filtering,
             run,
+            changed_while_open,
             instance,
             in_before_open,
             closed,
-            reopen,
+            plain_variable,
         } = q;
         if run.is_some() {
             return Err(deferred(path, "Query with an open result set"));
@@ -336,7 +337,7 @@ impl<'a> Walker<'a> {
                 return Err(no_form(path, "query filter removed from a column with a ColumnFilter"));
             };
             let f = al_builtins::filter::FieldFilter {
-                typed_equal_ends: false,
+                equal_ends: None,
                 lang: 0,
                 field: *field,
                 expr: expr.clone(),
@@ -353,10 +354,11 @@ impl<'a> Walker<'a> {
             filter_calls: filter_calls.clone(),
             top: *top,
             security_filtering: *security_filtering,
+            changed_while_open: *changed_while_open,
             instance,
             in_before_open: *in_before_open,
             closed: *closed,
-            reopen: reopen.clone(),
+            plain_variable: *plain_variable,
         })
     }
 

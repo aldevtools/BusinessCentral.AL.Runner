@@ -17,7 +17,9 @@ use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::stream::AssignedWrite;
 use al_builtins::value::{Instance, RecordState, RtType, Value};
+use al_builtins::xport_view;
 use al_data::{InsertOutcome, RenameOutcome, Scan, Store, TableDef, WriteOutcome, memory::MemStore, position};
+use delete_all_order::RowPlace;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -30,14 +32,14 @@ mod changed_system_id;
 mod delete_all;
 mod delete_all_cursor;
 mod delete_all_flow;
-mod delete_all_media;
+pub(crate) mod delete_all_media;
 pub(crate) mod delete_all_order;
 mod delete_all_shape;
 pub(crate) mod demo_written;
 mod empty_find_origin;
 mod enum_filter_error;
+pub(crate) mod field_direction;
 mod filter_error;
-mod filter_writer;
 mod flowfield_key;
 mod followed_target;
 mod insert_buffer;
@@ -70,7 +72,7 @@ pub(crate) mod write_call_xrec;
 pub(crate) mod xrec_operation;
 mod xrec_route_cells;
 mod xrec_view_to_rec;
-pub(crate) use xrec_view_to_rec::SharedViews;
+pub(crate) use xrec_view_to_rec::{SharedViews, View};
 mod xrec_written;
 use ext_trigger_xrec::unmeasured_trigger_xrec;
 use insert_delete_xrec::{ByStatement, CallKind, RowOf, XREC_OF_INSERT_DELETE_CALL};
@@ -84,6 +86,7 @@ pub(crate) use by_value_view::{
     ByValueCall, EventArg, NextCall, RaiseArgs, RefStep, by_value_mark, default_read_isolation, primary_view,
 };
 pub(crate) mod appended_key;
+mod no_company;
 mod op_inner;
 mod other_company_stale;
 mod own_rolled_back_modify;
@@ -101,8 +104,11 @@ pub(crate) mod initial;
 pub(crate) use guarded_run_body::GuardedBody;
 pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
+mod lone_range_filter;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
+mod uncreated_import;
 mod write_notes;
+pub(crate) use uncreated_import::{reads_imported_media, uncreated_import_end_for_operands};
 mod xrec_buffer_cells;
 
 pub(crate) type Rec = Rc<RefCell<RecordState>>;
@@ -233,7 +239,7 @@ pub(crate) const XP_NESTED_ROW_AFTER_ONCE: &str =
 /// an export under `SourceTableView`, or the record of a media import from an InStream never created
 /// (`al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER`).
 pub(crate) fn copy_refused_mark(rec: &Rec) -> Option<&'static str> {
-    write_call_xrec::note_buffer_read(rec);
+    write_call_xrec::note_buffer_read(rec, None);
     rec.borrow().unpinned_buffer.filter(|w| {
         *w == XP_VIEW_AFTER_EXPORT
             || *w == XP_BUFFER_AFTER_EXPORT
@@ -283,10 +289,10 @@ pub(crate) fn media_key_marked(rec: &Rec) -> bool {
 }
 
 /// The mark of `rec` that refuses a read of its buffer: a field read (`interp.rs` `read_record_field`) and `Format(Rec)`
-/// (`recmeta.rs` `format_composite_value`), which reads every field. A read of an xRec marked
+/// (`recmeta.rs` `format_composite_value`), which reads every field (`pos` is `None`). A read of an xRec marked
 /// [`XREC_OF_INSERT_DELETE_CALL`] runs and flags the test (`insert_delete_xrec::served_xrec_read`).
-pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
-    write_call_xrec::note_buffer_read(rec);
+pub(crate) fn buffer_read_refused(rec: &Rec, pos: Option<usize>) -> Option<&'static str> {
+    write_call_xrec::note_buffer_read(rec, pos);
     let why = rec.borrow().unpinned_buffer;
     if why == Some(XREC_OF_INSERT_DELETE_CALL) {
         insert_delete_xrec::served_xrec_read();
@@ -537,7 +543,7 @@ impl Session {
                 // Tables whose last record variable is gone are freed first.
                 if !self.temp_release.borrow().is_empty() {
                     for dead in self.temp_release.borrow_mut().drain(..) {
-                        self.relation_field_no_stored.free(&mut self.temps, dead);
+                        self.assumed_values_stored.free(&mut self.temps, dead);
                     }
                 }
                 (self.temps.entry(id).or_default(), unmeasured)
@@ -596,13 +602,8 @@ impl Session {
     /// the code the test session runs when it opens the company the marks are kept apart (`company_open_assumed`): what
     /// that step wrote carries them to the tests that see it, not every test (al-testrun `install::company_open_marks`).
     pub(crate) fn install_assumed(&self, object: u32) {
-        if self.install_scope {
-            return;
-        }
-        let Some(facts) = self.engine.install_facts.get() else {
-            return;
-        };
-        for a in facts.assumed_for(object) {
+        let facts = self.engine.install_facts.get().filter(|_| !self.install_scope);
+        for a in facts.into_iter().flat_map(|f| f.assumed_for(object)) {
             match self.opening_company {
                 true => self.company_open_assumed.set(self.company_open_assumed.get().with(a)),
                 false => al_builtins::assumptions::assume(a),
@@ -681,7 +682,7 @@ impl Session {
     }
 
     pub(crate) fn unseeded_read(&self, t: &TableDef, temporary: bool, what: &str) -> Result<(), Signal> {
-        self.note_row_code_read();
+        self.note_row_code_read_of(t.object);
         if !temporary {
             // Reads of a table's rows pass here, the indirect ones too (FlowField, list caption, a TableRelation check that
             // finds no row). A TableRelation check notes its read where it reads (`relation_read_cx`).
@@ -972,7 +973,7 @@ impl Session {
         id: [u8; 16],
     ) -> Result<bool, Signal> {
         let filters = [FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field: pos,
             expr: FilterExpr::Eq(Value::Guid(id)),
@@ -1177,13 +1178,17 @@ impl Session {
         }
         let at_call = self.rec_at_ext_before_call(t, run, "OnBeforeDelete", "OnDelete", true, rec);
         let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all, run);
-        self.before_delete_event(t, rec, run, &call)?;
+        self.in_row_place(RowPlace::BeforeDeleteEvent, |s| {
+            s.before_delete_event(t, rec, run, &call)
+        })?;
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
             self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.0.as_ref())?;
             let by = ByStatement::of(&call, of_al && delete_all.is_none());
-            self.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))?;
+            self.in_row_place(RowPlace::OnDelete, |s| {
+                s.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))
+            })?;
             self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.0.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
@@ -1236,7 +1241,9 @@ impl Session {
                 if run {
                     self.run_insert_delete_ext_trigger(t, "OnAfterDelete", rec, call.0.as_ref())?;
                 }
-                self.table_event(t, "onafterdeleteevent", rec, None, run, None)?;
+                self.in_row_place(RowPlace::AfterDeleteEvent, |s| {
+                    s.table_event(t, "onafterdeleteevent", rec, None, run, None)
+                })?;
                 Ok(Value::Boolean(true))
             }
             WriteOutcome::NotFound => self.fail(t, &row, false),
@@ -1274,14 +1281,13 @@ impl Session {
     /// The first unique secondary key whose values `row` repeats in another row. `own` is the
     /// primary key of the row being rewritten (Modify, Rename), which does not count. For an
     /// Insert, a row with the same primary key is the duplicate-key failure instead. A key `key_enabled` calls disabled is
-    /// no violation; `direct` says whether the write is the form its pin measures (`KeyUse::UniqueCheck`).
+    /// no violation.
     pub(crate) fn unique_violation(
         &mut self,
         rec: &Rec,
         t: &TableDef,
         row: &[Value],
         own: Option<&[Value]>,
-        direct: bool,
     ) -> Result<Option<usize>, Signal> {
         let unique: Vec<usize> = {
             let schema = self.engine.program.objects[t.object as usize]
@@ -1318,7 +1324,7 @@ impl Session {
             let filters: Vec<FieldFilter> = t.keys[k]
                 .iter()
                 .map(|&f| FieldFilter {
-                    typed_equal_ends: false,
+                    equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
                     field: f,
                     expr: FilterExpr::Eq(row[f].clone()),
@@ -1339,7 +1345,7 @@ impl Session {
             }
             // A repeated value of a key `key_enabled` calls disabled is no violation (asked only here, so that an assumption
             // marks the writes the disabled key changes the result of).
-            if n > 0 && self.key_enabled(t, k, rec.borrow().temporary, &KeyUse::UniqueCheck { direct, row }) {
+            if n > 0 && self.key_enabled(t, k, rec.borrow().temporary, &KeyUse::UniqueCheck) {
                 return Ok(Some(k));
             }
         }
@@ -1837,7 +1843,7 @@ impl Session {
         // The record remembers the row as its own only when the row passed its filters when it was read; a filter set later forgets it
         // (corpus:"FSK Tests"/OwnFilter_ModifiedOutOfIt_FindStillFindsTheRow against misc/lt-probes-needed-3/
         // corpus:"LT PnC Find Forms"/FindEqual_OutsideFilter and corpus:"LT RcA CountMark"/MarkedOnly_With_Find_Get_And_Order).
-        let passes = self.row_passes(rec, &t, &row)?;
+        let passes = self.xp_row_passes(rec, &t, &row)?;
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
         let entry = self.load_version_entry(&t, rec, version, (via_get, via_sysid, find_how), &pk);
@@ -1857,7 +1863,7 @@ impl Session {
             let mut r = rec.borrow_mut();
             r.rolled_read = rolled_read;
             r.position = passes.then_some(pk);
-            self.relation_field_no_load(&mut r, &t, row);
+            self.assumed_value_load(&mut r, &t, row);
             r.row_origin = origin;
             r.version_entry = entry;
             r.row_id = row_id;
@@ -1934,7 +1940,9 @@ impl Session {
     /// the buffer already holds it (an in-memory write is kept:
     /// corpus:"Test Blob CalcFields Uncomm"); a temporary record's Blob is always loaded.
     pub(crate) fn load_blobs(&mut self, rec: &Rec, positions: &[usize]) -> Result<(), Signal> {
-        self.note_row_code_read();
+        if !positions.is_empty() {
+            self.note_row_code_read();
+        }
         let t = self.table(rec)?;
         let cx = self.cx_for(rec, &t)?;
         let mut stored: Option<Vec<Value>> = None;
@@ -2202,6 +2210,11 @@ impl Session {
     /// ([`RUN_PAGE_LINK_OPEN`]) is narrower, see [`Self::run_page_link_open_op`].
     fn unpinned_buffer_op(&mut self, method: RecordOp, rec: &Rec, args: &mut [Value]) -> Result<Value, Signal> {
         let why = rec.borrow().unpinned_buffer.unwrap_or_default();
+        if why == al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER
+            && let Some(answer) = self.uncreated_import_write(method, rec, args)?
+        {
+            return Ok(answer);
+        }
         if why == RUN_PAGE_LINK_OPEN || why == RUN_PAGE_LINK_OPEN_FILLED {
             return self.run_page_link_open_op(method, rec, args);
         }
@@ -2306,18 +2319,16 @@ impl Session {
         let group0 = rec.borrow().filter_group == 0;
         // GetFilters reads '' while only the view's own filters are set (corpus PR 896, corpus:"LT NP4 XmlPort Tests"
         // Y9_XmlPort_LinkedOnceOnce_ZeroOneTwoRows `held 3/10/A/h3l10|filters=`: a linked element with a SourceTableView).
-        if method == RecordOp::GetFilters
+        // The link has a group of its own (corpus-pr2678:"LT XTN View Tests"), which shows it.
+        let view_and_link = method == RecordOp::GetFilters
             && args.is_empty()
             && self.xp_link_hidden.contains(&(Rc::as_ptr(rec) as usize))
-            && rec
-                .borrow()
-                .filters
-                .iter()
-                .all(|f| f.group == crate::reports::ITEM_VIEW_GROUP)
-        {
+            && xport_view::all_in_without_link_group(&rec.borrow(), crate::reports::ITEM_VIEW_GROUP);
+        if view_and_link && rec.borrow().filter_group != xport_view::LINK_GROUP {
             return Ok(Value::Text("".into()));
         }
         let pinned = match method {
+            RecordOp::GetFilters => view_and_link,
             RecordOp::Count | RecordOp::Reset | RecordOp::SetCurrentKey => true,
             RecordOp::GetView => matches!(args, [Value::Boolean(false)]),
             RecordOp::SetRange | RecordOp::SetFilter => group0,
@@ -2417,9 +2428,9 @@ impl Session {
         self.appended_key_record_op(method, rec)?;
         self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);
-        let stored = self.relation_field_no_before_op(method, rec, args)?;
+        let stored = self.assumed_value_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {
-            write_call_xrec::note_buffer_read(rec);
+            write_call_xrec::note_buffer_read(rec, None);
         }
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec, args);
@@ -2429,17 +2440,22 @@ impl Session {
         self.probed_source_before(method, rec, args);
         Self::rolled_read_before(method, rec);
         let inserted = self.own_read_before(method, rec, args);
+        if method == RecordOp::DeleteAll {
+            self.uncreated_import_before_delete_all(rec, args)?;
+        }
         // On the store as it is: a view without the queued rows would show a change of the table (`bg_watched_read`).
         self.bg_watched_read(method, rec)?;
         let hidden = self.hide_queued_from_worker(method, rec)?;
         let recorded = self.cap_write_open(method, rec, args);
         let partners = self.shared_view_before(method, rec);
         let bulk = self.shared_views.bulk_op_starts(method);
+        let noted = self.xp_noted_read(method, rec, args);
         let mut r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
+        Self::xp_noted_read_end(rec, noted);
         self.shared_views.bulk_op_ends(bulk);
         if let Err(Signal::Error(e)) = &mut r {
             e.note_raised_on(&rec.borrow());
@@ -2447,16 +2463,19 @@ impl Session {
         if recorded {
             self.cap_write_close(rec, &r);
         }
-        self.relation_field_no_after_op(stored, rec, &r);
+        self.assumed_value_after_op(stored, rec, &r);
         self.show_queued_to_test_session(hidden);
         if r.is_ok() {
-            self.note_filter_writer(method, rec, args);
+            al_builtins::xport_view::part_written(&mut rec.borrow_mut(), method, args.len());
             self.shared_view_after(method, rec, args, partners);
         }
         if let Some(tally) = self.pages.action_tally.as_mut() {
             tally.note_record_op(method, rec.borrow().table as usize, args.is_empty());
         }
         self.own_read_after(method, rec, inserted, matches!(r, Ok(Value::Boolean(true))));
+        if method == RecordOp::DeleteAll {
+            self.uncreated_import_after_delete_all(rec, r.is_ok())?;
+        }
         self.end_record_op_for_query_cache();
         r
     }
@@ -2791,9 +2810,9 @@ impl Session {
                 | RecordOp::SetView
                 | RecordOp::SetRecFilter
                 | RecordOp::CopyFilter
-                | RecordOp::CopyFilters
         );
         let group = rec.borrow().filter_group;
+        // CopyFilters is not in the list: it writes none into the target's group, it takes the source's (`Session::copy_filters`).
         if sets_filter && group < 0 && group != al_builtins::filter::OR_GROUP {
             return unsupported(format!(
                 "{} in filter group {group}, a negative group other than -1 (not pinned)",
