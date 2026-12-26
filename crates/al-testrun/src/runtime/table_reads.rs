@@ -138,7 +138,7 @@ fn measured_reads(lowered: &Lowered, t: usize) -> Option<&'static [(&'static str
             .all(|f| al_ir::FieldFacts::of(f).class == al_ir::FieldClass::Normal)
     });
     let no_trigger = objs[t].routines.iter().all(|r| !r.is_trigger);
-    let extended = (objs.heads().iter()).any(|h| h.kind == ObjKind::TableExtension && h.extends_id == head.id);
+    let extended = !objs.extensions(ObjKind::Table, head.id).is_empty();
     (app_table && no_table_type && normal_fields && no_trigger && !extended).then_some(&APP_TABLE_READS)
 }
 

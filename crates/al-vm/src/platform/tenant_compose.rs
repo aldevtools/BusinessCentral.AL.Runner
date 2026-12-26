@@ -89,13 +89,7 @@ fn ord(v: &Value) -> i32 {
 impl Providers {
     fn stored_table(&self, id: u32) -> Option<Arc<TableDef>> {
         let engine = self.engine();
-        let oi = engine
-            .program
-            .objects
-            .heads()
-            .iter()
-            .position(|o| o.is_kind(al_ir::ObjKind::Table) && o.id == Some(id) && o.table.is_some())?;
-        engine.tables[oi].clone()
+        engine.tables[engine.program.objects.table(id)?].clone()
     }
 
     fn all_rows(&self, store: &MemStore, cx: &AccessContext, id: u32) -> Result<Option<TableRows>, StoreError> {

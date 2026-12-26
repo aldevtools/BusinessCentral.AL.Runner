@@ -1783,7 +1783,7 @@ pub struct RemovedKey {
     pub unique: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Table {
     pub fields: Vec<Field>,
     pub keys: Vec<Vec<usize>>,
