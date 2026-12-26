@@ -479,3 +479,192 @@ xmlport 50131 "NB Wrapped Time"
     var
         Log: Codeunit "NB Log";
 }
+
+xmlport 50132 "NB Keep Space"
+{
+    // A Time element with PreserveWhiteSpace.
+    Format = Xml; FormatEvaluate = Xml; PreserveWhiteSpace = true;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                fieldelement(Pln; Row.Pln) { }
+                trigger OnBeforeInsertRecord() begin Log.Add('Pln ' + Format(Row.Pln, 0, 9)); end;
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50133 "NB Time Unit"
+{
+    // A Time element with an attribute below it.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                fieldelement(Pln; Row.Pln) { textattribute(Unit) { } }
+                trigger OnBeforeInsertRecord() begin Log.Add('Pln ' + Format(Row.Pln, 0, 9)); end;
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50134 "NB Text Asks"
+{
+    // Break asked by a text element, then a field with a trigger and one more.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                textelement(Head) { trigger OnAfterAssignVariable() begin currXMLport.Break(); end; }
+                fieldelement(Own; Row.Own) { trigger OnAfterAssignField() begin Log.Assigned('Own', Format(Row.Own, 0, 9)); end; }
+                fieldelement(Cnt; Row.Cnt) { }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50135 "NB Plain Number"
+{
+    // An attribute with the trigger into an Integer field without validation.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldattribute(Cnt; Row.Cnt) { trigger OnAfterAssignField() begin Log.Assigned('Cnt', Format(Row.Cnt, 0, 9)); end; }
+                fieldelement(Id; Row.Id) { }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50136 "NB Break Unit"
+{
+    // Break in a field element with an attribute below it.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                fieldelement(Own; Row.Own) { textattribute(Unit) { trigger OnAfterAssignVariable() begin Log.Add('A.Unit'); end; } trigger OnAfterAssignField() begin Log.Assigned('Own', Format(Row.Own, 0, 9)); currXMLport.Break(); end; }
+                fieldelement(Cnt; Row.Cnt) { trigger OnAfterAssignField() begin Log.Assigned('Cnt', Format(Row.Cnt, 0, 9)); end; }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50137 "NB Break Tail"
+{
+    // Break in a field element, then a text element only.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                fieldelement(Own; Row.Own) { trigger OnAfterAssignField() begin Log.Assigned('Own', Format(Row.Own, 0, 9)); currXMLport.Break(); end; }
+                textelement(Tail) { trigger OnAfterAssignVariable() begin Log.Add('A.Tail'); end; }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50138 "NB Update"
+{
+    // AutoUpdate, a validated field with the trigger.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                AutoUpdate = true;
+                fieldelement(Id; Row.Id) { }
+                fieldelement(Txt; Row.Txt) { trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); end; }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50139 "NB Init Skip"
+{
+    // Skip in OnAfterInitRecord, a field trigger, then a validated field.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                fieldelement(Own; Row.Own) { trigger OnAfterAssignField() begin Log.Assigned('Own', Format(Row.Own, 0, 9)); end; }
+                fieldelement(Txt; Row.Txt) { trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); end; }
+                trigger OnAfterInitRecord() begin currXMLport.Skip(); end;
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}
+
+xmlport 50140 "NB Checked Unit"
+{
+    // A validated field element with an attribute below it.
+    Format = Xml; FormatEvaluate = Xml;
+    UseRequestPage = false;
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB Row")
+            {
+                fieldelement(Id; Row.Id) { }
+                fieldelement(Txt; Row.Txt) { textattribute(Unit) { } trigger OnAfterAssignField() begin Log.Assigned('Txt', Format(Row.Txt, 0, 9)); end; }
+            }
+        }
+    }
+    var
+        Log: Codeunit "NB Log";
+}

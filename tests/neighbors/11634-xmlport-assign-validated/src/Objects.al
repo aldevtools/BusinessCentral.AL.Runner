@@ -10,6 +10,7 @@ table 50110 "NB Row"
         field(6; Bin; RecordId) { trigger OnValidate() begin Log.Add('V.Bin'); end; }
         field(7; Own; Text[50]) { }
         field(8; Pln; Time) { }
+        field(9; Cnt; Integer) { }
     }
     keys { key(PK; Id) { } }
     var

@@ -62,14 +62,17 @@ impl Session {
     ) -> Result<Option<ImportSteps>, Signal> {
         let n = schema.node(node);
         // What a field gets after OnAfterInitRecord or a text element's trigger asked for Skip or Break is not measured.
-        if Self::xp_flow(inst).is_some() {
+        if asked_before(inst) {
             return Ok(None);
         }
         if schema.xp().format != ir::XmlFormat::Xml || !matches!(n.kind, Node::Field | Node::FieldAttr) {
             return Ok(None);
         }
         // Measured for a field node right below its table element, not inside a text element or another field element.
-        if n.parent != n.table_node {
+        // With nodes below the field element, and with AutoUpdate, it is not: how an existing row takes what OnValidate sets in
+        // a field the document does not carry, which cannot be told before the row's key is read.
+        let row = n.table_node.expect("field nodes have a table node");
+        if n.parent != Some(row) || !schema.children(node).is_empty() || schema.node(row).auto_update {
             return Ok(None);
         }
         let Some(stored) = stored(schema, node, rec) else {
@@ -104,7 +107,10 @@ impl Session {
             // Without the trigger, a blank attribute into a field with a TableRelation or an Enum or Option field is pinned
             // (`xp_validate_field`).
             let pinned = field.relation || matches!(field.ty, RtType::Enum(_) | RtType::Option(_));
-            return Ok((trigger || (validated && !pinned)).then_some(ImportSteps {
+            // Into a field without validation the trigger is measured for Text only
+            // (corpus-pr2909:"XP AAV Types Tests"/XmlPort_AfterAssignValidated_ATypes_FPln_Blank).
+            let skips_trigger = trigger && (visible || matches!(field.ty, RtType::Text(_)));
+            return Ok((skips_trigger || (validated && !pinned)).then_some(ImportSteps {
                 trigger: false,
                 validate: false,
             }));
@@ -344,12 +350,52 @@ impl Session {
     }
 }
 
+/// The mark in `Instance::xp_text` of a row in which a trigger other than a measured field node's asked for Skip, Break or
+/// BreakUnbound (`asked_before`). A later field trigger takes the request itself, so it is kept apart.
+const ASKED: u8 = 14;
+
+/// Starts a row: a row inside no other table element forgets what was asked in the rows before it.
+pub(super) fn row_starts(inst: &Inst, schema: &Schema, node: usize) {
+    let above = |c: usize| schema.node(c).parent;
+    let inner = std::iter::successors(above(node), |&p| above(p)).any(|p| schema.node(p).kind == Node::Table);
+    if !inner {
+        inst.borrow_mut().xp_text.retain(|(k, _)| *k != ASKED);
+    }
+}
+
+/// Before field node `node` gets its value: marks the row when a request is still open, or when the node stands inside a text
+/// element or another field element, whose requests are not measured.
+pub(super) fn note_request(inst: &Inst, schema: &Schema, node: usize) {
+    let n = schema.node(node);
+    let open = Session::xp_flow(inst).is_some();
+    if (open || n.parent != n.table_node) && !asked_before(inst) {
+        inst.borrow_mut().xp_text.push((ASKED, String::new()));
+    }
+}
+
+fn asked_before(inst: &Inst) -> bool {
+    inst.borrow().xp_text.iter().any(|(k, _)| *k == ASKED)
+}
+
+/// Field node `node` of the row of `row`, if its own OnAfterAssignField asked for the Break in `flow` in a measured place: right
+/// below a table element without AutoUpdate, no nodes below it, and nothing asked earlier in the row.
+pub(super) fn own_break(inst: &Inst, schema: &Schema, row: usize, node: usize, flow: Option<Flow>) -> Option<usize> {
+    let measured = schema.node(row).kind == Node::Table
+        && !schema.node(row).auto_update
+        && schema.node(node).parent == Some(row)
+        && schema.children(node).is_empty()
+        && !asked_before(inst);
+    (measured && flow == Some(Flow::Break)).then_some(node)
+}
+
 /// The next node of a row after `broken`, a field node of it whose OnAfterAssignField asked for Break. Business Central leaves
 /// out the rest of the row's fields and the table elements below it (a Break in an attribute: the rest of the attributes) and
 /// saves the row (corpus-pr2909:"XP AAV Row Tests"/XmlPort_AfterAssignValidated_ENo_TwoRows_TextBreak); the import does not do that
 /// yet, so it refuses there (al-runner issue 10969). A Break in the last node changes nothing.
-pub(super) fn refuse_after_break(schema: &Schema, broken: Option<usize>) -> Result<(), Signal> {
-    let Some(node) = broken else {
+/// `next` is a field node or a table element; a text element there is not measured.
+pub(super) fn refuse_after_break(schema: &Schema, broken: Option<usize>, next: usize) -> Result<(), Signal> {
+    let Some(node) = broken.filter(|_| matches!(schema.node(next).kind, Node::Field | Node::FieldAttr | Node::Table))
+    else {
         return Ok(());
     };
     unsupported(format!(
@@ -366,8 +412,8 @@ fn assume_order() {
 /// The value of a Time element without text where FormatEvaluate = Xml, `raw` its text as written: 00:00:00 for the empty
 /// element, not 0T (corpus-pr2909:"XP AAV Types Tests"/XmlPort_AfterAssignValidated_ETypesPlain_FTim_Blank), and the error of the
 /// schema check for one space (corpus-pr2909:"XP AAV Types Tests"/XmlPort_AfterAssignValidated_ETypesPlain_FTim_BlankSpace). `None`
-/// for any other text, and for what is not measured: other white space, PreserveWhiteSpace, a text format, an element that is
-/// not right below its table element.
+/// for any other text, and for what is not measured: other white space, PreserveWhiteSpace, a text format, an element that
+/// is not right below its table element or has nodes below it.
 pub(super) fn blank_time_element(
     schema: &Schema,
     node: usize,
@@ -375,13 +421,17 @@ pub(super) fn blank_time_element(
     ty: &RtType,
 ) -> Option<Result<Value, Signal>> {
     let n = schema.node(node);
-    let measured = schema.xp().format == ir::XmlFormat::Xml && n.kind == Node::Field && n.parent == n.table_node;
+    let measured = schema.xp().format == ir::XmlFormat::Xml
+        && n.kind == Node::Field
+        && n.parent == n.table_node
+        && schema.children(node).is_empty()
+        && !schema.xp().preserve_whitespace;
     if !measured || *ty != RtType::Time {
         return None;
     }
     let value = match raw {
         "" => Ok(al_builtins::iso::parse_time("00:00:00").map(Value::Time)?),
-        " " if !schema.xp().preserve_whitespace => Err(schema_error(format!(
+        " " => Err(schema_error(format!(
             "The '{}' element is invalid - The value ' ' is invalid according to its datatype \
              'http://www.w3.org/2001/XMLSchema:time' - The string ' ' is not a valid Time value.",
             n.xml_name

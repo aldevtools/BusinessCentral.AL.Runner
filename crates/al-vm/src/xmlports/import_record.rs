@@ -32,6 +32,7 @@ impl Session {
         }
         // A linked element whose SourceTableView filters: only the measured `const` shape runs (`linked_view`).
         let view_const = self.xp_linked_view_entry(inst, schema, node, first_of_node)?;
+        after_assign::row_starts(inst, schema, node);
         if !first_of_node {
             self.xp_after_assign_second_row(inst, schema, node, elem)?;
         }
@@ -120,12 +121,12 @@ impl Session {
             let Some(child) = seq.accept(schema, ce)? else {
                 continue;
             };
-            after_assign::refuse_after_break(schema, broken)?;
+            after_assign::refuse_after_break(schema, broken, child)?;
             match schema.node(child).kind {
                 ir::XmlNodeKind::Field => {
                     prefixed_import::check_field_content(schema, child, ce)?;
                     let (pos, flow) = self.xp_assign_field_elem(inst, schema, child, ce)?;
-                    broken = (flow == Some(Flow::Break)).then_some(child);
+                    broken = after_assign::own_break(inst, schema, node, child, flow);
                     field_flow = field_flow.then(FieldFlow::of_element(flow));
                     // A field element of a table element further up assigns that record, not this one (corpus:"LT Y60 TT Tests"
                     // TextWrap_TempTable_Inner_Import `Outer.Name` inside `Inner`: `outer ins H1 name=n2`).

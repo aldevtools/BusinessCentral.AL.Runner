@@ -7,6 +7,42 @@ codeunit 50111 "NB Kept Tests"
         Shape: Codeunit "NB Shape";
 
     [Test]
+    procedure PreserveWhiteSpace_BlankTime()
+    begin
+        Shape.Check(Shape.Import(50132, '<Root><Row><Id>1</Id><Pln></Pln></Row></Root>', '', 0), 'Pln , ## 1//0///; ');
+    end;
+
+    [Test]
+    procedure BlankTime_AttributeBelow()
+    begin
+        Shape.Check(Shape.Import(50133, '<Root><Row><Id>1</Id><Pln Unit="u"></Pln></Row></Root>', '', 0), 'Pln , ## 1//0///; ');
+    end;
+
+    [Test]
+    procedure TextElementBreak_PlainFieldTrigger_ThenField()
+    begin
+        Shape.Check(Shape.Import(50134, '<Root><Row><Id>1</Id><Head>h</Head><Own>o</Own><Cnt>3</Cnt></Row></Root>', '', 0), 'A.Own o, ## 1//0///o; ');
+    end;
+
+    [Test]
+    procedure BlankAttribute_PlainInteger()
+    begin
+        Shape.Check(Shape.Import(50135, '<Root><Row Cnt=""><Id>1</Id></Row></Root>', '', 0), 'A.Cnt 0, ## 1//0///; ');
+    end;
+
+    [Test]
+    procedure Break_AttributeBelowField()
+    begin
+        Shape.Check(Shape.Import(50136, '<Root><Row><Id>1</Id><Own Unit="u">o</Own><Cnt>3</Cnt></Row></Root>', '', 0), 'A.Own o, A.Unit, A.Cnt 3, ## 1//0///o; ');
+    end;
+
+    [Test]
+    procedure Break_ThenTextElement()
+    begin
+        Shape.Check(Shape.Import(50137, '<Root><Row><Id>1</Id><Own>o</Own><Tail>t</Tail></Row></Root>', '', 0), 'A.Own o, A.Tail, ## 1//0///o; ');
+    end;
+
+    [Test]
     procedure VariableText_BlankTime()
     begin
         Shape.Check(Shape.Import(50129, '"1",""', '', 0), 'Pln , ## 1//0///; ');
@@ -274,5 +310,29 @@ codeunit 50114 "NB Refused Tests"
     procedure NotValidated_BreakMidRow()
     begin
         Shape.Check(Shape.Import(50125, '<Root><Row><Id>1</Id><Txt>a</Txt><Num>2</Num></Row></Root>', 'Txt', 2), 'A.Txt a, V.Num 2, ## 1/a/2///; ');
+    end;
+
+    [Test]
+    procedure AutoUpdate_ExistingRow_OnValidateSetsOther()
+    begin
+        Shape.Check(Shape.Import(50138, '<Root><Row><Id>1</Id><Txt>a</Txt></Row><Row><Id>1</Id><Txt>b</Txt></Row></Root>', '', 0), '');
+    end;
+
+    [Test]
+    procedure AutoUpdate_NewRow()
+    begin
+        Shape.Check(Shape.Import(50138, '<Root><Row><Id>1</Id><Txt>a</Txt></Row></Root>', '', 0), '');
+    end;
+
+    [Test]
+    procedure InitSkip_PlainFieldTrigger_ThenValidated()
+    begin
+        Shape.Check(Shape.Import(50139, '<Root><Row><Id>1</Id><Own>o</Own><Txt>a</Txt></Row></Root>', '', 0), '');
+    end;
+
+    [Test]
+    procedure Validated_AttributeBelowField()
+    begin
+        Shape.Check(Shape.Import(50140, '<Root><Row><Id>1</Id><Txt Unit="u">a</Txt></Row></Root>', '', 0), '');
     end;
 }
