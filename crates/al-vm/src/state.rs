@@ -988,6 +988,8 @@ pub(crate) struct ReportState {
     /// (`CurrReport.Skip`, `Break`, `Quit`), and the request it made (al-vm reports.rs).
     pub(crate) report_trigger: Option<(usize, crate::reports::TrigKind)>,
     pub(crate) report_flow: Option<crate::reports::Flow>,
+    /// The .NET culture of the report trigger being run (`reports/dotnet_culture.rs`).
+    pub(crate) dotnet_culture: Option<crate::reports::dotnet_culture::TriggerCulture>,
     /// The report instance whose `OnPreRendering` last ran `CurrReport.Quit`.
     pub(crate) quit_at_pre_rendering: Option<std::rc::Weak<std::cell::RefCell<al_builtins::value::Instance>>>,
     /// The report trigger the error now unwinding first left, (object index, kind): what a SaveAs that failed reads to tell

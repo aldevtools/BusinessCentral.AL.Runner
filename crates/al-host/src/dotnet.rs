@@ -328,6 +328,13 @@ pub trait DotNetSession {
     fn formatting_at_start(&mut self) -> bool {
         false
     }
+    /// Makes the culture of `region` the host's current culture (a report trigger with a format region runs), or with `None`
+    /// puts the culture from before it back. The default refuses: a host that cannot do it would answer in another culture.
+    fn set_region_culture(&mut self, _region: Option<&str>) -> Result<(), DotNetFailure> {
+        Err(DotNetFailure::Refused(
+            "this host cannot switch the culture to a report's format region".into(),
+        ))
+    }
     /// Drops host objects. Called before the next call and when the session closes.
     fn release(&mut self, handles: &[DotNetHandle]);
     /// Ends the host side for this session (the sidecar process).

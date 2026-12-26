@@ -396,6 +396,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         report_quit,
         report_trigger,
         report_flow,
+        dotnet_culture,
         quit_at_pre_rendering,
         // Read only by the SaveAs whose run set it, which clears it before the run.
         failed_trigger: _,
@@ -454,6 +455,7 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         && !report_quit
         && report_trigger.is_none()
         && report_flow.is_none()
+        && dotnet_culture.is_none()
         && quit_at_pre_rendering.as_ref().is_none_or(|i| !reads::lives(i))
         && flow_unwind.is_none()
         && request_handler.is_none()

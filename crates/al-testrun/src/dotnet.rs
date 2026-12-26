@@ -768,6 +768,10 @@ const EMBEDDED: &[(&str, &str)] = &[
     ("Dispatch.cs", include_str!("../../../tools/dotnet-sidecar/Dispatch.cs")),
     ("Marshal.cs", include_str!("../../../tools/dotnet-sidecar/Marshal.cs")),
     ("Program.cs", include_str!("../../../tools/dotnet-sidecar/Program.cs")),
+    (
+        "RegionCulture.cs",
+        include_str!("../../../tools/dotnet-sidecar/RegionCulture.cs"),
+    ),
     ("Render.cs", include_str!("../../../tools/dotnet-sidecar/Render.cs")),
     ("Resolver.cs", include_str!("../../../tools/dotnet-sidecar/Resolver.cs")),
     ("Reuse.cs", include_str!("../../../tools/dotnet-sidecar/Reuse.cs")),
@@ -1549,6 +1553,9 @@ impl DotNetSession for SidecarSession {
     fn formatting_at_start(&mut self) -> bool {
         self.request(json!({"op":"formatting"}))
             .is_ok_and(|v| v["value"] == json!(true))
+    }
+    fn set_region_culture(&mut self, region: Option<&str>) -> Result<(), DotNetFailure> {
+        self.request(json!({"op":"culture","name":region})).map(|_| ())
     }
     fn release(&mut self, handles: &[DotNetHandle]) {
         if self.dead.is_some() {

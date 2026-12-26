@@ -105,7 +105,6 @@
 99042 Ticks_SevenDigits_9999999_SecondBoundary
 99043 AmPm_MinValue_EveryForm
 99043 AmPm_ObjectNowAndCulture
-99043 AmPm_ReportFormatRegion
 99061 FileWebRequestHeaders_FileVariable_CallWrite
 99061 FileWebRequestHeaders_FileVariable_PropertyWrite
 99061 FileWebRequestHeaders_FileVariable_Read

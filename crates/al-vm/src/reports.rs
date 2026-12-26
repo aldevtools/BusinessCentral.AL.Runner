@@ -1104,25 +1104,6 @@ impl Session {
         Err(Signal::Exit(None))
     }
 
-    /// Runs a report trigger and returns what it asked for with Skip, Break or Quit.
-    fn report_trigger_call(
-        &mut self,
-        object: usize,
-        routine: usize,
-        inst: Inst,
-        kind: TrigKind,
-    ) -> Result<Option<Flow>, Signal> {
-        let saved = self.report.report_trigger.replace((self.depth + 1, kind));
-        self.report.report_flow = None;
-        let r = self.call(object, routine, inst, Vec::new());
-        self.note_trigger_end(object, kind, &r);
-        self.report.report_trigger = saved;
-        self.report.flow_unwind = None;
-        let flow = self.report.report_flow.take();
-        r?;
-        Ok(flow)
-    }
-
     /// Whether a `Run` of `inst` opens the request page: the variable's own `UseRequestPage(..)`
     /// first, else the report's property, which is true when it is not declared
     /// (reports/TestReportRuntimeContracts.al:416-440).
@@ -3626,6 +3607,8 @@ mod column_source_error;
 pub(crate) use column_source_error::format_evaluations;
 mod dataset_header;
 pub(crate) mod dependency_items;
+pub(crate) mod dotnet_culture;
+mod trigger_call;
 use dependency_items::{Start, item_anchor};
 mod execute_args;
 use execute_args::RefCall;

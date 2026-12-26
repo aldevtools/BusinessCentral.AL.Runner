@@ -2275,6 +2275,59 @@ fn the_formatting_is_at_start_until_al_changes_the_culture_or_its_formats_and_ag
     sess.close();
 }
 
+/// The culture of a report trigger's region ends with the trigger, except where AL code set another one meanwhile, and a session
+/// that ends inside the trigger leaves a clean process.
+#[test]
+fn a_region_culture_ends_with_its_trigger_and_with_its_session() {
+    let Some(h) = reuse_host() else { return };
+    let culture_type = st("System.Globalization.CultureInfo");
+    let name = |sess: &mut dyn al_host::dotnet::DotNetSession| {
+        let current = sess
+            .get_property(st("System.Globalization.CultureInfo"), "CurrentCulture")
+            .unwrap();
+        sess.get_property(DotNetTarget::Instance(handle_of(&current)), "Name")
+            .unwrap()
+            .value
+    };
+    let mut a = h.open_session(&DotNetSessionConfig::default());
+    a.set_region_culture(Some("de-DE")).unwrap();
+    assert_eq!(name(&mut *a), DotNetValue::Str("de-DE".into()));
+    a.set_region_culture(Some("en-GB")).unwrap();
+    assert_eq!(name(&mut *a), DotNetValue::Str("en-GB".into()));
+    a.set_region_culture(None).unwrap();
+    assert!(
+        a.formatting_at_start(),
+        "the culture object from before the first region"
+    );
+    a.set_region_culture(Some("de-DE")).unwrap();
+    let other = a
+        .invoke(
+            culture_type.clone(),
+            "GetCultureInfo",
+            vec![DotNetArg {
+                value: DotNetValue::Str("ja-JP".into()),
+                by_ref: false,
+            }],
+        )
+        .unwrap();
+    let other = DotNetValue::Handle {
+        handle: handle_of(&other),
+        ty: "System.Globalization.CultureInfo".into(),
+    };
+    a.set_property(culture_type, "CurrentCulture", other).unwrap();
+    a.set_region_culture(None).unwrap();
+    assert_eq!(name(&mut *a), DotNetValue::Str("ja-JP".into()), "set by AL code");
+    a.set_region_culture(Some("de-DE")).unwrap();
+    a.close();
+    let mut b = h.open_session(&DotNetSessionConfig::default());
+    assert!(b.formatting_at_start(), "the next session starts in en-US");
+    b.set_region_culture(None).unwrap();
+    assert!(b.formatting_at_start(), "nothing of the session before comes back");
+    b.close();
+    let st = h.stats();
+    assert_eq!((st.started, st.reused, st.reset_dirty), (1, 1, 0), "{st:?}");
+}
+
 /// Only the current culture has BC's plain space: the UI culture is an object of its own and keeps ICU's U+202F, which no
 /// corpus test measures.
 #[test]

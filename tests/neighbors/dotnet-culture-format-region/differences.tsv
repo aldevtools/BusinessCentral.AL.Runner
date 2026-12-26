@@ -1,0 +1,15 @@
+# key	entry
+Nb Rc Tests::AlCultureBeforeTheReport_ComesBack	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' the culture before the report was set by AL code
+Nb Rc Tests::NoProperty_SetterEnGb	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_no_formatregion' the setter in OnPreReport with the region of the other report
+Nb Rc Tests::NoProperty_SetterEnUsAfterDeDe	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_no_formatregion' en-US is the culture of the session again
+Nb Rc Tests::Property_CodeunitRun	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' the same code in Codeunit.Run
+Nb Rc Tests::Property_Error	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' and 'after_reports' the trigger ends with an error
+Nb Rc Tests::Property_Nested	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' the outer trigger goes on after a report without a region
+Nb Rc Tests::Property_Quit	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' the run ends with Quit
+Nb Rc Tests::Property_Rows	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' a number and a short date in OnAfterGetRecord
+Nb Rc Tests::Property_RunModal	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' started by RunModal
+Nb Rc Tests::Property_SetterEnGb	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE'
+Nb Rc Tests::Property_StringBuilder	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' only the rows after it differ
+Nb Rc Tests::Property_StringFormat	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' String.Format and a long date
+Nb Rc Tests::Property_UiCulture	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' only the rows after it differ
+Nb Rc Tests::Property_VariableRun	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' started on a report variable
