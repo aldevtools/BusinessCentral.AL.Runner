@@ -362,6 +362,7 @@ impl al_builtins::native::Ctx for Session {
         args: &mut [Value],
     ) -> Result<Value, Signal> {
         self.note_page_call();
+        self.note_page_or_xmlport_step();
         self.page_op(method, recv, args)
     }
 
@@ -384,10 +385,10 @@ impl al_builtins::native::Ctx for Session {
         if id != al_builtins::builtin_id::ids::DATABASE_CURRENTTRANSACTIONTYPE_1 {
             // The cells read CompanyName between the Insert and the Commit
             // (corpus:"LT DB Duplicate Buffer"/TxAutoRollback_DupThenCommit).
-            let steps = self.tx.steps;
+            let steps = self.tx_steps();
             self.note_other_tx_call();
             if id == al_builtins::builtin_id::ids::DATABASE_COMPANYNAME_1 {
-                self.tx.steps = steps;
+                self.set_tx_steps(steps);
             }
         }
         Session::session_op(self, id, args)
@@ -1214,7 +1215,9 @@ impl Session {
                     let watch = s.tx.open.locks.failed_insert_hook_get.is_some()
                         && method == al_builtins::record_op::RecordOp::Get;
                     let start = watch.then(|| s.store.accesses());
+                    s.note_al_record_call(Some(method));
                     let r = s.record_op_from_al(method, &rc, args);
+                    s.note_al_record_call(None);
                     if let Some(start) = start {
                         s.note_failed_insert_hook_get(&rc, args, start);
                     }

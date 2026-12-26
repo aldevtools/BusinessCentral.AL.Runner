@@ -170,7 +170,7 @@ impl Session {
         let t = self.table_reached(rec)?;
         let _operation = self.begin_operation_of(method, rec, args);
         let temporary = rec.borrow().temporary;
-        let start = self.tx_call_begins();
+        let start = self.tx_call_begins(method);
         let row_read = self.row_code_read_starts(method, rec, &t, args);
         let table = t.clone();
         let done = self.as_database_write(method, &table, rec, args, |s, args| {

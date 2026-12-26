@@ -99,6 +99,58 @@ query 50106 "NB TT Rows"
     }
 }
 
+table 50110 "NB TT Content"
+{
+    DataClassification = SystemMetadata;
+
+    fields
+    {
+        field(1; "Entry No."; Integer) { }
+        field(2; Content; Blob) { }
+    }
+
+    keys
+    {
+        key(PK; "Entry No.") { Clustered = true; }
+    }
+}
+
+page 50108 "NB TT Row List"
+{
+    PageType = List;
+    SourceTable = "NB TT Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field("Entry No."; Rec."Entry No.") { ApplicationArea = All; }
+            }
+        }
+    }
+}
+
+xmlport 50109 "NB TT Row Export"
+{
+    Direction = Export;
+
+    schema
+    {
+        textelement(Root)
+        {
+            tableelement(Row; "NB TT Row")
+            {
+                MinOccurs = Zero;
+                fieldelement(EntryNo; Row."Entry No.") { }
+            }
+        }
+    }
+}
+
 codeunit 50107 "NB TT Setter"
 {
     trigger OnRun()

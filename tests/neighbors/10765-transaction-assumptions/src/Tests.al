@@ -351,6 +351,52 @@ codeunit 50110 "NB TT Commit"
         Check.TypeIs('Snapshot');
         Check.SetBack();
     end;
+
+    [Test]
+    procedure Snapshot_PageOpen()
+    var
+        Check: Codeunit "NB TT Check";
+        RowList: TestPage "NB TT Row List";
+    begin
+        CurrentTransactionType(TransactionType::Snapshot);
+        RowList.OpenView();
+        Commit();
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+        RowList.Close();
+    end;
+
+    [Test]
+    procedure Snapshot_PageNext()
+    var
+        Check: Codeunit "NB TT Check";
+        RowList: TestPage "NB TT Row List";
+    begin
+        CurrentTransactionType(TransactionType::Snapshot);
+        RowList.OpenView();
+        if RowList.Next() then;
+        RowList.Close();
+        Commit();
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Snapshot_XmlPort()
+    var
+        Check: Codeunit "NB TT Check";
+        RowExport: XmlPort "NB TT Row Export";
+        TempContent: Record "NB TT Content" temporary;
+        OutStr: OutStream;
+    begin
+        CurrentTransactionType(TransactionType::Snapshot);
+        TempContent.Content.CreateOutStream(OutStr);
+        RowExport.SetDestination(OutStr);
+        RowExport.Export();
+        Commit();
+        Check.TypeIs('Snapshot');
+        Check.SetBack();
+    end;
 }
 
 codeunit 50111 "NB TT Next"
@@ -756,6 +802,49 @@ codeunit 50111 "NB TT Next"
         Check.TypeIs('Update');
         Check.SetBack();
     end;
+
+    [Test]
+    procedure BrowsePage_a_Sets()
+    var
+        Check: Codeunit "NB TT Check";
+        RowList: TestPage "NB TT Row List";
+    begin
+        CurrentTransactionType(TransactionType::Browse);
+        RowList.OpenView();
+        RowList.Close();
+    end;
+
+    [Test]
+    procedure BrowsePage_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Browse');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure BrowseXmlPort_a_Sets()
+    var
+        Check: Codeunit "NB TT Check";
+        RowExport: XmlPort "NB TT Row Export";
+        TempContent: Record "NB TT Content" temporary;
+        OutStr: OutStream;
+    begin
+        CurrentTransactionType(TransactionType::Browse);
+        TempContent.Content.CreateOutStream(OutStr);
+        RowExport.SetDestination(OutStr);
+        RowExport.Export();
+    end;
+
+    [Test]
+    procedure BrowseXmlPort_b_Starts()
+    var
+        Check: Codeunit "NB TT Check";
+    begin
+        Check.TypeIs('Browse');
+        Check.SetBack();
+    end;
 }
 
 codeunit 50112 "NB TT F ErrorStatement"
@@ -1044,6 +1133,36 @@ codeunit 50119 "NB TT AutoRollback"
         asserterror Commit();
         Check.CodeIs('TestExplicitCommitNotAllowed');
     end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure Commit_PageInsert()
+    var
+        Check: Codeunit "NB TT Check";
+        RowList: TestPage "NB TT Row List";
+    begin
+        RowList.OpenNew();
+        RowList."Entry No.".SetValue(41);
+        RowList.Close();
+        asserterror Commit();
+        Check.CodeIs('TestExplicitCommitNotAllowed');
+    end;
+
+    [Test]
+    [TransactionModel(TransactionModel::AutoRollback)]
+    procedure Commit_XmlPort()
+    var
+        Check: Codeunit "NB TT Check";
+        RowExport: XmlPort "NB TT Row Export";
+        TempContent: Record "NB TT Content" temporary;
+        OutStr: OutStream;
+    begin
+        TempContent.Content.CreateOutStream(OutStr);
+        RowExport.SetDestination(OutStr);
+        RowExport.Export();
+        asserterror Commit();
+        Check.CodeIs('TestExplicitCommitNotAllowed');
+    end;
 }
 
 codeunit 50120 "NB TT Update Report"
@@ -1074,6 +1193,26 @@ codeunit 50120 "NB TT Update Report"
         UpdateReport.Run();
         asserterror Error('trapped');
         if Row.Get(101) <> false then
+            Error('marker');
+        Check.SetBack();
+    end;
+
+    [Test]
+    procedure Update_PageOpen()
+    var
+        UpdateReport: Report "NB TT Update Report";
+        Check: Codeunit "NB TT Check";
+        Row: Record "NB TT Row";
+        RowList: TestPage "NB TT Row List";
+    begin
+        Commit();
+        CurrentTransactionType(TransactionType::Update);
+        RowList.OpenView();
+        RowList.Close();
+        UpdateReport.SetMarker(103);
+        UpdateReport.Run();
+        asserterror Error('trapped');
+        if Row.Get(103) <> false then
             Error('marker');
         Check.SetBack();
     end;

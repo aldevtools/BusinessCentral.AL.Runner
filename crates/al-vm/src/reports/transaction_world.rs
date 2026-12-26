@@ -93,7 +93,8 @@ pub(crate) struct Moment {
     phase: TxPhase,
     /// The call serial (`CallFrame::serial`) of the code whose Commit began it; 0 at the test's start.
     serial: u64,
-    /// A database call since is not one of the cells: made by a trigger or an event subscriber, or through a RecordRef.
+    /// A database call since is not one of the cells: made by a trigger, an event subscriber or the platform (a page, an XmlPort),
+    /// or through a RecordRef.
     other_call: bool,
 }
 
@@ -160,6 +161,11 @@ impl Moment {
             other_call: false,
             ..self
         }
+    }
+
+    /// A step no cell has ran.
+    pub(crate) fn note_other_call(&mut self) {
+        self.other_call = true;
     }
 }
 
@@ -254,7 +260,7 @@ impl Session {
                 }
         };
         m.read |= !write;
-        m.other_call |= !self.in_test_code() || self.through_recordref;
+        m.other_call |= !self.record_call_of_the_test();
         // A write sets the phase after this call (`records/op_inner.rs`); a read has set it already.
         m.phase = if write { TxPhase::Write } else { self.tx.phase };
         self.tx.open.moment = kept.then_some(m);
@@ -318,7 +324,7 @@ impl Session {
             }
         };
         if shows_page || !update_report {
-            self.note_type_at_report(!shows_page && report.transaction_type.is_none());
+            self.note_type_at_report(!shows_page && report.transaction_type.is_none() && report.processing_only);
         }
         if !(shows_page || differs) {
             return Ok(false);

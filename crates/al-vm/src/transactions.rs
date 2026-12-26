@@ -268,7 +268,7 @@ impl Session {
         self.keep_type_at_commit(type_pinned);
         self.moment_after_commit();
         self.tx.open.calls = crate::transaction_type::TxCalls::started();
-        self.tx.steps = TxSteps::Nothing;
+        self.set_tx_steps(TxSteps::Nothing);
         Ok(())
     }
 
@@ -282,7 +282,7 @@ impl Session {
     /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInTryFunction and in Codeunit.Run
     /// corpus:"LT DB Duplicate Buffer"/TxAutoRollback_CommitInCodeunitRun.
     fn auto_rollback_commit_pinned(&self) -> bool {
-        matches!(self.tx.steps, TxSteps::Nothing | TxSteps::Inserts)
+        matches!(self.tx_steps(), TxSteps::Nothing | TxSteps::Inserts)
             && !self.tx.open.locks.any()
             && self.report.report_running.is_empty()
             && self.only_codeunit_code_of_test(|r| {
@@ -1045,6 +1045,8 @@ impl Session {
 
     /// Makes every change so far durable (and a Truncate of this transaction final).
     pub fn commit_transaction(&mut self) {
+        // The commit is no step of the test: a test's end asks what ran before it (`Session::type_left_like_the_cells`).
+        let steps = self.tx_steps();
         self.note_commit_for_version_entries();
         self.note_row_locks_commit();
         self.note_commit_for_query_cache();
@@ -1072,6 +1074,7 @@ impl Session {
             writes: std::mem::take(&mut self.tx.open.writes),
         });
         self.end_open_transaction();
+        self.set_tx_steps(steps);
         self.tx.runner_tx_rolled_back = false;
         self.tx.rolled_back = false;
         self.tx.rollback_unpinned = None;

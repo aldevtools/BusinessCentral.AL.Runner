@@ -183,6 +183,8 @@ pub(crate) struct OpenTx {
     pub(crate) runner_tx: bool,
     /// Which database calls ran in it, for a CurrentTransactionType set after them (`transaction_type.rs`).
     pub(crate) calls: crate::transaction_type::TxCalls,
+    /// Which record calls the test wrote itself (`transaction_type.rs`).
+    pub(crate) own_calls: crate::transaction_type::OwnCalls,
 }
 
 /// The locks of the open transaction (`OpenTx::locks`).
@@ -1434,6 +1436,7 @@ impl OpenTx {
             moment: _,
             runner_tx: _,
             calls: _,
+            own_calls: _,
             read_started,
         } = self;
         !read_started
