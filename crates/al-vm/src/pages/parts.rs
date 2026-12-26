@@ -603,6 +603,9 @@ impl Session {
                     if how == Sync::Stayed && child.borrow().open && document_host && !blank_field_filter {
                         continue;
                     }
+                    if how == Sync::Stayed && Self::failed_part_stays(st, *i) {
+                        continue;
+                    }
                     if how == Sync::Stayed && child.borrow().open && self.filtered_find_list_without_row_triggers(child)
                     {
                         // The part asks its page nothing while the host stays (corpus:"LT QC Find View Tests"/DocPart_OpenEdit_LinesOfH2, `part_walk_log` empty).

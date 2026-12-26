@@ -367,6 +367,17 @@ impl Session {
         }
     }
 
+    /// Whether GoToKey onto the row `host` stands on reads nothing in part `control`: a failed part of a host that is no Card or Document
+    /// (corpus:"PGA LV Link Validate Hosts"/ListPlusBoth_EmptyLines_LinkValidateFails `log-open`), where every other read is refused.
+    pub(in crate::pages) fn failed_part_stays(host: &St, control: usize) -> bool {
+        let stays = (host.borrow().failed_link.as_ref())
+            .is_some_and(|l| l.scope == FailedLinkScope::OpenOnly && l.parts.contains(&control));
+        if stays {
+            assume(Assumption::PartLinkErrorSwallowed);
+        }
+        stays
+    }
+
     /// Whether part `control` of `host` is read as `read_part_after_failed_link` says.
     pub(in crate::pages) fn reads_after_failed_link(host: &St, control: usize) -> bool {
         (host.borrow().failed_link.as_ref())
@@ -862,8 +873,9 @@ pub(in crate::pages) fn refuse_unmeasured_beside_failed_link(
     };
     let open_only = |h: &St| (h.borrow().failed_link.as_ref()).is_some_and(|l| l.scope == FailedLinkScope::OpenOnly);
     let measured = match (on_filter, name) {
-        // On a host that is no Card or Document the cells only close the page.
-        (false, _) if open_only(st) => name == Close,
+        // On a host that is no Card or Document the cells only close the page or go to the row it stands on
+        // (corpus:"PGA LV Link Validate Hosts"/ListPlusBoth_EmptyLines_LinkValidateFails).
+        (false, _) if open_only(st) => matches!(name, Close | GoToKey),
         (true, _) if open_only(st) => false,
         (true, SetFilter) => beside_failed_link(st) != Some(true),
         (true, _) => beside_failed_link(st).is_none(),
