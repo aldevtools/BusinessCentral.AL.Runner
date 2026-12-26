@@ -158,11 +158,15 @@ impl Session {
             return Ok(());
         }
         // Outside the pinned pages: corpus pull request 2724, `CardNC_*` `close log` (`settles_without_current_read`).
-        if !self.unsettled_pages_pinned(child)? || !matches!(self.unsettled_calls(child), Some((_, _, true))) {
-            if !Self::updated_part_kept_row(child) {
+        // The pinned pages keep their own call list: other calls on them read nothing more (not measured).
+        if self.unsettled_pages_pinned(child)? {
+            if !matches!(self.unsettled_calls(child), Some((_, _, true))) {
                 return Ok(());
             }
+        } else if Self::updated_part_kept_row(child) {
             assume(Assumption::NewPartRowUpdate);
+        } else {
+            return Ok(());
         }
         let rec = self.page_rec(child);
         let (typed, dirty, x) = (
