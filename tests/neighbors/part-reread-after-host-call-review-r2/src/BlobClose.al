@@ -101,6 +101,24 @@ pageextension 79856 "NR2 B Ext" extends "NR2 B Extended"
     trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(true); end;
 }
 
+page 79859 "NR2 B XSub"
+{
+    PageType = ListPart; SourceTable = "NR2 T"; ModifyAllowed = false;
+    layout { area(Content) { repeater(R) { field(N; Rec."No") { Editable = false; } field(D; Rec.D) { } field(V; RowVar) { } } } }
+    var RowVar: Integer;
+}
+
+pageextension 79860 "NR2 B XSub Ext" extends "NR2 B XSub"
+{
+    trigger OnQueryClosePage(CloseAction: Action): Boolean begin exit(true); end;
+}
+
+page 79861 "NR2 B Host XSub"
+{
+    PageType = Document; SourceTable = "NR2 T";
+    layout { area(Content) { field(N; Rec."No") { Editable = false; } part(Sub; "NR2 B XSub") { } } }
+}
+
 page 79857 "NR2 B Stream"
 {
     PageType = Card; SourceTable = "NR2 T"; ModifyAllowed = false;
@@ -757,6 +775,23 @@ codeunit 79892 "NR2 Blob Ext Tests"
     procedure HExt(var P: TestPage "NR2 B Extended")
     begin
         P.V.SetValue(1);
+        P.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('HXSub')]
+    procedure M_ExtPart_Close()
+    var P: Page "NR2 B Host XSub"; Res: Action;
+    begin
+        Init();
+        Res := P.RunModal();
+        Error('OBS:%1;%2', Format(Res), Stored());
+    end;
+
+    [ModalPageHandler]
+    procedure HXSub(var P: TestPage "NR2 B Host XSub")
+    begin
+        P.Sub.V.SetValue(1);
         P.Close();
     end;
 

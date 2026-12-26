@@ -6,17 +6,13 @@ NR2 Tests::Part_Turn_CodeFilter_NoUpdate	ASSUMED host-validate-part-reads
 NR2 Tests::Part_Turn_NoCurr_FirstRow	ASSUMED host-validate-part-reads
 NR2 Tests::Part_Turn_WithWrite_OneRead	ASSUMED host-validate-part-reads
 NR2 Tests::Part_NoSource_Beside	ASSUMED host-validate-part-reads
-NR2 Blob Ext Tests::M_Extended_Close	REFUSED a TestPage.Close() in a ModalP
 NR2 Blob Tests::B_CardPart_F_Close	ASSUMED page-unwritten-blob-no-change-other-page
 NR2 Blob Tests::B_CardPart_V_Close	ASSUMED page-unwritten-blob-no-change-other-page
 NR2 Blob Tests::B_Card_F_Close	ASSUMED page-unwritten-blob-no-change-other-page
-NR2 Blob Tests::B_Card_F_OK	ASSUMED page-unwritten-blob-no-change-other-page
 NR2 Blob Tests::B_Card_V_Close	ASSUMED page-unwritten-blob-no-change-other-page
-NR2 Blob Tests::B_Card_V_OK	ASSUMED page-unwritten-blob-no-change-other-page
 NR2 Blob Tests::B_ListPart_F_Close	ASSUMED page-unwritten-blob-no-change-other-page
 NR2 Blob Tests::B_ListPart_V_Close	ASSUMED page-unwritten-blob-no-change-other-page
 NR2 Blob Tests::B_R_Next_V_Close	ASSUMED page-unwritten-blob-no-change-other-page
-NR2 Blob Tests::B_R_Next_V_OK	ASSUMED page-unwritten-blob-no-change-other-page
 NR2 Blob Tests::B_Type_Confirm_V_Close	ASSUMED close-save-error-page-types,page-unwritten-blob-no-change-other-page
 NR2 Blob Tests::B_Type_Document_V_Close	ASSUMED page-unwritten-blob-no-change-other-page
 NR2 Blob Tests::B_Type_ListPlus_V_Close	ASSUMED page-unwritten-blob-no-change-other-page
