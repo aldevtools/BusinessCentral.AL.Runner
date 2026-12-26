@@ -15,8 +15,8 @@ NLR Both Other::Both_FirstThenOneRow	REFUSED CurrPage.Update on a list whose fil
 NLR Both Other::Both_FirstThenRowModified	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR Both Other::Both_FirstTwice	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR Both Other::Both_Last	ASSUMED list-header-filter-new-line (corpus PR 2830)
-NLR Both Other::Both_LineCancel	ASSUMED ran-after-refused-step (corpus PR 2830)
-NLR Both Other::Both_LineOK	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four
+NLR Both Other::Both_LineCancel	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
+NLR Both Other::Both_LineOK	ASSUMED list-header-filter-new-line (corpus PR 2937) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
 NLR Both Other::Both_New	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR Both Other::Both_NextThenAction	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR Both Other::Both_NoRowThenOneRow	ASSUMED list-header-filter-new-line (corpus PR 2830)
@@ -76,13 +76,13 @@ NLR Rec Other::Rec_ThenNoRow_AfterAction	ASSUMED list-header-filter-new-line (co
 NLR Rec Other::Rec_ThenOneRow_ClearedTwice	ASSUMED list-header-filter-new-line (corpus PR 2850)
 NLR Rec Other::Rec_ThreeRowsThen_1	ASSUMED list-header-filter-new-line (corpus PR 2850)
 NLR Rec Other::Rec_ThreeRowsThen_5	ASSUMED list-header-filter-new-line (corpus PR 2850)
-NLR Rec Other::Rec_ThreeRows_AssignRec	REFUSED CurrPage.Update on a page that shows no row
+NLR Rec Other::Rec_ThreeRows_AssignRec	ASSUMED list-header-filter-new-line (corpus PR 2937) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
 NLR Rec Other::Rec_ThreeRows_FilterRec	REFUSED CurrPage.Update on a page that shows no row
 NLR Rec Other::Rec_ThreeRows_MoveRec	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR Rec Other::Rec_ThreeRows_None	ASSUMED list-header-filter-new-line (corpus PR 2850)
 NLR Rec Other::Rec_ThreeRows_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2850)
-NLR Rec Other::Rec_ThreeRows_SaveRec	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
-NLR Rec Other::Rec_ThreeRows_UpdTrue	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
+NLR Rec Other::Rec_ThreeRows_SaveRec	ASSUMED list-header-filter-new-line (corpus PR 2830) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
+NLR Rec Other::Rec_ThreeRows_UpdTrue	ASSUMED list-header-filter-new-line (corpus PR 2830) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
 NLR Rec Other::Rec_TwoActions	ASSUMED list-header-filter-new-line (corpus PR 2850)
 NLR RecNew Cells::RecNew_NoRow_AddUpd	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR RecNew Cells::RecNew_NoRow_None	ASSUMED list-header-filter-new-line (corpus PR 2830)
@@ -108,7 +108,7 @@ NLR RecNew Other::RecNew_NoRow_SaveRec	ASSUMED list-header-filter-new-line (corp
 NLR RecNew Other::RecNew_NoRow_UpdTrue	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR RecNew Other::RecNew_Reopen	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR RecNew Other::RecNew_SameCtl	ASSUMED list-header-filter-new-line (corpus PR 2830)
-NLR RecNew Other::RecNew_SaveCtl	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Save_Four
+NLR RecNew Other::RecNew_SaveCtl	ASSUMED list-header-filter-new-line (corpus PR 2937) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
 NLR RecNew Other::RecNew_StoreCtl	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR RecNew Other::RecNew_ThenNoRow_AfterAction	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR RecNew Other::RecNew_ThenNoRow_AfterNext	ASSUMED list-header-filter-new-line (corpus PR 2830)
@@ -126,16 +126,16 @@ NLR RecNew Other::RecNew_ThreeRows_MoveRec	ASSUMED list-header-filter-new-line,r
 NLR RecNew Other::RecNew_ThreeRows_SaveRec	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
 NLR RecNew Other::RecNew_ThreeRows_UpdTrue	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
 NLR RecNew Other::RecNew_ThreeTimes	ASSUMED list-header-filter-new-line (corpus PR 2830)
-NLR RecNew Other::RecNew_TrueCtl	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_UpdateTrue_Four
+NLR RecNew Other::RecNew_TrueCtl	ASSUMED list-header-filter-new-line (corpus PR 2937) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
 NLR RecNew Other::RecNew_TwoActions	ASSUMED list-header-filter-new-line (corpus PR 2830)
-NLR Both Other::Both_Reopen	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
+NLR Both Other::Both_Reopen	ASSUMED list-header-filter-new-line (corpus PR 2937) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
 NLR Both Other::Both_ThenOneRowLast	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
 NLR Both Other::Both_ThenOneRowPrevious	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
 NLR Both Other::Both_ThenOneRow_RowStored	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR Both Other::Both_ThreeRowsThen_ClearCtl_0	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR Both Other::Both_ThreeRowsThen_SameCtl_1	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
 NLR Both Other::Both_ThreeRowsThen_SameCtl_5	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
-NLR Both Other::Both_TypeOnLine	ASSUMED ran-after-refused-step,testpage-stored-key-setvalue (corpus PR 2830): the difference is the read of the line after the header filter step (QV_Edit_G2_RecNew_Four); a typed value takes no id of list-header-filter-new-line
+NLR Both Other::Both_TypeOnLine	ASSUMED list-header-filter-new-line,ran-after-refused-step,testpage-stored-key-setvalue (corpus PR 2830) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
 NLR Curr Other::Curr_ThenOneRow_RowStored	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR CurrNew Other::CurrNew_NoRow_None	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR CurrNew Other::CurrNew_NoRow_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2830)
@@ -151,7 +151,7 @@ NLR NoTrig Other::NoTrig_ThreeRows_None	ASSUMED list-header-filter-new-line (cor
 NLR NoTrig Other::NoTrig_ThreeRows_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR Rec Other::Rec_NoRow_AddFirst	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR Rec Other::Rec_ThreeRows_AddFirst	ASSUMED list-header-filter-new-line (corpus PR 2830)
-NLR Rec Other::Rec_ThreeRows_DeleteRow	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
+NLR Rec Other::Rec_ThreeRows_DeleteRow	ASSUMED list-header-filter-new-line (corpus PR 2830) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
 NLR RecNew Other::RecNew_RowStoredByTest	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
 NLR RecNew Other::RecNew_ThenOneRow_RowStored	ASSUMED list-header-filter-new-line (corpus PR 2830)
 NLR RecNew Other::RecNew_ThreeRowsThen_ClearCtl_0	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
@@ -160,11 +160,31 @@ NLR RecNew Other::RecNew_ThreeRowsThen_SameCtl_5	ASSUMED list-header-filter-new-
 NLR RecNew Other::RecNew_ThreeRows_AddFirst	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
 NLR RecNew Other::RecNew_ThreeRows_DeleteRow	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
 NLR Both Other::Both_OverOneLoad	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
-NLR Curr Other::Curr_FirstThenNext	ASSUMED ran-after-refused-step (corpus PR 2830)
-NLR Curr Other::Curr_FirstTwice	ASSUMED ran-after-refused-step (corpus PR 2830)
+NLR Curr Other::Curr_FirstThenNext	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
+NLR Curr Other::Curr_FirstTwice	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
 NLR RecNew Other::RecNew_FirstThenNext	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
 NLR RecNew Other::RecNew_FirstTwice	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
 NLR RecNew Other::RecNew_Last	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
 NLR RecNew Other::RecNew_New	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
 NLR RecNew Other::RecNew_OverOneLoad	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
 NLR RecNew Other::RecNew_Previous	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830)
+NLR Both Other::Both_ThreeRowsThen_RangeCtl_1	REFUSED CurrPage.Update on a list whose filters left the row it stands on, outside an action
+NLR Both Other::Both_ThreeRowsThen_SaveCtl_1	REFUSED CurrPage.Update on a list whose filters left the row it stands on, outside an action
+NLR Both Other::Both_ThreeRowsThen_TrueCtl_1	REFUSED CurrPage.Update on a list whose filters left the row it stands on, outside an action
+NLR Curr Other::Curr_FirstCancel	REFUSED CurrPage.Update on a page that shows no row
+NLR Curr Other::Curr_FirstOK	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
+NLR Curr Other::Curr_FirstThenOneRow	REFUSED CurrPage.Update on a page that shows no row
+NLR Curr Other::Curr_FirstThenRowModified	REFUSED CurrPage.Update on a page that shows no row
+NLR Curr Other::Curr_LineCancel	REFUSED CurrPage.Update on a page that shows no row
+NLR Curr Other::Curr_LineOK	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
+NLR RecNew Other::RecNew_FirstCancel	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_FirstOK	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
+NLR RecNew Other::RecNew_FirstThenAction	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_FirstThenOneRow	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_FirstThenRowModified	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_LineCancel	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_LineOK	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) head serves the new-row line after the header filter; this neighbor shape is itself in no pin
+NLR RecNew Other::RecNew_ThreeRowsThen_RangeCtl_1	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_ThreeRowsThen_SaveCtl_1	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_ThreeRowsThen_TrueCtl_1	REFUSED CurrPage.Update on a page that shows no row
+NLR RecNew Other::RecNew_TypeOnLine	REFUSED CurrPage.Update on a page that shows no row

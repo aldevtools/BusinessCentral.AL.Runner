@@ -1,0 +1,36 @@
+# key	entry
+NLM a Tests::a_PB_20_Read	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM a Tests::a_PB_21_Next	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM a Tests::a_PB_5_New	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM a Tests::a_PB_5_Read	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM a Tests::a_PC_19_Next	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM a Tests::a_PR_10_OK	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM b Tests::b_MB_1_Read	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM b Tests::b_MN_3_Read	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM b Tests::b_OB_45_Second	REFUSED CurrPage.Update on a page that shows no row
+NLM b Tests::b_VB_3_Next	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM b Tests::b_VB_3_Read	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM b Tests::b_VN_1_New	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM c Tests::c_PB_1_FirstU_OK	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM c Tests::c_PB_3_Get3_Read	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM c Tests::c_PB_45_Prev_New	REFUSED CurrPage.Update on a page that shows no row
+NLM c Tests::c_PN_3_First_Read	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM c Tests::c_PN_45_Get45_Read	REFUSED CurrPage.Update on a page that shows no row
+NLM c Tests::c_PN_45_Next_Read	REFUSED CurrPage.Update on a page that shows no row
+NLM d Tests::d_PB_1_NoteSR_OK	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM d Tests::d_PB_3_Key_Next	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM d Tests::d_PB_3_NoteUT_New	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM d Tests::d_PN_1_Note_Read	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM d Tests::d_PN_3_BothUF_Read	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM e Tests::e_EB_1_New	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM e Tests::e_EC_3_Last	ASSUMED list-header-filter-new-line (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
+NLM x Tests::x_InView_Read	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
+NLM x Tests::x_OnInsertRecord_Note	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
+NLM x Tests::x_OnInsertRecord_NoteSR	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
+NLM x Tests::x_OnNewRecord_Note	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
+NLM x Tests::x_OnNewRecord_NoteSR	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2830) no assignment rule here: the value goes to the row the page stood on as on main; the action sees the blank line
+NLM x Tests::x_SaveSetUF_Read	REFUSED CurrPage.Update on a page that shows no row
+NLM x Tests::x_SaveSet_New	REFUSED CurrPage.Update on a page that shows no row
+NLM x Tests::x_SaveSet_Next	REFUSED CurrPage.Update on a page that shows no row
+NLM x Tests::x_SaveSet_Read	REFUSED CurrPage.Update on a page that shows no row
+NLM x Tests::x_SaveUF_Read	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2937) cells of this kind observed on BC 28.5, a selection of them in the cited corpus pull request
