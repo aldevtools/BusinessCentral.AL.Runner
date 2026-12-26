@@ -1009,10 +1009,6 @@ impl Lowerer<'_> {
         let mut key_props: Vec<Vec<(String, String)>> = Vec::new();
         let mut removed_key_declared_in: Vec<u32> = Vec::new();
         let mut removed_keys: Vec<ir::RemovedKey> = Vec::new();
-        // The table types whose Removed key rows are measured: the default, Normal and Temporary.
-        let has_removed_key_rows = obj
-            .properties()
-            .all(|p| !p.name().eq_ignore_ascii_case("TableType") || ir::key_rows_measured(Some(&p.value_text())));
         // The object that declares each key (the table or one of its extensions).
         let mut key_owners: Vec<usize> = Vec::new();
         // The same with the Removed keys that have a row, in the order the Key table lists them.
@@ -1034,11 +1030,9 @@ impl Lowerer<'_> {
                 for k in sec.sections().filter(|k| k.name().eq_ignore_ascii_case("key")) {
                     // A Removed key is gone: it takes no index position
                     // (corpus the file header of corpus:"Test Key RowVersion Removed", corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableKey_OnSystemModifiedAt_TableWithModifyExtension_IsEnumerated, corpus:"Test Key RowVersion Removed"/TableExtensionKey_OnSystemRowVersion_OverBaseAppTable_IsEnumerated).
-                    let args = k.args();
-                    let names: Vec<&str> = args
-                        .get(1)
-                        .map(|a| a.split(',').map(|n| n.trim().trim_matches('"')).collect())
-                        .unwrap_or_default();
+                    // Raw: `args` takes the quotes off a lone quoted name, and a comma in it would then split it.
+                    let args = k.args_raw();
+                    let names = args.get(1).map(|a| ir::listed_names(a)).unwrap_or_default();
                     let pos: Vec<usize> = names
                         .iter()
                         .filter_map(|n| m.fields.iter().position(|f| f.name.eq_ignore_ascii_case(n)))
@@ -1055,7 +1049,7 @@ impl Lowerer<'_> {
                         removed_key_declared_in.push(o as u32);
                         // It keeps a row of the Key virtual table at its declared place (assumption
                         // key-table-removed-key-row). Before the first key: BC's compiler rejects it (AL0691).
-                        if resolved && has_removed_key_rows && !keys.is_empty() {
+                        if resolved && !keys.is_empty() {
                             row_owners.push(o);
                             removed_keys.push(ir::RemovedKey {
                                 before: keys.len() as u32,

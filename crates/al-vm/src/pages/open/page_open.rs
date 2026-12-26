@@ -450,6 +450,7 @@ impl Session {
             self.forget_flags_at_reopen(&mut s, first_run, (test_open, mode));
             s.open = true;
             s.open_language = Some(language);
+            s.writes_before_open = self.tx.write_counts.all;
             s.ran = true;
             s.mode = mode;
             s.cursor = Cursor::None;

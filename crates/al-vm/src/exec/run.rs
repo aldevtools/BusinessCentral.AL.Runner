@@ -726,7 +726,7 @@ impl Session {
             return Ok(());
         }
         if let Value::List(l) = &coll {
-            f.locals[site.ver as usize] = Value::BigInteger(l.borrow().version as i64);
+            f.locals[site.ver as usize] = Value::BigInteger(l.borrow().stamp());
             f.locals[site.watch as usize] = coll.clone();
         } else {
             f.locals[site.watch as usize] = Value::Null;
@@ -757,7 +757,7 @@ impl Session {
             return Err(Signal::Unsupported("a foreach loop that is not set up".into()));
         };
         if let (Value::List(l), Value::BigInteger(v)) = (&f.locals[site.watch as usize], &f.locals[site.ver as usize]) {
-            if l.borrow().version as i64 != *v {
+            if l.borrow().changed_since(*v) {
                 return Err(Signal::Error(Box::new(al_builtins::native::AlError {
                     message: "Collection was modified; enumeration operation may not execute.".into(),
                     code: "AL:InvalidOperation".into(),

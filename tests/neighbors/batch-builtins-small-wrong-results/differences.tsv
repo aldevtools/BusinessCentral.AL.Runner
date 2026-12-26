@@ -1,0 +1,18 @@
+# key	entry
+LT Headers GetValues Target::ArrayLongerThanValues_RestIsBlank	ASSUMED http-get-values-target (corpus PR 2770)
+LT Headers GetValues Target::ArrayShorterThanValues_AnswersFalse	ASSUMED http-get-values-target (corpus PR 2770)
+LT Headers GetValues Target::ArrayShorterThanValues_StatementRaises	ASSUMED http-get-values-target (corpus PR 2770)
+LT Headers GetValues Target::ClientHeaders_ListKeepsItsItems	ASSUMED http-typed-header-value-shapes (the GetValues part is pinned by GetValues_List_Overload)
+LT Headers GetValues Target::ContentHeaders_ListKeepsItsItems	PINNED corpus:"LT P97 Hdr GetValues"/GetValues_List_Overload
+LT Headers GetValues Target::RequestHeaders_ListKeepsItsItems	PINNED corpus:"LT P97 Hdr GetValues"/GetValues_List_Overload
+LT Headers GetValues Target::ResponseHeaders_ListKeepsItsItems	PINNED corpus:"LT P97 Hdr GetValues"/GetValues_List_Overload
+LT Headers GetValues Target::Statement_AddsToList	ASSUMED http-get-values-target (corpus PR 2770)
+LT List Unchanged Foreach::Foreach_AddRangeOfEmptyList	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
+LT List Unchanged Foreach::Foreach_InsertFarPastEndRaises	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
+LT List Unchanged Foreach::Foreach_InsertPastEndRaises	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
+LT List Unchanged Foreach::Foreach_RemoveAtPastEndAnswersFalse	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
+LT List Unchanged Foreach::Foreach_RemoveAtPastEndRaises	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
+LT List Unchanged Foreach::Foreach_RemoveMissingValue	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
+LT List Unchanged Foreach::Foreach_RemoveRangeOfNothing	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
+LT List Unchanged Foreach::Foreach_RemoveRangePastEndAnswersFalse	ASSUMED list-call-that-changed-nothing (corpus PR 2770)
+LT List Unchanged Foreach::Foreach_RemoveRangePastEndRaises	ASSUMED list-call-that-changed-nothing (corpus PR 2770)

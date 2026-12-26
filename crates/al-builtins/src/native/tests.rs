@@ -495,7 +495,7 @@ fn last_error_round_trip() {
 #[test]
 fn last_error_readers_mark_read_hits() {
     use crate::assumptions::{Assumption, HitBits, clear_hits, take_hit_bits};
-    let a = Assumption::EvaluateRecordIdTableNumber;
+    let a = Assumption::MediaImportEmptyStream;
     let mut ctx = TestCtx::default();
     for reader in [
         "System.GetLastErrorText#1",

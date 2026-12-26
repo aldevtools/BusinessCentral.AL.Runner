@@ -59,7 +59,7 @@ pub(crate) enum Node {
     /// `Rc<RefCell<LibraryValue>>`.
     Library(al_builtins::library_kind::LibraryKind, super::library::LibraryNode),
     /// `Arc<BlobCell>`: a deep copy of the buffer.
-    Blob(al_builtins::stream::BlobBuf),
+    Blob(Box<al_builtins::stream::BlobBuf>),
     /// A temporary table, by its id (`TempId`): every record that shares it names this node.
     TempTable(super::temps::TempImage),
     /// The row a record's load buffer fetched (`FetchedRow`'s `Rc`).

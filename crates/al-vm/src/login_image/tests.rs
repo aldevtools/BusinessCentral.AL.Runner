@@ -9,6 +9,7 @@
 use super::*;
 use crate::{Engine, Instance, Session};
 use al_builtins::library_kind::LibraryKind;
+use al_builtins::record_fields::ValueMark;
 use al_builtins::value::{LibraryValue, Value};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -1957,10 +1958,10 @@ fn a_query_filter_keeps_the_call_that_set_it() {
 fn a_held_record_with_a_value_that_rests_on_an_assumption_refuses_the_image() {
     let mut f = fx();
     f.run("FillTemps");
-    record_of(f.get("T1"))
-        .borrow_mut()
-        .fields
-        .set_value_mark(Some((0, al_builtins::assumptions::Assumption::CdsTableObjectSubtype)));
+    record_of(f.get("T1")).borrow_mut().fields.set_value_mark(ValueMark::on(
+        [0],
+        al_builtins::assumptions::Assumption::CdsTableObjectSubtype,
+    ));
     match refused(&mut f) {
         NotImaged::Value { what, .. } => assert_eq!(what, "Record holding a value that rests on an assumption"),
         other => panic!("{other:?}"),

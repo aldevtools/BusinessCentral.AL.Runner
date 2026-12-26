@@ -105,7 +105,12 @@ impl Session {
                 list: Some(list),
                 pinned: false,
             }),
-            None => source(false),
+            // The source list under its own language, as a Variant of the field shows it
+            // (corpus:"LT OT Format Tests"/VariantOfOptionField_Closed).
+            None => source(
+                al_builtins::format::FormatCtx::language(self) == 1033
+                    && pinned_shape(plain, &literal, &literal, members),
+            ),
         }
     }
 
