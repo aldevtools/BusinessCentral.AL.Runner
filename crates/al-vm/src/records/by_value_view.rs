@@ -1836,10 +1836,38 @@ impl Session {
 
     /// A record method `method` on `rec`, which holds `RecordState::view_assumptions` `assumed`: a method that reads the view
     /// marks `assumed` (every method but [`reads_no_view`]); `Reset`, `SetView` and `Clear` give it a view of its own, which
-    /// ends the mark.
-    fn by_value_view_read(&self, method: RecordOp, rec: &Rec, assumed: &BTreeSet<Assumption>) {
+    /// ends the mark. A data item that took a stored request page view (`pages/open/item_start.rs` `item_takes_stored`) shows
+    /// nothing of it to a method that only sets a part of the view or works on the marks, which the stored view leaves alone:
+    /// it keeps the mark for the next read. The same for one that reads the filters alone, where the stored view changed none of them
+    /// (Proc_G_V_P). `SetAscending`, which the stored sorting can make fail, is marked by
+    /// `field_direction`.
+    fn by_value_view_read(&self, method: RecordOp, rec: &Rec, args: &[Value], assumed: &BTreeSet<Assumption>) {
         if matches!(method, RecordOp::Reset | RecordOp::SetView | RecordOp::Clear) {
             rec.borrow_mut().view_assumptions.clear();
+            return;
+        }
+        let writes = matches!(
+            method,
+            RecordOp::SetRange
+                | RecordOp::SetFilter
+                | RecordOp::SetRecFilter
+                | RecordOp::FilterGroup
+                | RecordOp::SetCurrentKey
+                | RecordOp::SetAscending
+                | RecordOp::Mark
+                | RecordOp::MarkedOnly
+                | RecordOp::ClearMarks
+        ) || (method == RecordOp::Ascending && !args.is_empty());
+        let reads_filters = matches!(
+            method,
+            RecordOp::GetFilters
+                | RecordOp::GetFilter
+                | RecordOp::HasFilter
+                | RecordOp::GetRangeMin
+                | RecordOp::GetRangeMax
+        );
+        let of_item = assumed.iter().eq([&Assumption::ReportExtSaveValues]);
+        if of_item && (writes || (reads_filters && !self.stored_filters_show(rec))) {
             return;
         }
         if !reads_no_view(method) {
@@ -1877,7 +1905,7 @@ impl Session {
         }
         let assumed = rec.borrow().view_assumptions.clone();
         if !assumed.is_empty() {
-            self.by_value_view_read(method, rec, &assumed);
+            self.by_value_view_read(method, rec, args, &assumed);
         }
         Ok(())
     }

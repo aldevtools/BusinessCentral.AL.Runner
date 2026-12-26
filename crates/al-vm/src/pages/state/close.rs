@@ -62,6 +62,8 @@ pub struct CloseOutcome {
     error: bool,
     /// The last close was refused because the page's own OnQueryClosePage (or a part's, of a modal page) answered false.
     vetoed: bool,
+    /// The last close was refused because a subscriber to OnQueryClosePageEvent answered false.
+    vetoed_by_subscriber: bool,
     /// A `TestPage.Close()` of this page failed on the save of its row.
     save_failed: bool,
     /// The save failed at a SetValue instead (`insert_failed_at_set_value`): only a field read and Close are pinned after it.
@@ -89,6 +91,17 @@ impl CloseOutcome {
     /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again.
     pub fn close_started(&mut self) {
         self.vetoed = false;
+        self.vetoed_by_subscriber = false;
+    }
+
+    /// A subscriber to OnQueryClosePageEvent answered false. `vetoed` stays: it is the page's own answer.
+    pub fn refused_by_subscriber(&mut self) {
+        self.vetoed_by_subscriber = true;
+    }
+
+    /// The last close was refused by a false answer: of the page's or an extension's trigger, or of a subscriber.
+    pub fn refused(&self) -> bool {
+        self.vetoed || self.vetoed_by_subscriber
     }
 
     /// A `TestPage.Close()` starts: an earlier error of OnQueryClosePage no longer counts.
@@ -106,6 +119,7 @@ impl CloseOutcome {
     pub fn query_answered(&mut self, vetoed: bool) {
         self.error = false;
         self.vetoed = vetoed;
+        self.vetoed_by_subscriber = false;
     }
 
     /// A part's OnQueryClosePage refused the close of a modal page.

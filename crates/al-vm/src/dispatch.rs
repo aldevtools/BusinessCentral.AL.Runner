@@ -755,8 +755,8 @@ impl Session {
                 continue;
             }
             if s.manual {
+                self.page_bindings_asked(s.object)?;
                 for inst in self.bound_instances(s.object) {
-                    self.refuse_unpinned_page_binding(&inst)?;
                     self.claim_carried_binding(&inst);
                     targets.push((s.clone(), inst));
                 }

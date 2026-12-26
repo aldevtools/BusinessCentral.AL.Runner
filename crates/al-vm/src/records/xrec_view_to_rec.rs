@@ -174,18 +174,19 @@ pub(crate) struct ViewTakers {
     alone: Option<Rec>,
 }
 
-/// The view of a record: what the measured cells compare.
+/// The view of a record, without its row: what the measured cells compare, and what a data item of a SaveValues report starts a run
+/// with (`pages/open/item_start.rs`).
 #[derive(Clone)]
 pub(crate) struct View {
-    filters: al_builtins::filter_set::FilterSet,
-    decimal_cut_filters: Vec<al_builtins::filter::FieldFilter>,
-    filter_group: i32,
-    marks: Vec<Vec<Value>>,
-    marked_only: bool,
-    key: usize,
-    adhoc: Option<(usize, Vec<usize>)>,
-    ascending: bool,
-    field_descending: u32,
+    pub(crate) filters: al_builtins::filter_set::FilterSet,
+    pub(crate) decimal_cut_filters: Vec<al_builtins::filter::FieldFilter>,
+    pub(crate) filter_group: i32,
+    pub(crate) marks: Vec<Vec<Value>>,
+    pub(crate) marked_only: bool,
+    pub(crate) key: usize,
+    pub(crate) adhoc: Option<(usize, Vec<usize>)>,
+    pub(crate) ascending: bool,
+    pub(crate) field_descending: u32,
 }
 
 impl View {

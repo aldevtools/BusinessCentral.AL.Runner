@@ -37,6 +37,7 @@ mod delete_all_shape;
 pub(crate) mod demo_written;
 mod empty_find_origin;
 mod enum_filter_error;
+pub(crate) mod field_direction;
 mod filter_error;
 mod flowfield_key;
 mod followed_target;
@@ -1280,14 +1281,13 @@ impl Session {
     /// The first unique secondary key whose values `row` repeats in another row. `own` is the
     /// primary key of the row being rewritten (Modify, Rename), which does not count. For an
     /// Insert, a row with the same primary key is the duplicate-key failure instead. A key `key_enabled` calls disabled is
-    /// no violation; `direct` says whether the write is the form its pin measures (`KeyUse::UniqueCheck`).
+    /// no violation.
     pub(crate) fn unique_violation(
         &mut self,
         rec: &Rec,
         t: &TableDef,
         row: &[Value],
         own: Option<&[Value]>,
-        direct: bool,
     ) -> Result<Option<usize>, Signal> {
         let unique: Vec<usize> = {
             let schema = self.engine.program.objects[t.object as usize]
@@ -1345,7 +1345,7 @@ impl Session {
             }
             // A repeated value of a key `key_enabled` calls disabled is no violation (asked only here, so that an assumption
             // marks the writes the disabled key changes the result of).
-            if n > 0 && self.key_enabled(t, k, rec.borrow().temporary, &KeyUse::UniqueCheck { direct, row }) {
+            if n > 0 && self.key_enabled(t, k, rec.borrow().temporary, &KeyUse::UniqueCheck) {
                 return Ok(Some(k));
             }
         }
@@ -2809,9 +2809,9 @@ impl Session {
                 | RecordOp::SetView
                 | RecordOp::SetRecFilter
                 | RecordOp::CopyFilter
-                | RecordOp::CopyFilters
         );
         let group = rec.borrow().filter_group;
+        // CopyFilters is not in the list: it writes none into the target's group, it takes the source's (`Session::copy_filters`).
         if sets_filter && group < 0 && group != al_builtins::filter::OR_GROUP {
             return unsupported(format!(
                 "{} in filter group {group}, a negative group other than -1 (not pinned)",
