@@ -6,7 +6,8 @@
 //!
 //! Pinned by the QV_Edit_* tests of codeunit 78862 (pages/list-order/AiListOrderTests.al:1885-2180, pages in
 //! QvUpdateEmptyValidate.al:27-416). Assumption `list-header-filter-new-line` (corpus pull requests 2830 and 2850)
-//! holds the new view without rows, a further SetValue of the control on that line, values typed there, the action, the reads of
+//! holds the new view without rows, a further SetValue of the control on that line (the same filter too), a SetValue without
+//! a refresh there (`plain_set_value`), values typed there, the action, the reads of
 //! First on a page with OnAfterGetRecord and OnAfterGetCurrRecord, `Close` on that line and the read `Close` makes after
 //! First. A step without a rule (`no_rule`) refuses on a page that refused the first filter before these rules
 //! (`FilterLine::main_refuses`); on the other pages it drops the state, and a later filter refresh on that line below
@@ -50,8 +51,9 @@ pub struct FilterLine {
     left_rules: bool,
     /// The write log when the last call ended.
     writes: WriteLogMark,
-    /// Rec and its filters when the trigger of an action began.
-    at_action: Option<ActionStart>,
+    /// Rec and its filters when the trigger of an action, or a SetValue on the line, began. A refresh without a rule
+    /// takes it off.
+    at_call: Option<CallStart>,
 }
 
 impl FilterLine {
@@ -64,11 +66,21 @@ impl FilterLine {
     }
 }
 
+/// Rec's fields and filters when a call began.
 #[derive(Clone, Debug)]
-struct ActionStart {
-    /// Rec's fields and filters.
+struct CallStart {
     fields: Vec<Value>,
     filters: Vec<FieldFilter>,
+}
+
+impl CallStart {
+    fn of(rec: &crate::records::Rec) -> Self {
+        let r = rec.borrow();
+        Self {
+            fields: r.fields.to_vec(),
+            filters: r.filters.to_vec(),
+        }
+    }
 }
 
 /// `CurrPage.Update` on a page that shows no stored row, and every step `filter_new_line.rs` does not serve from there.
@@ -159,6 +171,7 @@ impl Session {
             assume(Assumption::ListHeaderFilterNewLine);
         }
         line.running = change;
+        line.at_call = matches!(call, TestCall::Write(_)).then(|| CallStart::of(&rec));
         st.borrow_mut().filter_line = Some(line);
         Ok(())
     }
@@ -168,9 +181,9 @@ impl Session {
         let Some(mut line) = st.borrow_mut().filter_line.take() else {
             return Ok(());
         };
-        if line.running {
+        if std::mem::take(&mut line.running) && !self.plain_set_value(st, &mut line)? {
             no_rule(&line)?;
-            (line.running, line.left_rules) = (false, true);
+            line.left_rules = true;
         }
         let typed = self.page_rec(st).borrow().fields.to_vec();
         if line.left_rules && self.typed_line_differs(st, &line, &typed) {
@@ -179,6 +192,30 @@ impl Session {
         line.writes = self.tx.write_log_mark();
         st.borrow_mut().filter_line = Some(line);
         Ok(())
+    }
+
+    /// Whether the call was a SetValue of a header control that asked for no refresh and changed neither Rec, its filters nor
+    /// the page's table: the page stands on the line as before it (`list-header-filter-new-line`, the `Plain` cells).
+    fn plain_set_value(&mut self, st: &St, line: &mut FilterLine) -> Result<bool, Signal> {
+        let Some(start) = line.at_call.take() else {
+            return Ok(false);
+        };
+        let table = self.table(&self.page_rec(st))?.object;
+        Ok(self.line_as_before_call(st, &start)
+            && !st.borrow().refresh.asked()
+            && self.other_table_writes_since(line.writes, table).is_some())
+    }
+
+    /// Whether the page stands untouched on the new-row line, with Rec and its filters as when the call began.
+    fn line_as_before_call(&self, st: &St, start: &CallStart) -> bool {
+        let s = st.borrow();
+        let rec = self.page_rec(st);
+        s.cursor == Cursor::NewLine
+            && s.placeholder_line
+            && !s.dirty
+            && !s.save_record_called
+            && Self::same_values(&start.fields, &rec.borrow().fields)
+            && crate::records::same_filters(&start.filters, &rec.borrow().filters)
     }
 
     /// Whether the line, with Rec's fields `typed`, holds a value that is neither blank nor the one of the row the page stood on before these rules, which took
@@ -219,7 +256,8 @@ impl Session {
     /// - its calls: `Update(false)` alone; or, on the pinned page (OnAfterGetRecord and OnNewRecord), SaveRecord then
     ///   `Update(false)`, or `Update(true)` alone, to a view with rows.
     ///
-    /// - on the line of an earlier such refresh that filled rows, also an OnValidate that removes all filters.
+    /// - on the line of an earlier such refresh, also an OnValidate that leaves the filters as they were; and, when that refresh
+    ///   filled rows, one that removes all filters.
     ///
     /// On the line below the rows of an earlier such refresh, a refresh these rules do not serve goes on from the row the page
     /// stood on before these rules (`stand_as_before`). It is refused on a page of `FilterLine::main_refuses` and on a line that
@@ -241,6 +279,9 @@ impl Session {
         }
         if line_after_rows && !self.stand_as_before(st, start) {
             return unsupported(UPDATE_ON_NO_ROW);
+        }
+        if let Some(line) = &mut st.borrow_mut().filter_line {
+            line.at_call = None;
         }
         Ok(false)
     }
@@ -340,7 +381,7 @@ impl Session {
             || !only_logged
             || !Self::same_values(&start.fields, &rec.borrow().fields)
             || !now.iter().all(|f| single(f) && !key.contains(&f.field))
-            || crate::records::same_filters(&start.filters, &now)
+            || (!again && crate::records::same_filters(&start.filters, &now))
         {
             return Ok(false);
         }
@@ -359,7 +400,7 @@ impl Session {
             running: false,
             left_rules: false,
             writes: self.tx.write_log_mark(),
-            at_action: None,
+            at_call: None,
         });
         let served = if stays {
             self.client_refresh(st, &mut line)
@@ -617,10 +658,13 @@ impl Session {
         let Some(mut line) = st.borrow_mut().filter_line.take().filter(|_| due) else {
             return Ok(());
         };
-        let Some(cursor) = line.cursor.clone().filter(|_| !line.server_on_cursor()) else {
+        // Next from the row after `Update(true)` moved the page on (the cell RecNew_Three_UpdT3_First_Next).
+        let cursor = self.row_key(&self.page_rec(st))?;
+        line.cursor = Some(cursor.clone());
+        if line.server_on_cursor() {
             st.borrow_mut().filter_line = Some(line);
             return Ok(());
-        };
+        }
         let (rows, keys) = self.client_view(st)?;
         let Some(at) = keys.iter().position(|k| Self::same_key(k, &cursor)) else {
             return no_rule(&line);
@@ -643,43 +687,39 @@ impl Session {
             self.populate_expressions(st)?;
             self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
-        let rec = self.page_rec(st);
-        let start = ActionStart {
-            fields: rec.borrow().fields.to_vec(),
-            filters: rec.borrow().filters.to_vec(),
-        };
+        let start = CallStart::of(&self.page_rec(st));
         if let Some(line) = &mut st.borrow_mut().filter_line {
-            line.at_action = Some(start);
+            line.at_call = Some(start);
         }
         Ok(held)
     }
 
     /// After that trigger, with or without `CurrPage.Update(false)` in it: the refresh from the line (`client_refresh`),
     /// from the store as the trigger left it (the `Del*`, `Mod*`, `Add*`, `DelIns` and `Rename` cells of
-    /// `list-header-filter-new-line`). `false`: the action goes on as one on any new-row line. That is a view that held no row and holds at most
-    /// one (`empty_page_after_action` has it), and an action without a rule: one that changed Rec or its filters, or
+    /// `list-header-filter-new-line`). `false`: the action goes on as one on any new-row line. That is a view that held no row
+    /// and holds none, or one that `empty_page_after_action` reads as measured, and an action without a rule: one that changed Rec or its filters, or
     /// called `CurrPage.SaveRecord` or `CurrPage.Update(true)`.
     pub(super) fn filter_line_after_action(&mut self, st: &St) -> Result<bool, Signal> {
         let Some(mut line) = st.borrow_mut().filter_line.take() else {
             return Ok(false);
         };
-        let Some(ActionStart { fields, filters }) = line.at_action.take() else {
+        let Some(start) = line.at_call.take() else {
             no_rule(&line)?;
             return Ok(false);
         };
         let rec = self.page_rec(st);
-        let untouched = {
+        let untouched = self.line_as_before_call(st, &start) && {
             let s = st.borrow();
-            s.cursor == Cursor::NewLine
-                && s.placeholder_line
-                && !s.dirty
-                && !s.save_record_called
-                && (!s.refresh.asked() || s.refresh.asked_by_update_false())
-        } && Self::same_values(&fields, &rec.borrow().fields)
-            && crate::records::same_filters(&filters, &rec.borrow().filters);
+            !s.refresh.asked() || s.refresh.asked_by_update_false()
+        };
         let held = !st.borrow().window.is_empty();
         let now = self.view_row_count(st)?;
-        if untouched && (held || now > 1) {
+        // One row on a line that held none: `empty_page_after_action` reads as measured, except where OnAfterGetRecord runs
+        // without OnAfterGetCurrRecord or in a key other than the primary key (the `*_NoRow_AddFirst` cells).
+        let one_row = now == 1
+            && self.runs_row_trigger(st, "onaftergetrecord")
+            && (!self.runs_row_trigger(st, "onaftergetcurrrecord") || rec.borrow().key != 0);
+        if untouched && (held || now > 1 || one_row) {
             let served = self.client_refresh(st, &mut line);
             if self.torn_down_on_error(st, served)? {
                 assume(Assumption::ListHeaderFilterNewLine);

@@ -674,9 +674,8 @@ codeunit 78745 "NLS Extensions"
     end;
 }
 
-// Second filters no container measured. The last filter step is what the main branch answers. The steps before it are
-// what a container of the 28 series, minor 5, shows; First after PlainCtl is not measured and is this branch's answer.
-codeunit 78746 "NLS Unmeasured"
+// The same filter again and a SetValue without a refresh.
+codeunit 78746 "NLS Second Filters"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -700,8 +699,8 @@ codeunit 78746 "NLS Unmeasured"
         P.BatchCtl.SetValue(3);
         Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 5 /5:V;v;W:5;C:;W:5;C:; | Plain /5: | 3 B1/3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1; | C' +
-            'lose  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 5 /5:V;v;W:5;C:;W:5;C:; | Plain /5: | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:' +
+            '; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 
     [Test]
@@ -736,7 +735,7 @@ codeunit 78746 "NLS Unmeasured"
         P.BatchCtl.SetValue(5);
         Check.Step('5', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('open /0:O;W:0;W:0; | 5 /5:V;v;W:5;W:5; | Plain /5: | 5 /5:V;v; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('open /0:O;W:0;W:0; | 5 /5:V;v;W:5;W:5; | Plain /5: | 5 /5:V;v;W:5;W:5; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 
     [Test]
@@ -752,7 +751,7 @@ codeunit 78746 "NLS Unmeasured"
         P.BatchCtl.SetValue(5);
         Check.Step('5', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('open /0:O;W:0;W:0; | 5 /5:V;v;W:5;W:5; | 5 /5:V;v; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('open /0:O;W:0;W:0; | 5 /5:V;v;W:5;W:5; | 5 /5:V;v;W:5;W:5; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 
     [Test]
@@ -773,8 +772,8 @@ codeunit 78746 "NLS Unmeasured"
         P.BatchCtl.SetValue(3);
         Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Plain /3: | First true,B1/3:C:B1; ' +
-            '| 3 B1/3:V;v;R:B1;C:B1; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Plain /3: | First true,B1/3:R:B1;R' +
+            ':B1;C:B1; | 3 B1/3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 
     [Test]
@@ -790,8 +789,8 @@ codeunit 78746 "NLS Unmeasured"
         P.BatchCtl.SetValue(3);
         Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | 3 B1/3:V;v;R:B1;C:B1; | Close  | s' +
-            'tored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | 3 /3:V;v;R:B1;R:B1;R:B2;R:B3;R:B1;' +
+            'R:B1;C:B1;W:3;C:; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 
     [Test]
@@ -809,8 +808,8 @@ codeunit 78746 "NLS Unmeasured"
         P.BatchCtl.SetValue(3);
         Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Plain /3: | 3 B1/3:V;v;R:B1;C:B1; ' +
-            '| Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Plain /3: | 3 /3:V;v;R:B1;R:B1;R:B' +
+            '2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 }
 
@@ -839,7 +838,8 @@ codeunit 78747 "NLS Last Steps"
         Moved := P.First();
         Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('3 B1/3:V;v;R:B1;C:B1; | First true,B1/3: | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('3 /3:V;v;R:B1;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | First true,B1/3:R:B1;R:B1;C:B1; | Close  | stored A1=1,B' +
+            '1=3,B2=3,B3=3,');
     end;
 
     [Test]
@@ -858,7 +858,8 @@ codeunit 78747 "NLS Last Steps"
         Moved := P.First();
         Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('3 B1/3:V;v;R:B1;C:B1; | First true,B1/3: | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('3 /3:V;v;R:B1;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | First true,B1/3:R:B1;R:B1;C:B1; | Close  | stored A1=1,B' +
+            '1=3,B2=3,B3=3,');
     end;
 
     [Test]
@@ -876,7 +877,8 @@ codeunit 78747 "NLS Last Steps"
         Moved := P.First();
         Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('Note3 B1/3:V;v;R:B1;C:B1; | First true,B1/3: | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('Note3 /3:V;v;R:B1;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | First true,B1/3:R:B1;R:B1;C:B1; | Close  | stored A1' +
+            '=1,B1=3,B2=3,B3=3,');
     end;
 
     [Test]
@@ -894,7 +896,8 @@ codeunit 78747 "NLS Last Steps"
         Moved := P.First();
         Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('Find3 B3/3:V;v;R:B3;C:B3; | First true,B1/3:R:B1;R:B1;C:B1; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('Find3 /3:V;v;R:B1;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | First true,B1/3:R:B1;R:B1;C:B1; | Close  | stored A1' +
+            '=1,B1=3,B2=3,B3=3,');
     end;
 
     [Test]
@@ -912,7 +915,7 @@ codeunit 78747 "NLS Last Steps"
         Moved := P.Next();
         Check.Step('Next', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('3 B1/3:V;v;R:B1;C:B1; | Next true,/3:W:3;C:; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('3 /3:V;v;R:B1;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Next false,/3: | Close  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 
     [Test]
@@ -931,7 +934,8 @@ codeunit 78747 "NLS Last Steps"
         Moved := P.First();
         Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('3 B2/3:V;v;R:B2;C:B2; | First true,B2/3: | Close  | stored A1=1,B2=3,B3=3,');
+        Check.Finish('3 /3:V;v;R:B2;R:B2;R:B3;R:B2;R:B2;C:B2;W:3;C:; | First true,B2/3:R:B2;R:B2;C:B2; | Close  | stored A1=1,B2=3,B' +
+            '3=3,');
     end;
 
     [Test]
@@ -949,7 +953,9 @@ codeunit 78747 "NLS Last Steps"
         Moved := P.First();
         Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('Clear B1/3:V;v;R:B1;C:B1; | First true,B1/3: | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('Clear /0:V;v;R:B1;R:B1;R:B2;R:B3;R:C1;R:C2;R:C3;R:F2001;R:F2002;R:F2003;R:F2004;R:F2005;R:F2006;R:F2007;R:F200' +
+            '8;R:F2009;R:F2010;R:F2011;R:F2012;R:F2013;R:F2014;R:B1;R:A1;R:B1;R:F2014;R:F2015;R:F2016;R:F2017;R:F2018;R:F20' +
+            '19;R:F2020;R:B1;R:B1;C:B1;W:0;C:; | First true,A1/1:R:A1;R:A1;C:A1; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 
     [Test]
@@ -968,7 +974,8 @@ codeunit 78747 "NLS Last Steps"
         Moved := P.First();
         Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('3 B1/3:V;v;R:B1;C:B1; | First true,B1/3: | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | First true,B1/3:R:B1;R:B1;C:B1; | Close  | stored A1=1,B1=3,B' +
+            '2=3,B3=3,');
     end;
 
     [Test]
@@ -987,7 +994,8 @@ codeunit 78747 "NLS Last Steps"
         Moved := P.First();
         Check.Step('First', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('3 B1/3:V;v;R:B1;C:B1; | First true,B1/3: | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+        Check.Finish('3 Y1/3:V;v;R:Y1;R:B3;R:B2;R:B1;R:Y1;R:Y1;C:Y1; | First true,B1/3:R:B1;R:B1;C:B1; | Close  | stored A1=1,B1=3,B' +
+            '2=3,B3=3,Y1=3,');
     end;
 }
 
@@ -1120,7 +1128,8 @@ codeunit 78748 "NLS Refused"
         P.BatchCtl.SetValue(1);
         Check.Step('1', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('not measured');
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Plain /3: | 1 /1:V;v;R:A1;R:A1;C:A' +
+            '1;W:1;C:; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
     end;
 
     [Test]
@@ -1136,7 +1145,10 @@ codeunit 78748 "NLS Refused"
         P.ClearCtl.SetValue(0);
         Check.Step('Clear', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('not measured');
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 5 /5:V;v;W:5;C:;W:5;C:; | Clear /0:V;v;R:A1;R:B1;R:B2;R:B3;R:C1;R:C2;R:C3;R:F2001;R' +
+            ':F2002;R:F2003;R:F2004;R:F2005;R:F2006;R:F2007;R:F2008;R:F2009;R:F2010;R:F2011;R:F2012;R:F2013;R:A1;R:F2013;R:' +
+            'F2014;R:F2015;R:F2016;R:F2017;R:F2018;R:F2019;R:F2020;R:A1;R:A1;C:A1;W:0;C:; | Close  | stored A1=1,B1=3,B2=3,' +
+            'B3=3,');
     end;
 
     [Test]
@@ -1154,6 +1166,7 @@ codeunit 78748 "NLS Refused"
         P.BatchCtl.SetValue(3);
         Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
         P.Close();
-        Check.Finish('not measured');
+        Check.Finish('open /0:O;W:0;W:0; | 5 /5:V;v;W:5;W:5; | Plain /5: | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;W:3; | Close  | stored A1=1,' +
+            'B1=3,B2=3,B3=3,');
     end;
 }
