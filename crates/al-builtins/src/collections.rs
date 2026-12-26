@@ -476,7 +476,7 @@ fn search_eq(x: &Value, v: &Value, member: &str) -> Result<bool, Signal> {
     }
     match crate::json::list_search_equal(x, v)? {
         Some(answer) => {
-            if answer.skipped {
+            if answer.assumed {
                 assume(Assumption::ListSearchJson);
             }
             Ok(answer.equal)
