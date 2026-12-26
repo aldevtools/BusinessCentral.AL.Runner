@@ -1685,12 +1685,6 @@ codeunit 78670 "YRD Tests"
     end;
 
     [Test]
-    procedure TabBeforeNode_24()
-    begin
-        Read('a:<L>  <T>- b', '{"a":["b"]}');
-    end;
-
-    [Test]
     procedure TabBeforeNode_25()
     begin
         Read('a:<L>- b<L> <T>- c', '{"a":["b - c"]}');
@@ -1994,6 +1988,38 @@ codeunit 78670 "YRD Tests"
     procedure AnchorPosition_12()
     begin
         Read('a: *x', 'FYamlBadFormat');
+    end;
+
+    local procedure Read(Src: Text; Expected: Text)
+    var
+        JO: JsonObject;
+        Actual: Text;
+        Lf: Char;
+        Tab: Char;
+    begin
+        Lf := 10;
+        Tab := 9;
+        Src := Src.Replace('<L>', Format(Lf)).Replace('<T>', Format(Tab));
+        ClearLastError();
+        if JO.ReadFromYaml(Src) then
+            JO.WriteTo(Actual)
+        else
+            Actual := 'F' + GetLastErrorCode();
+        Expected := Expected.Replace('<T>', '\t');
+        if Actual <> Expected then
+            Error('expected %1 but was %2', Expected, Actual);
+    end;
+}
+
+// main refuses these; they stand apart, because a refusal flags the tests that run after it in the same codeunit.
+codeunit 78671 "YRD Refused on Main"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure TabBeforeNode_24()
+    begin
+        Read('a:<L>  <T>- b', '{"a":["b"]}');
     end;
 
     local procedure Read(Src: Text; Expected: Text)

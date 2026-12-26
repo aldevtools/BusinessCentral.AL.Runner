@@ -1,5 +1,5 @@
 # key	entry
-# Each fails on main and passes here, under the entry that waits for the probe.
+# Each fails, is refused or also runs through read-from-yaml-final-shapes on main and passes here, under the entry that waits for the probe.
 YRD Tests::FlowPlainFirstCharacter_03	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
 YRD Tests::FlowPlainFirstCharacter_04	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
 YRD Tests::FlowPlainFirstCharacter_05	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
@@ -79,7 +79,10 @@ YRD Tests::BlockScalarTab_05	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR
 YRD Tests::BlockScalarDocumentLevel_01	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
 YRD Tests::BlockScalarDocumentLevel_02	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
 YRD Tests::BlockScalarDocumentLevel_05	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
-YRD Tests::TabBeforeNode_24	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
+YRD Tests::TabBeforeNode_05	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
+YRD Tests::TabBeforeNode_18	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
+YRD Tests::TabBeforeNode_19	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
+YRD Refused on Main::TabBeforeNode_24	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
 YRD Tests::DocumentEndLineRest_07	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
 YRD Tests::DocumentEndLineRest_08	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
 YRD Tests::DocumentEndLineRest_11	ASSUMED read-from-yaml-probed-shapes (corpus PR @PR@)
