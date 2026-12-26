@@ -1414,7 +1414,7 @@ impl CorpusRuntime {
             for (si, suite) in suites.iter().enumerate() {
                 if opts.execute {
                     // A scratch run: the `OnRun` trigger of one codeunit of the suite's app.
-                    if let Some(oi) = on_run_target(lowered, suite.app) {
+                    if let Some(oi) = on_run_target(lowered, suite.apps.as_deref()) {
                         units.push(scratch_unit(lowered, si, oi, opts, &order_arc, &pass.hooks, clock));
                     }
                     continue;

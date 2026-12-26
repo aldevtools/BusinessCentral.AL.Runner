@@ -69,6 +69,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `filter_date.rs`: Date and DateFormula filter texts that are words. Entry: `date_filter_value`.
 - `filter_collation.rs`: Filters on unmeasured letters. Entry: `collation_refusal`.
 - `format.rs`: `Format(Value [, Length] [, FormatNumber])`. Entry: `FormatCtx`.
+- `format/date_names.rs`: Month and weekday names per language. Entries: `standard_month`, `code_name`.
 - `format/length.rs`: What a length does in `Format`.
 - `format_json.rs`: `Format` of a JsonObject, JsonArray, JsonValue or JsonToken. Entry: `format_json`.
 - `formatstr.rs`: `Format(Value, Length, FormatString)`. Entry: `format_with_string`.
@@ -118,6 +119,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stream_copy_cut.rs`: Where CopyStream ends the Blob. Entry: `cut`.
 - `stream_position.rs`: Stream offset. Entry: `Position`.
 - `stream_self_copy.rs`: Position of one Blob's streams. Entry: `shared_start`.
+- `stream_write_len.rs`: OutStream.Write(Text, Length). Entry: `text`.
 - `blob_form.rs`: Every field of a Blob buffer in one place. Entry: `put`.
 - `placeholder_output.rs`: Mark of a placeholder report output. Entry: `mark`.
 - `unknown_number.rs`: Arithmetic on its unknown size. Entry: `arith`.
