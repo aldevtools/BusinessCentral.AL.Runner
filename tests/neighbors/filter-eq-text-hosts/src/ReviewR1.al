@@ -283,4 +283,130 @@ codeunit 50112 "HXR Tests"
         if Ids <> ':1:123456' then
             Error('no filter, row 1, then all rows expected; was %1', Ids);
     end;
+
+    // An OnAfterValidate added by a page extension calls the procedure that raises the event.
+    [Test]
+    procedure ValModify_EqZero()
+    var
+        P: TestPage "HXR ValModify";
+        Ids: Text;
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.GoToKey(3);
+        P.Filter.SetFilter(IsHist, '=0');
+        Ids := P.Filter.GetFilter(IsHist) + ':' + P.IdCtl.Value() + ':';
+        if P.First() then
+            repeat
+                Ids += P.IdCtl.Value();
+            until not P.Next();
+        P.Close();
+        if Ids <> ':1:123456' then
+            Error('no filter, row 1, then all rows expected; was %1', Ids);
+    end;
+
+    // An OnAfterValidate added by a page extension calls the procedure that raises the event.
+    [Test]
+    procedure ValModify_EqOrder()
+    var
+        P: TestPage "HXR ValModify";
+        Ids: Text;
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.GoToKey(3);
+        P.Filter.SetFilter(DocType, '=Order');
+        Ids := P.Filter.GetFilter(DocType) + ':' + P.IdCtl.Value() + ':';
+        if P.First() then
+            repeat
+                Ids += P.IdCtl.Value();
+            until not P.Next();
+        P.Close();
+        if Ids <> ':1:123456' then
+            Error('no filter, row 1, then all rows expected; was %1', Ids);
+    end;
+
+    // OnOpenPage of a page extension calls the procedure that raises the event.
+    [Test]
+    procedure OpenExt_EqZero()
+    var
+        P: TestPage "HXR OpenExt";
+        Ids: Text;
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.GoToKey(3);
+        P.Filter.SetFilter(IsHist, '=0');
+        Ids := P.Filter.GetFilter(IsHist) + ':' + P.IdCtl.Value() + ':';
+        if P.First() then
+            repeat
+                Ids += P.IdCtl.Value();
+            until not P.Next();
+        P.Close();
+        if Ids <> ':1:123456' then
+            Error('no filter, row 1, then all rows expected; was %1', Ids);
+    end;
+
+    // OnOpenPage of a page extension calls the procedure that raises the event.
+    [Test]
+    procedure OpenExt_EqOrder()
+    var
+        P: TestPage "HXR OpenExt";
+        Ids: Text;
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.GoToKey(3);
+        P.Filter.SetFilter(DocType, '=Order');
+        Ids := P.Filter.GetFilter(DocType) + ':' + P.IdCtl.Value() + ':';
+        if P.First() then
+            repeat
+                Ids += P.IdCtl.Value();
+            until not P.Next();
+        P.Close();
+        if Ids <> ':1:123456' then
+            Error('no filter, row 1, then all rows expected; was %1', Ids);
+    end;
+
+    // An action added by a page extension calls the procedure that raises the event.
+    [Test]
+    procedure ActExt_EqZero()
+    var
+        P: TestPage "HXR ActExt";
+        Ids: Text;
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.GoToKey(3);
+        P.Filter.SetFilter(IsHist, '=0');
+        Ids := P.Filter.GetFilter(IsHist) + ':' + P.IdCtl.Value() + ':';
+        if P.First() then
+            repeat
+                Ids += P.IdCtl.Value();
+            until not P.Next();
+        P.Close();
+        if Ids <> ':1:123456' then
+            Error('no filter, row 1, then all rows expected; was %1', Ids);
+    end;
+
+    // An action added by a page extension calls the procedure that raises the event.
+    [Test]
+    procedure ActExt_EqOrder()
+    var
+        P: TestPage "HXR ActExt";
+        Ids: Text;
+    begin
+        P.OpenEdit();
+        P.Fill.Invoke();
+        P.GoToKey(3);
+        P.Filter.SetFilter(DocType, '=Order');
+        Ids := P.Filter.GetFilter(DocType) + ':' + P.IdCtl.Value() + ':';
+        if P.First() then
+            repeat
+                Ids += P.IdCtl.Value();
+            until not P.Next();
+        P.Close();
+        if Ids <> ':1:123456' then
+            Error('no filter, row 1, then all rows expected; was %1', Ids);
+    end;
 }

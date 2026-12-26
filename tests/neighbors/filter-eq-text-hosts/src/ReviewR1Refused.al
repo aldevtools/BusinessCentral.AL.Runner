@@ -1,4 +1,5 @@
-// The shapes of review 1 of al-runner pull request 12071 that no cell measures: they refuse as on main.
+// The shapes of review 1 of al-runner pull request 12071 that refuse as on main. No cell measures them, except EvRow and
+// EvCurr: corpus PR 2919 "XA HXS Tests" measures them (`Row_*`, `Curr_*`) and the runner does not give that result.
 
 codeunit 50113 "HXR Refused Tests"
 {

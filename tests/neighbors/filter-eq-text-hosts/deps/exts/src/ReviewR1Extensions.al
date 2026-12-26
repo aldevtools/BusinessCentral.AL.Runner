@@ -78,3 +78,62 @@ codeunit 52445 "HXR Subscribers"
     begin
     end;
 }
+
+pageextension 52448 "HXR ValModify Ext" extends "HXR ValModify"
+{
+    layout
+    {
+        modify(HistCtl)
+        {
+            trigger OnAfterValidate()
+            begin
+                RaiseIt();
+            end;
+        }
+    }
+}
+
+pageextension 52449 "HXR OpenExt Ext" extends "HXR OpenExt"
+{
+    trigger OnOpenPage()
+    begin
+        RaiseIt();
+    end;
+}
+
+pageextension 52450 "HXR ActExt Ext" extends "HXR ActExt"
+{
+    actions
+    {
+        addlast(Processing)
+        {
+            action(RaiseCtl)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                begin
+                    RaiseIt();
+                end;
+            }
+        }
+    }
+}
+
+codeunit 52446 "HXR Site Subscribers"
+{
+    [EventSubscriber(ObjectType::Page, Page::"HXR ValModify", 'OnOwnEvent', '', false, false)]
+    local procedure ValModifyRuns(var Line: Record "XA HXG Line")
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"HXR OpenExt", 'OnOwnEvent', '', false, false)]
+    local procedure OpenExtRuns(var Line: Record "XA HXG Line")
+    begin
+    end;
+
+    [EventSubscriber(ObjectType::Page, Page::"HXR ActExt", 'OnOwnEvent', '', false, false)]
+    local procedure ActExtRuns(var Line: Record "XA HXG Line")
+    begin
+    end;
+}

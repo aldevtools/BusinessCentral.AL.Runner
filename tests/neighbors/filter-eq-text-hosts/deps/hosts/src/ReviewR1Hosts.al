@@ -919,3 +919,186 @@ page 99160 "HXN Part Log"
         Log.Add('P:' + Format(Rec.Id));
     end;
 }
+
+// An OnAfterValidate that a page extension adds to a control calls the procedure that raises the event.
+page 99155 "HXR ValModify"
+{
+    PageType = Worksheet;
+    SourceTable = "XA HXG Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(DocCtl; Rec.DocType) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    I: Integer;
+                begin
+                    for I := 1 to 6 do begin
+                        Rec.Init();
+                        Rec.Id := I;
+                        Rec.DocType := Enum::"XA HXG Doc".FromInteger((I - 1) mod 3);
+                        Rec.IsHist := I mod 3 = 0;
+                        Rec.Insert();
+                    end;
+                    Rec.FindFirst();
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    procedure RaiseIt()
+    begin
+        OnOwnEvent(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnOwnEvent(var Line: Record "XA HXG Line")
+    begin
+    end;
+}
+
+// OnOpenPage of a page extension calls the procedure that raises the event.
+page 99156 "HXR OpenExt"
+{
+    PageType = Worksheet;
+    SourceTable = "XA HXG Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(DocCtl; Rec.DocType) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    I: Integer;
+                begin
+                    for I := 1 to 6 do begin
+                        Rec.Init();
+                        Rec.Id := I;
+                        Rec.DocType := Enum::"XA HXG Doc".FromInteger((I - 1) mod 3);
+                        Rec.IsHist := I mod 3 = 0;
+                        Rec.Insert();
+                    end;
+                    Rec.FindFirst();
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    procedure RaiseIt()
+    begin
+        OnOwnEvent(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnOwnEvent(var Line: Record "XA HXG Line")
+    begin
+    end;
+}
+
+// An action that a page extension adds calls the procedure that raises the event.
+page 99157 "HXR ActExt"
+{
+    PageType = Worksheet;
+    SourceTable = "XA HXG Line";
+    SourceTableTemporary = true;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Lines)
+            {
+                field(IdCtl; Rec.Id) { ApplicationArea = All; }
+                field(DocCtl; Rec.DocType) { ApplicationArea = All; }
+                field(HistCtl; Rec.IsHist) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Fill)
+            {
+                ApplicationArea = All;
+
+                trigger OnAction()
+                var
+                    I: Integer;
+                begin
+                    for I := 1 to 6 do begin
+                        Rec.Init();
+                        Rec.Id := I;
+                        Rec.DocType := Enum::"XA HXG Doc".FromInteger((I - 1) mod 3);
+                        Rec.IsHist := I mod 3 = 0;
+                        Rec.Insert();
+                    end;
+                    Rec.FindFirst();
+                    CurrPage.Update(false);
+                end;
+            }
+        }
+    }
+
+    procedure RaiseIt()
+    begin
+        OnOwnEvent(Rec);
+    end;
+
+    [IntegrationEvent(false, false)]
+    local procedure OnOwnEvent(var Line: Record "XA HXG Line")
+    begin
+    end;
+}
