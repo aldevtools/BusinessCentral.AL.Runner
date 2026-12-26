@@ -73,6 +73,7 @@ codeunit 69993 T
         P.OpenEdit();
         P.V.SetValue('x');
         P.OK().Invoke();
+        // The cells end at the OK. That the page can still be read is the runner's answer without the Blob rule, kept here.
         if P.Name.Value() <> 'one' then Error(P.Name.Value());
     end;
 

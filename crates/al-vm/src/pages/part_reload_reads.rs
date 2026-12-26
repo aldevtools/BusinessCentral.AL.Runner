@@ -340,7 +340,8 @@ impl Session {
         }
         rec.borrow_mut().fields = found.into();
         // The read of the current record: a part without OnAfterGetCurrRecord makes none
-        // (corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_NoCurr_Validate, _PlainNoCurr_Validate, _BaseShape_Validate).
+        // (corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_NoCurr_Validate_ShptRow_InvRow,
+        // corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_PlainNoCurr_Validate_ShptRow_InvRow, corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_BaseShape_Validate_ShptRow_InvRow).
         if self.declares(child, "onaftergetcurrrecord") {
             if other_key {
                 self.populate_current(child)?;

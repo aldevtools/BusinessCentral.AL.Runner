@@ -692,7 +692,7 @@ impl Session {
             return Ok(());
         }
         // A Blob no stream wrote is no change here either, as in `save_row_outcome`: a SetValue on a page variable, then OK of a
-        // ListPlus in lookup mode answers LookupOK (corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_BaseShape_Validate `result`).
+        // ListPlus in lookup mode answers LookupOK (corpus-pr2906:"LT SFL Tests"/Page_SetSelectionFilter_BaseShape_Validate_ShptRow_InvRow `result`).
         if !keep_save_error
             && self.unwritten_blob_close_measured(st)
             && Self::same_but_unwritten_blobs(&rec.borrow().fields, &self.page_xrec_fields(st))
@@ -728,9 +728,10 @@ impl Session {
         }
     }
 
-    /// Whether the built-in `action`, which swallows the save error, gives BC's answer already: a page the test opened stays
-    /// open, and these page types close after the handler with the platform's own action, the one the handler invoked
-    /// (`action`: as `close_action` names it).
+    /// Whether the built-in `action`, which swallows the save error, answers the same without the Blob rule: on a page the test
+    /// opened it raises nothing (the cells read no more; that the page stays open is the runner's answer without the rule), and
+    /// these page types close after the handler with the platform's own action, the one the handler invoked (`action`: as
+    /// `close_action` names it).
     pub(super) fn save_error_changes_no_answer(&self, st: &St, action: &str) -> bool {
         use al_ir::PageType::*;
         let closes_after_handler = matches!(
