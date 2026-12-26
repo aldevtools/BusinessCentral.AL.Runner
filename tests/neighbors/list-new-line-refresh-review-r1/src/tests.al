@@ -317,6 +317,78 @@ codeunit 78743 "NLS Steps"
     end;
 
     [Test]
+    procedure Both_Three_New()
+    var
+        P: TestPage "NLS Both";
+    begin
+        Check.Start();
+        P.OpenEdit();
+        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.New();
+        Check.Step('New', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | New /3:W:3;C:; | Close  | stored A' +
+            '1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure Both_Three_New_Nothing()
+    var
+        P: TestPage "NLS Both";
+    begin
+        Check.Start();
+        P.OpenEdit();
+        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.New();
+        Check.Step('New', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Nothing.Invoke();
+        Check.Step('Nothing', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | New /3:W:3;C:; | Nothing /3:R:;A:;' +
+            'a:;R:B1;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure Both_Three_Previous()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.Previous();
+        Check.Step('Previous', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Previous true,B3/3:R:B3;R:B3;C:B3;' +
+            ' | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
+    procedure Both_Three_Last()
+    var
+        P: TestPage "NLS Both";
+        Moved: Boolean;
+    begin
+        Check.Start();
+        P.OpenEdit();
+        Check.Step('open', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.BatchCtl.SetValue(3);
+        Check.Step('3', P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        Moved := P.Last();
+        Check.Step('Last', Format(Moved, 0, 9) + ',' + P.NoCtl.Value() + P.NoteCtl.Value() + '/' + P.RowBatchCtl.Value());
+        P.Close();
+        Check.Finish('open /0:O;W:0;C:;W:0;C:; | 3 /3:V;v;R:B1;R:B2;R:B3;R:B1;R:B1;C:B1;W:3;C:; | Last true,B3/3:W:3;C:;W:3;C:;R:B3;' +
+            'R:B3;C:B3; | Close  | stored A1=1,B1=3,B2=3,B3=3,');
+    end;
+
+    [Test]
     procedure Both_Three_TypeY1()
     var
         P: TestPage "NLS Both";

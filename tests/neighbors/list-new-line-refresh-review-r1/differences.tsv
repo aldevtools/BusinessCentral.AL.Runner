@@ -40,7 +40,7 @@ NLS Triggers::CurrNew_NoRow_AddUpd_First	ASSUMED list-header-filter-new-line (co
 NLS Triggers::GetCurr_NoRow_AddUpd_First	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Triggers::New_NoRow_AddUpd_First	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Triggers::RecNew_NoRow_Three_Nothing_First	ASSUMED list-header-filter-new-line (corpus PR 2865)
-NLS Triggers::RecNew_Three_Clear_First_Next	REFUSED CurrPage.Update on a page that shows no row (empty view or n
+NLS Triggers::RecNew_Three_Clear_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Triggers::RecNew_Three_One_Nothing_First	ASSUMED list-header-filter-new-line (corpus PR 2865)
 NLS Typed Steps::Both_Three_TypeNote_Three_First	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
 NLS Typed Steps::Both_Three_TypeRowBatch_Three_First	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
@@ -48,3 +48,19 @@ NLS Typed Steps::Both_Three_TypeY1Note_Three_First	ASSUMED testpage-stored-key-s
 NLS Typed Steps::Both_Three_TypeNote_One_First	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_RecNew_Four the pin covers the read of the line after the header filter step. The later steps are main's answer; a typed value takes no id of list-header-filter-new-line
 NLS Typed Steps::Both_Three_NoRow_Nothing	REFUSED an action left the list's view without rows: the view had filters before the action
 NLS Last Steps::Both_Three_Find3_First_Last	ASSUMED list-header-filter-new-line (corpus PR 2865)
+NLS Action Steps::Both_Three_FindLastUpd_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2914)
+NLS Action Steps::Both_Three_FindLast_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2914)
+NLS Action Steps::Both_Three_SaveRecUpd_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2914)
+NLS Action Steps::Both_Three_SaveRec_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2914)
+NLS Action Steps::Both_Three_SetNoteUpd_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2914)
+NLS Action Steps::Both_Three_SetNote_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2914)
+NLS Action Steps::Both_Three_TestAddA0_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2914)
+NLS Action Steps::Both_Three_UpdTrue_First_Next	ASSUMED list-header-filter-new-line (corpus PR 2914)
+NLS Extensions::BothExtAll_Three	ASSUMED list-header-filter-new-line (corpus PR 2865; the cells with a second trigger body are in no corpus pull request yet)
+NLS Extensions::BothSubAll_Three	ASSUMED list-header-filter-new-line (corpus PR 2865; the cells with a second trigger body are in no corpus pull request yet)
+NLS Last Steps::Both_Three_Clear_First_Last	ASSUMED list-header-filter-new-line (corpus PR 2914)
+NLS Refused::RecNew_Three_First_Next	ASSUMED list-header-filter-new-line,ran-after-refused-step (corpus PR 2865)
+NLS Steps::Both_Three_Last	ASSUMED list-header-filter-new-line (corpus PR 2914)
+NLS Steps::Both_Three_New	PINNED corpus:"LT AI List Paging Order"/QV_Edit_G2_Both_Four the filter step only. New after it is the ordinary New; its text equals the Business Central cell Both_Three_New, which is in no corpus pull request
+NLS Steps::Both_Three_New_Nothing	ASSUMED list-header-filter-new-line (corpus PR 2914)
+NLS Steps::Both_Three_Previous	ASSUMED list-header-filter-new-line (corpus PR 2914)
