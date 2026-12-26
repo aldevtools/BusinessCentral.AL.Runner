@@ -658,22 +658,23 @@ impl Session {
         Ok(())
     }
 
-    /// GoToKey or GoToRecord of `host` onto the row it stands on, after the link value of part `control` failed and a line for that value
-    /// was inserted. BC reads the part again on some versions (`failed_link_part_reread_at_stay`), which is refused; on the others it runs
-    /// nothing and Last still answers No.
-    pub(in crate::pages) fn refuse_stay_with_line_of_failed_part(
+    /// A host move (`stayed`: GoToKey or GoToRecord onto the row it stands on) after a row was stored for part `control` that shows none,
+    /// because its link value failed or was not validated as the host opened. Some versions read the part again first
+    /// (`failed_link_part_reread_at_stay`), which is refused; on the others only another link value reads it.
+    pub(in crate::pages) fn refuse_early_read_of_stored_row(
         &mut self,
         host: &St,
         control: usize,
         child: &St,
+        stayed: bool,
     ) -> Result<(), Signal> {
         let failed = (host.borrow().failed_link.as_ref()).is_some_and(|l| l.parts.contains(&control));
-        if failed
+        if ((failed && stayed) || super::on_factbox_line(child))
             && al_version::failed_link_part_reread_at_stay(self.engine.target.as_ref())
             && self.view_row_count(child)? > 0
         {
             return unsupported(
-                "TestPage.GoToKey or GoToRecord onto the same row after a line was added to a part whose link value failed its validation as the host opened (one line measured, not implemented)",
+                "a host move after a line was added to a part whose link value failed or was not validated as the host opened (measured on one line, not implemented)",
             );
         }
         Ok(())

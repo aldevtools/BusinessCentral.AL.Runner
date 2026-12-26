@@ -93,19 +93,43 @@ impl Session {
         result
     }
 
-    /// The host of part `st` moved to a row with the same link value: BC runs nothing on such a line. Some versions show a row that was
-    /// stored for the part since (`failed_link_part_reread_at_stay`), which is refused there.
-    pub(in crate::pages) fn factbox_line_kept(&mut self, st: &St) -> Result<(), Signal> {
-        if !on_factbox_line(st) {
-            return Ok(());
+    /// New on part `st`, whose link value was not validated as the host opened: BC validates it now.
+    fn new_on_factbox_part(&mut self, st: &St) -> Result<Value, Signal> {
+        st.borrow_mut().factbox_open_line = FactboxOpenLine::New;
+        match self.test_page_op(PageOp::TestPartNew, st, &mut []) {
+            // BC ends the test: "Page ... has to close."
+            Err(Signal::Error(_)) => unsupported(
+                "TestPart.New on a part in the FactBoxes area whose link value fails its validation (not pinned)",
+            ),
+            other => other,
         }
-        assume(Assumption::PartLinkErrorSwallowed);
-        if al_version::failed_link_part_reread_at_stay(self.engine.target.as_ref()) && self.page_view_has_rows(st) {
-            return unsupported(
-                "a host row with the same link value after a row was stored for a part in the FactBoxes area whose link value was not validated as the host opened (measured, not implemented)",
-            );
+    }
+
+    /// The answer of the test call `name` on part `st`, which may have left such a line: for a row that was stored for it since, or for the
+    /// line of New. `None`: the call runs as usual.
+    fn call_after_factbox_line(&mut self, st: &St, name: PageMethod, moves: bool) -> Result<Option<Value>, Signal> {
+        let line = st.borrow().factbox_open_line;
+        // BC answers No to Last on a line the test typed after New, the runner's line answers Yes.
+        if line == FactboxOpenLine::New && moves {
+            return unsupported(format!(
+                "TestPart.{name} after New on a part in the FactBoxes area whose link value was not validated as the host opened (not pinned)"
+            ));
         }
-        Ok(())
+        if line != FactboxOpenLine::Unvalidated || !shows_row(st) {
+            return Ok(None);
+        }
+        if name == PageMethod::New {
+            return self.new_on_factbox_part(st).map(Some);
+        }
+        if matches!(name, PageMethod::Last | PageMethod::Next)
+            && !st.borrow().dirty
+            && self.on_last_row_of_view(&self.page_rec(st))?
+        {
+            // Both stay on the last row and read nothing (the `*_Factbox_LineInserted_*` cells, `last again`).
+            assume(Assumption::PartLinkErrorSwallowed);
+            return Ok(Some(Value::Boolean(name == PageMethod::Last)));
+        }
+        Ok(None)
     }
 
     /// The answer of the test call `name` on part `st` while it stands on such a line; `None`: the call runs as usual.
@@ -119,14 +143,7 @@ impl Session {
             PageMethod::First | PageMethod::Last | PageMethod::Next | PageMethod::Previous
         );
         if !on_factbox_line(st) {
-            // BC answers No to Last on a line the test typed after New, the runner's line answers Yes.
-            return if st.borrow().factbox_open_line == FactboxOpenLine::New && moves {
-                unsupported(format!(
-                    "TestPart.{name} after New on a part in the FactBoxes area whose link value was not validated as the host opened (not pinned)"
-                ))
-            } else {
-                Ok(None)
-            };
+            return self.call_after_factbox_line(st, name, moves);
         }
         match name {
             _ if moves => {
@@ -137,16 +154,7 @@ impl Session {
                 assume(Assumption::PartLinkErrorSwallowed);
                 Ok(Some(Value::Boolean(false)))
             }
-            PageMethod::New => {
-                st.borrow_mut().factbox_open_line = FactboxOpenLine::New;
-                match self.test_page_op(PageOp::TestPartNew, st, &mut []) {
-                    // BC ends the test: "Page ... has to close."
-                    Err(Signal::Error(_)) => unsupported(
-                        "TestPart.New on a part in the FactBoxes area whose link value fails its validation (not pinned)",
-                    ),
-                    other => other.map(Some),
-                }
-            }
+            PageMethod::New => self.new_on_factbox_part(st).map(Some),
             PageMethod::Visible | PageMethod::Enabled | PageMethod::Caption | PageMethod::Filter => Ok(None),
             // BC does not find a row that was stored for the part since the host opened.
             _ if self.page_view_has_rows(st) => unsupported(format!(
@@ -178,6 +186,12 @@ pub(in crate::pages) fn on_factbox_line(st: &St) -> bool {
 /// The answer of the test call `name` on a control of part `page` while it stands on such a line; `None`: the call runs as usual.
 pub(super) fn control_call_on_factbox_line(page: &St, name: PageMethod, writes: bool) -> Result<Option<Value>, Signal> {
     if !on_factbox_line(page) {
+        if name == PageMethod::SetValue && page.borrow().factbox_open_line == FactboxOpenLine::Unvalidated {
+            // BC closes the page: "Server page is not open."
+            return unsupported(
+                "TestField.SetValue on a row of a part in the FactBoxes area whose link value was not validated as the host opened (not pinned)",
+            );
+        }
         return Ok(None);
     }
     let answer = match name {
@@ -196,4 +210,9 @@ pub(super) fn control_call_on_factbox_line(page: &St, name: PageMethod, writes: 
     };
     assume(Assumption::PartLinkErrorSwallowed);
     Ok(Some(answer))
+}
+
+/// Whether part `st` left such a line for a row or stands on it: a host move back reads it as a move forward does.
+pub(in crate::pages) fn opened_on_factbox_line(st: &St) -> bool {
+    st.borrow().factbox_open_line == FactboxOpenLine::Unvalidated
 }

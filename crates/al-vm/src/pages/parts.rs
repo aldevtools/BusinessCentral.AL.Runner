@@ -602,8 +602,11 @@ impl Session {
                         (self.host_move_running.is_some() || matches!(how, Sync::Move { .. }))
                             && self.kept_view_at_host_move(st, *i, child)?
                     };
-                    if how == Sync::Stayed {
-                        self.refuse_stay_with_line_of_failed_part(st, *i, child)?;
+                    if matches!(
+                        how,
+                        Sync::Stayed | Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows
+                    ) {
+                        self.refuse_early_read_of_stored_row(st, *i, child, how == Sync::Stayed)?;
                     }
                     // A GoToKey of a Document host onto the row it stands on reads the host again, not its parts (pages/
                     // lt-qj-part-propagation/QjPartPropagation.al:485 QJ_Both_PartModifiesHost_ThenHostSave `log-open`, :714
@@ -631,7 +634,10 @@ impl Session {
                         // a forward move, `Find(=><)`, OnAfterGetRecord, `Next(1)`, `Next(-1)` (corpus:"LT PartReads Open"
                         // SH_FindRecordPart_HostFirstAfterGoToKey `first part log`, SH_FindRecordPart_HostNextLastPrevious
                         // `previous part log`).
-                        if !(self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")) {
+                        if !(self.declares(child, "onfindrecord")
+                            || self.declares(child, "onnextrecord")
+                            || super::open::opened_on_factbox_line(child))
+                        {
                             child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
                         }
                     }
@@ -651,12 +657,12 @@ impl Session {
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
                     // SH_FindRecordPart_HostNextLastPrevious `next x3 part log`: one read for three moves, two of them inside
                     // H1).
-                    let on_factbox_line = matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows)
-                        && super::open::on_factbox_line(child);
+                    let opened_on_factbox_line = matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows)
+                        && super::open::opened_on_factbox_line(child);
                     self.part_sync_keeps_same_link = (matches!(how, Sync::Move { .. })
                         && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
-                    .or_else(|| on_factbox_line.then_some(true))
+                    .or_else(|| opened_on_factbox_line.then_some(true))
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
                     let r = self.sync_part(st, *i, child);
@@ -1248,7 +1254,11 @@ impl Session {
             if keeps_link.is_some() && !child.borrow().dirty {
                 let same = Self::holds_link_filters(&rec, &fresh, &fields, false);
                 if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
-                    return self.factbox_line_kept(child);
+                    if super::open::opened_on_factbox_line(child) {
+                        // BC reads such a part again only for another link value (`open/factbox_line.rs`).
+                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartLinkErrorSwallowed);
+                    }
+                    return Ok(());
                 }
             }
             let mut r = rec.borrow_mut();
