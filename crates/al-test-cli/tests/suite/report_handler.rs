@@ -69,6 +69,12 @@ codeunit 61511 "RH Saver"
     procedure Save(var R: Report "RH Frame") var B: Record "RH Blob" temporary; O: OutStream;
     begin B.Data.CreateOutStream(O); R.SaveAs('', ReportFormat::Xml, O); end;
 }
+report 61512 "RH Kept"
+{
+    dataset { dataitem(Row; "RH Row") { column(Id; Id) { } } }
+    requestpage { SaveValues = true; trigger OnInit() var L: Codeunit "RH Log"; begin L.Add('RP OnInit'); end; }
+    trigger OnInitReport() var L: Codeunit "RH Log"; begin L.Add('OnInitReport'); end;
+}
 report 61503 "RH Layout"
 {
     dataset { dataitem(Row; "RH Row") { column(Id; Id) { } } }
@@ -314,6 +320,20 @@ fn the_first_use_after_a_clear_in_the_handler_runs_the_request_pages_on_init() {
     );
 }
 
+/// A report with a SaveValues request page starts its page at a first use in any case; in a handler with a MarkedOnly record the
+/// same first use does not run the page's OnInit a second time.
+#[test]
+fn a_first_use_in_the_handler_of_a_report_with_save_values_runs_the_request_pages_on_init_once() {
+    let got = outcomes(
+        r#"
+        [ReportHandler] procedure KeptHandler(var R: Report "RH Kept") var V: Report "RH Kept";
+        begin L.Take(); V.UseRequestPage(false); Check('OnInitReport;RP OnInit;', L.Take()); end;
+        [Test] [HandlerFunctions('KeptHandler')] procedure Once() var Row: Record "RH Row";
+        begin Seed(); Row.Get(2); Row.Mark(true); Row.MarkedOnly(true); Report.RunModal(Report::"RH Kept", true, false, Row); end;"#,
+    );
+    assert!(got.iter().all(|(_, o)| *o == Outcome::Pass), "{got:?}");
+}
+
 /// The report the handler got runs once: a second SaveAs raises, wherever the first one was (cells Window_EuSu, Window_Shsp).
 /// Without a record argument too: cells NoRec_SS_Window, NoRec_SS_NoWindow, NoRec_ES_Window and NoRec_SP_Window of a standalone
 /// probe on a local Business Central, with the same answer for a plain and a filtered record (Plain_SS_Window, Filter_SS_Window).
@@ -330,17 +350,25 @@ fn a_second_save_as_of_the_report_the_handler_got_raises() {
 /// same _Plain, Window_Marked_Run_SaveAs, Window_Marked_RequestPage_SaveAs; and Window_Plain_Execute_Run, _Run_Execute, _SaveAs_Run).
 #[test]
 fn run_execute_print_and_request_page_in_the_handler_call_it_again_and_end_the_record() {
-    let ends = |s: &str| {
-        format!("Go('{s}S', {{w}}, true, 'again;row 1;row 2;'); Go('{s}S', {{w}}, false, 'again;row 1;row 2;');")
+    // After a Run of the variable the next use is another instance: its triggers run again (cells Window_Marked_Run_SaveAs,
+    // Window_Plain_Run_Execute). A Run of the variable after a static RunModal(id, false) is not measured and stays refused,
+    // so the steps that begin with such a Run take the window `true` only.
+    let both = |steps: &str, w: &str, marked: &str, plain: &str| {
+        format!("Go('{steps}', {w}, true, '{marked}'); Go('{steps}', {w}, false, '{plain}');")
     };
-    let more = "Go('SX', {w}, true, 'row 2;again;'); Go('SX', {w}, false, 'row 1;row 2;again;'); Go('XX', {w}, true, 'again;again;');
-        Go('XX', {w}, false, 'again;again;');";
-    frame_passes("FrameHandler", &(["X", "W", "U", "R", "Q"].map(ends).concat() + more));
-    let pairs = ["XR", "XU", "XQ", "WR", "RX", "UR", "QR", "QX"];
-    let again = |steps: &str| {
-        format!("Go('{steps}', {{w}}, true, 'again;again;'); Go('{steps}', {{w}}, false, 'again;again;');")
+    let reads = |s: &str, w: &str, log: &str| {
+        let all = format!("{log}row 1;row 2;");
+        both(&format!("{s}S"), w, &all, &all)
     };
-    frame_passes("FrameHandler", &pairs.map(again).concat());
+    let again = |steps: &str, w: &str| both(steps, w, "again;again;", "again;again;");
+    let new_instance = "again;OnInitReport;RP OnInit;";
+    let body = ["X", "W", "U", "Q"].map(|s| reads(s, "{w}", "again;")).concat()
+        + &reads("R", "true", new_instance)
+        + &both("SX", "{w}", "row 2;again;", "row 1;row 2;again;")
+        + &["XX", "XR", "XU", "XQ", "QX"].map(|s| again(s, "{w}")).concat()
+        + &["WR", "UR", "QR"].map(|s| again(s, "true")).concat()
+        + &both("RX", "true", &format!("{new_instance}again;"), &format!("{new_instance}again;"));
+    frame_passes("FrameHandler", &body);
 }
 
 /// A Clear first makes another instance: a Run, a RunModal or a RunRequestPage of it does not end the record (cells
