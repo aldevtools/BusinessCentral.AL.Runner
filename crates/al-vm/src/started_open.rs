@@ -7,8 +7,11 @@
 //! Entry points: [`Session::set_started_open`], [`Session::set_started_open_unknown`], `Session::run_started_open` (called by `bgsession.rs`).
 
 use crate::Session;
+use crate::recmeta::{ISOLATION_REPEATABLE_READ, ISOLATION_UPDLOCK};
 use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, take_hit_bits};
 use al_builtins::native::Signal;
+use al_builtins::record_op::RecordOp;
+use al_builtins::value::Value;
 use al_data::SnapshotStore;
 use al_data::memory::KeptState;
 
@@ -46,6 +49,20 @@ pub struct StartedOpen {
     /// A subscriber started sessions without an end ([`MAX_FROM_OPEN`]): the session the test started, and every one below it,
     /// opens as if it had no subscriber.
     pub(crate) endless: bool,
+    /// Per table (object index), the last of the reads of [`cache_rank`] the codeunit's sessions made: what the server's data
+    /// cache answers from then on.
+    cached: std::collections::HashMap<u32, u8>,
+    /// The tables the transaction of the starting session holds, while a session its open subscriber started runs.
+    held: std::collections::BTreeSet<u32>,
+    /// Whether the starting session holds locks only, so that a locking FindSet of a held table can wait for it.
+    locks_only: bool,
+    /// The running session waits for a lock the starting session holds.
+    pub(crate) waits: bool,
+    /// The sessions (id, codeunit) that wait for a lock of the open transaction, and the time the first one started.
+    waiting: Vec<(i32, i32)>,
+    waiting_since: i64,
+    /// The id of a session that ran until its wait and starts again now.
+    pub(crate) again: Option<i32>,
     /// What every answer the running session keeps of its asks rests on ([`Session::asked_of_open`]): the open itself, while it
     /// runs, and what it left that nothing carries its marks for.
     pub(crate) asks: HitBits,
@@ -96,9 +113,139 @@ pub(crate) struct HeldTx {
     mutations: u64,
     isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
     sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
+    /// The starting session's own [`StartedOpen::held`] and [`StartedOpen::locks_only`].
+    outer: (std::collections::BTreeSet<u32>, bool),
+}
+
+/// The longest wait for a lock a cell measured (Session_IsoLock_LockSet: Sleep(3000) while the lock is held).
+const LONGEST_LOCK_WAIT_MS: i64 = 3000;
+
+/// The rank of a read that shows a table without a row, or of one no cell measured: no later read of the table is a first one.
+const CACHED_ALL: u8 = 4;
+
+/// The rank of a plain read of a table in the order the cells of corpus:"LT CTX Tests" made them (Read_COUNT_U, Read_FINDFIRST_U,
+/// Read_FINDLAST_U, Read_FEFINDSET_U). `None`: a read after which each of them still started the transaction (a Get, a FindSet that
+/// returned a row, an IsEmpty of a table with rows).
+fn cache_rank(method: RecordOp, read: &Value) -> Option<u8> {
+    match (method, read) {
+        (RecordOp::Count, Value::Integer(n)) if *n > 0 => Some(1),
+        (RecordOp::FindFirst, Value::Boolean(true)) => Some(2),
+        (RecordOp::FindLast, Value::Boolean(true)) => Some(3),
+        (RecordOp::Get | RecordOp::FindSet, Value::Boolean(true)) | (RecordOp::IsEmpty, Value::Boolean(false)) => None,
+        _ => Some(CACHED_ALL),
+    }
 }
 
 impl Session {
+    /// Whether a plain read, made at UpdateNoLocks by a company-open subscriber of a started session, is one the server's data cache
+    /// cannot answer: it goes to the database and starts the transaction. The first Count, FindFirst, FindLast, FindSet of no row and
+    /// CalcFields of a count of the table did, the same read of a later session did not (corpus:"LT CTX Tests", the Read_ cells in
+    /// their order; assumption `company-open-pending-transaction`). Notes the read for the later ones.
+    pub(crate) fn read_past_cache(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        args: &[Value],
+        read: &Value,
+    ) -> bool {
+        if (self.started_open.plan.is_empty() && !self.opening_company) || !Self::is_read_call(method) {
+            return false;
+        }
+        let r = rec.borrow();
+        // A read under a locking ReadIsolation before the first plain one did not fill the cache (the Lock_ cells before Read_).
+        if matches!(
+            r.read_isolation.assigned(),
+            ISOLATION_REPEATABLE_READ | ISOLATION_UPDLOCK
+        ) {
+            return false;
+        }
+        let plain = crate::records::plain_view(&r)
+            && r.filters.is_empty()
+            && r.read_isolation.assigned() == 0
+            && self.tx.transaction_type == crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS;
+        drop(r);
+        let (table, rank) = match method {
+            RecordOp::CalcFields => match self.counted_table(t, args) {
+                Some(source) => (source, CACHED_ALL),
+                None => return false,
+            },
+            _ => match cache_rank(method, read) {
+                Some(rank) => (t.object, rank),
+                None => return false,
+            },
+        };
+        let cached = self.started_open.cached.entry(table).or_default();
+        let before = std::mem::replace(cached, rank.max(*cached));
+        let first = match (method, rank) {
+            (RecordOp::FindSet | RecordOp::CalcFields, _) => before == 0,
+            (_, CACHED_ALL) => false,
+            _ => before < rank,
+        };
+        plain && first && self.background_session && self.opening_company
+    }
+
+    /// A plain Count or FindSet of a session an open subscriber started, on a table the starting session's transaction holds, reads
+    /// the committed rows and does not wait (corpus:"LT CTX Tests"/Session_Insert_ReadSet, Session_IsoLock_ReadSet): the watch of
+    /// the held tables is set aside for it. A FindSet under UpdLock waits until that transaction ends (Session_IsoLock_LockSet).
+    pub(crate) fn held_read_begins(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+    ) -> Result<Option<al_data::memory::WatchSaved>, Signal> {
+        if !self.started_open.held.contains(&t.object) || rec.borrow().temporary {
+            return Ok(None);
+        }
+        let r = rec.borrow();
+        let view = crate::records::plain_view(&r) && r.filters.is_empty();
+        let isolation = r.read_isolation.assigned();
+        drop(r);
+        if !view || self.tx.transaction_type != crate::transaction_type::TRANSACTION_TYPE_UPDATE_NO_LOCKS {
+            return Ok(None);
+        }
+        if method == RecordOp::FindSet && isolation == ISOLATION_UPDLOCK && self.started_open.locks_only {
+            self.started_open.waits = true;
+            return Err(Signal::Unsupported(
+                "a session that waits for a lock of the session that started it".into(),
+            ));
+        }
+        let measured = matches!(method, RecordOp::Count | RecordOp::FindSet)
+            && isolation == 0
+            && !self.tx.open.locked_tables.iter().any(|l| l.table == t.object);
+        Ok(measured.then(|| self.store.watch_save()))
+    }
+
+    /// The session `id` stopped at its wait ([`StartedOpen::waits`]): it runs again when the open transaction ends.
+    pub(crate) fn wait_for_open_tx(&mut self, id: i32, codeunit: i32) {
+        if self.started_open.waiting.is_empty() {
+            self.started_open.waiting_since = self.waited_ms;
+        }
+        self.started_open.waiting.push((id, codeunit));
+        self.forget_refusal();
+    }
+
+    /// The transaction of the OnCompanyOpen subscribers ends: the sessions that wait for its locks go on. They did nothing before
+    /// their wait, so each runs from its start. A transaction that wrote, and a longer wait than the measured one, are refused.
+    fn end_open_tx(&mut self) -> Result<(), Signal> {
+        let waiting = std::mem::take(&mut self.started_open.waiting);
+        let too_long = self.waited_ms - self.started_open.waiting_since > LONGEST_LOCK_WAIT_MS;
+        if !waiting.is_empty() && (too_long || self.store.has_uncommitted()) {
+            return Err(Signal::Unsupported(
+                "a session that waits for a lock (not pinned)".into(),
+            ));
+        }
+        self.commit_before_completed_step();
+        for (id, codeunit) in waiting {
+            self.started_open.again = Some(id);
+            let used = std::mem::replace(&mut self.ret_used, true);
+            let ran = self.start_background_session(codeunit, None, None, None);
+            self.ret_used = used;
+            ran?;
+        }
+        Ok(())
+    }
+
     /// Whether a guarded static `XmlPort.Import` inside a TryFunction runs where a cell measured it: directly in one whose result
     /// is used, in a company-open subscriber of a started session (corpus-pr2655:"LT COS Tests", the XMLPORT cells; assumption
     /// `started-session-company-open`).
@@ -129,8 +276,14 @@ impl Session {
         let tables = rows_and_locks_only.then(|| self.held_tables()).flatten()?;
         let store = self.store.clone();
         al_data::Store::rollback(&mut self.store);
-        self.store.watch_window(tables);
+        self.store.watch_window(tables.clone());
+        let locks_only = !store.has_uncommitted();
+        let outer = (
+            std::mem::replace(&mut self.started_open.held, tables),
+            std::mem::replace(&mut self.started_open.locks_only, locks_only),
+        );
         Some(HeldTx {
+            outer,
             store,
             mutations: self.store.mutations(),
             isolated_storage: self.isolated_storage.clone(),
@@ -138,16 +291,26 @@ impl Session {
         })
     }
 
-    /// The session started under [`Session::hold_open_tx`] ended: the open transaction goes on with what it held. Whether the
-    /// session is a measured one: it wrote nothing and reached no table the transaction holds.
+    /// The session started under [`Session::hold_open_tx`] ended: the open transaction goes on with what it held, on top of the rows
+    /// the session committed (corpus:"LT CTX Tests", the Session_IsoLock and Session_Insert cells). Whether the session is a
+    /// measured one: it wrote rows of other tables only and made no other read of a table the transaction holds than
+    /// [`Session::held_read_begins`] lets through. One that waits did nothing.
     pub(crate) fn put_back_open_tx(&mut self, held: HeldTx) -> bool {
         let reached = self.store.watch_window_end().is_some();
-        let wrote = self.store.mutations() != held.mutations
-            || self.isolated_storage != held.isolated_storage
-            || self.sequences != held.sequences;
-        self.store.restore(held.store);
+        let wrote = self.store.mutations() != held.mutations;
+        let kept = self.isolated_storage == held.isolated_storage && self.sequences == held.sequences;
+        (self.started_open.held, self.started_open.locks_only) = held.outer;
+        let watch = held.store.watch_save();
+        let on_top = wrote && self.store.put_open_change(&held.store);
+        match on_top {
+            true => self.store.watch_put_back(watch),
+            false => self.store.restore(held.store),
+        }
         assume(Assumption::CompanyOpenPendingTransaction);
-        !reached && !wrote
+        match self.started_open.waits {
+            true => !wrote && kept,
+            false => !reached && kept && (on_top || !wrote),
+        }
     }
 
     /// The steps the sessions `StartSession` starts from now on open their company with (al-testrun `started_open::plan`).
@@ -161,8 +324,8 @@ impl Session {
     }
 
     /// Opens the company in the session just started. `value_used`: the caller uses what `StartSession` returns (a failed open
-    /// of a call that does not is not measured).
-    pub(crate) fn run_started_open(&mut self, value_used: bool) -> Opened {
+    /// of a call that does not is not measured). `timeout`: the call has a Timeout.
+    pub(crate) fn run_started_open(&mut self, value_used: bool, timeout: bool) -> Opened {
         let plan = self.started_open.plan.clone();
         if plan.is_empty() {
             return Opened::NotRun;
@@ -192,6 +355,7 @@ impl Session {
         let read_before = self.company_open_assumed.get();
         let left = self.left_stamp();
         self.opening_company = true;
+        let waiting = std::mem::take(&mut self.started_open.waiting);
         let asks = self.started_open.asks;
         self.started_open.asks = asks.with(Assumption::StartedSessionCompanyOpen);
         let mut opened = Opened::Ran;
@@ -205,12 +369,18 @@ impl Session {
         }
         let storage_calls = self.take_storage_calls();
         let read_unknown = self.store.watch_window_end().is_some() || storage_calls.read(&unknown.storage);
-        // A Sleep in a subscriber: neither the starter's time after it nor the Timeout of the call is measured.
-        if read_unknown || self.started_open.endless || self.slept_in_test != before.slept_in_test {
+        // A subscriber that sleeps: the session opens after it (corpus:"LT CTX Tests", the Session_ cells). Whether the time counts
+        // for a Timeout of the call is not measured.
+        let slept = timeout && self.slept_in_test != before.slept_in_test;
+        if read_unknown || self.started_open.endless || slept {
             opened = Opened::NotRun;
         }
-        if opened == Opened::Ran {
-            self.commit_before_completed_step();
+        if opened == Opened::Ran && self.end_open_tx().is_err() {
+            opened = Opened::NotRun;
+        }
+        // A session that waits for the locks of a transaction that ends with an error is not measured.
+        if !std::mem::replace(&mut self.started_open.waiting, waiting).is_empty() {
+            opened = Opened::NotRun;
         }
         self.opening_company = false;
         self.started_open.asks = asks;
@@ -290,11 +460,11 @@ impl Session {
         match step {
             &OpenStep::Open(o, r) => self.call_parameterless_subscriber(o, r),
             &OpenStep::Completed(o, r) => {
-                self.commit_before_completed_step();
+                self.end_open_tx()?;
                 self.call_completed_subscriber(o, r)
             }
             OpenStep::Login { publisher, subscribers } => {
-                self.commit_before_completed_step();
+                self.end_open_tx()?;
                 self.raise_to(publisher.0, publisher.1, subscribers)
             }
         }

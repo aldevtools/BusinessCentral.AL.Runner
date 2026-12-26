@@ -228,7 +228,7 @@ impl Session {
                 return refuse(&format!("a {} handed to the session", crate::value_kind(&other)));
             }
         };
-        let id = self.next_background_session_id();
+        let id = (self.started_open.again.take()).unwrap_or_else(|| self.next_background_session_id());
         let starter_step_open = self.sequence_step_open();
         let parked = self.park_session(Some(id));
         let starter_in_background = std::mem::replace(&mut self.background_session, true);
@@ -238,7 +238,7 @@ impl Session {
         self.started_open.from_open += usize::from(from_open);
         // A session's run is no run of the test: no cell of `runner_rollback::statements_kept` starts a session.
         self.runner_log_other_step(crate::storage_checkpoint::NotKept::SessionStart);
-        let opened = self.run_started_open(value_used);
+        let opened = self.run_started_open(value_used, timeout_ms.is_some());
         self.started_open.failed = opened == crate::started_open::Opened::Failed;
         // What decides the end of the codeunit starts after the open: a subscriber's write or Sleep is not the codeunit's.
         self.background_measured_at = self.store.mutations();
@@ -277,8 +277,9 @@ impl Session {
         let held_measured = held.is_none_or(|h| {
             self.put_back_open_tx(h)
                 && opened == crate::started_open::Opened::Ran
-                && matches!(ran, Ok(Value::Boolean(true)))
+                && (self.started_open.waits || matches!(ran, Ok(Value::Boolean(true))))
         });
+        let waits = std::mem::take(&mut self.started_open.waits);
         self.background_session = starter_in_background;
         self.started_open.from_open = starter_from_open;
         self.started_open.asks = starter_asks;
@@ -320,6 +321,10 @@ impl Session {
             return refuse(ENDLESS);
         }
         self.started_open.endless = false;
+        if waits && held_measured {
+            self.wait_for_open_tx(id, codeunit);
+            return Ok(id);
+        }
         if !held_measured && !matches!(ran, Err(Signal::Unsupported(_))) {
             return refuse(HELD);
         }

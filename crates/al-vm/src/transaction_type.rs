@@ -256,9 +256,19 @@ impl Session {
     /// After a read of a database table while the test session opens the company: whether it started the transaction.
     /// The one list of the reads that did every time (corpus-pr2655:"LT COS Tests"): a Find('-') and a FindSet that
     /// return a row, at every type, and a Get that returns a row at Browse, Snapshot or Update. A Get at UpdateNoLocks
-    /// or Report and an IsEmpty never did; Count, FindFirst, FindLast, CalcFields and a FindSet of no row did or did not
-    /// with the server's data cache, and the runner has none: they start nothing here.
-    pub(crate) fn note_company_open_read(&mut self, method: RecordOp, args: &[Value], read: &Result<Value, Signal>) {
+    /// or Report and an IsEmpty never did; Count, FindFirst, FindLast, CalcFields and a FindSet of no row did when the server's
+    /// data cache could not answer them ([`Self::read_past_cache`]).
+    pub(crate) fn note_company_open_read(
+        &mut self,
+        method: RecordOp,
+        t: &al_data::TableDef,
+        rec: &crate::records::Rec,
+        args: &[Value],
+        read: &Result<Value, Signal>,
+    ) {
+        if let Ok(value) = read {
+            self.tx.open.read_started |= self.read_past_cache(method, t, rec, args, value);
+        }
         if !self.opening_company || !matches!(read, Ok(Value::Boolean(true))) {
             return;
         }
