@@ -494,6 +494,34 @@ codeunit 77310 "Nb AmPm Tests"
         F.Want(Log.Take(), 'init 1/15/2023 3:04:05 PM|3:04 PM;preitem 1/15/2023 3:04:05 PM|3:04 PM;postitem 1/15/2023 3:04:05 PM|3:04 PM;post 1/15/2023 3:04:05 PM|3:04 PM;');
     end;
 
+    // Report code outside a started run has the culture of the session, as a procedure of a report variable.
+    [Test]
+    procedure Unshown_SaveAsXmlProcessingOnly()
+    var
+        Tmp: Record "Nb AmPm Blob" temporary;
+        Os: OutStream;
+    begin
+        Log.Take();
+        Tmp.Content.CreateOutStream(Os);
+        if Report.SaveAs(Report::"Nb AmPm Unshown", '', ReportFormat::Xml, Os) then;
+        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    [HandlerFunctions('Handled')]
+    procedure ReportHandler_RunRequestPage()
+    begin
+        Log.Take();
+        if Report.RunRequestPage(Report::"Nb AmPm Unshown") = '' then;
+        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;handler 1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [ReportHandler]
+    procedure Handled(var R: Report "Nb AmPm Unshown")
+    begin
+        Log.Add('handler ' + F.ThreePm());
+    end;
+
     // The session has its plain space again after a report whose own .NET texts are not measured.
     [Test]
     procedure AfterReportWithRegion_ToString()
@@ -682,8 +710,8 @@ codeunit 77311 "Nb AmPm Tests Refused"
     end;
 }
 
-// No corpus test measures these places (al-runner pull request 12027, review round 1), so main's text with U+202F stays. The tests
-// expect what a local BC 29.0 gave and fail on main and here alike. Not measured: the text in OnInitReport itself after its setter.
+// No corpus test measures these places (al-runner pull request 12027), so main's text with U+202F stays. The tests expect what a
+// local BC 29.0 gave and fail on main and here alike.
 codeunit 77312 "Nb AmPm Kept"
 {
     Subtype = Test;
@@ -847,32 +875,11 @@ codeunit 77312 "Nb AmPm Kept"
     end;
 
     [Test]
-    procedure Unshown_SaveAsXmlProcessingOnly()
-    var
-        Tmp: Record "Nb AmPm Blob" temporary;
-        Os: OutStream;
-    begin
-        Log.Take();
-        Tmp.Content.CreateOutStream(Os);
-        if Report.SaveAs(Report::"Nb AmPm Unshown", '', ReportFormat::Xml, Os) then;
-        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;');
-    end;
-
-    [Test]
     [HandlerFunctions('Handled')]
     procedure ReportHandler_Run()
     begin
         Log.Take();
         Report.Run(Report::"Nb AmPm Unshown", true);
-        F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;handler 1/15/2023 3:04:05 PM|3:04 PM;');
-    end;
-
-    [Test]
-    [HandlerFunctions('Handled')]
-    procedure ReportHandler_RunRequestPage()
-    begin
-        Log.Take();
-        if Report.RunRequestPage(Report::"Nb AmPm Unshown") = '' then;
         F.Want(Log.Take(), 'rpinit 1/15/2023 3:04:05 PM|3:04 PM;handler 1/15/2023 3:04:05 PM|3:04 PM;');
     end;
 
