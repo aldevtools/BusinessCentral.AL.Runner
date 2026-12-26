@@ -1,6 +1,5 @@
 # key	entry
 RAC Mark Readers::Read_Field	ASSUMED modal-builtin-ok-cancel-shapes
-RAC Mark Readers::Read_FieldPassedByVar	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Mark Readers::Read_RecordPassedByVar	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Mark Readers::Read_RecordPassedByValue	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Mark Readers::Read_Format	ASSUMED modal-builtin-ok-cancel-shapes
@@ -11,7 +10,8 @@ RAC Mark Readers::Read_TransferFields	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Mark Readers::Read_Variant	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Mark Readers::Read_GetPosition	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Mark Readers::Read_RecordId	ASSUMED modal-builtin-ok-cancel-shapes
-RAC Mark Readers::Read_TestField	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_TestFieldOfChangedField	ASSUMED modal-builtin-ok-cancel-shapes
+RAC Mark Readers::Read_FailedTestField	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Mark Readers::Read_FindSameKey	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Mark Readers::Read_Next	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Mark Readers::Read_SetRecFilter	ASSUMED modal-builtin-ok-cancel-shapes

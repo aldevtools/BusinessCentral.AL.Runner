@@ -204,6 +204,34 @@ codeunit 61001 "RAC Mark Readers"
 
     [Test]
     [HandlerFunctions('LeavesTheView')]
+    procedure Read_TestFieldOfChangedField()
+    var
+        R: Record "RAC Row";
+    begin
+        Step := '';
+        Data.Rows(R, 'A');
+        Which := 'A';
+        if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
+            Error('OBS LookupOK');
+        R.TestField(Name, 'storedA');
+    end;
+
+    [Test]
+    [HandlerFunctions('LeavesTheView')]
+    procedure Read_FailedTestField()
+    var
+        R: Record "RAC Row";
+    begin
+        Step := '';
+        Data.Rows(R, 'A');
+        Which := 'A';
+        if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
+            Error('OBS LookupOK');
+        R.TestField(Grp, 'Y');
+    end;
+
+    [Test]
+    [HandlerFunctions('LeavesTheView')]
     procedure Read_FindSameKey()
     var
         R: Record "RAC Row";

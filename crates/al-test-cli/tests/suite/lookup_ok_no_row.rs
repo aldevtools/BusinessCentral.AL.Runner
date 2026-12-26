@@ -194,6 +194,20 @@ fn a_record_handed_back_by_a_cancelled_lookup_flags_at_its_read() {
              R.Get('A');
              if R.Grp <> 'Y' then Error('grp %1', R.Grp);
          end;
+         [Test] [HandlerFunctions('LeaveThenCancel')] procedure ReadKeptField() var R: Record \"LNR Row\"; begin
+             Cancelled(R);
+             if R.Grp <> 'X' then Error('grp');
+             R.TestField(Grp, 'X');
+             R.TestField(Grp);
+         end;
+         [Test] [HandlerFunctions('LeaveThenCancel')] procedure TestFieldOfChangedField() var R: Record \"LNR Row\"; begin
+             Cancelled(R);
+             R.TestField(\"No.\", '');
+         end;
+         [Test] [HandlerFunctions('LeaveThenCancel')] procedure FailedTestFieldOfKeptField() var R: Record \"LNR Row\"; begin
+             Cancelled(R);
+             asserterror R.TestField(Grp, 'Y');
+         end;
          [ModalPageHandler] procedure LeaveThenCancel(var P: TestPage \"LNR Plain List\") var R: Record \"LNR Row\"; begin
              R.Get('A'); R.Grp := 'Y'; R.Modify(); P.Cancel().Invoke(); end; }}"
     );
@@ -204,6 +218,14 @@ fn a_record_handed_back_by_a_cancelled_lookup_flags_at_its_read() {
             (name, marks.contains(&ModalBuiltinOkCancelShapes))
         })
         .collect();
-    let expected = [("Read", true), ("NeverRead", false), ("ReadAfterGet", false)];
+    // A field the write left with its value is no read of the handed record; a failing TestField names its key.
+    let expected = [
+        ("Read", true),
+        ("NeverRead", false),
+        ("ReadAfterGet", false),
+        ("ReadKeptField", false),
+        ("TestFieldOfChangedField", true),
+        ("FailedTestFieldOfKeptField", true),
+    ];
     assert_eq!(flagged, expected.map(|(n, f)| (n.to_string(), f)));
 }
