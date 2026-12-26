@@ -75,6 +75,11 @@ report 61512 "RH Kept"
     requestpage { SaveValues = true; trigger OnInit() var L: Codeunit "RH Log"; begin L.Add('RP OnInit'); end; }
     trigger OnInitReport() var L: Codeunit "RH Log"; begin L.Add('OnInitReport'); end;
 }
+report 61513 "RH Off"
+{
+    UseRequestPage = false;
+    dataset { dataitem(Row; "RH Row") { column(Id; Id) { } } }
+}
 report 61503 "RH Layout"
 {
     dataset { dataitem(Row; "RH Row") { column(Id; Id) { } } }
@@ -364,8 +369,8 @@ fn a_second_save_as_with_its_answer_used_stays_unmarked() {
 #[test]
 fn run_execute_print_and_request_page_in_the_handler_call_it_again_and_end_the_record() {
     // After a Run of the variable the next use is another instance: its triggers run again (cells Window_Marked_Run_SaveAs,
-    // Window_Plain_Run_Execute). A Run of the variable after a static RunModal(id, false) is not measured and stays refused,
-    // so the steps that begin with such a Run take the window `true` only.
+    // Window_Plain_Run_Execute). A Run of the variable after a static RunModal(id, false) is measured without a record argument
+    // only (cells P.f.oS, P.f.oX), so the steps that begin with such a Run take the window `true` for the others.
     let both = |steps: &str, w: &str, marked: &str, plain: &str| {
         format!("Go('{steps}', {w}, true, '{marked}'); Go('{steps}', {w}, false, '{plain}');")
     };
@@ -385,6 +390,9 @@ fn run_execute_print_and_request_page_in_the_handler_call_it_again_and_end_the_r
             "true",
             &format!("{new_instance}again;"),
             &format!("{new_instance}again;"),
+        )
+        + &format!(
+            "Go('RS', false, false, '{new_instance}row 1;row 2;'); Go('RX', false, false, '{new_instance}again;');"
         );
     frame_passes("FrameHandler", &body);
 }
@@ -426,4 +434,90 @@ fn a_report_handler_writes_only_where_the_run_shows_no_request_page() {
         .map(|m| m.contains(&Assumption::ReportHandlerReportKinds))
         .collect();
     assert_eq!(marks, [true, false, true, true]);
+}
+
+/// What the tests below share: `Flag` logs the getter, `Twice` runs the report it got once more and a nested handler writes.
+const STATE: &str = r#"
+    var Calls: Integer;
+    local procedure Flag(Shows: Boolean) begin if Shows then L.Add('on') else L.Add('off'); end;
+    [ReportHandler] procedure FlagHandler(var R: Report "RH Layout") begin L.Add('H'); Flag(R.UseRequestPage()); end;
+    [ReportHandler] procedure OffHandler(var R: Report "RH Off") begin L.Add('H'); Flag(R.UseRequestPage()); end;
+    [ReportHandler] procedure ProcTwice(var R: Report "RH Proc") begin Calls += 1; L.Add('H'); if Calls = 1 then R.RunModal(); end;
+    [ReportHandler] procedure ProcExecutes(var R: Report "RH Proc") begin L.Take(); L.Add('H'); if Calls = 0 then R.Execute(''); end;
+    [ReportHandler] procedure WritesNested(var R: Report "RH Layout") var Row: Record "RH Row";
+    begin Calls += 1; if Calls = 1 then R.Execute('') else begin Row.Id := 3; Row.Insert(); L.Add('written'); end; end;
+"#;
+
+/// A call the handler takes starts nothing, in the test too: the handler gets every later call of the variable. Execute and Print
+/// turn the request page off before the handler runs, RunRequestPage turns it on (cells P.UU, P.Uq, P.qX, P.XW, P.Wq and P.Xo of
+/// a standalone probe on Business Central, corpus pull request 2707).
+#[test]
+fn the_handler_gets_every_call_of_a_report_variable_and_sees_the_request_page_go_off_and_on() {
+    let got = marks(&format!(
+        "{STATE} [Test] [HandlerFunctions('FlagHandler')] procedure Calls_() var V: Report \"RH Layout\"; begin Seed();
+            V.RunModal(); Flag(V.UseRequestPage()); V.RunModal(); V.RunRequestPage(); Check('H;on;on;H;on;H;on;', L.Take());
+            V.Execute(''); Flag(V.UseRequestPage()); V.Print(''); Flag(V.UseRequestPage()); Check('H;off;off;H;off;off;', L.Take());
+            V.RunRequestPage(); Flag(V.UseRequestPage()); V.Execute(''); V.Run(); Flag(V.UseRequestPage());
+            Check('H;on;on;H;off;H;off;on;', L.Take()); end;"
+    ));
+    // The RunRequestPage of a report with a dataset rests on the second one.
+    assert_eq!(
+        got,
+        [vec![
+            Assumption::ReportHandlerNestedRun,
+            Assumption::ReportHandlerReportKinds
+        ]]
+    );
+}
+
+/// Main answered these already (cells F.X..g and R.U.U.g), so they take no assumption: an Execute of a report that declares
+/// UseRequestPage = false, and a RunModal in the handler of a RunModal of a variable.
+#[test]
+fn calls_that_were_answered_before_stay_clean_passes() {
+    let got = marks(&format!(
+        "{STATE} [Test] [HandlerFunctions('OffHandler')] procedure Off() var V: Report \"RH Off\"; begin Seed();
+            V.Execute(''); Flag(V.UseRequestPage()); Check('H;off;off;', L.Take()); end;
+        [Test] [HandlerFunctions('ProcTwice')] procedure Nested() var V: Report \"RH Proc\"; begin Seed(); Calls := 0;
+            V.RunModal(); Check('OnInitReport;RP OnInit;H;H;', L.Take()); end;"
+    ));
+    assert_eq!(got, [vec![], vec![]]);
+}
+
+/// A processing-only report itself runs by Execute and Print, once: a refused one turns the request page off as well (cells
+/// R.X1X..g, R.W1W..g), a RunModal after one in the handler runs without the page and is refused (cell R.UU.X.w), and a SaveAs
+/// raises its own error, whatever ran before (cell R.n.XS.w).
+#[test]
+fn a_processing_only_report_runs_by_execute_and_print_once() {
+    let once = "Check('The object has been run. Use the function CLEAR(Report).', GetLastErrorText());";
+    let again = |call: &str| {
+        format!(
+            "Clear(V); V.{call}; Check('OnInitReport;RP OnInit;OnPreReport;row 1;row 2;', L.Take()); V.UseRequestPage(true);
+             asserterror V.{call}; {once} if V.UseRequestPage() then Error('on after {call}');"
+        )
+        .replace("Error('on after Execute('')')", "Error('on after Execute')")
+        .replace("Error('on after Print('')')", "Error('on after Print')")
+    };
+    let got = marks(&format!(
+        "{STATE} [Test] [HandlerFunctions('ProcExecutes')] procedure Runs() var V: Report \"RH Proc\"; B: Record \"RH Blob\" temporary; O: OutStream;
+        begin Seed(); Calls := 1; {} {} B.Data.CreateOutStream(O); asserterror V.SaveAs('', ReportFormat::Xml, O);
+            if StrPos(GetLastErrorText(), 'is a processing-only report') = 0 then Error(GetLastErrorText());
+            Calls := 0; Clear(V); V.RunModal(); Check('H;OnPreReport;row 1;row 2;', L.Take()); asserterror V.RunModal(); {once} Check('', L.Take()); end;",
+        again("Execute('')"),
+        again("Print('')")
+    ));
+    assert!(got[0].contains(&Assumption::ReportHandlerNestedRun), "{got:?}");
+}
+
+/// A handler below a run with the request page may not write, though an Execute turned the page of its own run off (cells P.n.X.w
+/// and P.f.X.w).
+#[test]
+fn a_nested_handler_writes_only_where_no_outer_run_shows_the_request_page() {
+    let none = "'A transaction must be started before changes can be made to the database.'";
+    let got = outcomes(&format!(
+        "{STATE} [Test] [HandlerFunctions('WritesNested')] procedure WithThePage() begin Seed(); Calls := 0;
+            asserterror Report.RunModal(Report::\"RH Layout\"); Check({none}, GetLastErrorText()); Check('', L.Take()); end;
+        [Test] [HandlerFunctions('WritesNested')] procedure WithoutThePage() begin Seed(); Calls := 0;
+            Report.RunModal(Report::\"RH Layout\", false, false); Check('written;', L.Take()); end;"
+    ));
+    assert!(got.iter().all(|(_, o)| *o == Outcome::Pass), "{got:?}");
 }

@@ -26,9 +26,6 @@ impl Session {
             if self.report_started_before(&inst, Started::RequestPage, taken) {
                 return Err(running::already_run());
             }
-            if taken {
-                self.report_mark_call(&inst, Started::RequestPage, taken);
-            }
             (inst, schema, args.first(), false)
         } else {
             // The static form raises SubstituteReport with RunMode ParametersOnly first, once, with an empty

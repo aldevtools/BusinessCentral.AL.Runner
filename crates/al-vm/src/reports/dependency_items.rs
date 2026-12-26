@@ -226,13 +226,7 @@ impl Session {
 
     /// Whether Run or RunModal of the variable `inst`, called by code of `running`, opens its request page, after `admit_start`.
     /// A [ReportHandler] gets the report instead of the page.
-    pub(super) fn variable_run_window(
-        &self,
-        id: BuiltinId,
-        inst: &Inst,
-        running: &Inst,
-        schema: &Schema,
-    ) -> Result<bool, Signal> {
+    pub(super) fn variable_run_window(&self, inst: &Inst, running: &Inst, schema: &Schema) -> Result<bool, Signal> {
         let window = self.clientless_request_page_guard(self.report_shows_page(inst, schema)?, schema)?;
         let object = inst.borrow().object;
         let page = window && !Rc::ptr_eq(inst, running) && !self.has_page_handler(UiKind::Report, object);
@@ -278,7 +272,12 @@ impl Session {
         // Its own error comes first, whatever ran before (`report-handler-nested-run`, measured with a [ReportHandler] bound).
         if handler_bound
             && report.is_some_and(|r| r.processing_only)
-            && (tried || self.report.report_started.iter().any(|(w, _)| w.as_ptr() == Rc::as_ptr(inst)))
+            && (tried
+                || self
+                    .report
+                    .report_started
+                    .iter()
+                    .any(|(w, _)| w.as_ptr() == Rc::as_ptr(inst)))
         {
             assume(Assumption::ReportHandlerNestedRun);
             return Ok(None);

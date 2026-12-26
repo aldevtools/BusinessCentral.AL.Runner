@@ -2,6 +2,7 @@
 //! value a static `Report.Run(Id)` or `Report.RunModal(Id)` gives it.
 use crate::Session;
 use crate::clientless::RequestWindow;
+use crate::reports::running::{Started, already_run};
 use crate::reports::{Inst, Schema};
 use crate::ui::UiKind;
 use al_builtins::assumptions::{Assumption, assume};
@@ -70,27 +71,36 @@ impl Session {
         Ok(false)
     }
 
-    /// Runs an `Execute` or `Print` of report variable `inst`, which turns its request page off: before the run where the handler
-    /// takes the call (`taken`), which sees it there. A variable never set answers false afterwards
-    /// (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute); for one that was set see
-    /// `REQUEST_PAGE_OFF_BY_EXECUTE`.
-    pub(super) fn flag_off_by_execute(
+    /// Runs an `Execute` or `Print` of report variable `inst`, refused where the variable already ran. It turns the request page
+    /// off: before the run where the handler takes the call (`taken`), which sees it there, and also when it is refused. A
+    /// variable never set answers false afterwards (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute); for one
+    /// that was set see `REQUEST_PAGE_OFF_BY_EXECUTE`.
+    pub(super) fn execute_variable(
         &mut self,
         inst: &Inst,
         schema: &Schema,
         taken: bool,
         run: impl FnOnce(&mut Self) -> Result<(), Signal>,
     ) -> Result<(), Signal> {
-        let never_set = flag_of(inst, schema) == 0;
-        if taken {
+        let before = flag_of(inst, schema);
+        let off = before == REQUEST_PAGE_OFF || before == 0 && schema.report().use_request_page == Some(false);
+        if self.report_started_before(inst, Started::Execute, taken) {
+            // Measured with a [ReportHandler] bound only.
+            if !off && self.has_page_handler(UiKind::Report, schema.object as u32) {
+                set_flag(inst, schema, REQUEST_PAGE_OFF_BY_EXECUTE);
+            }
+            return Err(already_run());
+        }
+        self.report_mark_call(inst, Started::Execute, taken);
+        if taken && !off {
             set_flag(inst, schema, REQUEST_PAGE_OFF_BY_EXECUTE);
         }
         let result = run(self);
         match flag_of(inst, schema) {
-            0 => set_flag(inst, schema, REQUEST_PAGE_OFF),
-            REQUEST_PAGE_OFF_BY_EXECUTE if taken && never_set => set_flag(inst, schema, REQUEST_PAGE_OFF),
-            _ if !taken => set_flag(inst, schema, REQUEST_PAGE_OFF_BY_EXECUTE),
-            _ => {}
+            0 | REQUEST_PAGE_OFF_BY_EXECUTE if before == 0 => set_flag(inst, schema, REQUEST_PAGE_OFF),
+            // The handler turned it on again.
+            REQUEST_PAGE_ON | REQUEST_PAGE_ON_BY_REQUEST_PAGE if taken => {}
+            _ => set_flag(inst, schema, REQUEST_PAGE_OFF_BY_EXECUTE),
         }
         result
     }

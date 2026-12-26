@@ -41,14 +41,10 @@ impl Session {
             return Ok(false);
         }
         assume(Assumption::ReportHandlerNestedRun);
-        if self.report_started_before(inst, Started::Execute, taken) {
-            return Err(already_run());
-        }
-        self.report_mark_call(inst, Started::Execute, taken);
         if !by_variable && self.report_init(inst)? {
             return unsupported("CurrReport.Quit in OnInitReport of a Report.Print (not pinned)");
         }
-        self.flag_off_by_execute(inst, schema, taken, |s| {
+        self.execute_variable(inst, schema, taken, |s| {
             s.report_run(inst, schema, Entry::Print, false, None, false)
         })?;
         Ok(true)
@@ -82,12 +78,6 @@ impl Session {
             Started::RunModal
         };
         if !self.report_started_before(inst, now, taken) {
-            if taken {
-                self.report_mark_call(inst, now, taken);
-            } else {
-                let of = Rc::as_ptr(inst);
-                (self.report.report_started).retain(|(w, how)| w.as_ptr() != of || *how != Started::Handed);
-            }
             return Ok(());
         }
         if !Rc::ptr_eq(running, inst) {
@@ -97,24 +87,15 @@ impl Session {
         Err(already_run())
     }
 
-    /// Notes a call `how` of `inst`. One the handler takes starts nothing: it is noted only where nothing else is, so that a
-    /// later call, which was refused before, can name its assumption (`report_started_before`).
+    /// Notes a call `how` of `inst`. One the handler takes (`taken`) starts nothing: where nothing started the variable it is noted
+    /// as `Handed`, so that a later call, which was refused before, can name its assumption (`report_started_before`).
     pub(super) fn report_mark_call(&mut self, inst: &Inst, how: Started, taken: bool) {
         let of = Rc::as_ptr(inst);
-        if !taken {
-            self.report_mark_started(inst, how);
-        } else if !self.report.report_started.iter().any(|(w, _)| w.as_ptr() == of) {
-            self.report_mark_started(inst, Started::Handed);
-        }
-    }
-
-    /// A Run or RunModal (`how`) of `inst` ended: it was started, unless the handler took the call.
-    pub(crate) fn report_mark_ended_run(&mut self, inst: &Inst, how: Started) {
-        let of = Rc::as_ptr(inst);
-        let handed = |(w, how): &(std::rc::Weak<_>, Started)| w.as_ptr() == of && *how == Started::Handed;
-        if !self.report.report_started.iter().any(handed) {
-            self.report_mark_started(inst, how);
-        }
+        let started = |(w, how): &(std::rc::Weak<_>, Started)| {
+            w.as_ptr() == of && !matches!(how, Started::Handed | Started::Refused)
+        };
+        let handed = taken && !self.report.report_started.iter().any(started);
+        self.report_mark_started(inst, if handed { Started::Handed } else { how });
     }
 
     /// Notes that `inst` was started by `how`.

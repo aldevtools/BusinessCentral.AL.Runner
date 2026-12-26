@@ -508,10 +508,11 @@ impl Session {
             ids::REPORT_RUN_1 | ids::REPORT_RUNMODAL_1 => {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::StopsTakingDeferred)?;
                 self.run_of_running_instance(id, &inst)?;
+                let rebind = std::mem::take(&mut self.report.rebind_after_run);
                 let taken = self.handler_takes_variable_run(&inst, quit)?;
                 self.variable_run_again(id, &inst, &running, taken)?;
                 let schema = self.report_variable_run_schema(&inst)?;
-                let window = self.variable_run_window(id, &inst, &report_of_running(), &schema)?;
+                let window = self.variable_run_window(&inst, &report_of_running(), &schema)?;
                 self.request_ext_triggers_call(schema.object, window && !quit)?;
                 let result = if quit {
                     Ok(())
@@ -545,11 +546,13 @@ impl Session {
                 // The bare `Run()` in a procedure of the instance keeps it: the procedure and the variable read the globals
                 // the run set (corpus:"LT Y40 BRR Tests"/Y40_BareRun_InProcedure, Y40_BareRun_InProcedure, corpus
                 // master ac3499d6: `found=Yes visited=2 userp=No`).
-                if id == ids::REPORT_RUN_1 && !self.report.rebind_after_run && !Rc::ptr_eq(&running, &inst) {
+                if id == ids::REPORT_RUN_1 && !rebind && !Rc::ptr_eq(&running, &inst) {
                     self.report_clear(&inst)?;
                 }
-                if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
-                    self.report_mark_ended_run(&inst, Started::RunModal);
+                if rebind {
+                    self.report_mark_call(&inst, Started::Run, taken);
+                } else if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
+                    self.report_mark_call(&inst, Started::RunModal, taken);
                 }
                 result.map(|()| Value::Null)
             }
@@ -621,11 +624,7 @@ impl Session {
                 // variable raises, with or without a parameters string in either call, and runs nothing; after Clear it runs
                 // again (corpus master, corpus PR 886: corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_EmptyThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenEmpty_SameVariable).
                 let taken = !quit && self.report_handler_takes(&schema, false, parameters.is_some());
-                if self.report_started_before(&inst, Started::Execute, taken) {
-                    return Err(running::already_run());
-                }
-                self.report_mark_call(&inst, Started::Execute, taken);
-                self.flag_off_by_execute(&inst, &schema, taken, |s| match quit {
+                self.execute_variable(&inst, &schema, taken, |s| match quit {
                     true => Ok(()),
                     false => s.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute),
                 })
