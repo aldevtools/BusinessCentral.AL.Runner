@@ -9,7 +9,7 @@
 //! stand where the test left them re-reads them as well; that shows neither in a trigger nor in a row
 //! (testpage/Y15ReapplyMarksSecondaryKey.al:269 passes through it), only in the host answers above, which then stay main's.
 //! A Worksheet over a temporary table that stays on its row after `Filter.SetFilter` is a second
-//! table of cells (`sheet_stay_measured`, assumption `filter-stay-parts`): no part runs a trigger there either.
+//! table of cells (`temp_sheet_parts.rs`, assumption `filter-stay-parts`): no part runs a trigger there either.
 //! Entry points: `host_row_before_filter` and `filter_stayed` (from `filter.rs`), `host_row_before` (the row and its state before the call, for `test_page_op`), `stay_answer_or_move` (the
 //! call itself) and `first_last_stayed` (after a stay, from `test_page_op`).
 
@@ -29,7 +29,7 @@ pub(super) struct RowBefore {
 
 /// The host's state before a First or Last.
 pub(super) struct StayBefore {
-    change: RowChange,
+    pub(super) change: RowChange,
     on_new: bool,
     /// The host values the parts' links read (`link_values`).
     links: Vec<Value>,
@@ -39,7 +39,7 @@ pub(super) struct StayBefore {
 
 /// What the client changed on the host's row before the call.
 #[derive(PartialEq)]
-enum RowChange {
+pub(super) enum RowChange {
     Unchanged,
     /// A change that leaves the key and every value a part's link reads as stored.
     OutsideKeyAndLinks,
@@ -72,7 +72,7 @@ enum HostAnswer {
 
 /// How the test moved a part since it opened (`part_moves`).
 #[derive(PartialEq, Clone, Copy)]
-enum PartMoves {
+pub(super) enum PartMoves {
     None,
     /// With Next only, as measured (FirstStayParts.al FSP_*_PartNextFirst, FSP_*_EditPartNextFirst,
     /// FSP_List_PartNextLast).
@@ -125,7 +125,7 @@ enum HostBefore {
 
 /// The host of a stay as the probe varies it: its page type, and a Worksheet that cannot show a new line apart.
 #[derive(Clone, Copy)]
-enum StayHost {
+pub(super) enum StayHost {
     List,
     Card,
     Document,
@@ -467,52 +467,6 @@ impl Session {
         self.sheet_stay_measured(st, stay)
     }
 
-    /// `st` is a Worksheet with InsertAllowed = false over a temporary table that the test opened with OpenEdit or OpenView, its row unchanged, and each
-    /// part a CardPart or ListPart linked by a field that the test did not move: BC runs no trigger of a part when such a page
-    /// stays on its row after a filter (corpus PR 2669 "WGP Tests" `*_S1_*` `set`: OnAfterGetCurrRecord, OnFindRecord,
-    /// OnAfterGetRecord and a page background task; corpus PR 2870 `TestFilter_SetFilter_PartOpen*`, `TestFilter_SetFilter_All*` and corpus PR 2822 `PartExt_*`: a part
-    /// that another app extends). No code runs when the host reads a row (`host_code_reads_rows`). Only a part that runs code
-    /// shows it: another one reads its rows as main did.
-    fn sheet_stay_measured(&mut self, st: &St, before: &StayBefore) -> Result<bool, Signal> {
-        let opened = Self::opened_by_test_for_edit_or_view(&st.borrow());
-        let sheet = matches!(self.stay_host(st)?, Some(StayHost::WorksheetNoInsert));
-        if !opened
-            || !sheet
-            || !self.page_rec(st).borrow().temporary
-            || before.change != RowChange::Unchanged
-            || self.stay_unmeasured(st, before, &[], true)
-            || self.parts_moved(st)? != PartMoves::None
-            || self.host_code_reads_rows(st)
-        {
-            return Ok(false);
-        }
-        let engine = self.engine();
-        let page = page_of(&engine, st);
-        let parts = self.kept_parts(st);
-        let linked = |i: usize| {
-            let link = page.controls[i].part_link.as_ref();
-            link.is_some_and(|l| l.entries.iter().any(|e| e.host_field().is_some()))
-        };
-        if !parts.iter().all(|(i, _)| linked(*i)) || !parts.iter().any(|(_, c)| self.part_runs_code(c)) {
-            return Ok(false);
-        }
-        assume(Assumption::FilterStayParts);
-        Ok(true)
-    }
-
-    /// Code runs when page `st` itself reads a row: OnAfterGetRecord or OnAfterGetCurrRecord of the page or of an extension of it,
-    /// or a subscriber of one of their events. No host of the measured cells of `sheet_stay_measured` has any.
-    fn host_code_reads_rows(&self, st: &St) -> bool {
-        const ROW_TRIGGERS: [&str; 2] = ["onaftergetrecord", "onaftergetcurrrecord"];
-        let engine = self.engine();
-        let object = st.borrow().object as usize;
-        ROW_TRIGGERS.iter().any(|name| {
-            self.declares(st, name)
-                || page_of(&engine, st).ext_triggers.iter().any(|(n, ..)| n == name)
-                || engine.events.is_subscribed(object, &format!("{name}event"))
-        })
-    }
-
     /// What a stay of a First or Last on the row `key` of `st` is measured on.
     fn stay_before(&mut self, st: &St, key: &[Value]) -> Result<StayBefore, Signal> {
         let (dirty, on_new) = {
@@ -594,7 +548,10 @@ impl Session {
             }
             // `stay_answer` gave the host BC's answer before the call; without it the host's move gave main's.
             StayShape::Answer(_) => Ok(answered),
-            StayShape::Measured | StayShape::Unmeasured => Ok(false),
+            // The row a measured temporary Worksheet already shows, whatever call came before (`temp_sheet_parts.rs`).
+            StayShape::Measured | StayShape::Unmeasured => {
+                Ok(name == PageMethod::First && waiting.is_empty() && self.sheet_stay_measured(st, before)?)
+            }
         }
     }
 
@@ -759,7 +716,7 @@ impl Session {
 
     /// The host `st` as the probe varies it, or `None` for a page type or state it does not measure: a page made read-only by
     /// CurrPage.Editable, and a Worksheet that denies both Editable and InsertAllowed.
-    fn stay_host(&self, st: &St) -> Result<Option<StayHost>, Signal> {
+    pub(super) fn stay_host(&self, st: &St) -> Result<Option<StayHost>, Signal> {
         {
             let s = st.borrow();
             if s.editable_off || s.editable_set_later.is_some() {
@@ -792,7 +749,7 @@ impl Session {
     /// own rows (no cell's host declares OnFindRecord or OnNextRecord; neighbors Report_FindCard_*), from a new row, while a
     /// part waits for its refresh, after the host read the row of its part, or with a part outside them
     /// (`stay_part_unmeasured`; `parts_find`: a part that finds its own rows is measured).
-    fn stay_unmeasured(&mut self, st: &St, before: &StayBefore, waiting: &[(usize, St)], parts_find: bool) -> bool {
+    pub(super) fn stay_unmeasured(&mut self, st: &St, before: &StayBefore, waiting: &[(usize, St)], parts_find: bool) -> bool {
         if self.finds_own_rows(st)
             || before.on_new
             || !waiting.is_empty()
@@ -855,7 +812,7 @@ impl Session {
     /// How the test moved the parts (`moved_parts`) taken together: with Next only (any number of them), one of them onto a
     /// new line with New and none other (FSP_*_PartNewFirst move the linked part only), each with the same one call
     /// (`PartMoves::One`), not at all, or in another way.
-    fn parts_moved(&mut self, st: &St) -> Result<PartMoves, Signal> {
+    pub(super) fn parts_moved(&mut self, st: &St) -> Result<PartMoves, Signal> {
         let moved = self.moved_parts(st)?;
         Ok(match moved[..] {
             [] => PartMoves::None,
@@ -874,7 +831,7 @@ impl Session {
     }
 
     /// The open parts of top-level `st` that a literal `Visible = false` leaves in (`part_eliminated`), by control index.
-    fn kept_parts(&self, st: &St) -> Vec<(usize, St)> {
+    pub(super) fn kept_parts(&self, st: &St) -> Vec<(usize, St)> {
         Self::open_parts_with_hidden(st)
             .into_iter()
             .filter(|(i, _)| !self.part_eliminated(st, *i))
@@ -882,7 +839,7 @@ impl Session {
     }
 
     /// Part `child` runs code when it reads a row: a page trigger of its own, a page extension or a subscriber.
-    fn part_runs_code(&self, child: &St) -> bool {
+    pub(super) fn part_runs_code(&self, child: &St) -> bool {
         let engine = self.engine();
         !page_of(&engine, child).triggers.is_empty() || !self.unextended_unsubscribed(child)
     }
