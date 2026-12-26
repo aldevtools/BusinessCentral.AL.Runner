@@ -4,4 +4,6 @@ NSP Sib Triggers::HostAndPartRowTriggers_UpdateFalse	ASSUMED sourceless-part-own
 NSP Sib Triggers::HostUpdateAfterThePartsAsk	REFUSED CurrPage.Update of a page after a part without a source table asked for its own
 NSP Sib Triggers::TwoOfEachBesideThePart	ASSUMED sourceless-part-own-update (al-runner issue 10372; corpus PR 2765, Cnt_Two_*)
 # Main refused the Update and reads the part again; head reads it as BC does (corpus PR 2765, Lnk_CodeS_*).
-NSP Cust Triggers::SameCustomer_PartsNotRead	ASSUMED goto-record-unchanged-link-part-keeps and sourceless-part-own-update (al-runner issues 11649, 10372)
+NSP Cust Triggers::SameCustomer_PartsNotRead	ASSUMED goto-record-unchanged-link-part-keeps,sourceless-part-own-update (al-runner issues 11649, 10372)
+# The subform has a procedure, so it reads again here and the ask stays refused; main refused it too.
+NSP Cust Triggers::SameCustomer_PartWithProcedure	REFUSED CurrPage.Update of a part without a source table, asked from its host
