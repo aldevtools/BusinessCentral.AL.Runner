@@ -7,17 +7,19 @@
 //! Pinned by the QV_Edit_* tests of codeunit 78862 (pages/list-order/AiListOrderTests.al:1885-2180, pages in
 //! QvUpdateEmptyValidate.al:27-416). Assumption `list-header-filter-new-line` (corpus pull requests 2830 and 2850)
 //! holds the new view without rows, a further SetValue of the control on that line (the same filter too), a SetValue without
-//! a refresh there (`plain_set_value`), values typed there, the action, the reads of
+//! a refresh there (`plain_set_value`), the action, the reads of
 //! First on a page with OnAfterGetRecord and OnAfterGetCurrRecord, `Close` on that line and the read `Close` makes after
-//! First. A step without a rule (`no_rule`) refuses on a page that refused the first filter before these rules
-//! (`FilterLine::main_refuses`); on the other pages it drops the state, and a later filter refresh on that line below
-//! rows goes on from the row the page stood on before these rules (`stand_as_before`). A row trigger of a page extension
+//! First. A step on the line without a rule, a value typed there above all, starts on the row the page stood on before these
+//! rules and takes no id (`leave_filter_line`); it refuses on a page that refused the first filter before these rules
+//! (`FilterLine::main_refuses`). A row trigger of a page extension
 //! or a subscriber counts as the page's own (`runs_row_trigger`) and takes the assumption id. Entry points:
 //! `filter_refresh_from_new_line` (by `refresh_after_validate_filter`),
-//! `filter_line_call_begins`, `filter_line_call_ends` (by `dirty_step.rs`), `filter_line_before_action`,
+//! `filter_line_call_begins`, `filter_line_call_ends` (by `dirty_step.rs`), `filter_line_before_save` (by `save_record_now`),
+//! `filter_line_before_action`,
 //! `filter_line_after_action` (by `actions.rs`), `first_off_filter_line` (by `page_move_inner`), `end_filter_line` (by
 //! `land_on_new_line_staged`), `filter_line_row_read_at_test_close` (by `close_with`).
 
+use super::empty_after_action::SettledRow;
 use super::pinned_shape::TestCall;
 use super::refresh_new_line::MoreCalls;
 use super::*;
@@ -38,26 +40,33 @@ pub struct FilterLine {
     cursor: Option<Key>,
     /// The row the server read last.
     server: Option<Key>,
-    /// The row the last fill began with. Before these rules the page stood on it, not on the line.
+    /// The row the last fill began with.
     bookmark: Option<Key>,
+    /// Where the page stood before these rules.
+    stood: Stood,
     /// The page refused the first filter with rows before these rules (`UPDATE_ON_NO_ROW`), so a step without a rule
-    /// refuses too. On the other pages such a step drops this state and goes on as on any page.
+    /// refuses too.
     main_refuses: bool,
     /// A SetValue or an action began and no rule served it yet.
     running: bool,
-    /// A SetValue on the line ended without a rule on a page without `main_refuses`: the page goes on as any page on a
-    /// new-row line. Only the refresh of a header control's filter (`filter_refresh_from_new_line`) and the id of a typed
-    /// line (`typed_line_differs`) still read this state.
-    left_rules: bool,
     /// The write log when the last call ended.
     writes: WriteLogMark,
-    /// Rec and its filters when the trigger of an action, or a SetValue on the line, began. A refresh without a rule
-    /// takes it off.
+    /// Rec and its filters when the trigger of an action, or a SetValue on the line, began.
     at_call: Option<CallStart>,
-    /// Rec's fields when a SetValue of a field control began on the line.
-    before_typing: Option<Box<[Value]>>,
-    /// The fields of Rec that such calls changed: what the test typed on the line.
-    typed: Vec<usize>,
+}
+
+/// Where a page stood before these rules while it shows the new-row line now.
+#[derive(Clone, Debug)]
+enum Stood {
+    /// On its new-row line too: no view had a row yet.
+    Line,
+    /// On this row, with the values it showed: the first row of the first view with rows (`refresh_after_validate_filter`,
+    /// `Find('-')` from a blank row), then the row it settled on after an action (`settled_row`). Not always `bookmark`, the
+    /// row nearest the blank Rec, which is the last one of a descending view.
+    Row(Vec<Value>),
+    /// Nowhere: a later filter took that row out of the view, which a page with both read triggers refused
+    /// (`settle_list_off_its_row`).
+    Refused,
 }
 
 impl FilterLine {
@@ -93,8 +102,8 @@ pub(super) const UPDATE_ON_NO_ROW: &str = "CurrPage.Update on a page that shows 
 /// The triggers of a row and of the new-row line.
 const ROW_TRIGGERS: [&str; 3] = ["onaftergetcurrrecord", "onaftergetrecord", "onnewrecord"];
 
-/// A step from the page of `FilterLine` that has no rule, the state already taken off the page: what the page did before
-/// these rules.
+/// A step without a rule on a page that no longer stands on the line, or whose action ran there, the state already taken off
+/// the page: refused on a page of `FilterLine::main_refuses`, else it goes on from where the page stands.
 fn no_rule(line: &FilterLine) -> Result<(), Signal> {
     if line.main_refuses {
         return unsupported(UPDATE_ON_NO_ROW);
@@ -113,8 +122,9 @@ impl Session {
     /// - on the first row after SaveRecord or `Update(true)`, where the server stands on that row: Next and First
     ///   (QV_Edit_G2_RecNew_Save_Four, _UpdateTrue_Four).
     ///
-    /// Every other call has no rule (`no_rule`), and so has a move or a Close after a write to the page's table on a page
-    /// of `FilterLine::main_refuses`.
+    /// Every other call has no rule (`leave_filter_line`), a SetValue of a field's control among them: the value goes into the
+    /// row the page stood on before these rules. So has a move or a Close after a write to the page's table on a page of
+    /// `FilterLine::main_refuses`.
     pub(super) fn filter_line_call_begins(
         &mut self,
         st: &St,
@@ -128,30 +138,21 @@ impl Session {
         let Some(call) = call else {
             return Ok(());
         };
-        let Some(mut line) = st.borrow_mut().filter_line.take() else {
+        let Some(line) = st.borrow().filter_line.clone() else {
             return Ok(());
         };
         if line.running {
-            return no_rule(&line);
+            return self.leave_filter_line(st);
         }
         let on_line = line.cursor.is_none();
         let types_field = matches!(call, TestCall::Write(i)
             if matches!(page_of(&self.engine(), st).controls[i].binding, ir::Binding::Field(_)));
-        line.before_typing = (on_line && types_field).then(|| self.page_rec(st).borrow().fields.to_vec().into());
         let property_read = on_line
             && matches!(call, TestCall::Other(Editable | Enabled | Visible))
             && matches!(control, Some(ControlTarget::Control(_)));
-        if Self::call_reads_row(call) || property_read || (line.left_rules && matches!(call, TestCall::Write(_))) {
+        if Self::call_reads_row(call) || property_read {
             // A line below rows: before these rules the page stood on a row there, or refused.
-            if property_read && line.bookmark.is_some() && !line.left_rules {
-                assume(Assumption::ListHeaderFilterNewLine);
-            }
-            st.borrow_mut().filter_line = Some(line);
-            return Ok(());
-        }
-        if line.left_rules {
-            // The page leaves a typed line, not the row it stood on before these rules.
-            if st.borrow().dirty {
+            if property_read && line.bookmark.is_some() {
                 assume(Assumption::ListHeaderFilterNewLine);
             }
             return Ok(());
@@ -167,57 +168,50 @@ impl Session {
                         && ROW_TRIGGERS.map(|t| self.declares(st, t))
                             == ROW_TRIGGERS.map(|t| self.runs_row_trigger(st, t)))
             }
-            _ => on_line && change && matches!(control, Some(ControlTarget::Control(_))),
+            _ => on_line && change && !types_field && matches!(control, Some(ControlTarget::Control(_))),
         };
         let rec = self.page_rec(st);
         let table = self.table(&rec)?.object;
         let written = line.main_refuses && !change && self.other_table_writes_since(line.writes, table).is_none();
         if !ruled || written {
-            return no_rule(&line);
+            return self.leave_filter_line(st);
         }
         if on_line && call == TestCall::Page(Close) {
             assume(Assumption::ListHeaderFilterNewLine);
         }
-        line.running = change;
-        line.at_call = matches!(call, TestCall::Write(_)).then(|| CallStart::of(&rec));
-        st.borrow_mut().filter_line = Some(line);
+        if let Some(line) = &mut st.borrow_mut().filter_line {
+            line.running = change;
+            line.at_call = matches!(call, TestCall::Write(_)).then(|| CallStart::of(&rec));
+        }
         Ok(())
     }
 
     /// That call ended without an error.
     pub(super) fn filter_line_call_ends(&mut self, st: &St) -> Result<(), Signal> {
-        let Some(mut line) = st.borrow_mut().filter_line.take() else {
-            return Ok(());
-        };
-        if std::mem::take(&mut line.running) && !self.plain_set_value(st, &mut line)? {
-            no_rule(&line)?;
-            line.left_rules = true;
+        let running = st.borrow().filter_line.as_ref().is_some_and(|l| l.running);
+        if running && !self.plain_set_value(st)? {
+            return self.leave_filter_line(st);
         }
-        let fields = self.page_rec(st).borrow().fields.to_vec();
-        if let Some(before) = line.before_typing.take() {
-            for at in 0..fields.len() {
-                if !Self::same_values(&before[at..=at], &fields[at..=at]) && !line.typed.contains(&at) {
-                    line.typed.push(at);
-                }
-            }
+        if let Some(line) = &mut st.borrow_mut().filter_line {
+            line.running = false;
+            line.at_call = None;
+            line.writes = self.tx.write_log_mark();
         }
-        if line.left_rules && self.typed_line_differs(st, &line, &fields) {
-            assume(Assumption::ListHeaderFilterNewLine);
-        }
-        line.writes = self.tx.write_log_mark();
-        st.borrow_mut().filter_line = Some(line);
         Ok(())
     }
 
     /// Whether the call was a SetValue of a header control that asked for no refresh and changed neither Rec, its filters nor
     /// the page's table: the page stands on the line as before it (`list-header-filter-new-line`, the `Plain` cells). Below
     /// rows the page stood on a row there before these rules, so the call carries the id.
-    fn plain_set_value(&mut self, st: &St, line: &mut FilterLine) -> Result<bool, Signal> {
-        let Some(start) = line.at_call.take() else {
+    fn plain_set_value(&mut self, st: &St) -> Result<bool, Signal> {
+        let Some(line) = st.borrow().filter_line.clone() else {
+            return Ok(false);
+        };
+        let Some(start) = &line.at_call else {
             return Ok(false);
         };
         let table = self.table(&self.page_rec(st))?.object;
-        let served = self.line_as_before_call(st, &start)
+        let served = self.line_as_before_call(st, start)
             && !st.borrow().refresh.asked()
             && self.other_table_writes_since(line.writes, table).is_some();
         if served && line.bookmark.is_some() {
@@ -238,21 +232,59 @@ impl Session {
             && crate::records::same_filters(&start.filters, &rec.borrow().filters)
     }
 
-    /// Whether the line, with Rec's fields `typed`, holds a value that is neither blank nor the one of the row the page stood on before these rules, which took
-    /// what the test typed (`list-header-filter-new-line`, the cells Both_Three_TypeB1 and Both_Three_TypeY1).
-    fn typed_line_differs(&mut self, st: &St, line: &FilterLine, typed: &[Value]) -> bool {
-        let table = self.page_rec(st).borrow().table as usize;
-        let blank = self.initial_fields(table);
-        let s = st.borrow();
-        let same = |a: &[Value], at: usize| Self::same_values(&a[at..=at], &typed[at..=at]);
-        s.dirty
-            && Self::bookmarked(&s, line)
-                .is_none_or(|w| !(0..typed.len()).all(|at| same(&w.shown, at) || same(&blank, at)))
+    /// `CurrPage.SaveRecord` or `CurrPage.Update(true)` in the OnValidate of a SetValue on the line, before the save. Below rows
+    /// they have a rule only on a page of `FilterLine::main_refuses` (`client_after_save`).
+    pub(super) fn filter_line_before_save(&mut self, st: &St) -> Result<(), Signal> {
+        let leaves = {
+            let s = st.borrow();
+            s.control_onvalidate.is_some()
+                && s.filter_line
+                    .as_ref()
+                    .is_some_and(|l| l.running && !l.main_refuses && !matches!(l.stood, Stood::Line))
+        };
+        if leaves { self.leave_filter_line(st) } else { Ok(()) }
     }
 
-    fn bookmarked<'a>(s: &'a PageState, line: &FilterLine) -> Option<&'a WindowRow> {
-        let key = line.bookmark.as_ref()?;
-        s.window.iter().find(|w| Self::same_key(&w.key, key))
+    /// A step that no rule serves: the state comes off the page. A page of `FilterLine::main_refuses` refuses. Every other page
+    /// leaves the line for the row it stood on before these rules (`FilterLine::stood`), and the step starts there. When
+    /// the step is a SetValue whose code already ran, Rec keeps what that code did to it: the stored row it moved Rec
+    /// onto, else the fields it changed. A page that already left the line, or whose view has no row, stays where it is.
+    fn leave_filter_line(&mut self, st: &St) -> Result<(), Signal> {
+        let Some(line) = st.borrow_mut().filter_line.take() else {
+            return Ok(());
+        };
+        no_rule(&line)?;
+        let row = match line.stood {
+            _ if line.cursor.is_some() => return Ok(()),
+            Stood::Line => return Ok(()),
+            Stood::Refused => return unsupported(UPDATE_ON_NO_ROW),
+            Stood::Row(row) => row,
+        };
+        let rec = self.page_rec(st);
+        let now = rec.borrow().fields.to_vec();
+        rec.borrow_mut().fields = row.into();
+        self.set_xrec(st);
+        if let Some(start) = line.at_call {
+            let table = self.table(&rec)?;
+            let same_row = Self::same_key(&table.primary_key(&start.fields), &table.primary_key(&now));
+            let moved = Rc::new(RefCell::new(rec.borrow().clone()));
+            moved.borrow_mut().fields = now.clone().into();
+            if !same_row && self.stored_row(&moved)?.is_some() {
+                rec.borrow_mut().fields = now.into();
+            } else {
+                let mut r = rec.borrow_mut();
+                for (at, value) in now.into_iter().enumerate() {
+                    if !Self::same_values(&start.fields[at..=at], std::slice::from_ref(&value)) {
+                        r.fields[at] = value;
+                    }
+                }
+            }
+        }
+        let mut s = st.borrow_mut();
+        s.cursor = Cursor::Row;
+        s.draft = false;
+        s.placeholder_line = false;
+        Ok(())
     }
 
     /// The page lands on a new-row line on another way than `client_line`, which takes the state off the page first.
@@ -279,68 +311,19 @@ impl Session {
     /// - on the line of an earlier such refresh, also an OnValidate that leaves the filters as they were; and, when that refresh
     ///   filled rows, one that removes all filters.
     ///
-    /// On the line below the rows of an earlier such refresh, a refresh these rules do not serve goes on from the row the page
-    /// stood on before these rules (`stand_as_before`). It is refused on a page of `FilterLine::main_refuses`. On the line of a
-    /// view without rows the page stands as before these rules and keeps that refresh.
+    /// On the line of an earlier such refresh, a refresh these rules do not serve is a step without a rule
+    /// (`leave_filter_line`).
     pub(super) fn filter_refresh_from_new_line(
         &mut self,
         st: &St,
         start: &ValidateStart,
         without_curr: bool,
     ) -> Result<bool, Signal> {
-        let line_after_rows = {
-            let s = st.borrow();
-            s.cursor == Cursor::NewLine && s.filter_line.is_some() && !s.window.is_empty()
-        };
         if self.filter_line_refresh(st, start, without_curr)? {
             return Ok(true);
         }
-        if line_after_rows && !self.stand_as_before(st, start) {
-            return unsupported(UPDATE_ON_NO_ROW);
-        }
-        if let Some(line) = &mut st.borrow_mut().filter_line {
-            line.at_call = None;
-        }
+        self.leave_filter_line(st)?;
         Ok(false)
-    }
-
-    /// Puts the page from the line onto the row it stood on before these rules (`FilterLine::bookmark`), with what the
-    /// OnValidate did to Rec. What the test typed on the line it had typed into that row before these rules, where a primary
-    /// key field takes no value (`testpage-stored-key-setvalue`). Business Central saves a typed line as a new row instead
-    /// (the cell Both_Three_TypeY1_Three_First_Last of `list-header-filter-new-line`): not served. `false`: a page of
-    /// `FilterLine::main_refuses`.
-    fn stand_as_before(&mut self, st: &St, start: &ValidateStart) -> bool {
-        let Some(line) = st.borrow_mut().filter_line.take() else {
-            return false;
-        };
-        let row = Self::bookmarked(&st.borrow(), &line).map(|w| w.shown.to_vec());
-        let Some(mut fields) = row.filter(|_| !line.main_refuses) else {
-            return false;
-        };
-        let rec = self.page_rec(st);
-        let Ok(table) = self.table(&rec) else {
-            return false;
-        };
-        let mut typed = false;
-        for &at in line.typed.iter().filter(|at| !table.keys[0].contains(at)) {
-            typed |= !Self::same_values(&start.fields[at..=at], &fields[at..=at]);
-            fields[at] = start.fields[at].clone();
-        }
-        if start.ran.as_ref().is_none_or(|r| r.positioned.is_none()) {
-            let mut r = rec.borrow_mut();
-            for (at, value) in r.fields.iter().enumerate() {
-                if !Self::same_values(&start.fields[at..=at], &r.fields[at..=at]) {
-                    fields[at] = value.clone();
-                }
-            }
-            r.fields = fields.into();
-        }
-        let mut s = st.borrow_mut();
-        s.cursor = Cursor::Row;
-        s.draft = false;
-        s.dirty = typed;
-        s.placeholder_line = false;
-        true
     }
 
     fn filter_line_refresh(&mut self, st: &St, start: &ValidateStart, without_curr: bool) -> Result<bool, Signal> {
@@ -353,7 +336,7 @@ impl Session {
                 && s.placeholder_line
                 && s.new_line
                 && !s.dirty
-                && (s.window.is_empty() || s.filter_line.as_ref().is_some_and(|l| !l.left_rules))
+                && (s.window.is_empty() || s.filter_line.is_some())
                 && s.parts.is_empty()
                 && s.hidden_parts.is_empty()
         };
@@ -424,16 +407,14 @@ impl Session {
             cursor: None,
             server: None,
             bookmark: None,
+            stood: Stood::Line,
             main_refuses: false,
             running: false,
-            left_rules: false,
             writes: self.tx.write_log_mark(),
             at_call: None,
-            before_typing: None,
-            typed: Vec::new(),
         });
         let served = if stays {
-            self.client_refresh(st, &mut line)
+            self.client_refresh(st, &mut line, false)
         } else {
             self.client_after_save(st, &mut line)
         };
@@ -578,13 +559,16 @@ impl Session {
     /// once and fills from it; when it is not, the page fills from the row nearest the blank Rec in the view's order. Then
     /// that row is the current one, then the line shows once. `false`, before anything ran: no rule. That is a nearest
     /// row in the middle of the view, a fill no cell shows (`fill_measured`), and a key other than the primary key whose
-    /// earlier row left the view.
-    fn client_refresh(&mut self, st: &St, line: &mut FilterLine) -> Result<bool, Signal> {
+    /// earlier row left the view. `after_action`: the refresh after an action, not after a header filter (`stood_in`).
+    fn client_refresh(&mut self, st: &St, line: &mut FilterLine, after_action: bool) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let (rows, keys) = self.client_view(st)?;
         if rows.is_empty() {
             self.show_new_line_of_empty_view(st, true, false)?;
             (line.cursor, line.server) = (None, None);
+            if !matches!(line.stood, Stood::Line) {
+                line.stood = Stood::Refused;
+            }
             return Ok(true);
         }
         let position = |k: &Key| keys.iter().position(|x| Self::same_key(x, k));
@@ -610,15 +594,44 @@ impl Session {
         if !Self::fill_measured(rows.len(), at) {
             return Ok(false);
         }
+        let stood = self.stood_in(&rec, line, &keys, after_action)?;
         Self::off_the_line(st);
         if marked.is_some() {
             self.client_read(st, line, &rows[at])?;
         }
         self.client_fill(st, line, &rows, at)?;
         self.client_current(st, line, &rows[at])?;
+        line.stood = stood
+            .and_then(|at| st.borrow().window.iter().nth(at).map(|w| Stood::Row(w.shown.clone())))
+            .unwrap_or(Stood::Refused);
         self.client_line(st, line)?;
         st.borrow_mut().refresh.cancel();
         Ok(true)
+    }
+
+    /// Which row of the new view, whose rows have the keys `keys`, the page stood on before these rules (`FilterLine::stood`);
+    /// `None`: it refused.
+    fn stood_in(
+        &mut self,
+        rec: &Rec,
+        line: &FilterLine,
+        keys: &[Key],
+        after_action: bool,
+    ) -> Result<Option<usize>, Signal> {
+        let row = match &line.stood {
+            Stood::Line => return Ok(Some(0)),
+            Stood::Refused => return Ok(None),
+            Stood::Row(row) => row.clone(),
+        };
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        probe.borrow_mut().fields = row.into();
+        match self.settled_row(&probe)? {
+            SettledRow::InView => {}
+            SettledRow::Moved(fields) if after_action => probe.borrow_mut().fields = fields,
+            _ => return Ok(None),
+        }
+        let settled = self.row_key(&probe)?;
+        Ok(keys.iter().position(|k| Self::same_key(k, &settled)))
     }
 
     /// After SaveRecord or `Update(true)` on the line: the page fills from the first row, without the read of the row the
@@ -643,9 +656,7 @@ impl Session {
     /// Whether the page still stands untouched on the line of `filter_line`.
     pub(super) fn on_filter_line(&self, st: &St) -> bool {
         let s = st.borrow();
-        s.filter_line
-            .as_ref()
-            .is_some_and(|l| l.cursor.is_none() && !l.left_rules)
+        s.filter_line.as_ref().is_some_and(|l| l.cursor.is_none())
             && s.cursor == Cursor::NewLine
             && s.placeholder_line
             && !s.dirty
@@ -750,7 +761,7 @@ impl Session {
             && self.runs_row_trigger(st, "onaftergetrecord")
             && (!self.runs_row_trigger(st, "onaftergetcurrrecord") || rec.borrow().key != 0);
         if untouched && (held || now > 1 || one_row) {
-            let served = self.client_refresh(st, &mut line);
+            let served = self.client_refresh(st, &mut line, true);
             if self.torn_down_on_error(st, served)? {
                 assume(Assumption::ListHeaderFilterNewLine);
                 line.running = false;
