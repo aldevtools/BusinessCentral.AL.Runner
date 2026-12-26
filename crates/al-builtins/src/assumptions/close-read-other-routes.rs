@@ -1,0 +1,11 @@
+CloseReadOtherRoutes => {
+    id: "close-read-other-routes",
+    assumed: "After Previous on the top row a list or a ListPart holds after its open read stepped back, the read Close makes of the cursor row comes before the close triggers (pinned: corpus:\"LT PnF Find List Moves\"/WD_DayCloseList_TwentyPrevious_ThenPreviousFromTheTopRowHeld_Close and the tests after it), also where no pinned test has the place of the close code together with the way the page closes or with the state Previous left (al-vm pages/held_above_close.rs `assume_close_route_not_pinned`): a host behind TestPage.Trap with one close trigger, of the host or of the part, alone; OK invoked on a host behind TestPage.Trap; OK invoked on a list with one close trigger; and on a host, on its part, and on a list by OK or with one close trigger, the state on the first row, where Close reads nothing, or after a read-on.",
+    tests: "No Microsoft test.",
+    probe: "Corpus PR 2890, tests/al-language/testpage/PnF06FindListMoves.al: every place of the close code by each of these ways, and Previous to day 1, First and Next after the step-up, Previous with no row above, and the first row after a read-on.",
+    awaiting: Awaiting {
+        issues: &[10469],
+        cases: &[r#"corpus-pr2890:"LT PnF Find List Moves"/WD_DayQueryHost_Trap_PreviousFromTheTopRowHeld_Close"#, r#"corpus-pr2890:"LT PnF Find List Moves"/WD_DayCloseHost_Trap_PreviousFromTheTopRowHeld_Ok"#, r#"corpus-pr2890:"LT PnF Find List Moves"/WD_DayCloseHost_RunModal_ThenFirst_Ok"#, r#"corpus-pr2890:"LT PnF Find List Moves"/WD_DayExtHost_RunModal_ThenPreviousToDayOne_Ok"#, r#"corpus-pr2890:"LT PnF Find List Moves"/WD_DayQueryList_OpenView_PreviousFromTheTopRowHeld_Ok"#, r#"corpus-pr2890:"LT PnF Find List Moves"/WD_DayCloseList_OpenView_ThenPreviousToDayOne_Ok"#, r#"corpus-pr2890:"LT PnF Find List Moves"/WD_DayCloseList_OpenView_FromTheFirstDay_Ok"#, r#"corpus-pr2890:"LT PnF Find List Moves"/WD_DayQueryList_OpenView_ThenFirst_Close"#, r#"corpus-pr2890:"LT PnF Find List Moves"/WD_DayOnCloseList_OpenView_AfterReadOn_Close"#, r#"corpus-pr2890:"LT PnF Find List Moves"/WD_DayCloseHost_Trap_ThenFirst_Close"#, r#"corpus-pr2890:"LT PnF Find List Moves"/WD_DayClosePartHost_RunModal_AfterReadOn_Ok"#],
+        since: "2026-12-26",
+    },
+}
