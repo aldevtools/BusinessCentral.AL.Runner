@@ -2736,14 +2736,16 @@ impl Session {
         Ok(x)
     }
 
-    /// Saves what was typed into the rows the parts stand on.
-    pub(super) fn save_parts(&mut self, st: &St) -> Result<(), Signal> {
+    /// Saves what was typed into the rows the parts stand on. `handler_close`: a TestPage.Close() in a ModalPageHandler
+    /// closes the host, and whether the host's close has an extension trigger or a subscriber.
+    pub(super) fn save_parts(&mut self, st: &St, handler_close: Option<bool>) -> Result<(), Signal> {
         let parts = st.borrow().parts.clone();
         for (_, child) in parts {
             // A part whose ModifyAllowed is false with a typed row: the Close raises `Page cannot be saved.` (TestWrapped), as for a
             // page of its own (corpus:"LT Y80 Modify Denied Tests" Y80_MD_Doc_PartSet_HostNext `close`; needs corpus bump).
             if child.borrow().open {
-                self.close_denied_modify(&child)?;
+                let keep = handler_close.is_some_and(|host| host || self.modal_veto_unpinned(&child));
+                self.close_denied_modify(&child, keep)?;
                 self.reread_part_at_close(&child)?;
                 self.save_row(&child)?;
             }

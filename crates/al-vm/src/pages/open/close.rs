@@ -299,7 +299,10 @@ impl Session {
         }
         // BC's client saves the child forms before the form's own record on a saving close
         // (corpus:"OKP Ok Part Row Tests"/OkInvoke_HeaderOnModifySeesThePartRowSavedFirst).
-        let saved = self.save_parts(st);
+        // page-unwritten-blob-no-change-other-page is not measured for a TestPage.Close() in a ModalPageHandler of a page whose
+        // close has an extension trigger or a subscriber: the save error stays.
+        let handler_close = (test_close && st.borrow().modal).then(|| self.modal_veto_unpinned(st));
+        let saved = self.save_parts(st, handler_close);
         if let Some(end) = self.document_part_save_error(st, &saved, via_action)? {
             return end;
         }
@@ -322,8 +325,11 @@ impl Session {
             (false, true) => Route::Builtin,
             (false, false) => Route::Other,
         };
+        // Nor does the rule apply where no save error would be raised: an OK on a page the test opened swallows it.
+        let keep_save_error =
+            handler_close == Some(true) || swallow_save_errors && !st.borrow().modal && st.borrow().page_run.is_none();
         let save = self
-            .close_denied_modify(st)
+            .close_denied_modify(st, keep_save_error)
             .and_then(|()| self.close_save_row(st, route));
         for c in quiet {
             c.borrow_mut().quiet_at_close = false;
