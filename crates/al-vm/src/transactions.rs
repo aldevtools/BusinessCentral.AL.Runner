@@ -592,6 +592,12 @@ impl Session {
         !self.tx.used_tries.is_empty() || self.tx.set_aside_tries > 0
     }
 
+    /// Whether `outside_used_tries` set aside a TryFunction whose result is used: a TestPage operation or a report merger
+    /// subscriber runs inside it.
+    pub(crate) fn used_try_set_aside(&self) -> bool {
+        self.tx.set_aside_tries > 0
+    }
+
     /// `Codeunit.Run(id)` in its statement form, as the test runner's own AL code calls it (an error is not trapped).
     pub fn run_codeunit_by_id(&mut self, id: u32) -> Result<(), Signal> {
         let n = i32::try_from(id).map_err(|_| Signal::unsupported(format!("codeunit id {id} out of range")))?;

@@ -99,8 +99,11 @@ impl Session {
             && !r.change_company_called
             && r.decimal_cut_filters.is_empty()
             && r.run_page_link.is_none()
-            // `copy-filters-filter-group` says which group the record stands in, not that a filter may be missing.
-            && r.view_assumptions.iter().all(|a| *a == Assumption::CopyFiltersFilterGroup)
+            // `copy-filters-filter-group` says which group the record stands in, `set-view-malformed-spelling` which key it has, not
+            // that a filter may be missing.
+            && r.view_assumptions.iter().all(|a| {
+                matches!(a, Assumption::CopyFiltersFilterGroup | Assumption::SetViewMalformedSpelling)
+            })
     }
 
     /// The read-side checks of a record operation before it runs: the unseeded-read, coverage and company-table refusals.

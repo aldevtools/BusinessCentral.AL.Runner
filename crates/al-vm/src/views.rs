@@ -787,6 +787,10 @@ impl Session {
     /// `GetView` writes; a name wins over a caption (corpus:"LT SV Caption Tests": SetView_CaptionInWhere
     /// `name_beta_is_also_a_caption`, SetView_CaptionInSorting).
     pub(crate) fn view_field(&self, t: &TableDef, name: &str) -> Result<usize, Signal> {
+        let position = name.strip_prefix(FIELD_AT).and_then(|p| p.parse().ok());
+        if let Some(p) = position.filter(|&p| p < t.fields.len()) {
+            return Ok(p);
+        }
         if let Some(p) = field_by_name(t, name) {
             return Ok(p);
         }
@@ -992,10 +996,7 @@ impl Session {
         if let Some(dirs) = &order_dirs {
             if dirs.len() > 1 {
                 if dirs.len() != sorting_len {
-                    return Err(crate::transactions::al_error_code(
-                        "The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause.",
-                        "DB:Ok",
-                    ));
+                    return Err(wrong_directions());
                 }
                 // Every field the same way is one direction (corpus:"LT SA Edges":`sorting_order_desc_desc`). Mixed
                 // directions are pinned only for a SORTING that is a whole key.
@@ -1446,7 +1447,7 @@ fn rewrite_al_quotes(raw: &str) -> String {
 /// `(a(b)c)rest` → (`a(b)c`, `rest`). Parentheses inside a quoted value or name do not count: GetView quotes
 /// a value such as `Diana's (Meals` as `'Diana''s (Meals'` (apostrophes doubled, corpus:"Test Filter Quoted Literals"/SetFilter_QuotedDoubledSingleQuote_MatchesLiterally),
 /// and SetView must read it back. A view whose quotes do not pair is scanned as before, quotes ignored.
-fn balanced(s: &str) -> Option<(&str, &str)> {
+pub(crate) fn balanced(s: &str) -> Option<(&str, &str)> {
     balanced_with(s, true).or_else(|| balanced_with(s, false))
 }
 
@@ -1496,6 +1497,18 @@ fn split_top_with(s: &str, sep: char, quotes: bool) -> Option<Vec<&str>> {
     out.push(&s[start..]);
     quote.is_none().then_some(out)
 }
+
+/// The error of an ORDER with neither one direction nor one for each field (corpus:"LT SA Edges"/SetView_OrderClauses).
+pub(crate) fn wrong_directions() -> Signal {
+    crate::transactions::al_error_code(
+        "The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause.",
+        "DB:Ok",
+    )
+}
+
+/// Before the position of a field in its table: how `view_malformed` names a field it has found already to the view reader,
+/// so that no field with another name or number is found instead. SetView refuses a view that holds these words itself.
+pub(crate) const FIELD_AT: &str = "field at position #";
 
 /// A view names a field by its name or, in the numeric form, as `Field<n>` in any case (`field2`, `fIeLd4`:
 /// corpus:"LT Y51 SetView Shapes"/SetView_LowercaseFieldN, SetView_LowercaseFieldN).

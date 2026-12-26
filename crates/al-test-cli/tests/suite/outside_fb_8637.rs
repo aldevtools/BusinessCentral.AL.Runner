@@ -206,8 +206,8 @@ fn issue_8637_bq8_cells() {
 /// next to the key split across filter groups, of the kinds >=, &, < and <=, in filter groups 1-255, next to a filter outside
 /// the key in the OR group or filter group 1 or 255, on a lookup filtered on its own FlowFilter or a FlowField of a table
 /// extension, or in the OR group, answer from the cache, flagged. A wildcard on the FlowField, and a FlowField whose condition
-/// is a FlowField of its source table, read the table, clean. An empty FILTER() of a view on a Code field is refused before
-/// any read, on main too (:4800).
+/// is a FlowField of its source table, read the table, clean. An empty FILTER() of a view on a Code FlowField (:4800) keeps
+/// every row and answers from the cache.
 #[test]
 fn issue_8637_bq8b_cells() {
     let o = outcomes(PROBE, "BQ Tests 8b");
@@ -218,13 +218,6 @@ fn issue_8637_bq8b_cells() {
     ];
     for (name, r, marks) in &o {
         let short = name.trim_start_matches("BgQueryCache_Run_");
-        if short == "FlowFieldEmptyFilter_DescriptionChanged" {
-            assert!(
-                matches!(r, Outcome::NotRun(w) if w.contains("empty filter term")),
-                "{name}: {r:?}"
-            );
-            continue;
-        }
         assert_eq!(*r, Outcome::Pass, "{name}");
         assert_eq!(
             marks.contains(&BackgroundTaskQueryCache),

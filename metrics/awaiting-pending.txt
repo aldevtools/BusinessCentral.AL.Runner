@@ -180,7 +180,6 @@ row-version-write-after-insert
 same-app-table-ext-order-by-id
 saveas-platform-error-before-triggers
 saveas-trigger-error-reaches-caller
-set-view-malformed-record
 setrange-bool-into-text
 setrange-other-type-convert
 setup-ask-failed-stays-asked
