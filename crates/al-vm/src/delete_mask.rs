@@ -180,6 +180,6 @@ impl Session {
     /// Whether a row holds the primary key of `rec` or its values of a unique key.
     fn insert_key_is_stored(&mut self, t: &TableDef, rec: &Rec) -> Result<bool, Signal> {
         let row = rec.borrow().fields.clone();
-        Ok(self.row_exists(rec)? || self.unique_violation(rec, t, &row, None, false)?.is_some())
+        Ok(self.row_exists(rec)? || self.unique_violation(rec, t, &row, None)?.is_some())
     }
 }

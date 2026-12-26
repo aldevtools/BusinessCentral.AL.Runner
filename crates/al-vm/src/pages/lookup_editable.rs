@@ -43,7 +43,7 @@ impl Session {
     /// An `Editable()` read on a page in lookup mode whose page type no corpus case pins.
     pub(super) fn refuse_unpinned_lookup_editable(&self, st: &St) -> Result<(), Signal> {
         if self.lookup_lock(st).is_some() {
-            return Ok(());
+            return self.editable_setting_read(st);
         }
         let object = st.borrow().object as usize;
         unsupported(format!(

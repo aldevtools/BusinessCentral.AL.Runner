@@ -154,6 +154,7 @@ impl Session {
             close: true,
             ok: false,
             walk: false,
+            set_filter: false,
             part_steps: &[],
             reopen: false,
             steps_assumption: None,
@@ -284,7 +285,7 @@ impl Session {
             && names.bound('P') == Some(engine.program.objects[part_object].name.as_str())
             && table_is(engine, host_table, HEADER_TABLE, &mut callees, &mut names)
             && table_is(engine, part_table, LINE_TABLE, &mut callees, &mut names)
-            && callees_are_or_trace(self, &[host_table, part_table], &callees, LOG_ADD, &mut names)
+            && callees_are_or_trace(engine, &[host_table, part_table], &callees, LOG_ADD, &mut names)
             && no_update_propagation_both
     }
 

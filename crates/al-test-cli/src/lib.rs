@@ -28,6 +28,7 @@ pub mod coverage;
 pub mod drift;
 pub mod insight;
 pub mod language_catalog;
+pub mod main_apps;
 pub mod mnc;
 pub mod not_passing;
 pub mod oracle;

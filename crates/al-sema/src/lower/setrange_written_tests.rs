@@ -52,6 +52,33 @@ fn typed_values_take_the_typed_id() {
     );
 }
 
+/// The forms a pinned cell writes take the Boolean id; every other one keeps the id of a typed value.
+#[test]
+fn one_boolean_takes_the_boolean_id_when_a_cell_writes_it_so() {
+    for (vars, body, id) in [
+        ("X: Boolean;", "F.SetRange(X);", "FieldRef.SetRangeBoolean#1"),
+        ("", "F.SetRange(true);", "FieldRef.SetRangeBoolean#1"),
+        ("X: Boolean;", "F.SetFilter('%1', X);", "FieldRef.SetFilterBoolean#1"),
+        ("", "F.SetFilter('%1', false);", "FieldRef.SetFilterBoolean#1"),
+        ("X: Boolean;", "F.SetRange(X, X);", "FieldRef.SetRangeTyped#1"),
+        ("X: Boolean;", "F.SetRange((X));", "FieldRef.SetRangeTyped#1"),
+        ("X: Boolean;", "F.SetRange(not X);", "FieldRef.SetRangeTyped#1"),
+        (
+            "X: array[2] of Boolean;",
+            "F.SetRange(X[1]);",
+            "FieldRef.SetRangeTyped#1",
+        ),
+        ("X: Boolean;", "F.SetFilter('%1', not X);", "FieldRef.SetFilterTyped#1"),
+        (
+            "X: Boolean;",
+            "F.SetFilter('%1|%2', X, X);",
+            "FieldRef.SetFilterTyped#1",
+        ),
+    ] {
+        assert_eq!(first_call_id(vars, body), id, "{body}");
+    }
+}
+
 #[test]
 fn one_label_in_a_setfilter_takes_the_label_id() {
     assert_eq!(

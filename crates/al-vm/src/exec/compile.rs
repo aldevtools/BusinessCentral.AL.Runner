@@ -567,7 +567,11 @@ impl<'a> Compiler<'a> {
             E::Load(p) => {
                 let rp = self.rplace(p)?;
                 let p = self.place(&rp);
-                self.emit(Op::ReadPlace { d, p, value: true });
+                self.emit(Op::ReadPlace {
+                    d,
+                    p,
+                    how: PlaceRead::Value,
+                });
             }
             E::Unary(ir::UnOp::Not, a) if self.tys.expr_ty(a) == Some(Ty::Boolean) => {
                 let a = self.expr_any(a)?;
@@ -626,6 +630,7 @@ impl<'a> Compiler<'a> {
                 };
                 self.var_arg_writes(args);
                 let (arg_regs, site_args) = self.arg_regs(args)?;
+                self.note_refs_into_var_variant(Some((*object, *routine)), args, &arg_regs);
                 self.end_try_args(guard);
                 self.chunk.calls.push(CallSite {
                     object: *object,
@@ -665,6 +670,7 @@ impl<'a> Compiler<'a> {
                 all.extend(args.iter());
                 // From the operands as written: the ones `arg_reg` hands back stand for their registers.
                 let temp_blob = crate::temp_blob_share::site_check(*id, all.iter().copied(), |i| self.locals_ty.get(i));
+                let page_run_variant = crate::unopened_refs::page_run_names_variant(*id, args, |p| self.variable_ty(p));
                 for (i, a) in all.iter().enumerate() {
                     let rest_pure = all[i + 1..].iter().all(|b| arg_pure(b));
                     let (r, arg) = self.operand_reg(a, rest_pure, (i == 0 && receiver.is_some()).then_some(*id))?;
@@ -673,7 +679,7 @@ impl<'a> Compiler<'a> {
                 }
                 let receiver_reg = if receiver.is_some() { Some(regs.remove(0)) } else { None };
                 let receiver_arg = if receiver.is_some() { Some(kept.remove(0)) } else { None };
-                let plain = plain_builtin(*id, vm, native.is_some(), receiver_arg.as_ref(), &kept);
+                let plain = !page_run_variant && plain_builtin(*id, vm, native.is_some(), receiver_arg.as_ref(), &kept);
                 let stream_local = native.and(stream_local(
                     *id,
                     receiver_reg,
@@ -688,6 +694,7 @@ impl<'a> Compiler<'a> {
                     class: id.class(),
                     receiver: receiver_reg,
                     receiver_arg,
+                    receiver_place: receiver_is_place(receiver.as_deref()),
                     single_write,
                     arg_regs: regs,
                     args: kept,
@@ -695,6 +702,7 @@ impl<'a> Compiler<'a> {
                     plain,
                     stream_local,
                     temp_blob,
+                    page_run_variant,
                 });
                 let s = (self.chunk.builtins.len() - 1) as u32;
                 self.emit(Op::Builtin { s, d });
@@ -718,21 +726,7 @@ impl<'a> Compiler<'a> {
                 let end = self.here();
                 self.patch(over, end);
             }
-            E::DotNet { ty, receiver, op, args } => {
-                let recv = receiver.as_deref().map(|r| self.expr_copy(r)).transpose()?;
-                let (arg_regs, site_args) = self.arg_regs(args)?;
-                self.chunk.dotnets.push(DotNetSite {
-                    ty: *ty,
-                    result_ty: None,
-                    op: op.clone(),
-                    recv,
-                    arg_regs,
-                    args: site_args,
-                    header_pos: None,
-                });
-                let s = (self.chunk.dotnets.len() - 1) as u32;
-                self.emit(Op::DotNet { s, d });
-            }
+            E::DotNet { .. } => self.dotnet_into(e, d)?,
             E::InterfaceCall {
                 receiver,
                 targets,
@@ -756,6 +750,8 @@ impl<'a> Compiler<'a> {
                     self.emit(Op::IfaceResolve { r: recv, s });
                 }
                 let (arg_regs, site_args) = self.arg_regs(args)?;
+                // Every target has the parameters of the member.
+                self.note_refs_into_var_variant(ir::walk::interface_routines(targets).next(), args, &arg_regs);
                 self.chunk.ifaces[s as usize].arg_regs = arg_regs;
                 self.chunk.ifaces[s as usize].args = site_args;
                 self.emit(Op::IfaceCall { s, d });
@@ -778,16 +774,7 @@ impl<'a> Compiler<'a> {
             E::BaseInstance => {
                 self.emit(Op::BaseInstance { d });
             }
-            E::Ternary(c, a, b) => {
-                let jf = self.cond_jump(c, 0)?;
-                self.expr_into(a, d)?;
-                let jend = self.emit(Op::Jump { t: 0 });
-                let else_at = self.here();
-                self.patch(jf, else_at);
-                self.expr_into(b, d)?;
-                let end = self.here();
-                self.patch(jend, end);
-            }
+            E::Ternary(c, a, b) => self.ternary_into(c, a, b, d)?,
             E::InterfaceTest { value, objects, cast } => {
                 let a = self.expr_any(value)?;
                 self.aux(
@@ -820,6 +807,7 @@ impl<'a> Compiler<'a> {
                 let a = self.expr_any(base)?;
                 self.aux(AuxSite::FieldOf { pos: *pos }, d, a);
             }
+            E::IndexOf(base, dims, idx) => self.index_of_into(base, dims, idx, d)?,
             E::QueryColumn { query, column } => self.query_column(query, *column, d)?,
             E::VarSectionValue(inner) | E::CompoundFieldValue(inner) => self.expr_into(inner, d)?,
             E::TddFit { max, why, inner } | E::FitOrRefuse { max, why, inner } => self.fit_into(*max, why, inner, d)?,
@@ -915,14 +903,45 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// A query column read; the site keeps the global slot when the query is a global variable (`query_reopen`).
+    /// `c ? a : b`: each branch writes its value into `d`.
+    fn ternary_into(&mut self, c: &'a ir::Expr, a: &'a ir::Expr, b: &'a ir::Expr, d: u16) -> R<()> {
+        let jf = self.cond_jump(c, 0)?;
+        self.expr_into(a, d)?;
+        let jend = self.emit(Op::Jump { t: 0 });
+        let else_at = self.here();
+        self.patch(jf, else_at);
+        self.expr_into(b, d)?;
+        let end = self.here();
+        self.patch(jend, end);
+        Ok(())
+    }
+
+    /// `Call()[i]` (`ir::Expr::IndexOf`): the array the call returned, then each index in order, are held in temporaries and the
+    /// element is read off the array (`Session::returned_element`).
+    fn index_of_into(&mut self, base: &'a ir::Expr, dims: &[u32], idx: &'a [ir::Expr], d: u16) -> R<()> {
+        let a = self.expr_copy(base)?;
+        self.keep(a);
+        let mut regs = Vec::with_capacity(idx.len());
+        for e in idx {
+            let r = self.expr_copy(e)?;
+            self.keep(r);
+            regs.push(r);
+        }
+        self.aux(
+            AuxSite::IndexOf {
+                dims: dims.to_vec(),
+                indexes: regs,
+            },
+            d,
+            a,
+        );
+        Ok(())
+    }
+
+    /// A query column read.
     fn query_column(&mut self, query: &'a ir::Expr, column: usize, d: u16) -> R<()> {
         let a = self.expr_any(query)?;
-        let global = match query {
-            ir::Expr::Load(ir::Place::Global(g)) => Some(*g),
-            _ => None,
-        };
-        self.aux(AuxSite::QueryColumn { column, global }, d, a);
+        self.aux(AuxSite::QueryColumn { column }, d, a);
         Ok(())
     }
 
@@ -936,6 +955,56 @@ impl<'a> Compiler<'a> {
             out.push(arg);
         }
         Ok((regs, out))
+    }
+
+    /// Compiles a call, property or constructor of a .NET type (`ir::Expr::DotNet`) into `d`; any other expression is left alone.
+    fn dotnet_into(&mut self, e: &'a ir::Expr, d: u16) -> R<()> {
+        let ir::Expr::DotNet { ty, receiver, op, args } = e else {
+            return Ok(());
+        };
+        let recv = receiver.as_deref().map(|r| self.expr_copy(r)).transpose()?;
+        let (arg_regs, site_args) = self.arg_regs(args)?;
+        self.chunk.dotnets.push(DotNetSite {
+            ty: *ty,
+            result_ty: None,
+            op: op.clone(),
+            recv,
+            arg_regs,
+            args: site_args,
+            header_pos: None,
+        });
+        let s = (self.chunk.dotnets.len() - 1) as u32;
+        self.emit(Op::DotNet { s, d });
+        Ok(())
+    }
+
+    /// Notes at run time each argument of a call that hands a RecordRef place to a `var` Variant parameter of `callee` (object,
+    /// routine): `VariantRefs::note_bound_to_var`. `regs`: the registers of `args`.
+    fn note_refs_into_var_variant(&mut self, callee: Option<(usize, usize)>, args: &[ir::Arg], regs: &[u16]) {
+        let program = self.program;
+        let Some((object, routine)) = callee else { return };
+        let r = &program.objects[object].routines[routine];
+        for (i, (a, reg)) in args.iter().zip(regs).enumerate() {
+            let into_var_variant =
+                r.by_var.get(i) == Some(&true) && matches!(r.locals.get(i).map(|s| &s.ty), Some(RtType::Variant));
+            // A variable known to be a Variant is what BC takes there; the type of every other place is read at run time.
+            if let ir::Arg::Ref(place) = a
+                && into_var_variant
+                && !matches!(self.variable_ty(place), Some(RtType::Variant))
+            {
+                let place = place.clone();
+                self.aux(AuxSite::IntoVarVariant { place }, *reg, *reg);
+            }
+        }
+    }
+
+    /// The declared type of a local variable, a parameter or a global; `None` for any other place.
+    fn variable_ty(&self, p: &ir::Place) -> Option<&RtType> {
+        match p {
+            ir::Place::Local(i) => self.locals_ty.get(*i),
+            ir::Place::Global(i) => self.program.objects[self.object].globals.get(*i).map(|g| &g.ty),
+            _ => None,
+        }
     }
 
     /// The register of one call or builtin argument. A local is used in place when the arguments after it cannot write
@@ -956,6 +1025,11 @@ impl<'a> Compiler<'a> {
                 self.emit(Op::LoadGlobalUnread { d, i: *g as u32 });
                 self.keep(d);
                 Ok((d, ir::Arg::Ref(p.clone())))
+            }
+            // A Media or MediaSet field whose read depends on the method (`records/uncreated_import.rs`).
+            ir::Arg::Ref(p @ ir::Place::Field(..)) if receiver_of.is_some_and(crate::records::reads_imported_media) => {
+                let how = PlaceRead::MediaReceiver(receiver_of.expect("checked"));
+                self.ref_reg(p, how)
             }
             _ => self.arg_reg(a, rest_pure),
         }
@@ -978,14 +1052,17 @@ impl<'a> Compiler<'a> {
             ir::Arg::Ref(ir::Place::Local(i)) if rest_pure => {
                 Ok((u16::try_from(*i).map_err(|_| ())?, ir::Arg::Ref(ir::Place::Local(*i))))
             }
-            ir::Arg::Ref(p) => {
-                let rp = self.rplace(p)?;
-                let d = self.alloc()?;
-                let pi = self.place(&rp);
-                self.emit(Op::ReadPlace { d, p: pi, value: false });
-                Ok((d, ir::Arg::Ref(rp)))
-            }
+            ir::Arg::Ref(p) => self.ref_reg(p, PlaceRead::Reference),
         }
+    }
+
+    /// The register of an argument passed by reference at `p`, read as `how` says.
+    fn ref_reg(&mut self, p: &'a ir::Place, how: PlaceRead) -> R<(u16, ir::Arg)> {
+        let rp = self.rplace(p)?;
+        let d = self.alloc()?;
+        let pi = self.place(&rp);
+        self.emit(Op::ReadPlace { d, p: pi, how });
+        Ok((d, ir::Arg::Ref(rp)))
     }
 
     /// Keeps a temporary allocated past the end of the expression that made it.
@@ -1090,7 +1167,6 @@ impl<'a> Compiler<'a> {
 
     /// `foreach var in collection do body`.
     fn foreach(&mut self, var: &'a ir::Place, collection: &'a ir::Expr, body: &'a [ir::Stmt]) -> R<()> {
-        self.var_decimal_loop_mark(var)?;
         let coll = self.expr_copy(collection)?;
         // An error the DotNet member of the header raises is reported at the line of the first statement of the body
         // (corpus:"LT Y44 Zip Create Mode"/Zip_EntriesInCreateMode#'stack_list_create', corpus:"LT Y44 Zip Create Mode"/Zip_EntriesInCreateMode, Zip_EntriesInCreateMode `stack_list_create`
@@ -1120,6 +1196,7 @@ impl<'a> Compiler<'a> {
         self.emit(Op::ForeachInit { s: site });
         let top = self.here();
         let next = self.emit(Op::ForeachNext { s: site, t: 0 });
+        self.note_param_write(var)?;
         // Each round, as the other loops (al-runner issue 9941: nested `foreach` ran past the time limit).
         self.emit(Op::CheckStop);
         self.loops.push(LoopCtx {
@@ -1234,7 +1311,6 @@ impl<'a> Compiler<'a> {
                 down,
                 body,
             } => {
-                self.var_decimal_loop_mark(var)?;
                 let i = self.alloc()?;
                 let end_reg = self.alloc()?;
                 let lid = if self.captured { Some(self.alloc()?) } else { None };
@@ -1260,6 +1336,7 @@ impl<'a> Compiler<'a> {
                 });
                 let site = (self.chunk.fors.len() - 1) as u32;
                 self.emit(Op::ForStart { s: site });
+                self.note_param_write(var)?;
                 let tr = self.expr_any(to)?;
                 self.chunk.fors[site as usize].to = tr;
                 self.emit(Op::ForInit { s: site });
@@ -1412,7 +1489,17 @@ impl<'a> Compiler<'a> {
         }
     }
 
+    /// `p := e`. The one place that notes a parameter write of an assignment: `store_assigned` does it for a Decimal parameter
+    /// (checked before the store), `note_param_write` for every other.
     fn assign(&mut self, p: &'a ir::Place, e: &'a ir::Expr) -> R<()> {
+        self.store_assigned(p, e)?;
+        if !matches!(p, ir::Place::Local(i) if self.var_decimal_param(*i)) {
+            self.note_param_write(p)?;
+        }
+        Ok(())
+    }
+
+    fn store_assigned(&mut self, p: &'a ir::Place, e: &'a ir::Expr) -> R<()> {
         self.mark_measured(e);
         // `S += x` and `S := S + x` on a text variable append in place: the append routine does it.
         if let (ir::Place::Local(_) | ir::Place::Global(_), ir::Expr::Convert(RtType::Text(_), inner)) = (p, e) {
@@ -1430,7 +1517,7 @@ impl<'a> Compiler<'a> {
                     self.emit(Op::ReadPlace {
                         d: old,
                         p: pi,
-                        value: false,
+                        how: PlaceRead::Reference,
                     });
                     let a = self.expr_any(r)?;
                     self.chunk.appends.push(AppendSite {
@@ -1499,7 +1586,7 @@ impl<'a> Compiler<'a> {
             ir::Place::Local(i) if let Some(store) = self.var_decimal_checked(*i, e) => {
                 let i = u16::try_from(*i).map_err(|_| ())?;
                 let a = self.expr_any(e)?;
-                self.aux(AuxSite::VarDecimal { i, store }, a, a);
+                self.aux(AuxSite::VarParam { i, store }, a, a);
                 let pi = self.place(p);
                 self.emit(Op::StoreLocal { i, a, p: pi });
             }
@@ -1525,7 +1612,7 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// The write `:=` of `e` to local `i` goes through `AuxSite::VarDecimal` when `i` is a `var` Decimal parameter of a
+    /// The write `:=` of `e` to local `i` goes through `AuxSite::VarParam` when `i` is a `var` Decimal parameter of a
     /// procedure of a codeunit or a table (the callees the cells measure, `Session::decimal_fields_of`): `Some` with the write
     /// when `e` is a right side they measure (`var_decimal_field::checked_store`), `Some(None)` for any other (it marks the
     /// parameter written). `None` for any other local.
@@ -1536,27 +1623,34 @@ impl<'a> Compiler<'a> {
 
     /// Whether local `i` is a `var` Decimal parameter of a procedure of a codeunit or a table (`var_decimal_checked`).
     fn var_decimal_param(&self, i: usize) -> bool {
-        !self.trigger
-            && matches!(
-                self.program.objects[self.object].kind,
-                ir::ObjKind::Codeunit | ir::ObjKind::Table
-            )
-            && i < self.params
-            && self.by_var.get(i) == Some(&true)
-            && matches!(self.locals_ty.get(i), Some(RtType::Decimal))
+        matches!(
+            self.program.objects[self.object].kind,
+            ir::ObjKind::Codeunit | ir::ObjKind::Table
+        ) && matches!(self.locals_ty.get(i), Some(RtType::Decimal))
+            && self.field_param(i)
     }
 
-    /// A loop whose variable `var` is a `var` Decimal parameter (`var_decimal_param`) writes it: the parameter is marked
-    /// written before the loop (`Session::var_decimal_store`).
-    fn var_decimal_loop_mark(&mut self, var: &'a ir::Place) -> R<()> {
-        if let ir::Place::Local(i) = var
-            && self.var_decimal_param(*i)
+    /// Whether local `i` is a `var` parameter a record field can be handed to (`var_decimal_field::may_bind_fields`).
+    fn field_param(&self, i: usize) -> bool {
+        !self.trigger
+            && i < self.params
+            && self.by_var.get(i) == Some(&true)
+            && (self.locals_ty.get(i)).is_some_and(crate::var_decimal_field::field_type)
+    }
+
+    /// A statement wrote `place`: when it is a `var` parameter a field can be handed to (`field_param`), or a character of one,
+    /// the write is noted after the store (`Session::var_param_store`). A `for` writes its variable also without an
+    /// iteration, a `foreach` over an empty list does not (assumption `load-fields-written`).
+    fn note_param_write(&mut self, place: &'a ir::Place) -> R<()> {
+        let base = match place {
+            ir::Place::Index(base, _) => base,
+            _ => place,
+        };
+        if let ir::Place::Local(i) = base
+            && self.field_param(*i)
         {
             let i = u16::try_from(*i).map_err(|_| ())?;
-            let a = self.alloc()?;
-            let p = self.place(var);
-            self.emit(Op::ReadPlace { d: a, p, value: true });
-            self.aux(AuxSite::VarDecimal { i, store: None }, a, a);
+            self.aux(AuxSite::VarParam { i, store: None }, i, i);
         }
         Ok(())
     }
@@ -1655,7 +1749,8 @@ impl<'a> Compiler<'a> {
         Ok(true)
     }
 
-    /// Ends the `Op::TryArgs` at `guard` here: the arguments of the call are evaluated.
+    /// Ends the `Op::TryArgs` at `guard` here: the arguments of the call are evaluated. `Op::Call` must be the next instruction:
+    /// a trapped error of an argument skips exactly that one (`Session::op_try_args`).
     fn end_try_args(&mut self, guard: Option<usize>) {
         let Some(at) = guard else { return };
         let here = self.here();
@@ -1794,6 +1889,12 @@ impl<'a> Compiler<'a> {
         self.emit(Op::RetVal { a: d });
         Ok(())
     }
+}
+
+/// Whether the object a builtin changes stands in a place. Without a receiver (`Evaluate`) it is a `var` argument, which
+/// is always a place.
+fn receiver_is_place(receiver: Option<&ir::Arg>) -> bool {
+    receiver.is_none_or(|a| matches!(a, ir::Arg::Ref(_) | ir::Arg::Value(ir::Expr::Load(_))))
 }
 
 /// A conversion of `FieldRef.Value` into a Text, Code or Blob, or into a number (where a Date, Time or DateTime takes

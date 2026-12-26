@@ -1,7 +1,7 @@
 //! `SelectToken` over a path without a filter: every step is followed over all its matches, then the path must end on exactly
 //! one token (json/DbJPathLeads.al:465-873 `P6924_*`, `Union_OfKeys`, `LastArrayElement`).
 
-use super::{Handle, JsonNode, Seg, descendants_named, error, tagged, with_node};
+use super::{Handle, JsonNode, Seg, descendants_named, error, object_on, with_node};
 use crate::native::{Ctx, Signal};
 use crate::value::Value;
 
@@ -139,7 +139,7 @@ pub(super) fn select(
     let loose = segs.iter().any(|s| matches!(s, Seg::DescentAny | Seg::DescentIndex(_)));
     match (cur.len(), used) {
         (1, _) => {
-            *out = tagged("JsonToken", cur.pop().expect("one"));
+            *out = object_on("JsonToken", cur.pop().expect("one"));
             Ok(Value::Boolean(true))
         }
         (_, true) => Ok(Value::Boolean(false)),

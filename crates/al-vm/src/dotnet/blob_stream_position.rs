@@ -44,7 +44,7 @@ pub(super) fn position_get(s: &mut Session, this: Option<&Rc<DotNetObject>>, arg
             LibraryValue::InStream(st)
                 if st.live_blob().is_some() && (matches!(set, Value::Null) || (st.hit_end && !hit_end_at_set)) =>
             {
-                Ok(Value::BigInteger(st.pos as i64))
+                Ok(Value::BigInteger(st.pos.get() as i64))
             }
             LibraryValue::InStream(st) if st.live_blob().is_some() => Ok(set),
             _ => unsupported("DotNet Stream.Position over an InStream that was created again (not pinned)"),
@@ -113,7 +113,7 @@ impl Session {
                     if st.live_blob().is_some_and(|b| std::sync::Arc::ptr_eq(b, &blob))
                         && !(st.handed_to_content || st.owner_gone || st.not_initialized) =>
                 {
-                    st.pos = 0;
+                    st.pos.set(0);
                     st.hit_end = false;
                     // Back at its start by a call, like ResetPosition: the ReadText end rule does not serve it.
                     st.moved_by_call();

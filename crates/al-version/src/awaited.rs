@@ -19,21 +19,6 @@ fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved
     target.map(|t| resolve(spans, Key::of(t, 0)))
 }
 
-/// Whether the twin cells of reports that declare `InherentPermissions` or `InherentEntitlements` (the unlowered arm; the lowered arm
-/// serves on every major; open corpus PR 2136,
-/// tests/al-language/permissions/report-substitute/ReportInherentTwins.al, a local BC 29) answer for the target: measured on 29
-/// alone. A later major inherits them ([`measured_on`], flagged); 27 and 28 are `None` (main's refusal stands until the corpus CI
-/// has run the cells there). No target runs as the newest major, measured (as `crate::has` does) (assumption
-/// `report-inherent-permissions-execute`, al-vm `reports/permission_gates.rs`).
-pub fn report_inherent_twins_measured(target: Option<&Target>) -> Option<Resolved<()>> {
-    const SPANS: &[(Span, ())] = &[(Span::major(29), ())];
-    match target {
-        Some(t) if t.bc.major < 29 => None,
-        None => Some(resolve(SPANS, Key::new(29, 0, 0))),
-        t => measured_on(SPANS, t),
-    }
-}
-
 /// Whether the cells of corpus PR 2020 that serve a subscriber leaving out trailing parameters (record/validate/
 /// XRecEventFromTableProcHandOn.al:682, :698, assumption `xrec-subscriber-leading-params`, al-vm `declared_params`) are
 /// measured on the target's major: the CI legs of 28 and 29 ran them, the leg of 27 did not finish, and no local run of 27
@@ -242,6 +227,24 @@ pub fn app_logo_jpeg_sizes_measured(target: Option<&Target>) -> Resolved<bool> {
     resolve_for(TABLE, target, 0)
 }
 
+/// Whether `Media.ImportStream` and `MediaSet.ImportStream` (3 arguments, and `Media.ImportStream` with 4) load the
+/// bytes as a picture when the MIME type is an `image/*` one, and raise "The media object could not be loaded because
+/// it is not a valid image type, such as JPEG, GIF, or PNG." for bytes that are none: `true` on 27 and 28 (corpus PR
+/// 2216, tests/al-language/streams/media/MediaImportMimeValidation.al
+/// `Media_ImportStream_ImageMime_NotAPicture_Raises`, `#if not BC29PLUS`; bc-linux 27.5 and 28.5, and the reporter's Windows
+/// BC 27.0.38460 and 28.0.54819 for image/webp, al-runner issue 10777), `false` on 29, where the probe's `#if BC29PLUS` test pins
+/// only that image/webp is not validated. bc-linux 29.0 imports every non-picture bytes under every `image/*` MIME type, SaaS BC 29
+/// does not (Y48TenantMediaRows.al Suspect_TM_RowOfOwnImport_ImageMimeOnText): a Linux suspect, so 29 keeps main's answer. A
+/// major the probe did not measure inherits the nearest one ([`resolve_for`]).
+pub fn media_image_mime_validated(target: Option<&Target>) -> Resolved<bool> {
+    const TABLE: &[(Span, bool)] = &[
+        (Span::major(27), true),
+        (Span::major(28), true),
+        (Span::major(29), false),
+    ];
+    resolve_for(TABLE, target, 0)
+}
+
 /// What a TestPage does with a Card's field control bound to no field of the source table whose own Visible names a field of
 /// the record (`ir::Control::visible_row_field`; open corpus PR 1504, tests/al-language/pages/controls/VisibleExpressionSource.al,
 /// al-runner issue 8660): `Some(true)` on 29, where its Visible reads Yes whatever the row holds; `Some(false)` on 27 and 28,
@@ -337,6 +340,14 @@ pub fn bulk_commit_ends_cached_row(target: Option<&Target>, kind: BulkWrite) -> 
 /// 28 and its passes are flagged `version-inherits-nearest-measured` ([`measured_on`], al-vm `bgsession.rs`); no target is `None` (assumption `failed-session-rolls-back`, al-vm `bgsession.rs`).
 pub fn failed_session_rollback_measured(target: Option<&Target>) -> Option<Resolved<()>> {
     measured_on(&[(Span::major(28), ()), (Span::major(29), ())], target)
+}
+
+/// Whether a failed background session started without a Record and ended by `Error('literal')` has its end measured on the
+/// target's major (corpus PR 2618, ModuleInfoUncatchable.al E1, E2 and ModuleInfoUncatchableNumbers.al `NoRecord_*_Error`,
+/// a local BC 28.5 only): every other major inherits it, flagged ([`measured_on`]); no target is `None` (assumption
+/// `failed-session-rolls-back`, al-vm `bgsession.rs`).
+pub fn failed_session_no_record_error_measured(target: Option<&Target>) -> Option<Resolved<()>> {
+    measured_on(&[(Span::major(28), ())], target)
 }
 
 /// Whether an allowed request to `https://127.0.0.1:1` fails with `ConnectionError`: measured on Windows on 29 only, answered
@@ -437,16 +448,6 @@ mod tests {
     }
 
     #[test]
-    fn the_report_inherent_twins_are_measured_on_29_and_later_majors_inherit() {
-        let at = |v: &str| is(report_inherent_twins_measured(Some(&target(v))));
-        assert_eq!(at("27.5"), None);
-        assert_eq!(at("28.5"), None);
-        assert_eq!(at("29.0"), Some(false));
-        assert_eq!(at("30.0"), Some(true));
-        assert_eq!(is(report_inherent_twins_measured(None)), Some(false));
-    }
-
-    #[test]
     fn the_leading_parameter_cells_are_not_measured_on_27_and_inherit_nowhere() {
         let at = |v: &str| xrec_leading_params_measured(Some(&target(v)));
         for v in ["27.0", "27.5"] {
@@ -510,6 +511,20 @@ mod tests {
         assert_eq!(at("26.0"), (true, true));
         let none = app_logo_jpeg_sizes_measured(None);
         assert_eq!((none.value, none.source), (true, Source::Measured));
+    }
+
+    #[test]
+    fn the_media_image_mime_check_is_on_27_and_28_and_others_inherit() {
+        let at = |v: &str| {
+            let r = media_image_mime_validated(Some(&target(v)));
+            (r.value, r.source.is_inherited())
+        };
+        assert_eq!(at("27.5"), (true, false));
+        assert_eq!(at("28.5"), (true, false));
+        assert_eq!(at("29.0"), (false, false));
+        assert_eq!(at("30.0"), (false, true));
+        let none = media_image_mime_validated(None);
+        assert_eq!((none.value, none.source), (false, Source::Measured));
     }
 
     #[test]

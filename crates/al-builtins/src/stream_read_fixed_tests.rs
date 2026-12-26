@@ -33,7 +33,7 @@ fn shown(e: Signal) -> String {
 /// The end check and the read of the general path, as `in_read` makes them.
 fn general(v: &mut Value, width: usize) -> Result<Option<Vec<u8>>, Signal> {
     let first_at_end = with_in(Some(v), |s| {
-        let at = s.pos >= s.len();
+        let at = s.pos.get() >= s.len();
         let first = at && !s.hit_end;
         if at {
             s.hit_end = true;
@@ -44,11 +44,11 @@ fn general(v: &mut Value, width: usize) -> Result<Option<Vec<u8>>, Signal> {
         return Ok(None);
     }
     with_in(Some(v), |s| {
-        let pos = s.pos;
+        let pos = s.pos.get();
         let got = s
             .with_data(|d| d.get(pos..pos + width).map(<[u8]>::to_vec))
             .ok_or_else(crate::stream_read_len::invalid_data)?;
-        s.pos += width;
+        s.pos.advance(width);
         Ok(Some(got))
     })
 }
@@ -60,7 +60,7 @@ fn after(v: &Value, answer: Result<Option<Vec<u8>>, Signal>) -> After {
     };
     After {
         answer: answer.map_err(shown),
-        pos: s.pos,
+        pos: s.pos.get(),
         hit_end: s.hit_end,
         uses: s.uses,
         in_uses: s.live_blob().map(|b| b.borrow().line_breaks.in_uses),
@@ -89,7 +89,7 @@ fn cases() -> Vec<Case> {
         ("unloaded live", || live(&[1, 2, 3], false)),
         ("live after an end hit", || {
             let mut s = live(&[1], true);
-            s.pos = 1;
+            s.pos.set(1);
             s.hit_end = true;
             s
         }),

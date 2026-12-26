@@ -16,11 +16,64 @@
 //! `Ctx::set_last_error`. Read by the close of the pinned Document after a handler error. A failing
 //! page background task's error caught right at its call keeps the last error (`pages/background.rs`
 //! `bg_catch_keeps_last_error`). Entry points: `catch_error`, `set_last_error_of_builtin`,
-//! `caught_errors`.
+//! `caught_errors`, `subscriber_write_kept`.
 
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::{AlError, ExceptionKind, Signal};
+use al_builtins::value::Value;
+
+use std::rc::Rc;
 
 use crate::Session;
+
+/// Whether the publisher's variable, which holds `had`, takes the value `v` a subscriber's `var` parameter held when the
+/// subscriber raised its error: as a procedure's does (corpus:"Test Scope Isolation Contracts"/Test03AssertErrorVarParamChangesVisibleToCaller).
+/// Pinned for an Option (OptionVarMemberlessHeard.al:360-375), assumed for the types listed here (`subscriber-error-keeps-var-writes`).
+/// An array and a record share their writes with the subscriber already; any other type keeps `had`.
+pub(crate) fn subscriber_write_kept(v: &Value, had: &Value) -> bool {
+    use al_builtins::library_kind::LibraryKind as Kind;
+    // A handle is written when the subscriber assigned another one; a write into the same one the caller has already.
+    let written = match (v, had) {
+        (Value::Option(..) | Value::CaptionedOption(_), _) => return true,
+        (
+            Value::Text(_)
+            | Value::Code(_)
+            | Value::Integer(_)
+            | Value::BigInteger(_)
+            | Value::Decimal(_)
+            | Value::Boolean(_)
+            | Value::Char(_)
+            | Value::Byte(_)
+            | Value::Date(..)
+            | Value::Time(_)
+            | Value::DateTime(_)
+            | Value::Duration(_)
+            | Value::Guid(_)
+            | Value::DateFormula(_)
+            | Value::Enum(..),
+            _,
+        ) => {
+            // A Variant may hold another type than before: equal numbers of two types are a write.
+            let same_type = std::mem::discriminant(v) == std::mem::discriminant(had);
+            !(same_type && al_builtins::value_codec::same_stored(v, had))
+        }
+        (Value::List(a), Value::List(b)) => !Rc::ptr_eq(a, b),
+        (Value::Dictionary(a), Value::Dictionary(b)) => !Rc::ptr_eq(a, b),
+        (Value::Codeunit(a), Value::Codeunit(b)) => !Rc::ptr_eq(a, b),
+        (
+            Value::Library(
+                Kind::RecordId | Kind::RecordRef | Kind::JsonObject | Kind::TextBuilder | Kind::XmlDocument,
+                a,
+            ),
+            Value::Library(_, b),
+        ) => !Rc::ptr_eq(a, b),
+        _ => false,
+    };
+    if written {
+        assume(Assumption::SubscriberErrorKeepsVarWrites);
+    }
+    written
+}
 
 /// What trapped an error of AL code ([`Session::catch_error`]): every trap names it, for the rule of the number sequences
 /// (`Session::runner_log_trapped`).

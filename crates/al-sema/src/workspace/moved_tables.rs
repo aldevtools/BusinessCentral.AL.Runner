@@ -2,9 +2,9 @@
 //!
 //! a workspace table kept as the `ObsoleteState = Moved` stub of a direct dependency's table (al-
 //! runner issue 7914): `alcodes::duplicate_ids` lets it compile, `report_duplicates` drops the AR0001
-//! clash of the pair, `pick_real` resolves to the dependency's table, `lower/assemble.rs` puts the
-//! assumption on `ir::Program::assumes` (marked for every test) when a pair is not the one the pinned corpus measures
-//! (`has_moved_table_stub_beyond_pin`). Entry points: `moved_table_of_dependency`.
+//! clash of the pair, `pick_real` resolves to the dependency's table, `lower/assemble.rs` puts both
+//! tables of a pair that is not the one the pinned corpus measures (`moved_table_stubs_beyond_pin`) on
+//! `ir::Program::assumed_objects` (a test that uses one carries the assumption). Entry points: `moved_table_of_dependency`.
 
 use super::{AppKind, Diagnostic, ObjKind, Workspace, fold_name};
 use al_syntax::{SyntaxKind, SyntaxNode, ast};
@@ -434,36 +434,96 @@ impl Workspace {
 
     /// Whether the text of a file of app `from` can hold a name of table `table`: its name as written in source (a `"` is
     /// doubled; its id when `by_id`) is written anywhere, folded like [`fold_name`], the fold of `by_name`; in the file that
-    /// declares the table, one more time than the declaration. A superset of the name sites on purpose: the flag of
-    /// [`Self::binds_moved_table_over_unseen`] is set before any name is resolved (a cached run resolves none of them), so
-    /// it reads the text and never misses a name. An app with no such text binds nothing.
+    /// declares the table, one more time than the declaration. A superset of the name sites on purpose: the marks of
+    /// [`Self::moved_tables_bound_over_unseen`] and [`Self::moved_table_stubs_beyond_pin`] are set before any name is
+    /// resolved (a cached run resolves none of them), so it reads the text and never misses a name. An app with no such
+    /// text binds nothing.
     fn names_table(&self, from: usize, table: usize, by_id: bool) -> bool {
-        let t = &self.objects[table];
-        let needle = match (by_id, t.id) {
-            (true, Some(id)) => id.to_string(),
-            _ => fold_name(&t.name.replace('"', "\"\"")),
-        };
+        let declared_in = self.objects[table].file;
         self.files
             .iter()
             .enumerate()
             .filter(|(_, f)| f.app == from)
             .any(|(fi, _)| {
-                let declared = usize::from(fi == t.file);
-                let text = fold_name(self.text(fi));
-                // Overlapping matches, as a superset.
-                (0..text.len())
-                    .filter(|&i| text.is_char_boundary(i) && text[i..].starts_with(&needle))
-                    .nth(declared)
+                self.written_in(self.text(fi), table, by_id)
+                    .nth(usize::from(fi == declared_in))
                     .is_some()
             })
     }
 
-    /// Whether a name of the workspace binds a Moved table where main bound another table: the Moved table is alone in an
+    /// The places of `text` that hold the name of table `table` (its id when `by_id`), folded, overlapping matches
+    /// included; see [`Self::names_table`].
+    fn written_in(&self, text: &str, table: usize, by_id: bool) -> impl Iterator<Item = usize> {
+        let t = &self.objects[table];
+        let needle = match (by_id, t.id) {
+            (true, Some(id)) => id.to_string(),
+            _ => fold_name(&t.name.replace('"', "\"\"")),
+        };
+        let text = fold_name(text);
+        (0..text.len()).filter(move |&i| text.is_char_boundary(i) && text[i..].starts_with(&needle))
+    }
+
+    /// The tables whose own text, or the text of an extension of them, in app `from` holds the name of table `table` (its id
+    /// when `by_id`): a relation or a formula of theirs can name it, whatever its shape. And the pages, reports, queries and
+    /// XmlPorts that hold it in a property with `Database::` (a link, a view, a filter), themselves or in an extension: the
+    /// property keeps the number alone.
+    fn holders(&self, from: usize, table: usize, by_id: bool) -> impl Iterator<Item = usize> {
+        let holds = move |o: &usize| {
+            let o = &self.objects[*o];
+            o.app == from
+                && self.written_in(self.text(o.file), table, by_id).next().is_some()
+                && self.object_node(o).is_some_and(|n| {
+                    let named = |text: &str| self.written_in(text, table, by_id).next().is_some();
+                    match o.kind {
+                        ObjKind::Table | ObjKind::TableExtension => named(&n.syntax().text().to_string()),
+                        _ => (n.syntax().descendants().filter_map(al_syntax::ast::Property::cast)).any(|p| {
+                            let mut tokens = p.syntax().descendants_with_tokens().filter_map(|e| e.into_token());
+                            tokens.any(|t| fold_name(t.text()) == "database") && named(&p.syntax().text().to_string())
+                        }),
+                    }
+                })
+        };
+        let kinds = [
+            ObjKind::Table,
+            ObjKind::Page,
+            ObjKind::Report,
+            ObjKind::Query,
+            ObjKind::XmlPort,
+        ];
+        (0..self.objects.len()).filter(move |&i| {
+            kinds.contains(&self.objects[i].kind) && (holds(&i) || self.extensions_of(i).iter().any(holds))
+        })
+    }
+
+    /// Whether a name in app `from` binds the Moved table `moved` ([`Self::binds_moved_table`]) where the runner's wider view
+    /// finds another table of `group`, the tables of that name (of that id, when `by_id`).
+    fn bound_over_unseen(&self, from: usize, moved: usize, by_id: bool, group: &[usize]) -> bool {
+        self.binds_moved_table(from, moved, by_id)
+            && group
+                .iter()
+                .any(|&o| o != moved && self.sees(from, self.objects[o].app))
+    }
+
+    /// Whether `Database::` and the name of table number `id` in app `from` names a table of
+    /// [`Self::moved_tables_bound_over_unseen`]. The number looks no table up at run time, so the lowering marks the place
+    /// that holds it (`Lowerer::object_number`); a condition of a table is under [`Self::holders`].
+    pub(crate) fn moved_number_over_unseen(&self, from: usize, id: u32) -> bool {
+        self.by_id.get(&(ObjKind::Table, id)).into_iter().flatten().any(|&t| {
+            self.by_name
+                .get(&(ObjKind::Table, fold_name(&self.objects[t].name)))
+                .is_some_and(|group| group.len() > 1 && self.bound_over_unseen(from, t, false, group))
+        })
+    }
+
+    /// The Moved tables that a name of the workspace binds where main bound another table: the Moved table is alone in an
     /// app's view ([`Self::binds_moved_table`]) and the runner's wider view finds a table of the same name or id in an app
-    /// that BC does not let that app see, and a file of that app names the table ([`Self::names_table`]). Where such a name compiles (a namespace-qualified name, a name held by a Moved table
-    /// or field) the binding is the compiler's and its run-time behavior is not measured: the program is flagged (assumption
-    /// `moved-table-without-live-app`, `lower/assemble.rs`). Where it does not compile the program is refused first.
-    pub fn binds_moved_table_over_unseen(&self) -> bool {
+    /// that BC does not let that app see, and a file of that app names the table ([`Self::names_table`]). Where such a name
+    /// compiles (a namespace-qualified name, a name held by a Moved table or field) the binding is the compiler's and its
+    /// run-time behavior is not measured: a test that uses the table is flagged (assumption `moved-table-without-live-app`,
+    /// `lower/assemble.rs`). Where it does not compile the program is refused first. The Moved stub of a pair comes with its
+    /// live table: the run time reads that one ([`Self::moved_table_of_dependency`]). The tables of that app that can name it in
+    /// a relation, a formula or a condition come with it ([`Self::holders`]): a use of their fields reads the binding too.
+    pub fn moved_tables_bound_over_unseen(&self) -> Vec<usize> {
         let by_id = self
             .by_id
             .iter()
@@ -474,18 +534,25 @@ impl Workspace {
             .iter()
             .filter(|(k, v)| k.0 == ObjKind::Table && v.len() > 1)
             .map(|(_, v)| (false, v));
-        by_id.chain(by_name).any(|(by_id, group)| {
-            group.iter().any(|&moved| {
-                self.is_moved_table(moved)
-                    && (0..self.apps.len()).any(|from| {
-                        self.binds_moved_table(from, moved, by_id)
-                            && self.names_table(from, moved, by_id)
-                            && group
-                                .iter()
-                                .any(|&o| o != moved && self.sees(from, self.objects[o].app))
-                    })
-            })
-        })
+        let bound = |moved: usize, by_id: bool, group: &[usize]| -> Vec<usize> {
+            if !self.is_moved_table(moved) {
+                return Vec::new();
+            }
+            let binding: Vec<usize> = (0..self.apps.len())
+                .filter(|&from| {
+                    self.bound_over_unseen(from, moved, by_id, group) && self.names_table(from, moved, by_id)
+                })
+                .collect();
+            let own = binding.first().map(|_| moved);
+            own.into_iter()
+                .chain(own.and_then(|m| self.moved_table_of_dependency(m)))
+                .chain(binding.iter().flat_map(|&from| self.holders(from, moved, by_id)))
+                .collect()
+        };
+        by_id
+            .chain(by_name)
+            .flat_map(|(by_id, group)| group.iter().flat_map(move |&moved| bound(moved, by_id, group)))
+            .collect()
     }
 
     /// Sets `propagateDependencies` of the apps whose manifest the caller read: (app id, value).
@@ -540,15 +607,23 @@ impl Workspace {
         (!unknown).then_some(false)
     }
 
-    /// Whether a workspace table is the moved stub of a dependency's table ([`Self::moved_table_of_dependency`]) in a shape
-    /// the pinned corpus does not measure ([`Self::is_pinned_pair`]), or an app binds the stub ([`Self::binds_moved_stub`]):
-    /// the programs whose every test carries assumption `moved-table-stub-of-dependency` (`lower/assemble.rs`).
-    pub fn has_moved_table_stub_beyond_pin(&self) -> bool {
-        (0..self.objects.len()).any(|stub| {
-            self.moved_table_of_dependency(stub).is_some_and(|live| {
-                !self.is_pinned_pair(stub, live) || (0..self.apps.len()).any(|from| self.binds_moved_stub(from, stub))
+    /// Both tables of each pair whose stub is the moved stub of a dependency's table ([`Self::moved_table_of_dependency`]) in
+    /// a shape the pinned corpus does not measure ([`Self::is_pinned_pair`]), or whose stub a name binds: an app that
+    /// would bind it ([`Self::binds_moved_stub`]) writes its name or id ([`Self::names_table`]). A test that uses one
+    /// carries assumption `moved-table-stub-of-dependency` (`lower/assemble.rs`). An app that only sees the stub leaves the
+    /// pair pinned: corpus PR 1939 adds one beside it (fixture XApp V, on XApp B, not on XApp A).
+    pub fn moved_table_stubs_beyond_pin(&self) -> Vec<usize> {
+        (0..self.objects.len())
+            .filter_map(|stub| Some((stub, self.moved_table_of_dependency(stub)?)))
+            .filter(|&(stub, live)| {
+                !self.is_pinned_pair(stub, live)
+                    || (0..self.apps.len()).any(|from| {
+                        self.binds_moved_stub(from, stub)
+                            && (self.names_table(from, stub, false) || self.names_table(from, stub, true))
+                    })
             })
-        })
+            .flat_map(|(stub, live)| [stub, live])
+            .collect()
     }
 
     /// Whether `stub` and `live` are the pair the pinned corpus measures (tests/al-language/table-objects/moved-tables/

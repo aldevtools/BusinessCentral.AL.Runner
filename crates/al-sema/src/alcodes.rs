@@ -27,6 +27,7 @@
 //! `ABSENT_ENUM_MEMBERS`).
 
 use crate::workspace::{AppKind, Diagnostic, ObjKind, Resolution, Workspace};
+use al_builtins::assumptions::Assumption;
 use al_syntax::ast::NodeText;
 use al_syntax::{SyntaxKind, SyntaxNode, ast};
 
@@ -134,7 +135,7 @@ pub const IMPLEMENTED: &[(&str, &str)] = &[
     ),
     (
         "AL0132",
-        "ExecutionMode::Install, Uninstall, Upgrade, Report, Profile; a field or method of a record that the table and the catalog lack; a method the catalog lacks on Text, Code, Boolean, List, Dictionary, JsonObject, JsonToken, HttpClient, RecordRef or TextBuilder; a method that a codeunit of an app under test does not declare, called on a Codeunit variable; a value an enum of the workspace lacks, also as a SubPageLink const(\"Enum\"::Value) (case 2276); a page field Rec.X the source table lacks; a member the type Version lacks, on the type name, in a codeunit (issue 7974)",
+        "ExecutionMode::Install, Uninstall, Upgrade, Report, Profile; a field or method of a record that the table and the catalog lack; a method the catalog lacks on Text, Code, Boolean, List, Dictionary, JsonObject, JsonToken, HttpClient, RecordRef or TextBuilder; a method that a codeunit of an app under test does not declare, called on a Codeunit variable; a value an enum of the workspace lacks, also as a SubPageLink const(\"Enum\"::Value) (case 2276); a page field Rec.X the source table lacks; a member the type Version lacks, on the type name, in a codeunit (issue 7974); a member a Decimal or Integer field lacks in a report column source `\"Dq. Row\".Qty.Foo` (case 3840; assumption `report-column-field-member`)",
     ),
     (
         "AL0383",
@@ -274,7 +275,7 @@ pub const NOT_CHECKED: &[(&str, &str)] = &[
     ),
     (
         "AL0133",
-        "reported for the operand shapes and types of the implicit-conversion compile matrix (check/conv.rs, tests/conversion_matrix.rs: variables, parameters, fields, literals, enum values, option members and test page control values of the scalar, text, date, Guid, RecordId, Variant, TextBuilder, Media, enum and interface types), for an argument of a procedure without overloads and `:=` into a test page control's Value; a call argument, an overloaded procedure and a builtin method are not decided.",
+        "reported for the operand shapes and types of the implicit-conversion compile matrix (check/conv.rs, tests/conversion_matrix.rs: variables, parameters, fields, literals, enum values, option members and test page control values of the scalar, text, date, Guid, RecordId, Variant, TextBuilder, Media, enum and interface types), for an argument of a procedure without overloads and `:=` into a test page control's Value; and for a one-character literal as the first argument of `[HandlerFunctions]` on a routine (alcodes/handler_functions_char.rs; cases 6220-6222 of corpus PRs 2816 and 2831); another call argument, an overloaded procedure and a builtin method are not decided.",
     ),
     (
         "AL0174",
@@ -665,6 +666,7 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
         action_subscriber::check(ws, oi, &obj, &mut out);
         subscriber_var_param::check(ws, oi, &obj, &mut out);
         scope_verbatim::check(ws, oi, &obj, &mut out);
+        handler_functions_char::check(ws, oi, &obj, &mut out);
         platform_integer_without_using(ws, oi, &obj, &types, &mut out);
         unknown_codeunit_variables(ws, oi, &decls, &mut out);
         enum_variables::check(ws, oi, &decls, &mut out);
@@ -711,7 +713,10 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
                 extension_procedures(ws, oi, &obj, ObjKind::Page, &mut out);
                 ambiguous_bare_calls(ws, oi, &obj, &mut out);
             }
-            ObjKind::ReportExtension => extension_procedures(ws, oi, &obj, ObjKind::Report, &mut out),
+            ObjKind::ReportExtension => {
+                extension_procedures(ws, oi, &obj, ObjKind::Report, &mut out);
+                report_column_members(ws, oi, &obj, &mut out);
+            }
             ObjKind::Codeunit => {
                 duplicate_procedures(ws, oi, &obj, &mut out);
                 client_events_outside_pages(ws, oi, &decls, &mut out);
@@ -728,7 +733,8 @@ pub fn check_workspace_parts(ws: &Workspace, first: usize) -> (Vec<Diagnostic>, 
             }
             ObjKind::Report => {
                 let globals = report_variable_columns(ws, o.file, &obj);
-                report_columns(ws, o.file, obj.sections(), &globals, &mut out)
+                report_columns(ws, o.file, obj.sections(), &globals, &mut out);
+                report_column_members(ws, oi, &obj, &mut out);
             }
             _ => {}
         }
@@ -2262,6 +2268,22 @@ fn report_variable_columns(ws: &Workspace, file: usize, obj: &ast::Object) -> Ve
     globals
 }
 
+/// AL0132. A report column source with a member its field's type does not have (assumption `report-column-field-member`).
+fn report_column_members(ws: &Workspace, oi: usize, obj: &ast::Object, out: &mut Vec<Diagnostic>) {
+    let _rests_on = Assumption::ReportColumnFieldMember;
+    for found in crate::reports::column_source_members(ws, oi, obj) {
+        let at = found
+            .column
+            .arg_offset(1)
+            .unwrap_or_else(|| offset_of(found.column.syntax()));
+        let message = format!(
+            "'{}' does not contain a definition for '{}'",
+            found.type_name, found.member
+        );
+        push(out, ws, ws.objects[oi].file, at, "AL0132", message);
+    }
+}
+
 /// AL0385. `IncludeCaption = true` on a report column whose source is an expression, not a named
 /// field (corpus 0015), or a bare name of a global variable of the report that no data item's table has a field of (corpus 2010).
 /// A source written with a data item name (`Item.Field`) is a named field (corpus:"LT P138 Col Caption Tests").
@@ -2751,6 +2773,7 @@ mod control_visible;
 mod count_flowfield;
 mod enum_variables;
 mod field_types;
+mod handler_functions_char;
 mod interface_extends;
 mod keyword_member_names;
 mod keyword_option_members;

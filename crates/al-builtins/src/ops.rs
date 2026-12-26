@@ -8,6 +8,7 @@ use crate::date_difference::{closing_date_minus, datetime_difference, undefined_
 use crate::describe::Describe;
 use crate::native::raise;
 use crate::native::{Signal, date_invalid, unsupported};
+use crate::sqlcount::Cmp;
 use crate::value::{LibraryValue, RtType, Value};
 use rust_decimal::Decimal;
 use rust_decimal::prelude::ToPrimitive;
@@ -16,8 +17,10 @@ use std::cmp::Ordering;
 use std::rc::Rc;
 
 mod decimal_overflow;
+pub(crate) use decimal_overflow::digits_18;
 pub use decimal_overflow::{
-    FieldWrite, VarStore, field_write_range, held_at_limit, literal_at_limit, past_field_range,
+    FieldWrite, VarStore, field_write_range, held_at_limit, keep_18_digits, literal_at_limit, over_18_digits,
+    past_field_range,
 };
 mod quotient;
 use quotient::whole_quotient;
@@ -208,7 +211,11 @@ pub fn convert(v: Value, t: &RtType) -> Result<Value, Signal> {
         (v @ Value::Codeunit(_), T::Codeunit(_) | T::Interface(_)) | (v @ Value::Library(..), T::Library(_)) => v,
         (v @ Value::Record(_), T::Record(..)) => v,
         // A query handed on keeps its state: the callee works on the caller's query.
-        (v @ Value::Query(_), T::Query(_)) => v,
+        // Two names then reach one state, which al-vm `query_reopen` does not take for a plain variable.
+        (Value::Query(q), T::Query(_)) => {
+            q.borrow_mut().plain_variable = false;
+            Value::Query(q)
+        }
         // A DotNet variable shares the object it is assigned (ADR-014; probe pending).
         (v @ Value::DotNet(_), T::DotNet(_)) => v,
         // A .NET enum value into an Integer or a BigInteger is its number, also for a combination of flags
@@ -845,77 +852,13 @@ fn duration_with_number(op: Arith, duration_first: bool, d: i64, k: i64) -> Resu
     .ok_or_else(|| Signal::Unsupported("Duration overflow (error text not pinned yet)".into()))
 }
 
-/// Duration `/`, `div` and `mod` by a whole number, and Duration / Duration (pinned by corpus
-/// corpus:"LT P85 Duration Arith"/Duration_Arithmetic with 90000 ms: `/ 4` is 22500 ms, `div 7` is 12,857, `mod 7` is 1,
-/// Duration / Duration is the Decimal 3, `/ 7` is the Decimal 12857.1428571428571; only assigning it to a Duration raises;
-/// `div` and `mod` of two Durations: corpus:"LT Dur Div Duration").
-#[cold]
-#[inline(never)]
-fn duration_divide(op: Arith, a: i64, r: &Value) -> Result<Value, Signal> {
-    let (b, by_duration) = match r {
-        Value::Duration(ms) => (*ms, true),
-        other => (int_of(other).unwrap_or(0), false),
-    };
-    if b == 0 {
-        return raise("Attempted to divide by zero.", "AL:DivideByZero");
-    }
-    if by_duration {
-        // `div` and `mod` of two Durations are a BigInteger of milliseconds (25 days div 1 ms is 2160000000, which an Integer cannot
-        // hold: Overflow under conversion of System.Int64 value 2160000000 to System.Int32, corpus:"LT Dur Div Dur Overflow"
-        // Div_Duration_QuotientDoesNotFit; Format shows it without separators): 100000 div 30000 is 3, -100000 div 30000 is -3, 100000 mod 30000 is
-        // 10000 and -100000 mod 30000 is -10000 (corpus:"LT Dur Div Duration" Div_TwoDurations,
-        // Mod_TwoDurations; a zero divisor raises above, _ZeroDivisor).
-        if op != Arith::Div {
-            let r = if op == Arith::IntDiv {
-                a.checked_div(b)
-            } else {
-                a.checked_rem(b)
-            };
-            return r
-                .map(Value::BigInteger)
-                .ok_or_else(|| Signal::Unsupported("Duration overflow (error text not pinned yet)".into()));
-        }
-    }
-    // The quotient is a Decimal and never raises (`slash-int` is `22500`, corpus:"LT Binary DateTime Ops":
-    // P195_Binary_DurationOperands); only an assignment into a Duration does when it has a fraction (corpus:"LT P85 Duration Arith"/Duration_Arithmetic
-    // `asserterror D := D1 / 7`, `Dec := D1 / D2`). The milliseconds, and a BigInteger divisor, may have 19 digits.
-    if op == Arith::Div {
-        let keep_r = by_duration || matches!(r, Value::BigInteger(_));
-        let l = (&Value::Duration(a), Decimal::from(a), true);
-        return whole_quotient(l, (r, Decimal::from(b), keep_r)).map(Value::Decimal);
-    }
-    match op {
-        // The result formats as a Decimal (`D1 div 7` is '12,857' in Format; corpus:"LT P85 Duration Arith"/Duration_Arithmetic).
-        Arith::IntDiv => Ok(Value::Decimal(Decimal::from(a / b))),
-        // The remainder is a whole number that formats without a thousands separator: `3600000 mod 1000000` is '600000', not
-        // '600,000' (corpus:"LT DtT Arithmetic"/Duration_Arithmetic `A mod 1000000`, corpus:"LT DtT Arithmetic"/Duration_Arithmetic#'A mod 1000000').
-        Arith::Mod => Ok(Value::BigInteger(a % b)),
-        _ => unsupported("Duration arithmetic (not pinned)".to_string()),
-    }
-}
-
-/// Arithmetic where a side is no number: Duration `/`, `div` and `mod` a whole number, and Duration / Duration (types/duration/
-/// corpus:"LT P85 Duration Arith"/Duration_Arithmetic), Duration / Decimal, else the refusal. Off the path of the numbers.
+/// Arithmetic where a side is no number: `/`, `div` and `mod` with a Duration on a side (`quotient::duration_divide`), else the refusal.
+/// Off the path of the numbers.
 #[cold]
 #[inline(never)]
 fn arith_not_number(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
-    use Value as V;
-    if let V::Duration(d) = l {
-        if matches!(op, Arith::Div | Arith::IntDiv | Arith::Mod) && (int_of(r).is_some() || matches!(r, V::Duration(_)))
-        {
-            return duration_divide(op, *d, r);
-        }
-        // Duration / Decimal: the Duration counts as its milliseconds and the quotient is a Decimal; a zero divisor
-        // raises DivideByZero (format-evaluate/AxDurationDateTime.al:21 Duration_DividedBy_IntegerAndDecimal,
-        // :53 Duration_DividedBy_ZeroDecimal).
-        if op == Arith::Div {
-            if let V::Decimal(b) = r {
-                if b.is_zero() {
-                    return raise("Attempted to divide by zero.", "AL:DivideByZero");
-                }
-                return whole_quotient((l, Decimal::from(*d), true), (r, *b, false)).map(V::Decimal);
-            }
-        }
+    if let Some(result) = quotient::duration_divide(op, l, r) {
+        return result;
     }
     unsupported(format!(
         "{} of {l} and {r}",
@@ -1229,11 +1172,7 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
         Arith::Add => a.checked_add(b),
         Arith::Sub => a.checked_sub(b),
         Arith::Mul => a.checked_mul(b),
-        // A BigInteger beside a whole number (with a Decimal it is kept to 18 digits above).
-        Arith::Div => {
-            let big = |v: &Value| !any_dec && matches!(v, V::BigInteger(_));
-            return whole_quotient((l, a, big(l)), (r, b, big(r))).map(V::Decimal);
-        }
+        Arith::Div => return whole_quotient((l, a), (r, b)).map(V::Decimal),
         Arith::IntDiv => (a / b).trunc().into(),
         Arith::Mod => Some(a % b),
     }
@@ -1264,25 +1203,6 @@ fn arith_general(op: Arith, l: &Value, r: &Value) -> Result<Value, Signal> {
             .or_else(|_| raise("Arithmetic operation resulted in an overflow.", "AL:Overflow"));
     }
     Ok(V::Decimal(res))
-}
-
-/// Whether `d` has more than 18 significant digits, trailing zeros not counted.
-#[inline]
-pub fn over_18_digits(d: Decimal) -> bool {
-    // A mantissa of at most 18 digits needs no normalize (the hot path of Decimal arithmetic).
-    d.mantissa().unsigned_abs() > 999_999_999_999_999_999
-        && d.normalize().mantissa().unsigned_abs() > 999_999_999_999_999_999
-}
-
-/// A Decimal of more than 18 significant digits rounded at the 18th, half away from zero; a shorter one (trailing zeros
-/// not counted) as it is, with its scale.
-#[inline]
-pub fn keep_18_digits(d: Decimal) -> Decimal {
-    if !over_18_digits(d) {
-        return d;
-    }
-    d.round_sf_with_strategy(18, rust_decimal::RoundingStrategy::MidpointAwayFromZero)
-        .unwrap_or(d)
 }
 
 /// A Char next to a text is a character of it, not a number: `'line1' + S[1] + 'line2'`
@@ -1384,6 +1304,9 @@ pub fn compare_operator(l: &Value, r: &Value, ordered: bool) -> Result<Ordering,
     if let Some(at) = lone_half_beside_other(l, r) {
         return Err(Signal::unsupported(crate::text::unaudited_reason(at)));
     }
+    if crate::unknown_number::same_number(l, r) {
+        return Ok(Ordering::Equal);
+    }
     // A comparison cell of the conversion matrix (`conv`).
     if let Some(o) = crate::conv::compare_cell(l, r, ordered) {
         return o;
@@ -1446,12 +1369,17 @@ fn lone_half_beside_other(l: &Value, r: &Value) -> Option<&'static std::panic::L
     None
 }
 
-/// `<=` and `>=`: as [`compare_operator`], except that two Texts with a lone surrogate half keep main's refusal: the probe
-/// (LtSurrogateHalves.al Ops_cmp_1..10) measures `=`, `<>`, `<` and `>` only.
-pub fn compare_operator_or_equal(l: &Value, r: &Value) -> Result<Ordering, Signal> {
+/// `<`, `<=`, `>` and `>=`: as [`compare_operator`], except that two Texts with a lone surrogate half keep main's refusal for `<=`
+/// and `>=`: the probe (LtSurrogateHalves.al Ops_cmp_1..10) measures `=`, `<>`, `<` and `>` only.
+pub fn ordered_operator(op: Cmp, l: &Value, r: &Value) -> Result<bool, Signal> {
+    if let Some(certain) = crate::unknown_number::compare(op, l, r) {
+        return Ok(certain);
+    }
     match (l, r) {
-        (Value::Text(a), Value::Text(b)) if a.has_lone() || b.has_lone() => Ok(a.cmp(b)),
-        _ => compare_operator(l, r, true),
+        (Value::Text(a), Value::Text(b)) if matches!(op, Cmp::Le | Cmp::Ge) && (a.has_lone() || b.has_lone()) => {
+            Ok(op.holds(a.cmp(b)))
+        }
+        _ => compare_operator(l, r, true).map(|o| op.holds(o)),
     }
 }
 
@@ -1540,6 +1468,14 @@ fn marked_text(v: &Value) -> Option<&str> {
 /// `code-in-range` is Yes; the Text `K` is inside the Text variables `a .. z` and the literals `'A' .. 'z'` and `'a' .. 'Z'`, the Text `k`
 /// inside `'A' .. 'Z'`: corpus:"LT AX Code Compare"/InRange_CodeAndTextMixedCase, InRange_CodeAndTextMixedCase). Char values compare by
 /// number (`'K' in ['a' .. 'z']` is No, `char-range-upper`). Other pairs as [`compare`].
+pub fn range_end(op: Cmp, l: &Value, r: &Value) -> Result<bool, Signal> {
+    match crate::unknown_number::compare(op, l, r) {
+        Some(certain) => Ok(certain),
+        None => compare_range_end(l, r).map(|o| op.holds(o)),
+    }
+}
+
+/// The order [`range_end`] asks for.
 pub fn compare_range_end(l: &Value, r: &Value) -> Result<Ordering, Signal> {
     if matches!(l, Value::Code(_) | Value::Text(_)) || matches!(r, Value::Code(_) | Value::Text(_)) {
         compare_order(l, r)

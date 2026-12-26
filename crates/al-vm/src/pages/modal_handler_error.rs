@@ -12,18 +12,23 @@ impl Session {
     /// on a page with no extension that declares OnQueryClosePage and no subscriber to OnQueryClosePageEvent (a modal page with
     /// open parts is refused in `close_with`).
     pub(super) fn refuse_unpinned_modal_veto(&self, st: &St) -> Result<(), Signal> {
+        if self.modal_veto_unpinned(st) {
+            return unsupported(
+                "a page whose close was refused, with an extension's OnQueryClosePage or a subscriber to its close event (not pinned)",
+            );
+        }
+        Ok(())
+    }
+
+    /// Whether an extension's OnQueryClosePage or a subscriber to the close event takes part in a veto of `st`.
+    pub(super) fn modal_veto_unpinned(&self, st: &St) -> bool {
         let engine = self.engine();
         let object = st.borrow().object as usize;
         let ext_query = page_of(&engine, st)
             .ext_triggers
             .iter()
             .any(|(n, _, _)| n == "onqueryclosepage");
-        if ext_query || engine.events.is_subscribed(object, "onqueryclosepageevent") {
-            return unsupported(
-                "a modal page whose close was refused, with an extension's OnQueryClosePage or a subscriber to its close event (not pinned)",
-            );
-        }
-        Ok(())
+        ext_query || engine.events.is_subscribed(object, "onqueryclosepageevent")
     }
 
     /// A ModalPageHandler that raised an error left its page open: the platform still asks the close, the parts first with

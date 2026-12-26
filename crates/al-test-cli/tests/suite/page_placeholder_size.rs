@@ -1,7 +1,8 @@
-//! ADR-040 amendment 2026-11-12b, point 4: a page compares its row with xRec and with the stored row to see what changed. A
-//! comparison of a placeholder's size with anything but 0 has no answer, so the test that made one is refused, whichever step
-//! made it: an action, a field, a part's row, a modal page under a handler, or the close at the end of the test. Rust tests:
-//! the corpus has no case that puts BC's size on a page.
+//! ADR-040 amendment 2026-11-12b, point 4: a page compares its row with xRec and with the stored row to see what changed, and
+//! `Modify` compares the record with the stored row. A placeholder's size equals a copy of itself (amendment 2026-12-24); a
+//! comparison with another size or number has no answer, so the test that made one is refused, whichever step made it: an action,
+//! a field, a modal page under a handler, the close at the end of the test, or a `Modify`. Rust tests: the corpus has no case
+//! that puts BC's size on a page.
 
 use al_testrun::Outcome;
 
@@ -66,6 +67,7 @@ page 50965 "PSP Card"
         area(Processing)
         {
             action(SetSize) { trigger OnAction() var S: Codeunit "PSP Size"; begin Rec.Amount := S.Size(); end; }
+            action(Refresh) { trigger OnAction() begin CurrPage.Update(); end; }
             action(SetEight) { trigger OnAction() begin Rec.Amount := 8; end; }
         }
     }
@@ -83,6 +85,34 @@ page 50967 "PSP Host"
     PageType = Card;
     SourceTable = "PSP Other";
     layout { area(Content) { field(Id; Rec.Id) { } part(Lines; "PSP Lines") { } } }
+}
+
+// A table without a Blob: two Blobs of a page row are never found equal, so a row that has one is always saved.
+table 50970 "PSP Plain"
+{
+    fields { field(1; Id; Integer) { } field(2; Amount; Integer) { } }
+    keys { key(PK; Id) { } }
+    trigger OnModify()
+    var L: Record "PSP Log";
+    begin
+        L.Id := L.Count() + 1;
+        L.Insert();
+    end;
+}
+
+page 50971 "PSP Plain Card"
+{
+    PageType = Card;
+    SourceTable = "PSP Plain";
+    layout { area(Content) { field(Id; Rec.Id) { } } }
+    actions
+    {
+        area(Processing)
+        {
+            action(SetSize) { trigger OnAction() var S: Codeunit "PSP Size"; begin Rec.Amount := S.Size(); end; }
+            action(Refresh) { trigger OnAction() begin CurrPage.Update(); end; }
+        }
+    }
 }
 
 codeunit 50968 "PSP Tests"
@@ -139,17 +169,6 @@ codeunit 50968 "PSP Tests"
     end;
 
     [Test]
-    procedure PartRowEditedAndLeft()
-    var H: TestPage "PSP Host";
-    begin
-        Seed(true);
-        H.OpenEdit();
-        H.Lines.First();
-        H.Lines.Txt.SetValue('x');
-        H.Lines.Next();
-    end;
-
-    [Test]
     [HandlerFunctions('SetSizeTwiceAndOk')]
     procedure ModalPageUnderHandler()
     var R: Record "PSP Row";
@@ -169,8 +188,42 @@ codeunit 50968 "PSP Tests"
 
 }
 
-// Neighbors that keep main's answers (a session of their own: a refused test taints the tests after it in its codeunit): the
-// same steps with an ordinary number, and a page that only shows a row holding the size.
+// Two sizes with an origin each: the row holds one, an action or the test sets another. A codeunit each, because a refused test
+// taints the tests after it in its codeunit.
+codeunit 50972 "PSP Page Size Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure PageRowSetToAnotherSize()
+    var P: TestPage "PSP Plain Card"; R: Record "PSP Plain"; O: Record "PSP Other"; S: Codeunit "PSP Size";
+    begin
+        O.Id := 1; O.Insert();
+        R.Id := 1; R.Amount := S.Size(); R.Insert();
+        P.OpenEdit();
+        P.SetSize.Invoke();
+        P.Close();
+    end;
+}
+
+codeunit 50973 "PSP Modify Size Tests"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure ModifyWithAnotherSize()
+    var R: Record "PSP Plain"; O: Record "PSP Other"; S: Codeunit "PSP Size";
+    begin
+        O.Id := 1; O.Insert();
+        R.Id := 1; R.Amount := S.Size(); R.Insert();
+        R.Get(1);
+        R.Amount := S.Size();
+        R.Modify();
+    end;
+}
+
+// What runs (a session of its own): the same steps with an ordinary number, a page that only shows a row holding the size, and
+// comparisons of the size with a copy of itself.
 codeunit 50969 "PSP Neighbor Tests"
 {
     Subtype = Test;
@@ -196,6 +249,78 @@ codeunit 50969 "PSP Neighbor Tests"
         P.SetEight.Invoke();
         P.Txt.Value();
         if L.Count() <> 1 then Error('log rows: %1', L.Count());
+    end;
+
+    // The page compares its unedited row with its own copy of it, so it saves nothing.
+    [Test]
+    procedure UpdateOfUneditedRowHoldingTheSize()
+    var P: TestPage "PSP Plain Card"; L: Record "PSP Log"; R: Record "PSP Plain"; S: Codeunit "PSP Size";
+    begin
+        L.DeleteAll();
+        R.DeleteAll();
+        R.Id := 1; R.Amount := S.Size(); R.Insert();
+        P.OpenEdit();
+        P.GoToRecord(R);
+        P.Refresh.Invoke();
+        if P.Id.Value() <> '1' then Error('id: %1', P.Id.Value());
+        P.Close();
+        if L.Count() <> 0 then Error('log rows: %1', L.Count());
+    end;
+
+    local procedure RowsLoggedByUpdate(WithSize: Boolean): Integer
+    var P: TestPage "PSP Card"; L: Record "PSP Log"; R: Record "PSP Row";
+    begin
+        Seed(WithSize);
+        R.Get(1);
+        P.OpenEdit();
+        P.GoToRecord(R);
+        P.Refresh.Invoke();
+        P.Close();
+        exit(L.Count());
+    end;
+
+    // A row with a Blob goes through Modify: the size gives what an ordinary number gives.
+    [Test]
+    procedure UpdateOfUneditedBlobRow()
+    var Ordinary: Integer; Held: Integer;
+    begin
+        Ordinary := RowsLoggedByUpdate(false);
+        Held := RowsLoggedByUpdate(true);
+        if Held <> Ordinary then Error('log rows: %1 and %2', Held, Ordinary);
+    end;
+
+    // BC 28.5, probe cell w3 "PartRowEditedAndLeft": 1 log row, row 1 has the text and its Amount, row 2 is unchanged.
+    [Test]
+    procedure PartRowEditedAndLeft()
+    var H: TestPage "PSP Host"; L: Record "PSP Log"; R: Record "PSP Row"; Before: Integer;
+    begin
+        Seed(true);
+        R.Get(1);
+        Before := R.Amount;
+        H.OpenEdit();
+        H.Lines.First();
+        H.Lines.Txt.SetValue('x');
+        H.Lines.Next();
+        if L.Count() <> 1 then Error('log rows: %1', L.Count());
+        R.Get(1);
+        if R.Txt <> 'x' then Error('text: %1', R.Txt);
+        if R.Amount <> Before then Error('another amount');
+        R.Get(2);
+        if (R.Txt <> '') or (R.Amount <> 7) then Error('row 2: %1 %2', R.Txt, R.Amount);
+    end;
+
+    // Modify compares the record with the stored row, which holds the size it was given.
+    [Test]
+    procedure ModifyOfRowHoldingTheSize()
+    var R: Record "PSP Plain"; Before: Integer; S: Codeunit "PSP Size";
+    begin
+        R.DeleteAll();
+        R.Id := 1; R.Amount := S.Size(); R.Insert();
+        Before := R.Amount;
+        R.Get(1);
+        R.Modify();
+        R.Get(1);
+        if R.Amount <> Before then Error('another amount');
     end;
 
     [Test]
@@ -232,7 +357,6 @@ fn placeholder_size_compared_by_a_page_refuses_the_test() {
         "ActionTwiceThenFieldRead",
         "ActionThenSetValueAndClose",
         "ActionThenTestEnds",
-        "PartRowEditedAndLeft",
         "ModalPageUnderHandler",
     ]
     .iter()
@@ -245,8 +369,23 @@ fn placeholder_size_compared_by_a_page_refuses_the_test() {
 }
 
 #[test]
-fn placeholder_size_leaves_pages_that_compare_no_size() {
+fn a_page_row_and_modify_refuse_two_sizes() {
+    for (codeunit, test) in [
+        ("PSP Page Size Tests", "PageRowSetToAnotherSize"),
+        ("PSP Modify Size Tests", "ModifyWithAnotherSize"),
+    ] {
+        let all = al_testkit::outcomes_in(SRC, codeunit);
+        assert!(
+            matches!(outcome_of(&all, test), Outcome::NotRun(why) if why.contains(SIZE)),
+            "{all:?}"
+        );
+    }
+}
+
+#[test]
+fn placeholder_size_equals_its_copy_in_a_page_row_and_in_modify() {
     let all = al_testkit::outcomes_in(SRC, "PSP Neighbor Tests");
-    assert_eq!(outcome_of(&all, "OrdinaryNumberTwice"), &Outcome::Pass);
-    assert_eq!(outcome_of(&all, "ViewOfRowHoldingTheSize"), &Outcome::Pass);
+    assert_eq!(all.len(), 6);
+    let wrong: Vec<_> = all.iter().filter(|(_, o)| *o != Outcome::Pass).collect();
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }

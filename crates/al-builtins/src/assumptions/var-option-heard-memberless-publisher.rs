@@ -1,0 +1,11 @@
+VarOptionHeardMemberlessPublisher => {
+    id: "var-option-heard-memberless-publisher",
+    assumed: "An `IntegrationEvent(false, false)` of a codeunit, not isolated, whose one `var` Option parameter has no members, called directly from a procedure of a codeunit or a table (no trigger, no attribute but `Test`) and heard by subscribers of codeunits that take the parameter by `var` without members or do not take it, static or `Manual` and bound (once, twice, or beside a static one), handed a variable with members holding one of them: the subscriber reads the caller's member, and the variable takes back the ordinal the subscribers left with its own members, a by-value parameter of the caller keeping what it was passed. Callers: a local, a parameter by value or by `var`, a named return value, a global, a field of a record variable (a temporary record too; a field of an element of a record array refuses, and so does a field with another number of captions than members), an array element. A `var` parameter also hands a number outside the members. Every one of these callers takes back a number outside the members that the subscribers left (no cell measures that for a field with captions). A call that ends in an error keeps what the subscribers wrote before it. A `Manual` subscriber that is not bound hears nothing. Refused: a publisher that is a page; a number outside the members handed by another caller than a `var` parameter; a subscriber that declares the parameter with members or takes it by value; another event contract.",
+    tests: "Local BC of the middle of the three supported majors, standalone app of 48 tests (each 7 subscriber behaviors): static and bound manual subscribers answer alike for a local, a by-value parameter (also handed twice), a global, a `var` parameter, a named return value, a local record field and a local array element, writes of a member, past the members and below 0 included; a manual subscriber never bound, or unbound again, does not run.",
+    probe: "Corpus pull request 2651 (open, al-runner issue 11408). Pinned already for a static subscriber that writes a member: tests/al-language/types/enum-option/OptionVarMemberlessDirectCallers.al:160-534.",
+    awaiting: Awaiting {
+        issues: &[11408],
+        cases: &[r#"corpus-pr2651:"OVM Direct Callers Tests""#],
+        since: "2026-12-23",
+    },
+}

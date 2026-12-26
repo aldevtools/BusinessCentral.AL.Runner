@@ -14,7 +14,7 @@ fn read_at_end(s: &mut InState, byte: bool) -> bool {
 
 /// A `ReadText(Text)` from `from` that left the stream at `pos`.
 fn read_text(s: &mut InState, from: usize, pos: usize) {
-    s.pos = pos;
+    s.pos.set(pos);
     s.note_whole_read_text(from, false);
 }
 
@@ -78,7 +78,7 @@ fn a_read_that_hit_the_end_after_the_read_text_makes_it_main_s_end() {
 fn a_reset_clears_the_end_the_read_text_set_and_nothing_else() {
     let mut s = stream(b"hello");
     read_text(&mut s, 0, 5);
-    s.pos = 0;
+    s.pos.set(0);
     s.moved_by_call();
     assert!(!s.hit_end && s.moved_by_call);
     let mut ended_by_a_read = stream(b"hello");
@@ -90,7 +90,7 @@ fn a_reset_clears_the_end_the_read_text_set_and_nothing_else() {
 #[test]
 fn only_a_resource_stream_and_a_temp_blob_stream_are_measured_sources() {
     let whole = |mut s: InState, temp_blob: bool| {
-        s.pos = 5;
+        s.pos.set(5);
         s.note_whole_read_text(0, temp_blob);
         s.hit_end
     };

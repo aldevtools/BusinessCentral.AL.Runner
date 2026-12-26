@@ -326,7 +326,7 @@ impl Session {
                     if self.global_language() != *n {
                         self.events.caption_context_revision += 1;
                     }
-                    self.set_language(*n);
+                    self.set_language_in_call(*n);
                     Ok(Value::Null)
                 }
                 other => unsupported(format!(
@@ -498,9 +498,10 @@ pub(crate) fn changed(t: &al_data::TableDef, stored: &[Value], buffer: &[Value])
         }
         match (&stored[i], &buffer[i]) {
             (Value::Blob(a), Value::Blob(b)) => {
+                al_builtins::stream_live_view::look_at_left(&b.borrow());
                 b.borrow().written || (!std::sync::Arc::ptr_eq(a, b) && a.borrow().bytes != b.borrow().bytes)
             }
-            (a, b) => al_builtins::ops::compare(a, b).map_or(true, |o| o != std::cmp::Ordering::Equal),
+            (a, b) => !same_value(a, b),
         }
     })
 }
@@ -524,6 +525,13 @@ pub(crate) fn stamp_copied_row(t: &al_data::TableDef, row: &mut [Value], at: &Va
         row,
         &[(SYSTEM_CREATED_AT, at.clone()), (SYSTEM_MODIFIED_AT, at.clone())],
     );
+}
+
+/// Whether the values `a` and `b` of one field are the same, for a page that compares its row and for a `Modify` that compares the
+/// record with the stored row. A placeholder's size and its copy are (ADR-040, accepted 2026-12-24: `unknown_number::same_number`);
+/// any other unknown pair has no answer, and the comparison refuses the test (`placeholder_output::size_order`).
+pub(crate) fn same_value(a: &Value, b: &Value) -> bool {
+    al_builtins::unknown_number::same_number(a, b) || al_builtins::ops::compare(a, b).is_ok_and(|o| o.is_eq())
 }
 
 impl Session {
@@ -622,7 +630,7 @@ impl Session {
     }
 
     /// Writes system fields only (`values` by id): never RelationFieldNo (field 22), so no mark is at stake
-    /// (`relation_field_no_readers::al_write`); `unstamp` gives back the same fields.
+    /// (`assumed_value::al_write`); `unstamp` gives back the same fields.
     fn write_stamps(&mut self, t: &al_data::TableDef, rec: &crate::records::Rec, values: &[(u32, Value)]) -> Replaced {
         write_fields(t, &mut rec.borrow_mut().fields, values)
     }

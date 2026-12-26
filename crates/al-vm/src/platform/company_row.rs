@@ -28,9 +28,9 @@ impl Session {
         let Some(t) = loaded else {
             return Ok(CompanyRow::NotLoaded);
         };
-        let name_at = pos(&t, 1);
+        let name_at = pos(&t, 1)?;
         let filters = [al_builtins::filter::FieldFilter {
-            typed_equal_ends: false,
+            equal_ends: None,
             lang: al_builtins::filter::filter_language(),
             field: name_at,
             expr: al_builtins::filter::FilterExpr::Eq(Value::Text(name.to_string().into())),
@@ -43,7 +43,7 @@ impl Session {
             ascending: true,
             after: None,
         };
-        let id_at = pos(&t, 2_000_000_000);
+        let id_at = pos(&t, 2_000_000_000)?;
         // The filter ignores case; the row must carry the name as written.
         let Some(row) = self.store.next(&self.cx, &t, &scan).map_err(err)? else {
             return Ok(CompanyRow::Missing);

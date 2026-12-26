@@ -285,20 +285,38 @@ const OWN_VALIDATE_CELLS: [OwnValidateCell; 11] = [
     },
 ];
 
-/// The Base Application tables (by id) whose row of a `DeleteAll` in an [`OwnValidateCell`] the cells also measure with
-/// an `OnBeforeDeleteEvent` subscriber outside Microsoft's apps: Sales Header, Your Reference assigned, validated or
-/// only read (XRecOwnValidateTests.al `SalesHeader_DeleteAll_SubscriberAssigns` :2557,
-/// `SalesHeader_DeleteAll_SubscriberValidates` :2574, `SalesHeader_DeleteAll_SubscriberReads` :2594: `SH.INC r=XOV51|
-/// x=XOV51|XOVA1|`, the row as read; `write_call_xrec.rs` `RowSubscriberFacts::layout`).
-const SUBSCRIBER_ROW_TABLES: [u32; 1] = [36];
+/// A Base Application table whose row of a `DeleteAll` in an [`OwnValidateCell`] the cells also measure with an
+/// `OnBeforeDeleteEvent` subscriber outside Microsoft's apps (`write_call_xrec.rs` `RowSubscriberFacts`).
+struct SubscriberRowTable {
+    table: u32,
+    /// The cells also run a subscriber that writes Rec or runs a record method on it; where it does not hold, such an
+    /// act keeps main's answer.
+    acts: bool,
+}
 
-/// The field id of Sales Header's `No.` (Base Application table 36).
-const SALES_HEADER_NO: u32 = 3;
+/// The field id of `No.` in the tables of [`SUBSCRIBER_ROW_TABLES`].
+const HEADER_NO: u32 = 3;
+
+const SUBSCRIBER_ROW_TABLES: [SubscriberRowTable; 2] = [
+    // Sales Header, Your Reference assigned, validated or only read: XRecOwnValidateTests.al
+    // `SalesHeader_DeleteAll_SubscriberAssigns` :2557, `SalesHeader_DeleteAll_SubscriberValidates` :2574,
+    // `SalesHeader_DeleteAll_SubscriberReads` :2594: `SH.INC r=XOV51| x=XOV51|XOVA1|`, the row as read.
+    SubscriberRowTable { table: 36, acts: true },
+    // Purchase Header: `PurchaseHeader_DeleteAll` :395 (`PH.INC r=XOV51| x=XOV51|XOVA1|` :411) runs beside a subscriber
+    // outside Microsoft's apps (the cell's is in another app) that does nothing to Rec there:
+    // tests/al-language-xapp-b/XsvXbSubs.al:169-177 at corpus ae228e042. One that only reads a field of Rec is served
+    // as that one, a chain of two measured steps: reading is no act on Purchase Header
+    // (`PurchaseHeader_Delete_True_SubReadsField`, XRecMsTablesTests.al:2862 at corpus ae228e042, a `Delete(true)`),
+    // and a reading subscriber in a `DeleteAll` leaves the row as read (`SalesHeader_DeleteAll_SubscriberReads`,
+    // XRecOwnValidateTests.al:2594, Sales Header).
+    SubscriberRowTable { table: 38, acts: false },
+];
 
 /// The filters of the caller of a `DeleteAll` in the cells of XRecOwnValidateTests.al that run on a table the corpus
 /// app's `OnBeforeDeleteEvent` subscriber ("LT XOV Del Subs", XRecOwnValidateObjects.al:1732-1876) subscribes to: "LT XOV
-/// T0", T1, TV, TV1, S0, S1 and Sales Header ([`subscriber_caller`]). Every other caller keeps main's answer where such a
-/// subscriber runs.
+/// T0", T1, TV, TV1, S0, S1 and Sales Header, and on Purchase Header, where one outside
+/// Microsoft's apps runs (the cell's is in another app, XsvXbSubs.al:169-177)
+/// ([`SUBSCRIBER_ROW_TABLES`], [`subscriber_caller`]). Every other caller keeps main's answer where such a subscriber runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SubscriberCaller {
     /// No filter: `T1_DeleteAll_NoFilter` :887, `TV_DeleteAll_NoCallerFilter_SetRangeInTrigger` :2269,
@@ -313,25 +331,26 @@ enum SubscriberCaller {
     /// `SetRange` of one value on a field outside that key: `SetRange(Mode, RowMode)` in
     /// `TV_DeleteAll_CallerOffKey_SetRangeInTrigger` :2238, `TV_DeleteAll_CallerOffKey_SetFilterInTrigger` :2253.
     OtherFieldValue,
-    /// On Sales Header, `SetFilter` of a wildcard on `No.`: `SetFilter("No.", 'XOV5*')` in `SalesHeader_DeleteAll` :336
-    /// and `SalesHeader_DeleteAll_Subscriber{Assigns,Validates,Reads}` :2557, :2574, :2594.
+    /// On Sales Header, `SetFilter` of a wildcard on `No.`: `SetFilter("No.", 'XOV5*')` in `SalesHeader_DeleteAll` :336,
+    /// `SalesHeader_DeleteAll_Subscriber{Assigns,Validates,Reads}` :2557, :2574, :2594; on Purchase Header the same in
+    /// `PurchaseHeader_DeleteAll` :395.
     NoWildcard,
 }
 
-/// Which [`SubscriberCaller`] `c`, the caller of a `DeleteAll` on table `t` (Sales Header: `sales_header`), stands as,
-/// every filter in the standard filter group; `None` for every other (more filters, another field or form, `A|B`).
-fn subscriber_caller(c: &RecordState, t: &TableDef, sales_header: bool) -> Option<SubscriberCaller> {
+/// Which [`SubscriberCaller`] `c`, the caller of a `DeleteAll` on table `t` (`header`: one of [`SUBSCRIBER_ROW_TABLES`]), stands
+/// as, every filter in the standard filter group; `None` for every other (more filters, another field or form, `A|B`).
+fn subscriber_caller(c: &RecordState, t: &TableDef, header: bool) -> Option<SubscriberCaller> {
     if c.filter_group != 0 {
         return None;
     }
     let [f] = c.filters.as_slice() else {
-        return (c.filters.is_empty() && !sales_header).then_some(SubscriberCaller::NoFilter);
+        return (c.filters.is_empty() && !header).then_some(SubscriberCaller::NoFilter);
     };
     if f.group != 0 {
         return None;
     }
-    if sales_header {
-        let no = t.fields.get(f.field).is_some_and(|d| d.id == SALES_HEADER_NO);
+    if header {
+        let no = t.fields.get(f.field).is_some_and(|d| d.id == HEADER_NO);
         return (no && matches!(f.expr, FilterExpr::Like(_, false))).then_some(SubscriberCaller::NoWildcard);
     }
     let [key] = t.keys[0].as_slice() else {
@@ -1201,17 +1220,22 @@ impl Session {
         let as_t_cells = t_layout && !c.temporary;
         // An OnBeforeDeleteEvent subscriber outside Microsoft's apps: the corpus app's ("LT XOV Del Subs",
         // XRecOwnValidateObjects.al:1732-1876) runs on every row of the T0, T1, TV, TV1, S0,
-        // S1 and Sales Header cells, doing nothing to Rec outside the SB cells: under the callers of `SubscriberCaller`,
+        // S1 and Sales Header cells (a subscriber outside
+        // Microsoft's apps on Purchase Header, `SUBSCRIBER_ROW_TABLES`; the cell's is in another app,
+        // XsvXbSubs.al:169-177), doing nothing to Rec
+        // outside the SB cells: under the callers of `SubscriberCaller`,
         // also on a temporary record (`T0_DeleteAll_Range_Temporary` :1012) and in a row that entered with an earlier
         // row's view (`TV_DeleteAll_SetFilterInTrigger` :1718, row 2). Its acts on Rec (`write_call_xrec.rs`
         // `RowSubscribers`) are measured as the SB cells run them (:2357-:2700): on a normal record, in a row that
         // entered with the caller's view ([`EnteredView::Callers`]), under their caller (`KeyRange`, `NoWildcard`).
-        let sales_header = layout.is_none()
-            && (self.own_validate_cell(table, CallKind::Delete, true, c.temporary))
-                .is_some_and(|cell| SUBSCRIBER_ROW_TABLES.contains(&cell.table));
-        let caller_state = subscriber_caller(&c, t, sales_header);
-        let subscriber_layout = (t_layout || sales_header) && caller_state.is_some();
+        let header = (layout.is_none())
+            .then(|| self.own_validate_cell(table, CallKind::Delete, true, c.temporary))
+            .flatten()
+            .and_then(|cell| SUBSCRIBER_ROW_TABLES.iter().find(|m| m.table == cell.table));
+        let caller_state = subscriber_caller(&c, t, header.is_some());
+        let subscriber_layout = (t_layout || header.is_some()) && caller_state.is_some();
         let subscriber_acts = subscriber_layout
+            && header.is_none_or(|m| m.acts)
             && !c.temporary
             && entered_callers
             && matches!(
@@ -1357,7 +1381,7 @@ impl Session {
             };
             x.borrow_mut().unpinned_buffer = Some(miss.map_or_else(ExtXrecMiss::mark, |()| XREC_OF_INSERT_DELETE_CALL));
             if measured && order_on_read {
-                x.borrow_mut().buffer_assumption = Some(Assumption::SameAppTableExtOrderById);
+                x.borrow_mut().buffer_assumption = Some(Assumption::SameAppTableExtOrderById.into());
             }
             let handed = if measured {
                 live.view_touched.flag_handed_xrec(&mut x.borrow_mut());

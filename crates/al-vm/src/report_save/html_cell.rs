@@ -39,6 +39,8 @@ pub(super) const HTML_HASH_CELL: Facts = Facts {
     sole_layout: true,
     own_layout: true,
     init_triggers: false,
+    // One data item is no tree (`fact_report::stated_tree`).
+    stated_tree: false,
     custom: false,
     company_build: false,
     listed: false,

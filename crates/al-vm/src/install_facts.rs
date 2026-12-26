@@ -92,7 +92,7 @@ fn holds_install_stamp(store: &MemStore, cx: &AccessContext, t: &TableDef, field
                 Some(datetime_of_unix_millis(run.end)),
             ),
             group: 0,
-            typed_equal_ends: false,
+            equal_ends: None,
         };
         let scan = Scan {
             key: 0,

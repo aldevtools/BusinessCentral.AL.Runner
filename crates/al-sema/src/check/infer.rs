@@ -876,6 +876,12 @@ impl<'a> Checker<'a> {
     ) -> Ty {
         let e = self.infer(sc, target);
         if let E::Callable(c) = &e {
+            if plain && self.measured_assign_call(sc, target, rhs, c) {
+                let r = target.text_range();
+                self.types
+                    .insert((sc.file, r.start().into(), r.end().into()), Ty::Unknown);
+                return Ty::Unknown;
+            }
             let visible: Vec<&Cand> = c.iter().filter(|c| c.hidden.is_none()).collect();
             // A bare name is an assignment call only for a global builtin whose assignment form is the call (`Sleep := 1`,
             // corpus:"Probe Property Assign Forms"/Y29_Collections_Text_Sleep_AssignForms); a bare procedure name keeps its own resolution (lowering).
@@ -2394,7 +2400,7 @@ fn alc_param_type(t: &Ty) -> Option<String> {
 }
 
 /// Whether `recv` is the bare name `CurrPage` and no variable of that name hides it.
-fn is_currpage(sc: &Scope, recv: &SyntaxNode) -> bool {
+pub(super) fn is_currpage(sc: &Scope, recv: &SyntaxNode) -> bool {
     recv.kind() == SyntaxKind::NameRef
         && name_of(recv).eq_ignore_ascii_case("CurrPage")
         && !sc.vars.iter().any(|frame| frame.contains_key("currpage"))

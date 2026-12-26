@@ -173,6 +173,8 @@ impl Session {
             && top
             && no_other_calls
             && list_part
+            // A part without a source table holds no row and has no Rec to ask.
+            && self.has_source(&part)
             && Self::in_primary_key_ascending(&self.page_rec(&part).borrow())
             && Self::holds_moved_rec_row(&part)
             && self.moved_rec_part_measured_as(&part, linked_list))

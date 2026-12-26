@@ -1,7 +1,8 @@
 //! `<Comma,x>` in a format string: the one owner of the rule "a trailing `<Comma,x>` element writes nothing and sets the
-//! decimal point", for the pinned rows of [`PINNED_END`] and for the assumed cells of corpus PR 1842 (al-runner issues 10006
-//! and 10007; open; format-evaluate/format-comma/, codeunits 74380-74384; the three local majors gave the same values) that
-//! the pinned strings of `comma_template`, `time_comma` and the `<Precision,A:B>` gate refuse. Assumption `format-comma-point`.
+//! decimal point", for the pinned rows of [`PINNED_END`] and for the rows of [`CELLS`], which the pinned strings of
+//! `comma_template`, `time_comma` and the `<Precision,A:B>` gate refuse (al-runner issues 10006 and 10007; codeunits 74380-74384
+//! in format-evaluate/format-comma/: corpus:"FC Comma Decimal", corpus:"FC Comma Integer", corpus:"FC Comma Date And Time",
+//! corpus:"FC Comma DateTime" and corpus:"FC Comma Language").
 //!
 //! The rule the cells show, one for every type:
 //! - A `<Comma,x>` element with exactly one character x writes nothing. The text is the text of the string without its
@@ -17,14 +18,14 @@
 //! - The language does not change the text (FormatCommaLanguage.al:31-515, GlobalLanguage 1031 and 1036).
 //!
 //! Entry: [`serve`], only for the measured (type, string, language) rows of [`CELLS`], Length 0, no field places, no report
-//! region, and no closing date. [`pinned_end`] is the pinned Decimal rows (no assumption). Everything else keeps main's path.
+//! region, and no closing date. [`pinned_end`] is the pinned Decimal rows. Everything else is left to the caller.
 
 use super::{INVALID_FORMAT_MARK, format_pieces, write_point};
 use crate::format::FormatCtx;
 use crate::value::Value;
 use rust_decimal::{Decimal, RoundingStrategy};
 
-/// The value types of the probe.
+/// The value types of the measured rows.
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
     Decimal,
@@ -56,7 +57,7 @@ macro_rules! hms {
     };
 }
 
-/// The measured rows main refuses: the types, the exact format string and the languages it was measured under.
+/// The measured rows the caller's own strings refuse: the types, the exact format string and the languages it was measured under.
 const CELLS: &[(&[Kind], &str, &[i32])] = &[
     // FormatCommaDecimal.al:33-117 and FormatCommaInteger.al:32-740 (1234.5678, negatives, zero, whole numbers, 0.5, 0.0005,
     // 99999.9996, 1234567.891; Integer and BigInteger 1234, -1234, 0 and the maximum).
@@ -133,34 +134,30 @@ const CELLS: &[(&[Kind], &str, &[i32])] = &[
 ];
 
 /// The Decimal strings that end in one `<Comma,x>` element and that the corpus pins: the string without the element, the
-/// characters x measured after it, and whether only Length 0 is pinned.
-const PINNED_END: &[(&str, &[char], bool)] = &[
-    ("<Sign><Integer><Decimals>", &['.', ','], false),
+/// characters x measured after it. A number reaches the strings only without a length (`formatstr::format_with_places`).
+const PINNED_END: &[(&str, &[char])] = &[
+    ("<Sign><Integer><Decimals>", &['.', ',']),
     // corpus:"LT FCM Tests" Format_SignIntegerDecimalsWidth3Comma_Lang1033/_Lang2055/_Lang1031 (BC 27, 28, 29): width 3
-    // includes the point; a longer fraction is `***`, not rounded. Only Length 0 is pinned.
-    ("<Sign><Integer><Decimals,3>", &['.'], true),
-    ("<Decimals>", &['.'], false),
+    // includes the point; a longer fraction is `***`, not rounded.
+    ("<Sign><Integer><Decimals,3>", &['.']),
+    ("<Decimals>", &['.']),
     // TP_Format_PrecisionStrings on corpus branch al-runtime-rs-staging-pub-tp (`p2comma.`, `p2comma,`, `p2thousand`):
     // `1,234,50` for `<Precision,2:2><Integer Thousand><Decimals><Comma,,>` of 1234.5.
-    ("<Precision,2:2><Sign><Integer><Decimals>", &['.', ','], false),
-    ("<Precision,2:2><Integer Thousand><Decimals>", &[','], false),
+    ("<Precision,2:2><Sign><Integer><Decimals>", &['.', ',']),
+    ("<Precision,2:2><Integer Thousand><Decimals>", &[',']),
     // TQ_Format_PrecisionComma on corpus branch al-runtime-rs-staging-pub-tq: `1235`, `1,234.568`, `1234,568` of 1234.56789.
-    ("<Precision,0:0><Integer><Decimals>", &[','], false),
-    ("<Precision,1:3><Integer Thousand><Decimals>", &['.'], false),
+    ("<Precision,0:0><Integer><Decimals>", &[',']),
+    ("<Precision,1:3><Integer Thousand><Decimals>", &['.']),
     // Corpus master (corpus PR 871: corpus:"LT NP4 Format Json" NP4_Format_Precision33_CommaDot, _OtherCommaChars): the
     // character after `Comma,` is the decimal point, whatever it is (`1234;568`, `1234 568`, `1234x568`).
-    (
-        "<Precision,3:3><Sign><Integer><Decimals>",
-        &[',', '.', ';', ' ', 'x'],
-        false,
-    ),
-    ("<Precision,0:3><Sign><Integer><Decimals>", &['.'], false),
-    ("<Precision,3:5><Sign><Integer><Decimals>", &['.'], false),
-    ("<Precision,3:3><Sign><Integer Thousand><Decimals>", &['.'], false),
+    ("<Precision,3:3><Sign><Integer><Decimals>", &[',', '.', ';', ' ', 'x']),
+    ("<Precision,0:3><Sign><Integer><Decimals>", &['.']),
+    ("<Precision,3:5><Sign><Integer><Decimals>", &['.']),
+    ("<Precision,3:3><Sign><Integer Thousand><Decimals>", &['.']),
     // Corpus master (corpus PR 886) corpus:"LT Y7 Format Prec 0:3 Comma"/Y7_Prec03_Sign_IntegerThousand_Decimals_Comma,
     // Y7_Prec03_Integer_Decimals_Comma: with `<Integer Thousand>` and without `<Sign>`.
-    ("<Precision,0:3><Sign><Integer Thousand><Decimals>", &['.'], false),
-    ("<Precision,0:3><Integer><Decimals>", &['.'], false),
+    ("<Precision,0:3><Sign><Integer Thousand><Decimals>", &['.']),
+    ("<Precision,0:3><Integer><Decimals>", &['.']),
 ];
 
 /// The string without its `<Comma,..>` elements, and per element its character and the length of the text before it (the
@@ -186,14 +183,10 @@ fn split(template: &str) -> Result<Elements, ()> {
 }
 
 /// The pinned Decimal rows of [`PINNED_END`]: the string without its one trailing element, and x.
-pub(super) fn pinned_end(template: &str, length: i32) -> Option<(String, char)> {
+pub(super) fn pinned_end(template: &str) -> Option<(String, char)> {
     let (plain, elements) = split(template).ok()?;
     let [(x, at)] = elements[..] else { return None };
-    (at == plain.len()
-        && PINNED_END
-            .iter()
-            .any(|(p, xs, length0)| *p == plain && xs.contains(&x) && (length == 0 || !length0)))
-    .then_some((plain, x))
+    (at == plain.len() && PINNED_END.iter().any(|(p, xs)| *p == plain && xs.contains(&x))).then_some((plain, x))
 }
 
 /// The `<Precision,A:B>` pairs of the rows that the pinned gate in `numeric_of` does not take.
@@ -224,7 +217,7 @@ fn measured(v: &Value, length: i32, template: &str, places: (u32, bool), ctx: &d
         && !negative_to_zero(v, template)
 }
 
-/// A negative Decimal that `<Precision,A:B>` rounds to zero: no cell has one (the probe's negatives are -0.5 and -1234.5678).
+/// A negative Decimal that `<Precision,A:B>` rounds to zero: no cell has one (the measured negatives are -0.5 and -1234.5678).
 fn negative_to_zero(v: &Value, template: &str) -> bool {
     let Value::Decimal(d) = v else { return false };
     let Some(max) = template
@@ -240,7 +233,7 @@ fn negative_to_zero(v: &Value, template: &str) -> bool {
         && d.round_dp_with_strategy(max, RoundingStrategy::MidpointAwayFromZero) == Decimal::ZERO
 }
 
-/// `Format(v, 0, template)` for a measured row, else `None` (main's path answers or refuses it).
+/// `Format(v, 0, template)` for a measured row, else `None` (the caller answers or refuses it).
 pub(super) fn serve(
     v: &Value,
     length: i32,
@@ -253,7 +246,6 @@ pub(super) fn serve(
     }
     let invalid = || Err(format!("{INVALID_FORMAT_MARK}{template}"));
     let Ok((stripped, elements)) = split(template) else {
-        crate::assumptions::assume(crate::assumptions::Assumption::FormatCommaPoint);
         return Some(invalid());
     };
     let mut point = '.';
@@ -264,14 +256,13 @@ pub(super) fn serve(
             return None;
         }
     }
-    crate::assumptions::assume(crate::assumptions::Assumption::FormatCommaPoint);
-    Some(format_pieces(v, 0, &stripped, places, PRECISION_PAIRS, ctx).map(|out| write_point(out, point)))
+    Some(format_pieces(v, 0, &stripped, places, PRECISION_PAIRS, ctx).map(|out| write_point(out, Some(point), ctx)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assumptions::{Assumption, clear_hits, take_hits};
+    use crate::assumptions::{clear_hits, take_hits};
 
     /// A session with a language and, optionally, a report format region.
     struct Session(i32, Option<&'static str>);
@@ -296,11 +287,7 @@ mod tests {
     ) -> Option<Result<String, String>> {
         clear_hits();
         let r = serve(v, length, template, places, ctx);
-        assert_eq!(
-            take_hits().is_empty(),
-            r.is_none(),
-            "{template}: flagged exactly when served"
-        );
+        assert!(take_hits().is_empty(), "{template}: marks no assumption");
         r
     }
 
@@ -324,22 +311,21 @@ mod tests {
         let en = Session(1033, None);
         let before = "<Precision,2:3><Sign><Integer><Comma,,><Decimals>";
         assert_eq!(run(&dec("1234.5678"), 0, before, (0, false), &en), None);
-        assert_eq!(pinned_end(before, 0), None);
-        assert_eq!(pinned_end("<Sign><Integer><Decimals,3><Comma,.>", 5), None);
+        assert_eq!(pinned_end(before), None);
         assert_eq!(
-            pinned_end("<Sign><Integer><Decimals><Comma,.><Comma,,>", 0),
+            pinned_end("<Sign><Integer><Decimals><Comma,.><Comma,,>"),
             None,
             "two trailing elements are not a pinned row"
         );
         assert_eq!(
-            pinned_end("<Precision,3:3><Sign><Integer><Decimals><Comma,;>", 0),
+            pinned_end("<Precision,3:3><Sign><Integer><Decimals><Comma,;>"),
             Some(("<Precision,3:3><Sign><Integer><Decimals>".into(), ';'))
         );
     }
 
-    /// The reporters' strings (FormatCommaDecimal.al:33, :147; FormatCommaDateTimeValue.al:32) run flagged.
+    /// The reporters' strings (FormatCommaDecimal.al:33, :147; FormatCommaDateTimeValue.al:32) run unmarked.
     #[test]
-    fn the_reported_strings_run_flagged() {
+    fn the_reported_strings_run_unmarked() {
         let en = Session(1033, None);
         let p23 = "<Precision,2:3><Sign><Integer><Decimals><Comma,.>";
         assert_eq!(run(&dec("12.5"), 0, p23, (0, false), &en), Some(Ok("12.50".into())));
@@ -360,7 +346,6 @@ mod tests {
             run(&dt, 0, iso, (0, false), &en),
             Some(Ok("2024-03-05T14:30:59.123Z".into()))
         );
-        assert_eq!(take_hits(), Vec::<Assumption>::new());
     }
 
     /// The facts the entry reads besides the row: a length, field places, a report region, a language the row was not

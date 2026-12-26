@@ -1,7 +1,7 @@
-//! The refusals and marks of the XmlPort export of a text element column (VariableText) and of a root table element with
+//! The refusals, marks and two texts of the XmlPort export of a text element column (VariableText) and of a root table element with
 //! MaxOccurs = Once and MinOccurs = Zero (al-runner issue 6924; corpus PR 2016, XpTextTableDelimiterAndStates.al and
 //! XpRootTableOnceZeroRows.al). The values are the neighbor app's and the corpus cases'; this file reaches the refusal texts and the
-//! assumption marks, which no corpus case can.
+//! assumption marks, which no corpus case can. The two texts are the ones BC 28.5 wrote for exactly these ports.
 
 use al_builtins::assumptions::Assumption;
 use al_testkit::outcomes_and_marks_in;
@@ -92,8 +92,9 @@ xmlport 50108 "RootTextUnbounded"
 }
 "#;
 
-/// One test codeunit per port: a refused test leaves its state to the next one of the same codeunit.
-fn codeunit(name: &str, port: &str, rows: u32) -> String {
+/// One test codeunit per port: a refused test leaves its state to the next one of the same codeunit. `check` runs after the
+/// export.
+fn codeunit(name: &str, port: &str, rows: u32, check: &str) -> String {
     format!(
         r#"
 codeunit 50199 "{name}"
@@ -106,6 +107,9 @@ codeunit 50199 "{name}"
         R: Record "Row";
         TempBlob: Record "Blob" temporary;
         OutS: OutStream;
+        InS: InStream;
+        Data: Text;
+        CrLf: Text[2];
         i: Integer;
     begin
         for i := 1 to {rows} do begin
@@ -114,6 +118,7 @@ codeunit 50199 "{name}"
         end;
         TempBlob.Data.CreateOutStream(OutS);
         Xmlport.Export(Xmlport::"{port}", OutS);
+        {check}
     end;
 }}
 "#
@@ -121,12 +126,27 @@ codeunit 50199 "{name}"
 }
 
 fn run(port: &str, rows: u32) -> (Outcome, Vec<Assumption>) {
+    run_checked(port, rows, "")
+}
+
+fn run_checked(port: &str, rows: u32, check: &str) -> (Outcome, Vec<Assumption>) {
     let name = format!("Run {port} {rows}");
-    let src = format!("{SRC}{}", codeunit(&name, port, rows));
+    let src = format!("{SRC}{}", codeunit(&name, port, rows, check));
     let mut out = outcomes_and_marks_in(&src, &name);
     assert_eq!(out.len(), 1);
     let (_, outcome, marks) = out.remove(0);
     (outcome, marks)
+}
+
+/// The export writes `text` (a CR LF as `|`) and passes through the assumptions `marks`.
+fn writes(port: &str, rows: u32, text: &str, marks: &[Assumption]) {
+    let check = format!(
+        "CrLf[1] := 13; CrLf[2] := 10; TempBlob.Data.CreateInStream(InS); InS.Read(Data); Data := Data.Replace(CrLf, '|');
+        if Data <> '{text}' then Error('wrote %1', Data);"
+    );
+    let (outcome, got) = run_checked(port, rows, &check);
+    assert!(matches!(outcome, Outcome::Pass), "{port}: {outcome:?}");
+    assert_eq!(got, marks, "{port}");
 }
 
 fn refused(port: &str, rows: u32, text: &str) {
@@ -143,20 +163,20 @@ fn text_column_with_a_two_character_delimiter_refuses() {
 }
 
 #[test]
-fn skip_in_pass_variable_of_a_text_column_refuses() {
-    refused(
-        "SkipInPassVariable",
-        2,
-        "Skip, Break or Quit in OnBeforePassVariable of a text element column",
-    );
+fn skip_in_pass_variable_leaves_out_the_text_column() {
+    writes("SkipInPassVariable", 2, "1|2", &[Assumption::XmlportTextColumnFlow]);
 }
 
 #[test]
-fn text_column_beside_a_second_table_element_refuses() {
-    refused(
+fn text_column_beside_a_second_table_element_without_a_record_ends_with_the_table_separator() {
+    writes(
         "BesideSecondTable",
         2,
-        "text element column beside a second or nested table element",
+        "1,x|2,x||",
+        &[
+            Assumption::XmlportTextColumnsBesideTables,
+            Assumption::XmlportTextTableWithoutRecord,
+        ],
     );
 }
 

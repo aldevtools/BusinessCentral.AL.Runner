@@ -471,6 +471,8 @@ pub(crate) struct Dataset {
     /// For every open `DataItem`: whether its data item declares nested items (an empty `DataItems` is written).
     declares: Vec<bool>,
     root: bool,
+    /// The save is `ReportFormat::Pdf`.
+    pub pdf: bool,
     /// The report's `FormatRegion` property: the `formatRegion` of the top data items and the culture of the columns
     /// (reports/runtime/YReportPropsTests.al:34-148). `None`: the session's en-US.
     pub region: Option<(String, al_builtins::format::Region)>,
@@ -479,6 +481,8 @@ pub(crate) struct Dataset {
     pub language: Option<String>,
     /// An element written, whatever its kind.
     pub rows: usize,
+    /// The data items of the save's own run are done, and only its OnPostReport follows (`Session::save_items_done`).
+    pub items_done: bool,
     /// The `Labels` block: (column name + `Caption`, text), in the order the columns come.
     pub labels: Vec<(String, String)>,
     /// Why the Labels block cannot be written (its order is not pinned). Refused when the dataset is written, not when the run
@@ -489,6 +493,9 @@ pub(crate) struct Dataset {
     /// Why the dataset cannot be written in a language that is pinned only with a region a trigger sets after it (cleared by
     /// that `CurrReport.FormatRegion :=`, `reports/format_region.rs`).
     pub language_wants_region: Option<String>,
+    /// How often a column's AutoFormatExpression runs for each Decimal value (`reports::format_evaluations`; one reader,
+    /// `reports/column_source_error.rs` `evaluate_column_format`).
+    pub format_evaluations: u8,
     /// Every row, in the order written, for a .NET DataSet (`finish_data_set`).
     flat: Vec<FlatRow>,
     /// For every open `DataItem`: the state to go back to when `PrintOnlyIfDetail` drops its row, and how many rows its nested items wrote.
@@ -496,6 +503,14 @@ pub(crate) struct Dataset {
 }
 
 impl Dataset {
+    /// The dataset a request page save builds; `format_evaluations`: `reports::format_evaluations`.
+    pub(crate) fn for_request_page(format_evaluations: u8) -> Self {
+        Dataset {
+            format_evaluations,
+            ..Default::default()
+        }
+    }
+
     /// The dataset of one save. Line breaks in a Text column are written as CRLF only for the call the corpus measures:
     /// `Report.SaveAs(Number, '', ReportFormat::Xml, OutStream)` by number; `plain_call` is an empty parameters text and no
     /// RecordRef (corpus:"RPT Breaks Link Tests"/SaveXml_LineBreaks_UsesCrLf, corpus:"RPT Parent Link Tests"/SaveXml_ExplicitParentLinks_SelectRelatedRows).
@@ -513,6 +528,7 @@ impl Dataset {
                 && format == "Xml"
                 && matches!(target, crate::reports::SaveTarget::Stream(_))
                 && plain_call,
+            pdf: format == "Pdf",
             region,
             language: (language == 1031).then(|| "de-DE".to_string()),
             ..Self::default()

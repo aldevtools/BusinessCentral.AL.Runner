@@ -1095,11 +1095,33 @@ fn json_parser_edge_cases() {
         "Ok := J.ReadFrom('{\"a\":1,\"a\":2}'); J.WriteTo(S); exit(Format(Ok) + ' ' + S);",
     );
     assert_eq!(t, "Yes {\"a\":2}");
-    // A key repeated after another member is not measured: still refused.
-    assert!(unsupported(
-        "J: JsonObject;",
-        "J.ReadFrom('{\"a\":1,\"b\":2,\"a\":3}'); exit('');"
-    ));
+    // A key again after another member: its first place, the later value; octal and the other numbers of the probe (corpus PR 2797;
+    // assumption json-read-from-alike).
+    for (text, read) in [
+        ("{\"a\":1,\"b\":2,\"a\":3}", "{\"a\":3,\"b\":2}"),
+        (
+            "{\"z\":0,\"a\":1,\"b\":{\"a\":1,\"b\":2,\"a\":\"x\"},\"a\":3,\"b\":4}",
+            "{\"z\":0,\"a\":3,\"b\":4}",
+        ),
+        (
+            "{\"a\":010,\"b\":-010,\"c\":0xFFFFFFFFFFFFFFFF,\"d\":5.e1,\"e\":-1e400}",
+            "{\"a\":8,\"b\":-10,\"c\":-1,\"d\":50.0,\"e\":\"-Infinity\"}",
+        ),
+        (
+            "{\"a\":-01.,\"b\":-01.5E1,\"c\":-05E1,\"d\":5.E1,\"e\":.5E1}",
+            "{\"a\":-1.0,\"b\":-15.0,\"c\":-50.0,\"d\":50.0,\"e\":5.0}",
+        ),
+    ] {
+        let body = format!("J.ReadFrom('{text}'); J.WriteTo(S); exit(S);");
+        assert_eq!(text_of("J: JsonObject; S: Text;", &body), read, "{text}");
+    }
+    // Not measured: an octal number beyond a BigInteger, another script in a key without quotes.
+    for text in ["{\"a\":07777777777777777777777}", "{\u{e9}:1}"] {
+        let body = format!("J.ReadFrom('{text}'); exit('');");
+        assert!(unsupported("J: JsonObject;", &body), "{text}");
+    }
+    // Text behind a number JSON does not have, where the number is the whole text.
+    assert!(unsupported("J: JsonToken;", "J.ReadFrom('.5 x'); exit('');"));
 }
 
 #[test]

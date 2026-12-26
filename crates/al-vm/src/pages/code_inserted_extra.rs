@@ -260,7 +260,7 @@ impl Session {
     }
 
     /// Whether the table of page `st` declares one of the record triggers `names` (lower case).
-    fn declares_record_trigger(&self, st: &St, names: &[&str]) -> bool {
+    pub(in crate::pages) fn declares_record_trigger(&self, st: &St, names: &[&str]) -> bool {
         let table = self.page_rec(st).borrow().table as usize;
         let engine = self.engine();
         engine.program.objects[table]

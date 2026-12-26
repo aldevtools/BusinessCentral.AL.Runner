@@ -44,7 +44,7 @@ artifact in the PR body; without it the item is not done. Fix what you find, red
    overload, copy path and write path (Record, RecordRef, Variant, called codeunit). List each and what it does now.
    No second copy of a check, a text or a resolver; match by kind or raise site, not by text.
 4. **Entry clauses.** Per assumption entry: each sentence of its text, and the gate line that checks it. A sentence
-   without a line is a bug. Every run of the path passes `assume(...)`. `docs/probes-needed.md` regenerated.
+   without a line is a bug. Every run of the path passes `assume(...)`. The entry file is the row a reviewer reads; the merge train regenerates `docs/probes-needed.md`.
 5. **Corpus bump.** Per entry the bump deletes: each shape the entry listed as assumed or still to measure, and the
    pin that now measures it or the refusal it now gets (recurring item 24). "No bump" when none.
 6. **Main kept.** Shapes main answered and head refuses, each with the reason (or "none"). Every new refusal is

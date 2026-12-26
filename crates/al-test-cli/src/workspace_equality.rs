@@ -9,6 +9,7 @@
 //! `workspace_cache_equality` does so). The Microsoft apps come from the artifact cache (`al-test-cli --root .
 //! --all-versions --fetch-deps`).
 
+use crate::main_apps::MainApps;
 use al_testrun::runtime::{self, CorpusRuntime, RunOptions, SuiteRun};
 use al_testrun::workspace_cache::{self as wc, WorkspaceCacheOptions, WorkspaceReport, WorkspaceState};
 use std::path::Path;
@@ -53,22 +54,27 @@ pub struct Prepared {
 
 /// The apps of the check for BC `major` of `root`'s oracle. `app`: one app folder instead of the corpus apps.
 pub fn prepare(root: &Path, major: u16, app: Option<&Path>) -> Result<Prepared, String> {
-    let main_app = app.map_or_else(|| root.join("corpus/tests/al-language"), Path::to_path_buf);
+    let path = root.join("oracle/oracle.toml");
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let oracle = crate::config::OracleFile::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+    let main = match app {
+        Some(dir) => MainApps::only(dir.to_path_buf()),
+        None => MainApps::of(root, &oracle),
+    };
     let publish = match app {
         Some(_) => Vec::new(),
-        None => crate::deps::corpus_publish_dirs(&main_app)?,
+        None => main.publish_dirs(&[])?,
     };
     let mut apps = publish
         .iter()
         .map(|d| runtime::load_app(d))
         .collect::<Result<Vec<_>, _>>()?;
-    apps.push(runtime::load_app(&main_app)?);
+    for dir in main.dirs() {
+        apps.push(runtime::load_app(dir)?);
+    }
     let mut kinds = vec![al_sema::AppKind::Workspace; apps.len()];
     let mut manifests = vec![runtime::Manifest::default(); apps.len()];
     let mut lazy = vec![None; apps.len()];
-    let path = root.join("oracle/oracle.toml");
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let oracle = crate::config::OracleFile::parse(&text).map_err(|e| format!("{}: {e}", path.display()))?;
     let version = oracle
         .versions
         .iter()
@@ -82,8 +88,8 @@ pub fn prepare(root: &Path, major: u16, app: Option<&Path>) -> Result<Prepared, 
         local_artifacts: None,
         country: String::new(),
     };
-    let deps = crate::deps::load_corpus(&main_app, &publish, &[], Some(&provision), &[])?;
-    let dirs: Vec<std::path::PathBuf> = publish.iter().cloned().chain([main_app.clone()]).collect();
+    let deps = main.load_dependencies(&publish, &[], Some(&provision), &[])?;
+    let dirs: Vec<std::path::PathBuf> = publish.iter().chain(main.dirs()).cloned().collect();
     deps.add_implied_to_folders(&mut apps, &dirs)?;
     kinds.extend(deps.apps.iter().map(|_| al_sema::AppKind::Dependency));
     manifests.extend(deps.manifests);

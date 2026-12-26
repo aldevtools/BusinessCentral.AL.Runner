@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="de-AT" original="Translation Unit Own Base">
+    <body>
+      <group id="body">
+        <trans-unit id="Enum 4215973024 - EnumValue 381557584 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Sibling one</source>
+          <target>Sibling one AT</target>
+          <note from="Xliff Generator" annotates="general" priority="3">Enum TUT Own Sibling Enum - EnumValue Ma - Property Caption</note>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

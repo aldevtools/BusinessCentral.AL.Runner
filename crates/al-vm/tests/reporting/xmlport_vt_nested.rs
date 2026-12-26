@@ -4,7 +4,6 @@
 //! the table separator ends the children of a parent, and a record separator joins the parents. Import: every line is a record of
 //! the parent table; a required child table is then missing, an empty line is an unexpected child.
 
-use al_builtins::native::Signal;
 use al_testkit::run;
 
 fn src(child_props: &str, port_props: &str, seed: &str, doc: &str) -> String {
@@ -84,9 +83,13 @@ fn the_export_writes_the_first_child_on_the_parent_line() {
 }
 
 #[test]
-fn a_parent_without_a_child_is_refused() {
+fn a_parent_without_a_child_ends_with_the_table_separator() {
+    // BC 28.5, a standalone app with this XmlPort and this record: 17 characters (xmlport-text-table-without-record).
     let seed = "H.No := 'H1'; H.Descr := 'First'; H.Insert();";
-    assert!(matches!(run(&src("", "", seed, "''"), "Export"), Err(Signal::Unsupported(r)) if r.contains("not pinned")));
+    assert_eq!(
+        al_testkit::text(run(&src("", "", seed, "''"), "Export")),
+        "\"H1\",\"First\",\r\n\r\n"
+    );
 }
 
 #[test]

@@ -6,7 +6,7 @@
 //! the same texts on BC 27 and 28 (corpus:"BD Region Tests"/Y89_Old_Property_Gb, corpus:"BD Region Tests"/Y89_Old_Property_Dk, corpus:"BD Region Tests"/Y89_Old_Property_Nl, corpus:"BD Region Tests"/Y89_Old_Property_Es, corpus:"BD Region Tests"/Y89_Old_Property_Se, corpus:"BD Region Tests"/Y89_Old_Property_No, corpus:"BD Region Tests"/Y89_Old_Setter_EnGB_D, corpus:"BD Region Tests"/Y89_Old_Setter_EnGB_R, corpus:"BD Region Tests"/Y89_Old_Setter_NlNL_D, corpus:"BD Region Tests"/Y89_Old_Setter_NlNL_R, corpus:"BD Region Tests"/Y89_Old_Setter_SvSE_D, corpus:"BD Region Tests"/Y89_Old_Setter_SvSE_R, corpus:"BD Region Tests"/Y89_Old_Setter_DaDK_D, corpus:"BD Region Tests"/Y89_Old_Setter_DaDK_R Y89_Old_Property_* and Y89_Old_Setter_*), so no text depends on the
 //! version. de-AT is pinned after `CurrReport.Language := 3079` (corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_D, corpus:"BD Region Tests"/Y89_Lang_DeAT_3079_R Y89_Lang_DeAT_3079_*).
 
-use super::{Value, civil_from_day};
+use super::{Value, civil_from_day, date_names};
 
 /// The format regions whose texts the corpus pins (exact spelling; any other region is refused).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -174,9 +174,9 @@ impl Region {
 pub(super) fn long_month(language: i32, m: u32) -> Option<&'static str> {
     let i = m.checked_sub(1)? as usize;
     Some(match (language, m) {
-        (1033, _) => super::MONTHS.get(i)?,
-        (1031, _) => super::MONTHS_DE.get(i)?,
-        (1036, _) => super::MONTHS_FR.get(i)?,
+        (1033, _) => date_names::MONTHS.get(i)?,
+        (1031, _) => date_names::MONTHS_DE.get(i)?,
+        (1036, _) => date_names::MONTHS_FR.get(i)?,
         (2057, 3) => "March",
         (3079, 3) => "M\u{E4}rz",
         (1030, 3) => "marts",

@@ -140,6 +140,16 @@ impl Session {
         Some(copy)
     }
 
+    /// A `Rename` that failed on its row (`exists` or `not found`) leaves `rec` with the `old` values and the write mark from
+    /// before the call (`mark`, `LoadState::write_mark`, assumption `load-fields-written`), and parts a temporary record from its
+    /// row (`temp_blob_share.rs`).
+    pub(crate) fn rename_taken_back(&self, rec: &Rec, old: Vec<Value>, mark: al_builtins::load_write_mark::WriteMark) {
+        let mut rec = rec.borrow_mut();
+        rec.fields = old.into();
+        rec.load.write_mark = mark;
+        self.cut_temp_blobs(&mut rec);
+    }
+
     /// The end of a successful `Rename` of `rec` (the Rename arm of `op_inner.rs`): the Rename's xRec `xrec` becomes the
     /// variable's slot (clause (2)) when AL code called the Rename (`from_al`) on a table outside Microsoft's apps; else the
     /// variable keeps no slot. A Rename by a nested field trigger gives that trigger the xRec (`rename_in_nested_trigger`).

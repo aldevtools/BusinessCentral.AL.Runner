@@ -42,6 +42,7 @@ impl Session {
         let r = self.close_with(st, action, false, false)?;
         if !st.borrow().open {
             st.borrow_mut().closed_by = Some(ClosedBy::PageCode);
+            self.note_relation_close_by_page_code(st);
         }
         Ok(r)
     }
@@ -203,6 +204,6 @@ impl Session {
 }
 
 /// The page of part control `control` in `parts`.
-fn own_part(parts: &[(usize, St)], control: usize) -> Option<St> {
+pub(super) fn own_part(parts: &[(usize, St)], control: usize) -> Option<St> {
     parts.iter().find(|(i, _)| *i == control).map(|(_, c)| c.clone())
 }

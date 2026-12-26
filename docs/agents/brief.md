@@ -13,7 +13,7 @@ finding goes into `docs/agents/recurring-findings.md` (and its examples file), n
    In the worktree: `git submodule update --init`.
 2. Run nothing in the main checkout. Every build, test and script runs in your worktree.
    Logs and scratch files go to your session's scratch folder, never into the repository.
-3. Read `docs/codemap.md` (one line per module) for your crates and the ADR your task names. Before you change a file, read its `//!` header: it holds the detail the map leaves out. Do not read all docs.
+3. Read `docs/codemap.md` (one line per module; most crates are in `docs/codemap/<crate>.md`) for your crates and the ADR your task names. Before you change a file, read its `//!` header: it holds the detail the map leaves out. Do not read all docs.
    In a worktree, search with `grep -rn` on a real folder (`crates/`) and read with line ranges: the LSP tool's
    rust-analyzer indexes only the main checkout, so `findReferences` and call queries return nothing or wrong results
    in a worktree (measured 2026-11-11). Read-only work in the main checkout may use the LSP tool (`documentSymbol`,
@@ -69,7 +69,7 @@ A refusal from free text: `unsupported(text)` or `Signal::unsupported(text)`.
 `Signal::Unsupported(format!(..))` does not compile. Do not add a private `fn unsupported`.
 A new refusal may take a key: one file in `src/refusals/` of the crate that refuses (owner decision: one list per
 crate; the file name is the key), then `unsupported(refuse!(keys::NAME, "text {name}", name = value))`, and
-`al-test-cli --root . --refusals-doc`. Only `al-builtins` has a list today: a crate that starts one copies the
+(the merge train regenerates the table of `docs/probes-needed.md`). Only `al-builtins` has a list today: a crate that starts one copies the
 `refusal_keys` part of `al-builtins/build.rs`, calls `al_builtins::refusal_keys!`, and adds its row to `LISTS` in
 `al-test-cli/src/refusal_keys.rs` (a test fails without it). A key that two crates use sits in the lowest crate both
 depend on.

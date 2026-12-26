@@ -1,0 +1,75 @@
+# key	entry
+# Main refuses every element read of a call's array result. Head reads the shapes corpus PR 2367 measures; the two cells of
+# Y66CopyArrayFnResult.al are pinned, the others run through the assumption. R Refused Tests: shapes nobody measured; both refuse (a row of a result of three dimensions, a page procedure, a Decimal or Text index, a write).
+R Tests::MethodResult	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read'
+R Tests::GuidResult	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_ReporterShape#'provider after target change' the same read of a Guid array
+R Tests::NamedResult	PINNED corpus:"LT Y66 CopyArray Fn Result"/Y66_CopyArray_FnResult_SourceKinds#'element read' a named result, the same cell
+R Tests::GlobalVariableReceiver	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::ParameterByValueReceiver	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::ParameterByVarReceiver	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::ThisReceiver	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::OwnCall	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::ArrayElementReceiver	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::InterfaceVariableReceiver	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::InterfaceCallResultReceiver	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::RecordMethodReceiver	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::TextElementRead	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::TextElementMethod	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::DecimalBooleanDateElements	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::GridTwoIndexes	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::GridRowThenCell	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::IndexFromVariable	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::IndexFromExpression	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::InArithmetic	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::FirstAndLastElement	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::IndexPastTheEnd	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::IndexZeroAndNegative	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::GridIndexPastTheEnd	ASSUMED returned-array-element (corpus PR 2367)
+R Tests::IndexCallInsideIndex	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::IndexCallExitGlobal	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::IndexCallWithoutParentheses	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::IndexCallNamedResult	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::IndexCallExitGlobalInNamedResultProcedure	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::IndexCallClearsTheGlobal	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::IndexCallAssignsTheGlobal	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::IndexCallClearsTheGlobalNamedResult	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::IndexCallVarParameterReturned	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::IndexCallVarParameterToNamedResult	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::IndexCallByValueParameterReturned	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::IndexCallAfterArgument	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::ThreeDimensions	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::ThreeDimensionsOutOfBounds	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::TenDimensions	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayIndexCall.al)
+R Tests::IndexCallForwardedExit	ASSUMED returned-array-element (corpus PR 2543, a forwarded exit of one and two levels returns the live array: the index call's change of one element or of the whole array shows (COL RetArr Forms Tests, forms exit(GetInts()), Bump and Whole))
+R Tests::IndexCallVarParameterPassedOnFromGlobal	ASSUMED returned-array-element (corpus PR 2543, exit of a var parameter that the callee got from a global is live (COL RetArr Forms Tests, form exit(EchoVar(Global))))
+R Tests::IndexCallWholeLiveForms	ASSUMED returned-array-element (corpus PR 2543, the whole-array change (CopyArray) of the index call shows in exit(Global), also in a procedure with a named result (COL RetArr Forms Tests, Whole))
+R Tests::IndexCallByValueParameterOfGlobal	ASSUMED returned-array-element (corpus PR 2543, exit of a by-value parameter that is a global array is a copy made before the exit: neither change shows (COL RetArr Forms Tests, form exit(EchoVal(Global))))
+R Tests::IndexCallNamedResultByElement	ASSUMED returned-array-element (corpus PR 2543, a named result filled element by element is a copy: neither change shows (COL RetArr Forms Tests))
+R Tests::IndexCallNamedResultCopyArrayWhole	ASSUMED returned-array-element (corpus PR 2543, a named result filled by CopyArray is a copy: the whole-array change does not show (COL RetArr Forms Tests, Whole))
+R Tests::IndexCallLocalArray	ASSUMED returned-array-element (corpus PR 2543, a local array returned by exit is a copy: neither change shows (COL RetArr Forms Tests))
+R Tests::IndexCallVarParameterWhole	ASSUMED returned-array-element (corpus PR 2543, exit of a var parameter is live: CopyArray of the caller's array by the index call shows (COL RetArr Forms Tests, Whole))
+R Tests::ShortVarArrayPassedLengthGoverns	ASSUMED returned-array-element (corpus PR 2543, a var parameter that received a shorter array keeps the passed length: past it Index out of bounds (COL RetArr Forms Tests, ShortVarArray_Integer))
+R Tests::IndexCallGuidForms	ASSUMED returned-array-element (corpus PR 2543, the same live and copy forms for a Guid array (COL RetArr Forms Tests, the Guid cells))
+R Tests::RecordElementField	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayTypes.al, a member of a Record element)
+R Tests::JsonElement	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayTypes.al, a JsonObject element)
+R Tests::CodeElement	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayTypes.al, a Code element)
+R Tests::IndexCallTextDecimalBooleanDateLive	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayTypes.al, an index call over a live array of these types)
+R Tests::IndexCallTextDecimalBooleanDateCopied	ASSUMED returned-array-element (corpus PR 2543, ReturnedArrayTypes.al, an index call over a copied array of these types)
+R Tests::RecordElementMethodLive	ASSUMED returned-array-element (corpus PR 2556, ReturnedArrayConsumers.al, a table procedure and Validate on a record element of a live array change the global record)
+R Tests::RecordElementMethodNamed	ASSUMED returned-array-element (corpus PR 2556, ReturnedArrayConsumers.al, a table procedure on an element of a named result filled from the global leaves the global record)
+R Tests::JsonAddElementLive	ASSUMED returned-array-element (corpus PR 2556, ReturnedArrayConsumers.al, JsonObject.Add on an element of a live array changes the global object)
+R Tests::TwoIndexCallsMethodOrder	ASSUMED returned-array-element (corpus PR 2556, ReturnedArrayConsumers.al, two index calls run left to right before a method on the element)
+R Tests::RecordElementMethodCopied	ASSUMED copyarray-record-element,returned-array-element (al-runner issue 11229: CopyArray copies a record element; corpus PR 2570, ReturnedArrayByValueParam.al, a table procedure on an element of a named result filled by CopyArray leaves the global record)
+R Tests::IntegerOfByValueParameter	ASSUMED returned-array-element (corpus PR 2570, ReturnedArrayByValueParam.al, an Integer element of a returned by-value parameter reads normally)
+R Refused Tests::ByValueParamCopyArrayToLocal	ASSUMED returned-array-element (corpus PR 2570 header: CopyArray of a dead Record array raises ArgumentNullException, main passed where BC fails)
+# By-value parameter arrays: BC 28.5 ends the test with "Unexpected CLR exception thrown.: System.NullReferenceException"
+# (ArgumentNullException, parameter fromRecord, for CopyArray of records), which no AL code catches (corpus PR 2570).
+R Refused Tests::ByValueParamCodeunit	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamInterface	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamRecord	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamRecordDirect	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamRecordNamed	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamRecordPublic	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamVariant	REFUSED an element of an array whose owning procedure returned
+R Refused Tests::ByValueParamRecordCopyEcho	ASSUMED returned-array-element,ran-after-refused-step (corpus PR 2570 header: CopyArray of a dead Record array raises ArgumentNullException, and the test fails as on BC)
+R Tests::ClearVariantArray	ASSUMED clear-variant-array (corpus PR 2672)

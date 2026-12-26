@@ -12,7 +12,7 @@
 /// Same files as KNOWN_UNPARSED in al-syntax/tests/corpus_parse.rs.
 const KNOWN_UNPARSED: &[&str] = &["types/variant/VaTTextConst.al", "types/variant/LTP89TextConst.al"];
 
-use al_test_cli::{coverage, deps, runtime};
+use al_test_cli::{coverage, deps, main_apps::MainApps, runtime};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -26,14 +26,14 @@ fn root() -> PathBuf {
 #[test]
 #[ignore = "slow unoptimised: cargo test --release -p al-test-cli --test corpus_resolve_deps -- --ignored"]
 fn unresolved_references_are_exactly_what_no_dependency_supplies() {
-    let tests = root().join("corpus/tests");
+    let main = MainApps::pinned(&root()).unwrap();
     assert!(
-        tests.join("al-language/app.json").exists(),
+        main.dirs().iter().all(|d| d.join("app.json").exists()),
         "corpus submodule not checked out"
     );
-    let corpus_deps = deps::corpus_publish_dirs(&tests.join("al-language")).unwrap();
-    let mut apps: Vec<_> = corpus_deps.iter().map(|d| runtime::load_app(d).unwrap()).collect();
-    apps.push(runtime::load_app(&tests.join("al-language")).unwrap());
+    let corpus_deps = main.publish_dirs(&[]).unwrap();
+    let dirs = main.compile_dirs().unwrap();
+    let mut apps: Vec<_> = dirs.iter().map(|d| runtime::load_app(d).unwrap()).collect();
     let mut kinds = vec![al_sema::AppKind::Workspace; apps.len()];
     let dependencies = coverage::corpus_dependencies(&root(), &corpus_deps).unwrap();
     // Before the golden file can be written: without Microsoft's apps every reference to one of their objects would
@@ -46,7 +46,6 @@ fn unresolved_references_are_exactly_what_no_dependency_supplies() {
     println!("unresolved references: checked with {}", microsoft_build(&dependencies));
     // A corpus app with only floors sees what they imply, as in a run (corpus tests/al-language-implied-p and -p4, al-runner
     // issue 10073): the same call as `coverage::corpus_workspace` and the runner's load.
-    let dirs: Vec<PathBuf> = corpus_deps.iter().cloned().chain([tests.join("al-language")]).collect();
     dependencies.add_implied_to_folders(&mut apps, &dirs).unwrap();
     kinds.extend(dependencies.apps.iter().map(|_| al_sema::AppKind::Dependency));
     apps.extend(dependencies.apps);
@@ -118,7 +117,7 @@ fn assert_microsoft_apps_loaded(ws: &al_sema::Workspace) {
 /// that names the command, not an empty list: nothing is downloaded, and the corpus tree is not searched.
 #[test]
 fn without_the_pinned_build_in_the_cache_the_corpus_dependencies_are_an_error() {
-    let corpus_deps = deps::corpus_publish_dirs(&root().join("corpus/tests/al-language")).unwrap();
+    let corpus_deps = MainApps::pinned(&root()).unwrap().publish_dirs(&[]).unwrap();
     let empty = tempfile::tempdir().unwrap();
     let e = match coverage::corpus_dependencies_in(&root(), &corpus_deps, Some(empty.path())) {
         Ok(d) => panic!("loaded {:?} from an empty cache", d.summary),

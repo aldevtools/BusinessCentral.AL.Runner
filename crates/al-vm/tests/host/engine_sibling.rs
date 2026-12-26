@@ -19,7 +19,7 @@ fn a_sibling_shares_the_program_tables_and_has_its_own_run_state() {
         "the event registry is shared"
     );
     assert!(
-        Arc::ptr_eq(&engine.tables, &sibling.tables),
+        std::ptr::eq(engine.tables.iter().as_slice(), sibling.tables.iter().as_slice()),
         "the table definitions are shared"
     );
     assert!(Arc::ptr_eq(&engine.unevaluable_init, &sibling.unevaluable_init));

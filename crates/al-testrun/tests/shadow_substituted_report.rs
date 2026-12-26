@@ -292,62 +292,36 @@ fn run(main: &str, name: &str) -> Outcome {
 }
 
 #[test]
-fn a_declaring_report_keeps_main_s_answer_under_the_shadow_run() {
+fn a_declaring_report_answers_the_same_under_the_shadow_run() {
     let (saveas, measured, disabled) = (
         "SaveAs_OriginalReplacedByPlain",
         "RunId_Measured",
         "RunIdFalse_Disabled",
     );
+    // A served run ends in the test's own error, which names the log rows.
+    let served = |o: &Outcome| matches!(o, Outcome::Fail(m) if m.contains("entries=1"));
     let (saveas_off, measured_off) = (run(MAIN, saveas), run(MEASURED, measured));
     assert!(al_builtins::permission_shadow::take_all().is_empty());
-    // Switch off: a test that does not disable its permissions has none lowered, and the report is refused.
-    assert!(matches!(&measured_off, Outcome::NotRun(_)), "{measured_off:?}");
-    // A test with `TestPermissions = Disabled` has no shadow set: the twin cells' form runs under the assumption, switch on or off.
-    // The same with the switch off: the runner's sets are assigned for this method all the same, no cell ran under them.
-    let method_off = run(MEASURED, "RunIdFalse_MethodRestrictive");
-    assert!(
-        matches!(&method_off, Outcome::NotRun(w) if w == "Report \"SH Measured\": report property inherentpermissions is not supported yet"),
-        "{method_off:?}"
-    );
-    // A codeunit without the property whose method says Disabled is no cell's state either (cell 28 of the probe round).
-    let method_disabled = run(MEASURED, "RunIdFalse_MethodDisabled");
-    assert!(
-        matches!(&method_disabled, Outcome::NotRun(w) if w == "Report \"SH Measured\": report property inherentpermissions is not supported yet"),
-        "{method_disabled:?}"
-    );
-    let disabled_off = run(MEASURED, disabled);
-    assert!(
-        matches!(&disabled_off, Outcome::Fail(m) if m.contains("entries=1")),
-        "{disabled_off:?}"
-    );
-    al_builtins::permission_shadow::enable();
-    let (saveas_on, measured_on) = (run(MAIN, saveas), run(MEASURED, measured));
-    assert_eq!(
-        saveas_off, saveas_on,
-        "the shadow run changes no outcome of the substituted SaveAs"
-    );
-    assert_eq!(run(MEASURED, disabled), disabled_off);
-    // The twin arm's own form (`Run(Id, false)`) of a test that does not disable TestPermissions: the shadow set is not a lowering and no cell
-    // ran under it, so the start keeps main's refusal with the switch on (the twin arm needs `TestPermissions = Disabled`, which has no shadow set).
-    // The method's attribute wins over the codeunit's property (the runner assigns its sets for this method): main's text, switch on.
-    let method_on = run(MEASURED, "RunIdFalse_MethodRestrictive");
-    assert!(
-        matches!(&method_on, Outcome::NotRun(w) if w == "Report \"SH Measured\": report property inherentpermissions is not supported yet"),
-        "{method_on:?}"
-    );
-    let plain_on = run(MEASURED, "RunIdFalse_Plain");
-    assert!(
-        matches!(&plain_on, Outcome::NotRun(w) if w == "Report \"SH Measured\": report property inherentpermissions is not supported yet"),
-        "{plain_on:?}"
-    );
-    for (what, on) in [(saveas, &saveas_on), (measured, &measured_on)] {
-        let Outcome::NotRun(why) = on else {
-            panic!("{what}: {on:?}")
-        };
-        let report = if what == saveas { "SH Original" } else { "SH Measured" };
-        assert_eq!(
-            why,
-            &format!("Report \"{report}\": report property inherentpermissions is not supported yet")
-        );
+    assert!(!matches!(saveas_off, Outcome::NotRun(_)), "{saveas_off:?}");
+    // No permission is lowered without a `[TestPermissions]` of the method, or with `Disabled`.
+    assert!(served(&measured_off), "{measured_off:?}");
+    for name in ["RunIdFalse_MethodDisabled", disabled] {
+        let off = run(MEASURED, name);
+        assert!(served(&off), "{name}: {off:?}");
     }
+    // A method that says `Restrictive` in a `Disabled` codeunit ends as the `Disabled` method does. Measured on a real BC 28.5
+    // container with this source (standalone probe q1224-sh, result standalone-q1224-sh-e0bc56a13da5: both tests ended the
+    // same way; BC raised its empty-report error there for every case of this source, which the runner does not).
+    let method_off = run(MEASURED, "RunIdFalse_MethodRestrictive");
+    assert!(served(&method_off), "{method_off:?}");
+    al_builtins::permission_shadow::enable();
+    assert_eq!(saveas_off, run(MAIN, saveas), "{saveas}");
+    assert_eq!(measured_off, run(MEASURED, measured), "{measured}");
+    // The shadow set is not a lowering.
+    for name in [disabled, "RunIdFalse_Plain"] {
+        let on = run(MEASURED, name);
+        assert!(served(&on), "{name}: {on:?}");
+    }
+    let method_on = run(MEASURED, "RunIdFalse_MethodRestrictive");
+    assert!(served(&method_on), "{method_on:?}");
 }

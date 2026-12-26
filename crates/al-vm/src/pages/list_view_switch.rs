@@ -13,7 +13,7 @@
 //! (assumption `list-mode-switch-reads-row`, `measured_switch_read`) and the opens after it
 //! (assumption `list-reopen-after-mode-switch`, `reopen_after_switch_measured`).
 
-use super::pinned_body::{Callees, Names, callees_are, page_is, table_is};
+use super::pinned_body::{Callees, Names, callees_are_or_trace, page_is, table_is};
 use super::state::ListViewSwitch;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -133,7 +133,8 @@ impl Session {
     /// Whether `st` is the list of corpus PR 1467 (merged; testpage/lifecycle/ReopenAfterListModeSwitch.al, measured on a local BC
     /// of each supported major): not a part; the page, its source table and the procedure the page calls read line for line as
     /// the probe's (`PROBE_PAGE`, `PROBE_TABLE`, `PROBE_CALLEES`), under any object names, with no extension and no subscriber
-    /// of the page, the table or the log codeunit (`pinned_body::page_is`, `table_is`, `callees_are`); Rec in the plain view of
+    /// of the page, the table or the log codeunit (`pinned_body::page_is`, `table_is`, `callees_are_or_trace`: or the shared
+    /// trace's Add); Rec in the plain view of
     /// its primary key (no filter, ascending, no marks). The table's lines leave out the platform's own fields (ids from
     /// 2000000000): the probe gave the same result on BC 27, 28 and 29, and on BC 29 every table has the platform's user-name
     /// FlowFields; the page's lines show none of them. The rules of `list-mode-switch-reads-row`, `list-reopen-after-mode-switch`
@@ -146,7 +147,7 @@ impl Session {
             let (mut callees, mut names) = (Callees::new(), Names::default());
             page_is(&engine, object, &PROBE_PAGE, &mut callees, &mut names)
                 && table_is(&engine, table, &PROBE_TABLE, &mut callees, &mut names)
-                && callees_are(&engine, &callees, &PROBE_CALLEES, &mut names)
+                && callees_are_or_trace(&engine, &[table], &callees, &PROBE_CALLEES, &mut names)
         };
         Ok(code && st.borrow().host.is_none() && self.rec_view_is(st, 0))
     }

@@ -21,12 +21,14 @@
 //! called directly with another member list that a subscriber hears only for the event contract
 //! (`heard_contract`) and places (`heard_place`) the probe measured, through `heard_publisher_caller`
 //! (assumption var-option-heard-publisher, al-runner issue 8384; a parameter with members, a number a
-//! subscriber leaves outside it `heard_finals`; the call refuses when it ends in an error,
-//! `heard_publisher_error`), and refuses every other place; one no subscriber hears changes nothing:
+//! subscriber leaves outside it `heard_finals`), and refuses every other place. A subscriber without members, under a
+//! codeunit publisher with or without them, shows what the handed variable shows: one rule, `shown_members`, kept
+//! through a procedure's `var` parameter in `Frame::option_shown` and handed to the raise as `Captions` when it is a
+//! field's captions (assumptions var-option-heard-memberless-publisher and var-option-heard-memberless-subscriber).
+//! Evaluate in the subscriber reads the captions and the member names behind them (`show_captions`). A publisher that
+//! no subscriber hears (a `Manual` one counts only while bound) changes nothing:
 //! for the places `unheard_publisher_caller` names it returns the arguments whose write-back
-//! `interp.rs::write_backs` skips, and refuses every other place; and a memberless subscriber under a
-//! publisher with members unless the argument is a procedure's `var` parameter its caller handed a
-//! measured variable (`option_hops_of`, kept per frame in `Frame::option_hops`). A memberless `var`
+//! `interp.rs::write_backs` skips, and refuses every other place. A memberless `var`
 //! parameter handed on to a `var` parameter with members: `carried.rs`. The static side is al-sema
 //! `lower/var_option_arg.rs`.
 
@@ -145,13 +147,74 @@ fn unheard_publisher_caller(p: &al_ir::Place, param: &RtType, running: &al_ir::R
     }
 }
 
-/// The refusal of an error that ends a call `Session::heard_publisher_caller` lets run: on BC the caller's variable keeps
-/// what the subscriber wrote before it raised the error (OptionVarMemberlessHeard.al:368, :371), and the run keeps only what
-/// the subscribers before it wrote back (`Session::publish`).
-pub(crate) fn heard_publisher_error() -> Signal {
-    Signal::unsupported(
-        "an error raised while an event publisher runs that was handed directly an Option variable of another member list: BC keeps the write the subscriber made before it (assumption var-option-heard-publisher)",
-    )
+/// The refusal of an error that ends a call of a page's event `Session::heard_publisher_caller` lets run: BC keeps what the
+/// subscriber wrote before it (`caught_errors::subscriber_write_kept`), measured for a codeunit publisher only.
+pub(crate) fn heard_publisher_error(heard: &[HeardArg]) -> Result<(), Signal> {
+    if heard.iter().any(|a| a.page) {
+        return Err(Signal::unsupported(
+            "an error raised while a page's event runs that was handed directly an Option variable of another member list (assumption var-option-heard-page-publisher)",
+        ));
+    }
+    Ok(())
+}
+
+/// What the variable a caller hands to a `var` Option parameter with members shows a subscriber without members
+/// (`Session::option_shown_of`, `Frame::option_shown`).
+#[derive(Clone, Debug)]
+pub(crate) struct Shown {
+    members: Arc<[String]>,
+    pin: Pin,
+}
+
+/// Which subscribers a corpus case pins the hop from a variable for: without one, no assumption.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Pin {
+    Any,
+    OneStatic,
+    None,
+}
+
+/// The captions a publisher's argument shows its subscribers without members in place of its member names (argument
+/// position, captions): set by `finish_call`, taken by `raise_to_subscribers`.
+pub(crate) type Captions = Option<(usize, Arc<[String]>)>;
+
+/// A caption list a subscriber shows in place of member names, with those names.
+pub(crate) type CaptionsAndNames = (std::sync::Arc<[String]>, std::sync::Arc<[String]>);
+
+/// The captions the caller's argument of a heard call shows (`Captions`).
+pub(crate) fn captions_shown(heard: &[HeardArg]) -> Captions {
+    heard.iter().find_map(|a| Some((a.i, a.captions.clone()?)))
+}
+
+/// Publisher argument `j`, holding `v`, as a subscriber's parameter of type `ty` gets it: one without members shows the
+/// `captions` of the field the caller handed.
+pub(crate) fn with_captions(captions: &Captions, j: usize, v: &Value, ty: &RtType) -> Value {
+    match (captions, v, ty) {
+        (Some((i, shown)), Value::Option(o, _), RtType::Option(m)) if *i == j && memberless(m) => {
+            Value::Option(*o, shown.clone())
+        }
+        _ => v.clone(),
+    }
+}
+
+impl crate::Session {
+    /// Keeps the member names behind the `captions` the subscribers of the raise that starts show, for Evaluate
+    /// (`Ctx::option_names_behind`): the names of the variable, which the publisher's argument in `args` holds.
+    pub(crate) fn show_captions(&mut self, captions: &Captions, args: &[Value]) {
+        if let Some((i, shown)) = captions
+            && let Some(Value::Option(_, names)) = args.get(*i)
+        {
+            self.events.captions_shown.push((shown.clone(), names.clone()));
+        }
+    }
+}
+
+/// What a subscriber left in publisher argument `j`, which held `had`: without the captions `with_captions` gave it.
+pub(crate) fn without_captions(captions: &Captions, j: usize, v: &Value, had: &Value) -> Value {
+    match (captions, v, had) {
+        (Some((i, _)), Value::Option(o, _), Value::Option(_, own)) if *i == j => Value::Option(*o, own.clone()),
+        _ => v.clone(),
+    }
 }
 
 /// An argument of a heard publisher call that `Session::heard_publisher_caller` lets run.
@@ -165,12 +228,69 @@ pub(crate) struct HeardArg {
     /// The place takes back any number: a variable of the running routine's `var` section, measured with a subscriber
     /// that stores 7 or -1 (OptionVarMemberlessHeard.al:493).
     any_number: bool,
+    /// The publisher is a page.
+    page: bool,
+    /// The captions the place shows, when they are not its member names.
+    captions: Option<Arc<[String]>>,
+    /// The corpus pins the call (`pinned_direct_place`, `sole_static_subscriber`): no assumption, unless a subscriber
+    /// leaves a number outside the members (`heard_finals`), which no pinned case does.
+    pinned: bool,
+}
+
+impl HeardArg {
+    /// Argument `i`, holding `value`, of a hop to a publisher with members `declared`. The pins hand a number inside them
+    /// (OVMD:611). From a variable measured for any subscribers (`any`: `Pin::Any`) such a number is clean under any event,
+    /// and a number outside them runs under the assumption (corpus PR 2651 `MemberlessVariableAndHop_*`,
+    /// `HopNumberOutside_BusinessEventPublisher`). Otherwise a number inside them is clean only under the event of the
+    /// one-static-subscriber pins (`pinned_event`, asked for no other hop) and runs under the assumption under another one
+    /// (PR 2651 `OVM Cell Hop Tests`); a number outside them is left to the contract gate (`None`).
+    fn hop(
+        i: usize,
+        value: Option<&Value>,
+        declared: &[String],
+        any: bool,
+        pinned_event: impl FnOnce() -> bool,
+    ) -> Option<Self> {
+        let Some(Value::Option(handed, _)) = value else {
+            return None;
+        };
+        let inside = usize::try_from(*handed).is_ok_and(|o| o < declared.len());
+        let pinned = inside && (any || pinned_event());
+        if !inside && !any {
+            return None;
+        }
+        if !pinned {
+            assume(Assumption::VarOptionHeardMemberlessSubscriber);
+        }
+        Some(HeardArg {
+            i,
+            handed: *handed,
+            members: declared.len(),
+            any_number: true,
+            page: false,
+            captions: None,
+            pinned,
+        })
+    }
+}
+
+/// Flags the pinned call whose subscribers left a number outside the publisher's members, which no pinned case does;
+/// called with what they left, also when the call ends in an error they keep.
+pub(crate) fn flag_past_pins(heard: &[HeardArg], finals: &[Value]) {
+    for a in heard {
+        if a.pinned
+            && matches!(finals.get(a.i), Some(Value::Option(o, _)) if usize::try_from(*o).map_or(true, |o| o >= a.members))
+        {
+            assume(Assumption::VarOptionHeardMemberlessSubscriber);
+        }
+    }
 }
 
 /// The refusal of a heard publisher call whose subscribers left, in argument `HeardArg::i`, a number outside the publisher's
 /// member list that the caller did not hand in, from a place no cell measures with such a number (OptionVarMemberlessHeard.al:493
 /// measures it for a variable of the routine's `var` section only).
 pub(crate) fn heard_finals(heard: &[HeardArg], finals: &[Value]) -> Result<(), Signal> {
+    flag_past_pins(heard, finals);
     for a in heard {
         if let Some(Value::Option(o, _)) = finals.get(a.i)
             && !a.any_number
@@ -178,11 +298,35 @@ pub(crate) fn heard_finals(heard: &[HeardArg], finals: &[Value]) -> Result<(), S
             && usize::try_from(*o).map_or(true, |o| o >= a.members)
         {
             return Err(Signal::unsupported(
-                "an event subscriber left a number outside the publisher's member list in an Option handed directly to the publisher's `var` parameter, from a place the probe does not measure with such a number (assumption var-option-heard-publisher)",
+                "an event subscriber left a number outside the publisher's member list in an Option handed directly to the publisher's `var` parameter, from a place the probe does not measure with such a number (assumptions var-option-heard-publisher and var-option-heard-memberless-subscriber)",
             ));
         }
     }
     Ok(())
+}
+
+/// Whether place `p` of routine `r` has a shape OVMD:160-507 hands: a variable that is no `var` parameter (also the
+/// named return value, :452), an element of an array that is neither a `var` parameter nor the return value, or a field
+/// of a record variable or parameter (a `var` one too, :467) that is not the return value.
+fn pinned_place(p: &al_ir::Place, r: &al_ir::Routine) -> bool {
+    use al_ir::Place::{Field, Global, Index, Local};
+    let var_param = |s: usize| s < r.params && r.by_var.get(s) == Some(&true);
+    let returned = |s: usize| Some(s) == r.ret_local;
+    match p {
+        Local(s) => !var_param(*s),
+        Global(_) => true,
+        Index(base, _) => match base.as_ref() {
+            Local(s) => !var_param(*s) && !returned(*s),
+            Global(_) => true,
+            _ => false,
+        },
+        Field(base, _) => match base.as_ref() {
+            Local(s) => !returned(*s),
+            Global(_) => true,
+            _ => false,
+        },
+        _ => false,
+    }
 }
 
 /// The member list of an Option type, or of the elements of an array of Options.
@@ -209,14 +353,16 @@ pub(crate) enum Store {
     /// The value a procedure's or an event publisher's `var` parameter hands back to its argument (`Session::write_back`).
     /// `var_recordref`: the callee declares that parameter `var RecordRef` (`recordref_variant::hands_back_handle`).
     CallBack { var_recordref: bool },
-    /// A builtin's write-back of its `var` argument.
+    /// A builtin's write-back of its `var` argument, or of a receiver it changed.
     Builtin(BuiltinId),
+    /// The write-back of a field receiver the builtin left as it was: no write (`load-fields-written`).
+    HandedBack,
 }
 
 impl Store {
     /// Whether the store is an assignment: every store but a builtin's write-back.
     pub(crate) fn assigns(self) -> bool {
-        !matches!(self, Store::Builtin(_))
+        !matches!(self, Store::Builtin(_) | Store::HandedBack)
     }
 }
 
@@ -233,24 +379,37 @@ pub(crate) enum ArrayOf {
     Other,
 }
 
-/// Clear of a whole array declared of Options with members (`declared`) gives an element that a memberless store or CopyArray
-/// left without members its declared members back: the stores that follow read them (OVMU:984-1003, :1020-1024).
+/// Clear of a whole array leaves each element what Clear of one element of the declared type gives, where the value the native
+/// left does not show that type:
+/// - Variant: the element is empty, whatever it held. `Clear` of a Variant empties it (types/lt-variant/VaTIs*.al:Is_Empty_Variant);
+///   the whole array is al-runner issue 11508 (assumption clear-variant-array).
+/// - Option with members: an element that a memberless store or CopyArray left without members has its declared members again,
+///   and the stores that follow read them (OVMU:984-1003, :1020-1024).
+///
 /// Every other value: `v` as it is. `declared` gives the declared type; it is asked only for a Clear of an array (every
 /// builtin's write-back passes here).
 pub(crate) fn cleared_array(v: Value, declared: impl FnOnce() -> RtType, id: BuiltinId) -> Value {
     if id == ids::SYSTEM_CLEAR_1
         && let Value::Array(a) = &v
         && let RtType::Array(_, el) = declared()
-        && let RtType::Option(d) = el.as_ref()
-        && !memberless(d)
-        && matches!(a.borrow().first(), Some(Value::Option(..)))
     {
-        for e in a.borrow_mut().iter_mut() {
-            if let Value::Option(o, m) = e
-                && memberless(m)
-            {
-                *e = Value::Option(*o, d.clone());
+        match el.as_ref() {
+            RtType::Variant => {
+                if a.borrow().iter().any(|e| !matches!(e, Value::Null)) {
+                    assume(Assumption::ClearVariantArray);
+                }
+                a.borrow_mut().fill(Value::Null);
             }
+            RtType::Option(d) if !memberless(d) && matches!(a.borrow().first(), Some(Value::Option(..))) => {
+                for e in a.borrow_mut().iter_mut() {
+                    if let Value::Option(o, m) = e
+                        && memberless(m)
+                    {
+                        *e = Value::Option(*o, d.clone());
+                    }
+                }
+            }
+            _ => {}
         }
     }
     v
@@ -381,48 +540,112 @@ impl crate::Session {
         }
     }
 
-    /// Per parameter of procedure `routine` of `object`, called from frame `f` with `args` (`values`): whether the caller
-    /// hands its `var` Option parameter declared with members a variable the probes measure handing on to an event publisher
-    /// with a memberless subscriber (`var_option_subscriber_refusal`). Each measured cell has the caller's members equal to the
-    /// parameter's and a variable of the caller's `var` section (corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber), a global (OVMC:249), a
-    /// parameter passed by value (OVMC:196) or a field without OptionCaption and OptionCaptionML of a record of the caller's
-    /// `var` section (OVMC:311). A field whose captions differ shows its caption in the subscriber (OVMC:290), which the value
-    /// does not carry.
-    pub(crate) fn option_hops_of(
+    /// The rule of a subscriber's `var` Option parameter without members (issues 11408, 11444): it shows what the variable
+    /// handed to the publisher shows. The member list place `p` of frame `f`, whose value holds the members `held`, shows; `None`:
+    /// a place no cell measures. A record field shows its captions, also those a table extension's `modify` sets, whatever
+    /// record it belongs to (OVMD:345; corpus PR 2651 `CaptionFields_*`, `Places_*`); a `var` parameter shows what its caller's
+    /// variable shows (`Frame::option_shown`; OVMD:569, PR 2651 `via1`, `via2`); every other variable shows its members: a
+    /// by-value parameter lost the captions of the field handed to it (PR 2651 `byvalue`).
+    fn shown_members(&self, p: &al_ir::Place, held: &Arc<[String]>, f: &crate::Frame) -> Option<Arc<[String]>> {
+        use al_ir::Place::{Field, Global, Index, Local};
+        let r = &self.engine.program.objects[f.object].routines[f.routine];
+        match p {
+            Local(s) if *s < r.params && r.by_var.get(*s) == Some(&true) => {
+                f.option_shown.get(*s)?.as_ref().map(|s| s.members.clone())
+            }
+            Local(_) | Global(_) => Some(held.clone()),
+            Index(base, _) if matches!(base.as_ref(), Local(_) | Global(_)) => Some(held.clone()),
+            Field(base, pos) if matches!(base.as_ref(), Local(_) | Global(_)) => {
+                self.field_captions(base, *pos, held, f)
+            }
+            _ => None,
+        }
+    }
+
+    /// What Option field `pos` of the record at `base`, declared with `members`, shows for each member (`members_of_field`);
+    /// `None`: another number of captions than members, or captions the run does not know.
+    fn field_captions(
+        &self,
+        base: &al_ir::Place,
+        pos: usize,
+        members: &Arc<[String]>,
+        f: &crate::Frame,
+    ) -> Option<Arc<[String]>> {
+        let RtType::Record(id, _) = self.place_type(base, f) else {
+            return None;
+        };
+        let t = self.engine.tables.get(id as usize)?.as_ref()?;
+        let (false, shown) = self.members_of_field(t, pos).ok()?? else {
+            return None;
+        };
+        let shown: Vec<String> = shown.into_iter().map(|(_, _, caption)| caption).collect();
+        (shown.len() == members.len()).then(|| {
+            if shown[..] == members[..] {
+                members.clone()
+            } else {
+                shown.into()
+            }
+        })
+    }
+
+    /// Per parameter of procedure `routine` of `object`, called from frame `f` with `args` (`values`): what the variable its
+    /// caller hands to its `var` Option parameter declared with members shows a subscriber without members
+    /// (`shown_members`); `None`: not measured. The variable has the parameter's members, or is a variable of the `var`
+    /// section without members, which shows the parameter's (OVMD:611; corpus PR 2651 `MemberlessVariableAndHop_*`).
+    pub(crate) fn option_shown_of(
         &mut self,
         object: usize,
         routine: usize,
         args: &[al_ir::Arg],
         values: &[Value],
         f: &mut crate::Frame,
-    ) -> Vec<bool> {
+    ) -> Vec<Option<Shown>> {
+        use al_ir::Place::{Field, Global, Local};
         let engine = self.engine.clone();
-        let r = &engine.program.objects[object].routines[routine];
-        let caller = &engine.program.objects[f.object].routines[f.routine];
+        let program = &engine.program;
+        let r = &program.objects[object].routines[routine];
+        let caller = &program.objects[f.object].routines[f.routine];
         let declared = |s: usize| s >= caller.params && Some(s) != caller.ret_local;
-        let mut out = vec![false; r.params.min(args.len())];
-        for (i, hop) in out.iter_mut().enumerate() {
-            let (Some(true), RtType::Option(d), Some(Value::Option(_, has))) =
-                (r.by_var.get(i).copied(), &r.locals[i].ty, values.get(i))
-            else {
-                continue;
-            };
-            if memberless(d) || has != d {
-                continue;
-            }
-            *hop = match &args[i] {
-                al_ir::Arg::Ref(al_ir::Place::Local(s)) => {
-                    declared(*s) || (*s < caller.params && caller.by_var.get(*s) == Some(&false))
+        (0..r.params.min(args.len()))
+            .map(|i| {
+                let (Some(true), RtType::Option(d), Some(Value::Option(_, has)), al_ir::Arg::Ref(p)) =
+                    (r.by_var.get(i).copied(), &r.locals[i].ty, values.get(i), &args[i])
+                else {
+                    return None;
+                };
+                let memberless_local = memberless(has) && matches!(p, Local(s) if declared(*s));
+                if memberless(d) || (has != d && !memberless_local) {
+                    return None;
                 }
-                al_ir::Arg::Ref(al_ir::Place::Global(_)) => true,
-                al_ir::Arg::Ref(al_ir::Place::Field(base, pos)) => match base.as_ref() {
-                    al_ir::Place::Local(s) if declared(*s) => self.field_without_captions(base, *pos, f),
-                    _ => false,
-                },
-                _ => false,
-            };
-        }
-        out
+                let members = self.shown_members(p, d, f)?;
+                // For any subscribers: corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber (a local),
+                // OVMC:249 (a global), :196 (a parameter passed by value), :311 (a field without captions). For one static
+                // subscriber (tests/al-language/types/enum-option/OptionVarMemberlessDirectCallers.al (OVMD)): a global
+                // record's field (:548), a field whose captions are its members (:590), a memberless local (:611).
+                let field = |base: &al_ir::Place| matches!(base, Local(s) if declared(*s));
+                let any = has == d
+                    && match p {
+                        Local(s) => declared(*s) || (*s < caller.params && caller.by_var.get(*s) == Some(&false)),
+                        Global(_) => true,
+                        Field(base, pos) => field(base) && self.field_without_captions(base, *pos, f),
+                        _ => false,
+                    };
+                let one = members == *d
+                    && match p {
+                        Local(s) => declared(*s),
+                        Field(base, _) => {
+                            (field(base) || matches!(base.as_ref(), Global(_))) && !self.temporary_record(base, f)
+                        }
+                        _ => false,
+                    };
+                let pin = match (any, one) {
+                    (true, _) => Pin::Any,
+                    (_, true) => Pin::OneStatic,
+                    _ => Pin::None,
+                };
+                Some(Shown { members, pin })
+            })
+            .collect()
     }
 
     /// The refusal of a call of event publisher `routine` of `object` that hands `args` (from frame `f`) to its `var` Option
@@ -432,10 +655,9 @@ impl crate::Session {
     ///   subscriber hears runs for the callers `unheard_publisher_caller` names; the result lists the arguments it keeps,
     ///   whose write-back the call skips (`Session::write_backs`).
     /// - a parameter with members that a subscriber declares without members: the subscriber reads the publisher's members
-    ///   (`var_binding`). Measured only through a procedure's `var` parameter with the publisher's members that its caller
-    ///   handed a variable `option_hops_of` names (corpus:"OVM Member Lists Tests"/Event_MembersPublisher_MemberlessSubscriber; OVMC:196, corpus:"OVM Member Lists Tests"/MemberlessVar_CalleeFormat_CallerLocal, corpus:"OVM Member Lists Tests"/MemberlessVar_EmptyBody_RecordField). Every other argument
-    ///   refuses: a parameter handed on twice, a caller without members, a field whose captions differ (OVMC:290: BC shows
-    ///   the caption).
+    ///   (`var_binding`), or the captions of the field the caller handed (`shown_members`). A variable handed on by a `var`
+    ///   parameter whose caller a corpus case pins runs for every publisher (`Shown::pinned`); any other argument is
+    ///   `heard_publisher_caller`'s.
     pub(crate) fn var_option_publisher_args(
         &mut self,
         object: usize,
@@ -463,31 +685,35 @@ impl crate::Session {
                 let element = memberless(&has)
                     && matches!(p, al_ir::Place::Index(..))
                     && matches!(values.get(i), Some(Value::Option(_, held)) if !memberless(held));
-                if other || element {
-                    if self.publisher_heard(object, routine) {
-                        if other {
-                            heard.push(self.heard_publisher_caller(object, routine, i, p, values.get(i), f)?);
-                        }
-                    } else if unheard_publisher_caller(p, &slot.ty, running)? {
+                if !self.publisher_heard(object, routine) {
+                    if (other || element) && unheard_publisher_caller(p, &slot.ty, running)? {
                         kept.push(i);
                     }
+                    continue;
                 }
-            }
-            let RtType::Option(declared) = &slot.ty else {
-                continue;
-            };
-            if r.by_var.get(i) != Some(&true) || memberless(declared) {
-                continue;
-            }
-            let measured = matches!(a, al_ir::Arg::Ref(al_ir::Place::Local(s))
-                if *s < running.params
-                    && running.by_var.get(*s) == Some(&true)
-                    && running.locals.get(*s).map(|l| &l.ty) == Some(&slot.ty)
-                    && f.option_hops.get(*s) == Some(&true));
-            if !measured && self.memberless_subscriber_param(object, routine, &slot.name) {
-                return Err(Signal::unsupported(
-                    "an event subscriber's `var` Option parameter declared without members, handed the publisher's Option with members from a caller the probe does not measure (not pinned)",
-                ));
+                let pin = match p {
+                    al_ir::Place::Local(s) if running.locals.get(*s).map(|l| &l.ty) == Some(&slot.ty) => {
+                        f.option_shown.get(*s).and_then(|s| Some(s.as_ref()?.pin))
+                    }
+                    _ => None,
+                };
+                let hop = pin == Some(Pin::Any)
+                    || pin == Some(Pin::OneStatic) && self.sole_static_subscriber(object, routine);
+                let to_memberless =
+                    !other && !memberless(&declared) && self.memberless_subscriber_param(object, routine, &slot.name);
+                // A hop is refused by no contract; `heard_finals` checks what comes back.
+                let hopped = (to_memberless && hop)
+                    .then(|| {
+                        HeardArg::hop(i, values.get(i), &declared, pin == Some(Pin::Any), || {
+                            self.one_static_pinned_event(object, routine, i, f)
+                        })
+                    })
+                    .flatten();
+                if hopped.is_some() {
+                    heard.extend(hopped);
+                } else if other || to_memberless {
+                    heard.push(self.heard_publisher_caller(object, routine, i, p, values.get(i), f)?);
+                }
             }
         }
         Ok((kept, heard))
@@ -495,13 +721,24 @@ impl crate::Session {
 
     /// Whether field `pos` of the record at `base` has neither OptionCaption nor OptionCaptionML.
     fn field_without_captions(&self, base: &al_ir::Place, pos: usize, f: &crate::Frame) -> bool {
+        self.option_field_is(base, pos, f, Self::option_without_captions)
+    }
+
+    /// Whether `pos` of the record at `base` is an Option field of its table for which `check` holds.
+    fn option_field_is(
+        &self,
+        base: &al_ir::Place,
+        pos: usize,
+        f: &crate::Frame,
+        check: fn(&Self, &al_data::TableDef, usize) -> bool,
+    ) -> bool {
         let RtType::Record(id, _) = self.place_type(base, f) else {
             return false;
         };
         let Some(Some(t)) = self.engine.tables.get(id as usize) else {
             return false;
         };
-        matches!(t.fields.get(pos).map(|d| &d.ty), Some(RtType::Option(_))) && self.option_without_captions(t, pos)
+        matches!(t.fields.get(pos).map(|d| &d.ty), Some(RtType::Option(_))) && check(self, t, pos)
     }
 
     /// Whether place `p`, holding `value` and handed directly to `var` parameter `param` of event publisher `object` with
@@ -524,7 +761,8 @@ impl crate::Session {
     /// Refused: a `var` parameter of the running routine handed on, measured to show the subscriber the members of the value
     /// its own caller handed (:268-274), and a global, which its subscribers alias (`Session::publish`), so they would read
     /// its own list where BC shows the publisher's (:232-244); every place, publisher and parameter the cells do not have.
-    /// An error raised while the call runs refuses too (`heard_publisher_error`).
+    /// An error raised while a page's event runs refuses too (`heard_publisher_error`).
+    /// All of the above is for subscribers with members. A publisher or subscribers without members: `shown_place`.
     fn heard_publisher_caller(
         &mut self,
         object: usize,
@@ -536,32 +774,61 @@ impl crate::Session {
     ) -> Result<HeardArg, Signal> {
         let page = self.engine.program.objects[object].kind == al_ir::ObjKind::Page;
         let contract = self.heard_contract(object, routine, i, f);
+        let memberless_subscribers = contract.is_some_and(|(_, memberless)| memberless);
         // A page's cells hand only variables of the routine's `var` section (OVHP; `heard_page_place`): the places
         // `heard_place` names `Some(false)` are measured for a codeunit only. The ListPlus cells hand a memberless one.
         let memberless_caller = option_members(&self.place_type(p, f)).is_some_and(|m| memberless(&m));
         let place = self
             .heard_place(object, routine, i, p, value, f)
-            .filter(|&any_number| any_number || !page)
-            .filter(|_| contract != Some(HeardPlace::ListPlusOpen) || memberless_caller);
-        let (Some(any_number), true, Some(Value::Option(handed, _)), RtType::Option(d)) = (
+            .filter(|&(any_number, _)| any_number || !page)
+            .filter(|_| contract != Some((HeardPlace::ListPlusOpen, false)) || memberless_caller)
+            // Another list than the publisher's: only a variable that shows its members is measured (OVH:298-310 has a field with
+            // captions, read by a subscriber with members).
+            .filter(|(_, shown)| !memberless_subscribers || shown.is_some());
+        let (Some((any_number, shown)), true, Some(Value::Option(handed, held)), RtType::Option(d)) = (
             place,
             contract.is_some(),
             value,
             &self.engine.program.objects[object].routines[routine].locals[i].ty,
         ) else {
-            return Err(Signal::unsupported(
-                "an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure (assumption var-option-heard-publisher)",
-            ));
+            let same = matches!(value, Some(Value::Option(_, held))
+                if matches!(&self.engine.program.objects[object].routines[routine].locals[i].ty, RtType::Option(d) if held == d));
+            return Err(Signal::unsupported(if memberless_subscribers && same {
+                "an event subscriber's `var` Option parameter declared without members, handed the publisher's Option with members from a caller the probe does not measure (not pinned)"
+            } else {
+                "an Option variable handed directly to an event publisher's `var` Option parameter with another member list, which a subscriber hears, from a place the probe does not measure (assumption var-option-heard-publisher)"
+            }));
         };
-        assume(Assumption::VarOptionHeardPublisher);
+        let (of_memberless, d, handed) = (memberless(d), d.clone(), *handed);
+        let members = match option_members(&self.place_type(p, f)) {
+            Some(has) if of_memberless => has.len(),
+            _ => d.len(),
+        };
+        let captions = shown.filter(|s| s != held);
+        let pinned = memberless_subscribers
+            && !of_memberless
+            && !page
+            && captions.is_none()
+            && self.pinned_direct_place(p, handed, held, &d, f)
+            && self.sole_static_subscriber(object, routine);
+        if of_memberless {
+            assume(Assumption::VarOptionHeardMemberlessPublisher);
+        } else if !memberless_subscribers {
+            assume(Assumption::VarOptionHeardPublisher);
+        } else if !pinned {
+            assume(Assumption::VarOptionHeardMemberlessSubscriber);
+        }
         if page {
             assume(Assumption::VarOptionHeardPagePublisher);
         }
         Ok(HeardArg {
             i,
-            handed: *handed,
-            members: d.len(),
+            handed,
+            members,
             any_number,
+            page,
+            captions,
+            pinned,
         })
     }
 
@@ -570,7 +837,12 @@ impl crate::Session {
     /// procedure of a codeunit (no trigger, no attribute other than `Test`), or of a page that raises it itself from a place
     /// `heard_page_place` names, whose subscribers are codeunits' static ones, or on a page's measured places manual ones
     /// bound by BindSubscription, that take parameter `i` by `var` with the publisher's member list or do not take it.
-    fn heard_contract(&self, object: usize, routine: usize, i: usize, f: &crate::Frame) -> Option<HeardPlace> {
+    /// The subscribers that take the parameter all declare it with the publisher's list, or all without members (the
+    /// result's flag; a codeunit publisher only, raised also from a procedure of a table). They are any number, static or
+    /// `Manual` and bound, and run one after another on the same variable (corpus PR 2651 `TwoStaticSubscribers_*`, `ThreeStaticSubscribers_*`, `StaticAndManual_*`,
+    /// `ManualOnly_*`); a `Manual`
+    /// subscriber that is not bound hears nothing and is never counted (PR 2651 `*_NeverBound_*`, `*_UnboundAgain_*`).
+    fn heard_contract(&self, object: usize, routine: usize, i: usize, f: &crate::Frame) -> Option<(HeardPlace, bool)> {
         let program = &self.engine.program;
         let events = &self.engine.events;
         let codeunit = |o: usize| program.objects[o].kind == al_ir::ObjKind::Codeunit;
@@ -581,8 +853,9 @@ impl crate::Session {
         let options = (0..r.params)
             .filter(|&j| r.by_var.get(j) == Some(&true) && option_members(&r.locals[j].ty).is_some())
             .count();
+        let table = program.objects[f.object].kind == al_ir::ObjKind::Table;
         let codeunit_place = codeunit(object)
-            && codeunit(f.object)
+            && (codeunit(f.object) || table)
             && !running.is_trigger
             && running.attributes.iter().all(|a| a.name.eq_ignore_ascii_case("Test"));
         let place = if codeunit_place {
@@ -590,15 +863,25 @@ impl crate::Session {
         } else {
             self.heard_page_place(object, f)?
         };
-        // Manual subscribers bound by BindSubscription: measured on a Card's triggers (OVHP:421, the Manual Card cells
+        // Manual subscribers bound by BindSubscription: measured for a codeunit (corpus PR 2651), on a Card's triggers (OVHP:421, the Manual Card cells
         // :859-944) and on the ListPlus page (:984-1051), there only ones that do not take the Option.
-        let manual_measured = matches!(place, HeardPlace::CardTrigger | HeardPlace::ListPlusOpen);
+        let manual_measured = matches!(
+            place,
+            HeardPlace::Codeunit | HeardPlace::CardTrigger | HeardPlace::ListPlusOpen
+        );
+        // The type the first subscriber that takes the parameter declares.
+        let mut taken: Option<&RtType> = None;
+        // A `Manual` subscriber that is not bound hears nothing (`publisher_heard`).
         let subscribers_measured = events
             .subscribers
             .get(&(publisher.object, publisher.event.clone()))
             .is_some_and(|subs| {
-                !subs.is_empty()
-                    && subs.iter().all(|s| {
+                let mut live = subs
+                    .iter()
+                    .filter(|s| s.can_run(|o| self.is_bound_object(o)))
+                    .peekable();
+                live.peek().is_some()
+                    && live.all(|s| {
                         let sr = &program.objects[s.object].routines[s.routine];
                         let params = &sr.locals[..sr.params.min(sr.locals.len())];
                         let takes = params.iter().any(|l| l.name.eq_ignore_ascii_case(&slot.name));
@@ -608,17 +891,25 @@ impl crate::Session {
                             && codeunit(s.object)
                             && params.iter().enumerate().all(|(k, l)| {
                                 !l.name.eq_ignore_ascii_case(&slot.name)
-                                    || (sr.by_var.get(k) == Some(&true) && l.ty == slot.ty)
+                                    || (sr.by_var.get(k) == Some(&true) && *taken.get_or_insert(&l.ty) == &l.ty)
                             })
                     })
             });
+        let without = |t: &RtType| matches!(t, RtType::Option(m) if memberless(m));
+        let memberless_subscribers = taken.is_some_and(without);
         (publisher.kind == crate::events::EventKind::Integration
             && !publisher.include_sender
             && !publisher.global_var_access
             && !publisher.isolated
             && options == 1
-            && subscribers_measured)
-            .then_some(place)
+            && subscribers_measured
+            && (memberless_subscribers || taken.is_none_or(|t| *t == slot.ty))
+            && if place == HeardPlace::Codeunit {
+                !table || without(&slot.ty) || memberless_subscribers
+            } else {
+                !without(&slot.ty) && !memberless_subscribers
+            })
+        .then_some((place, memberless_subscribers))
     }
 
     /// The place, of those corpus PR 1779 (merged) and its follow-up PR 1798 (open, whose lines these are) measure, from
@@ -716,7 +1007,8 @@ impl crate::Session {
     }
 
     /// Whether place `p`, holding `value`, is a caller `heard_publisher_caller` names for parameter `i` of publisher
-    /// `routine` of `object`: `None` when it is not, else whether it takes back any number.
+    /// `routine` of `object`: `None` when it is not, else whether it takes back any number, and the members it shows a
+    /// subscriber without members (`None`: not measured).
     fn heard_place(
         &mut self,
         object: usize,
@@ -725,7 +1017,7 @@ impl crate::Session {
         p: &al_ir::Place,
         value: Option<&Value>,
         f: &mut crate::Frame,
-    ) -> Option<bool> {
+    ) -> Option<(bool, Option<Arc<[String]>>)> {
         use al_ir::Place::{Field, Global, Index, Local};
         let engine = self.engine.clone();
         let r = &engine.program.objects[f.object].routines[f.routine];
@@ -737,14 +1029,19 @@ impl crate::Session {
         else {
             return None;
         };
-        if memberless(d) || *held != has {
+        if *held != has {
             return None;
         }
+        if memberless(d) || has == *d {
+            return self.shown_place(p, *o, &has, f).map(|shown| (true, Some(shown)));
+        }
+        // Under a publisher with members a subscriber without members reads the publisher's (corpus PR 2651 `otherlist`).
+        let shown = self.shown_members(p, &has, f).filter(|s| *s == has);
         // OVH:493: a variable of the `var` section holding a number outside the publisher's list, -1 only without members.
         if let Local(s) = p
             && declared(*s)
         {
-            return (*o >= 0 || memberless(&has)).then_some(true);
+            return (*o >= 0 || memberless(&has)).then_some((true, shown));
         }
         let past = usize::try_from(*o).map_or(true, |o| o >= d.len());
         if past || !(memberless(&has) || has.len() == d.len()) {
@@ -769,17 +1066,89 @@ impl crate::Session {
             },
             _ => false,
         };
-        measured.then_some(false)
+        measured.then_some((false, shown))
     }
 
-    /// Whether event publisher `routine` of `object` has a subscriber, bound or not, or one the run cannot raise
-    /// (`Registry::is_subscribed`).
+    /// [`Session::heard_place`] for a parameter without members, or with the caller's members and subscribers without:
+    /// what place `p`, declared with `members` and holding ordinal `o`, shows them (`shown_members`). It takes back any
+    /// number a subscriber leaves (corpus PR 2651 `Places_*`, `TableProcedureRaisesItsGlobal`,
+    /// `MemberlessVariableAndHop_*`: 7 and -1 from every place). A number
+    /// outside the members is measured as handed only by a `var` parameter (`MemberlessVariableAndHop_*`, `memberless-local=7`).
+    fn shown_place(
+        &self,
+        p: &al_ir::Place,
+        o: i32,
+        members: &Arc<[String]>,
+        f: &crate::Frame,
+    ) -> Option<Arc<[String]>> {
+        let r = &self.engine.program.objects[f.object].routines[f.routine];
+        let by_var = matches!(p, al_ir::Place::Local(s) if *s < r.params && r.by_var.get(*s) == Some(&true));
+        let member = usize::try_from(o).is_ok_and(|o| o < members.len());
+        if memberless(members) || !(member || by_var) {
+            return None;
+        }
+        self.shown_members(p, members, f)
+    }
+
+    /// Whether event publisher `routine` of `object` has a subscriber that can run (a static one, or a `Manual` one while
+    /// an instance of its codeunit is bound), or one the run cannot raise (`Registry::is_heard`). A `Manual` subscriber
+    /// never bound, or unbound again, hears nothing (corpus:"Test Event Manual Binding"/ManualSubscriber_NotBound_DoesNotFire,
+    /// corpus:"Test Event Manual Binding"/ManualSubscriber_Unbind_StopsFiring), so the call is one of a publisher no
+    /// subscriber hears (corpus:"OVU Unheard Callers Tests"/ByValueParameter_UnheardPublishers).
     fn publisher_heard(&self, object: usize, routine: usize) -> bool {
         let events = &self.engine.events;
         events
             .publishers
             .get(&(object, routine))
-            .is_some_and(|p| events.is_subscribed(p.object, &p.event))
+            .is_some_and(|p| events.is_heard(p.object, &p.event, |o| self.is_bound_object(o)))
+    }
+
+    fn temporary_record(&mut self, base: &al_ir::Place, f: &mut crate::Frame) -> bool {
+        !matches!(self.read(base, f), Ok(Value::Record(rec)) if !rec.borrow().temporary)
+    }
+
+    /// Whether place `p`, holding `held` and number `o` and handed directly to a publisher with members `d`, is one the
+    /// corpus pins for a subscriber without members (OptionVarMemberlessDirectCallers.al:160-507): it holds the
+    /// publisher's members and a number inside them, is of a shape `pinned_place` names and is no field of a temporary
+    /// record.
+    fn pinned_direct_place(
+        &mut self,
+        p: &al_ir::Place,
+        o: i32,
+        held: &Arc<[String]>,
+        d: &Arc<[String]>,
+        f: &mut crate::Frame,
+    ) -> bool {
+        let engine = self.engine.clone();
+        let r = &engine.program.objects[f.object].routines[f.routine];
+        held == d
+            && option_members(&self.place_type(p, f)).as_ref() == Some(d)
+            && usize::try_from(o).is_ok_and(|o| o < d.len())
+            && pinned_place(p, r)
+            && !matches!(p, al_ir::Place::Field(base, _) if self.temporary_record(base, f))
+    }
+
+    /// Whether argument `i` of event publisher `routine` of `object`, raised from frame `f`, has the event and the raising
+    /// object of the one-static-subscriber hop pins (OVMD:548, :590, :611): `heard_contract`'s codeunit contract, raised
+    /// from a codeunit.
+    fn one_static_pinned_event(&self, object: usize, routine: usize, i: usize, f: &crate::Frame) -> bool {
+        self.engine.program.objects[f.object].kind == al_ir::ObjKind::Codeunit
+            && self.heard_contract(object, routine, i, f) == Some((HeardPlace::Codeunit, true))
+    }
+
+    /// Whether event publisher `routine` of `object` is heard by one subscriber, a static one.
+    fn sole_static_subscriber(&self, object: usize, routine: usize) -> bool {
+        let events = &self.engine.events;
+        let Some(p) = events.publishers.get(&(object, routine)) else {
+            return false;
+        };
+        events
+            .subscribers
+            .get(&(p.object, p.event.clone()))
+            .is_some_and(|subs| {
+                let mut live = subs.iter().filter(|s| s.can_run(|o| self.is_bound_object(o)));
+                matches!((live.next(), live.next()), (Some(s), None) if !s.manual)
+            })
     }
 
     /// Whether a subscriber of event publisher `routine` of `object` declares its parameter `name` an Option without members.
@@ -793,7 +1162,7 @@ impl crate::Session {
             .subscribers
             .get(&(p.object, p.event.clone()))
             .is_some_and(|subs| {
-                subs.iter().any(|s| {
+                subs.iter().filter(|s| s.can_run(|o| self.is_bound_object(o))).any(|s| {
                     let r = &program.objects[s.object].routines[s.routine];
                     r.locals[..r.params.min(r.locals.len())].iter().any(|l| {
                         l.name.eq_ignore_ascii_case(name) && matches!(&l.ty, RtType::Option(m) if memberless(m))

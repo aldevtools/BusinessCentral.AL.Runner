@@ -2,6 +2,7 @@
 
 use super::Format;
 use super::cell::ErrorId;
+use al_builtins::assumptions::Assumption;
 use al_builtins::native::AlError;
 
 fn error(message: String, code: &str) -> AlError {
@@ -23,7 +24,11 @@ pub(super) fn error_of(id: ErrorId, report_id: u32, format: Format) -> AlError {
         )
     };
     match id {
-        ErrorId::NoValidLayout => error(no_layout(), "Dialog"),
+        // The code is measured on BC in a standalone app only: marked when a test reads it, the text is pinned.
+        ErrorId::NoValidLayout => AlError {
+            code_read_hit: Some(Assumption::ReportNoLayoutFileErrorCode),
+            ..error(no_layout(), "ReportNoLayout")
+        },
         ErrorId::NoLayout => error(no_layout(), "ReportNoLayout"),
         // corpus:"Probe Report SaveAs Dataset"/SaveAs_Html_WithAnRdlcLayout_IsRefused, corpus:"LT CI Report Run Leads"/TargetFormat_PageNo_WordDefaultLayout, corpus:"LT CI Report Run Leads"/SaveAs_FormatsWithoutMatchingLayout, corpus:"LT CI Report Run Leads"/ExcelOnly_Run_RunModal_Execute_Print_SaveAs.
         ErrorId::UnsupportedFormat => error(

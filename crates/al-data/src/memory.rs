@@ -28,6 +28,8 @@ mod key_value_tests;
 mod order_carry;
 mod replace;
 mod row_changes;
+mod row_marks;
+pub use row_marks::{KeptState, RowMarks, add_kept_marks, add_state_marks, hold_row_marks, take_held_row_marks};
 mod row_writes;
 mod scan;
 mod shape;
@@ -262,6 +264,8 @@ pub struct MemStore {
     /// How many reads and writes of a table the store took ([`MemStore::accesses`], [`MemStore::writes`]). Shared by the
     /// clones of the store, so a snapshot put back does not lower them.
     counts: std::rc::Rc<AccessCounts>,
+    /// What the rows of a table rest on (`row_marks.rs`).
+    row_marks: Option<std::rc::Rc<row_marks::RowMarks>>,
     /// The store stands for the database ([`MemStore::as_database`]): a Decimal it keeps carries no trailing zeros.
     database: bool,
     /// The store holds the rows of a table connection ([`MemStore::as_table_connection`]), which BC does not read through SQL.
@@ -1093,9 +1097,9 @@ impl MemStore {
     /// Runs the read `f` of this store as no read: no access, write or store operation is counted and the watch sees nothing.
     /// For a reader that only looks (al-vm `capture/events.rs`, the rows the recorder of record events keeps).
     pub fn read_silently<R>(&mut self, f: impl FnOnce(&MemStore) -> R) -> R {
-        let watch = self.watch.take();
+        let (watch, marks) = (self.watch.take(), self.row_marks.take());
         let r = self.uncounted(|| f(self));
-        self.watch = watch;
+        (self.watch, self.row_marks) = (watch, marks);
         r
     }
 
@@ -1111,6 +1115,7 @@ impl MemStore {
 
     /// Notes an access to table `object` for the watch and the count of [`MemStore::accesses`].
     fn seen(&self, object: u32) {
+        self.raise_row_marks(object);
         self.counts.accesses.set(self.counts.accesses.get() + 1);
         if let Some(w) = &self.watch {
             let mut w = w.borrow_mut();

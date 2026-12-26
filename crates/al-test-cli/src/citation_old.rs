@@ -462,7 +462,7 @@ fn next_range(text: &str, at: usize) -> Option<usize> {
 /// The byte ranges of a markdown file outside its generated blocks (a `<!-- name:begin (generated ...` line up to its
 /// `<!-- name:end -->` line). A generated row is a registry text (`docs/probes-needed.md`), which stays like a string
 /// literal: converted, it would differ from its source.
-fn outside_generated(text: &str) -> Vec<Range<usize>> {
+pub(crate) fn outside_generated(text: &str) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let (mut start, mut at) = (0, 0);
     let mut end_line: Option<String> = None;

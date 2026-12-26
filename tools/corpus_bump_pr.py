@@ -26,7 +26,7 @@ It refuses, and changes nothing, when:
 For tests: CORPUS_BUMP_GH, CORPUS_BUMP_CORPUS, CORPUS_BUMP_NO_FETCH=1 as for tools/corpus_bump.sh, and
 CORPUS_BUMP_PIN (the current pin; default the corpus gitlink of ROOT's HEAD).
 """
-import argparse, io, json, os, re, subprocess, sys, tempfile, zipfile
+import argparse, io, json, os, re, subprocess, sys, tempfile, tomllib, zipfile
 import xml.etree.ElementTree as ET
 
 REPO = "aldevtools/BusinessCentral.AL.Language.Tests"
@@ -91,7 +91,17 @@ def shared(path):
             or path == "tests/custom.ruleset.json" or os.path.basename(path) == "app.json")
 
 
-def app_of(path):
+def main_app_dirs(root):
+    """The corpus main apps of oracle.toml (`corpus_app`: a folder or a list), as paths inside the corpus."""
+    with open(os.path.join(root, "oracle", "oracle.toml"), "rb") as f:
+        apps = tomllib.load(f)["corpus_app"]
+    return [a.split("/", 1)[1] for a in ([apps] if isinstance(apps, str) else apps)]
+
+
+def app_of(path, main_apps):
+    """The role app that reports `path`; every main app is reported by the main role's."""
+    if any(path.startswith(app + "/") for app in main_apps):
+        return ROLES["junit-al-language.xml"][0]
     for app in ROLE_OF_APP:
         if path.startswith(app + "/"):
             return app
@@ -225,6 +235,7 @@ def pr_run_results(gh, pr, head):
 
 
 def plan(root, corpus, gh, prs, old, fetch):
+    main_apps = main_app_dirs(root)
     ref = "master"
     if fetch:
         git(corpus, "fetch", "-q", "origin", "master")
@@ -272,14 +283,14 @@ def plan(root, corpus, gh, prs, old, fetch):
                 raise Refused(f"corpus PR {i['pr']} changed {symbol_refusal(p)}")
             if shared(p):
                 raise Refused(f"corpus PR {i['pr']} changed the shared fixture {p}: a full master run is needed")
-            if app_of(p) is None:
+            if app_of(p, main_apps) is None:
                 raise Refused(f"corpus PR {i['pr']} changed {p}, which no Linux CI leg reports: bump from a master run")
             if st.startswith("D") and p.endswith(".al"):
                 raise Refused(f"corpus PR {i['pr']} deleted or moved {p}: a full master run is needed")
         i["run"], i["results"] = pr_run_results(gh, i["pr"], head)
         apps_run = {ROLES[r][0] for r in i["results"]["27"]}
         for p in i["paths"]:
-            a = app_of(p)
+            a = app_of(p, main_apps)
             if a and p.endswith(".al") and a not in apps_run:
                 raise Refused(f"corpus PR {i['pr']} changed {p} but its run {i['run']} reports no codeunit of {a}")
         i["selected"] = {mj: {r: set(suites(rt)) for r, (_, rt) in rs.items()} for mj, rs in i["results"].items()}
@@ -304,7 +315,7 @@ def plan(root, corpus, gh, prs, old, fetch):
                 oracle[(mj, role)] = ET.parse(path).getroot()
     for i in infos:
         for cid, p in codeunits_in(corpus, i["merge"], i["paths"]).items():
-            role = ROLE_OF_APP.get(app_of(p))
+            role = ROLE_OF_APP.get(app_of(p, main_apps))
             for _, mj in LEGS:
                 o = oracle.get((mj, role))
                 name = f"Codeunit {cid}"

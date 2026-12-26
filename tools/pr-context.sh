@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # pr-context.sh: one pack for a pull request: its card (tools/pr-state.py), its changed files with the codemap owner of
 # each (tools/codemap-owner.py), and the digest of every failed job (tools/ci-digest.py). Run it in a checkout of the
-# repository, so docs/codemap.md is there.
+# repository, so docs/codemap.md and docs/codemap/ are there.
 #
 #   tools/pr-context.sh N [--repo OWNER/NAME | --corpus] [--files N]   (--files: at most N changed files, default 40)
 set -uo pipefail
@@ -29,7 +29,7 @@ list=$(gh pr view "$n" -R "$repo" --json files --jq '.files[] | "\(.additions)\t
 total=$(wc -l <<<"$list")
 while IFS=$'\t' read -r add del path; do
     [[ -z $path ]] && continue
-    owner=$(python3 "$here/codemap-owner.py" "$path" 2>/dev/null | head -n 1 | grep -F "docs/codemap.md:" | sed "s|^$path: ||" | cut -c1-110)
+    owner=$(python3 "$here/codemap-owner.py" "$path" 2>/dev/null | head -n 1 | grep -E 'docs/codemap[^:]*\.md:' | sed "s|^$path: ||" | cut -c1-110)
     printf '  +%s -%s %s\n      %s\n' "$add" "$del" "$path" "${owner:-(no codemap entry)}"
 done < <(head -n "$files" <<<"$list")
 [[ $total -gt $files ]] && echo "  ... $((total - files)) more files"

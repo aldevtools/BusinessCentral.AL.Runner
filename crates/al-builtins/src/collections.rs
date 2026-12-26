@@ -3,8 +3,10 @@
 //! existing key raise Unsupported.
 //!
 //! A search (`Contains`, `IndexOf`, `Remove`, a Dictionary key) refuses when `ops::compare` refuses
-//! (`eq`). A List of a JSON type compares by content where corpus PR 1742 (merged, not yet pinned) measures it (`search_eq`).
+//! (`eq`). A List of a JSON type compares by content where corpus PR 1742 (merged, not yet pinned) measures it (`search_eq`), a List
+//! of an XML node type by node (`xml::list_search_equal`).
 
+use crate::assumptions::{Assumption, assume};
 use crate::describe::Describe;
 use crate::native::{Ctx, NativeFn, Signal};
 use crate::ops::compare;
@@ -13,17 +15,80 @@ use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::rc::Rc;
 
+/// The items of a List: a `Vec<Value>` that counts the times it was borrowed mutably, so that a `foreach` over it notices
+/// a change (corpus:"LT ClT Ref Semantics"/Foreach_ListAddWhileIterating, ...).
+#[derive(Debug, Clone, Default)]
+pub struct ListVec {
+    items: Vec<Value>,
+    pub version: u64,
+    /// The list `Enum.Ordinals()` and `Enum.Names()` answer: every change raises NotSupportedOperation
+    /// (corpus:"LT CS Collections"/EnumOrdinals_Mutations, EnumNames_Mutations).
+    pub read_only: bool,
+    /// The mutator calls that changed nothing and `collections::with_list_checked` counts, for [`ListVec::changed_since`].
+    pub unchanged_calls: u32,
+}
+
+impl ListVec {
+    /// What a `foreach` keeps of the list it walks.
+    pub fn stamp(&self) -> i64 {
+        (i64::from(self.unchanged_calls) << 32) | i64::from(self.version as u32)
+    }
+
+    /// Whether the items changed since `stamp`, which ends a `foreach`. A call that changed nothing (it raised, answered
+    /// false or had nothing to add or remove) does not count.
+    pub fn changed_since(&self, stamp: i64) -> bool {
+        if self.version as u32 != stamp as u32 {
+            return true;
+        }
+        if self.stamp() != stamp {
+            crate::assumptions::assume(crate::assumptions::Assumption::ListCallThatChangedNothing);
+        }
+        false
+    }
+}
+
+impl From<Vec<Value>> for ListVec {
+    fn from(items: Vec<Value>) -> Self {
+        ListVec {
+            items,
+            version: 0,
+            read_only: false,
+            unchanged_calls: 0,
+        }
+    }
+}
+
+impl FromIterator<Value> for ListVec {
+    fn from_iter<I: IntoIterator<Item = Value>>(iter: I) -> Self {
+        ListVec::from(iter.into_iter().collect::<Vec<_>>())
+    }
+}
+
+impl std::ops::Deref for ListVec {
+    type Target = Vec<Value>;
+    fn deref(&self) -> &Vec<Value> {
+        &self.items
+    }
+}
+
+impl std::ops::DerefMut for ListVec {
+    fn deref_mut(&mut self) -> &mut Vec<Value> {
+        self.version += 1;
+        &mut self.items
+    }
+}
+
 pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("List.Add#1", |_, r, a| {
         with_list(r, |l| {
-            l.push(a[0].clone());
+            l.push(kept(&a[0]));
             Ok(Value::Null)
         })
     }),
     ("List.AddRange#1", |_, r, a| {
         refuse_read_only(&r, "List.AddRange")?;
         with_list(r, |l| {
-            l.extend(a.iter().cloned());
+            l.extend(a.iter().map(kept));
             Ok(Value::Null)
         })
     }),
@@ -31,7 +96,9 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         refuse_read_only(&r, "List.AddRange")?;
         let items = list_items(&a[0])?;
         with_list(r, |l| {
-            l.extend(items);
+            if !items.is_empty() {
+                l.extend(items);
+            }
             Ok(Value::Null)
         })
     }),
@@ -107,19 +174,26 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             Ok(Value::Integer(at))
         })
     }),
-    ("List.Insert#1", |_, r, a| {
-        let i = index(&a[0])?;
-        with_list(r, |l| {
+    ("List.Insert#1", |c, r, a| {
+        let read_only = is_read_only(&r);
+        let fits = index(&a[0]).ok().map(|i| move |len| i <= len);
+        let done = with_list_checked(r, fits, read_only_error, |l| {
+            let i = index(&a[0])?;
             if i > l.len() {
                 return out_of_range();
             }
-            l.insert(i, a[1].clone());
+            l.insert(i, kept(&a[1]));
             Ok(Value::Boolean(true))
-        })
+        });
+        read_only_false_when_used(c, read_only, done)
     }),
-    ("List.Remove#1", |_, r, a| {
+    ("List.Remove#1", |c, r, a| {
         let dictionary = matches!(a[0], Value::Dictionary(_));
         with_list(r, |l| {
+            // The statement on a list of XML values: only the open probe has it (*_Remove_Statement).
+            if !c.ret_used() && crate::xml::is_searched_type(&a[0]) {
+                assume(Assumption::ListSearchXml);
+            }
             refuse_unmeasured_search(l, &a[0], "Remove")?;
             // A Dictionary is found by identity, any other one cannot be compared (corpus:"LT CS Collections"/DictionaryList_ContainsAndIndexOf).
             let at = if dictionary {
@@ -139,40 +213,37 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     // With the result used a bad index or range answers false and removes nothing (corpus:"LT ClT List Int"/Int_Remove
     // `removeat 10 ret`, Int_RemoveRange `removerange 4,3`); the statement form raises.
     ("List.RemoveAt#1", |c, r, a| {
-        if c.ret_used() {
-            refuse_read_only(&r, "the result of a change")?;
-        }
-        let done = (|| {
+        let read_only = is_read_only(&r);
+        let fits = index(&a[0]).ok().map(|i| move |len| i < len);
+        let done = with_list_checked(r, fits, read_only_error, |l| {
             let i = index(&a[0])?;
-            with_list(r, |l| {
-                if i >= l.len() {
-                    // GetLastErrorText(true): the text for an error without a privacy classification
-                    // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listremoveat_true`; corpus pull
-                    // request 1327).
-                    return crate::native::with_origin(out_of_range(), not_classified());
-                }
-                l.remove(i);
-                Ok(Value::Boolean(true))
-            })
-        })();
-        false_when_used(c.ret_used(), done)
+            if i >= l.len() {
+                // GetLastErrorText(true): the text for an error without a privacy classification
+                // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listremoveat_true`; corpus pull
+                // request 1327).
+                return crate::native::with_origin(out_of_range(), not_classified());
+            }
+            l.remove(i);
+            Ok(Value::Boolean(true))
+        });
+        false_when_used(c.ret_used(), read_only_false_when_used(c, read_only, done))
     }),
     ("List.RemoveRange#1", |c, r, a| {
-        if c.ret_used() {
-            refuse_read_only(&r, "the result of a change")?;
-        }
-        let done = (|| {
+        let read_only = is_read_only(&r);
+        let range = index(&a[0]).ok().zip(count(&a[1]).ok());
+        let fits = range.map(|(i, n)| move |len| i + n <= len);
+        let done = with_list_checked(r, fits, read_only_error, |l| {
             let i = index(&a[0])?;
             let n = count(&a[1])?;
-            with_list(r, |l| {
-                if i + n > l.len() {
-                    return range_past_end();
-                }
+            if i + n > l.len() {
+                return range_past_end();
+            }
+            if n > 0 {
                 l.drain(i..i + n);
-                Ok(Value::Boolean(true))
-            })
-        })();
-        false_when_used(c.ret_used(), done)
+            }
+            Ok(Value::Boolean(true))
+        });
+        false_when_used(c.ret_used(), read_only_false_when_used(c, read_only, done))
     }),
     ("List.Reverse#1", |_, r, _| {
         with_list(r, |l| {
@@ -180,17 +251,20 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
             Ok(Value::Null)
         })
     }),
-    ("List.Set#1", |_, r, a| {
-        let i = index(&a[0])?;
-        with_list(r, |l| match l.get_mut(i) {
-            Some(slot) => {
-                *slot = a[1].clone();
-                Ok(Value::Boolean(true))
+    ("List.Set#1", |c, r, a| {
+        let read_only = is_read_only(&r);
+        let fits = index(&a[0]).ok().map(|i| move |len| i < len);
+        let done = with_list_checked(r, fits, read_only_error, |l| {
+            let i = index(&a[0])?;
+            if i >= l.len() {
+                // GetLastErrorText(true): the text for an error without a privacy classification
+                // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listset_true`; corpus pull request 1327).
+                return crate::native::with_origin(out_of_range(), not_classified());
             }
-            // GetLastErrorText(true): the text for an error without a privacy classification
-            // (corpus:"ERR LastErr Codes Test" ListSites_ExcludeFlag `listset_true`; corpus pull request 1327).
-            None => crate::native::with_origin(out_of_range(), not_classified()),
-        })
+            l[i] = kept(&a[1]);
+            Ok(Value::Boolean(true))
+        });
+        read_only_false_when_used(c, read_only, done)
     }),
     ("List.GetRange#1", |_, r, a| {
         let i = index(&a[0])?;
@@ -204,17 +278,30 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     }),
     // `Set(Index, NewValue, var OldValue)`: the item is replaced and OldValue gets what it held; an index outside the list
     // raises ArgumentOutOfRange and leaves OldValue (corpus:"LT P107 Collections"/P107_ListSetOld,
-    // P107_ListSetOld; corpus:"LT P107 Collections"/P107_ListSetOldInteger, P107_ListSetOldInteger). The Boolean result is not pinned.
+    // P107_ListSetOld; corpus:"LT P107 Collections"/P107_ListSetOldInteger, P107_ListSetOldInteger). The Boolean result is
+    // pinned for no list; a read-only list answers false (`read_only_false_when_used`).
     ("List.Set#2", |c, r, a| {
-        refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
-        let i = index(&a[0])?;
-        let new = a[1].clone();
-        let old = with_list(r, |l| match l.get_mut(i) {
-            Some(slot) => Ok(std::mem::replace(slot, new)),
-            None => out_of_range(),
-        })?;
-        a[2] = old;
-        Ok(Value::Null)
+        let read_only = is_read_only(&r);
+        if !read_only {
+            refuse_result(c.ret_used(), "List.Set(Index, NewValue, var OldValue)")?;
+        }
+        let new = kept(&a[1]);
+        let fits = index(&a[0]).ok().map(|i| move |len| i < len);
+        // A read-only list checks the index first here, unlike the other changes.
+        let done = with_list_checked(r, fits, out_of_range, |l| {
+            let i = index(&a[0])?;
+            if i >= l.len() {
+                return out_of_range();
+            }
+            Ok(std::mem::replace(&mut l[i], new))
+        });
+        match done {
+            Ok(old) => {
+                a[2] = old;
+                Ok(Value::Null)
+            }
+            Err(e) => read_only_false_when_used(c, read_only, Err(e)),
+        }
     }),
     // `GetRange(Index, Count, var Result)`: Result holds the items and nothing else, also when it is the list itself; the
     // errors are those of the other form, and an error leaves Result (corpus:"LT P107 Collections"/P107_ListGetRangeVar, P107_ListGetRangeVar; corpus:"LT P107 Collections"/P107_ListGetRangeVarSelf,
@@ -251,7 +338,7 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
                     )
                 };
             }
-            dict_insert(d, a[0].clone(), a[1].clone());
+            dict_insert(d, a[0].clone(), kept(&a[1]));
             Ok(Value::Boolean(true))
         })
     }),
@@ -313,8 +400,8 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
     ("Dictionary.Set#1", |_, r, a| {
         with_dict(r, |d| {
             match find_key(d, &a[0], "Set")? {
-                Some(i) => d[i].1 = a[1].clone(),
-                None => dict_insert(d, a[0].clone(), a[1].clone()),
+                Some(i) => d[i].1 = kept(&a[1]),
+                None => dict_insert(d, a[0].clone(), kept(&a[1])),
             }
             Ok(Value::Null)
         })
@@ -326,9 +413,9 @@ pub const REGISTRY: &[(&str, NativeFn)] = &[
         refuse_result(c.ret_used(), "Dictionary.Set(Key, Value, var OldValue)")?;
         let old = with_dict(r, |d| {
             Ok(match find_key(d, &a[0], "Set")? {
-                Some(i) => Some(std::mem::replace(&mut d[i].1, a[1].clone())),
+                Some(i) => Some(std::mem::replace(&mut d[i].1, kept(&a[1]))),
                 None => {
-                    dict_insert(d, a[0].clone(), a[1].clone());
+                    dict_insert(d, a[0].clone(), kept(&a[1]));
                     None
                 }
             })
@@ -380,6 +467,12 @@ fn find_key(d: &[(Value, Value)], key: &Value, member: &str) -> Result<Option<us
     Ok(None)
 }
 
+/// The value a List or a Dictionary keeps of `v`: its own copy of a plain value, the same object of a handle.
+fn kept(v: &Value) -> Value {
+    crate::xml::note_collected(v);
+    v.clone()
+}
+
 /// A new entry goes into the slot freed last, else after the last one.
 fn dict_insert(d: &mut Vec<(Value, Value)>, k: Value, v: Value) {
     let free = d
@@ -395,15 +488,21 @@ fn dict_insert(d: &mut Vec<(Value, Value)>, k: Value, v: Value) {
 }
 
 /// `Contains`, `IndexOf`, `LastIndexOf` and `Remove` refuse when the searched value or an element of the list is of a type
-/// whose comparison no corpus case measures ([`unmeasured_compare`]). A JSON type is not refused here: `search_eq` compares
-/// each element and refuses a pair in no cell (an empty list compares nothing and answers as before); an XML search refuses
-/// on an empty list too, until corpus PR 1422 is pinned (al-runner issue 8165).
-/// This includes the XmlNode that AsXmlNode of an unassigned XmlElement returned (al-builtins `xml/unassigned_element.rs`).
+/// whose comparison no corpus case measures ([`unmeasured_compare`]). A JSON type and the XML node types are not refused
+/// here: `search_eq` compares each element and refuses a pair in no cell. An empty list compares nothing: JSON answers as
+/// before, XML where the probe measures it (`xml::empty_list_search`).
 /// A list holds values of one AL type (a list of Variant does not compile: must-not-compile/cases/2770-list-of-variant.al:1,
-/// 1747-collection-of-variant.al:1), so the searched value and the first element decide.
+/// 1747-collection-of-variant.al:1; an XmlElement searched in a List of XmlNode does not either), so the searched value
+/// and the first element decide.
 fn refuse_unmeasured_search(l: &[Value], v: &Value, member: &str) -> Result<(), Signal> {
-    // A JSON search compares element by element (`search_eq`).
     if is_json(v) {
+        return Ok(());
+    }
+    if l.is_empty() && crate::xml::empty_list_search(v) {
+        assume(Assumption::ListSearchXml);
+        return Ok(());
+    }
+    if !l.is_empty() && crate::xml::is_searched_type(v) {
         return Ok(());
     }
     let kind = match l.first() {
@@ -432,16 +531,33 @@ fn is_json(v: &Value) -> bool {
     )
 }
 
-/// Whether the element `x` equals the searched `v` for `List.{member}`. Two JSON values compare by content in the cells of
+/// Whether the element `x` equals the searched `v` for `List.{member}`. Two XML values are equal when they are the same node
+/// (`xml::list_search_equal`, corpus:"COL List Search Xml" and assumption `list-search-xml`). Two JSON values compare by content in the cells of
 /// corpus PR 1742 (`json::list_search_equal`, assumption `list-search-json`); a pair in no cell refuses, as every JSON search
 /// did before. Any other value: `eq`.
 fn search_eq(x: &Value, v: &Value, member: &str) -> Result<bool, Signal> {
+    if crate::xml::is_searched_type(v) {
+        use crate::xml::SearchEq;
+        return match crate::xml::list_search_equal(x, v) {
+            SearchEq::Assumed(equal) => {
+                assume(Assumption::ListSearchXml);
+                Ok(equal)
+            }
+            SearchEq::AssumedError(e) => {
+                assume(Assumption::ListSearchXml);
+                Err(e)
+            }
+            SearchEq::Refused(why) => Err(Signal::unsupported(format!(
+                "List.{member} on a list of XML handles: {why}"
+            ))),
+        };
+    }
     if !is_json(v) {
         return eq(x, v);
     }
     match crate::json::list_search_equal(x, v)? {
         Some(equal) => {
-            crate::assumptions::assume(crate::assumptions::Assumption::ListSearchJson);
+            assume(Assumption::ListSearchJson);
             Ok(equal)
         }
         None => Err(unmeasured_search(
@@ -451,8 +567,8 @@ fn search_eq(x: &Value, v: &Value, member: &str) -> Result<bool, Signal> {
     }
 }
 
-/// The kinds of value whose comparison no corpus case measures, named for the refusal, where `eq` would answer "not equal":
-/// an XML handle (al-runner issue 8165) and a JSON value of any of the four types (issue 8173; an object, array, value or
+/// The kinds of value whose comparison no corpus case measures as a Dictionary key, or as a List element unless
+/// [`search_eq`] owns the type, named for the refusal, where `eq` would answer "not equal": an XML handle and a JSON value of any of the four types (issue 8173; an object, array, value or
 /// token against itself; probe P2 in docs/probes-needed.md).
 fn unmeasured_compare(v: &Value) -> Option<&'static str> {
     use crate::library_kind::LibraryKind as K;
@@ -638,15 +754,82 @@ fn read_list<T>(r: Option<&mut Value>, f: impl FnOnce(&[Value]) -> Result<T, Sig
     }
 }
 
-fn with_list<T>(r: Option<&mut Value>, f: impl FnOnce(&mut Vec<Value>) -> Result<T, Signal>) -> Result<T, Signal> {
+/// The list a mutator changes. `ListVec` counts a change at each mutable borrow of its items, and a `foreach` over the list
+/// raises once the count moved: `f` borrows them mutably only for a call that changes them, so one that raises, answers
+/// false or has nothing to add or remove leaves the loop running (corpus PR 2491, merged, not pinned yet:
+/// ListSetForeachAssert.al; the other such calls: `Assumption::ListCallThatChangedNothing`).
+fn with_list<T>(r: Option<&mut Value>, f: impl FnOnce(&mut ListVec) -> Result<T, Signal>) -> Result<T, Signal> {
+    with_list_checked(r, Some(|_| true), read_only_error, f)
+}
+
+/// [`with_list`] for a call with an index or a count: `fits` says whether its arguments are inside a list of that
+/// length, and is `None` for an index below 1 or a negative count. A read-only list raises NotSupportedOperation; with
+/// arguments that do not fit it answers `unfit`. That answer is marked (`Assumption::ListReadOnlyChange`) only where it
+/// differs from the earlier one: ArgumentOutOfRange for an argument that is no index or count, else NotSupportedOperation.
+///
+/// A call counts in [`ListVec::unchanged_calls`] only if it would end a `foreach` had it been counted as a change. A
+/// read-only list, an index below 1 and a negative count never did.
+fn with_list_checked<T>(
+    r: Option<&mut Value>,
+    fits: Option<impl FnOnce(usize) -> bool>,
+    unfit: fn() -> Result<T, Signal>,
+    f: impl FnOnce(&mut ListVec) -> Result<T, Signal>,
+) -> Result<T, Signal> {
     match r {
         // corpus:"LT CS Collections"/EnumOrdinals_Mutations (Reverse, Add, RemoveAt, Insert, Set, Remove, RemoveRange), EnumNames_Mutations.
         Some(Value::List(l)) if l.borrow().read_only => {
-            error_code("The requested operation is not supported.", "NotSupportedOperation")
+            let converted = fits.is_some();
+            if fits.is_some_and(|fits| fits(l.borrow().len())) {
+                return read_only_error();
+            }
+            let done = unfit();
+            let earlier: Result<T, Signal> = if converted { read_only_error() } else { out_of_range() };
+            if error_code_of(&done) != error_code_of(&earlier) {
+                assume(Assumption::ListReadOnlyChange);
+            }
+            done
         }
-        Some(Value::List(l)) => f(&mut l.borrow_mut()),
+        Some(Value::List(l)) => {
+            let list = &mut *l.borrow_mut();
+            let before = list.version;
+            let done = f(list);
+            if list.version == before && fits.is_some() {
+                list.unchanged_calls = list.unchanged_calls.wrapping_add(1);
+            }
+            done
+        }
         other => Err(Signal::unsupported(format!("list method on {}", other.describe()))),
     }
+}
+
+fn is_read_only(r: &Option<&mut Value>) -> bool {
+    matches!(r, Some(Value::List(l)) if l.borrow().read_only)
+}
+
+/// With the result used, Insert, RemoveAt, RemoveRange and Set on a read-only list answer false and leave the error
+/// they would raise as the last error (`Assumption::ListReadOnlyChange`).
+fn read_only_false_when_used(c: &mut dyn Ctx, read_only: bool, done: Result<Value, Signal>) -> Result<Value, Signal> {
+    match done {
+        Err(Signal::Error(e)) if read_only && c.ret_used() => {
+            assume(Assumption::ListReadOnlyChange);
+            c.set_last_error(*e);
+            Ok(Value::Boolean(false))
+        }
+        other => other,
+    }
+}
+
+/// The error code of a call that raised.
+fn error_code_of<T>(done: &Result<T, Signal>) -> Option<&str> {
+    match done {
+        Err(Signal::Error(e)) => Some(&e.code),
+        _ => None,
+    }
+}
+
+/// A change of the read-only list of `Enum.Names()` or `Enum.Ordinals()` ([`ListVec::read_only`]).
+pub(crate) fn read_only_error<T>() -> Result<T, Signal> {
+    error_code("The requested operation is not supported.", "NotSupportedOperation")
 }
 
 /// A change to a read-only list that is not pinned is refused (`ListVec::read_only`).

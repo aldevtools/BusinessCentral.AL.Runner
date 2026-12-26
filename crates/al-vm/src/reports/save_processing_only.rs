@@ -12,27 +12,30 @@ impl Session {
         inst: &Inst,
         schema: &Schema,
         xml: Option<bool>,
-        at: usize,
         quit: bool,
-        result_used: bool,
+        call: &save_trigger_error::FailedSave<'_>,
     ) -> Result<Value, Signal> {
         // The Xml SaveAs of a processing-only report runs OnInitReport before it answers false
         // (corpus:"LT RpT Trigger Order"/SaveAs_NestedItems_Order, corpus:"LT RpT Trigger Order"/SaveAs_Siblings_Order SaveAs_NestedItems_Order, SaveAs_Siblings_Order;
         // corpus:"LT PnH Ext Tests"/One_Extension_FullOrder_Execute_And_SaveAs). For the other formats that is not pinned and no trigger runs.
+        let result_used = call.result_used;
         if let Some(stream) = xml
-            && at != 0
-            && self.report_init(inst)?
+            && !call.by_variable
         {
-            return self.save_as_after_quit(schema, stream, result_used);
+            match self.static_save_init(inst, call)? {
+                Ok(true) => return self.save_as_after_quit(schema, stream, result_used),
+                Ok(false) => {}
+                Err(answer) => return Ok(answer),
+            }
         }
         // The request page's OnInit follows, as in a run without the page (corpus:"LT AE Report Handler":
         // 133-145 SaveAs_WithReportHandler `OnInitReport;RP OnInit ...;` with an empty parameters string; with parameters the
         // same error follows and OnPreReport does not run, corpus:"LT Y68 SC Tests"/Q1_SaveAs_SelfClosing_ProcessingOnlyIsRefused).
-        if xml.is_some() && at != 0 {
+        if xml.is_some() && !call.by_variable {
             self.request_page_init_unshown(inst, schema)?;
         }
         if let Some(stream) = xml
-            && at == 0
+            && call.by_variable
             && quit
         {
             return self.save_as_after_quit(schema, stream, result_used);

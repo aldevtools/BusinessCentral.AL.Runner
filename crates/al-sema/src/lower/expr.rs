@@ -368,7 +368,19 @@ impl Lowerer<'_> {
         Ok(())
     }
 
-    /// Whether the routine being lowered was made from a property expression (a control's source).
+    /// The number `id` of the object that `n` names (`Database::"X"`, `Page::"X"`), marked when it is the number of a Moved
+    /// table bound over a table of an app that is not seen (`Workspace::moved_number_over_unseen`; assumption
+    /// `moved-table-without-live-app`).
+    fn object_number(&self, n: &SyntaxNode, id: i32) -> ir::Expr {
+        let app = self.ws.files[self.file].app;
+        if self.ws.moved_number_over_unseen(app, id as u32)
+            && al_syntax::ast::first_significant_green_token(n).is_some_and(|t| t.text.eq_ignore_ascii_case("database"))
+        {
+            self.assume(al_builtins::assumptions::Assumption::MovedTableWithoutLiveApp);
+        }
+        ir::Expr::Const(ir::Const::Integer(id))
+    }
+
     /// The kind of object `Kw::Name` names when it is an object literal (`Database::"X"`, `Report::"X"`, ...) and
     /// neither the file's app nor an app it sees declares that object (al-runner issues 8101, 8099).
     fn names_no_loaded_object(&self, kw: &str, name: &str) -> Option<ObjKind> {
@@ -415,6 +427,7 @@ impl Lowerer<'_> {
         })
     }
 
+    /// Whether the routine being lowered was made from a property expression (a control's source).
     pub(crate) fn in_synthetic_routine(&self) -> bool {
         self.routine_nodes
             .get(self.oi)
@@ -1191,6 +1204,7 @@ impl Lowerer<'_> {
             IndexExpr if matches!(kids.first().map(|k| self.ty_ref(k)), Some(Ty::DotNet(_))) => {
                 Err("indexing a DotNet value is not lowered yet (call get_Item / GetValue instead)".into())
             }
+            IndexExpr if self.returned_array_element(n).is_some() => self.returned_element_expr(n),
             TernaryExpr => {
                 let cond = self.expr(&kids[0])?;
                 let yes = self.expr(&kids[1])?;
@@ -1269,7 +1283,7 @@ impl Lowerer<'_> {
                     Ty::Integer => Ok(ir::Expr::Const(ir::Const::Integer(i))),
                     _ => Err("option value without its option type".into()),
                 },
-                Some(Res::ObjectId(id)) => Ok(ir::Expr::Const(ir::Const::Integer(id))),
+                Some(Res::ObjectId(id)) => Ok(self.object_number(n, id)),
                 _ => {
                     // `Enum::Member` of a system enum whose member list has no such member.
                     let text = n.text_string();
@@ -1339,7 +1353,7 @@ impl Lowerer<'_> {
                     })
                 }
                 // `Database::A.B."Name"`: a namespace-qualified object id.
-                Some(Res::ObjectId(id)) => Ok(ir::Expr::Const(ir::Const::Integer(id))),
+                Some(Res::ObjectId(id)) => Ok(self.object_number(n, id)),
                 // `this.BaseVar` in a reportextension compiles and raises when it runs (corpus:"PY This Probe":
                 // ReportExtension_ThisBaseVariable_ReadInATrigger, BC 27.5 and 29.0). For a page extension BC aborts the
                 // page with a text this corpus does not pin.
@@ -1397,20 +1411,10 @@ impl Lowerer<'_> {
                         ret_used: true,
                     })
                 }
-                // `GetLocation(Code)."Bin Mandatory"`: a field of what a procedure returns. A call result is not a
-                // place, so the base is evaluated and the field read off the record it gives. No corpus test
-                // reads a field of a returned record (docs/probes-needed.md).
                 Some(Res::Field { table, id })
-                    if n.kind() == MemberExpr && kids.first().is_some_and(|b| b.kind() == SyntaxKind::CallExpr) =>
+                    if n.kind() == MemberExpr && kids.first().is_some_and(|b| self.is_record_value(b)) =>
                 {
-                    self.readable_field_pos(table, id)?;
-                    if self.is_coverage_test_id(table, id) {
-                        return Err(al_builtins::platform::coverage_test_id_refusal(
-                            "the Test ID of a record a procedure returns",
-                        ));
-                    }
-                    let field = self.field_ref(table, id);
-                    Ok(ir::Expr::FieldOf(Box::new(self.expr(&kids[0])?), field))
+                    self.field_of_record_value(&kids[0], table, id)
                 }
                 _ => {
                     let place = self.place(n)?;

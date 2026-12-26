@@ -38,10 +38,11 @@ pub enum TreeGap {
     None,
     /// One gap, after the `after`-th call, and it was one single-row Insert of a Record.
     OneInsert { after: usize },
-    /// One gap, and it was a DeleteAll of a Record of another table than the page's (`Session::deletes_other_table_since`):
-    /// the log clearing between the calls of the pinned cells of `validate_left_row.rs`.
+    /// One or more gaps, each a DeleteAll of a Record of another table than the page's (`Session::deletes_other_table_since`):
+    /// the log clearing between the calls of the pinned cells of `validate_left_row.rs`; no, one and two of them give the same
+    /// result (corpus pull request 2568, SqoTests.al:544 "LT SQO Order Tests": SQ_A_GX_*, SQ_A_XGX_*, SQ_A_XGWX_*).
     DeletedOtherTable,
-    /// Any other write, or a second gap.
+    /// Any other write, or a second gap of another kind.
     Other,
 }
 
@@ -50,7 +51,7 @@ impl TreeGap {
     pub(super) fn then(self, calls: usize, inserts_only: bool, deleted_other_table: bool) -> TreeGap {
         match (self, inserts_only, deleted_other_table) {
             (TreeGap::None, true, _) => TreeGap::OneInsert { after: calls },
-            (TreeGap::None, false, true) => TreeGap::DeletedOtherTable,
+            (TreeGap::None | TreeGap::DeletedOtherTable, false, true) => TreeGap::DeletedOtherTable,
             _ => TreeGap::Other,
         }
     }

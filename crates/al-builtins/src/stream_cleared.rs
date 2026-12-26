@@ -1,7 +1,9 @@
 //! An `InStream` or `OutStream` variable that holds no stream: one never created (`LibraryValue::Empty`) or one cleared
 //! (`LibraryValue::ClearedStream`, `Clear` in native/values.rs). The corpus measured more uses of the first than of the second.
 
+use crate::builtin_id::{BuiltinId, ids};
 use crate::native::Signal;
+use crate::record_op::RecordOp;
 use crate::value::{LibraryValue, RecordState, Value};
 
 /// Whether a stream handle holds no stream, never created or cleared.
@@ -111,38 +113,138 @@ pub(crate) fn copy_both_uncreated(used: bool) -> Result<Value, Signal> {
     uncreated_result(used, "InStream", Value::Boolean(false))
 }
 
-/// The `RecordState::unpinned_buffer` reason of a record after [`import_from_uncreated`] answered: what the record holds after
-/// the import is not implemented (corpus:"LT UH Streams After Import" measures it), so its field, a write of it to the store and a copy of it refuse (al-vm `records.rs`
-/// `unpinned_buffer_op` and `copy_refused_mark`, `interp.rs` `read_record_field`, `refs.rs` `gettable_record_copy`, `recmeta.rs`
-/// `format_composite_value`) until a read fills the buffer again. A `Clear` of the variable keeps it.
-pub const UNCREATED_IMPORT_BUFFER: &str = "a record after Media or MediaSet ImportStream from an InStream never created: what its field holds afterwards is not implemented (streams/instream-outstream/UhUntouchedStreamsAfter.al, codeunit 66995)";
+/// The `RecordState::unpinned_buffer` reason of a record after [`import_from_uncreated`] answered: its field, a write of it to
+/// the store and a copy of it refuse (al-vm `records.rs` `unpinned_buffer_op` and `copy_refused_mark`, `interp.rs`
+/// `read_record_field`, `refs.rs` `gettable_record_copy`, `recmeta.rs` `format_composite_value`) until a read fills the buffer
+/// again, but for the uses [`UncreatedImport`] lists. A `Clear` of the variable keeps it.
+pub const UNCREATED_IMPORT_BUFFER: &str = "a record after Media or MediaSet ImportStream from an InStream never created, used in another way than streams/instream-outstream/UhUntouchedStreamsAfter.al (codeunit 66995) measures";
+
+/// The record variable an import from an InStream never created went into (corpus:"LT UH Streams After Import"/Step).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportedInto {
+    /// A database record no Insert, Get or Find reached (steps `media_fresh`, `mediaset_fresh`).
+    New,
+    /// The database record the variable's own `Insert()` just wrote (steps `media_inserted`, `mediaset_inserted`).
+    Inserted,
+    /// A temporary record no Insert, Get or Find reached (steps `media_temporary`, `mediaset_temporary`).
+    Temporary,
+}
+
+/// The procedure call a statement ran in, and how many transactions the session had rolled back by then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CallMoment {
+    /// The depth of the call stack.
+    pub depth: usize,
+    pub rollbacks: u64,
+}
+
+/// An import `ImportStream(InS, 'icon')` from an InStream never created, whose result was used: the field stays empty. What
+/// the variable runs next is measured by cell ([`Self::measures_read`], [`Self::measures_write`]); al-vm
+/// `records/uncreated_import.rs` checks the call.
+#[derive(Debug, Clone, Copy)]
+pub struct UncreatedImport {
+    /// The position of the field.
+    pub field: usize,
+    /// The field is a MediaSet, not a Media.
+    pub set: bool,
+    pub into: ImportedInto,
+    /// The session's commit count at the import.
+    pub commits: u64,
+    /// The change counter of the record's store at the import.
+    pub store_changes: u64,
+    /// The call that declares the variable and ran the import.
+    pub at: CallMoment,
+}
+
+impl UncreatedImport {
+    /// Whether the corpus measures `id` on the imported field: `HasValue` No and `MediaId` empty on a Media
+    /// (corpus:"LT UH Streams After Import"/AfterImport_Media_Fresh, corpus:"LT UH Streams After Import"/AfterImport_Media_Inserted,
+    /// corpus:"LT UH Streams After Import"/AfterImport_Media_Temporary), `Count` 0 on a MediaSet
+    /// (corpus:"LT UH Streams After Import"/AfterImport_MediaSet_Fresh, corpus:"LT UH Streams After Import"/AfterImport_MediaSet_Inserted,
+    /// corpus:"LT UH Streams After Import"/AfterImport_MediaSet_Temporary), and its empty `MediaId` on a new record only.
+    pub fn measures_read(&self, id: BuiltinId) -> bool {
+        match id {
+            ids::MEDIA_HASVALUE_1 | ids::MEDIA_MEDIAID_1 => !self.set,
+            ids::MEDIASET_COUNT_1 => self.set,
+            ids::MEDIASET_MEDIAID_1 => self.set && self.into == ImportedInto::New,
+            _ => false,
+        }
+    }
+
+    /// Whether the corpus measures the write `method` of the record, after which a Get reads the field empty: the Insert of a
+    /// new record (corpus:"LT UH Streams After Import"/AfterImport_Media_Fresh_InsertThenGet,
+    /// corpus:"LT UH Streams After Import"/AfterImport_MediaSet_Fresh_InsertThenGet) and the Modify of an inserted one after a
+    /// Media import (corpus:"LT UH Streams After Import"/AfterImport_Media_Inserted_ModifyThenGet).
+    pub fn measures_write(&self, method: RecordOp) -> bool {
+        match method {
+            RecordOp::Insert => self.into == ImportedInto::New,
+            RecordOp::Modify => self.into == ImportedInto::Inserted && !self.set,
+            _ => false,
+        }
+    }
+}
+
+/// The [`UncreatedImport`] a record variable holds. `Clone` gives the ended state: a copy of a record state (a record passed by
+/// value, xRec) is not the variable the import went into.
+#[derive(Debug, Default)]
+pub struct AfterUncreatedImport {
+    pub note: Option<UncreatedImport>,
+    /// Something no step of the corpus does reached the variable (al-vm `records/uncreated_import.rs`): an import no longer
+    /// starts a note.
+    pub ended: bool,
+}
+
+impl AfterUncreatedImport {
+    /// Ends the note for good.
+    pub fn end(&mut self) {
+        *self = AfterUncreatedImport {
+            note: None,
+            ended: true,
+        };
+    }
+}
+
+impl Clone for AfterUncreatedImport {
+    fn clone(&self) -> Self {
+        AfterUncreatedImport {
+            note: None,
+            ended: true,
+        }
+    }
+}
 
 /// `Media.ImportStream` and `MediaSet.ImportStream` with the result used, from an InStream never created into a field that holds
-/// no media, with the arguments the probe passed, on the record the probe used: `Some` with the empty Guid
-/// (tests/al-language/streams/instream-outstream/UhUntouchedStreams.al:128 `Untouched_InStream_Media_ImportStream`, :138
-/// `_MediaSet_ImportStream`, :148 `_Media_ImportStream_NoName`; steps :58-72 `media_import` (InS, 'icon'), `media_import2` (InS,
-/// 'icon', 'image/png'), `mediaset_import` (InS, 'icon')). The record (`receiver`, the record that holds
-/// the field, from the call site in al-vm `exec/run.rs`) must be in the state of the probe's `Pic` (:37-40, :58-72), as
-/// [`measured_receiver`] lists it (the key field the probe assigned is not checked). The record then
-/// carries [`UNCREATED_IMPORT_BUFFER`]. `set`: a MediaSet. `None` to go on (the builtin
-/// refuses an InStream never created).
+/// no media, with the arguments a probe passed: `Some` with the empty Guid. Two probes measure it:
+/// - corpus:"LT UH Streams After Import"/Step passes (InS, 'icon') on the records of [`ImportedInto`]; `note` is the import on
+///   such a record, which the record then holds;
+/// - corpus:"LT UH Untouched Streams"/Try passes (InS, 'icon') and, to a Media, (InS, 'icon', 'image/png') on its `Pic`
+///   ([`measured_receiver`]; the key field the probe assigned is not checked). What the record holds after the second form is
+///   not measured.
+///
+/// The record (`receiver`, the record that holds the field, from al-vm `records/uncreated_import.rs`) then carries
+/// [`UNCREATED_IMPORT_BUFFER`]. `set`: a MediaSet. `None` to go on (the builtin refuses an InStream never created).
 pub fn import_from_uncreated(
     used: bool,
     set: bool,
     field_blank: bool,
     receiver: &mut RecordState,
     a: &[Value],
+    note: Option<UncreatedImport>,
 ) -> Option<Value> {
     let text = |v: &Value, t: &str| matches!(v, Value::Text(s) if s.as_str() == t);
-    let args_measured = match a {
-        [s, d] => never_created(Some(s)) && text(d, "icon"),
-        [s, d, m] if !set => never_created(Some(s)) && text(d, "icon") && text(m, "image/png"),
-        _ => false,
+    let note = match a {
+        [s, d] if never_created(Some(s)) && text(d, "icon") => note,
+        [s, d, m] if !set && never_created(Some(s)) && text(d, "icon") && text(m, "image/png") => None,
+        _ => return None,
     };
-    if !(used && field_blank && args_measured && measured_receiver(receiver)) {
+    if !(used && field_blank && (note.is_some() || measured_receiver(receiver))) {
         return None;
     }
     receiver.unpinned_buffer = Some(UNCREATED_IMPORT_BUFFER);
+    receiver.uncreated_import = AfterUncreatedImport {
+        note,
+        ended: note.is_none(),
+    };
     Some(Value::Guid([0; 16]))
 }
 

@@ -46,7 +46,7 @@ impl<'a> ArgFields<'a> {
     pub(super) fn of(
         table: u32,
         field_facts: &'a [Vec<FieldFacts>],
-        tables: &'a [Option<std::sync::Arc<TableDef>>],
+        tables: &'a crate::tables::Tables,
     ) -> ArgFields<'a> {
         ArgFields {
             facts: field_facts.get(table as usize).map_or(&[][..], Vec::as_slice),

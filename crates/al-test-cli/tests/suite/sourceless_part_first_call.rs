@@ -1,5 +1,5 @@
 //! The first call on a part without a source table after a typed host edit (al-runner issue 11180,
-//! `pages::unlinked_part_saves_host_edit`): the runner panicked reading the part's Rec, and the panic stopped every later
+//! `pages::part_call_saves_host_edit`): the runner panicked reading the part's Rec, and the panic stopped every later
 //! test in its codeunit. The neighbor app (tests/neighbors/fix-11180-sourceless-part-first-call) holds the cells of corpus
 //! PRs 2519 and 2646 under other names, and the calls beside them.
 

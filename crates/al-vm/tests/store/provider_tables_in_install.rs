@@ -197,6 +197,25 @@ codeunit 50100 C
         K.Modify();
     end;
 }
+codeunit 50108 QueryInstall
+{
+    Subtype = Install;
+
+    trigger OnInstallAppPerCompany()
+    var
+        Q: Query "CM TestType";
+    begin
+        Q.Open();
+    end;
+
+    trigger OnInstallAppPerDatabase()
+    var
+        Q: Query "CM TestType";
+        Opened: Boolean;
+    begin
+        Opened := Q.Open();
+    end;
+}
 codeunit 50101 OwnTest
 {
     Subtype = Test;
@@ -420,7 +439,7 @@ fn a_codeunit_metadata_column_the_probe_did_not_measure_is_served_from_the_insta
 /// Corpus PR 1752: the unmeasured columns hold the test session's values in the install of each of two apps with no
 /// dependency path, for the app installed first and the app installed second. So every reader of such a column gets the
 /// test session's value and marks the default: a field read, a copy by `:=`, a read after the key changed,
-/// TransferFields, a temporary by-value parameter and a query column.
+/// TransferFields and a temporary by-value parameter. No query reads such a column: see the next test.
 #[test]
 fn an_unmeasured_column_read_in_an_install_has_the_test_sessions_value() {
     for (routine, args) in [
@@ -429,7 +448,6 @@ fn an_unmeasured_column_read_in_an_install_has_the_test_sessions_value() {
         ("TestTypeAfterKeyChange", &[50101, 50102][..]),
         ("TestTypeTransferFields", &[50101][..]),
         ("TestTypeByValTemp", &[50101][..]),
-        ("QueryTestType", &[50101][..]),
     ] {
         let (want, got, marks) = outside_and_in_install(|b| al_testkit::text(int_args(b, routine, args)));
         assert_eq!((want.as_str(), got.as_str()), ("UnitTest", "UnitTest"), "{routine}");
@@ -440,6 +458,31 @@ fn an_unmeasured_column_read_in_an_install_has_the_test_sessions_value() {
     }
     let (want, got, _) = outside_and_in_install(|b| al_testkit::text(b.run_in("C", "KeyCanTry")));
     assert_eq!((want.as_str(), got.as_str()), ("No", "No"));
+}
+
+/// A query over CodeUnit Metadata raises BC's error at Open, in the test session and in both triggers of an install
+/// codeunit (standalone probes on a local BC 28.5: the publish fails; assumption `query-over-virtual-table`). A procedure
+/// that code around the tests runs otherwise (no install trigger below it, or the company opening) is not measured and
+/// keeps main's rows.
+#[test]
+fn a_query_over_codeunit_metadata_raises_in_install_triggers_and_keeps_its_rows_in_other_setup_code() {
+    const ERROR: &str = "A query cannot be based on a virtual table.";
+    let (want, plain, _) = outside_and_in_install(|b| format!("{:?}", int_args(b, "QueryTestType", &[50101])));
+    assert!(want.contains(ERROR), "{want}");
+    assert!(!plain.contains(ERROR), "{plain}");
+    for trigger in ["OnInstallAppPerCompany", "OnInstallAppPerDatabase"] {
+        let mut b = built();
+        installing(&mut b);
+        let marks = hits(|| {
+            let got = format!("{:?}", b.run_in("QueryInstall", trigger));
+            assert!(got.contains(ERROR), "{trigger}: {got}");
+        });
+        assert!(marks.contains(&Assumption::QueryOverVirtualTable), "{marks:?}");
+    }
+    let mut b = built();
+    b.session.opening_company = true;
+    let got = format!("{:?}", int_args(&mut b, "QueryTestType", &[50101]));
+    assert!(!got.contains(ERROR), "{got}");
 }
 
 /// A Feature Key filter on any column is served as in the test session.

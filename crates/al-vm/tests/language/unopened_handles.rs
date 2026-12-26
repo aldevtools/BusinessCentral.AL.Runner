@@ -202,28 +202,182 @@ fn copylinks_sources_the_probe_did_not_pass_refuse() {
     }
 }
 
+/// The cells of corpus:"LT UH Streams After Import" are the measured shapes; each line here differs from one of them in one fact.
 #[test]
-fn media_imports_from_an_uncreated_stream_into_records_the_probe_did_not_use_refuse() {
-    for call in [
-        // An inserted record and a temporary one.
-        "R.Id := 1; R.Insert(); G := R.Pic.ImportStream(InS, 'icon');",
-        "T.Id := 1; G := T.Pic.ImportStream(InS, 'icon');",
-        "T.Id := 1; G := T.Pics.ImportStream(InS, 'icon');",
-        // What the record holds after the import is not measured: its field, its Insert and a copy of it.
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); B := R.Pic.HasValue();",
-        "R.Id := 1; G := R.Pics.ImportStream(InS, 'icon'); N := R.Pics.Count();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); R.Insert();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); R2 := R; R2.Insert();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); R2.TransferFields(R); R2.Insert();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); R2.Copy(R); R2.Insert();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); RR.GetTable(R); RR.Insert();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); V := R; R2 := V; R2.Insert();",
-        "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); Keep(R);",
+fn uses_of_a_record_after_an_uncreated_import_the_probe_did_not_measure_refuse() {
+    let new = "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon');";
+    let inserted = "R.Id := 1; R.Insert(); G := R.Pic.ImportStream(InS, 'icon');";
+    for (import, call) in [
+        // The state of the record the import goes into.
+        ("R.Id := 1; R.Insert(false); G := R.Pic.ImportStream(InS, 'icon');", ""),
+        (
+            "R.Id := 1; R.Insert(); R.Get(1); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (
+            "R.Id := 1; R.Insert(); Commit(); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (
+            "R.Id := 1; R.Insert(); R.SetRange(Id, 1); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (
+            "R.Id := 1; R.Insert(); R2.Id := 2; R2.Insert(); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        ("T.Id := 1; T.Insert(); G := T.Pic.ImportStream(InS, 'icon');", ""),
+        ("GR.Id := 1; GR.Insert(); G := GR.Pic.ImportStream(InS, 'icon');", ""),
+        (
+            "R.SetRange(Id, 1); G := R.Pic.ImportStream(InS, 'icon');",
+            "B := R.Pic.HasValue();",
+        ),
+        (
+            "GR.Id := 1; G := GR.Pic.ImportStream(InS, 'icon');",
+            "B := GR.Pic.HasValue();",
+        ),
+        (
+            "R.Id := 1; R.Insert(); R.Name := 'x'; G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (
+            "R.Id := 1; R.Name := 'x'; R.Insert(); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (
+            "R.Id := 1; R.Insert(); R.Id := 2; G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        ("T.Name := 'x'; G := T.Pic.ImportStream(InS, 'icon');", ""),
+        (
+            "R.Name := 'x'; G := R.Pic.ImportStream(InS, 'icon');",
+            "B := R.Pic.HasValue();",
+        ),
+        ("R.Name := 'x'; G := R.Pic.ImportStream(InS, 'icon');", "R.Insert();"),
+        // The three argument form is measured for its answer only, on a new record.
+        (
+            "G := R.Pic.ImportStream(InS, 'icon', 'image/png');",
+            "B := R.Pic.HasValue();",
+        ),
+        ("G := R.Pic.ImportStream(InS, 'icon', 'image/png');", "R.Insert();"),
+        (
+            "R.Id := 1; R.Insert(); G := R.Pic.ImportStream(InS, 'icon', 'image/png');",
+            "",
+        ),
+        ("G := T.Pic.ImportStream(InS, 'icon', 'image/png');", ""),
+        // Reads: another field, another method, the field's value itself, and the MediaId of a set outside a new record.
+        (new, "N := R.Pics.Count();"),
+        (new, "N := R.Id;"),
+        (new, "R2.Pic := R.Pic;"),
+        (new, "Txt := Format(R.Pic);"),
+        (
+            "R.Id := 1; R.Insert(); G := R.Pics.ImportStream(InS, 'icon');",
+            "G := R.Pics.MediaId();",
+        ),
+        ("G := T.Pics.ImportStream(InS, 'icon');", "G := T.Pics.MediaId();"),
+        // Something between the import and the read or the write.
+        (new, "R.Name := 'x'; B := R.Pic.HasValue();"),
+        (new, "R.Pic := R2.Pic; B := R.Pic.HasValue();"),
+        (new, "R.SetRange(Id, 1); B := R.Pic.HasValue();"),
+        (new, "Clear(R); B := R.Pic.HasValue();"),
+        (new, "R.Insert(); B := R.Pic.HasValue();"),
+        (inserted, "R.Modify(); B := R.Pic.HasValue();"),
+        (new, "R.Name := 'x'; R.Insert();"),
+        (new, "Commit(); B := R.Pic.HasValue();"),
+        (new, "R2.Id := 2; R2.Insert(); B := R.Pic.HasValue();"),
+        (new, "R2.Id := 2; R2.Insert(); R.Insert();"),
+        (new, "Commit(); R.Insert();"),
+        (inserted, "Commit(); R.Modify();"),
+        (inserted, "R.Modify(); R.Modify();"),
+        // Other forms of the write, and writes that fail.
+        (new, "R.Insert(false);"),
+        (new, "R.Insert(true);"),
+        (new, "B := R.Insert();"),
+        (new, "R.Modify();"),
+        (new, "R2.Id := 1; R2.Insert(); R.Insert();"),
+        (new, "R2.Id := 1; R2.Insert(); asserterror R.Insert();"),
+        (inserted, "R.Modify(false);"),
+        (inserted, "B := R.Modify();"),
+        (inserted, "R2.Get(1); R2.Delete(); asserterror R.Modify();"),
+        (inserted, "R2.Get(1); R2.Name := 'x'; R2.Modify(); R.Modify();"),
+        (
+            "R.Id := 1; R.Insert(); G := R.Pics.ImportStream(InS, 'icon');",
+            "R.Modify();",
+        ),
+        ("T.Id := 1; G := T.Pic.ImportStream(InS, 'icon');", "T.Insert();"),
+        // A copy of the record.
+        (new, "R2 := R; R2.Insert();"),
+        (new, "R2.TransferFields(R); R2.Insert();"),
+        (new, "R2.Copy(R); R2.Insert();"),
+        (new, "RR.GetTable(R); RR.Insert();"),
+        (new, "V := R; R2 := V; R2.Insert();"),
+        (new, "Keep(R);"),
+        (new, "B := Has(R);"),
+        // Another record written into the variable.
+        (new, "R := R2; B := R.Pic.HasValue();"),
+        (new, "R := R2; R.Insert();"),
+        (new, "R := R; B := R.Pic.HasValue();"),
+        (new, "V := R2; R := V; B := R.Pic.HasValue();"),
+        (inserted, "R := R2; R.Modify();"),
+        // A rollback after the Insert or after the import.
+        (
+            "R.Id := 1; R.Insert(); asserterror Error('x'); G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        (new, "asserterror Error('x'); B := R.Pic.HasValue();"),
+        (new, "asserterror Error('x'); R.Insert();"),
+        (inserted, "asserterror Error('x'); R.Modify();"),
+        // The Insert before the import as an expression.
+        (
+            "R.Id := 1; if R.Insert() then; G := R.Pic.ImportStream(InS, 'icon');",
+            "",
+        ),
+        ("R.Id := 1; B := R.Insert(); G := R.Pic.ImportStream(InS, 'icon');", ""),
+        // A variable of another call, a key never assigned, a method before the import.
+        ("R.Id := 1; ImportAndRead(R);", ""),
+        ("GR.Id := 1; ImportAndRead(GR);", ""),
+        (new, "B := HasByVar(R);"),
+        ("G := R.Pic.ImportStream(InS, 'icon');", "B := R.Pic.HasValue();"),
+        (
+            "R.SetCurrentKey(Id); R.Id := 1; G := R.Pic.ImportStream(InS, 'icon');",
+            "B := R.Pic.HasValue();",
+        ),
     ] {
         refused(&format!(
-            "procedure F(): Text var R: Record Row; R2: Record Row; T: Record Row temporary; RR: RecordRef; V: Variant; InS: InStream; G: Guid; B: Boolean; N: Integer; begin {call} end;
-            local procedure Keep(R: Record Row) begin R.Insert(); end;"
+            "var GR: Record Row;
+            procedure F(): Text var R: Record Row; R2: Record Row; T: Record Row temporary; RR: RecordRef; V: Variant; InS: InStream; G: Guid; B: Boolean; N: Integer; Txt: Text; begin {import} {call} end;
+            local procedure Keep(R: Record Row) begin R.Insert(); end;
+            local procedure Has(R: Record Row): Boolean begin exit(R.Pic.HasValue()); end;
+            local procedure HasByVar(var R: Record Row): Boolean begin exit(R.Pic.HasValue()); end;
+            local procedure ImportAndRead(var R: Record Row) var InS: InStream; G: Guid; B: Boolean; begin G := R.Pic.ImportStream(InS, 'icon'); B := R.Pic.HasValue(); end;"
         ));
+    }
+}
+
+/// The control of the test above: its two imports, used as corpus:"LT UH Streams After Import" uses them, run clean.
+#[test]
+fn the_measured_uses_after_an_uncreated_import_run() {
+    for (call, answer) in [
+        (
+            "R.Id := 1; G := R.Pic.ImportStream(InS, 'icon'); T := Format(R.Pic.HasValue()); R.Insert();",
+            "No",
+        ),
+        (
+            "R.Id := 1; R.Insert(); G := R.Pic.ImportStream(InS, 'icon'); R.Modify(); R2.Get(1); T := Format(R2.Pic.HasValue());",
+            "No",
+        ),
+        (
+            "R.Id := 1; G := R.Pics.ImportStream(InS, 'icon'); T := Format(R.Pics.MediaId()); R.Insert();",
+            "{00000000-0000-0000-0000-000000000000}",
+        ),
+    ] {
+        take_hits();
+        let r = run(&format!(
+            "procedure F(): Text var R: Record Row; R2: Record Row; InS: InStream; G: Guid; T: Text; begin {call} exit(T); end;"
+        ));
+        let hits = take_hits();
+        assert!(hits.is_empty(), "{call}: {hits:?}");
+        assert_eq!(al_testkit::text(r), answer, "{call}");
     }
 }
 

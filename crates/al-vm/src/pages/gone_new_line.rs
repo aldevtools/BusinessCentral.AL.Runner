@@ -83,18 +83,9 @@ impl Session {
         // of a close by the page itself: OK, LookupCancel when run modally in lookup mode (pages/deleted-rows-navigation/
         // corpus:"LT Y89 Gone Single Move" Y89_CA_True_{OpenEdit,OpenView}_* `Q:OK:..`, Y89_CA_Modal_True_* `Q:LookupCancel:..`). A veto is
         // not pinned to the end (the page stays open and asks again in shapes that are not modelled): refused.
-        self.rec_after_forced_close(st)?;
         if self.declares(st, "onqueryclosepage") {
             let action = self.close_action(st, "Close");
-            let members: std::sync::Arc<[String]> = al_builtins::value::ACTION_MEMBERS
-                .iter()
-                .map(|m| m.to_string())
-                .collect();
-            let at = al_builtins::value::ACTION_MEMBERS
-                .iter()
-                .position(|m| *m == action)
-                .unwrap_or(0) as i32;
-            if self.query_close_answer(st, vec![Value::Option(at, members)])? == Some(false) {
+            if self.query_close_answer(st, vec![crate::pages::platform_close::action_value(&action)])? == Some(false) {
                 return unsupported(
                     "a card whose OnQueryClosePage vetoes the close its deleted row forces (not pinned)",
                 );
@@ -110,7 +101,7 @@ impl Session {
     /// after or before the deleted one (:4372 Y89_CA_Get_OpenEdit_3Row_delcur_last `D:30/G:30;G:20;Q:OK:20;X:20`, :4378
     /// _delcur_first `D:10/G:10;G:20;Q:OK:20;X:20`, :4420 Y89_CA_Modal_Get_3Row_DeleteCurrentLast; OnAfterGetCurrRecord does
     /// not run for it). A page that finds its own rows is not pinned and is refused.
-    fn rec_after_forced_close(&mut self, st: &St) -> Result<(), Signal> {
+    pub(super) fn rec_after_forced_close(&mut self, st: &St) -> Result<(), Signal> {
         if self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord") {
             return unsupported("a card that finds its own rows, closed by its deleted row (not pinned)");
         }

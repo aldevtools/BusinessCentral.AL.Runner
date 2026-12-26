@@ -32,6 +32,9 @@ pub(super) fn run_installs_in(
     session.set_install_scope(true);
     let skipped = run_install_codeunits(lowered, session, scratch.perturb.install_order);
     session.set_install_scope(false);
+    // The rows carry what the install code used (`Session::mark_tables_written_by`): the session, and a capture of it, start
+    // with no hit of it.
+    al_builtins::assumptions::clear_hits();
     skipped
 }
 

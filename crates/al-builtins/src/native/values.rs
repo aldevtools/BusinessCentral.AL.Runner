@@ -114,12 +114,15 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             let emptied = crate::recordref_closed::cleared(name.as_str() == "RecordRef", &h.borrow());
             Value::Library(name.clone(), std::rc::Rc::new(std::cell::RefCell::new(emptied)))
         }
-        // Clearing a FieldRef closes it: a fresh, unopened handle.
+        // Clearing a FieldRef closes it: a new handle that holds no field, kept apart from one never assigned.
+        Value::Library(name @ crate::library_kind::LibraryKind::FieldRef, _) => {
+            let emptied = crate::value::LibraryValue::EmptiedRef(crate::value::EmptiedRef::FieldRef);
+            Value::Library(name.clone(), std::rc::Rc::new(std::cell::RefCell::new(emptied)))
+        }
         Value::Library(name, _)
             if matches!(
                 name.as_str(),
-                "FieldRef"
-                    | "RecordId"
+                "RecordId"
                     | "WebServiceActionContext"
                     | "SessionSettings"
                     | "Notification"
@@ -137,7 +140,9 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
                     | "JsonToken"
             ) =>
         {
-            Value::Library(name.clone(), Default::default())
+            let cleared = Value::Library(name.clone(), Default::default());
+            crate::xml::mark_cleared(&cleared);
+            cleared
         }
         // Clear empties the controls and leaves an assigned page caption alone
         // (corpus:"Test Filter Page Builder"/FilterPageBuilder_Clear_KeepsTheAssignedCaption).
@@ -201,9 +206,9 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
         // A cleared Query is a fresh one: no filters, no row cap, not open
         // (corpus:"Probe Query Contracts"/Query_GetFilters_ThreeFilters_OrderIsNotColumnOrder).
         Value::Query(q) => {
-            let object = q.borrow().object;
-            q.borrow_mut().reopen.cleared()?;
-            Value::Query(Rc::new(std::cell::RefCell::new(crate::value::QueryState::new(object))))
+            let mut fresh = crate::value::QueryState::new(q.borrow().object);
+            fresh.plain_variable = q.borrow().plain_variable;
+            Value::Query(Rc::new(std::cell::RefCell::new(fresh)))
         }
         // A codeunit or report variable nothing has used yet has no instance to release, so
         // clearing it changes nothing (corpus:"Test Report Run RequestPage": `Clear(Probe)`
@@ -233,6 +238,7 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             }
             for e in a.borrow_mut().iter_mut() {
                 clear(ctx, None, std::slice::from_mut(e))?;
+                crate::xml::note_collected(e);
             }
             return Ok(Value::Null);
         }
@@ -347,6 +353,12 @@ pub(super) fn clear(ctx: &mut dyn Ctx, _: Option<&mut Value>, args: &mut [Value]
             let cleared = Value::Library(name.clone(), Default::default());
             crate::xml::mark_cleared(&cleared);
             cleared
+        }
+        // A cleared XmlNameTable is a never-used one; a manager that shares the table keeps it (corpus PR 2676,
+        // XmlNamespaceManager_NameTable_OwnTable_IsSharedAndKeepsRemovedNames `after_clear`).
+        Value::Library(name, _) if name.as_str() == "XmlNameTable" => {
+            crate::assumptions::assume(crate::assumptions::Assumption::XmlNameTableNames);
+            Value::Library(name.clone(), crate::xml::cleared_name_table())
         }
         // A cleared XmlNodeList is an empty one, a copy taken before keeps its nodes, and SelectNodes fills it again
         // (corpus:"LT XmT Nodes" TP_NodeList_Clear).

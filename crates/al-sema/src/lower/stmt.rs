@@ -314,6 +314,7 @@ impl Lowerer<'_> {
             has_with: self.has_with,
             local: r.is_local(),
             internal: r.is_internal(),
+            signature: signature(r),
         }
     }
 
@@ -395,10 +396,10 @@ impl Lowerer<'_> {
                 f.name
             ));
         }
-        let captions: Vec<String> = match crate::members::first_string_literal(text) {
-            Some(list) => list.split(',').map(str::to_string).collect(),
-            None => return Err(format!("Format of option field {} with OptionCaption `{text}`", f.name)),
+        let Some(list) = crate::members::first_string_literal(text) else {
+            return Err(format!("Format of option field {} with OptionCaption `{text}`", f.name));
         };
+        let captions: Vec<String> = list.split(',').map(str::to_string).collect();
         if &captions == names {
             return Ok(value);
         }
@@ -416,9 +417,16 @@ impl Lowerer<'_> {
         // A caption list shorter than the members shows the member names past its end, a longer one is cut to the members
         // (an ordinal past the members shows its number): corpus:"LT FmtOpt Captions"
         // (`Uno,Dos` for One,Two,Three: `Three`; `Uno,Dos,Tres,Quatro` for One,Two: ordinal 2 is `2`).
-        let mut captions = captions;
-        captions.truncate(names.len());
-        captions.extend(names[captions.len()..].iter().cloned());
+        // An empty entry shows the member name too (assumption `translated-option-fieldref-value-text`; for the member " "
+        // corpus:"LT AX Format Option"/BlankFirstMember_Format).
+        if captions
+            .iter()
+            .zip(names)
+            .any(|(c, n)| c.is_empty() && !n.trim().is_empty())
+        {
+            self.assume(al_builtins::assumptions::Assumption::TranslatedOptionFieldrefValueText);
+        }
+        let captions = al_builtins::conv::option_field_variant::member_texts(names, &list);
         Ok(ir::Expr::Convert(RtType::Option(captions.into()), Box::new(value)))
     }
 
@@ -873,6 +881,7 @@ impl Lowerer<'_> {
             has_with: false,
             local: r.is_local(),
             internal: r.is_internal(),
+            signature: signature(r),
         }
     }
 
@@ -1544,13 +1553,8 @@ impl Lowerer<'_> {
         {
             return self.call(&kids[0], &kids[0], &kids[1..2]).map(ir::Stmt::Expr);
         }
-        // `B.Append := 'abc'` is the call statement `B.Append('abc')` (`is_assign_call`); `Sleep := 1` too.
-        if matches!(kids[0].kind(), SyntaxKind::MemberExpr | SyntaxKind::NameRef)
-            && sig_tokens(n).iter().any(|t| t.kind() == SyntaxKind::Assign)
-            && matches!(self.res(&kids[0]), Some(Res::Builtin(id))
-                if self.catalog.by_id(id).is_some_and(|s| super::is_assign_call(&s.receiver, &s.name)))
-        {
-            return self.call(&kids[0], &kids[0], &kids[1..2]).map(unused_result);
+        if let Some(stmt) = self.assign_call(n, kids) {
+            return stmt;
         }
         // `Proc := value` calls a procedure of this object that takes one value parameter (Base Application's Service
         // Line writes `SetHideWarrantyWarning := true`; corpus:"LT Assign One"). The checker leaves the
@@ -1765,18 +1769,10 @@ impl Lowerer<'_> {
             let ir::Expr::Load(src_place) = value.clone() else {
                 unreachable!()
             };
-            let (cond, kind) = variant_into_text_guard(&src_place, &target_ty)?;
+            let cond = variant_into_text_guard(&src_place, &target_ty)?;
             let converted = self.convert_assigned(&target_ty, self.ty_ref(&kids[1]), value)?;
-            let guarded = ir::Expr::Ternary(
-                Box::new(cond),
-                Box::new(ir::Expr::Fail {
-                    message: format!(
-                        "The expression Microsoft.Dynamics.Nav.Runtime.NavIndirectValue cannot be type-converted to a Microsoft.Dynamics.Nav.Runtime.{kind} value."
-                    ),
-                    code: "TypeConversion".into(),
-                }),
-                Box::new(converted),
-            );
+            let raises = super::conv_matrix::variant_raises(src_place, matches!(target_ty, Ty::Code(_)))?;
+            let guarded = ir::Expr::Ternary(Box::new(cond), Box::new(raises), Box::new(converted));
             return Ok(ir::Stmt::Assign(place, guarded));
         }
         // A Variant variable holding an Integer, a BigInteger or a Decimal assigned to a Text or Code field raises the same
@@ -1811,21 +1807,8 @@ impl Lowerer<'_> {
                 // A Date as well, as into a Text parameter (reports/request-page/P147DateToText.al:89-105).
                 or(is("Variant.IsOption#1")?, is("Variant.IsDate#1")?),
             );
-            let kind = if matches!(target_ty, Ty::Code(_)) {
-                "NavCode"
-            } else {
-                "NavText"
-            };
-            let guarded = ir::Expr::Ternary(
-                Box::new(cond),
-                Box::new(ir::Expr::Fail {
-                    message: format!(
-                        "The expression Microsoft.Dynamics.Nav.Runtime.NavIndirectValue cannot be type-converted to a Microsoft.Dynamics.Nav.Runtime.{kind} value."
-                    ),
-                    code: "TypeConversion".into(),
-                }),
-                Box::new(value),
-            );
+            let raises = super::conv_matrix::variant_raises(src_place, matches!(target_ty, Ty::Code(_)))?;
+            let guarded = ir::Expr::Ternary(Box::new(cond), Box::new(raises), Box::new(value));
             return Ok(ir::Stmt::Assign(place, guarded));
         }
         // `B := A` of two interface variables raises when A holds no implementation (corpus:"LT OjT Interface Basics"/Uninitialized_AssignedFromUninitialized). A Variant into an Integer raises TypeConversion:Overflow for a BigInteger or Duration beyond its range
@@ -2284,8 +2267,29 @@ impl Lowerer<'_> {
     }
 }
 
+/// `ir::Routine::signature`.
+fn signature(r: &ast::Routine) -> al_builtins::native::Signature {
+    use al_builtins::native::{DeclaredParameter, Signature};
+    if r.is_trigger() || r.is_local() {
+        return Signature::Other;
+    }
+    let mut params = r.params();
+    let Some(one) = params.next() else {
+        return Signature::NoParameter;
+    };
+    let (Some(ty), None) = (one.type_ref(), params.next()) else {
+        return Signature::Other;
+    };
+    let array = ty.type_name().eq_ignore_ascii_case("array");
+    let element = if array { ty.type_args().into_iter().next() } else { None };
+    Signature::One(DeclaredParameter {
+        type_name: element.unwrap_or(ty).type_name(),
+        array,
+    })
+}
+
 /// A call as a statement: its result is not used.
-fn unused_result(e: ir::Expr) -> ir::Stmt {
+pub(super) fn unused_result(e: ir::Expr) -> ir::Stmt {
     match e {
         ir::Expr::Builtin { id, receiver, args, .. } => ir::Stmt::Expr(ir::Expr::Builtin {
             id,
@@ -2515,7 +2519,7 @@ fn xml_property_setter(ty: &str, member: &str) -> Option<&'static str> {
 
 /// The condition under which a Variant read from `src_place` raises when it is assigned to a Text or Code variable of type
 /// `target_ty`, and the `Nav<Type>` its error names (see the caller in `assign`).
-fn variant_into_text_guard(src_place: &ir::Place, target_ty: &Ty) -> L<(ir::Expr, &'static str)> {
+fn variant_into_text_guard(src_place: &ir::Place, target_ty: &Ty) -> L<ir::Expr> {
     let is = |id: &str| -> L<ir::Expr> {
         Ok(ir::Expr::Builtin {
             id: super::call::builtin_id(id)?,
@@ -2533,15 +2537,14 @@ fn variant_into_text_guard(src_place: &ir::Place, target_ty: &Ty) -> L<(ir::Expr
         is("Variant.IsDateTime#1")?,
     );
     Ok(if matches!(target_ty, Ty::Code(_)) {
-        (dates, "NavCode")
+        dates
     } else {
         // An Enum or Option in a Variant raises too (corpus:"LT VarNum Enum Option": `text variable`), a Boolean as well
         // (types/variant/Y67VariantNumeric.al:288-317 Variant_Numbers_B `boolean true`).
-        let cond = or(
+        or(
             or(or(is("Variant.IsInteger#1")?, is("Variant.IsBoolean#1")?), dates),
             is("Variant.IsOption#1")?,
-        );
-        (cond, "NavText")
+        )
     })
 }
 
@@ -2563,7 +2566,8 @@ fn subscriber_publisher_parts(text: &str) -> Option<Vec<String>> {
 /// The `FieldRef.Value` writes of an `asserterror begin ... end` block run as `FieldRef.Value#1`: corpus PR 1984 measured the
 /// bare statement (`asserterror FR0.Value(X);`, FvcIntegerIntoDateAssertError.al:48), and a block lowers to the same
 /// statements, so only the id tells al-vm `fieldref_value_into::lone_write` the two forms apart
-/// (`Lowerer::fieldref_value_written_id`).
+/// (`Lowerer::fieldref_local_value_id`). `FieldRef.ValueBoolean#1` stays: its answer does not depend on the error frame (al-vm
+/// `typed_boolean_write`).
 fn plain_fieldref_value_writes(body: &mut [ir::Stmt]) {
     use al_builtins::builtin_id::ids::FIELDREF_VALUE_1;
     for s in body.iter_mut() {

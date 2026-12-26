@@ -430,7 +430,7 @@ pub(crate) struct TestBacking {
     /// baseline over test data for its next request, and the engine stays free to be set for that request
     /// (al-runtime issue 5856).
     program: Arc<al_ir::Program>,
-    tables: Arc<[Option<Arc<TableDef>>]>,
+    tables: crate::tables::Tables,
     /// `Engine::uid` of the engine whose program and tables these are.
     engine_uid: u64,
     data: TestData,
@@ -862,6 +862,44 @@ impl Backing for TestBacking {
     fn identity(&self) -> Option<(u64, u64)> {
         Some((self.data.id, self.engine_uid))
     }
+}
+
+/// The last row version of the restored database, 0 without one. A session's rows sort after the restored rows, as on
+/// BC, where the counter is database wide (`TableProvider::last_row_version`).
+pub(crate) fn restored_row_version(engine: &Engine) -> i64 {
+    engine
+        .test_data
+        .as_ref()
+        .and_then(|td| td.provider.last_row_version())
+        .map_or(0, |v| i64::try_from(v).unwrap_or(i64::MAX))
+}
+
+/// The number sequences of the restored database, as a new session starts with them: the company's own under its
+/// name, the others under none. A sequence that is not known to have handed out a value (its current value is its
+/// start) hands out the start first.
+pub(crate) fn restored_sequences(
+    engine: &Engine,
+    company: &str,
+) -> std::collections::HashMap<(String, String), crate::sessionops::Sequence> {
+    let mut out = std::collections::HashMap::new();
+    if let Some(td) = &engine.test_data {
+        for s in td.provider.sequences() {
+            let scope = if s.company_specific {
+                company.to_string()
+            } else {
+                String::new()
+            };
+            out.insert(
+                (scope, s.name),
+                crate::sessionops::Sequence {
+                    increment: s.increment,
+                    seed: s.start,
+                    last: (s.current != s.start).then_some(s.current),
+                },
+            );
+        }
+    }
+    out
 }
 
 /// The database a new session works on: virtual tables from the platform providers, backed by the restored test data

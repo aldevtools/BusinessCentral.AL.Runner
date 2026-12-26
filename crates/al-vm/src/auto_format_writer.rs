@@ -126,22 +126,23 @@ impl Session {
     /// no statement of it was lowered to a refusal, a failure or a stub (the statement lowering could not read may be the
     /// write), and it neither assigns a `var` parameter nor hands one on by `var`.
     fn reads_only(&self, object: usize, routine: usize) -> bool {
+        self.read_whole(object, routine).is_some_and(|r| {
+            !(0..r.params)
+                .filter(|&i| r.by_var.get(i).copied().unwrap_or(false))
+                .any(|slot| writes_parameter(r, slot))
+        })
+    }
+
+    /// Routine `routine` of `object` where lowering kept every statement of it.
+    fn read_whole(&self, object: usize, routine: usize) -> Option<&al_ir::Routine> {
         let blocked = self
             .engine
             .blocked
             .get(object)
             .and_then(|o| o.get(routine))
             .is_some_and(|b| b.is_some());
-        let Some(r) = self
-            .engine
-            .program
-            .objects
-            .get(object)
-            .and_then(|o| o.routines.get(routine))
-        else {
-            return false;
-        };
-        !blocked && !lowered_away(r.body.stmts()) && !writes_var_parameter(r)
+        let r = self.engine.program.objects.get(object)?.routines.get(routine)?;
+        (!blocked && !lowered_away(r.body.stmts())).then_some(r)
     }
 }
 
@@ -157,13 +158,9 @@ fn lowered_away(body: &[Stmt]) -> bool {
     found
 }
 
-/// Whether routine `r` assigns a `var` parameter (also an element of it, or as a loop variable) or hands it on by `var`.
-fn writes_var_parameter(r: &al_ir::Routine) -> bool {
-    (0..r.params)
-        .filter(|&i| r.by_var.get(i).copied().unwrap_or(false))
-        .any(|slot| {
-            let is_slot = |p: &Place| root_local(p) == Some(slot);
-            let body = r.body.stmts();
-            !crate::effects::stmts_keep_local(body, &is_slot) || crate::effects::passes_by_var(body, &is_slot)
-        })
+/// Whether routine `r` assigns its parameter `slot` (also an element of it, or as a loop variable) or hands it on by `var`.
+fn writes_parameter(r: &al_ir::Routine, slot: usize) -> bool {
+    let is_slot = |p: &Place| root_local(p) == Some(slot);
+    let body = r.body.stmts();
+    !crate::effects::stmts_keep_local(body, &is_slot) || crate::effects::passes_by_var(body, &is_slot)
 }

@@ -21,14 +21,9 @@ const PINNED: &[(&str, u8, &[char])] = &[
     ("", 9, &[',']),
 ];
 
-/// `Format(v, length, template)` for a template made of an optional `<Precision,A:B>`, a `<Standard Format,N>` and a
+/// `Format(v, 0, template)` for a template made of an optional `<Precision,A:B>`, a `<Standard Format,N>` and a
 /// `<Comma,x>` element. `None`: not such a template, or a shape the probe does not pin (the caller refuses it).
-pub(super) fn standard_comma(
-    v: &Value,
-    length: i32,
-    template: &str,
-    ctx: &dyn FormatCtx,
-) -> Option<Result<String, String>> {
+pub(super) fn standard_comma(v: &Value, template: &str, ctx: &dyn FormatCtx) -> Option<Result<String, String>> {
     const P11_STD0: &str = "<Precision,1:1><Standard Format,0>";
     match v {
         // An Integer and a BigInteger write their digits (:620 Format_Std0CommaComma_OtherTypes_En).
@@ -37,7 +32,7 @@ pub(super) fn standard_comma(
                 "<Precision,1:1><Standard Format,0><Comma,,>",
                 "<Standard Format,0><Comma,,>",
             ];
-            if length != 0 || !pinned.contains(&template) {
+            if !pinned.contains(&template) {
                 return None;
             }
             return Some(Ok(match v {
@@ -84,7 +79,7 @@ pub(super) fn standard_comma(
         }
         _ => false,
     };
-    let formatted = match (negative_zero, v) {
+    let render = |ctx: &dyn FormatCtx| match (negative_zero, v) {
         (true, Value::Decimal(d)) => {
             super::format_with_string(&Value::Decimal(d.abs()), 0, prefix, ctx).map(|s| match s.strip_suffix(' ') {
                 Some(t) => format!("{t}-"),
@@ -93,20 +88,28 @@ pub(super) fn standard_comma(
         }
         _ => super::format_with_string(v, 0, prefix, ctx),
     };
+    // With a `<Comma,x>` that changes the text this render only keeps the region's refusals: the text comes from the second
+    // render, so its marks are dropped.
+    let before = crate::assumptions::take_hit_bits();
+    let formatted = render(ctx);
+    if point.is_some() {
+        crate::assumptions::take_hit_bits();
+    }
+    crate::assumptions::add_hit_bits(before);
     let out = match formatted {
         Ok(out) => out,
         Err(e) => return Some(Err(e)),
     };
-    // Only `.` separates the decimals here: the thousands separator of these Standard Formats is `,`.
+    // Under a `<Comma,x>` that changes the text, x and the region's thousands separator are written on the text without a
+    // region. A negative zero's sign is already in place there.
     let out = match point {
-        Some(x) => out.replacen('.', &x.to_string(), 1),
+        Some(x) => match render(&crate::format::WithoutRegion(ctx)) {
+            Ok(plain) => super::write_point(plain, Some(x), ctx),
+            Err(e) => return Some(Err(e)),
+        },
         None => out,
     };
-    // A Length pads on the left (:601, Length 12); a negative one, or one shorter than the text, is not pinned.
-    if length < 0 || (length > 0 && out.chars().count() > length as usize) {
-        return None;
-    }
-    Some(Ok(crate::format::pad(out, length)))
+    Some(Ok(out))
 }
 
 #[cfg(test)]

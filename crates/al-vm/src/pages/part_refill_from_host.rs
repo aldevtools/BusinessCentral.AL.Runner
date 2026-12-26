@@ -25,8 +25,8 @@
 //! again. After a refill the test's calls run as they do after the open read (the cells read nothing at value reads and
 //! writes of the host and at Next, Previous, First and Last of the part); the host's Next whose OnAfterGetRecord asks
 //! the part's Update refills it again (`refill_part_after_host_next`), and the host's close reads the row the part
-//! stands on (`read_refilled_parts_on_close`). After the second read at the open (`part_refill_at_open.rs`), on the cell
-//! whose host's moves were measured (probe PR 2118), the host's moves refill the part from the host's OnAfterGetRecord,
+//! stands on (`read_refilled_parts_on_close`). After the second read at the open (`part_refill_at_open.rs`), on the cells
+//! whose host's moves were measured (probe PRs 2118 and 2768), the host's moves refill the part from the host's OnAfterGetRecord,
 //! before the move reads its parts, as the read's asks and its write to the part's rows decide (probe PRs 2126 and 2146;
 //! `refill_part_after_host_read`).
 //!
@@ -230,6 +230,13 @@ pub enum RefillFrom {
     /// The host's OnAfterGetRecord at its open (`part_refill_at_open.rs`), on a cell whose host's moves after it no cell
     /// measured.
     Open,
+    /// The same on a `=>` cell (`OpenRead::ForwardSecond`): its host's moves, OK and typed value after it were measured
+    /// on the host's one row (probe PR 2768).
+    OpenForward,
+    /// The same on a cell that measured only the part's moves and the host's OK after it (`OpenRead::ForwardPartMoves`).
+    OpenPartMoves,
+    /// `OpenForward`, served by the host's read of the move running now, as `HostMoveRunning` is for `OpenHostMoves`.
+    ForwardMoveRunning,
     /// The same on the cell whose host's moves after it were measured (`part_open_pins.rs` `OpenRead::SecondHostMoves`).
     OpenHostMoves,
     /// `OpenHostMoves`, served by the host's read of the move running now (`refill_part_after_host_read`): refilled, or left
@@ -261,6 +268,16 @@ impl RefillFrom {
     fn moved_rec(self) -> bool {
         matches!(self, RefillFrom::MovedRec | RefillFrom::MovedRecHostMove)
     }
+
+    /// What a part a host move serves is left as while that move runs (`refill_part_after_host_read`); `None` for a refill
+    /// no host move serves.
+    fn in_running_move(self) -> Option<RefillFrom> {
+        match self {
+            RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning => Some(RefillFrom::HostMoveRunning),
+            RefillFrom::OpenForward | RefillFrom::ForwardMoveRunning => Some(RefillFrom::ForwardMoveRunning),
+            _ => None,
+        }
+    }
 }
 
 impl HostRefill {
@@ -268,7 +285,10 @@ impl HostRefill {
     pub(super) fn refilled_in_running_move(self) -> bool {
         matches!(
             self,
-            HostRefill::Done(RefillFrom::HostMoveRunning | RefillFrom::MovedRecHostMove, _)
+            HostRefill::Done(
+                RefillFrom::HostMoveRunning | RefillFrom::ForwardMoveRunning | RefillFrom::MovedRecHostMove,
+                _
+            )
         )
     }
 }
@@ -600,7 +620,7 @@ impl Session {
     /// `No|A|30|` and the same three times; Previous, First and Last after a Next once each,
     /// `OpenEdit_HostNextThenPrevious_ThenClose`; Next on the last row answers No and reads nothing,
     /// `OpenEdit_HostNextOnLastRow_ThenClose` `No|A|30|`; probe PR 2050 `OpenEdit_TwoHostRows_HostNextRefillsThePart`).
-    /// Only on the cell the moves were measured on and after the calls they made (`part_refill_at_open.rs`
+    /// Only on the cells the moves were measured on and after the calls they made (`part_refill_at_open.rs`
     /// `after_open_calls_measured`); otherwise main's path runs, and a close that then finds the part as a refill left it
     /// refuses (`read_refilled_parts_on_close`).
     /// `before`: `host_read_part_marks` taken before the host's OnAfterGetRecord ran.
@@ -611,10 +631,13 @@ impl Session {
         if moving {
             self.moved_rec_part_after_host_read(host, &asked)?;
         }
-        if parts.is_empty() || !moving || !Self::after_open_calls_measured(host, RefillFrom::OpenHostMoves) {
+        if !moving {
             return Ok(());
         }
-        for (idx, part) in &parts {
+        for (idx, part, running) in &parts {
+            if !Self::after_open_calls_measured(host, *running) {
+                continue;
+            }
             let asks: Vec<bool> = (asked.iter())
                 .filter(|(p, _)| p == idx)
                 .map(|(_, save)| *save)
@@ -646,6 +669,9 @@ impl Session {
             let rows = self.part_rows_since(part, before.iter().find(|(i, _)| i == idx).map(|(_, mark)| *mark));
             let refills = match (&asks[..], rows) {
                 (_, PartRows::Written) => None,
+                // The `=>` cells measured their own procedure's read alone: one `Update(false)`, the rows emptied.
+                ([false], PartRows::Emptied) if *running == RefillFrom::ForwardMoveRunning => Some(true),
+                _ if *running == RefillFrom::ForwardMoveRunning => None,
                 ([], PartRows::Kept) => Some(false),
                 ([], PartRows::Emptied) => Some(self.emptied_part_refills()),
                 ([save, ..], _) if asks.iter().all(|s| s == save) && part.borrow().refresh.asked() => Some(true),
@@ -655,11 +681,10 @@ impl Session {
             let plain = self.refill_part_shape(host, *idx, part) == Some(RefillPart::Plain);
             match refills {
                 Some(true) if plain => {
-                    self.refill_part(part, RefillFrom::HostMoveRunning)?;
+                    self.refill_part(part, *running)?;
                 }
                 Some(false) if plain => {
-                    part.borrow_mut().host_refill =
-                        HostRefill::Done(RefillFrom::HostMoveRunning, AsksInHostCall::default());
+                    part.borrow_mut().host_refill = HostRefill::Done(*running, AsksInHostCall::default());
                 }
                 _ => host.borrow_mut().calls_after_open.mark_unmeasured(),
             }
@@ -677,20 +702,19 @@ impl Session {
     }
 
     /// The parts of top-level page `host` that its moves' reads serve (`refill_part_after_host_read`): refilled by the second
-    /// read at the open, on the cell whose host moves were measured.
-    fn parts_served_by_host_moves(host: &St) -> Vec<(usize, St)> {
+    /// read at the open, on a cell whose host moves were measured; with what each is left as while the move runs.
+    fn parts_served_by_host_moves(host: &St) -> Vec<(usize, St, RefillFrom)> {
         let h = host.borrow();
         if h.host.is_some() {
             return Vec::new();
         }
         (h.parts.iter())
-            .filter(|(_, p)| {
-                matches!(
-                    p.borrow().host_refill,
-                    HostRefill::Done(RefillFrom::OpenHostMoves | RefillFrom::HostMoveRunning, _)
-                )
+            .filter_map(|(idx, p)| {
+                let HostRefill::Done(from, _) = p.borrow().host_refill else {
+                    return None;
+                };
+                Some((*idx, p.clone(), from.in_running_move()?))
             })
-            .cloned()
             .collect()
     }
 
@@ -698,7 +722,7 @@ impl Session {
     /// `part_rows_since`. Empty for any other page.
     pub(super) fn host_read_part_marks(&mut self, host: &St) -> Vec<(usize, u64)> {
         (Self::parts_served_by_host_moves(host).iter())
-            .map(|(idx, part)| (*idx, self.store_changes(&self.page_rec(part))))
+            .map(|(idx, part, _)| (*idx, self.store_changes(&self.page_rec(part))))
             .collect()
     }
 
@@ -718,6 +742,27 @@ impl Session {
         }
     }
 
+    /// A GoToRecord or GoToKey of `host` answered No and refilled a `=>` cell's part while it ran: BC reads the host's row
+    /// once there and the runner twice, so the part's reads are not BC's (probe PR 2790
+    /// pages/parts/PartOpenReadsTwiceAfterMisses.al `*_HostGoToRecordMissing_ReadsPartOnce` `U(G);R30;F(=>)=Y:30;W30;`, the
+    /// same for `*_HostGoToKeyMissing_ReadsPartOnce`).
+    pub(super) fn refuse_missed_forward_move(host: &St, name: PageMethod, result: &Value) -> Result<(), Signal> {
+        let missed =
+            matches!(name, PageMethod::GoToRecord | PageMethod::GoToKey) && matches!(result, Value::Boolean(false));
+        let refilled = (host.borrow().parts.iter()).any(|(_, p)| {
+            matches!(
+                p.borrow().host_refill,
+                HostRefill::Done(RefillFrom::ForwardMoveRunning, _)
+            )
+        });
+        if missed && refilled {
+            return unsupported(
+                "GoToRecord or GoToKey that answers No after the second read of a part at its host's open (not pinned)",
+            );
+        }
+        Ok(())
+    }
+
     /// The test's move of `host` ended: a part its read refilled (`refill_part_after_host_read`) stands as after the open.
     pub(super) fn end_host_move_refills(host: &St) {
         for (_, part) in &host.borrow().parts {
@@ -725,6 +770,9 @@ impl Session {
             p.host_refill = match p.host_refill {
                 HostRefill::Done(RefillFrom::HostMoveRunning, _) => {
                     HostRefill::Done(RefillFrom::OpenHostMoves, AsksInHostCall::default())
+                }
+                HostRefill::Done(RefillFrom::ForwardMoveRunning, _) => {
+                    HostRefill::Done(RefillFrom::OpenForward, AsksInHostCall::default())
                 }
                 HostRefill::Done(RefillFrom::MovedRecHostMove, _) => {
                     HostRefill::Done(RefillFrom::MovedRec, AsksInHostCall::default())
@@ -973,6 +1021,10 @@ impl Session {
             // any other call, as on main, where nothing refilled it (review of runner PR 10543, round 6, HIGH 4: no
             // refusal main did not have).
             if moved_rec && (!Self::after_open_calls_measured(host, from) || !multi_calls_measured) {
+                continue;
+            }
+            // So does a part of a cell that measured only its own moves and the OK: with one read nothing is read here.
+            if from == RefillFrom::OpenPartMoves && !Self::after_open_calls_measured(host, from) {
                 continue;
             }
             if from != RefillFrom::Validate && !Self::after_open_calls_measured(host, from) {

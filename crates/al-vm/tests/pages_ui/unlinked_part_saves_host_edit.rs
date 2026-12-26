@@ -1,6 +1,6 @@
 //! The first call on a part without a link saves the host's unsaved edit, and a failing save there is swallowed (al-runner
 //! issues 10511 and 10725; corpus PRs 2053, 2142 and 2213, through assumptions `unlinked-part-call-saves-host-edit` and
-//! `unlinked-part-call-save-failure-swallowed`, al-vm pages/unlinked_part_saves_host_edit.rs). The objects read as the
+//! `unlinked-part-call-save-failure-swallowed`, al-vm pages/part_call_saves_host_edit.rs). The objects read as the
 //! probes' (pages/part_call_save_pins.rs), renamed. Here: the save on a Document host, the swallowed failure with its last
 //! error, a move after it, and what no cell measures (review of runner PR 10823, round 1), which keeps main's path
 //! (a host table whose OnModify does more than a cell's, a failing save on another route or with a second host row) or,

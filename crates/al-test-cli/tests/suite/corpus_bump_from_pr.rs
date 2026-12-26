@@ -110,7 +110,7 @@ fn fixture(pr_files: &[(&str, &str)], outside: Option<(&str, &str)>) -> Fx {
     }
     write(
         &r.join("oracle/oracle.toml"),
-        &format!("corpus_commit = \"{pin}\"\n\n[[version]]\nmajor = 27\n"),
+        &format!("corpus_app = \"corpus/tests/al-language\"\ncorpus_commit = \"{pin}\"\n\n[[version]]\nmajor = 27\n"),
     );
     write(
         &r.join("oracle/README.md"),

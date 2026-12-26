@@ -15,6 +15,58 @@ pub fn veto_error() -> al_builtins::native::AlError {
     }
 }
 
+/// The record a closed page leaves by the rule before assumption `modal-builtin-ok-cancel-shapes`, where the assumption's rule
+/// leaves another one. A read is under the assumption only where the two differ.
+#[derive(Debug, Clone)]
+pub enum EarlierRecord {
+    /// This row: the one the page showed.
+    Row(Vec<al_builtins::value::Value>),
+    /// `Rec` as the caller of `Page.RunModal(Id, Rec)` handed it.
+    Callers,
+    /// Refused, or not known.
+    Unknown,
+}
+
+/// The row and view of Rec when the running action of a list started: what `CurrPage.Close()` in that action puts back
+/// (`pages/close_in_action.rs`).
+#[derive(Debug, Clone)]
+pub struct ShownRow {
+    /// CurrPage.SaveRecord or Update saved in the running action (`pages/close_in_action.rs`).
+    pub saved: bool,
+    pub fields: Vec<al_builtins::value::Value>,
+    pub filters: al_builtins::filter_set::FilterSet,
+    pub decimal_cut_filters: Vec<al_builtins::filter::FieldFilter>,
+    pub key: usize,
+    pub adhoc: Option<(usize, Vec<usize>)>,
+    pub ascending: bool,
+    pub field_descending: u32,
+}
+
+impl ShownRow {
+    pub fn of(rec: &al_builtins::value::RecordState) -> Box<Self> {
+        Box::new(Self {
+            saved: false,
+            fields: rec.fields.to_vec(),
+            filters: rec.filters.clone(),
+            decimal_cut_filters: rec.decimal_cut_filters.clone(),
+            key: rec.key,
+            adhoc: rec.adhoc.clone(),
+            ascending: rec.ascending,
+            field_descending: rec.field_descending,
+        })
+    }
+
+    /// Whether `rec` still has the filters, key and direction the list showed.
+    pub fn same_view(&self, rec: &al_builtins::value::RecordState) -> bool {
+        crate::records::same_filters(&self.filters, &rec.filters)
+            && crate::records::same_filters(&self.decimal_cut_filters, &rec.decimal_cut_filters)
+            && self.key == rec.key
+            && self.adhoc == rec.adhoc
+            && self.ascending == rec.ascending
+            && self.field_descending == rec.field_descending
+    }
+}
+
 /// What the last close of a page left. Every field starts false (`Default`).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CloseOutcome {
@@ -22,6 +74,8 @@ pub struct CloseOutcome {
     error: bool,
     /// The last close was refused because the page's own OnQueryClosePage (or a part's, of a modal page) answered false.
     vetoed: bool,
+    /// The last close was refused because a subscriber to OnQueryClosePageEvent answered false.
+    vetoed_by_subscriber: bool,
     /// A `TestPage.Close()` of this page failed on the save of its row.
     save_failed: bool,
     /// The save failed at a SetValue instead (`insert_failed_at_set_value`): only a field read and Close are pinned after it.
@@ -49,6 +103,17 @@ impl CloseOutcome {
     /// A close starts: an earlier veto no longer counts; an earlier error stays until the query is asked again.
     pub fn close_started(&mut self) {
         self.vetoed = false;
+        self.vetoed_by_subscriber = false;
+    }
+
+    /// A subscriber to OnQueryClosePageEvent answered false. `vetoed` stays: it is the page's own answer.
+    pub fn refused_by_subscriber(&mut self) {
+        self.vetoed_by_subscriber = true;
+    }
+
+    /// The last close was refused by a false answer: of the page's or an extension's trigger, or of a subscriber.
+    pub fn refused(&self) -> bool {
+        self.vetoed || self.vetoed_by_subscriber
     }
 
     /// A `TestPage.Close()` starts: an earlier error of OnQueryClosePage no longer counts.
@@ -66,6 +131,7 @@ impl CloseOutcome {
     pub fn query_answered(&mut self, vetoed: bool) {
         self.error = false;
         self.vetoed = vetoed;
+        self.vetoed_by_subscriber = false;
     }
 
     /// A part's OnQueryClosePage refused the close of a modal page.
@@ -261,5 +327,36 @@ mod tests {
         c.test_close_closed_in_handler();
         c.handler_started();
         assert!(!c.refused_or_handled());
+    }
+}
+
+/// `CurrPage.SetRecord` by the page's own code during the current run, for the record the closed page hands back
+/// (`modal_answer.rs` `note_left_record`).
+#[derive(Debug, Clone, Default)]
+pub enum OwnSetRecord {
+    #[default]
+    None,
+    /// Called before the page's OnClosePage.
+    BeforeClose,
+    /// The page's OnClosePage runs or ran, without a call so far.
+    Closing,
+    /// Called in OnClosePage only, with these field values.
+    InClose(Vec<al_builtins::value::Value>),
+}
+
+impl OwnSetRecord {
+    /// The page's OnClosePage starts.
+    pub fn close_code_started(&mut self) {
+        if matches!(self, Self::None) {
+            *self = Self::Closing;
+        }
+    }
+
+    /// Page code called `CurrPage.SetRecord` with a record that holds `fields`.
+    pub fn called(&mut self, fields: Vec<al_builtins::value::Value>) {
+        *self = match self {
+            Self::None | Self::BeforeClose => Self::BeforeClose,
+            Self::Closing | Self::InClose(_) => Self::InClose(fields),
+        };
     }
 }
