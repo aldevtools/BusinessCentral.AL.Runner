@@ -345,6 +345,19 @@ fn a_second_save_as_of_the_report_the_handler_got_raises() {
     frame_passes("FrameHandler", &["SS", "ES", "SP"].map(raises).concat());
 }
 
+/// With the answer used, the second SaveAs answers false as anywhere else: the handler rules change nothing there, so a run
+/// without its page takes no assumption.
+#[test]
+fn a_second_save_as_with_its_answer_used_stays_unmarked() {
+    let got = marks(
+        r#"
+        [ReportHandler] procedure TwiceHandler(var R: Report "RH Frame") var B: Record "RH Blob" temporary; O: OutStream;
+        begin B.Data.CreateOutStream(O); R.SaveAs('', ReportFormat::Xml, O); if R.SaveAs('', ReportFormat::Xml, O) then Error('saved twice'); end;
+        [Test] [HandlerFunctions('TwiceHandler')] procedure Twice() begin Seed(); Report.RunModal(Report::"RH Frame", false, false); end;"#,
+    );
+    assert_eq!(got, [Vec::<Assumption>::new()]);
+}
+
 /// Run, RunModal, Execute, Print and RunRequestPage of the report the handler got call the handler again, any number of times and
 /// after a SaveAs. The record ends there: a SaveAs after them reads every row (cells Window_XuSu, _WuSu, _UuSu, _SuXu, _XuXu, the
 /// same _Plain, Window_Marked_Run_SaveAs, Window_Marked_RequestPage_SaveAs; and Window_Plain_Execute_Run, _Run_Execute, _SaveAs_Run).

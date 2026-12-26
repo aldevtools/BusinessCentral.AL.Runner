@@ -91,8 +91,12 @@ impl Session {
         };
         let first = self.report.report_started[at].1;
         if first != Started::Refused && self.in_handler_of_rendering_report(inst) {
-            assume(Assumption::ReportHandlerNestedRun);
-            return now == Started::SaveAs && self.report.report_save_tried.iter().any(|w| w.as_ptr() == of);
+            let raises = now == Started::SaveAs && self.report.report_save_tried.iter().any(|w| w.as_ptr() == of);
+            // A SaveAs that raises right after a SaveAs is the answer everywhere: only another one rests on the handler rules.
+            if !(raises && first == now) {
+                assume(Assumption::ReportHandlerNestedRun);
+            }
+            return raises;
         }
         if first != now && (first, now) != (Started::RunModal, Started::RequestPage) {
             assume(Assumption::ReportVariableStartedOnce);
