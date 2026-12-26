@@ -5,7 +5,7 @@ XA HXE Tests::All_Edit_EqOrder_Enum	ASSUMED testfilter-enum-text-atoms,testfilte
 XA HXE Tests::All_Edit_EqZero_Boolean	ASSUMED testfilter-eq-text-extended-worksheet
 XA HXE Tests::All_Edit_EqZero_EqOrder_NotOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
 XA HXE Tests::All_Edit_NotOrder_Enum	PINNED corpus:"WEQ Tests"/TempWorksheet_ReportedSequence_OtherValue a <> text filters on a temporary Worksheet; main ran it after a refused step
-XA HXE Tests::All_View_EqOne_Boolean	PINNED corpus:"WEQ Tests"/TempWorksheet_ReportedSequence_OtherValue a <> text filters on a temporary Worksheet; main ran it after a refused step
+XA HXE Tests::All_View_EqOne_Boolean	PINNED corpus:"WEQ Tests"/TempWorksheet_BooleanWithoutControl_Texts =1 on a Boolean field in OpenView on a temporary Worksheet; main passed it, flagged only as ran after a refused step
 XA HXE Tests::All_View_EqOrder_Enum	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
 XA HXE Tests::CallBack_Edit_EqOne_Boolean	ASSUMED testfilter-eq-text-extended-worksheet
 XA HXE Tests::CallBack_Edit_EqOrder_AfterNotQuote	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
