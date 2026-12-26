@@ -22,7 +22,7 @@ pub use engine::{convert_cell, variant_convert, variant_error};
 pub use variant::{
     AS_CONDITION, AT_ASSIGNMENT, REGISTRY, kind_code, raises_into, raising_code, text_conversion_text, variant_into,
 };
-pub use variant_records::record_slot_code;
+pub use variant_records::{record_slot_code, variant_into_record_ref};
 
 /// A type of the matrix. Text[N] and Text are one kind, as are the Code lengths and an Enum with or without an interface.
 /// `Variant` stays the last kind: it sizes the table of [`verdict`].
