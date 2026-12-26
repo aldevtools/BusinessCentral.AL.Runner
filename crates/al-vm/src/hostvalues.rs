@@ -416,6 +416,7 @@ pub(crate) fn changed(t: &al_data::TableDef, stored: &[Value], buffer: &[Value])
         }
         match (&stored[i], &buffer[i]) {
             (Value::Blob(a), Value::Blob(b)) => {
+                al_builtins::stream_live_view::look_at_left(&b.borrow());
                 b.borrow().written || (!std::sync::Arc::ptr_eq(a, b) && a.borrow().bytes != b.borrow().bytes)
             }
             (a, b) => !same_value(a, b),
