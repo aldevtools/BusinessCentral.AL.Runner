@@ -2,7 +2,7 @@
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
-use filter_new_line::AfterFilterLine;
+use filter_new_line::{AfterFilterLine, held_keys};
 use std::ops::ControlFlow;
 
 impl Session {
@@ -1153,7 +1153,6 @@ impl Session {
             let empty_tree_part = self.empty_tree_part_in_key(st);
             let empty_view = self.empty_list_view(st)?;
             let empty = self.empty_page_shape(st)?;
-            let held_keys = || st.borrow().window.iter().map(|w| w.key.clone()).collect::<Vec<_>>();
             let mut held_before = (empty.is_none()
                 && self.is_list(st)
                 && self.has_source(st)
@@ -1161,7 +1160,7 @@ impl Session {
                 && st.borrow().cursor == Cursor::Row
                 && !st.borrow().draft
                 && !st.borrow().window.is_empty())
-            .then(held_keys);
+            .then(|| held_keys(st));
             let new_line_start = self.new_line_post_start(st, held_before.as_deref())?;
             if let Some(shape) = empty {
                 self.empty_page_before_action(st, shape)?;
@@ -1212,7 +1211,7 @@ impl Session {
                     // Any other action on that line is one on the new-row line of a list opened for edit.
                     AfterFilterLine::OnLine => Some(EmptyShape::EditList),
                     AfterFilterLine::OnRow(row) => {
-                        (before, held_before) = (Some(row), Some(held_keys()));
+                        (before, held_before) = (Some(row), Some(held_keys(st)));
                         None
                     }
                 },

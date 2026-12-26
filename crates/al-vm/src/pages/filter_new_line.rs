@@ -144,6 +144,11 @@ pub(super) enum AfterFilterLine {
     OnRow(Vec<Value>),
 }
 
+/// The keys of the rows the page holds, in their order.
+pub(super) fn held_keys(st: &St) -> Vec<Key> {
+    st.borrow().window.iter().map(|w| w.key.clone()).collect()
+}
+
 impl CallStart {
     fn of(rec: &crate::records::Rec) -> Self {
         let r = rec.borrow();
@@ -993,7 +998,7 @@ impl Session {
     /// First off the line goes to the first row the page holds that the view still has, not to one stored before it since (the
     /// cells Both_Three_TestAddA0_First_Next, _TestAddZ1_, _TestDelB1_ and _TestModB1_). Rec stands on the view's first row.
     fn first_held_row(&mut self, st: &St) -> Result<(), Signal> {
-        let held: Vec<Key> = st.borrow().window.iter().map(|w| w.key.clone()).collect();
+        let held = held_keys(st);
         let (rows, keys) = self.client_view(st)?;
         let at = held
             .iter()
