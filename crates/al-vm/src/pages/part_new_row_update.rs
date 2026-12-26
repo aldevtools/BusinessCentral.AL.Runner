@@ -326,6 +326,14 @@ impl Session {
         if !u.stored {
             return Ok(!observes_new);
         }
+        // Without OnAfterGetRecord nothing sees the reads of a stored row: main's rules stay, unflagged
+        // (corpus:"PAG XRec Part Tests"/Part_NewLine_FieldFirst_F1).
+        let object = st.borrow().object as usize;
+        let observes_read = self.declares(st, "onaftergetrecord")
+            || self.engine().events.is_subscribed(object, "onaftergetrecordevent");
+        if !observes_read {
+            return Ok(false);
+        }
         let only_row = rows.len() == 1 && !u.both && u.host_changed;
         Ok((at > 0 || only_row)
             && Self::only_typed_since_new(st, false)
