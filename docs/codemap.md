@@ -252,6 +252,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `interp.rs`: Helpers the bytecode calls: `read`, `write`, `element`.
 - `blob_transfer.rs`: Blob values on a move. Entry: `moved`.
 - `table_facts.rs`: Per-table facts. Entry: `of_heads`, `extensions_of`.
+- `table_keys.rs`: which keys a table has, and their numbers. Entry: `TableKeys::of`.
 - `tables.rs`: Table definitions by object index, with the mark of an assumed table. Entry: `Tables`.
 - `table_filter_captions.rs`: CaptionML captions `Evaluate` into a TableFilter reads. Entries: `table`, `field`.
 - `isolated_commit.rs`: What an isolated subscriber's error undoes. Entry: `isolated_subscriber_restore`.

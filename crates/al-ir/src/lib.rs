@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 mod body;
 mod facts;
 mod head;
+mod keys;
 mod objects;
 mod objkind;
 mod positions;
@@ -22,6 +23,7 @@ pub mod walk;
 pub use body::{Body, BodyFixup};
 pub use facts::{FieldClass, FieldFacts, ObjectFacts, PageType, TableType};
 pub use head::{EventRoutine, ObjectHead, ObjectInfo, is_event_attribute};
+pub use keys::listed_names;
 pub use objects::{ObjectSource, Objects};
 pub use objkind::{ObjKind, UnknownKind};
 pub use positions::{PositionSource, Positions};
@@ -1883,11 +1885,6 @@ impl Control {
     }
 }
 
-/// Whether the Key virtual table rows of a table with this `TableType` value were measured for Removed and disabled
-/// keys: none written, Normal and Temporary.
-pub fn key_rows_measured(table_type: Option<&str>) -> bool {
-    table_type.is_none_or(|v| ["Normal", "Temporary"].iter().any(|t| v.trim().eq_ignore_ascii_case(t)))
-}
 /// The message and code of an index outside an array, as BC words them.
 pub const INDEX_OUTSIDE_ARRAY: (&str, &str) = ("Index was outside the bounds of the array.", "AL:IndexOutOfRange");
 

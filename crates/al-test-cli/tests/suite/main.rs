@@ -135,6 +135,7 @@ mod isolated_storage_refusals;
 mod isolation_probe;
 mod json_raw_tab_readfrom;
 mod key_after_first_edit_new_document;
+mod key_virtual_table;
 mod language_catalog_current;
 mod last_error_ranges;
 mod legal_guard;
