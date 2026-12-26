@@ -299,7 +299,8 @@ impl super::Lowerer<'_> {
         if measured && matches!(slot, Ty::Text(None)) && matches!(self.ty_ref(a), Ty::Variant) {
             let at = match id {
                 "TextBuilder.Append#1" => al_builtins::conv::BUILTIN_ARGUMENT | al_builtins::conv::BUILDER_APPEND,
-                _ => al_builtins::conv::BUILTIN_ARGUMENT,
+                _ if TEXT_ARGUMENT.contains(&id) => al_builtins::conv::BUILTIN_ARGUMENT,
+                _ => al_builtins::conv::BUILTIN_ARGUMENT | al_builtins::conv::COLLECTION_ARGUMENT,
             };
             value = self.variant_into_measured(slot, value, at)?;
         }
@@ -311,18 +312,18 @@ impl super::Lowerer<'_> {
     /// (corpus:"LT VarNum Text Param"; the text follows the session language, corpus:"LT P147 Date To Text"). The cells the
     /// matrix pins for a Variant apply first (`Variant.Into#1`: a Byte is its character). An event has no binding of its own:
     /// it raises at the call. That an Option, a Duration, a RecordId or a Record raises inside the try of a TryFunction callee
-    /// (`try_call`) is assumption `variant-no-text-into-text`.
+    /// (`try_result`: one whose result is used) is assumption `variant-no-text-into-text`.
     pub(super) fn variant_into_text_param(
         &self,
         param: &Ty,
         value: al_ir::Expr,
         callee: (usize, usize),
-        try_call: bool,
+        try_result: bool,
     ) -> super::L<al_ir::Arg> {
         let value = if self.is_event_publisher(callee.0, callee.1) {
             self.variant_into_measured(param, value, 0)?
         } else {
-            let try_flag = if try_call { al_builtins::conv::TRY_CALL } else { 0 };
+            let try_flag = if try_result { al_builtins::conv::TRY_CALL } else { 0 };
             self.variant_into_text(
                 param,
                 value,

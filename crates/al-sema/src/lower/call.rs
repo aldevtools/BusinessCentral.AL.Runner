@@ -615,7 +615,9 @@ impl Lowerer<'_> {
                         }
                         let value = self.expr_into(&p.ty, a)?;
                         if matches!(p.ty, Ty::Text(_) | Ty::Code(_)) && matches!(self.ty_ref(a), Ty::Variant) {
-                            out.push(self.variant_into_text_param(&p.ty, value, (object, routine), try_call)?);
+                            let statement = node.parent().is_some_and(|p| p.kind() == SyntaxKind::ExprStmt);
+                            let try_result = try_call && !statement;
+                            out.push(self.variant_into_text_param(&p.ty, value, (object, routine), try_result)?);
                             continue;
                         }
                         // A Variant handed to a by-value Record parameter goes in as it is too: the binding gives a RecordRef of

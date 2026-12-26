@@ -161,41 +161,28 @@ pub fn into_field(ctx: &dyn Ctx, ty: &RtType, v: Value) -> Value {
 }
 
 /// `result`, the conversion of a Variant into a typed slot; `held`: the Variant held a captioned Option field,
-/// `text_target`: the slot is a Text (`Some(false)`) or a Code (`Some(true)`); `measured`: a place of assumption
-/// `variant-no-text-into-text` ([`measured_text_error`]).
+/// `text_target`: the slot is a Text (`Some(false)`) or a Code (`Some(true)`).
 pub(super) fn conversion_error(
     language: i32,
     held: bool,
     text_target: Option<bool>,
-    measured: bool,
     result: Result<Value, Signal>,
 ) -> Result<Value, Signal> {
     match result {
-        Err(Signal::Error(e)) if e.code == "TypeConversion" => match text_target {
-            Some(code) if measured => Err(measured_text_error(language, code)),
-            _ if held && language != 1033 => Err(translated_conversion_error(language, text_target)),
-            _ => Err(Signal::Error(e)),
-        },
+        Err(Signal::Error(e)) if held && language != 1033 && e.code == "TypeConversion" => {
+            Err(translated_conversion_error(language, text_target))
+        }
         other => other,
     }
 }
 
-/// The TypeConversion of a Variant into a Text or Code (`code`) at a place the probe of assumption `variant-no-text-into-text`
-/// measured: the text follows the session language, for a held Option field as for any content.
-pub fn measured_text_error(language: i32, code: bool) -> Signal {
-    if language != 1033 {
-        assume(Assumption::VariantNoTextIntoText);
-    }
-    type_conversion(Some(super::variant::text_conversion_text(language, code)))
-}
-
-/// The TypeConversion of a held Option field in a language other than the source's, at a place `measured_text_error` does not
+/// The TypeConversion of a held Option field in a language other than the source's, at a place `variant_raises` does not
 /// serve. BC translates the text: Danish and, into a Text, German are assumption `translated-option-fieldref-value-text`
 /// (corpus PR 2594, localization/app-xliff/TranslatedOptionSwitchDa.al); in another language only a read of the text refuses.
 fn translated_conversion_error(language: i32, text_target: Option<bool>) -> Signal {
     let text = text_target
         .filter(|&code| matches!((language, code), (1030, _) | (1031, false)))
-        .map(|code| super::variant::text_conversion_text(language, code));
+        .map(|code| super::variant_raises::text_conversion_text(language, code));
     if text.is_some() {
         assume(Assumption::TranslatedOptionFieldrefValueText);
     }
@@ -402,47 +389,23 @@ mod tests {
     }
 
     #[test]
-    fn a_conversion_error_of_a_held_field_takes_the_text_of_the_session_language() {
+    fn only_a_held_field_loses_the_text_outside_the_language_of_the_source() {
         let text = |s: Signal| match s {
             Signal::Error(e) => (e.code.clone(), crate::native::text_unpinned(&e), e.message.clone()),
             other => panic!("not an error: {other:?}"),
         };
-        for code in [false, true] {
-            for (language, start) in [
-                (1030, "Udtrykket "),
-                (1031, "Der Ausdruck "),
-                (1033, "The expression "),
-                (1036, "L'expression "),
-                (1043, "Typeconversie "),
-                (2055, "Der Ausdruck "),
-                (2057, "The expression "),
-                (3079, "Der Ausdruck "),
-                (3081, "The expression "),
-                (1053, "Uttrycket "),
-                (2070, "Não é possível converter o tipo da "),
-                (1041, "式 "),
-                (9242, "Izraz "),
-                // No text of its own: the English one.
-                (1025, "The expression "),
-            ] {
-                let (c, unpinned, message) = text(measured_text_error(language, code));
-                assert_eq!((c.as_str(), unpinned), ("TypeConversion", false));
-                assert!(message.starts_with(start), "{language}: {message}");
-                assert_eq!(message.contains("NavCode"), code);
-            }
-        }
         let raised = || crate::native::raise::<Value>("x", "TypeConversion");
         for (language, held, target) in [
             (1033, true, Some(false)),
             (1033, false, Some(false)),
             (1030, false, None),
         ] {
-            let Err(s) = conversion_error(language, held, target, false, raised()) else {
+            let Err(s) = conversion_error(language, held, target, raised()) else {
                 panic!("no error");
             };
             assert_eq!(text(s).2, "x");
         }
-        let Err(s) = conversion_error(1030, true, None, false, raised()) else {
+        let Err(s) = conversion_error(1030, true, None, raised()) else {
             panic!("no error");
         };
         assert!(text(s).1);
