@@ -51,6 +51,10 @@ pub(super) fn get_last_error_code(ctx: &mut dyn Ctx, _: Option<&mut Value>, _: &
     if let Some(a) = e.code_read_hit {
         crate::assumptions::assume(a);
     }
+    // The error keeps the unpinned code, so that every other reader of it still refuses.
+    if e.code_read_hit == Some(crate::assumptions::Assumption::NoCompanyReadErrorCode) {
+        return Ok(Value::Text("DB:Ok".into()));
+    }
     refuse_unpinned(&e, "GetLastErrorCode")?;
     Ok(Value::Text(e.code.into()))
 }

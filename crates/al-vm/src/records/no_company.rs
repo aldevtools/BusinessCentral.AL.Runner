@@ -148,7 +148,8 @@ impl Session {
     /// Pinned for `IsEmpty` and `FindFirst` of a table without a Caption (corpus:"LT BF Install Tests"/InstallLog_RowsOfThisApp_InIdOrder,
     /// reads at corpus:"LT BF Install Writer"/TryIsEmpty, corpus:"LT BF Install Writer"/TryFindFirst; ADR-046 amendment 1, A5).
     /// `Count` of User Login rests on assumption `install-user-login-count-no-company`, the other reads and a table with a
-    /// Caption on `install-named-company-reads`. The code BC gave, DB:Ok, is a Linux suspect, so it is not pinned.
+    /// Caption on `install-named-company-reads`. The code BC gave, DB:Ok, is a Linux suspect: only
+    /// `GetLastErrorCode` answers it, under assumption `no-company-read-error-code`.
     ///
     /// `CalcFields` does not read the record's own row: [`Self::calculated_with_no_company`] says what BC does. Refused: what
     /// ends the whole install, also inside a TryFunction (a Blob too), and what no cell measures (FlowFields that name two
@@ -207,7 +208,11 @@ impl Session {
                 },
             );
         }
-        Err(must_choose_a_company(&caption))
+        let mut error = must_choose_a_company(&caption);
+        if let Signal::Error(e) = &mut error {
+            e.code_read_hit = Some(Assumption::NoCompanyReadErrorCode);
+        }
+        Err(error)
     }
 
     /// A record on a named company (`ChangeCompany`, `RecordRef.Open`) reads that company's rows. Pinned for `IsEmpty`,
