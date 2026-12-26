@@ -1283,9 +1283,6 @@ impl Session {
         if !of_al {
             return Err(ExtXrecMiss::NotAlStatement);
         }
-        if self.tx.try_depth != 0 {
-            return Err(ExtXrecMiss::InTryFunction);
-        }
         let statement = matches!(kind, CallKind::Insert | CallKind::Delete) && run_trigger && !delete_all;
         if statement {
             let test = self.test_method_below(self.frames.len())?;
@@ -1293,9 +1290,15 @@ impl Session {
                 self.nested_statement_miss(test, table, caller, false)?;
             }
         } else {
-            self.call_site_miss(kind, table)?;
+            self.call_site_miss(kind, table, true)?;
         }
-        outer_record_miss(kind, &caller.borrow(), delete_all, statement)
+        outer_record_miss(kind, &caller.borrow(), delete_all, statement)?;
+        // The try function is the last fact: `InTryFunction` says that every fact above holds, which is what
+        // `ExtXrecMiss::operation_measured` answers for.
+        if self.tx.try_depth != 0 {
+            return Err(ExtXrecMiss::InTryFunction);
+        }
+        Ok(())
     }
 
     /// Opens the call of `kind` on `rec`, whose xRec is a copy of `fields`, when [`Self::write_call_miss`] admits it; `None`

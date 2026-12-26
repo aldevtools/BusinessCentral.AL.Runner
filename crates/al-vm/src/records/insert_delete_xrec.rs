@@ -839,11 +839,17 @@ impl Session {
     ) -> InsertDeleteCall {
         let table = t.object as usize;
         let caller = delete_all.map_or(rec, RowOf::caller);
-        if let Err(miss) = self.write_call_miss(kind, (of_al, run_trigger), table, caller, delete_all.is_some()) {
-            return (Err(miss), None);
-        }
-        if delete_all.is_none() && kind == CallKind::Delete && self.fetched_row_changed(t, rec) {
+        let miss = self.write_call_miss(kind, (of_al, run_trigger), table, caller, delete_all.is_some());
+        // A fact of a Delete statement too, so it goes before the try function's mark.
+        if matches!(miss, Ok(()) | Err(ExtXrecMiss::InTryFunction))
+            && delete_all.is_none()
+            && kind == CallKind::Delete
+            && self.fetched_row_changed(t, rec)
+        {
             return (Err(ExtXrecMiss::LoadFields), None);
+        }
+        if let Err(miss) = miss {
+            return (Err(miss), None);
         }
         // Where no extension declares one of the six triggers, no extension trigger gets the served xRec: outside main's
         // placements the table's own trigger gets main's fields in its xRec and the subscribers main's answer (a table without
@@ -1028,6 +1034,12 @@ impl Session {
 
     /// [`Self::plain_frames_below`], with the first fact that does not hold: of the first frame from the test method up.
     pub(super) fn plain_frames_miss(&self, end: usize) -> Result<(), ExtXrecMiss> {
+        self.frames_miss(end, false)
+    }
+
+    /// [`Self::plain_frames_miss`]; with `try_scope` a frame of a procedure that declares `[TryFunction]` alone is plain
+    /// too: that attribute is the try scope itself, which `write_call_xrec.rs` `Session::write_call_miss` asks last.
+    pub(super) fn frames_miss(&self, end: usize, try_scope: bool) -> Result<(), ExtXrecMiss> {
         let objects = &self.engine.program.objects;
         let test = self.test_method_below(end)?;
         (test..end).try_for_each(|i| {
@@ -1036,7 +1048,12 @@ impl Session {
             first_miss([
                 (!f.event, ExtXrecMiss::EventFrame),
                 (!routine.is_trigger, ExtXrecMiss::TriggerFrame),
-                (i == test || routine.attributes.is_empty(), ExtXrecMiss::AttributeFrame),
+                (
+                    i == test
+                        || routine.attributes.is_empty()
+                        || try_scope && routine.attributes.len() == 1 && self.engine.routine_facts(o, f.routine).is_try,
+                    ExtXrecMiss::AttributeFrame,
+                ),
                 (
                     self.engine.events.subscriptions_of(o, f.routine).is_empty(),
                     ExtXrecMiss::EventFrame,

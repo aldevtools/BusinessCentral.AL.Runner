@@ -184,8 +184,8 @@ impl Session {
     ///
     /// Not measured: the first fact that does not hold, of the alternative whose frame stands right above the call (the test
     /// method's frames when it is neither).
-    pub(super) fn call_site_miss(&self, kind: CallKind, table: usize) -> Result<(), ExtXrecMiss> {
-        let direct = self.plain_frames_miss(self.frames.len());
+    pub(super) fn call_site_miss(&self, kind: CallKind, table: usize, try_scope: bool) -> Result<(), ExtXrecMiss> {
+        let direct = self.frames_miss(self.frames.len(), try_scope);
         if direct.is_ok() {
             return direct;
         }
@@ -211,7 +211,7 @@ impl Session {
             && routine.name.eq_ignore_ascii_case(trigger)
             && self.statement_table_triggers.contains(&top);
         if other_table_trigger {
-            return self.plain_frames_miss(top);
+            return self.frames_miss(top, try_scope);
         }
         let subscribed = self.engine.events.subscriptions_of(o, f.routine);
         let integration_subscriber = !routine.is_trigger
@@ -221,7 +221,7 @@ impl Session {
                 && self.call_stack[top - 1].event
                 && Self::has_attribute(&objects[*p].routines[self.call_stack[top - 1].routine], "IntegrationEvent"));
         if integration_subscriber {
-            return self.plain_frames_miss(top - 1);
+            return self.frames_miss(top - 1, try_scope);
         }
         direct
     }

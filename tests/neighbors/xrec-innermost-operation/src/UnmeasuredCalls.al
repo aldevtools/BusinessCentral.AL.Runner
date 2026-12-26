@@ -192,7 +192,7 @@ codeunit 50136 "XN Uc Do"
     [TryFunction] procedure TryDelete(var R: Record "XN Uc Row") begin R.Delete(true); end;
     [TryFunction] procedure TryDeleteAll(var R: Record "XN Uc Row") begin R.DeleteAll(true); end;
     procedure Go(Fact: Text; Insert: Boolean)
-    var Row: Record "XN Uc Row"; Ref: RecordRef; Card: TestPage "XN Uc Card";
+    var Row: Record "XN Uc Row"; Other: Record "XN Uc Row"; Ref: RecordRef; Card: TestPage "XN Uc Card"; C: Record Company;
     begin
         Row.Id := 1; Row.Serial := 42;
         if not Insert then begin Row.Insert(); Row.Get(1); end;
@@ -203,6 +203,19 @@ codeunit 50136 "XN Uc Do"
             'Desc': Row.Ascending(false);
         end;
         case Fact of
+            'TryCompany', 'Company': begin
+                if not C.Get('XN Other') then begin C.Name := 'XN Other'; C.Insert(); end;
+                Row.ChangeCompany('XN Other');
+            end;
+            'TryLoad', 'Load': begin
+                Row.SetLoadFields(Id); Row.Get(1); Other.Get(1); Other.Serial := 9; Other.Modify(); Row.Serial := 42;
+            end;
+        end;
+        case Fact of
+            'Company': Row.Insert(true);
+            'Load': Row.Delete(true);
+            'TryCompany': TryInsert(Row);
+            'TryLoad': TryDelete(Row);
             'Try': if Insert then TryInsert(Row) else TryDelete(Row);
             'TryAll': TryDeleteAll(Row);
             'Ref': begin Ref.GetTable(Row); if Insert then Ref.Insert(true) else Ref.Delete(true); end;
@@ -252,6 +265,13 @@ codeunit 50137 "XN Uc Tests"
     [Test] procedure Desc_OD_CP() begin Check('Desc', 'OD', 'CP', false, '42;'); end;
     [Test] procedure TryAll_OD_P() begin Check('TryAll', 'OD', 'P', false, '42;'); end;
     [Test] procedure TryAll_BD_V() begin Check('TryAll', 'BD', 'V', false, '42;'); end;
+    // A TryFunction around a statement with a second unmeasured fact: the answer of the statement outside it.
+    [Test] procedure TryCompany_OI_P() begin Check('TryCompany', 'OI', 'P', true, '42;'); end;
+    [Test] procedure TryCompany_AI_V() begin Check('TryCompany', 'AI', 'V', true, '42;'); end;
+    [Test] procedure TryLoad_BD_V() begin Check('TryLoad', 'BD', 'V', false, '42;'); end;
+    [Test] procedure Company_OI_P() begin Check('Company', 'OI', 'P', true, '42;'); end;
+    [Test] procedure Company_AI_V() begin Check('Company', 'AI', 'V', true, '42;'); end;
+    [Test] procedure Load_BD_V() begin Check('Load', 'BD', 'V', false, '42;'); end;
     [Test] procedure RefAll_OD_P() begin Check('RefAll', 'OD', 'P', false, '42;'); end;
     [Test] procedure RefAll_BD_V() begin Check('RefAll', 'BD', 'V', false, '42;'); end;
     // A subscriber of an AL publisher's event that leaves out a parameter in the middle of the list: refused.
