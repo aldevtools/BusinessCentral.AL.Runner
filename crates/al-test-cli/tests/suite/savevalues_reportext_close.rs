@@ -234,14 +234,17 @@ fn a_run_on_values_taken_at_first_use_is_flagged() {
         "DeleteAll_AfterUseRequestPage_RunWithoutPage",
         "DeleteAll_AfterAGetter_RunWithoutPage",
         "DeleteAll_AfterASetter_RunWithoutPage",
-        "Global_FailedRunWithoutPage",
-        "Global_LaterGetter",
         "Global_NeverUsedExecute",
         "Global_NeverUsedLaterGetter",
         "Global_RunWithPageAfterDeleteAll",
         "Global_RunWithPageLaterGetter",
     ] {
         assert_eq!(ids(test), [Assumption::ReportExtSaveValues], "{test}");
+    }
+    // The getter reads the new instance the failed RunModal left the variable with, in the same test and in a later one.
+    for test in ["Global_FailedRunWithoutPage", "Global_LaterGetter"] {
+        let both = [Assumption::ReportExtSaveValues, Assumption::ReportPageOnInitPlace];
+        assert_eq!(ids(test), both, "{test}");
     }
     // Controls: a variable that never held a stored value.
     assert_eq!(ids("NothingStored_RunWithoutPage"), []);

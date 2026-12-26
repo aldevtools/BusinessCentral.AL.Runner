@@ -304,6 +304,7 @@ impl Session {
 
     /// The report `inst` runs, or a handler takes the run: here its OnInit ran before.
     pub(crate) fn early_on_init_ends(&mut self, inst: &Inst) {
+        self.renewed_instance_used(inst);
         let of = Rc::as_ptr(inst);
         let early = &mut self.report.early_on_init;
         if let Some(at) = early.iter().position(|e| e.inst.as_ptr() == of) {
@@ -322,16 +323,21 @@ impl Session {
         self.report.renewed_by_error.push(Rc::downgrade(inst));
     }
 
-    /// First use of `inst`: what the marks say of it ends here.
+    /// `inst` is used. Where it is the new instance an error left, what it holds and what its run shows rest on the assumption, at
+    /// every use, in a later test too: the mark stays until the variable is cleared.
+    pub(crate) fn renewed_instance_used(&mut self, inst: &Inst) {
+        let of = Rc::as_ptr(inst);
+        if self.report.renewed_by_error.iter().any(|w| w.as_ptr() == of) {
+            assume(Assumption::ReportPageOnInitPlace);
+        }
+    }
+
+    /// First use of `inst`: what the earlier uses left of its OnInit ends here.
     pub(super) fn on_init_marks_end(&mut self, inst: &Inst) {
         let of = Rc::as_ptr(inst);
         self.report
             .early_on_init
             .retain(|e| e.inst.strong_count() > 0 && e.inst.as_ptr() != of);
-        let renewed = &mut self.report.renewed_by_error;
-        if let Some(at) = renewed.iter().position(|w| w.as_ptr() == of) {
-            renewed.swap_remove(at);
-            assume(Assumption::ReportPageOnInitPlace);
-        }
+        self.renewed_instance_used(inst);
     }
 }
