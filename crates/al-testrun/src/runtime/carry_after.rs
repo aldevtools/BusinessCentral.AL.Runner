@@ -244,15 +244,9 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool, take
     // A link that is not a known run took its numbers from a state BC may not have had. What it leaves of any sequence is
     // not known when a link before it changed one that is not followed by name (main's rule: it refused every later
     // reader of any sequence there, `numbers_taken.rs` named all of them).
-    let sequences = |seq| {
-        al_vm::StorageSet::new(
-            al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
-            seq,
-            Default::default(),
-        )
-    };
+    let sequences = al_vm::StorageKinds::only(al_vm::StorageKind::Sequences);
     if !known_run && before.unpinned.kinds.contains(al_vm::StorageKind::Sequences) {
-        left.unpinned.merge(&sequences(al_vm::SeqScope::Any));
+        left.unpinned.widen(sequences);
         left.followed.clear();
     } else if !known_run && takes_numbers && !before.followed.is_empty() {
         // The sequences an earlier link inserted and `unpinned` leaves out (`Carried::followed`): BC's run of this link
@@ -261,8 +255,11 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool, take
         // with none followed, main's rule above stands alone.
         // A link that cannot take one leaves them as they were: corpus:"LT RQ Handlers Function A" is refused as a whole in
         // BC's order and reaches no NumberSequence call, and the sequence tests after it hold (corpus:"LT Y56 D1 Deletes"/D1_Report).
-        left.unpinned
-            .merge(&sequences(al_vm::SeqScope::Keys(before.followed.clone())));
+        left.unpinned.merge(&al_vm::StorageSet::new(
+            sequences,
+            al_vm::SeqScope::Keys(before.followed.clone()),
+            Default::default(),
+        ));
     } else {
         left.followed.extend(before.followed.iter().cloned());
     }
@@ -277,12 +274,16 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool, take
         left.followed_keys.extend(before.followed_keys.iter().cloned());
     }
     // After the merge: a partial link anywhere in the chain, the earlier one included, widens what the chain changed.
-    let partial = left.unfinished.is_some() || left.after_refused.is_some();
-    if partial && !left.storage.is_empty() {
-        left.storage = al_vm::StorageSet::all();
-        left.unpinned = al_vm::StorageSet::all();
-        left.followed.clear();
-        left.followed_keys.clear();
+    left.changeable |= before.changeable;
+    if left.partial() && !left.storage.is_empty() {
+        left.storage.widen(left.changeable);
+        left.unpinned.widen(left.changeable);
+        if left.changeable.contains(al_vm::StorageKind::Sequences) {
+            left.followed.clear();
+        }
+        if left.changeable.contains(al_vm::StorageKind::IsolatedStorage) {
+            left.followed_keys.clear();
+        }
     }
     left.storage_by_reach |= before.storage_by_reach;
     if left.baseline.is_none() {
@@ -290,16 +291,14 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, known_run: bool, take
     }
 }
 
-/// The storage a link carries on: a link that did not run to its end (`Carried::unfinished`) or that ran after a
-/// refused step (`Carried::after_refused`) may have made other store writes than BC's, as for its tables (`run.rs`
-/// `carry_disabled`), so when any kind is changed (by it or by the links before it) a later reader of either store
-/// is refused, as on main (`StorageSet::all`).
-pub(super) fn widen_if_partial(partial: bool, set: al_vm::StorageSet) -> al_vm::StorageSet {
-    if partial && !set.is_empty() {
-        al_vm::StorageSet::all()
-    } else {
-        set
+/// The storage a link that changed `set` carries on. `changeable`: the stores it may have changed otherwise than BC's run
+/// of it (`Carried::changeable`). When it changed one, nothing is known of these, and a store it can not change stays as the
+/// links before it left it.
+pub(super) fn widen_changed(changeable: al_vm::StorageKinds, mut set: al_vm::StorageSet) -> al_vm::StorageSet {
+    if !set.is_empty() {
+        set.widen(changeable);
     }
+    set
 }
 
 /// The tables `carry` left rows in, for `Unit::leak`: a run notes in `leak_hits` the ones it reads.
@@ -785,27 +784,69 @@ mod tests {
         assert_eq!(left.storage.seq, al_vm::SeqScope::Any);
     }
 
-    /// A link that did not run to its end, or ran after a refused step, may have made other store writes than BC's: what
-    /// it changed (alone or with the links before it) counts as both kinds, so a later reader of either store is refused
-    /// as on main (review of al-runner PR 10707, HIGH 1 and MED 1). A link that ran clean keeps its kind.
+    /// A link without a complete result that can change one store widens that store only: what an earlier link left in the
+    /// other store stays followed by name (corpus-pr2364:"CCK Hub Dis B"/B1_Read reads isolated storage and changes neither
+    /// store: the sequences the codeunits after it take are known).
+    #[test]
+    fn a_partial_link_widens_only_the_stores_it_can_change() {
+        let (seq, iso) = (StorageKind::Sequences, StorageKind::IsolatedStorage);
+        let slot = |n: &str| al_vm::SeqScope::Keys([("app".to_string(), n.to_string())].into());
+        let before = || {
+            let mut c = Carried::nothing();
+            c.storage = al_vm::StorageSet::new(StorageKinds::only(iso), Default::default(), slot("k"));
+            c.unpinned = c.storage.clone();
+            c.followed = [("".to_string(), "S".to_string())].into();
+            c.followed_keys = [("app".to_string(), "f".to_string())].into();
+            c
+        };
+        let after = |changeable| {
+            let mut c = Carried::nothing();
+            c.unfinished = Some("failed".into());
+            c.changeable = changeable;
+            follow(&mut c, &before(), true, false);
+            c
+        };
+        let none = after(StorageKinds::NONE);
+        assert_eq!((&none.storage, &none.unpinned), (&before().storage, &before().unpinned));
+        assert!(!none.followed.is_empty() && !none.followed_keys.is_empty());
+        let sequences = after(StorageKinds::only(seq));
+        assert_eq!(sequences.storage.seq, al_vm::SeqScope::Any);
+        assert_eq!(sequences.storage.iso, slot("k"));
+        assert_eq!(sequences.unpinned, sequences.storage);
+        assert!(sequences.followed.is_empty() && !sequences.followed_keys.is_empty());
+        let isolated = after(StorageKinds::only(iso));
+        assert_eq!(isolated.storage, al_vm::StorageSet::any_of(StorageKinds::only(iso)));
+        assert!(!isolated.followed.is_empty() && isolated.followed_keys.is_empty());
+        // A link after it hands on what the partial one can have changed.
+        let mut later = Carried::nothing();
+        follow(&mut later, &sequences, true, false);
+        assert_eq!(later.changeable, StorageKinds::only(seq));
+        assert_eq!(later.storage, sequences.storage);
+    }
+
+    /// A link that did not run to its end, or ran after a refused step, may have made other store writes than BC's: of the
+    /// stores it can change (here both) nothing is known once a link changed one, so a later reader of either store is
+    /// refused (review of al-runner PR 10707, HIGH 1 and MED 1). A link that ran clean keeps its kind.
     #[test]
     fn a_link_that_may_have_made_other_writes_than_bc_carries_both_stores() {
         let (seq, iso) = (StorageKind::Sequences, StorageKind::IsolatedStorage);
         let set = |k| al_vm::StorageSet::new(StorageKinds::only(k), Default::default(), Default::default());
         let (only_seq, only_iso) = (set(seq), set(iso));
         let (all, none) = (al_vm::StorageSet::all(), al_vm::StorageSet::default());
-        assert_eq!(widen_if_partial(true, only_seq.clone()), all);
-        assert_eq!(widen_if_partial(true, none.clone()), none);
-        assert_eq!(widen_if_partial(false, only_seq.clone()), only_seq);
+        assert_eq!(widen_changed(StorageKinds::ALL, only_seq.clone()), all);
+        assert_eq!(widen_changed(StorageKinds::ALL, none.clone()), none);
+        assert_eq!(widen_changed(StorageKinds::NONE, only_seq.clone()), only_seq);
         // Across two links: the second stopped before its IsolatedStorage.Set and has an empty diff of its own.
         let mut before = Carried::nothing();
         before.storage = only_seq.clone();
         let mut stopped = Carried::nothing();
         stopped.unfinished = Some("stopped".into());
+        stopped.changeable = StorageKinds::ALL;
         follow(&mut stopped, &before, false, false);
         assert_eq!(stopped.storage, all);
         let mut after_refused = Carried::nothing();
         after_refused.after_refused = Some(super::super::after_refused::Step::new("refused install code", "why"));
+        after_refused.changeable = StorageKinds::ALL;
         before.storage = only_iso.clone();
         follow(&mut after_refused, &before, true, false);
         assert_eq!(after_refused.storage, all);
@@ -815,18 +856,21 @@ mod tests {
         assert_eq!(clean.storage, only_iso);
         let mut empty = Carried::nothing();
         empty.unfinished = Some("stopped".into());
+        empty.changeable = StorageKinds::ALL;
         follow(&mut empty, &Carried::nothing(), false, false);
         assert_eq!(empty.storage, none);
         // The partial link first, a clean link after it (round 2 HIGH 1): the first link's diff is empty, the second changes
         // one store, a later reader of the other store may not be served.
         let mut stopped_first = Carried::nothing();
         stopped_first.unfinished = Some("stopped".into());
+        stopped_first.changeable = StorageKinds::ALL;
         let mut clean_after = Carried::nothing();
         clean_after.storage = only_seq.clone();
         follow(&mut clean_after, &stopped_first, true, false);
         assert_eq!(clean_after.storage, all);
         let mut refused_first = Carried::nothing();
         refused_first.after_refused = Some(super::super::after_refused::Step::new("refused install code", "why"));
+        refused_first.changeable = StorageKinds::ALL;
         let mut clean_after = Carried::nothing();
         clean_after.storage = only_iso.clone();
         follow(&mut clean_after, &refused_first, true, false);

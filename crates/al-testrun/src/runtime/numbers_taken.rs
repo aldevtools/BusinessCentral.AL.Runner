@@ -43,6 +43,7 @@ pub(super) fn onrun_left(
         hub_disabled: false,
         followed: Default::default(),
         followed_keys: Default::default(),
+        changeable: Default::default(),
     }
 }
 
@@ -95,6 +96,7 @@ fn left_after_tests(
                 hub_disabled: false,
                 followed: Default::default(),
                 followed_keys: Default::default(),
+                changeable: Default::default(),
             }
         }
         None => return None,
@@ -105,6 +107,7 @@ fn left_after_tests(
     let taken = session.carry_numbers_taken(b, start.as_ref());
     // A step the tests' rollback undid leaves no number to carry, only its mark, and the mark is in `b` alone.
     let new_mark = start.as_ref().is_some_and(|s| b.marks_more_than(s));
+    let sequences = al_vm::StorageKinds::only(al_vm::StorageKind::Sequences);
     match taken {
         // No number taken and no new mark: a codeunit without an OnRun trigger, or with an OnRun that left exactly the
         // state the codeunit started from (`Carried::as_started`), leaves the state it was given (`baseline: None`,
@@ -114,16 +117,16 @@ fn left_after_tests(
         // the carry chain can tell that it left nothing (`chain.rs`).
         None if !new_mark && (onrun_left_was_none || left.as_started) => left.baseline = None,
         None => {}
-        Some(Ok(())) => left.storage.merge(&any_sequence()),
+        Some(Ok(())) => left.storage.widen(sequences),
         // Only the sequences the session changed otherwise are not followed: a later codeunit that names none of them
         // finds what `b` holds, as the sequences of `b` it left alone. No corpus cell reads a sequence untouched after such a
         // codeunit; SeqCarry.al:206-277 ("LT Y56 D2 Reads" later_d) reads one it deleted without taking numbers at `b`'s state,
         // and a sequence outside `names` is `b`'s here too. A later link that read one of `names` is refused and widens the
         // set (`carry_after.rs` `follow`).
         Some(Err(names)) => {
-            left.storage.merge(&any_sequence());
+            left.storage.widen(sequences);
             left.unpinned.merge(&al_vm::StorageSet::new(
-                al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
+                sequences,
                 al_vm::SeqScope::Keys(names),
                 Default::default(),
             ));
@@ -186,12 +189,3 @@ pub(super) fn disabled_unpinned(
 
 /// Number sequences by (company, name).
 pub(super) type SequenceKeys = std::collections::BTreeSet<(String, String)>;
-
-/// Any number sequence: the numbers taken or the restart or delete is not followed by name.
-fn any_sequence() -> al_vm::StorageSet {
-    al_vm::StorageSet {
-        kinds: al_vm::StorageKinds::only(al_vm::StorageKind::Sequences),
-        seq: al_vm::SeqScope::Any,
-        iso: Default::default(),
-    }
-}

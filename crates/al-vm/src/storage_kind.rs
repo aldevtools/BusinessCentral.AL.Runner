@@ -172,10 +172,24 @@ pub struct StorageSet {
 impl StorageSet {
     /// Nothing is known of either store: every call reads it.
     pub fn all() -> StorageSet {
-        StorageSet {
-            kinds: StorageKinds::ALL,
-            seq: SeqScope::Any,
-            iso: IsoScope::Any,
+        StorageSet::any_of(StorageKinds::ALL)
+    }
+
+    /// Nothing is known of the stores `kinds`: every call of one of them reads it.
+    pub fn any_of(kinds: StorageKinds) -> StorageSet {
+        let mut set = StorageSet::default();
+        set.widen(kinds);
+        set
+    }
+
+    /// Nothing more is known of the stores `kinds`; what the set holds of another store stays as it is.
+    pub fn widen(&mut self, kinds: StorageKinds) {
+        self.kinds |= kinds;
+        if kinds.contains(StorageKind::Sequences) {
+            self.seq = SeqScope::Any;
+        }
+        if kinds.contains(StorageKind::IsolatedStorage) {
+            self.iso = IsoScope::Any;
         }
     }
 

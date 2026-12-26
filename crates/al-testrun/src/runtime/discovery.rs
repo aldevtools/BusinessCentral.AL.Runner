@@ -521,8 +521,10 @@ pub(super) fn run_pass(
     let mut tables = session.store_mut().tables_changed_since(changes_from);
     tables.extend(touched);
     let mut storage = session.storage_set_differ(&start);
+    let mut changeable = al_vm::StorageKinds::NONE;
     if unfinished.is_some() {
         storage = al_vm::StorageSet::all();
+        changeable = al_vm::StorageKinds::ALL;
     }
     let unpinned = if unfinished.is_some() && !storage.is_empty() {
         storage.clone()
@@ -551,6 +553,7 @@ pub(super) fn run_pass(
         hub_disabled: false,
         followed: Default::default(),
         followed_keys: Default::default(),
+        changeable,
     };
     super::run::CARRIED.with(|c| *c.borrow_mut() = Some(carried));
     // Each test codeunit has a session of its own here, which the session language and WorkDate the pass set do not
@@ -592,6 +595,7 @@ pub(super) fn not_known(why: &str) -> Carried {
         unbounded: true,
         storage: al_vm::StorageSet::all(),
         unpinned: al_vm::StorageSet::all(),
+        changeable: al_vm::StorageKinds::ALL,
         storage_by_reach: true,
         storage_why: Some(why),
         ..Carried::nothing()

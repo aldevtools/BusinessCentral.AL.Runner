@@ -57,6 +57,7 @@ use super::written::{
 };
 use al_builtins::assumptions::{HitBits, add_hit_bits, take_hit_bits};
 use al_sema::lower::Lowered;
+use al_vm::{StorageKind, StorageKinds};
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -74,8 +75,8 @@ pub(crate) struct StoppedSession {
     onrun_only: bool,
     /// The tables its own reach writes, none of whose writes raises a `Global Triggers` event.
     writes: BTreeSet<u32>,
-    /// Its own reach changes isolated storage or a number sequence.
-    storage: bool,
+    /// The stores its own reach changes, isolated storage and number sequences apart.
+    storage: al_vm::StorageKinds,
 }
 
 /// The routines whose writes chain codeunit `oi` leaves: its OnRun trigger when `onrun_only`, else its tests and the
@@ -95,6 +96,38 @@ fn link_roots(lowered: &Lowered, oi: usize, onrun_only: bool) -> Vec<(usize, usi
 /// session state other than the database that an own reach may change and still be measured by the scratch ask (what
 /// the ask reads of them is seen by its storage calls, [`asks_all_off`]).
 const STORAGE: u16 = state::ISOLATED_STORAGE | state::NUMBER_SEQUENCE;
+
+/// The stores the known part of reach `f` changes.
+fn storage_changed(f: &ReachFacts) -> StorageKinds {
+    let mut kinds = StorageKinds::NONE;
+    if f.state_writes & state::ISOLATED_STORAGE != 0 {
+        kinds = kinds.with(StorageKind::IsolatedStorage);
+    }
+    if f.state_writes & state::NUMBER_SEQUENCE != 0 {
+        kinds = kinds.with(StorageKind::Sequences);
+    }
+    kinds
+}
+
+/// The stores codeunit `oi` can have changed on BC when its run here has no complete result (`Carried::changeable`): those its
+/// static reach (tests, handler functions, OnRun, with the subscribers of the database events when it writes a table) can
+/// change, both when a part of that reach is not known or not followed (`state::MAY_LEAVE`).
+pub(super) fn changeable_storage(engine: &Arc<al_vm::Engine>, lowered: &Lowered, oi: usize) -> StorageKinds {
+    storage_changeable(&super::discovery::unit_facts(engine, lowered, oi))
+}
+
+/// [`changeable_storage`] of reach `f`.
+pub(super) fn storage_changeable(f: &ReachFacts) -> StorageKinds {
+    if f.unknown.is_some() || f.state_writes & state::MAY_LEAVE != 0 {
+        return StorageKinds::ALL;
+    }
+    storage_changed(f)
+}
+
+/// Whether reach `f` can write table `t`: any table when it may write one it does not name ([`writes_bounded`]).
+pub(super) fn can_write(f: &ReachFacts, t: u32) -> bool {
+    !writes_bounded(f) || f.writes.contains(&t)
+}
 
 /// Whether reach `f` writes only tables known statically: no part of it is unknown, and it writes through no RecordRef,
 /// xmlport import or media (`ReachFacts::writes_any`).
@@ -181,7 +214,7 @@ pub(crate) fn note_stopped(
     if quiet {
         let stopped = StoppedSession {
             onrun_only,
-            storage: own.state_writes & STORAGE != 0,
+            storage: storage_changed(&own),
             writes: own.writes,
         };
         STOPPED.with(|s| *s.borrow_mut() = Some(Some(stopped)));
@@ -231,7 +264,7 @@ pub(super) fn not_run_link(
     // name is not (`Carried::unbounded`).
     let (tables, mut storage, unbounded) = own.unwrap_or_else(|| {
         let mut tables = BTreeSet::new();
-        let (mut storage, mut unbounded) = (false, false);
+        let (mut storage, mut unbounded) = (StorageKinds::NONE, false);
         for &(_, r) in &roots {
             let f = reach_facts(&engine.events, lowered, &index, oi, r);
             tables.extend(f.writes.iter().copied());
@@ -239,7 +272,7 @@ pub(super) fn not_run_link(
                 unbounded = true;
                 tables.extend(tables_touched(lowered, oi, r));
             }
-            storage |= f.state_writes & STORAGE != 0;
+            storage |= storage_changed(&f);
         }
         (tables, storage, unbounded)
     });
@@ -248,11 +281,12 @@ pub(super) fn not_run_link(
     // (`carry_after.rs` `After::read_storage`): counting it would hold back much of the run for a codeunit
     // whose tests take no number (the BC 27.5 corpus run, corpus:"LGN Login Checklist Tests"), as `login.rs` does for the login.
     if onrun_only {
-        storage |= super::handlers::unit_roots(lowered, oi, false).iter().any(|&(_, r)| {
-            call_reach_facts(&engine.events, lowered, &index, oi, r).state_writes & state::NUMBER_SEQUENCE != 0
-        });
+        for (_, r) in super::handlers::unit_roots(lowered, oi, false) {
+            let f = call_reach_facts(&engine.events, lowered, &index, oi, r);
+            storage |= storage_changed(&f).without(StorageKind::IsolatedStorage);
+        }
     }
-    if tables.is_empty() && !storage {
+    if tables.is_empty() && storage.is_empty() {
         return Carried::nothing();
     }
     let who = if onrun_only {
@@ -270,24 +304,19 @@ pub(super) fn not_run_link(
         "{who}, and it was not run ({}): what BC's run of it left is not known",
         why.chars().take(160).collect::<String>()
     );
+    let changeable = storage | changeable_storage(engine, lowered, oi);
+    let left = super::carry_after::widen_changed(changeable, al_vm::StorageSet::any_of(storage));
     Carried {
         baseline: None,
         unknown: tables.clone(),
         tables,
         unbounded,
         unfinished: Some(reason.clone()),
-        storage: if storage {
-            al_vm::StorageSet::all()
-        } else {
-            Default::default()
-        },
-        unpinned: if storage {
-            al_vm::StorageSet::all()
-        } else {
-            Default::default()
-        },
+        unpinned: left.clone(),
+        storage_why: (!left.is_empty()).then_some(reason),
+        storage: left,
+        changeable,
         storage_by_reach: false,
-        storage_why: storage.then_some(reason),
         after_refused: None,
         as_started: false,
         hub_disabled: false,

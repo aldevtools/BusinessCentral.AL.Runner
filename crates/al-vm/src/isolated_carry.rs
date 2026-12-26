@@ -3,7 +3,7 @@
 //! and the flag of every later call that names one (`Baseline::isolated_from_disabled`).
 
 use crate::{Baseline, SequenceSite, Session};
-use al_builtins::assumptions::{assume, Assumption};
+use al_builtins::assumptions::{Assumption, assume};
 use std::collections::BTreeSet;
 
 /// An isolated storage slot (scope, key) as `storage_kind.rs` `iso_slot` writes it.
@@ -15,9 +15,11 @@ impl Session {
     pub(crate) fn note_isolated_change(&mut self, slot: &Slot, method: &str) {
         let notes = &mut self.access_notes;
         let set_by_test = method == "Set" && notes.site == Some(SequenceSite::TestBody);
-        (notes.isolated_only_set.entry(crate::storage_kind::iso_slot(&slot.0, &slot.1)))
-            .and_modify(|only| *only = false)
-            .or_insert(set_by_test);
+        (notes
+            .isolated_only_set
+            .entry(crate::storage_kind::iso_slot(&slot.0, &slot.1)))
+        .and_modify(|only| *only = false)
+        .or_insert(set_by_test);
     }
 
     /// A call names `slot`, which an earlier codeunit under Disabled isolation set: what it finds there is assumed.

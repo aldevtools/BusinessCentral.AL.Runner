@@ -179,6 +179,8 @@ impl ChainWalk<'_> {
             // A run link that ran to a result and read nothing a link before it left unknown (`After::refusal`): what it
             // wrote is known (`Carried::unknown`).
             let mut known_run = false;
+            // Whether it read what a link before it left after a refused step: it ran flagged (`After::mark`).
+            let mut read_flagged = false;
             let link_oi = match &link {
                 Link::Run(k) => units[*k].oi,
                 Link::Refused(oi, _) => *oi,
@@ -267,6 +269,7 @@ impl ChainWalk<'_> {
                         if let (Some(refused), Ok(done)) = (&refused, &mut r.result) {
                             refused.apply(&mut done.0);
                         }
+                        read_flagged = b.after_refused.is_some() && after.read(&r);
                         // A run refused in part still ran its other tests from the carry.
                         after.mark(&mut r);
                     }
@@ -315,6 +318,11 @@ impl ChainWalk<'_> {
                     && !b.followed.is_empty()
                     && (called_sequences
                         || super::not_run_link::can_change_sequences(engine, lowered, link_oi, &b.followed));
+                // A run that read what a link without a complete result left may have changed other stores on BC.
+                if (left.partial() || b.partial()) && (!known_run || read_flagged) {
+                    left.changeable |=
+                        left.storage.kinds | super::not_run_link::changeable_storage(engine, lowered, link_oi);
+                }
                 super::carry_after::follow(&mut left, b, known_run, takes);
             }
             left.hub_disabled = disabled_writer && before.is_none_or(|(_, _, _, b)| b.hub_disabled);

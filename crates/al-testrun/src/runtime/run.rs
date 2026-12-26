@@ -1738,18 +1738,28 @@ fn carry_disabled(
     let mut tables = session.store_mut().tables_changed_since(changes_from);
     // A test that did not run to its end may have left out writes it would have made, and one that ran after a refused
     // step may have made other writes than BC's (it copied what the refused install code did not leave): the tables it
-    // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`).
+    // names count too, so a later reader of them is refused or flagged (`carry_after.rs` `After::mark`); not the ones its
+    // static reach only reads (corpus-pr2364:"CCK Hub Dis B"/B1_Read writes no table).
     let mut unbounded = false;
     let partial = unfinished.is_some() || after_refused.is_some();
-    if partial {
+    let reach = partial.then(|| super::discovery::unit_facts(engine, lowered, object));
+    if let Some(reach) = &reach {
         for r in routines.clone() {
-            tables.extend(tables_touched(lowered, object, r));
+            let touched = tables_touched(lowered, object, r).into_iter();
+            tables.extend(touched.filter(|&t| super::not_run_link::can_write(reach, t)));
             unbounded |= unfinished.is_some() && super::not_run_link::writes_unbounded(engine, lowered, object, r);
         }
     }
     // Isolated storage and number sequences carry over as well; who reads them later is followed only for the
     // sequences of `disabled_unpinned`.
-    let storage = super::carry_after::widen_if_partial(partial, session.storage_set_differ(&start));
+    let changed = session.storage_set_differ(&start);
+    // A test runner codeunit (`runner_disabled`) can change either store in its own triggers.
+    let changeable = match &reach {
+        None => al_vm::StorageKinds::NONE,
+        Some(_) if runner_disabled => al_vm::StorageKinds::ALL,
+        Some(reach) => changed.kinds | super::not_run_link::storage_changeable(reach),
+    };
+    let storage = super::carry_after::widen_changed(changeable, changed);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
     let (unpinned, followed, from_tests, followed_keys) =
         super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
@@ -1784,6 +1794,7 @@ fn carry_disabled(
         hub_disabled: false,
         followed,
         followed_keys,
+        changeable,
     };
     CARRIED.with(|c| *c.borrow_mut() = Some(carried));
 }
@@ -2178,6 +2189,11 @@ pub(crate) struct Carried {
     pub followed: BTreeSet<(String, String)>,
     /// The isolated storage slots `unpinned` leaves out, followed by key (`numbers_taken.rs` `disabled_unpinned`).
     pub followed_keys: BTreeSet<(String, String)>,
+    /// The stores a link of the carry without a complete result ([`Carried::partial`]), or one whose run read what such a
+    /// link left, can have changed otherwise than BC's run of it did: what it changed here and what its static reach can
+    /// change (`not_run_link::changeable_storage`). Nothing is known of these stores once a link changed one
+    /// (`carry_after.rs` `follow`); a store no such link can change stays followed.
+    pub changeable: al_vm::StorageKinds,
 }
 
 impl Carried {
@@ -2199,7 +2215,13 @@ impl Carried {
             hub_disabled: false,
             followed: BTreeSet::new(),
             followed_keys: BTreeSet::new(),
+            changeable: al_vm::StorageKinds::NONE,
         }
+    }
+
+    /// A link of the carry has no complete result: a test of it failed, was refused or not run, or ran after a refused step.
+    pub fn partial(&self) -> bool {
+        self.unfinished.is_some() || self.after_refused.is_some()
     }
 }
 
