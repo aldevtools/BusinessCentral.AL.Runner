@@ -114,21 +114,28 @@ impl Session {
         }
         let engine = self.engine();
         let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
-        let measured = self.modal_record_rule(st) && !st.borrow().statement_run && Self::reads_one_record(page_type);
+        let one_record = self.modal_record_rule(st) && Self::reads_one_record(page_type);
+        // `Page.RunModal(Id, Rec)` as a statement hands nothing back; its page reads the record by its key all the same.
+        let measured = one_record && !st.borrow().statement_run;
         let mut left = None;
-        let mut read_by_key = false;
+        let mut read_by_key = None;
         let rec = self.page_rec(st);
-        let still_stored = self.stored_row(&rec)?.is_some();
-        if measured && !self.page_view_has_rows(st) {
+        let stored = self.stored_row(&rec)?;
+        let still_stored = stored.is_some();
+        if one_record && !self.page_view_has_rows(st) {
             let row = rec.borrow().fields.clone();
             let typable = self.line_to_type_in(st, page_type)?;
-            read_by_key = still_stored && self.reads_by_key(st, page_type, typable);
-            left = Some(
-                self.record_after_close(st, "LookupCancel", true)?
-                    .map_or(row, |(fields, _)| fields),
-            );
+            if let Some(stored) = stored.filter(|_| self.reads_by_key(st, page_type, typable)) {
+                read_by_key = Some(self.with_page_flowfields(st, &rec, stored.into())?);
+            }
+            if measured {
+                left = Some(
+                    self.record_after_close(st, "LookupCancel", true)?
+                        .map_or(row, |(fields, _)| fields),
+                );
+            }
         }
-        match left.clone().filter(|_| read_by_key) {
+        match read_by_key {
             // The close triggers see the stored row the card read by its key (cells CQ of the matrix `record-after-close`).
             Some(stored) => rec.borrow_mut().fields = stored,
             None => self.rec_after_forced_close(st)?,

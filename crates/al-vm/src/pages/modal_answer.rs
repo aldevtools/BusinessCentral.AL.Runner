@@ -491,7 +491,7 @@ impl Session {
 
     /// `row` as the closing page reads it: with the FlowFields the page shows (the FlowField cells of the matrix
     /// `record-after-close`, corpus PR 2804). `rec` is the page's Rec and keeps its row.
-    fn with_page_flowfields(&mut self, st: &St, rec: &Rec, row: Fields) -> Result<Fields, Signal> {
+    pub(super) fn with_page_flowfields(&mut self, st: &St, rec: &Rec, row: Fields) -> Result<Fields, Signal> {
         let page_row = std::mem::replace(&mut rec.borrow_mut().fields, row);
         let calculated = self.calc_row_flowfields(st);
         let fields = std::mem::replace(&mut rec.borrow_mut().fields, page_row);
@@ -503,7 +503,10 @@ impl Session {
     pub(super) fn reads_by_key(&mut self, st: &St, page_type: &str, typable: Option<bool>) -> bool {
         Self::reads_one_record(page_type)
             && typable == Some(false)
-            && (Self::static_run_modal(&st.borrow()) || st.borrow().run_on_held_row || self.handed_by_set_record(st))
+            && (Self::static_run_modal(&st.borrow())
+                || st.borrow().statement_run
+                || st.borrow().run_on_held_row
+                || self.handed_by_set_record(st))
     }
 
     /// The page types that read the record they were handed by its key.
