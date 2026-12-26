@@ -1269,7 +1269,8 @@ fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEn
         .first()
         .map(|s| s.extra_dirs.iter().map(|d| root.join(d)).collect())
         .unwrap_or_default();
-    // CI's `app_dirs` lists these apps last, after the shared fixtures.
+    // CI's `app_dirs` lists these apps after the shared fixtures. `test-testlibraries` is the exception: its xhandler apps
+    // stand before XApp A there (they have no install or login code).
     dirs.extend(own);
     Ok(dirs)
 }
