@@ -77,12 +77,7 @@ impl Session {
 
     /// The miss of a page that neither moves nor reads after it (`part_save_swallowed.rs`): no walk and no gone row, and
     /// no card is a measured one.
-    pub(super) fn go_to_key_miss_in_place(
-        &self,
-        st: &St,
-        from: &MissFrom,
-        result_used: bool,
-    ) -> Result<Value, Signal> {
+    pub(super) fn go_to_key_miss_in_place(&self, st: &St, from: &MissFrom, result_used: bool) -> Result<Value, Signal> {
         self.refuse_statement_miss_off_list(st, from, Some(GoneRowEnd::NotMeasured), result_used)?;
         if result_used {
             return Ok(Value::Boolean(false));
