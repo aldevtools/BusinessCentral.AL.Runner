@@ -111,11 +111,14 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
     let mut units = Vec::new();
     // The unit being read: its id, whether it is translated and whether its own first `<target>` was seen.
     let mut unit: Option<(String, bool, bool)> = None;
+    // Whether that unit has a `translate` attribute.
+    let mut has_translate = true;
     let mut target: Option<Target> = None;
     // Whether the open `<target>` is the one BC reads: the first of its unit, outside `<alt-trans>`.
     let mut read = false;
     let mut alternative = false;
     let mut ids = std::collections::HashSet::new();
+    let mut repeated = std::collections::HashSet::new();
     let mut irregular = false;
     // Whether the first `<file>` has ended. BC reads nothing after it; the XML still has to be well formed.
     let mut first_file_read = false;
@@ -124,7 +127,6 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
     // The first source text of the unit, outside `<alt-trans>`, and whether the reader is inside it.
     let (mut source, mut in_source): (Option<String>, bool) = (None, false);
     let mut dropped = false;
-    let mut without_translate = Vec::new();
     let mut state = al_ir::UnitState::Absent;
     loop {
         match reader.read_event().map_err(|e| e.to_string())? {
@@ -166,11 +168,12 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
                     b"trans-unit" if !empty => {
                         let id = attr(&e, b"id")?.ok_or("a <trans-unit> without id")?;
                         let translate = attr(&e, b"translate")?;
-                        if translate.is_none() {
-                            without_translate.push(id.clone());
-                        }
+                        has_translate = translate.is_some();
                         let translate = translate.is_none_or(|v| !v.eq_ignore_ascii_case("no"));
-                        irregular |= !ids.insert(id.clone());
+                        if !ids.insert(id.clone()) {
+                            irregular = true;
+                            repeated.insert(id.clone());
+                        }
                         unit = Some((id, translate, false));
                         (source, given) = (None, None);
                     }
@@ -239,7 +242,8 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
                 b"source" if !alternative => in_source = false,
                 b"trans-unit" => {
                     if let (Some((id, ..)), Some((text, state))) = (unit.take(), given.take()) {
-                        units.push((id, text, state, source.take().map(|s| al_ir::xliff_hash(&s))));
+                        let source = source.take().map(|s| al_ir::xliff_hash(&s));
+                        units.push((id, text, state, source, has_translate));
                     }
                 }
                 b"file" => first_file_read = true,
@@ -249,15 +253,18 @@ pub fn parse(bytes: &[u8]) -> Result<Xliff, String> {
         }
     }
     let target_language = language.ok_or("no <file target-language>")?;
+    // Of the units with one id the first counts, and one without a `translate` attribute does not, whichever comes first
+    // (corpus-pr2854:"LOC XlfSrc Markup Tests"/FieldCaption_XliffSource_RepeatedUnit).
+    units.retain(|u| u.4 || !repeated.contains(&u.0));
     units.sort_by(|a, b| a.0.cmp(&b.0));
-    without_translate.sort();
     units.dedup_by(|later, first| later.0 == first.0);
+    let without_translate = units.iter().filter(|u| !u.4).map(|u| u.0.clone()).collect();
     let stated = units.iter().any(|u| u.2 != al_ir::UnitState::Absent);
     let mut states = Vec::with_capacity(if stated { units.len() } else { 0 });
     let mut sources = Vec::with_capacity(units.len());
     let units = units
         .into_iter()
-        .map(|(id, text, state, source)| {
+        .map(|(id, text, state, source, _)| {
             sources.push(source);
             if stated {
                 states.push(state);
@@ -425,10 +432,43 @@ mod tests {
                 "{unit}"
             );
             assert_eq!(f.error, None);
-            assert!(!f.has_translate("b"));
         }
         let joined = r#"<xliff><file target-language="de-DE"><trans-unit id="a"><source>Colo<!-- c -->ur</source><target>t</target></trans-unit></file></xliff>"#;
         assert!(translation_file("f".into(), parse(joined.as_bytes())).has_source("a", "Colour"));
+    }
+
+    /// Of two units with one id, one without a `translate` attribute does not count, whichever comes first
+    /// (corpus-pr2854:"LOC XlfSrc Markup Tests"/FieldCaption_XliffSource_RepeatedUnit).
+    #[test]
+    fn a_repeated_unit_with_translate_stands() {
+        const YES: &str = r#" translate="yes""#;
+        for (units, text) in [
+            ([(YES, "1"), ("", "")], Some("1")),
+            ([("", ""), (YES, "2")], Some("2")),
+            ([("", "1"), (YES, "2")], Some("2")),
+            ([("", "1"), (YES, "")], None),
+            ([("", "1"), ("", "2")], None),
+        ] {
+            for (extra, dropped) in [
+                ("", false),
+                (r#"<trans-unit id="b"><source><g/></source></trans-unit>"#, true),
+            ] {
+                let body: String = units
+                    .iter()
+                    .map(|(at, t)| {
+                        format!(r#"<trans-unit id="a"{at}><source>s</source><target>{t}</target></trans-unit>"#)
+                    })
+                    .collect();
+                let file = format!(r#"<xliff><file target-language="de-DE">{body}{extra}</file></xliff>"#);
+                let f = translation_file("f".into(), parse(file.as_bytes()));
+                assert_eq!(
+                    if dropped { f.lost("a") } else { f.target("a") },
+                    text,
+                    "{units:?} {dropped}"
+                );
+                assert!(f.has_translate("a"), "{units:?} {dropped}");
+            }
+        }
     }
 
     /// The source kept is that of the unit that gives the text, not of an `<alt-trans>` or of a later unit with the same id.

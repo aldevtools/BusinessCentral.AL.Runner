@@ -75,7 +75,7 @@ pub struct TranslationFile {
     /// The [`xliff_hash`] of the `<source>` of each unit of `units`, in the same order; `None` for a unit without one.
     #[serde(default)]
     pub sources: Vec<Option<i64>>,
-    /// The ids of the units without a `translate` attribute, sorted; empty for a generated file.
+    /// The ids of the units of `units` (or `dropped`) without a `translate` attribute, sorted; empty for a generated file.
     #[serde(default)]
     pub without_translate: Vec<String>,
     /// The `original` of its `<file>`: the name of the app it was written for. Empty without one, and in a file read only up
@@ -110,7 +110,7 @@ impl TranslationFile {
         source == Some(xliff_hash(declared))
     }
 
-    /// Whether unit `id` has a `translate` attribute, as every unit of a generated file.
+    /// Whether the unit that gives the text of `id` has a `translate` attribute, as every unit of a generated file.
     pub fn has_translate(&self, id: &str) -> bool {
         self.without_translate.binary_search_by(|k| k.as_str().cmp(id)).is_err()
     }

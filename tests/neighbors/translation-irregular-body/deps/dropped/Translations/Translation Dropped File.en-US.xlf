@@ -15,6 +15,30 @@
           <source>Lost label</source>
           <target>Lost label en</target>
         </trans-unit>
+        <trans-unit id="Table 2462889666 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Second table</source>
+          <target>Second table E</target>
+        </trans-unit>
+        <trans-unit id="Table 2462889666 - Field 1821279055 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Second field</source>
+          <target>Second field E</target>
+        </trans-unit>
+        <trans-unit id="Table 1498340958 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Primary table</source>
+          <target>Primary table E</target>
+        </trans-unit>
+        <trans-unit id="Table 1498340958 - Field 1821279055 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Primary field</source>
+          <target>Primary field E</target>
+        </trans-unit>
+        <trans-unit id="Table 3661119488 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>English table</source>
+          <target>English table E</target>
+        </trans-unit>
+        <trans-unit id="Table 3661119488 - Field 1821279055 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>English field</source>
+          <target>English field E</target>
+        </trans-unit>
       </group>
     </body>
   </file>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="nl-NL" original="Translation Dropped File">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 2462889666 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Second table</source>
+          <target>Second table P</target>
+        </trans-unit>
+        <trans-unit id="Table 2462889666 - Field 1821279055 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Second field</source>
+          <target>Second field P</target>
+        </trans-unit>
+        <trans-unit id="Table 1498340958 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Primary table</source>
+          <target>Primary table P</target>
+        </trans-unit>
+        <trans-unit id="Table 1498340958 - Field 1821279055 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Primary field</source>
+          <target>Primary field P</target>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>
