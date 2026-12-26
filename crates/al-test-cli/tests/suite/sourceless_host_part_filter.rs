@@ -320,6 +320,7 @@ codeunit 79872 "NB SL Key After Emptied"
     procedure Run()
     var
         Host: TestPage "NB SL Extra Host";
+        Assert: Codeunit Assert;
     begin
         Host.OpenEdit();
         Host.Build.Invoke();
@@ -328,6 +329,8 @@ codeunit 79872 "NB SL Key After Emptied"
         Host.Lines.Next();
         Host.Empty.Invoke();
         Host.Lines.Filter.SetCurrentKey("Component No.");
+        Assert.IsFalse(Host.Lines.First(), 'first');
+        Assert.IsFalse(Host.Lines.Next(), 'next');
         Host.Close();
     end;
 }
@@ -1509,11 +1512,11 @@ fn a_key_over_a_part_left_descending_is_refused() {
 }
 
 #[test]
-fn a_key_over_an_emptied_part_is_refused() {
+fn a_key_over_an_emptied_part_is_served() {
     let app = format!("{ASSERT}{OBJECTS}{TESTS}{FILTER_AT_OPEN}");
     let outcomes = al_testkit::outcomes_and_marks_in(&app, "NB SL Key After Emptied");
     assert!(
-        matches!(outcomes.as_slice(), [(_, Outcome::NotRun(why), _)] if why.starts_with("SetCurrentKey() on a part whose view")),
+        matches!(outcomes.as_slice(), [(_, Outcome::Pass, marks)] if !marks.is_empty()),
         "{outcomes:?}"
     );
 }

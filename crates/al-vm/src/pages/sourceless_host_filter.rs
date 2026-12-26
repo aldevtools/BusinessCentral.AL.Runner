@@ -241,17 +241,14 @@ impl Session {
                 && r.field_descending == 0
                 && !r.marked_only
         };
-        // Both cells of the key have rows: a refill that left none is not measured.
+        // However many rows the refill left, none too (NoSrcHostPartKeyAfterRefill.al:183-288), and written before or
+        // after its Update (:316, :349).
         let table = self.table(&rec)?;
         let wanted: Vec<usize> = shown.into_iter().collect();
         let own_key = self
             .first_key_starting_with(table.object, &table.keys, &wanted)
             .is_some_and(|k| table.keys[k][..] == wanted[..]);
         let reset = reset && own_key;
-        let used = self.ret_used;
-        let rows = self.view_rows(&rec, 1);
-        self.ret_used = used;
-        let reset = reset && !rows?.is_empty();
         if reset {
             assume(Assumption::SourcelessHostPartFilter);
             host.borrow_mut().sourceless_filter_served = true;
