@@ -27,6 +27,9 @@ use rust_decimal::Decimal as D;
 use rust_decimal::prelude::ToPrimitive;
 
 mod moves;
+mod waiting;
+
+pub(crate) use waiting::RowChange;
 
 /// The primary key of a listed row.
 type RowKey = Vec<Value>;
@@ -40,6 +43,8 @@ pub struct SplitLines {
     cur: usize,
     /// Rows one `Delete` removed since the client last looked at the store; `true`: also when it stands above the line.
     deleted: Vec<(RowKey, bool)>,
+    /// The rows code changed that the client has not learned of (waiting.rs).
+    waiting: Vec<RowChange>,
     /// The page read its rows again: the next `New()` on a row lists them anew.
     read_again: bool,
     /// A line was saved at another place than its key has in primary key order.
