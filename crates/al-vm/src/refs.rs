@@ -1761,6 +1761,7 @@ impl Session {
             if let Some(how) = BlobMove::set_table(args.len(), share) {
                 self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;
             }
+            Session::blobs_of_other_record(&d, &s.fields);
             d.probed_source = crate::blob_transfer::set_table_target(&d, share, self.commits);
             d.filters = s.filters.clone();
             d.key = s.key;

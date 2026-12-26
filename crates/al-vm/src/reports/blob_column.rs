@@ -78,6 +78,7 @@ impl Session {
                     c.name
                 ));
             }
+            al_builtins::stream_live_view::look_at_left(&buf);
             if buf.written && !written_pinned {
                 return unsupported(format!(
                     "report column {} holds a Blob a stream wrote after it was read (not pinned)",

@@ -139,6 +139,7 @@ pub(crate) fn is_blank(v: &Value) -> Result<bool, Signal> {
         // TestField_Blob_AutoCalcAndSetLoadFields).
         Value::Blob(b) => {
             let buf = b.borrow();
+            al_builtins::stream_live_view::look_at_left(&buf);
             if let Some(what) = &buf.render_pending {
                 if al_builtins::stream::is_unloaded_write_mark(what) {
                     return Err(al_builtins::stream::render_pending_error(what));
@@ -1084,6 +1085,7 @@ impl Session {
             target_temporary: d.temporary,
         };
         self.move_blobs(table, &mut d.fields, None, how, holder)?;
+        Session::blobs_of_other_record(&d, &src.borrow().fields);
         d.filters = s.filters;
         // The page's view mark comes over with Record.Copy (`R.Copy(PageRec)`, corpus PR 1622 ConsistentGuardedRunPageConst.al
         // :945-:1020), not with RecordRef.Copy; `s` is a clone, which never carries it (`PageViewMark`).
@@ -1524,6 +1526,7 @@ impl Session {
         }
         let mut r = rec.borrow_mut();
         for (pos, v) in values {
+            self.cut_temp_blobs_by_key(&mut r, pos, &v);
             crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
         }
         Ok(())
@@ -1652,6 +1655,7 @@ impl Session {
             same_table,
         );
         for (dp, v) in updates {
+            self.cut_temp_blobs_by_key(&mut r, dp, &v);
             r.fields[dp] = v;
         }
         // Another record's fields went into the buffer, which keeps its row version (but below).
