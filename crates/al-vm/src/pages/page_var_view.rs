@@ -412,7 +412,7 @@ impl Session {
         }
         let r = rec.borrow();
         let mut d = dst.borrow_mut();
-        d.filters = r.filters.clone();
+        d.filters.assign(r.filters.clone());
         d.filter_generation.bump();
         d.marks = r.marks.clone();
         d.marked_only = true;
@@ -648,7 +648,7 @@ impl Session {
             && !dst.borrow().marked_only
         {
             let mut d = dst.borrow_mut();
-            d.filters = page_filters;
+            d.filters.assign(page_filters);
             d.filter_generation.bump();
             return Ok(true);
         }

@@ -563,7 +563,7 @@ impl Session {
             );
         }
         r.filter_group = group;
-        r.filters = filters;
+        r.filters.assign(filters);
         r.decimal_cut_filters = cut_filters;
         if !itself {
             r.position = None;

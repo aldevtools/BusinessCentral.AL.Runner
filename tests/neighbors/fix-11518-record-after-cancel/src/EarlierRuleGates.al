@@ -96,6 +96,70 @@ page 61063 "RAC Gate Host Card"
     layout { area(Content) { field(Plain; Rec.Plain) { ApplicationArea = All; } field(Cond; Rec.Cond) { ApplicationArea = All; } } }
 }
 
+page 61064 "RAC Gate Rec Filter"
+{
+    PageType = Card;
+    SourceTable = "RAC Gate Row";
+    ApplicationArea = All;
+    layout { area(Content) { field("Code"; Rec."Code") { ApplicationArea = All; } } }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRecFilter();
+    end;
+}
+
+page 61065 "RAC Gate Copy Back"
+{
+    PageType = Card;
+    SourceTable = "RAC Gate Row";
+    ApplicationArea = All;
+    layout { area(Content) { field("Code"; Rec."Code") { ApplicationArea = All; } } }
+
+    trigger OnOpenPage()
+    var
+        Saved: Record "RAC Gate Row";
+    begin
+        Saved.Copy(Rec);
+        Rec.SetRange(Grp, 'X');
+        Rec.Copy(Saved);
+    end;
+}
+
+page 61066 "RAC Gate CopyFilters Back"
+{
+    PageType = Card;
+    SourceTable = "RAC Gate Row";
+    ApplicationArea = All;
+    layout { area(Content) { field("Code"; Rec."Code") { ApplicationArea = All; } } }
+
+    trigger OnOpenPage()
+    var
+        Saved: Record "RAC Gate Row";
+    begin
+        Saved.Copy(Rec);
+        Rec.SetRange(Grp, 'X');
+        Rec.CopyFilters(Saved);
+    end;
+}
+
+page 61067 "RAC Gate SetTable Back"
+{
+    PageType = Card;
+    SourceTable = "RAC Gate Row";
+    ApplicationArea = All;
+    layout { area(Content) { field("Code"; Rec."Code") { ApplicationArea = All; } } }
+
+    trigger OnOpenPage()
+    var
+        Saved: RecordRef;
+    begin
+        Saved.GetTable(Rec);
+        Rec.SetRange(Grp, 'X');
+        Saved.SetTable(Rec);
+    end;
+}
+
 codeunit 61060 "RAC Earlier Rule Gates"
 {
     Subtype = Test;
@@ -156,6 +220,127 @@ codeunit 61060 "RAC Earlier Rule Gates"
 
     [ModalPageHandler]
     procedure OwnFilterH(var P: TestPage "RAC Gate Own Filter")
+    var
+        R: Record "RAC Gate Row";
+    begin
+        R.Get('A');
+        R.Grp := 'Y';
+        R.Modify();
+        P.Cancel().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('RecFilterH')]
+    procedure Gate_PageSetsRecFilterOfSetRecord()
+    var
+        R: Record "RAC Gate Row";
+        P: Page "RAC Gate Rec Filter";
+    begin
+        Seed();
+        R.Get('A');
+        R.SetRange("Code", 'A');
+        R.SetRange(Grp, 'X');
+        P.SetRecord(R);
+        P.LookupMode(true);
+        if P.RunModal() <> Action::LookupCancel then
+            Error('answer');
+        Clear(R);
+        P.GetRecord(R);
+        Error('OBS %1/%2', R."Code", R.Grp);
+    end;
+
+    [ModalPageHandler]
+    procedure RecFilterH(var P: TestPage "RAC Gate Rec Filter")
+    var
+        R: Record "RAC Gate Row";
+    begin
+        R.Get('A');
+        R.Grp := 'Y';
+        R.Modify();
+        P.Cancel().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('CopyBackH')]
+    procedure Gate_PageCopiesSetRecordFiltersBack()
+    var
+        R: Record "RAC Gate Row";
+        P: Page "RAC Gate Copy Back";
+    begin
+        Seed();
+        R.Get('A');
+        R.SetRange(Grp, 'X');
+        P.SetRecord(R);
+        P.LookupMode(true);
+        if P.RunModal() <> Action::LookupCancel then
+            Error('answer');
+        Clear(R);
+        P.GetRecord(R);
+        Error('OBS %1/%2', R."Code", R.Grp);
+    end;
+
+    [ModalPageHandler]
+    procedure CopyBackH(var P: TestPage "RAC Gate Copy Back")
+    var
+        R: Record "RAC Gate Row";
+    begin
+        R.Get('A');
+        R.Grp := 'Y';
+        R.Modify();
+        P.Cancel().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('CopyFiltersBackH')]
+    procedure Gate_PageCopyFiltersSetRecordFiltersBack()
+    var
+        R: Record "RAC Gate Row";
+        P: Page "RAC Gate CopyFilters Back";
+    begin
+        Seed();
+        R.Get('A');
+        R.SetRange(Grp, 'X');
+        P.SetRecord(R);
+        P.LookupMode(true);
+        if P.RunModal() <> Action::LookupCancel then
+            Error('answer');
+        Clear(R);
+        P.GetRecord(R);
+        Error('OBS %1/%2', R."Code", R.Grp);
+    end;
+
+    [ModalPageHandler]
+    procedure CopyFiltersBackH(var P: TestPage "RAC Gate CopyFilters Back")
+    var
+        R: Record "RAC Gate Row";
+    begin
+        R.Get('A');
+        R.Grp := 'Y';
+        R.Modify();
+        P.Cancel().Invoke();
+    end;
+
+    [Test]
+    [HandlerFunctions('SetTableBackH')]
+    procedure Gate_PageSetTableBringsSetRecordFiltersBack()
+    var
+        R: Record "RAC Gate Row";
+        P: Page "RAC Gate SetTable Back";
+    begin
+        Seed();
+        R.Get('A');
+        R.SetRange(Grp, 'X');
+        P.SetRecord(R);
+        P.LookupMode(true);
+        if P.RunModal() <> Action::LookupCancel then
+            Error('answer');
+        Clear(R);
+        P.GetRecord(R);
+        Error('OBS %1/%2', R."Code", R.Grp);
+    end;
+
+    [ModalPageHandler]
+    procedure SetTableBackH(var P: TestPage "RAC Gate SetTable Back")
     var
         R: Record "RAC Gate Row";
     begin

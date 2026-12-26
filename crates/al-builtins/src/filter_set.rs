@@ -41,6 +41,14 @@ impl FilterSet {
         self.set_record_fields.is_some()
     }
 
+    /// Code assigns another record's whole set (Copy, CopyFilters, SetTable, SetSelectionFilter). The note of
+    /// [`FilterSet::note_set_record`] stays with the record variable it was made on: every filter here is written, so it
+    /// goes, and the one of `from` does not come.
+    pub fn assign(&mut self, from: FilterSet) {
+        *self = from;
+        self.set_record_fields = None;
+    }
+
     /// Appends `filter` at the end, as `Vec::push`, and keeps the index.
     pub fn push(&mut self, filter: FieldFilter) {
         if let Some(keys) = &mut self.keys {
@@ -227,6 +235,8 @@ mod tests {
         assert!(!keeps(&|s| s.remove_group(0)));
         assert!(!keeps(&|s| s.replace_groups(&FilterSet::default(), |_| true)));
         assert!(!keeps(&|s| s.clear()));
+        // A record's whole set assigned by code: neither the source's note nor the target's stays.
+        assert!(!keeps(&|s| s.assign(noted())));
         assert!(!keeps(&|s| *s = Vec::new().into()));
     }
 

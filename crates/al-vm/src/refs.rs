@@ -1776,7 +1776,7 @@ impl Session {
                 self.move_blobs(s.table as usize, &mut d.fields, Some(&before), how, self.holder(&s))?;
             }
             d.probed_source = crate::blob_transfer::set_table_target(&d, share, self.commits);
-            d.filters = s.filters.clone();
+            d.filters.assign(s.filters.clone());
             d.key = s.key;
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;
