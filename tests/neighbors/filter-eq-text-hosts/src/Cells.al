@@ -1,4 +1,5 @@
 // The 40 cells of corpus PR 2870 (codeunit "XA HXG Tests", head 274d5d0a482e) with the values Business Central gave.
+// The cells main runs come first: a refused cell flags every later test of its codeunit.
 
 codeunit 50100 "HXG Tests"
 {
@@ -458,40 +459,6 @@ codeunit 50100 "HXG Tests"
     end;
 
     [Test]
-    procedure VisExt_Edit_EqZero_Boolean_NoFilter()
-    // CLAIM: OpenEdit, host VisExt (a page extension whose OnOpenPage sets the variables its controls have as Visible), SetFilter with =0 on the Boolean field: no error, both fields keep no filter, the walk gives rows 1,2,3,4,5,6.
-    var
-        P: TestPage "XA HXG Host VisExt";
-    begin
-        OpenVisExt(P, true);
-        StepVisExt(P, '1', true, '=0');
-        WalkVisExt(P);
-        Observer.Expect('open', '3:ExtOpen;');
-        Observer.Expect('set1', 'Y:');
-        Observer.Expect('get1', '&');
-        Observer.Expect('id1', '1:');
-        Observer.Expect('ids', '1,2,3,4,5,6,:');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure VisExt_Edit_EqOne_Boolean_NoFilter()
-    // CLAIM: OpenEdit, host VisExt (a page extension whose OnOpenPage sets the variables its controls have as Visible), SetFilter with =1 on the Boolean field: no error, both fields keep no filter, the walk gives rows 1,2,3,4,5,6.
-    var
-        P: TestPage "XA HXG Host VisExt";
-    begin
-        OpenVisExt(P, true);
-        StepVisExt(P, '1', true, '=1');
-        WalkVisExt(P);
-        Observer.Expect('open', '3:ExtOpen;');
-        Observer.Expect('set1', 'Y:');
-        Observer.Expect('get1', '&');
-        Observer.Expect('id1', '1:');
-        Observer.Expect('ids', '1,2,3,4,5,6,:');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure VisExt_Edit_EqOrder_Enum_NoFilter()
     // CLAIM: OpenEdit, host VisExt (a page extension whose OnOpenPage sets the variables its controls have as Visible), SetFilter with =Order on the Enum field: no error, both fields keep no filter, the walk gives rows 1,2,3,4,5,6.
     var
@@ -543,6 +510,111 @@ codeunit 50100 "HXG Tests"
         Observer.Expect('get2', '<>0&');
         Observer.Expect('id2', '2:');
         Observer.Expect('ids', '2,3,5,6,:');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure SubEvent_Edit_NotOrder_Enum_FilterNotOrder()
+    // CLAIM: OpenEdit, host SubEvent (the page raises two events of its own, in OnOpenPage and in the action; another app subscribes), SetFilter with <>Order on the Enum field (a form that applies): no error, the Enum field has the filter <>1, the walk gives rows 1,3,4,6.
+    var
+        P: TestPage "XA HXG Host SubEvent";
+    begin
+        OpenSubEvent(P, true);
+        StepSubEvent(P, '1', false, '<>Order');
+        WalkSubEvent(P);
+        Observer.Expect('open', '3:EvOpen;EvFill;');
+        Observer.Expect('set1', 'Y:');
+        Observer.Expect('get1', '<>1&');
+        Observer.Expect('id1', '1:');
+        Observer.Expect('ids', '1,3,4,6,:');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure PartOpen_Edit_NotOrder_Enum_FilterNotOrder()
+    // CLAIM: OpenEdit, host PartOpen (a FactBox part whose page extension has OnOpenPage and controls with a variable as Visible), SetFilter with <>Order on the Enum field (a form that applies): no error, the Enum field has the filter <>1, the walk gives rows 1,3,4,6.
+    var
+        P: TestPage "XA HXG Host PartOpen";
+    begin
+        OpenPartOpen(P, true);
+        StepPartOpen(P, '1', false, '<>Order');
+        WalkPartOpen(P);
+        Observer.Expect('open', '3:PartExtOpen;P:0;P:1;P:1;P:2;P:3;');
+        Observer.Expect('set1', 'Y:P:1;');
+        Observer.Expect('get1', '<>1&');
+        Observer.Expect('id1', '1:');
+        Observer.Expect('part', '1,Quote:');
+        Observer.Expect('ids', '1,3,4,6,:P:3;P:4;P:6;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure All_Edit_NotOrder_Enum_FilterNotOrder()
+    // CLAIM: OpenEdit, host All (the shapes of VisExt, SubEvent and PartOpen together), SetFilter with <>Order on the Enum field (a form that applies): no error, the Enum field has the filter <>1, the walk gives rows 1,3,4,6.
+    var
+        P: TestPage "XA HXG Host All";
+    begin
+        OpenAll(P, true);
+        StepAll(P, '1', false, '<>Order');
+        WalkAll(P);
+        Observer.Expect('open', '3:EvOpen;ExtOpen;PartExtOpen;P:0;EvFill;P:1;P:1;P:2;P:3;');
+        Observer.Expect('set1', 'Y:P:1;');
+        Observer.Expect('get1', '<>1&');
+        Observer.Expect('id1', '1:');
+        Observer.Expect('part', '1,Quote:');
+        Observer.Expect('ids', '1,3,4,6,:P:3;P:4;P:6;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure All_View_EqOne_Boolean_NoFilter()
+    // CLAIM: OpenView, host All (the shapes of VisExt, SubEvent and PartOpen together), SetFilter with =1 on the Boolean field: no error, both fields keep no filter, the walk gives rows 1,2,3,4,5,6.
+    var
+        P: TestPage "XA HXG Host All";
+    begin
+        OpenAll(P, false);
+        StepAll(P, '1', true, '=1');
+        WalkAll(P);
+        Observer.Expect('open', '3:EvOpen;ExtOpen;PartExtOpen;P:0;EvFill;P:1;P:1;P:2;P:3;');
+        Observer.Expect('set1', 'Y:P:1;');
+        Observer.Expect('get1', '&');
+        Observer.Expect('id1', '1:');
+        Observer.Expect('part', '1,Quote:');
+        Observer.Expect('ids', '1,2,3,4,5,6,:P:2;P:3;P:4;P:5;P:6;');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure VisExt_Edit_EqZero_Boolean_NoFilter()
+    // CLAIM: OpenEdit, host VisExt (a page extension whose OnOpenPage sets the variables its controls have as Visible), SetFilter with =0 on the Boolean field: no error, both fields keep no filter, the walk gives rows 1,2,3,4,5,6.
+    var
+        P: TestPage "XA HXG Host VisExt";
+    begin
+        OpenVisExt(P, true);
+        StepVisExt(P, '1', true, '=0');
+        WalkVisExt(P);
+        Observer.Expect('open', '3:ExtOpen;');
+        Observer.Expect('set1', 'Y:');
+        Observer.Expect('get1', '&');
+        Observer.Expect('id1', '1:');
+        Observer.Expect('ids', '1,2,3,4,5,6,:');
+        Observer.Verify();
+    end;
+
+    [Test]
+    procedure VisExt_Edit_EqOne_Boolean_NoFilter()
+    // CLAIM: OpenEdit, host VisExt (a page extension whose OnOpenPage sets the variables its controls have as Visible), SetFilter with =1 on the Boolean field: no error, both fields keep no filter, the walk gives rows 1,2,3,4,5,6.
+    var
+        P: TestPage "XA HXG Host VisExt";
+    begin
+        OpenVisExt(P, true);
+        StepVisExt(P, '1', true, '=1');
+        WalkVisExt(P);
+        Observer.Expect('open', '3:ExtOpen;');
+        Observer.Expect('set1', 'Y:');
+        Observer.Expect('get1', '&');
+        Observer.Expect('id1', '1:');
+        Observer.Expect('ids', '1,2,3,4,5,6,:');
         Observer.Verify();
     end;
 
@@ -619,23 +691,6 @@ codeunit 50100 "HXG Tests"
         Observer.Expect('get1', '&');
         Observer.Expect('id1', '1:');
         Observer.Expect('ids', '1,2,3,4,5,6,:');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure SubEvent_Edit_NotOrder_Enum_FilterNotOrder()
-    // CLAIM: OpenEdit, host SubEvent (the page raises two events of its own, in OnOpenPage and in the action; another app subscribes), SetFilter with <>Order on the Enum field (a form that applies): no error, the Enum field has the filter <>1, the walk gives rows 1,3,4,6.
-    var
-        P: TestPage "XA HXG Host SubEvent";
-    begin
-        OpenSubEvent(P, true);
-        StepSubEvent(P, '1', false, '<>Order');
-        WalkSubEvent(P);
-        Observer.Expect('open', '3:EvOpen;EvFill;');
-        Observer.Expect('set1', 'Y:');
-        Observer.Expect('get1', '<>1&');
-        Observer.Expect('id1', '1:');
-        Observer.Expect('ids', '1,3,4,6,:');
         Observer.Verify();
     end;
 
@@ -736,24 +791,6 @@ codeunit 50100 "HXG Tests"
         Observer.Expect('id1', '1:');
         Observer.Expect('part', '1,Quote:');
         Observer.Expect('ids', '1,2,3,4,5,6,:P:2;P:3;P:4;P:5;P:6;');
-        Observer.Verify();
-    end;
-
-    [Test]
-    procedure PartOpen_Edit_NotOrder_Enum_FilterNotOrder()
-    // CLAIM: OpenEdit, host PartOpen (a FactBox part whose page extension has OnOpenPage and controls with a variable as Visible), SetFilter with <>Order on the Enum field (a form that applies): no error, the Enum field has the filter <>1, the walk gives rows 1,3,4,6.
-    var
-        P: TestPage "XA HXG Host PartOpen";
-    begin
-        OpenPartOpen(P, true);
-        StepPartOpen(P, '1', false, '<>Order');
-        WalkPartOpen(P);
-        Observer.Expect('open', '3:PartExtOpen;P:0;P:1;P:1;P:2;P:3;');
-        Observer.Expect('set1', 'Y:P:1;');
-        Observer.Expect('get1', '<>1&');
-        Observer.Expect('id1', '1:');
-        Observer.Expect('part', '1,Quote:');
-        Observer.Expect('ids', '1,3,4,6,:P:3;P:4;P:6;');
         Observer.Verify();
     end;
 
@@ -860,24 +897,6 @@ codeunit 50100 "HXG Tests"
     end;
 
     [Test]
-    procedure All_Edit_NotOrder_Enum_FilterNotOrder()
-    // CLAIM: OpenEdit, host All (the shapes of VisExt, SubEvent and PartOpen together), SetFilter with <>Order on the Enum field (a form that applies): no error, the Enum field has the filter <>1, the walk gives rows 1,3,4,6.
-    var
-        P: TestPage "XA HXG Host All";
-    begin
-        OpenAll(P, true);
-        StepAll(P, '1', false, '<>Order');
-        WalkAll(P);
-        Observer.Expect('open', '3:EvOpen;ExtOpen;PartExtOpen;P:0;EvFill;P:1;P:1;P:2;P:3;');
-        Observer.Expect('set1', 'Y:P:1;');
-        Observer.Expect('get1', '<>1&');
-        Observer.Expect('id1', '1:');
-        Observer.Expect('part', '1,Quote:');
-        Observer.Expect('ids', '1,3,4,6,:P:3;P:4;P:6;');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure All_Edit_EqOrder_AfterNotQuote_FilterNotQuote()
     // CLAIM: OpenEdit, host All (the shapes of VisExt, SubEvent and PartOpen together), SetFilter with <>Quote and then =Order on the Enum field: no error, the Enum field keeps the filter <>0, the walk gives rows 2,3,5,6.
     var
@@ -926,24 +945,6 @@ codeunit 50100 "HXG Tests"
     end;
 
     [Test]
-    procedure All_View_EqOne_Boolean_NoFilter()
-    // CLAIM: OpenView, host All (the shapes of VisExt, SubEvent and PartOpen together), SetFilter with =1 on the Boolean field: no error, both fields keep no filter, the walk gives rows 1,2,3,4,5,6.
-    var
-        P: TestPage "XA HXG Host All";
-    begin
-        OpenAll(P, false);
-        StepAll(P, '1', true, '=1');
-        WalkAll(P);
-        Observer.Expect('open', '3:EvOpen;ExtOpen;PartExtOpen;P:0;EvFill;P:1;P:1;P:2;P:3;');
-        Observer.Expect('set1', 'Y:P:1;');
-        Observer.Expect('get1', '&');
-        Observer.Expect('id1', '1:');
-        Observer.Expect('part', '1,Quote:');
-        Observer.Expect('ids', '1,2,3,4,5,6,:P:2;P:3;P:4;P:5;P:6;');
-        Observer.Verify();
-    end;
-
-    [Test]
     procedure All_View_EqOrder_Enum_NoFilter()
     // CLAIM: OpenView, host All (the shapes of VisExt, SubEvent and PartOpen together), SetFilter with =Order on the Enum field: no error, both fields keep no filter, the walk gives rows 1,2,3,4,5,6.
     var
@@ -960,4 +961,5 @@ codeunit 50100 "HXG Tests"
         Observer.Expect('ids', '1,2,3,4,5,6,:P:2;P:3;P:4;P:5;P:6;');
         Observer.Verify();
     end;
+
 }
