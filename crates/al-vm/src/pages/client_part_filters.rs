@@ -104,7 +104,6 @@ impl Session {
         let copy = Rc::new(RefCell::new(rec.borrow().clone()));
         let used = self.ret_used;
         let rows = self.view_rows(&copy, 1);
-        copy.borrow_mut().fields = rec.borrow().fields.clone();
         self.ret_used = true;
         let on_row = self.found(&copy, "=");
         self.ret_used = used;
@@ -163,16 +162,17 @@ impl Session {
     }
 
     /// Where the client stands under the shown filters after the action, `held` being the row it was on; `shown` is a copy of
-    /// the part's `Rec` with those filters. `Some(None)` leaves `Rec` alone: it is on the row already, or no row matches the
-    /// filters ("LT FSR2 Test"/StoredPart_NoMatchLeft). `Some(Some(_))` moves it: to the held row (TempPart_OnSecond_FindLast_ThenNext,
+    /// the part's `Rec` with those filters. `Some(None)` leaves `Rec` alone: it is on the row already, or the row is deleted
+    /// and no row matches the filters. `Some(Some(_))` moves it: to the held row (TempPart_OnSecond_FindLast_ThenNext,
     /// TempPart_OnSecond_Copy_ThenValue), or, the action having deleted it, to the row before it
     /// (TempPart_OnSecond_DeleteCurrent_ThenValue, TempPart_OnThird_DeleteCurrent_ThenNext). `None` is a state no cell measures:
-    /// the held row is there but outside the filters, or it is deleted and only rows after it match.
+    /// a stored part's `Rec` off the held row, the held row there but outside the filters, or deleted with only rows after it.
     fn client_row(
         &mut self,
         mut shown: al_builtins::value::RecordState,
         held: &al_builtins::record_fields::Fields,
     ) -> Result<Option<Option<al_builtins::record_fields::Fields>>, Signal> {
+        let temporary = shown.temporary;
         // No row of its own: `Find('=')` through `Rec` itself finds that row also outside the filters.
         shown.position = None;
         let shown = Rc::new(RefCell::new(shown));
@@ -182,7 +182,13 @@ impl Session {
         let key = self.row_key(&shown)?;
         if self.found(&shown, "=")? {
             let moved = !Self::same_key(&left_key, &key);
+            if moved && !temporary {
+                return Ok(None);
+            }
             return Ok(Some(moved.then(|| shown.borrow().fields.clone())));
+        }
+        if !temporary {
+            return Ok(None);
         }
         let mut pk = key.clone();
         if matches!(self.record_op(RecordOp::Get, &shown, &mut pk)?, Value::Boolean(true)) {

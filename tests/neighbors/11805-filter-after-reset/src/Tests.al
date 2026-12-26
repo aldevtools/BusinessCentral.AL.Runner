@@ -1182,6 +1182,39 @@ codeunit 50100 "NB FAR Tests"
             Error('seen %1', Shown);
     end;
 
+    [Test]
+    procedure Host_SecondRowDeleted()
+    var
+        P: TestPage "NB FAR Methods Host";
+    begin
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.DoDeleteSecond.Invoke();
+        if P.Lines.C.Value() <> 'R1' then
+            Error('seen %1', P.Lines.C.Value());
+    end;
+
+    // no cell for a stored part: it keeps what the action leaves
+    [Test]
+    procedure Host_StoredRecMoved()
+    var
+        Head: Record "NB FAR Head";
+        P: TestPage "NB FAR Stored Host";
+    begin
+        Head.DeleteAll();
+        Head."Code" := 'H';
+        Head.Insert();
+        P.OpenEdit();
+        P.Lines.Filter.SetFilter("Code", 'R1..R3');
+        P.Lines.First();
+        P.Lines.Next();
+        P.ResetLast.Invoke();
+        if P.Lines.C.Value() <> 'R3' then
+            Error('seen %1', P.Lines.C.Value());
+    end;
+
     [MessageHandler]
     procedure MessageHandler(Message: Text[1024])
     begin
