@@ -27,12 +27,18 @@ codeunit 50100 Steps
     SingleInstance = true;
     var P: TestPage Lines; Q: TestPage Plain; Line: Record Line;
     local procedure Add(Doc: Code[10]; No: Integer; T: Text) begin Line.Init(); Line.Doc := Doc; Line.No := No; Line.Text := T; Line.Insert(true); end;
+    procedure Rows() begin Add('A', 10000, ''); Add('A', 20000, ''); Add('A', 30000, ''); Add('B', 10000, ''); end;
     procedure Open() begin
-        Add('A', 10000, ''); Add('A', 20000, ''); Add('A', 30000, ''); Add('B', 10000, '');
+        Rows();
         P.OpenEdit(); P.Filter.SetFilter(Doc, 'A'); P.First(); P.Next();
     end;
     procedure OpenPlain() begin Add('A', 10000, ''); Q.OpenEdit(); end;
     procedure Insert() begin Add('A', 25000, ''); end;
+    procedure CountedInsert() Statements: BigInteger begin
+        Statements := SessionInformation.SqlStatementsExecuted();
+        Insert();
+        Statements := SessionInformation.SqlStatementsExecuted() - Statements;
+    end;
     procedure InsertMore() begin Add('A', 25000, 'more'); end;
     procedure InsertOther() begin Add('B', 25000, ''); end;
     procedure InsertTwice() begin Line.Get('A', 10000); if Line.Insert() then; end;
@@ -61,20 +67,24 @@ fn after(open: &str, steps: &[&str]) -> (Session, Option<St>) {
     let (ws, lowered) = al_sema::lower::compile(vec![app], &Default::default());
     assert!(ws.diagnostics.is_empty(), "{:?}", ws.diagnostics);
     let engine = crate::Engine::new(lowered.program, Vec::new());
-    let object = engine.program.objects.iter().position(|o| o.name == "Steps").unwrap();
-    let mut session = Session::new(engine.clone());
+    let mut session = Session::new(engine);
     for step in std::iter::once(&open).chain(steps) {
-        let named = |r: &al_ir::Routine| r.name.eq_ignore_ascii_case(step);
-        let routine = engine.program.objects[object].routines.iter().position(named).unwrap();
-        let steps = session.codeunit_instance(object);
-        if let Err(e) = session.call(object, routine, steps, vec![]) {
-            panic!("{step}: {e:?}");
-        }
+        call(&mut session, step);
     }
     let pages = &session.pages.split_pages.pages;
     assert!(pages.len() <= 1);
     let page = pages.first().map(|p| p.page.upgrade().expect("the page is open"));
     (session, page)
+}
+
+fn call(session: &mut Session, step: &str) -> Value {
+    let engine = session.engine();
+    let object = engine.program.objects.iter().position(|o| o.name == "Steps").unwrap();
+    let named = |r: &al_ir::Routine| r.name.eq_ignore_ascii_case(step);
+    let routine = engine.program.objects[object].routines.iter().position(named).unwrap();
+    let steps = session.codeunit_instance(object);
+    let result = session.call(object, routine, steps, vec![]);
+    result.unwrap_or_else(|e| panic!("{step}: {e:?}")).0
 }
 
 fn noted(page: &St) -> String {
@@ -182,4 +192,13 @@ fn a_rollback_and_a_new_read_of_the_rows_forget_the_changes() {
 #[test]
 fn a_page_without_auto_split_key_does_not_register() {
     assert!(after("OpenPlain", &["Insert"]).1.is_none());
+}
+
+#[test]
+fn the_reads_before_a_write_are_not_counted() {
+    let statements = |open: &str| {
+        let (mut session, _) = after(open, &[]);
+        format!("{:?}", call(&mut session, "CountedInsert"))
+    };
+    assert_eq!(statements("Open"), statements("Rows"));
 }
