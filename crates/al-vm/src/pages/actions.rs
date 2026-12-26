@@ -1026,7 +1026,8 @@ impl Session {
             if self.stored_row(&rec)?.is_some() {
                 // A GoToKey that moved a list without OnAfterGetCurrRecord: the row is read once more first
                 // (corpus:"LT AI List Update Order"/Keep_Nav, corpus:"LT AI List Update Order"/Keep_Plain, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_FindOnly, corpus:"LT AI List Update Order"/DropCurrent_RowsAfter_Plain `R:R1002;R:R1002;A:...`; corpus:"LT QG GoToKey Next Call").
-                if read_after_goto {
+                let read_after_goto = read_after_goto && !self.back_on_read_row(st)?;
+                if read_after_goto || self.action_reads_step_row(st)? {
                     self.populate_current(st)?;
                 }
                 self.sync_marked_row(st)?;
@@ -2054,7 +2055,8 @@ impl Session {
         if self.declares(st, "onaftergetcurrrecord") && self.declares(st, "onaftergetrecord") {
             return self.read_list_again_from_row(st, &rec, &key);
         }
-        if !self.stands_on_first_of_view(st, &rec, &key)? {
+        self.read_sorted_row_after_action(st)?;
+        if self.refresh_reads_from_row(st, &rec, &key)? {
             return self.read_list_again_from_row(st, &rec, &key);
         }
         st.borrow_mut().landing_first = true;
@@ -2205,7 +2207,9 @@ impl Session {
         // first, and once more before the refresh's own read (corpus:"LT SG List Key Moves" SG_Key_FourRows_Moves
         // `update` `R:C;U;R:C;R:C;R:C;R:B;R:A;R:C;R:D;R:C;R:C;R:C;C:C;` against SG_Pk_FourRows_Moves, and the same in
         // SG_Key_OneRow_Open and SG_Key_ThirtyRows_Moves; corpus bump PR 738).
-        let once_more = self.still_reads_once_more(st) || self.part_reads_once_more(st, rec, key)?;
+        let once_more = self.still_reads_once_more(st)
+            || (read_first && self.sorted_reads_once_more(st))
+            || self.part_reads_once_more(st, rec, key)?;
         let by_action_update_false = {
             let s = st.borrow();
             s.marking_action && s.refresh.asked_by_update_false() && s.host.is_none()

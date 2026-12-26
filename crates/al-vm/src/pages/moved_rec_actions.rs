@@ -511,7 +511,9 @@ impl Session {
     /// (`moved_rec_host_reread` does it for the host's action).
     pub(super) fn moved_rec_action_around(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         self.moved_rec_before_action(st, idx)?;
+        self.note_action_start(st);
         let r = self.action_invoke_body(st, idx);
+        self.note_action_end(st, r.is_err());
         match r {
             Ok(v) if st.borrow().host.is_some() => self.moved_rec_after_part_action(st, idx).map(|()| v),
             other => other,
