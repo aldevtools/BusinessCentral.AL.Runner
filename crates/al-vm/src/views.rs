@@ -766,6 +766,9 @@ impl Session {
     /// `GetView` writes; a name wins over a caption (corpus:"LT SV Caption Tests": SetView_CaptionInWhere
     /// `name_beta_is_also_a_caption`, SetView_CaptionInSorting).
     pub(crate) fn view_field(&self, t: &TableDef, name: &str) -> Result<usize, Signal> {
+        if let Some(p) = name.strip_prefix(FIELD_AT).and_then(|p| p.parse().ok()) {
+            return Ok(p);
+        }
         if let Some(p) = field_by_name(t, name) {
             return Ok(p);
         }
@@ -971,10 +974,7 @@ impl Session {
         if let Some(dirs) = &order_dirs {
             if dirs.len() > 1 {
                 if dirs.len() != sorting_len {
-                    return Err(crate::transactions::al_error_code(
-                        "The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause.",
-                        "DB:Ok",
-                    ));
+                    return Err(wrong_directions());
                 }
                 // Every field the same way is one direction (corpus:"LT SA Edges":`sorting_order_desc_desc`). Mixed
                 // directions are pinned only for a SORTING that is a whole key.
@@ -1475,6 +1475,18 @@ fn split_top_with(s: &str, sep: char, quotes: bool) -> Option<Vec<&str>> {
     out.push(&s[start..]);
     quote.is_none().then_some(out)
 }
+
+/// The error of an ORDER with neither one direction nor one for each field (corpus:"LT SA Edges"/SetView_OrderClauses).
+pub(crate) fn wrong_directions() -> Signal {
+    crate::transactions::al_error_code(
+        "The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause.",
+        "DB:Ok",
+    )
+}
+
+/// Before the position of a field in its table: how `view_malformed` names a field it has found already to the view reader,
+/// so that no field with another name or number is found instead. SetView refuses a view that holds these words itself.
+pub(crate) const FIELD_AT: &str = "field at position #";
 
 /// A view names a field by its name or, in the numeric form, as `Field<n>` in any case (`field2`, `fIeLd4`:
 /// corpus:"LT Y51 SetView Shapes"/SetView_LowercaseFieldN, SetView_LowercaseFieldN).

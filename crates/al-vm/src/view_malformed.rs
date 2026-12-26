@@ -3,6 +3,7 @@
 //!
 //! - A view is `WORD(...)` parts of the words VERSION, SORTING, ORDER and WHERE, each once, in any order and case. Another word raises.
 //! - SORTING names fields, VERSION a number. A name of no field in a SORTING is dropped, an empty one raises.
+//! - ORDER has one direction, or one for each field of the key the fields of SORTING start ([`Walk::directions`]).
 //! - A condition of the WHERE is a name up to `=`, a keyword up to `(`, the value, then `,` or the `)` that ends the WHERE. The
 //!   value of `CONST` or `0` is the text up to the first `)`, that of `FILTER` or `1` the text up to the closing parenthesis,
 //!   apart from what single quotes hold.
@@ -23,7 +24,7 @@
 
 use crate::Session;
 use crate::view_unknown::{droppable_unknown, field_number, user_name_field};
-use crate::views::{balanced, invalid_view, split_top, view_parts};
+use crate::views::{FIELD_AT, balanced, invalid_view, split_top, view_parts, wrong_directions};
 use al_builtins::assumptions::{Assumption, assume, with_marks_apart};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal, unpinned_text_error, unsupported};
@@ -81,6 +82,10 @@ enum Reading {
     As {
         text: String,
         empty: Vec<usize>,
+        /// The ORDER, which `text` leaves out, has a wrong number of directions: BC raises after it has set the key.
+        wrong_directions: bool,
+        /// See [`Kept::descending`].
+        descending: Option<u32>,
         pinned: bool,
     },
     Unknown(String),
@@ -119,6 +124,9 @@ impl Session {
                 assume(Assumption::SetViewMalformedSpelling);
             }
         };
+        if view.contains(FIELD_AT) {
+            return unsupported(format!("SetView with `{FIELD_AT}` in `{view}`"));
+        }
         match self.read_view(t, view, of, temporary) {
             Reading::Reader => self.set_view(rec, t, view),
             // No cell raises the error inside a TestPage operation or a report merger subscriber that a used TryFunction
@@ -129,8 +137,15 @@ impl Session {
                 Err(self.invalid_view_in_language(view))
             }
             Reading::Unknown(why) => unsupported(why),
-            Reading::As { text, empty, pinned } => {
+            Reading::As {
+                text,
+                empty,
+                wrong_directions: raises,
+                descending,
+                pinned,
+            } => {
                 let before = rec.borrow().clone();
+                let of_the_reader = (!pinned).then(|| self.readers_view(rec, t, view)).flatten();
                 if let Err(e) = self.set_view(rec, t, &text) {
                     if matches!(e, Signal::Error(_)) {
                         flag(pinned);
@@ -139,8 +154,21 @@ impl Session {
                     *rec.borrow_mut() = before;
                     return Err(e);
                 }
-                flag(pinned);
                 let mut r = rec.borrow_mut();
+                if raises {
+                    flag(pinned);
+                    // The record keeps its filters and its direction, with the key of the view.
+                    let (key, adhoc) = (r.key, r.adhoc.clone());
+                    *r = before;
+                    if (r.key, &r.adhoc) != (key, &adhoc) {
+                        r.field_descending = 0;
+                    }
+                    (r.key, r.adhoc) = (key, adhoc);
+                    return Err(wrong_directions());
+                }
+                if let Some(bits) = descending {
+                    (r.ascending, r.field_descending) = (true, bits);
+                }
                 let group = r.filter_group;
                 r.filters.retain(|f| f.group != group || !empty.contains(&f.field));
                 r.filters.extend(empty.into_iter().map(|field| FieldFilter {
@@ -150,9 +178,19 @@ impl Session {
                     expr: FilterExpr::EmptyViewValue,
                     group,
                 }));
+                // Where the reader sets the same view from the text as written, the answer does not rest on the assumption.
+                flag(pinned || of_the_reader.is_some_and(|v| v == view_set(&r)));
                 Ok(())
             }
         }
+    }
+
+    /// What the reader sets on `rec` from `view` as written, or `None` where it raises or refuses. `rec` stays as it is.
+    fn readers_view(&mut self, rec: &Rc<RefCell<RecordState>>, t: &TableDef, view: &str) -> Option<String> {
+        let before = rec.borrow().clone();
+        let (set, _) = with_marks_apart(|| self.set_view(rec, t, view));
+        let after = rec.replace(before);
+        set.is_ok().then(|| view_set(&after))
     }
 
     /// BC writes the sentence in the language of the running call. The pinned cells have the English one, the cells of
@@ -175,6 +213,11 @@ impl Session {
             ),
         }))
     }
+}
+
+/// The parts of a record a view sets, to compare two readings.
+fn view_set(r: &RecordState) -> String {
+    format!("{:?}", (r.key, &r.adhoc, r.ascending, r.field_descending, &r.filters))
 }
 
 /// A condition of a WHERE after its `=`.
@@ -208,9 +251,18 @@ struct Walk<'a> {
 /// The walk ends before the end of the view: BC raises. With the receivers a pinned cell has for it.
 struct Raises(Receivers);
 
-/// The conditions of a WHERE BC keeps, as text for the reader, and the fields it sets `FILTER()` on.
+/// What BC keeps of a view: the fields it sorts by, the conditions as text for the reader, and the fields it sets `FILTER()` on.
 #[derive(Default)]
 struct Kept {
+    /// The fields to sort by; none is the primary key.
+    sorting: Vec<usize>,
+    /// The text of the ORDER.
+    order: Option<String>,
+    /// The ORDER has neither one direction nor one for each field of the key.
+    wrong_directions: bool,
+    /// The fields of the key that run descending, as bits, for an ORDER with one direction for each. BC leaves the primary key
+    /// behind them ascending, as `SetAscending` does; the reader turns it around when every field is descending.
+    descending: Option<u32>,
     conditions: Vec<String>,
     empty: Vec<usize>,
     /// A condition on a name of no field, which the reader drops where it is the only one.
@@ -222,6 +274,21 @@ struct Kept {
     /// Why the reader's answer for a condition does not hold in a rewritten view.
     doubtful: Option<String>,
     unknown: Option<String>,
+}
+
+impl Kept {
+    /// The view for the reader, which names each field by its position ([`FIELD_AT`]).
+    fn text(&self) -> String {
+        let sorting: Vec<String> = self.sorting.iter().map(|p| format!("{FIELD_AT}{p}")).collect();
+        let parts = [
+            (!sorting.is_empty()).then(|| format!("SORTING({})", sorting.join(","))),
+            (self.order.as_ref())
+                .filter(|_| !self.wrong_directions && self.descending.is_none())
+                .map(|o| format!("ORDER({o})")),
+            (!self.conditions.is_empty()).then(|| format!("WHERE({})", self.conditions.join(","))),
+        ];
+        parts.into_iter().flatten().collect::<Vec<_>>().join(" ")
+    }
 }
 
 impl Session {
@@ -257,28 +324,31 @@ impl Session {
             Ok((text, kept)) => Reading::As {
                 text,
                 empty: kept.empty,
+                wrong_directions: kept.wrong_directions,
+                descending: kept.descending,
                 pinned,
             },
         }
     }
 
-    /// What a name in a view names, in any case. BC looks for the name of a field, its number (`Field<n>` or the number alone), a
-    /// caption, the first field whose name starts with the text, and the first one whose caption does, in the order the table
-    /// and then its extensions declare them. The column `timestamp` comes before them, and the name of the SystemId field is
-    /// `$systemId` (`SystemId`, no name in BC, keeps the reader's answer: al-runner issue 11863).
+    /// What a name in a view names, in any case. A number (`Field<n>` or the number alone) is the field with that number and never
+    /// one that is called so. Otherwise BC looks for the name of a field, a caption, the first field whose name starts with the
+    /// text, and the first one whose caption does, in the order the table and then its extensions declare them. The column
+    /// `timestamp` comes before them, and the name of the SystemId field is `$systemId` (`SystemId`, no name in BC, keeps the
+    /// reader's answer: al-runner issue 11863).
     fn field_a_view_names(&self, t: &TableDef, written: &str) -> Named {
         let reader = self.view_field(t, written).ok();
         let name = unquoted(written).unwrap_or(written).to_lowercase();
         let fields = 0..t.fields.len();
-        let found = if let Some(p) = fields.clone().find(|&p| t.fields[p].name.to_lowercase() == name) {
-            Some(p)
-        } else if TIMESTAMP == name || name.is_empty() {
+        let found = if TIMESTAMP == name || name.is_empty() {
             return Named::Timestamp;
         } else if let Some(id) = number_in_a_view(&name) {
             if id == 0 {
                 return Named::Timestamp;
             }
             fields.clone().find(|&p| t.fields[p].id == id)
+        } else if let Some(p) = fields.clone().find(|&p| t.fields[p].name.to_lowercase() == name) {
+            Some(p)
         } else if !self.captions_are_measured() {
             let starts = |text: &str| text.to_lowercase().starts_with(&name);
             let (start_of_a_field, _) = with_marks_apart(|| {
@@ -442,10 +512,9 @@ fn filter_value(s: &str) -> Option<(&str, &str)> {
 }
 
 impl<'a> Walk<'a> {
-    /// The parts of the view as text for the reader, and what its conditions keep.
+    /// The parts of the view as text for the reader, and what they keep.
     fn parts(&mut self) -> Result<(String, Kept), Raises> {
         let mut kept = Kept::default();
-        let mut text = Vec::new();
         let mut words: Vec<String> = Vec::new();
         let mut rest = self.view.trim_start();
         self.step(rest.len() == self.view.len(), Receivers::Every);
@@ -461,15 +530,11 @@ impl<'a> Walk<'a> {
             let after = match upper.as_str() {
                 "WHERE" => {
                     self.step(matches!(word, "WHERE" | "where"), Receivers::Every);
-                    let after = self.conditions(&rest[open + 1..], &mut kept)?;
-                    if !kept.conditions.is_empty() {
-                        text.push(format!("WHERE({})", kept.conditions.join(",")));
-                    }
-                    after
+                    self.conditions(&rest[open + 1..], &mut kept)?
                 }
                 "SORTING" => {
                     let (inner, after) = sorting_names(&rest[open + 1..]).ok_or(Raises(FLAGGED))?;
-                    text.extend(self.sorting(inner, &mut kept)?);
+                    self.sorting(inner, &mut kept)?;
                     self.steps.push(self.head(word, inner));
                     after
                 }
@@ -483,7 +548,9 @@ impl<'a> Walk<'a> {
                         return Err(Raises(FLAGGED));
                     }
                     self.steps.push(self.head(word, inner));
-                    text.push(format!("{upper}({inner})"));
+                    if upper == "ORDER" {
+                        kept.order = Some(inner.to_string());
+                    }
                     after
                 }
                 _ => return Err(Raises(self.other_word(rest, open))),
@@ -492,12 +559,45 @@ impl<'a> Walk<'a> {
             rest = after.trim_start();
             self.step(rest.is_empty() || rest.len() + 1 == after.len(), Receivers::Every);
         }
-        Ok((text.join(" "), kept))
+        self.directions(&mut kept);
+        Ok((kept.text(), kept))
     }
 
-    /// The SORTING of the names `inner` as text for the reader: the names of no field are dropped, and `None` when none is left
-    /// (the primary key).
-    fn sorting(&self, inner: &str, kept: &mut Kept) -> Result<Option<String>, Raises> {
+    /// An ORDER with several directions has one for each field of the key: the first one that starts with the fields of SORTING, the
+    /// primary key without a field, and the fields of SORTING themselves where no key starts so. The reader counts the fields of
+    /// SORTING, so it gets those of the key.
+    fn directions(&self, kept: &mut Kept) {
+        let directions: Vec<&str> = kept.order.iter().flat_map(|o| o.split(',')).map(str::trim).collect();
+        if directions.len() < 2 {
+            return;
+        }
+        let keys = &self.t.keys;
+        let of_table = self.session.first_key_starting_with(self.t.object, keys, &kept.sorting);
+        let key = of_table.map_or_else(|| kept.sorting.clone(), |k| keys[k].clone());
+        let read: Option<Vec<bool>> = (directions.iter())
+            .map(|d| match d.to_ascii_lowercase().as_str() {
+                "ascending" | "0" => Some(false),
+                "descending" | "1" => Some(true),
+                _ => None,
+            })
+            .collect();
+        // The reader refuses another word.
+        let Some(descending) = read else { return };
+        let count = descending.len();
+        kept.wrong_directions = count != key.len();
+        if count == key.len() && count < 32 {
+            kept.descending = Some((0..count).filter(|&i| descending[i]).map(|i| 1 << i).sum());
+        }
+        // The reader raises the error itself where BC does not take the number either, and does not sort by fields without a key in
+        // several directions.
+        let mixed = descending.contains(&true) && descending.contains(&false);
+        kept.rewritten |= key != kept.sorting && (count == key.len() || count == kept.sorting.len());
+        kept.rewritten |= of_table.is_none() && count == key.len() && mixed;
+        kept.sorting = key;
+    }
+
+    /// The fields of the SORTING of the names `inner`: the names of no field are dropped.
+    fn sorting(&self, inner: &str, kept: &mut Kept) -> Result<(), Raises> {
         let names: Vec<&str> = inner.split(',').map(str::trim).collect();
         if names.iter().any(|n| n.is_empty()) {
             // corpus:"LT SetView Sorting NonKey"/SetView_SortingWithFieldNumbersAndErrors `empty_sorting`.
@@ -533,11 +633,13 @@ impl<'a> Walk<'a> {
             let why = "SetView with a SORTING of a FlowFilter, or of a FlowField on a temporary record";
             kept.unknown.get_or_insert(why.to_string());
         }
-        let fields: Vec<String> = fields
-            .iter()
-            .map(|&p| format!("Field{}", self.t.fields[p].id))
-            .collect();
-        Ok((!fields.is_empty()).then(|| format!("SORTING({})", fields.join(","))))
+        if (1..fields.len()).any(|i| fields[..i].contains(&fields[i])) {
+            // BC's database refuses the statement, the reader sorts.
+            kept.doubtful
+                .get_or_insert("SetView with a SORTING of one field twice".to_string());
+        }
+        kept.sorting = fields;
+        Ok(())
     }
 
     /// [`Session::field_a_view_names`], with the reason in `kept` for a name the runner cannot follow.
@@ -765,8 +867,7 @@ impl<'a> Walk<'a> {
             kept.doubtful
                 .get_or_insert(format!("SetView with a DateTime value in `{}`", c.cond));
         }
-        let id = self.t.fields[pos].id;
-        kept.conditions.push(format!("Field{id}={cond}"));
+        kept.conditions.push(format!("{FIELD_AT}{pos}={cond}"));
         Ok(())
     }
 
@@ -838,7 +939,8 @@ impl<'a> Walk<'a> {
     /// (corpus:"LT SVR RecordRef"/SetView_StrayOpenBefore), `NoSuch(o=FILTER(X)` and `NoSuch)o=FILTER(X)`
     /// (corpus:"LT SetView Malformed"/SetView_UnknownFieldOpenParen, SetView_UnknownFieldCloseParen).
     fn dropped(&self, name: &str, written: &str, value: &str) -> Receivers {
-        if !self.english {
+        // A field called `Field99` that has another number has no pinned cell.
+        if !self.english || self.t.fields.iter().any(|f| f.name.eq_ignore_ascii_case(name.trim())) {
             return FLAGGED;
         }
         let filter = written == "FILTER" && plain_value(value);
@@ -910,7 +1012,9 @@ impl<'a> Walk<'a> {
     /// The field named exactly `name`, as the cells write it (`Customer No.`, `Code`).
     fn own_field(&self, name: &str) -> Option<usize> {
         let pos = self.t.fields.iter().position(|f| f.name == name)?;
-        (spelled_as_the_cells(name) && self.field_of_the_cells(pos)).then_some(pos)
+        // A field called `Field2` has no pinned cell.
+        (number_in_a_view(&name.to_lowercase()).is_none() && spelled_as_the_cells(name) && self.field_of_the_cells(pos))
+            .then_some(pos)
     }
 
     /// Field `pos` is one of the kind the pinned cells have: a stored Code or Integer field the table itself declares, no field

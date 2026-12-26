@@ -79,11 +79,39 @@ tableextension 50173 "SVM Names Row Ext" extends "SVM Names Row"
     }
 }
 
+table 50174 "SVM Digits Row"
+{
+    DataClassification = CustomerContent;
+
+    fields
+    {
+        field(1; "Code"; Code[20]) { }
+        field(2; "Customer No."; Code[20]) { }
+        field(3; Field2; Code[20]) { }
+        field(4; Amount; Integer) { }
+        field(5; Region; Code[10]) { Caption = 'Area'; }
+        field(6; "5"; Code[20]) { }
+        field(7; "Field 8"; Code[20]) { }
+        field(8; Name; Code[20]) { }
+        field(9; Field99; Code[20]) { }
+        field(10; "77"; Code[20]) { }
+    }
+
+    keys
+    {
+        key(PK; "Code") { Clustered = true; }
+        key(ByRegion; Region, "Code") { }
+        key(ByCustomer; "Customer No.", Region) { }
+        key(ByAmount; Amount, Region, "Customer No.") { }
+    }
+}
+
 codeunit 50174 "SVM Rule Helper"
 {
     var
         SessionLanguage: Integer;
         LanguageBefore: Integer;
+        ViewBefore: Text;
 
     procedure Start(Language: Integer)
     var
@@ -93,6 +121,7 @@ codeunit 50174 "SVM Rule Helper"
         KindsRow.DeleteAll();
         NamesRow.DeleteAll();
         SessionLanguage := Language;
+        ViewBefore := 'WHERE(Amount=FILTER(2))';
         LanguageBefore := GlobalLanguage();
     end;
 
@@ -252,6 +281,91 @@ codeunit 50174 "SVM Rule Helper"
         Row.Debtor := '1';
         Row.Insert();
         Row.SetRange(CustomerGroup, '2');
+    end;
+
+    // The view of the records before the one under test.
+    procedure Before(View: Text)
+    begin
+        ViewBefore := View;
+    end;
+
+    // The one expected result of `View` on the four receivers.
+    procedure CheckDigits(View: Text; Expected: Text)
+    var
+        Row: Record "SVM Digits Row";
+        TempRow: Record "SVM Digits Row" temporary;
+        Ref: RecordRef;
+    begin
+        SeedDigits(Row);
+        SeedDigits(TempRow);
+        Commit();
+        asserterror SetDigitsView(Row, View);
+        Check('Record', View, Raised(View) + ShownDigits(Row), Expected);
+        Ref.GetTable(Row);
+        Ref.SetView(ViewBefore);
+        asserterror SetRefView(Ref, View);
+        Check('RecordRef', View, Raised(View) + ShownDigitsRef(Ref), Expected);
+        asserterror SetDigitsView(TempRow, View);
+        Check('temporary Record', View, Raised(View) + ShownDigits(TempRow), Expected);
+        Clear(Ref);
+        Ref.GetTable(TempRow);
+        Ref.SetView(ViewBefore);
+        asserterror SetRefView(Ref, View);
+        Check('temporary RecordRef', View, Raised(View) + ShownDigitsRef(Ref), Expected);
+    end;
+
+
+    local procedure SetDigitsView(var Row: Record "SVM Digits Row"; View: Text)
+    begin
+        Row.SetView(View);
+        Error('no error');
+    end;
+
+    local procedure ShownDigits(var Row: Record "SVM Digits Row") Result: Text
+    begin
+        Result := Row.GetView() + ' | ' + Row.GetFilters() + ' | ';
+        if Row.FindSet() then
+            repeat
+                Result += Row."Code";
+            until Row.Next() = 0;
+    end;
+
+    local procedure SeedDigits(var Row: Record "SVM Digits Row")
+    begin
+        Row.Reset();
+        Row.DeleteAll();
+        AddDigits(Row, 'A', 'C1', 'X', 1, 'S', 'P', 'V', 'Q');
+        AddDigits(Row, 'B', 'C2', 'C1', 2, 'N', 'N', 'U', 'V');
+        AddDigits(Row, 'C', 'C1', 'W', 1, 'S', 'O', 'Q', 'U');
+        AddDigits(Row, 'D', 'C3', 'C2', 1, 'N', 'S', 'W', 'R');
+        AddDigits(Row, 'E', 'C2', 'X', 2, 'N', 'P', 'V', 'V');
+        AddDigits(Row, 'F', 'C1', 'W', 2, 'S', 'N', 'U', 'Q');
+        Row.SetView(ViewBefore);
+    end;
+
+    local procedure AddDigits(var Row: Record "SVM Digits Row"; NewCode: Code[20]; CustomerNo: Code[20]; Field2: Code[20]; Amount: Integer; Region: Code[10]; Five: Code[20]; Eight: Code[20]; Name: Code[20])
+    begin
+        Row.Init();
+        Row."Code" := NewCode;
+        Row."Customer No." := CustomerNo;
+        Row.Field2 := Field2;
+        Row.Amount := Amount;
+        Row.Region := Region;
+        Row."5" := Five;
+        Row."Field 8" := Eight;
+        Row.Name := Name;
+        Row.Field99 := Name;
+        Row."77" := Eight;
+        Row.Insert();
+    end;
+
+    local procedure ShownDigitsRef(var Ref: RecordRef) Result: Text
+    begin
+        Result := Ref.GetView() + ' | ' + Ref.GetFilters() + ' | ';
+        if Ref.FindSet() then
+            repeat
+                Result += Format(Ref.FieldIndex(1).Value());
+            until Ref.Next() = 0;
     end;
 }
 
@@ -1482,5 +1596,246 @@ codeunit 50281 "SVM Refused_SortingFlowFilter"
     begin
         H.Start(0);
         H.CheckKinds('SORTING(Row Filter)', 'DB:Ok: Sorting cannot be done based on the Row Filter field(s) in the SVM Kinds Row table. | VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C2)) | Customer No.: C2 | 1B');
+    end;
+}
+
+codeunit 50282 "SVM Digits_BesideField2"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('WHERE(Customer No.=FILTER(C1),NoSuch=FILTER(X))', 'VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C1)) | Customer No.: C1 | ACF');
+    end;
+}
+
+codeunit 50283 "SVM Digits_SortingBesideField2"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('SORTING(Customer No.,NoSuch)', 'VERSION(1) SORTING(Customer No.,Area) |  | ACFBED');
+    end;
+}
+
+codeunit 50284 "SVM Digits_Field2IsTheNumber"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('WHERE(Field2=FILTER(C1))', 'VERSION(1) SORTING(Code) WHERE(Customer No.=FILTER(C1)) | Customer No.: C1 | ACF');
+    end;
+}
+
+codeunit 50285 "SVM Digits_Field99NamesNothing"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('WHERE(Field99=FILTER(Q))', 'VERSION(1) SORTING(Code) |  | ABCDEF');
+    end;
+}
+
+codeunit 50286 "SVM Digits_QuotedNumber"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('WHERE("5"=FILTER(P))', 'VERSION(1) SORTING(Code) WHERE(Area=FILTER(P)) | Area: P | ');
+    end;
+}
+
+codeunit 50287 "SVM Order_DroppedOfTwo"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('SORTING(Code,NoSuch) ORDER(Ascending,Descending)', 'DB:Ok: The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause. | VERSION(1) SORTING(Code) WHERE(Amount=FILTER(2)) | Amount: 2 | BEF');
+    end;
+}
+
+codeunit 50288 "SVM Order_DroppedOfThree"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('SORTING(Region,NoSuch,Code) ORDER(Ascending,Descending)', 'VERSION(1) SORTING(Area,Code) ORDER(Ascending,Descending) |  | EDBFCA');
+    end;
+}
+
+codeunit 50289 "SVM Order_DroppedOfThree_Three"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('SORTING(Region,NoSuch,Code) ORDER(Ascending,Descending,Ascending)', 'DB:Ok: The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause. | VERSION(1) SORTING(Area,Code) WHERE(Amount=FILTER(2)) | Amount: 2 | BEF');
+    end;
+}
+
+codeunit 50290 "SVM Order_AllDropped"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('SORTING(NoSuch,NoSuch2) ORDER(Ascending,Descending)', 'DB:Ok: The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause. | VERSION(1) SORTING(Code) WHERE(Amount=FILTER(2)) | Amount: 2 | BEF');
+    end;
+}
+
+codeunit 50291 "SVM Order_StartOfAKey"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('SORTING(Amount) ORDER(Ascending,Descending,Ascending)', 'VERSION(1) SORTING(Amount,Area,Customer No.) ORDER(Ascending,Descending,Ascending) |  | ACDFBE');
+    end;
+}
+
+codeunit 50292 "SVM Order_StartOfAKey_TooFew"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('SORTING(Amount,Region) ORDER(Descending,Descending)', 'DB:Ok: The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause. | VERSION(1) SORTING(Amount,Area,Customer No.) WHERE(Amount=FILTER(2)) | Amount: 2 | BEF');
+    end;
+}
+
+codeunit 50293 "SVM Order_WrongCountKeeps"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.Before('SORTING(Region,Code) ORDER(Descending) WHERE(Amount=FILTER(2))');
+        H.CheckDigits('SORTING(Amount,NoSuch) ORDER(Ascending,Descending)', 'DB:Ok: The number of ascending/descending specifications in the ORDER clause must either be 1 or the same as number of fields specified in the SORTING clause. | VERSION(1) SORTING(Amount,Area,Customer No.) ORDER(Descending) WHERE(Amount=FILTER(2)) | Amount: 2 | FEB');
+    end;
+}
+
+codeunit 50294 "SVM Order_TiesBehindTheKey"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('SORTING(Amount) ORDER(Descending,Descending,Descending)', 'VERSION(1) SORTING(Amount,Area,Customer No.) ORDER(Descending) |  | FBEACD');
+    end;
+}
+
+codeunit 50295 "SVM Order_TiesAndDropped"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('SORTING(Amount,NoSuch,Region) ORDER(Descending,Descending,Descending)', 'VERSION(1) SORTING(Amount,Area,Customer No.) ORDER(Descending) |  | FBEACD');
+    end;
+}
+
+codeunit 50296 "SVM Order_WithoutAKey"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('SORTING(Name,Amount) ORDER(Ascending,Descending)', 'VERSION(1) SORTING(Name,Amount) ORDER(Ascending,Descending) |  | FADCBE');
+    end;
+}
+
+codeunit 50297 "SVM Order_WithoutAKey_Dropped"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure Test()
+    var
+        H: Codeunit "SVM Rule Helper";
+    begin
+        H.Start(0);
+        H.CheckDigits('SORTING(Name,NoSuch,Amount) ORDER(Descending,Ascending)', 'VERSION(1) SORTING(Name,Amount) ORDER(Descending,Ascending) |  | BECDAF');
     end;
 }
