@@ -6,12 +6,13 @@
 //! (recordref-fieldref/fieldref/SrcSetRangeConvert.al, SrcFilterConvertKinds.al, not yet pinned: assumption
 //! setrange-other-type-convert), and, for an Integer, BigInteger or Decimal into a Code or Text field, the further rows of
 //! corpus PR 1677 (SrcIntegerIntoCodeShapes.al, open, the same entry; `measured_call`). A value of a pair of types those cells
-//! measure is refused in a shape or of a size they do not measure; a cell that passes on the conversion `setrange_filter` and
+//! measure and [`Session::other_type_filter`] does not answer is refused in a shape or of a size they do not measure; a cell that passes on the conversion `setrange_filter` and
 //! the filter parser give keeps it in the measured shape only (through the same assumption), unless a pin or another
 //! assumption covers every shape (`Cell::MainEveryShape`). A Boolean into a Code or Text field has its own entry (al-runner
 //! issues 9026 and 9205, assumption setrange-bool-into-text), and a Text or Code into a Guid field in `Record.SetFilter`,
 //! `Record.SetRange` and `FieldRef.SetFilter('<>%1' | '>%1')`, from a Text, Code, Label or one `FieldRef.Value()`, has its own (al-runner issue 9656, assumption
-//! guid-field-text-filter, corpus PR 2022; `GUID_TEXT_ROWS`). A pair of types they do not measure keeps that conversion.
+//! guid-field-text-filter, corpus PR 2022; `GUID_TEXT_ROWS`). A pair of types without a cell here goes to the table of value and
+//! field type (al-builtins `fieldref_convert`), and where that has no answer keeps the conversion.
 //! One typed Boolean given to `FieldRef.SetRange(X)` or `FieldRef.SetFilter('%1', X)` is pinned for the six field types of
 //! `typed_boolean_into_field` (`typed_boolean_call`); a Boolean in any other shape keeps the answer it had.
 
@@ -615,12 +616,6 @@ impl Session {
                 && measured_call(at, &f.ty, state(), pair)
         };
         for v in values.iter_mut() {
-            // Its Evaluate error is not the one a local BC 28.5 raised (the Guid format error), and no pin has the cell.
-            if f.ty == RtType::Guid && matches!(v, Value::DateFormula(_)) && written != Some(Written::Variant) {
-                return Err(Signal::unsupported(
-                    "SetRange or SetFilter of a DateFormula into a Guid field (not pinned)",
-                ));
-            }
             // A Boolean in any other shape goes on below, as before.
             if let Some(converted) = self.typed_boolean_cell(v, &t, pos)
                 && measured(Pair::TypedBoolean)
@@ -727,15 +722,26 @@ impl Session {
             return None;
         }
         // The filter text the runner writes for a DateTime of the year 1 is not BC's (`temporal_cell`, Time_DT).
-        if matches!((v, ty), (Value::Time(1..), RtType::DateTime)) {
+        // Midnight into a Date field is no error in BC, and no test of the table has it.
+        if matches!(
+            (v, ty),
+            (Value::Time(1..), RtType::DateTime) | (Value::Time(1), RtType::Date)
+        ) {
             return None;
         }
-        // A text that names a member is an ordinal or raises, but no cell has a member that is a number.
-        if let (RtType::Option(_) | RtType::Enum(_), Value::Text(s) | Value::Code(s)) = (ty, v)
-            && s.as_str().bytes().any(|b| b.is_ascii_digit())
-            && self.text_names_member(t, pos, s.as_str()).ok()??
-        {
+        // The probe has no DateFormula and no RecordId.
+        if matches!(v, Value::DateFormula(_) | Value::Library(..)) {
             return None;
+        }
+        // A text that names a member is an ordinal or raises (the probe's `TxtMember_`; no pin has it), but no cell has a member
+        // that is a number.
+        let mut member = false;
+        if let (RtType::Option(_) | RtType::Enum(_), Value::Text(s) | Value::Code(s)) = (ty, v) {
+            let named = self.text_names_member(t, pos, s.as_str()).ok()?;
+            if s.as_str().bytes().any(|b| b.is_ascii_digit()) && named? {
+                return None;
+            }
+            member = named.unwrap_or(true);
         }
         // The calls of corpus:"LT FRC Probe"/TryDate and its siblings: one typed value to `SetRange` or `SetFilter('%1')`.
         let state = {
@@ -746,9 +752,17 @@ impl Session {
             && at.written == Some(Written::Typed)
             && at.values == 1
             && state == (false, 0)
+            && !member
             && pinned_pair(v, ty)
             && al_builtins::fieldref_convert::pinned(v, ty);
-        self.other_type_value(t, pos, v, variant, pinned_call)
+        // Before the table a pair with a cell of its own was refused here, and SetFilter refused where the conversion raised.
+        let set_range = matches!(at.call, Call::FieldRefSetRange | Call::RecordSetRange);
+        let before = || match v {
+            _ if self.setrange_cell(v, ty, at).is_some() => None,
+            Value::Text(s) | Value::Code(s) if !set_range => number_in_filter_text(s.as_str(), ty).map(Ok),
+            _ => Some(al_builtins::ops::convert(v.clone(), ty)).filter(|r| r.is_ok() || set_range),
+        };
+        self.other_type_value(t, pos, v, variant, pinned_call, before)
     }
 
     /// The measured cell of the value `v` into a field of type `ty`, given to the call `at`; `None` for a pair of types the probe
@@ -885,6 +899,18 @@ fn pinned_pair(v: &Value, ty: &RtType) -> bool {
         RtType::Integer | RtType::BigInteger | RtType::Decimal | RtType::Boolean | RtType::Guid => number,
         RtType::Date | RtType::Option(_) => number || text,
         _ => false,
+    }
+}
+
+/// What a text that `SetFilter` writes into the filter text as it is means there for a field of type `ty`: a number is the
+/// ordinal of a member, and `0` a Duration of nothing.
+fn number_in_filter_text(s: &str, ty: &RtType) -> Option<Value> {
+    let n = s.trim().parse::<i32>().ok()?;
+    match ty {
+        RtType::Option(m) if n >= 0 && s.trim() == s => Some(Value::Option(n, m.clone())),
+        RtType::Enum(id) => Some(Value::Enum(*id, n)),
+        RtType::Duration if n == 0 => Some(Value::Duration(0)),
+        _ => None,
     }
 }
 

@@ -10,6 +10,7 @@ use al_builtins::native::Signal;
 use al_builtins::ops;
 use al_builtins::value::{RtType, Value};
 use al_data::TableDef;
+use std::cmp::Ordering;
 
 /// The first number of the system fields (SystemId, SystemCreatedAt, ...): no cell has one.
 const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
@@ -21,6 +22,8 @@ impl Session {
     /// FlowField, FlowFilter, field of a table extension, stored row) changes no cell (the probe's `State_*` tests).
     /// `variant`: whether the value is written as a Variant, `None` when the caller cannot tell; only a Guid field reads it.
     /// `clean`: a pin measures this cell in this call and state ([`Session::write_is_pinned`], `Session::other_type_filter`).
+    /// `before`: the conversion the call had before the table. A cell with the same answer carries no mark: the table changed nothing.
+    /// It gives `None` where the call was refused.
     /// `None`: a cell nobody measured, and the caller goes on as before.
     pub(crate) fn other_type_value(
         &self,
@@ -29,6 +32,7 @@ impl Session {
         v: &Value,
         variant: Option<bool>,
         clean: bool,
+        before: impl FnOnce() -> Option<Result<Value, Signal>>,
     ) -> Option<Result<Value, Signal>> {
         let f = t.fields.get(pos)?;
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
@@ -38,7 +42,7 @@ impl Session {
             known => known.unwrap_or(true),
         };
         let converted = fieldref_convert::into_field(v, &f.ty, variant, from28, self)?;
-        if !clean {
+        if !clean && !before().is_some_and(|b| same_answer(&converted, &b)) {
             if self.global_language() != 1033 || f.id >= FIRST_SYSTEM_FIELD {
                 return None;
             }
@@ -111,5 +115,17 @@ impl Session {
             Some(r) => r,
             None => ops::convert(v.clone(), fty),
         }
+    }
+}
+
+/// Whether two conversions give the same value or the same AL error.
+fn same_answer(a: &Result<Value, Signal>, b: &Result<Value, Signal>) -> bool {
+    match (a, b) {
+        (Ok(Value::Text(a) | Value::Code(a)), Ok(Value::Text(b) | Value::Code(b))) => a.as_str() == b.as_str(),
+        (Ok(a), Ok(b)) => {
+            std::mem::discriminant(a) == std::mem::discriminant(b) && ops::compare(a, b).ok() == Some(Ordering::Equal)
+        }
+        (Err(Signal::Error(a)), Err(Signal::Error(b))) => (&a.message, &a.code) == (&b.message, &b.code),
+        _ => false,
     }
 }

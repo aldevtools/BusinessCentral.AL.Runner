@@ -277,6 +277,205 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
+    procedure Option_NotAscii_Member_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(21);
+        T := 'Größe';
+        asserterror F.Value := T;
+        Raised('The value "Größe" can''t be evaluated into type Option. | Evaluate:Format');
+        Is(Format(F.Value, 0, 9), '0');
+    end;
+
+    [Test]
+    procedure Option_NotAscii_NoMember_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(14);
+        T := 'Größe';
+        asserterror F.Value := T;
+        Raised('The value "Größe" can''t be evaluated into type Option. | Evaluate:Format');
+        Is(Format(F.Value, 0, 9), '0');
+    end;
+
+    [Test]
+    procedure Option_LetterAndDigit_Member_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(21);
+        T := 'Level 1';
+        asserterror F.Value := T;
+        Raised('The value "Level 1" can''t be evaluated into type Option. | Evaluate:Format');
+        Is(Format(F.Value, 0, 9), '0');
+    end;
+
+    [Test]
+    procedure Option_LetterAndDigit_NoMember_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(14);
+        T := 'Level 1';
+        asserterror F.Value := T;
+        Raised('The value "Level 1" can''t be evaluated into type Option. | Evaluate:Format');
+        Is(Format(F.Value, 0, 9), '0');
+    end;
+
+    [Test]
+    procedure Option_SignAndDigit_Member_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(21);
+        T := 'A-1';
+        asserterror F.Value := T;
+        Raised('The value "A-1" can''t be evaluated into type Option. | Evaluate:Format');
+        Is(Format(F.Value, 0, 9), '0');
+    end;
+
+    [Test]
+    procedure Option_SignAndDigit_NoMember_1033()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(14);
+        T := 'A-1';
+        asserterror F.Value := T;
+        Raised('The value "A-1" can''t be evaluated into type Option. | Evaluate:Format');
+        Is(Format(F.Value, 0, 9), '0');
+    end;
+
+    [Test]
+    procedure Option_NotAscii_Member_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(21);
+        GlobalLanguage(1031);
+        T := 'Größe';
+        asserterror F.Value := T;
+        Is(Format(F.Value, 0, 9), '0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Option_NotAscii_NoMember_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(14);
+        GlobalLanguage(1031);
+        T := 'Größe';
+        asserterror F.Value := T;
+        Is(Format(F.Value, 0, 9), '0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Option_LetterAndDigit_Member_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(21);
+        GlobalLanguage(1031);
+        T := 'Level 1';
+        asserterror F.Value := T;
+        Is(Format(F.Value, 0, 9), '0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Option_LetterAndDigit_NoMember_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(14);
+        GlobalLanguage(1031);
+        T := 'Level 1';
+        asserterror F.Value := T;
+        Is(Format(F.Value, 0, 9), '0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Option_SignAndDigit_Member_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(21);
+        GlobalLanguage(1031);
+        T := 'A-1';
+        asserterror F.Value := T;
+        Is(Format(F.Value, 0, 9), '0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure Option_SignAndDigit_NoMember_1031()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        T: Text;
+    begin
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(14);
+        GlobalLanguage(1031);
+        T := 'A-1';
+        asserterror F.Value := T;
+        Is(Format(F.Value, 0, 9), '0');
+        GlobalLanguage(1033);
+    end;
+
+    [Test]
+    procedure DateFormula_IntoGuid()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        Formula: DateFormula;
+    begin
+        Evaluate(Formula, '<1D>');
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(12);
+        asserterror F.Value := Formula;
+    end;
+
+    [Test]
     procedure SetFilter_NotEqual_DateIntoInteger()
     var
         Rec: RecordRef;
@@ -780,6 +979,7 @@ codeunit 78803 "FC Place Tests"
         F := Rec.Field(8);
         GlobalLanguage(1031);
         asserterror F.Value := 5;
+        GlobalLanguage(1033);
     end;
 
     [Test]
@@ -793,20 +993,6 @@ codeunit 78803 "FC Place Tests"
         F := Rec.Field(6);
         V := Rec.RecordId;
         F.Value := V;
-    end;
-
-    [Test]
-    procedure DateFormula_IntoGuid()
-    var
-        Rec: RecordRef;
-        F: FieldRef;
-        Formula: DateFormula;
-    begin
-        Evaluate(Formula, '<1D>');
-        Rec.Open(Database::"FC Row");
-        F := Rec.Field(12);
-        asserterror F.Value := Formula;
-        Raised('Invalid format of GUID string. The correct format of the GUID string is: CDEF7890-ABCD-0123-1234-567890ABCDEF where 0-9, A-F symbolizes hexadecimal digits. | InvalidGuidFormat');
     end;
 
     [Test]

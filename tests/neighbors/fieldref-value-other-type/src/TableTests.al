@@ -810,6 +810,87 @@ codeunit 78802 "FC Table Tests"
     end;
 
     [Test]
+    procedure TxtMember_IntoInteger()
+    var
+        X: Text;
+    begin
+        X := 'Active';
+        Same(Cells.Txt('Integer', X), 'E: The value "Active" can''t be evaluated into type Integer. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure TxtMember_IntoBigInteger()
+    var
+        X: Text;
+    begin
+        X := 'Active';
+        Same(Cells.Txt('BigInteger', X), 'E: The value "Active" can''t be evaluated into type BigInteger. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure TxtMember_IntoDecimal()
+    var
+        X: Text;
+    begin
+        X := 'Active';
+        Same(Cells.Txt('Decimal', X), 'E: The value "Active" can''t be evaluated into type Decimal. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure TxtMember_IntoBoolean()
+    var
+        X: Text;
+    begin
+        X := 'Active';
+        Same(Cells.Txt('Boolean', X), 'E: The value "Active" can''t be evaluated into type Boolean. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure TxtMember_IntoDate()
+    var
+        X: Text;
+    begin
+        X := 'Active';
+        Same(Cells.Txt('Date', X), 'E: The format of the Date ''Active'' does not match your device''s date settings.\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format ''yyyy-mm-dd''. | Evaluate:Conversion');
+    end;
+
+    [Test]
+    procedure TxtMember_IntoTime()
+    var
+        X: Text;
+    begin
+        X := 'Active';
+        Same(Cells.Txt('Time', X), 'E: The value "Active" can''t be evaluated into type Time. | Evaluate:Conversion');
+    end;
+
+    [Test]
+    procedure TxtMember_IntoDateTime()
+    var
+        X: Text;
+    begin
+        X := 'Active';
+        Same(Cells.Txt('DateTime', X), 'E: The value "Active" can''t be evaluated into type DateTime. | Evaluate:Conversion');
+    end;
+
+    [Test]
+    procedure TxtMember_IntoCode()
+    var
+        X: Text;
+    begin
+        X := 'Active';
+        Same(Cells.Txt('Code', X), 'ok: ACTIVE');
+    end;
+
+    [Test]
+    procedure TxtMember_IntoText()
+    var
+        X: Text;
+    begin
+        X := 'Active';
+        Same(Cells.Txt('Text', X), 'ok: Active');
+    end;
+
+    [Test]
     procedure TxtDigits123_IntoInteger()
     var
         X: Text;
@@ -1995,6 +2076,42 @@ codeunit 78802 "FC Table Tests"
     begin
         X := 'XY';
         Same(Cells.Txt('Guid', X), 'E: Invalid format of GUID string. The correct format of the GUID string is: CDEF7890-ABCD-0123-1234-567890ABCDEF where 0-9, A-F symbolizes hexadecimal digits. | InvalidGuidFormat ~ rv E: The value "XY" can''t be evaluated into type GUID. | Evaluate:Argument ~ fv E: The value "XY" can''t be evaluated into type GUID. | Evaluate:Argument ~ vv E: The value "XY" can''t be evaluated into type GUID. | Evaluate:Argument ~ dv E: The value "XY" can''t be evaluated into type GUID. | Evaluate:Argument');
+    end;
+
+    [Test]
+    procedure TxtMember_IntoDuration()
+    var
+        X: Text;
+    begin
+        X := 'Active';
+        Same(Cells.Txt('Duration', X), 'E: The value "Active" can''t be evaluated into type Duration. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure TxtMember_IntoOption()
+    var
+        X: Text;
+    begin
+        X := 'Active';
+        Same(Cells.Txt('Option', X), 'E: The value "Active" can''t be evaluated into type Option. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure TxtMember_IntoEnum()
+    var
+        X: Text;
+    begin
+        X := 'Active';
+        Same(Cells.Txt('Enum', X), 'E: The value "Active" can''t be evaluated into type Option. | Evaluate:Format');
+    end;
+
+    [Test]
+    procedure TxtMember_IntoGuid()
+    var
+        X: Text;
+    begin
+        X := 'Active';
+        Same(Cells.Txt('Guid', X), 'E: Invalid format of GUID string. The correct format of the GUID string is: CDEF7890-ABCD-0123-1234-567890ABCDEF where 0-9, A-F symbolizes hexadecimal digits. | InvalidGuidFormat ~ rv E: The value "Active" can''t be evaluated into type GUID. | Evaluate:Argument ~ fv E: The value "Active" can''t be evaluated into type GUID. | Evaluate:Argument ~ vv E: The value "Active" can''t be evaluated into type GUID. | Evaluate:Argument ~ dv E: The value "Active" can''t be evaluated into type GUID. | Evaluate:Argument');
     end;
 
     [Test]

@@ -409,7 +409,7 @@ impl Lowerer<'_> {
     /// or `FieldRef.Validate#1` (`FR.Validate(X)`, and `FR.Validate := X`, which lowers as the call: `is_assign_call`) by how
     /// the value is written, `None` for a written form no rule reads. A `FieldRef.Value()`
     /// call is told apart first (BC reads it as the value of its field, although it types like a Variant), then a Variant, then
-    /// a Text, Code or Label (al-vm `fieldref_media_text`, `fieldref_other_type`); a Boolean named alone goes to
+    /// a Text, Code or Label (al-vm `fieldref_media_text`, `fieldref_value_into`); a Boolean named alone goes to
     /// [`Self::fieldref_local_value_id`].
     pub(super) fn fieldref_written_id(
         &self,

@@ -3,8 +3,9 @@
 use crate::Session;
 use crate::blob_transfer::{BlobMove, Holder};
 use al_builtins::describe::Describe;
-use al_builtins::fieldref_variant_cells::WrittenArg;
+use al_builtins::fieldref_variant_cells::{WrittenArg, text_evaluate_error};
 use al_builtins::native::{AlError, Signal};
+use al_builtins::ops;
 use al_builtins::value::{RecordState, RtType, Value};
 use al_data::TableDef;
 use std::cell::RefCell;
@@ -127,6 +128,8 @@ impl Session {
         if let Some(r) = self.fieldref_media_text(ty, v, written) {
             return Ok(Some(r));
         }
+        // What the write gave before the table, where that is no plain conversion.
+        let mut raised = None;
         if let (RtType::Option(_) | RtType::Enum(_), Value::Text(s) | Value::Code(s)) = (ty, v) {
             if let Some(r) = self.fieldref_option_text(t, pos, s.as_str(), validate)? {
                 return Ok(Some(r));
@@ -134,6 +137,10 @@ impl Session {
             let digits = !s.is_empty() && s.as_str().bytes().all(|b| b.is_ascii_digit());
             // `FieldRef.Value :=` of a member name into an Option field raises (corpus:"LT U Cds Option Tests" `fieldref_set_alpha`).
             let raises = matches!(ty, RtType::Option(_)) && !validate && !digits;
+            if raises {
+                let from28 = self.has(al_version::Gate::OptionFieldRefSetEvaluateErrorFrom28);
+                raised = text_evaluate_error(s.as_str(), ty, from28);
+            }
             if !raises && self.text_names_member(t, pos, s.as_str())?.unwrap_or(true) {
                 return Ok(match ty {
                     // `Validate` converts it by the name, as before (not measured).
@@ -146,7 +153,9 @@ impl Session {
         }
         let variant = matches!(written, Some(WrittenArg::FieldRefVariant | WrittenArg::RecordVariant));
         let clean = self.write_is_pinned(rec, t, pos, v, validate, written);
-        let converted = self.other_type_value(t, pos, v, Some(variant), clean);
+        let refused = matches!(v, Value::Text(s) | Value::Code(s) if refused_before(s.as_str(), ty, validate));
+        let before = || (!refused).then(|| raised.clone().map_or_else(|| ops::convert(v.clone(), ty), Err));
+        let converted = self.other_type_value(t, pos, v, Some(variant), clean, before);
         if converted.is_none()
             && validate
             && *ty == RtType::Guid
@@ -156,6 +165,17 @@ impl Session {
                 "FieldRef.Validate of a text that is no GUID into a Guid field under another language than 1033 (not measured)",
             ));
         }
-        Ok(converted)
+        // A text the table has no answer for (a character outside ASCII, another language) raises as every text of no digits does.
+        Ok(converted.or(raised.map(Err)))
+    }
+}
+
+/// Whether the write of the text `s` into a field of type `ty` was refused before the table of `fieldref_convert`.
+fn refused_before(s: &str, ty: &RtType, validate: bool) -> bool {
+    match ty {
+        RtType::Guid => validate && ops::parse_guid(s).is_none(),
+        RtType::Option(_) => !validate && !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()),
+        RtType::BigInteger | RtType::Decimal | RtType::Boolean => !validate && s.is_empty(),
+        _ => false,
     }
 }

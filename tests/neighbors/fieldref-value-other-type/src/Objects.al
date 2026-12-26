@@ -25,6 +25,7 @@ table 78800 "FC Row"
         field(12; "Guid Field"; Guid) { }
         field(14; "Option Field"; Option) { OptionMembers = ,Draft,Active,Closed; }
         field(15; "Enum Field"; Enum "FC Status") { }
+        field(21; "Named Option"; Option) { OptionMembers = " ","Größe","Level 1","A-1"; }
         field(20; "Integer Filter"; Integer) { FieldClass = FlowFilter; }
     }
 

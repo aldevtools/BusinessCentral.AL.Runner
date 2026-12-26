@@ -1,6 +1,6 @@
 //! A value given to a field of another type through a FieldRef: one table of the value's type and the field's type, the same for
 //! `FieldRef.SetRange`, `FieldRef.SetFilter`, `FieldRef.Value` and `FieldRef.Validate` and for the Record calls that take a
-//! Variant. Entry: [`into_field`]; al-vm `fieldref_other_type` says for which calls it answers.
+//! Variant. Entry: [`into_field`]; al-vm `fieldref_value_into` says for which calls it answers.
 //!
 //! The rows and their pins (each test of corpus:"LT FRC Number Tests" and corpus:"LT FRC Text Tests" runs all four calls):
 //! - A number, a Boolean (0 or 1), an Option or Enum (its ordinal), a Date or a Time (`conv::variant_scalars::temporal_number`)
@@ -133,6 +133,7 @@ pub fn pinned_in_every_state(v: &Value, t: &RtType, variant: bool, validate: boo
                     _ => whole_into(n, t).is_some(),
                 })
         }
+        (_, RtType::Guid) => true,
         (Value::Byte(_) | Value::Char(_), _) => {
             matches!(
                 t,
@@ -355,9 +356,9 @@ fn into_temporal(v: &Value, t: &RtType, from28: bool, ctx: &dyn FormatCtx) -> Op
             _ => Value::DateTime(0),
         })),
         (Value::Date(n, false), RtType::DateTime) => Some(Ok(Value::DateTime((i64::from(*n) - 1) * MS_PER_DAY + 1))),
-        // A Time is that time on 0001-01-02; midnight (stored as 1) gives other days, which no rule explains.
-        (Value::Time(x), RtType::DateTime) if *x > 1 => Some(Ok(Value::DateTime(*x + MS_PER_DAY))),
-        (Value::Time(x), RtType::Date) if *x > 1 => not_valid("date", "DateInvalid"),
+        // A Time is that time on 0001-01-02. Midnight (stored as 1) gives other days in BC, which no rule explains yet.
+        (Value::Time(x), RtType::DateTime) if *x > 0 => Some(Ok(Value::DateTime(*x + MS_PER_DAY))),
+        (Value::Time(x), RtType::Date) if *x > 0 => not_valid("date", "DateInvalid"),
         (Value::DateTime(_), RtType::Date) => not_valid("date", "DateInvalid"),
         (Value::Date(..) | Value::DateTime(_), RtType::Time) => not_valid("time", "InvalidTime"),
         (Value::Date(..) | Value::Time(_), _) => None,
@@ -379,6 +380,8 @@ fn into_guid(v: &Value, variant: bool, from28: bool, ctx: &dyn FormatCtx) -> Opt
             let nav = match (variant, from28) {
                 (true, _) => "NavVariant",
                 (false, true) if matches!(v, Value::Library(LibraryKind::RecordId, _)) => "NavRecordId",
+                // As before the table. BC raises the Guid format error; no corpus test has the cell yet.
+                (false, _) if matches!(v, Value::DateFormula(_)) => "NavVariant",
                 (false, _) => nav_of(v)?,
             };
             Some(Err(guid_value_error(nav, &format_text(v, ctx)?, from28)))
