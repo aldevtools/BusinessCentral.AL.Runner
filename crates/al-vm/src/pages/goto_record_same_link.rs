@@ -82,10 +82,12 @@ impl Session {
     }
 
     /// Whether this is a part read of the cells, for a part of the host that moves: a Document the test opened with
-    /// OpenEdit, going by GoToRecord to another row without a walk, and its shown part as they have it, holding the one
-    /// stored row it read (corpus PR 2765, testpage/parts/NoSrcPartOwnUpdate.al, cells Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_
-    /// and Lnk_OptS_Action_Quiet: after GoToRecord only the host and the page extension log). A Boolean entry runs the
-    /// part after each host load there (cell Lnk_BoolS_Action_Quiet), so it is not this rule.
+    /// OpenEdit, going by GoToRecord onto another row or back, also after the test wrote to it, without a walk, and its
+    /// shown part as they have it, holding the one stored row it read (corpus PR 2765,
+    /// datatypes/page/update/NoSrcPartOwnUpdate.al, cells Lnk_IntS_, Lnk_CodeS_, Lnk_TextS_, Lnk_OptS_, Lnk_CodeName_
+    /// and Lnk_NameCode_Action_Quiet, Lnk_CodeS_Back_, _WroteOther_ and _WroteLink_Quiet: after GoToRecord only the host
+    /// and the page extension log). A Boolean entry runs the part after each host load there (cell
+    /// Lnk_BoolS_Action_Quiet), so it is not this rule.
     pub(super) fn goto_record_link_shape(&mut self, host: &St, control: usize, child: &St) -> Result<bool, Signal> {
         if !self.goes_to_record() {
             return Ok(false);
