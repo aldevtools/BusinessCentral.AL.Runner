@@ -7,6 +7,7 @@ use super::empty_after_action::SettledRow;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
+use al_builtins::value_codec;
 
 impl Session {
     /// After an action, whether modal page `st` left the row it stood on here. Measured (matrix `record-after-close`, corpus PR 2804)
@@ -42,7 +43,13 @@ impl Session {
             return Ok(false);
         }
         let rec = self.page_rec(st);
-        let stored = self.stored_row(&rec)?.is_some();
+        let stored = self.stored_row(&rec)?;
+        // The page stayed on the stored row and read it again; a deleted one it left by `settle_after_action`.
+        let before = match &stored {
+            Some(row) => EarlierRecord::Row(self.with_page_flowfields(st, &rec, row.clone().into())?.into_vec()),
+            None => EarlierRecord::Unknown,
+        };
+        let stored = stored.is_some();
         let view = self.view_at_close(st, &rec);
         view.borrow_mut().position = None;
         let saved = st.borrow().save_record_called && !st.borrow().refresh.asked();
@@ -54,7 +61,10 @@ impl Session {
                 st.borrow_mut().window.clear();
                 self.arrive(st)?;
             }
-            SettledRow::NoRow if card => self.card_closes_itself(st)?,
+            SettledRow::NoRow if card => {
+                st.borrow_mut().row_before_action = stored.then(|| before.clone());
+                self.card_closes_itself(st)?;
+            }
             SettledRow::NoRow => {
                 let blank = match (saved, self.line_to_type_in(st, page_type)?) {
                     (true, None) => return Ok(false),
@@ -69,26 +79,54 @@ impl Session {
             }
         }
         // A Card whose row was deleted closed itself before the rule too.
-        st.borrow_mut().left_row_by_rule = stored || !card;
+        st.borrow_mut().row_before_action = (stored || !card).then_some(before);
         Ok(true)
     }
 
-    /// The test calls `method` on page `st`, on a control of it when `control`: the read an earlier action left pending, then
-    /// the assumption where the call shows that the page is off the row an earlier action found it on. The built-in OK, Cancel
-    /// and Close of a page that stands on another row now answer as on the row before; `note_left_record` marks the record.
+    /// The test calls `method` on page `st`, on its control `target`: the read an earlier action left pending, then the
+    /// assumption where the call shows that the page is off the row an earlier action found it on. It does not show it where:
+    ///
+    /// - a control reads a field both rows hold the same value of;
+    /// - Cancel or Close is offered or missing whatever row the page shows, and so is OK outside a lookup, where the page shows a
+    ///   row, and where a lookup without one was refused nowhere (`lookup_ok_on_no_row`). `note_left_record` marks the record.
     pub(super) fn client_call_after_action(
         &mut self,
         st: &St,
         method: PageMethod,
-        control: bool,
+        target: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
         self.pending_add_in_reread(st, method)?;
-        let (left, on_row) = {
-            let s = st.borrow();
-            (s.left_row_by_rule, s.open && s.cursor == Cursor::Row)
+        let Some(before) = st.borrow().row_before_action.clone() else {
+            return Ok(());
         };
-        let closes = !control && matches!(method, PageMethod::OK | PageMethod::Cancel | PageMethod::Close);
-        if left && !(on_row && closes) {
+        let (open, on_row, ok_was_refused) = {
+            let s = st.borrow();
+            let refused = s.lookup && s.lookup_kind == LookupKind::StaticRunModal;
+            (s.open, s.cursor == Cursor::Row, refused)
+        };
+        let ok_as_before = || match st.borrow().lookup_kind {
+            LookupKind::Relation => !on_row,
+            _ => on_row || !ok_was_refused,
+        };
+        let as_before = match (target, &before) {
+            (None, _) if matches!(method, PageMethod::Cancel | PageMethod::Close) => true,
+            (None, _) if method == PageMethod::OK => ok_as_before(),
+            (Some(ControlTarget::BuiltIn(name)), _) if method == PageMethod::Invoke => match name.as_str() {
+                "Cancel" => true,
+                "OK" => ok_as_before(),
+                _ => false,
+            },
+            (Some(ControlTarget::Control(idx)), EarlierRecord::Row(row)) if on_row && method == PageMethod::Value => {
+                let rec = self.page_rec(st);
+                let shown = rec.borrow();
+                match page_of(&self.engine(), st).controls[*idx].binding {
+                    ir::Binding::Field(pos) => value_codec::same_stored(&row[pos], &shown.fields[pos]),
+                    _ => false,
+                }
+            }
+            _ => false,
+        };
+        if !(open && as_before) {
             assume(Assumption::ModalBuiltinOkCancelShapes);
         }
         Ok(())
@@ -96,7 +134,7 @@ impl Session {
 
     /// A use of closed page `st` through its variable that can read the row an action left it on.
     pub(super) fn note_left_row_read(&self, st: &St) {
-        if st.borrow().left_row_by_rule && !st.borrow().open {
+        if st.borrow().row_before_action.is_some() && !st.borrow().open {
             assume(Assumption::ModalBuiltinOkCancelShapes);
         }
     }
@@ -154,7 +192,14 @@ impl Session {
             }
             let mut s = st.borrow_mut();
             if let Some(fields) = left.or_else(|| used.then(|| shown.clone())) {
-                s.selection_assumed = used || !Self::same_stored_images(&shown, &fields);
+                // A page that stayed open left the caller's record alone when its handler had ended.
+                let earlier = match s.row_before_action.clone() {
+                    _ if used => EarlierRecord::Callers,
+                    Some(row) => row,
+                    None => EarlierRecord::Unknown,
+                };
+                let assumed = used || s.row_before_action.is_some() || !Self::same_stored_images(&shown, &fields);
+                s.selection_assumed = assumed.then_some(earlier);
                 s.selection = Some(fields.into_vec());
             }
             s.result = Some(action);

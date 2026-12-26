@@ -311,7 +311,7 @@ impl Session {
                 Self::note_page_code_call(&st, method);
                 let step = self.begin_hand_on_step(&st, method.method(), None, args);
                 self.refuse_held_part_page_method(&st, method)?;
-                self.client_call_after_action(&st, method.method(), false)?;
+                self.client_call_after_action(&st, method.method(), None)?;
                 self.factbox_line_call(method, &st, None, args)?;
                 if method.method() != PageMethod::New {
                     st.borrow_mut().saved_by_update = false;
@@ -335,7 +335,7 @@ impl Session {
                 let c = control_of(c).clone();
                 let page = c.page.clone();
                 let step = self.begin_hand_on_step(&page, method.method(), Some(&c.target), args);
-                self.client_call_after_action(&page, method.method(), true)?;
+                self.client_call_after_action(&page, method.method(), Some(&c.target))?;
                 self.factbox_line_call(method, &page, Some(&c.target), args)?;
                 page.borrow_mut().saved_by_update = false;
                 self.lookup_refresh_deferred_call(method, &page, Some(&c.target))?;
@@ -1264,9 +1264,9 @@ impl Session {
                 if let Some(fields) = fields.filter(|_| a == "LookupCancel") {
                     let mut s = st.borrow_mut();
                     // Pinned, so it goes before a row noted on the assumption (`modal_answer.rs` `note_left_record`).
-                    if s.selection.is_none() || s.selection_assumed {
+                    if s.selection.is_none() || s.selection_assumed.is_some() {
                         s.selection = Some(fields.into_vec());
-                        s.selection_assumed = false;
+                        s.selection_assumed = None;
                     }
                 }
                 Ok(r)

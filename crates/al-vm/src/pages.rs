@@ -463,8 +463,8 @@ pub(crate) mod watched_calls;
 pub(crate) mod ws_trigger_order;
 pub(crate) use shown::ShownNote;
 pub(crate) use state::{
-    ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, HeldAbove,
-    LiteralClassesAtOpen, LookupKind, MainClose, ModalRun, OpenEditable, OwnSetRecord, PageMode, PageState,
+    ActionSaveCaptions, ById, CellRoute, ChainRefill, ClosedBy, ControlRef, ControlTarget, Cursor, EarlierRecord,
+    HeldAbove, LiteralClassesAtOpen, LookupKind, MainClose, ModalRun, OpenEditable, OwnSetRecord, PageMode, PageState,
     PartSaveSwallowed, ReadBackwards, ReadUpFromLast, ShownRow, SwallowedSave, UnreadEdges, WindowRow, control_of,
     into_st, page_value, st_of, test_control, test_control_by_id,
 };

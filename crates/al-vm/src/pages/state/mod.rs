@@ -37,7 +37,7 @@ mod window;
 pub use after_go_to_key::AfterGoToKey;
 pub use calls_after_open::{AfterOpenCall, CallsAfterOpen, Moves};
 pub use caption_set::CaptionSet;
-pub use close::{CloseOutcome, OwnSetRecord, ShownRow, veto_error};
+pub use close::{CloseOutcome, EarlierRecord, OwnSetRecord, ShownRow, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
@@ -799,9 +799,9 @@ pub struct PageState {
     /// The record the closed page hands back (`modal_answer.rs` `note_left_record`): to the `Rec` of `Page.RunModal(Id, Rec)`, and
     /// with `selection_assumed` to `GetRecord` of a Page variable too.
     pub selection: Option<Vec<Value>>,
-    /// `selection` rests on assumption `modal-builtin-ok-cancel-shapes`: the record it is written into carries the mark of
-    /// `records/handed_back.rs`, so a read of that record flags the test.
-    pub selection_assumed: bool,
+    /// `selection` rests on assumption `modal-builtin-ok-cancel-shapes`, and this is the earlier rule's record: the record
+    /// `selection` is written into carries the mark of `records/handed_back.rs` for the fields that differ.
+    pub selection_assumed: Option<EarlierRecord>,
     /// The current `RunModal` of a Page variable began with the row its earlier run closed on in `Rec` (`page_var_run_modal`).
     pub run_on_held_row: bool,
     /// What the page's own code did with `CurrPage.SetRecord` in this run (`close.rs`).
@@ -1112,8 +1112,8 @@ pub struct PageState {
     /// `SetRecord` ran on the page variable after its page closed (`closed_on_no_row.rs`).
     pub set_record_after_close: bool,
     /// An action of this run left the page off the row it stood on, or closed it, where the page stayed on the row before the
-    /// measured rule (`modal_after_action.rs`): what shows it runs under the assumption.
-    pub left_row_by_rule: bool,
+    /// measured rule (`modal_after_action.rs`): the row it stayed on. What shows another value runs under the assumption.
+    pub row_before_action: Option<EarlierRecord>,
     /// A `Run` of the page variable since its page last opened (`closed_on_no_row.rs`).
     pub ran_non_modal: bool,
     /// The fields of a part's Rec when the test's last SetValue on it began (`control_set_value`).

@@ -59,9 +59,7 @@ impl Session {
         let mut s = st.borrow_mut();
         s.modal_run = ModalRun::Variable;
         s.run_asserted = asserted;
-        let noted = std::mem::take(&mut s.selection_assumed)
-            .then(|| s.selection.take())
-            .flatten();
+        let noted = s.selection_assumed.take().and_then(|_| s.selection.take());
         s.run_on_held_row = s.ran && s.cursor == Cursor::Row && !s.draft;
         drop(s);
         if let Some(fields) = noted {
@@ -111,8 +109,9 @@ impl Session {
         let mut s = st.borrow_mut();
         if s.open {
             s.own_set_record.called(fields());
-        } else if s.selection_assumed {
+        } else if s.selection_assumed.is_some() {
             s.selection = Some(fields());
+            s.selection_assumed = Some(EarlierRecord::Unknown);
         }
     }
 
@@ -206,6 +205,11 @@ impl Session {
     /// makes the next form, or before it applies to the variable, and runs under the assumption (corpus PR 2701).
     pub(crate) fn note_unpinned_next_use(&self, st: &St) {
         self.note_left_row_read(st);
+        self.note_released_use(st);
+    }
+
+    /// A use of variable `st` after a run released its form.
+    pub(super) fn note_released_use(&self, st: &St) {
         if self.is_released(st) {
             assume(Assumption::DialogCloseRefused);
         }

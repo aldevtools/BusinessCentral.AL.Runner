@@ -3,14 +3,15 @@
 //! (`pages/page_var_view.rs` `hold_row_after_lookup_ok`). The mark is `RecordState::buffer_assumption`: a read of the buffer
 //! flags the test, the write of it does not, so a test that never reads the record stays clean.
 //!
-//! - A record a close wrote into is marked for the fields whose value the write changed ([`mark_changed`]): a read of
-//!   another field, `TestField` included, answers as without the write.
-//! - It starts with [`mark`] or [`mark_changed`] and travels with every clone of the state.
+//! - A record a close wrote into is marked for the fields where the earlier rule left another value ([`mark_differing`]): a
+//!   read of another field, `TestField` included, answers as without the assumption.
+//! - It starts with [`mark`] or [`mark_differing`] and travels with every clone of the state.
 //! - It ends with [`end`]: another whole record written into the buffer, or a row read into it ([`after_op`]).
 //! - A method that reads only the view or the table's metadata is no read of it ([`op_leaves_unread`]); a page that opens on the
 //!   record is one ([`note_read`]).
 
 use super::*;
+use crate::pages::EarlierRecord;
 use al_builtins::assumptions::Assumption;
 use al_builtins::value::{BufferAssumption, FieldSet};
 use al_builtins::value_codec::same_stored;
@@ -22,26 +23,30 @@ pub(crate) fn mark(d: &mut RecordState) {
     d.buffer_assumption = Some(HANDED_BACK.into());
 }
 
-/// `new` is about to be written into the buffer of `d`: the fields whose value it changes hold the assumption's answer,
-/// beside those an earlier hand back marked.
-pub(crate) fn mark_changed(d: &mut RecordState, new: &[Value]) {
-    let changed = FieldSet::Of(
-        (d.fields.iter().zip(new).enumerate())
-            .filter(|(_, (old, new))| !same_stored(old, new))
-            .map(|(pos, _)| pos)
-            .collect(),
-    );
-    if changed.is_empty() {
-        return;
-    }
-    if is_marked(d) {
-        BufferAssumption::mark(&mut d.buffer_assumption, HANDED_BACK, changed);
-    } else {
-        d.buffer_assumption = Some(BufferAssumption {
-            under: HANDED_BACK,
-            fields: changed,
-        });
-    }
+/// `new` goes into the buffer of `d`, where the rule before the assumption leaves `earlier`: the fields whose value differs hold
+/// the assumption's answer. Called before the write where `earlier` is the caller's record, which keeps the marks it has.
+pub(crate) fn mark_differing(d: &mut RecordState, new: &[Value], earlier: &EarlierRecord) {
+    let differing = |old: &[Value]| {
+        let pairs = old.iter().zip(new).enumerate();
+        FieldSet::Of(
+            pairs
+                .filter(|(_, (a, b))| !same_stored(a, b))
+                .map(|(pos, _)| pos)
+                .collect(),
+        )
+    };
+    let fields = match earlier {
+        EarlierRecord::Callers => differing(&d.fields),
+        EarlierRecord::Row(row) if row.len() == new.len() => {
+            end(d);
+            differing(row)
+        }
+        EarlierRecord::Row(_) | EarlierRecord::Unknown => {
+            end(d);
+            FieldSet::All
+        }
+    };
+    BufferAssumption::mark(&mut d.buffer_assumption, HANDED_BACK, fields);
 }
 
 /// `TestField` of a field the mark does not stand for, without an ErrorInfo to collect the failure in: a check that holds

@@ -331,16 +331,36 @@ impl Session {
         if !self.has_source(st) {
             return Ok(());
         }
-        let left_row = st.borrow().left_row_by_rule;
+        let before = st.borrow().row_before_action.clone();
+        let left_row = before.is_some();
         if left_row && self.runs_close_code(st) {
             assume(Assumption::ModalBuiltinOkCancelShapes);
         }
         if let Some((fields, assumed)) = self.record_after_close(st, action, via_action)? {
+            let earlier = (assumed || left_row).then(|| self.earlier_record(st, before, action, via_action));
             let mut s = st.borrow_mut();
             s.selection = Some(fields.into_vec());
-            s.selection_assumed = assumed || left_row;
+            s.selection_assumed = earlier;
         }
         Ok(())
+    }
+
+    /// The record the rule before the assumption leaves when page `st`, on `before` or on the row its Rec holds, closes: that row
+    /// after a LookupOK and after a Cancel of a lookup, else `Rec` as it was handed. `GetRecord` of a Page variable reads the row
+    /// after every close. LookupOK of a page without a row was refused (`hand_back_selection`).
+    fn earlier_record(&self, st: &St, before: Option<EarlierRecord>, action: &str, via_action: bool) -> EarlierRecord {
+        let s = st.borrow();
+        let variable = s.modal_run == ModalRun::Variable;
+        if !variable && action != "LookupOK" && !(action == "LookupCancel" && (via_action || s.field_run)) {
+            return EarlierRecord::Callers;
+        }
+        let shows = (s.cursor == Cursor::Row && !s.draft) || (s.draft && s.new_by_call);
+        match before {
+            Some(before) => before,
+            None if shows => EarlierRecord::Row(self.page_rec(st).borrow().fields.to_vec()),
+            None if variable || action == "LookupOK" => EarlierRecord::Unknown,
+            None => EarlierRecord::Callers,
+        }
     }
 
     /// The record the caller gets when page `st` closes, and whether it is an assumption; `None`: nothing to note, `GetRecord`
@@ -585,7 +605,7 @@ impl Session {
         if !cancelled || r.borrow().fields.len() != row.len() || Self::same_values(&r.borrow().fields, &row) {
             return;
         }
-        if st.borrow().selection_assumed {
+        if st.borrow().selection_assumed.is_some() {
             crate::records::handed_back::mark(&mut r.borrow_mut());
         } else {
             r.borrow_mut().unpinned_buffer = Some(
@@ -640,7 +660,7 @@ impl Session {
         // What a Page variable's run noted stays for its `GetRecord`; `handed` is then the variable's own copy.
         let for_get_record = {
             let s = st.borrow();
-            s.modal_run == ModalRun::Variable && s.selection_assumed
+            s.modal_run == ModalRun::Variable && s.selection_assumed.is_some()
         };
         let Some(r) = handed.as_ref().filter(|_| !for_get_record) else {
             return;
@@ -658,9 +678,10 @@ impl Session {
         // The test's Cancel of `Page.RunModal(0, Rec)` over a served empty view hands back the page's Rec (`empty_view_open.rs`).
         let left = || lookup_close.then(|| self.empty_open_hand_back(st)).flatten();
         // Its answer is pinned and known only once the page closed, so it goes before a noted record that is an assumption.
-        let picked = if st.borrow().selection_assumed {
+        let mut assumed = st.borrow_mut().selection_assumed.take();
+        let picked = if assumed.is_some() {
             let pinned = left();
-            st.borrow_mut().selection_assumed = pinned.is_none();
+            assumed = assumed.filter(|_| pinned.is_none());
             pinned.or(picked)
         } else {
             picked.or_else(left)
@@ -675,10 +696,9 @@ impl Session {
         };
         if r.borrow().fields.len() == fields.len() {
             // The read of the record flags the test, not this write (`records/handed_back.rs`). Values it held before say nothing.
-            if !st.borrow().selection_assumed {
-                crate::records::handed_back::end(&mut r.borrow_mut());
-            } else {
-                crate::records::handed_back::mark_changed(&mut r.borrow_mut(), &fields);
+            match assumed {
+                None => crate::records::handed_back::end(&mut r.borrow_mut()),
+                Some(earlier) => crate::records::handed_back::mark_differing(&mut r.borrow_mut(), &fields, &earlier),
             }
             r.borrow_mut().fields = fields.into();
             al_builtins::value::RecordState::copy_buffer_marks(r, &self.page_rec(st));

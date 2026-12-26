@@ -20,7 +20,12 @@ impl Session {
         // (corpus:"LT P129 Page Misc"/P129_GetRecord_AfterRunModalCancelledOnEmptyTable, corpus:"GRL PageVar Close Tests"/PageVar_Hidden_NonKey_New_TpOK);
         // otherwise it is the assumption.
         // So does the first GetRecord after a run released the form (R3_row_*_setrec_then_getrec).
-        self.note_unpinned_next_use(st);
+        // The mark of a noted record says itself which fields another rule answered.
+        if st.borrow().selection_assumed.is_some() {
+            self.note_released_use(st);
+        } else {
+            self.note_unpinned_next_use(st);
+        }
         if self.is_released(st) {
             self.construct_page(st)?;
         }
@@ -46,11 +51,12 @@ impl Session {
         // A lookup the test cancelled after its row had left the view (`note_left_record`).
         let left = {
             let s = st.borrow();
-            s.selection.clone().filter(|_| s.selection_assumed)
+            s.selection.clone().zip(s.selection_assumed.clone())
         };
-        if let Some(fields) = left {
-            self.replace_record_fields(dst, &mut dst.borrow_mut(), fields.into(), WholeWriter::Page);
-            crate::records::handed_back::mark(&mut dst.borrow_mut());
+        if let Some((fields, earlier)) = left {
+            let mut written = dst.borrow_mut();
+            self.replace_record_fields(dst, &mut written, fields.clone().into(), WholeWriter::Page);
+            crate::records::handed_back::mark_differing(&mut written, &fields, &earlier);
             return Ok(Value::Null);
         }
         crate::records::write_call_xrec::note_buffer_read(&src, None);

@@ -202,6 +202,25 @@ codeunit 61001 "RAC Mark Readers"
         R.TestField(Grp, 'C');
     end;
 
+    // The record keeps the blank key it had before the call, and the earlier rule wrote 'A' into it: the mark stands for a value
+    // that differs from the earlier rule's, not for one that differs from the record's old value.
+    [Test]
+    [HandlerFunctions('LeavesTheView')]
+    procedure Read_FieldThatKeepsItsBlank()
+    var
+        R: Record "RAC Row";
+    begin
+        Step := '';
+        Data.Rows(R, 'A');
+        Clear(R);
+        R.SetRange(Grp, 'C');
+        Which := 'A';
+        if Page.RunModal(Page::"RAC List", R) = Action::LookupOK then
+            Error('OBS LookupOK');
+        if R."Code" <> '' then
+            Error('OBS %1', Data.Show(R));
+    end;
+
     [Test]
     [HandlerFunctions('LeavesTheView')]
     procedure Read_TestFieldOfChangedField()

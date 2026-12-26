@@ -15,6 +15,18 @@ pub fn veto_error() -> al_builtins::native::AlError {
     }
 }
 
+/// The record a closed page leaves by the rule before assumption `modal-builtin-ok-cancel-shapes`, where the assumption's rule
+/// leaves another one. A read is under the assumption only where the two differ.
+#[derive(Debug, Clone)]
+pub enum EarlierRecord {
+    /// This row: the one the page showed.
+    Row(Vec<al_builtins::value::Value>),
+    /// `Rec` as the caller of `Page.RunModal(Id, Rec)` handed it.
+    Callers,
+    /// Refused, or not known.
+    Unknown,
+}
+
 /// The row and view of Rec when the running action of a list started: what `CurrPage.Close()` in that action puts back
 /// (`pages/close_in_action.rs`).
 #[derive(Debug, Clone)]
