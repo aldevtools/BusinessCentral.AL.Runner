@@ -102,12 +102,16 @@ fn run() -> CorpusRuntime {
 }
 
 fn run_with(runner: u32) -> CorpusRuntime {
+    run_source(SRC, runner)
+}
+
+fn run_source(source: &str, runner: u32) -> CorpusRuntime {
     CorpusRuntime::run_suites_with(
         vec![AppSource {
             id: "main".into(),
             name: "main".into(),
             dependencies: vec![],
-            files: vec![("main.al".into(), SRC.into())],
+            files: vec![("main.al".into(), source.into())],
         }],
         vec![al_sema::AppKind::Workspace],
         &[],
@@ -326,5 +330,42 @@ codeunit 50843 "Stopped OnRun"
             Outcome::NotRun(r) => assert!(r.contains("time limit"), "{}: {r}", t.test),
             o => panic!("{}: {o:?}", t.test),
         }
+    }
+}
+
+/// The missing-object error of a call the test method makes itself names the object that runs the test method. The cells
+/// (corpus:"MOC Missing Caller Tests"/Direct_XmlPort and the ones next to it) are measured under runner 130450 only, so under
+/// a runner codeunit of the user's own the code is known and a read of the text refuses, for each kind of object.
+#[test]
+fn under_a_runner_of_ones_own_the_missing_object_error_names_no_guessed_caller() {
+    let tests: String = [
+        ("Codeunit", "Codeunit.Run(80748)"),
+        ("Report", "Report.Run(80748)"),
+        ("Page", "Page.Run(80748)"),
+        ("Table", "Ref.Open(80748)"),
+    ]
+    .iter()
+    .map(|(kind, call)| {
+        format!(
+            "[Test] procedure {kind}Code() var Ref: RecordRef; begin asserterror {call}; if GetLastErrorCode() <> 'AL:MetadataNotFound' then Error(GetLastErrorCode()); end;\n\
+             [Test] procedure {kind}Text() var Ref: RecordRef; begin asserterror {call}; if GetLastErrorText() = '' then Error('no text'); end;\n"
+        )
+    })
+    .collect();
+    let source = format!("{SRC}\ncodeunit 50813 \"Caller Tests\"\n{{\nSubtype = Test;\n{tests}}}\n");
+    let runtime = run_source(&source, 50810);
+    for kind in ["Codeunit", "Report", "Page", "Table"] {
+        let of = |test: String| {
+            runtime.first_outcome(&CaseId {
+                codeunit: 50813,
+                name: test,
+            })
+        };
+        assert_eq!(of(format!("{kind}Code")), Outcome::Pass, "{kind}");
+        let text = of(format!("{kind}Text"));
+        assert!(
+            matches!(&text, Outcome::NotRun(why) if why.contains("under a test runner other than codeunit 130450")),
+            "{kind}: {text:?}"
+        );
     }
 }

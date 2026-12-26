@@ -1722,8 +1722,7 @@ fn run_version_inner(
             let run_emit_version;
             (license, run_emit_version) = build_facts(&u.build, &provision, args.cache_dir.as_deref())?;
             // ADR-084: `--no-deps` keeps main's missing-object text, whose emit version the run does not know (a reader of
-            // the text refuses, al-vm missing_object.rs). It never takes the number through assumption
-            // `missing-object-emit-version-from-artifact`, which only a run with the app layers did before.
+            // the text refuses, al-vm missing_object.rs). Only a run with the app layers takes the number.
             if !args.no_deps {
                 emit_version = run_emit_version;
             }

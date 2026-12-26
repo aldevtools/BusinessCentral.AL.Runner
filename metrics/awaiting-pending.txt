@@ -136,8 +136,6 @@ lookup-move-error-drops-refresh
 media-word-import-not-a-package
 media-word-package-rezipped
 media-zip-mime-export-kept
-missing-object-caller-nested
-missing-object-emit-version-from-artifact
 mode-actions-bound-to-earlier-open
 namespaced-enum-receiver
 new-line-empty-refresh-without-get-record

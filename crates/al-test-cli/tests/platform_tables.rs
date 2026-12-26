@@ -2453,8 +2453,8 @@ codeunit 50002 "H" { procedure Open(No: Integer) var RR: RecordRef; begin RR.Ope
     assert!(not_run(&o, "RecordUse").contains("ObsoleteState = Moved"));
 }
 
-/// The number in the missing-object text is the emit version of the run's build (al-vm `emit_version`; assumption
-/// `missing-object-emit-version-from-artifact`), here on the moved-table shape of
+/// The number in the missing-object text is the emit version of the run's build (al-vm `emit_version`;
+/// corpus:"LT P160 Emit Version"/MissingTablePageReport_SameNumber), here on the moved-table shape of
 /// `a_moved_table_has_no_all_obj_row_and_does_not_open`. Without the number the error is still raised on every build: a test
 /// that reads its code passes, one that reads its text is refused.
 #[test]
