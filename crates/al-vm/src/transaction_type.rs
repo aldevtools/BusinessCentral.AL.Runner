@@ -248,7 +248,7 @@ impl Session {
     }
 
     /// Whether the rules of the company open decide a set: while the session opens its company, and in the codeunit of a session a
-    /// company-open subscriber started (corpus:"LT CTX Tests", the CHILD part of the Session_ cells: a set to Update after a FindSet
+    /// company-open subscriber started (corpus-pr2655:"LT CTX Tests", the CHILD part of the Session_ cells: a set to Update after a FindSet
     /// of a row and after a FindSet under UpdLock raises).
     fn in_open_world(&self) -> bool {
         self.opening_company || (self.background_session && self.started_open.from_open > 0)

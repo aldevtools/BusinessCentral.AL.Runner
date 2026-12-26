@@ -117,7 +117,7 @@ pub(crate) struct HeldTx {
 /// The longest wait for a lock a cell measured (Session_IsoLock_LockSet: Sleep(3000) while the lock is held).
 const LONGEST_LOCK_WAIT_MS: i64 = 3000;
 
-/// The rank of a plain read of a table that holds a row, in the order the cells of corpus:"LT CTX Tests" made them (Read_COUNT_U,
+/// The rank of a plain read of a table that holds a row, in the order the cells of corpus-pr2655:"LT CTX Tests" made them (Read_COUNT_U,
 /// Read_FINDFIRST_U, Read_FINDLAST_U). `Some(0)`: a read after which each of them still started the transaction (a Get, a FindSet,
 /// an IsEmpty). `None`: a read no cell made before one of them.
 fn cache_rank(method: RecordOp, read: &Value) -> Option<u8> {
@@ -135,7 +135,7 @@ fn cache_rank(method: RecordOp, read: &Value) -> Option<u8> {
 impl Session {
     /// Whether a plain Count, FindFirst or FindLast, made at UpdateNoLocks by a company-open subscriber of a started session, is
     /// known to be one the server's data cache cannot answer: it goes to the database and starts the transaction. The first of each
-    /// did, the same read of a later session did not (corpus:"LT CTX Tests", the Read_ cells in their order; assumption
+    /// did, the same read of a later session did not (corpus-pr2655:"LT CTX Tests", the Read_ cells in their order; assumption
     /// `company-open-pending-transaction`). It is known only of a table that took its first row while the codeunit runs
     /// ([`al_data::memory::MemStore::first_reads`], `before`): every answer from before that row, whoever asked, was made of no
     /// row (the cell that runs first reads the table empty, then inserts the row). Notes the read for the later ones.
@@ -167,7 +167,7 @@ impl Session {
     }
 
     /// A plain Count or FindSet of a session an open subscriber started, on a table the starting session's transaction holds, reads
-    /// the committed rows and does not wait (corpus:"LT CTX Tests"/Session_Insert_ReadSet, Session_IsoLock_ReadSet): the watch of
+    /// the committed rows and does not wait (corpus-pr2655:"LT CTX Tests"/Session_Insert_ReadSet, Session_IsoLock_ReadSet): the watch of
     /// the held tables is set aside for it. A FindSet under UpdLock waits until that transaction ends (Session_IsoLock_LockSet).
     pub(crate) fn held_read_begins(
         &mut self,
@@ -274,7 +274,7 @@ impl Session {
     }
 
     /// The session started under [`Session::hold_open_tx`] ended: the open transaction goes on with what it held, on top of the rows
-    /// the session committed (corpus:"LT CTX Tests", the Session_IsoLock and Session_Insert cells). Whether the session is a
+    /// the session committed (corpus-pr2655:"LT CTX Tests", the Session_IsoLock and Session_Insert cells). Whether the session is a
     /// measured one: it wrote rows of other tables only and made no other read of a table the transaction holds than
     /// [`Session::held_read_begins`] lets through. One that waits did nothing.
     pub(crate) fn put_back_open_tx(&mut self, held: HeldTx) -> bool {
@@ -352,7 +352,7 @@ impl Session {
         }
         let storage_calls = self.take_storage_calls();
         let read_unknown = self.store.watch_window_end().is_some() || storage_calls.read(&unknown.storage);
-        // A subscriber that sleeps: the session opens after it (corpus:"LT CTX Tests", the Session_ cells). Whether the time counts
+        // A subscriber that sleeps: the session opens after it (corpus-pr2655:"LT CTX Tests", the Session_ cells). Whether the time counts
         // for a Timeout of the call is not measured.
         let slept = timeout && self.slept_in_test != before.slept_in_test;
         if read_unknown || self.started_open.endless || slept {
