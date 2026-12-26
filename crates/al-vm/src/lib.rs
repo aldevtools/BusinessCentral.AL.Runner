@@ -175,6 +175,7 @@ mod query_opening;
 mod query_reopen;
 mod query_save_as;
 mod raise_to;
+mod range_bounds;
 mod rdlc_fields;
 mod read_only_tables;
 mod recmeta;
