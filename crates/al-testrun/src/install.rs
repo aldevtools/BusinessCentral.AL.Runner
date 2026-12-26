@@ -29,6 +29,7 @@
 //! `ensure_facts`, `run_apps_under_test`, `not_ended_before_first_test`.
 
 use crate::install_ranks::{arranged_ranks, install_ranks};
+use crate::open_order_apps::{OpenOrder, by_apps};
 use crate::stability::MethodOrder;
 use crate::write_reach::{Bodies, Counted, WriteReach};
 use al_builtins::assumptions::Assumption;
@@ -1319,7 +1320,7 @@ pub(crate) fn company_open_subscribers(
 }
 
 /// One step of the sequence a company opens with ([`open_order`]).
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Opens {
     /// A Company Triggers subscriber (object, routine).
     Subscriber(usize, usize),
@@ -1336,18 +1337,18 @@ pub(crate) enum Opens {
 /// install session and in the test session (corpus:"LT IS9 Install Session Tests"/InstallSession_LogSequence_EventsAndInstallCode,
 /// corpus:"LT IS9 Install Session Tests"/TestSession_Control_CallsAndUserLogin).
 ///
-/// `by_apps` (the test session's company): the subscribers of apps under test that depend on one another in a chain run
-/// app by app in dependency order ([`crate::open_order_apps`]). The install session keeps the order by codeunit id for every
-/// app (assumption `install-company-triggers-all-apps`).
+/// `across_apps` (the test session's company and a started session's, [`crate::started_open`]): Microsoft's subscriber
+/// first, then app by app ([`crate::open_order_apps`]). The install session keeps the order by codeunit id for every app
+/// (assumption `install-company-triggers-all-apps`).
 pub(crate) fn open_order(
     lowered: &Lowered,
     events: &al_vm::events::Registry,
     keep: impl Fn(usize, &str) -> bool,
     (initialization, login): (bool, bool),
-    by_apps: bool,
-) -> Vec<Opens> {
+    across_apps: bool,
+) -> OpenOrder {
     let objs = &lowered.program.objects;
-    let mut out = Vec::new();
+    let mut out = OpenOrder::default();
     for (event, raise, own) in [
         ("oncompanyopen", initialization, Opens::Initialization),
         ("oncompanyopencompleted", login, Opens::Login),
@@ -1364,10 +1365,8 @@ pub(crate) fn open_order(
             slots.push((crate::login::LOGIN_RAISER, own));
         }
         slots.sort_by_key(|&(id, _)| id);
-        if by_apps {
-            crate::open_order_apps::by_dependencies(lowered, events, &mut slots);
-        }
-        out.extend(slots.into_iter().map(|(_, slot)| slot));
+        let assumed = (across_apps.then(|| by_apps(lowered, events, &mut slots))).flatten();
+        out.add(slots, assumed);
     }
     out
 }
@@ -1430,6 +1429,7 @@ fn installed_open_order(lowered: &Lowered, session: &Session, with_dependencies:
         (!with_dependencies, !with_dependencies),
         false,
     )
+    .steps
 }
 
 /// The login events of the installed apps under test, as raised in a company where the dependency apps' Company Triggers
@@ -1566,13 +1566,19 @@ impl CompanyOpenWrites {
     /// The tables whose reads and writes a test is watched for: those a subscriber wrote, those of `watched_login`,
     /// `own_login`, and those of `partner_login`.
     pub fn watched(&self) -> BTreeSet<u32> {
-        let mut out = self.tables.clone();
-        out.extend(self.held.iter().flat_map(|held| held.tables.iter().copied()));
-        out.extend(self.watched_login.iter().flat_map(|(t, _)| t.iter().copied()));
+        let mut out = self.refusing();
         out.extend(self.own_login.iter().copied());
         out.extend(self.held_sources().flat_map(|m| m.tables.iter().copied()));
         out.extend(self.partner_login.watched());
         out
+    }
+
+    /// The tables a test that touches one is refused for ([`Self::touched`]), but the partner logins': under Disabled isolation
+    /// none runs (`partner_login::subscribers`).
+    pub fn refusing(&self) -> BTreeSet<u32> {
+        let held = self.held.iter().flat_map(|held| held.tables.iter());
+        let login = self.watched_login.iter().flat_map(|(t, _)| t.iter());
+        self.tables.iter().chain(held).chain(login).copied().collect()
     }
 
     /// The sets of marks a test carries only when it sees what a step wrote: the held login's ([`HeldMarks`]) and the
@@ -1601,15 +1607,8 @@ impl CompanyOpenWrites {
             al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::LoginOwnRegistrationReadsAlone);
         }
         self.held_hit(hits, again);
-        let partner = self.partner_login.test_hit(read);
-        (hits.iter())
-            .find(|t| {
-                self.tables.contains(t)
-                    || self.held.as_ref().is_some_and(|held| held.tables.contains(t))
-                    || self.watched_login.as_ref().is_some_and(|(w, _)| w.contains(t))
-            })
-            .copied()
-            .or(partner)
+        let (partner, refusing) = (self.partner_login.test_hit(read), self.refusing());
+        (hits.iter()).find(|t| refusing.contains(t)).copied().or(partner)
     }
 
     /// Puts the OnRun's watch on `store`: the tables `also`, what the partner dependency apps' login subscribers left
@@ -1833,8 +1832,8 @@ fn open_test_session_company(
         .events
         .subscribers
         .get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".into()));
-    for slot in order {
-        let start = crate::company_open_marks::Followed::begin(session);
+    for (step, &slot) in order.steps.iter().enumerate() {
+        let start = crate::company_open_marks::Followed::begin(session, order.marks(step));
         let of_completed = match slot {
             Opens::Login => true,
             Opens::Subscriber(o, r) => completed.into_iter().flatten().any(|s| (s.object, s.routine) == (o, r)),

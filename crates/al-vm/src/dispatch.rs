@@ -458,7 +458,6 @@ impl Session {
                 .or_insert(0) += 1;
             let isolate = isolated && !self.store.has_uncommitted();
             let before = isolate.then(|| self.isolated_subscriber_save());
-            let phase = self.tx.phase;
             // A `var` argument that is a global of the publisher is the same variable as the subscriber's parameter.
             self.events.next_aliases = map
                 .iter()
@@ -554,9 +553,7 @@ impl Session {
                 Err(Signal::Error(e)) if isolate => {
                     // The subscriber's own transaction is gone with its writes since its last Commit (`isolated_commit.rs` owns what
                     // is put back, a nested one's too).
-                    let restored =
-                        self.isolated_subscriber_restore(isolated_frame.expect("frame pushed when isolating"));
-                    self.undo_isolated_subscriber(restored, phase);
+                    self.isolated_subscriber_failed(isolated_frame.expect("frame pushed when isolating"));
                     if keeps_after_error {
                         self.take_back_after_error(var_params, (&captions, &origins), args);
                     }
@@ -1282,10 +1279,9 @@ pub(crate) fn visit_orders(
         .map(|a| (0..apps.len()).any(|o| o != a && graph.direct(o).contains(&a)))
         .collect();
     let visit = |roots: Vec<usize>| dependency_walk(apps.len(), graph, &roots);
-    let mut all: Vec<usize> = (0..apps.len()).collect();
-    all.sort_by_key(|&a| key(a));
-    let mut tops: Vec<usize> = all.iter().copied().filter(|&a| !depended_on[a]).collect();
-    let by_id = visit(all);
+    let mut tops: Vec<usize> = (0..apps.len()).filter(|&a| !depended_on[a]).collect();
+    tops.sort_by_key(|&a| key(a));
+    let by_id = graph.walk_by_app_id(apps);
     let tops_by_id = visit(tops.clone());
     tops.sort_by_cached_key(|&a| (apps[a].publisher.to_lowercase(), key(a).to_string()));
     let tops_by_publisher = visit(tops);

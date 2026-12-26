@@ -35,6 +35,8 @@ pub(crate) type Saved = (MemStore, DemoWritten, TaskIds);
 pub(crate) struct IsolatedFrame {
     /// The save from its start: what its error puts back when no Commit ran while it ran.
     start: Saved,
+    /// `TxState::phase` at its start.
+    phase: crate::transactions::TxPhase,
     /// The save at the last Commit that ran while it ran.
     committed: Option<Box<Saved>>,
     /// `DemoWritten::notes` at its start: a later count is a demo write during the invocation.
@@ -68,6 +70,7 @@ impl Session {
             self.tx.tx_world += usize::from(own_world);
             self.events.isolated_subscribers.push(IsolatedFrame {
                 start,
+                phase: self.tx.phase,
                 committed: None,
                 demo_notes,
                 began_tx_at,
@@ -110,14 +113,22 @@ impl Session {
     /// What the error of the subscriber of `frame` puts back: the save of the last Commit that ran while it ran (corpus
     /// PR 2405, the H cells), else the save from its start. A demo table write during the invocation keeps the save from
     /// its start, as before (no cell).
-    pub(crate) fn isolated_subscriber_restore(&self, frame: IsolatedFrame) -> Saved {
+    fn isolated_subscriber_restore(&self, frame: IsolatedFrame) -> (Saved, crate::transactions::TxPhase) {
+        let phase = frame.phase;
         match frame.committed {
             Some(committed) if self.demo_written.notes() == frame.demo_notes => {
                 assume(Assumption::IsolatedSubscriberCommitKept);
-                *committed
+                (*committed, phase)
             }
-            _ => frame.start,
+            _ => (frame.start, phase),
         }
+    }
+
+    /// The subscriber of `frame` raised an error: its writes since its last Commit are gone, and the transaction is as at its
+    /// start.
+    pub(crate) fn isolated_subscriber_failed(&mut self, frame: IsolatedFrame) {
+        let (restored, phase) = self.isolated_subscriber_restore(frame);
+        self.undo_isolated_subscriber(restored, phase);
     }
 
     /// A transaction ended (`Session::note_tx_end`, after the store committed or rolled back); `commit`: by a commit. A

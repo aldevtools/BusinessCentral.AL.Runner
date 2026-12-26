@@ -363,6 +363,7 @@ fn fresh_login(
     let mut fresh = session_on(steps.engine, session_host(scratch), steps.own_session, Some(data), None);
     scratch.flags.apply(&mut fresh);
     enter_test_codeunit(&mut fresh, scratch, steps.object, steps.isolation);
+    started_sessions(&mut fresh, steps.lowered);
     let disabled = steps.isolation == TestIsolation::Disabled;
     let wrote = crate::install::login_work_date(steps.engine, steps.lowered, &mut fresh)
         .ok()
@@ -483,6 +484,13 @@ fn enter_test_codeunit(session: &mut Session, scratch: &Scratch, object: usize, 
     session.hub_disabled = isolation == TestIsolation::Disabled;
     session.set_isolation_codeunit(isolation == TestIsolation::Codeunit);
     session.enter_test_object(object);
+}
+
+/// What the sessions the codeunit starts open their company with. Only Disabled isolation starts one.
+fn started_sessions(session: &mut Session, lowered: &Lowered) {
+    if session.hub_disabled {
+        session.set_started_open(crate::started_open::plan(lowered, &session.engine.events));
+    }
 }
 
 /// Every test of the codeunit (`all`) not run, when the code that opens the company did not end (`not`). `--explain`:
@@ -835,7 +843,7 @@ fn run_codeunit_inner(
     let mut onrun_left: Option<Carried> = None;
     // The tables an earlier Disabled codeunit left rows in (`Scratch::leak`): a read of one is noted, and the codeunit
     // then runs again from what that codeunit left (`corpus.rs`).
-    let leak: BTreeSet<u32> = scratch.leak.as_deref().cloned().unwrap_or_default();
+    let leak: BTreeSet<u32> = super::carry_after::watch_left(&mut session, &scratch.leak, &company_open);
     scratch.login_tables = super::held_login::login_tables(session.login_held().as_deref());
     // The reach facts of a routine of this codeunit and the handler functions it names, for the writes of the Company
     // Triggers subscribers.
@@ -2072,6 +2080,7 @@ impl Steps<'_> {
         // What install code wrote is known only in part (ADR-046): the tests read it through the facts of this engine.
         crate::install::ensure_facts(self.engine, self.lowered, scratch.perturb.install_order);
         enter_test_codeunit(session, scratch, self.object, self.isolation);
+        started_sessions(session, self.lowered);
         skipped
     }
 

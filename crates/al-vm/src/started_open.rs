@@ -1,0 +1,341 @@
+//! The company open of a session `StartSession` starts: before its codeunit runs, the session raises Company Triggers
+//! OnCompanyOpen, the login's OnAfterLogin and OnCompanyOpenCompleted to the subscribers of the plan the runner made
+//! (al-testrun `started_open.rs`), as the test session does (corpus-pr2655:"LT COS Tests", assumption
+//! `started-session-company-open`). An error of an OnCompanyOpen subscriber makes `StartSession` return false. A subscriber the
+//! runner refuses, and every shape no cell measured, leaves the session as if no subscriber had run.
+//!
+//! Entry points: [`Session::set_started_open`], [`Session::set_started_open_unknown`], `Session::run_started_open` (called by `bgsession.rs`).
+
+use crate::Session;
+use al_builtins::assumptions::{Assumption, HitBits, add_hit_bits, assume, take_hit_bits};
+use al_builtins::native::Signal;
+use al_data::SnapshotStore;
+use al_data::memory::KeptState;
+
+/// One step of the open, in the order BC runs them.
+#[derive(Debug, Clone)]
+pub enum OpenStep {
+    /// A subscriber (object, routine) of OnCompanyOpen: they share one transaction.
+    Open(usize, usize),
+    /// A subscriber of OnCompanyOpenCompleted, isolated.
+    Completed(usize, usize),
+    /// The isolated event OnAfterLogin: its publisher routine and the subscribers it reaches.
+    Login {
+        publisher: (usize, usize),
+        subscribers: Vec<(usize, usize)>,
+    },
+}
+
+/// What earlier code left that nobody knows, so that a test that reads it is not run (al-testrun `carry_after.rs` `watch_left`).
+/// A company-open subscriber that reads it keeps main's answer: the session opens as if it had no subscriber.
+#[derive(Debug, Clone, Default)]
+pub struct UnknownState {
+    pub tables: std::collections::BTreeSet<u32>,
+    pub storage: crate::StorageSet,
+}
+
+/// What the sessions the running test codeunit starts open their company with.
+#[derive(Debug, Default)]
+pub struct StartedOpen {
+    plan: std::rc::Rc<[OpenStep]>,
+    unknown: std::rc::Rc<UnknownState>,
+    /// The last session started did not open its company: an OnCompanyOpen subscriber raised an error.
+    pub(crate) failed: bool,
+    /// How many of the sessions running now a company-open subscriber of a started session started.
+    pub(crate) from_open: usize,
+    /// A subscriber started sessions without an end ([`MAX_FROM_OPEN`]): the session the test started, and every one below it,
+    /// opens as if it had no subscriber.
+    pub(crate) endless: bool,
+    /// What every answer the running session keeps of its asks rests on ([`Session::asked_of_open`]): the open itself, while it
+    /// runs, and what it left that nothing carries its marks for.
+    pub(crate) asks: HitBits,
+    /// The tables (object index) whose trigger setup the open of the running session asked for: the answers end with the session
+    /// ([`Session::drop_open_asks`]).
+    pub(crate) asked: Vec<usize>,
+}
+
+/// The guard against a subscriber that starts a session each time, which never ends: with this many sessions open inside one
+/// another the next start gives main's answer for all of them. Not a value of BC.
+pub(crate) const MAX_FROM_OPEN: usize = 16;
+
+/// How the open of a started session ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Opened {
+    /// No subscriber ran, or what they did was undone.
+    NotRun,
+    Ran,
+    /// An OnCompanyOpen subscriber raised an error: the session does not start.
+    Failed,
+}
+
+/// The data of the session before the open, for the undo past a Commit ([`Session::undo_started_open`]).
+struct Before {
+    saved: crate::isolated_commit::Saved,
+    committed_row_version: i64,
+    isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
+    isolated_committed: std::collections::HashMap<(String, String), (String, bool, bool)>,
+    sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
+    autoinc: std::collections::HashMap<(String, u32), i64>,
+    media: std::collections::HashSet<[u8; 16]>,
+    media_sets: std::collections::HashMap<[u8; 16], Vec<[u8; 16]>>,
+    waited_ms: i64,
+    slept_in_test: i64,
+    work_date: Option<i32>,
+    language: i32,
+    trigger_setups: crate::globaltriggers::Asked,
+    /// What the test read so far: what an undone open read does not count.
+    watch: al_data::memory::WatchSaved,
+    storage_calls: crate::StorageCalls,
+}
+
+/// What the open transaction of a company-open subscriber holds, set aside while the session it starts runs
+/// ([`Session::hold_open_tx`]).
+pub(crate) struct HeldTx {
+    store: al_data::memory::MemStore,
+    /// Of the committed store the new session starts with: what it writes shows as a difference.
+    mutations: u64,
+    isolated_storage: std::collections::HashMap<(String, String), (String, bool, bool)>,
+    sequences: std::collections::HashMap<(String, String), crate::sessionops::Sequence>,
+}
+
+impl Session {
+    /// Whether a guarded static `XmlPort.Import` inside a TryFunction runs where a cell measured it: directly in one whose result
+    /// is used, in a company-open subscriber of a started session (corpus-pr2655:"LT COS Tests", the XMLPORT cells; assumption
+    /// `started-session-company-open`).
+    pub(crate) fn import_in_try_measured(&self) -> bool {
+        self.background_session && self.opening_company && self.used_try_in_this_world()
+    }
+
+    /// The tables the open transaction inserted rows into or locked. `None`: nothing is held, or a write other than an Insert.
+    fn held_tables(&self) -> Option<std::collections::BTreeSet<u32>> {
+        let open = &self.tx.open;
+        let mut tables: std::collections::BTreeSet<u32> = open.tables_inserted.iter().map(|t| t.0).collect();
+        let inserts_only = (open.writes.iter()).all(|w| w.kind == crate::state::TxWriteKind::Insert)
+            && self.store.tables_rolled_back_since(0) == tables
+            && !self.store.virtual_write_pending()
+            && open.deferred_insert.is_none();
+        tables.extend(open.locked_tables.iter().map(|l| l.table));
+        tables.extend(open.locks.isolation_lock_tables.iter().map(|t| t.0));
+        (inserts_only && !tables.is_empty()).then_some(tables)
+    }
+
+    /// A subscriber of OnCompanyOpen starts a session while its transaction holds inserted rows or locks: the new session starts
+    /// with the committed rows (corpus-pr2655:"LT COS Tests", the cells INSERT, LOCK, RILOCK, RRLOCK, REPEAT and RRILOCK with
+    /// SESSION; assumption `company-open-pending-transaction`). `None`: a shape no cell measured.
+    pub(crate) fn hold_open_tx(&mut self) -> Option<HeldTx> {
+        let rows_and_locks_only = self.events.isolated_subscribers.is_empty()
+            && self.isolated_storage == self.isolated_committed
+            && !self.sequence_step_open();
+        let tables = rows_and_locks_only.then(|| self.held_tables()).flatten()?;
+        let store = self.store.clone();
+        al_data::Store::rollback(&mut self.store);
+        self.store.watch_window(tables);
+        Some(HeldTx {
+            store,
+            mutations: self.store.mutations(),
+            isolated_storage: self.isolated_storage.clone(),
+            sequences: self.sequences.clone(),
+        })
+    }
+
+    /// The session started under [`Session::hold_open_tx`] ended: the open transaction goes on with what it held. Whether the
+    /// session is a measured one: it wrote nothing and reached no table the transaction holds.
+    pub(crate) fn put_back_open_tx(&mut self, held: HeldTx) -> bool {
+        let reached = self.store.watch_window_end().is_some();
+        let wrote = self.store.mutations() != held.mutations
+            || self.isolated_storage != held.isolated_storage
+            || self.sequences != held.sequences;
+        self.store.restore(held.store);
+        assume(Assumption::CompanyOpenPendingTransaction);
+        !reached && !wrote
+    }
+
+    /// The steps the sessions `StartSession` starts from now on open their company with (al-testrun `started_open::plan`).
+    pub fn set_started_open(&mut self, plan: Vec<OpenStep>) {
+        self.started_open.plan = plan.into();
+    }
+
+    /// What the sessions `StartSession` starts from now on must not read when they open their company.
+    pub fn set_started_open_unknown(&mut self, unknown: UnknownState) {
+        self.started_open.unknown = unknown.into();
+    }
+
+    /// Opens the company in the session just started. `value_used`: the caller uses what `StartSession` returns (a failed open
+    /// of a call that does not is not measured).
+    pub(crate) fn run_started_open(&mut self, value_used: bool) -> Opened {
+        let plan = self.started_open.plan.clone();
+        if plan.is_empty() {
+            return Opened::NotRun;
+        }
+        let storage_calls = self.take_storage_calls();
+        let before = Before {
+            saved: self.isolated_subscriber_save(),
+            committed_row_version: self.tx.committed_row_version,
+            isolated_storage: self.isolated_storage.clone(),
+            isolated_committed: self.isolated_committed.clone(),
+            sequences: self.sequences.clone(),
+            autoinc: self.autoinc.clone(),
+            media: self.media.objects.borrow().keys().copied().collect(),
+            media_sets: self.media.sets.borrow().clone(),
+            waited_ms: self.waited_ms,
+            slept_in_test: self.slept_in_test,
+            work_date: self.work_date,
+            language: self.global_language(),
+            trigger_setups: self.trigger_setups_asked(),
+            watch: self.store.watch_save(),
+            storage_calls,
+        };
+        let unknown = self.started_open.unknown.clone();
+        self.store.watch_window(unknown.tables.clone());
+        let counter = self.store.change_counter();
+        let hits = take_hit_bits();
+        let read_before = self.company_open_assumed.get();
+        let left = self.left_stamp();
+        self.opening_company = true;
+        let asks = self.started_open.asks;
+        self.started_open.asks = asks.with(Assumption::StartedSessionCompanyOpen);
+        let mut opened = Opened::Ran;
+        for step in plan.iter() {
+            opened = match (self.started_open_step(step), step) {
+                (Ok(()), _) => continue,
+                (Err(Signal::Error(_)), OpenStep::Open(..)) if value_used => Opened::Failed,
+                _ => Opened::NotRun,
+            };
+            break;
+        }
+        let storage_calls = self.take_storage_calls();
+        let read_unknown = self.store.watch_window_end().is_some() || storage_calls.read(&unknown.storage);
+        // A Sleep in a subscriber: neither the starter's time after it nor the Timeout of the call is measured.
+        if read_unknown || self.started_open.endless || self.slept_in_test != before.slept_in_test {
+            opened = Opened::NotRun;
+        }
+        if opened == Opened::Ran {
+            self.commit_before_completed_step();
+        }
+        self.opening_company = false;
+        self.started_open.asks = asks;
+        // Media of a session that ends with an error, and media an undo would have to take back, are not measured.
+        let media_made = self.media.objects.borrow().len() != before.media.len();
+        if opened == Opened::NotRun || (opened == Opened::Failed && media_made) {
+            self.undo_started_open(before);
+            self.company_open_assumed.set(read_before);
+            take_hit_bits();
+            add_hit_bits(hits);
+            return Opened::NotRun;
+        }
+        let known = &before.trigger_setups.0;
+        self.started_open.asked = (self.events.global_setups.keys().copied())
+            .filter(|t| !known.contains_key(t))
+            .collect();
+        self.add_storage_calls(&before.storage_calls);
+        self.add_storage_calls(&storage_calls);
+        // Before the marks: a row the error takes back is no reader's.
+        if opened == Opened::Failed && self.store.has_uncommitted() {
+            self.rollback_failed_run();
+        }
+        // A test sees of the open what it left: the rows, the globals of the SingleInstance codeunits and the filters in filter
+        // group 1 carry its marks to their readers, everything else marks the test.
+        let read = self.company_open_assumed.replace(read_before);
+        let marks = (take_hit_bits() | read).with(Assumption::StartedSessionCompanyOpen);
+        add_hit_bits(hits);
+        if self.left_in_session(&left, marks)
+            || opened == Opened::Failed
+            || media_made
+            || self.autoinc != before.autoinc
+        {
+            add_hit_bits(marks);
+            self.started_open.asks = asks | marks;
+        }
+        self.mark_tables_changed_since(counter, marks);
+        if self.isolated_storage != before.isolated_storage {
+            self.store.write_kept(KeptState::IsolatedStorage, marks);
+        }
+        if self.sequences != before.sequences {
+            self.store.write_kept(KeptState::NumberSequences, marks);
+        }
+        if opened == Opened::Ran {
+            self.fresh_started_tx();
+        }
+        opened
+    }
+
+    /// Whether the open left something besides rows that nothing carries `marks` for. The SingleInstance codeunits and the filters
+    /// in filter group 1 do: they are the started session's own, none is there when it opens, and they end with it.
+    fn left_in_session(&mut self, before: &crate::LeftStamp, marks: HitBits) -> bool {
+        let mut change = before.changed(&self.left_stamp());
+        let singles = std::mem::take(&mut change.singles).into_keys().collect();
+        let unmarked = self.mark_singles_held(&[(marks, Some(&singles))]);
+        self.global_group1.filters.mark(marks);
+        !change.is_empty() || unmarked != HitBits::EMPTY || self.last_error != Default::default()
+    }
+
+    /// The started session ended: BC keeps a trigger setup per session (`globaltriggers.rs`), and the test session never asked for
+    /// those of the open, so its next write of such a table asks, as if no subscriber had run. `starter`: the starter's own.
+    pub(crate) fn drop_open_asks(&mut self, starter: Vec<usize>) {
+        for t in std::mem::replace(&mut self.started_open.asked, starter) {
+            self.events.global_setups.remove(&t);
+        }
+    }
+
+    /// The marks of a company open in a started session that an answer the session keeps carries to who takes it later. `made`:
+    /// the marks its ask made.
+    pub(crate) fn asked_of_open(&self, made: HitBits) -> HitBits {
+        match made.has(Assumption::StartedSessionCompanyOpen) {
+            true => made | self.started_open.asks,
+            false => self.started_open.asks,
+        }
+    }
+
+    fn started_open_step(&mut self, step: &OpenStep) -> Result<(), Signal> {
+        match step {
+            &OpenStep::Open(o, r) => self.call_parameterless_subscriber(o, r),
+            &OpenStep::Completed(o, r) => {
+                self.commit_before_completed_step();
+                self.call_completed_subscriber(o, r)
+            }
+            OpenStep::Login { publisher, subscribers } => {
+                self.commit_before_completed_step();
+                self.raise_to(publisher.0, publisher.1, subscribers)
+            }
+        }
+    }
+
+    /// The session as it was before the open: its data, also what a subscriber committed, and the state a new session starts with
+    /// ([`Session::park_session`]).
+    fn undo_started_open(&mut self, before: Before) {
+        let (store, demo_written, tasks) = before.saved;
+        self.store.restore(store);
+        self.store.watch_put_back(before.watch);
+        self.add_storage_calls(&before.storage_calls);
+        self.demo_written.put_back(demo_written);
+        self.tasks.put_back(tasks);
+        self.media
+            .objects
+            .borrow_mut()
+            .retain(|id, _| before.media.contains(id));
+        *self.media.sets.borrow_mut() = before.media_sets;
+        self.isolated_storage = before.isolated_storage;
+        self.isolated_committed = before.isolated_committed;
+        self.sequences = before.sequences;
+        self.autoinc = before.autoinc;
+        self.waited_ms = before.waited_ms;
+        self.slept_in_test = before.slept_in_test;
+        self.tx.committed_row_version = before.committed_row_version;
+        self.work_date = before.work_date;
+        self.put_back_trigger_setups(before.trigger_setups);
+        if self.global_language() != before.language {
+            self.events.caption_context_revision += 1;
+            self.set_language(before.language);
+        }
+        self.park_session(self.session_id_override);
+        self.forget_refusal();
+    }
+
+    /// The codeunit of the started session starts with a new transaction.
+    fn fresh_started_tx(&mut self) {
+        self.tx = crate::TxState {
+            committed_row_version: self.tx.committed_row_version,
+            ..crate::TxState::fresh()
+        };
+    }
+}

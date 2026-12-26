@@ -226,6 +226,7 @@ impl Session {
             in_test_codeunit: _,
             isolation_from_hub: _,
             hub_disabled: _,
+            started_open: _,
             blob_saves: _,
             iso_min: _,
             runner_permission_step: _,

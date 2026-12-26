@@ -212,7 +212,7 @@ impl Session {
             return Ok(true);
         }
         // In the company open a locking RecordRef.ReadIsolation read of an earlier subscriber leaves a write transaction
-        // (corpus-pr2501:"LT COS Tests", assumption `company-open-pending-transaction`).
+        // (corpus-pr2655:"LT COS Tests", assumption `company-open-pending-transaction`).
         if self.opening_company
             && (self.tx.open.locks).first_unpinned_is(crate::state::UnpinnedLock::RecordRefReadIsolation)
         {
@@ -1003,7 +1003,7 @@ impl Session {
 
     /// Before a step of OnCompanyOpenCompleted in the company the test session opens: unlike OnCompanyOpen's
     /// subscribers, which share one transaction and its type, it starts with no write transaction, no lock, no started
-    /// transaction and the type UpdateNoLocks, what was pending committed (corpus-pr2501:"LT COS Tests", assumption
+    /// transaction and the type UpdateNoLocks, what was pending committed (corpus-pr2655:"LT COS Tests", assumption
     /// `company-open-pending-transaction`).
     pub fn commit_before_completed_step(&mut self) {
         use al_builtins::assumptions::{Assumption, assume};
