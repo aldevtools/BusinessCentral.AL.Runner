@@ -1118,7 +1118,8 @@ impl Session {
                 // count of 0, whether the table has rows of other documents or none (corpus branch al-runtime-rs-staging-r6962,
                 // corpus:"LT SFL Tests" SetSelectionFilter_LinkedPartOnNoRow_TableHasOtherRows, _TableEmpty
                 // `rec=95656/A/0 count=0 filters=Table ID: 95656, No.: A, Line No.: 0`; issue 6964). Marks are not pinned: none is set.
-                let linked_no_row = self.linked_part_on_no_row(st, &src, dst);
+                let mut linked_no_row = self.linked_part_on_no_row(st, &src, dst);
+                let mut link_values = Vec::new();
                 let mut empty_modal_worksheet = false;
                 if st.borrow().cursor != Cursor::Row && !linked_no_row && !self.closed_on_handler_set_record(st) {
                     // A page on no row because its table is empty selects nothing, and the record keeps no filter
@@ -1156,9 +1157,14 @@ impl Session {
                         if blank_rec && self.select_after_close_on_no_row(st, dst)? {
                             return Ok(Value::Null);
                         }
-                        return unsupported(
-                            "Page.SetSelectionFilter of a page on no row of a table that has rows (not pinned)",
-                        );
+                        if !self.closed_part_on_no_row_into_copy_of_rec(st, &src, dst) {
+                            return unsupported(
+                                "Page.SetSelectionFilter of a page on no row of a table that has rows (not pinned)",
+                            );
+                        }
+                        assume(Assumption::PartNoRowSelectionIntoCopy);
+                        linked_no_row = true;
+                        (_, link_values) = self.filter_stamps(st)?;
                     }
                     if Rc::ptr_eq(dst, &src) {
                         st.borrow_mut().selection_on_rec = true;
@@ -1205,6 +1211,9 @@ impl Session {
                 }
                 dst.borrow_mut().clear_filters();
                 self.replace_page_record(dst, &src);
+                for (field, value) in link_values {
+                    dst.borrow_mut().fields[field] = value;
+                }
                 // The primary key's fields alone get the filter, whatever the current key: a record with `SetCurrentKey(Grp, Name)` ends
                 // with `Id: 2` only and keeps its key (corpus:"LT P135 Sel Filter Tests":
                 // P135_SelFilter_FreshRecord_AndOtherFieldFilters `keyed`).
@@ -1467,6 +1476,57 @@ impl Session {
             let d = dst.borrow();
             d.marks.is_empty() && !d.marked_only && d.filters.is_empty()
         }
+    }
+
+    /// Whether SetSelectionFilter is called on a part `st` on no row, after its ListPlus host closed, into a copy `dst` of the part's
+    /// Rec `src` (`Sel.Copy(Rec)`: the same filters, no marks). BC filters each primary key field to the value Rec holds there: the
+    /// link's value, the value a filter of the test set, else the blank value; a link field outside the primary key gets no filter
+    /// (corpus-pr2906:"LT SFL Tests" Page_SetSelectionFilter_NoCurr_Open_ShptNoRow_InvRow `Key1: 1, Key2: '', Key3: 0`,
+    /// _BaseShape_Open_ShptNoRow_InvRow `Doc: '', Line No.: 0`, _PlainNoCurr_Open_FilterOtherLink_ShptRow_InvNoRow).
+    fn closed_part_on_no_row_into_copy_of_rec(&self, st: &St, src: &Rec, dst: &Rec) -> bool {
+        if st.borrow().cursor != Cursor::None || Rc::ptr_eq(src, dst) {
+            return false;
+        }
+        let Some((host, control)) = st.borrow().host.as_ref().and_then(|(h, i)| Some((h.upgrade()?, *i))) else {
+            return false;
+        };
+        let engine = self.engine();
+        let field_links = page_of(&engine, &host).controls[control]
+            .part_link
+            .as_ref()
+            .is_some_and(|l| l.entries.iter().all(|e| matches!(e, al_ir::LinkEntry::Field(..))));
+        let (d, s) = (dst.borrow(), src.borrow());
+        field_links
+            && !host.borrow().open
+            && self.modal_run_measured_with_part_on_no_row(&host)
+            && self.page_type(&host) == Some(&al_ir::PageType::ListPlus)
+            && !s.temporary
+            && !d.temporary
+            && d.marks.is_empty()
+            && !d.marked_only
+            && crate::records::same_filters(&d.filters, &s.filters)
+    }
+
+    /// Whether the runner answers the run of `host` with a part on no row as BC does: it closed with LookupOK, as every cell of
+    /// corpus-pr2906:"LT SFL Tests" does. Main's refusal stays for the cells whose trigger log differs from BC's:
+    /// - a part with OnAfterGetCurrRecord, which BC runs twice on no row at the open (*_SortKey_*; issue 11574);
+    /// - a filter of the test on a part with OnFindRecord, which BC asks `-` without a step back (*_NoCurr_* and *_BaseShape_*
+    ///   with a Filter);
+    /// - an action of the host before the OK, after which BC reads the parts once (*_Capture_*).
+    fn modal_run_measured_with_part_on_no_row(&self, host: &St) -> bool {
+        use super::pinned_shape::TestCall::Other;
+        let engine = self.engine();
+        let h = host.borrow();
+        let calls = |m: PageMethod| h.tree_calls.iter().filter(move |c| c.call == Other(m));
+        !h.tree_calls_unknown
+            && h.result.as_deref() == Some("LookupOK")
+            && calls(PageMethod::Invoke).filter(|c| c.part.is_none()).count() == 1
+            && page_of(&engine, host).controls.iter().enumerate().all(|(i, control)| {
+                let part = control.part_page.and_then(|o| engine.program.objects[o].page.as_ref());
+                let declares = |name: &str| part.is_some_and(|p| p.triggers.iter().any(|(n, _)| n == name));
+                !declares("onaftergetcurrrecord")
+                    && (!declares("onfindrecord") || calls(PageMethod::SetFilter).all(|c| c.part != Some(i)))
+            })
     }
 
     /// Filters `dst` on each primary key field to the value `from` holds there, in `dst`'s filter group.
