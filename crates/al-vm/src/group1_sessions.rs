@@ -64,6 +64,9 @@ struct Entry {
     /// A second variable changed the set, or an earlier test codeunit left it: every call that reads it runs through the
     /// assumption `group-one-filter-forms-other-variable`.
     by_rule: bool,
+    /// The set, or an earlier one of the entry, was written by [`Group1Set::Field`]; a page reads this
+    /// ([`Session::group1_refuse_field_written`]).
+    field_written: bool,
     made_in: MadeIn,
 }
 
@@ -90,6 +93,7 @@ struct ImagedEntry<F> {
     setter: Option<VarKind>,
     worker: WorkerReads,
     by_rule: bool,
+    field_written: bool,
     made_in: MadeIn,
 }
 
@@ -100,7 +104,7 @@ impl<F> ImagedEntries<F> {
         for (t, e) in &self.0 {
             let filters = e.filters.iter().map(&f).collect::<Option<Vec<G>>>()?;
             let (signature, setter, worker) = (e.signature.clone(), e.setter, e.worker);
-            let (by_rule, made_in) = (e.by_rule, e.made_in);
+            let (by_rule, field_written, made_in) = (e.by_rule, e.field_written, e.made_in);
             out.push((
                 *t,
                 ImagedEntry {
@@ -109,6 +113,7 @@ impl<F> ImagedEntries<F> {
                     setter,
                     worker,
                     by_rule,
+                    field_written,
                     made_in,
                 },
             ));
@@ -240,6 +245,7 @@ impl Group1Filters {
                         setter: e.setter,
                         worker: e.worker,
                         by_rule: e.by_rule,
+                        field_written: e.field_written,
                         made_in: e.made_in,
                     },
                 )
@@ -265,6 +271,7 @@ impl Group1Filters {
                     temporary_not_at_clears: None,
                     worker: e.worker,
                     by_rule: e.by_rule,
+                    field_written: e.field_written,
                     made_in: e.made_in,
                 };
                 (*t, entry)
@@ -375,6 +382,7 @@ impl Session {
             _ => own.cloned().collect(),
         };
         let by_rule = matches!(set, Group1Set::Field(_)) || old.is_some_and(|e| e.by_rule);
+        let field_written = matches!(set, Group1Set::Field(_)) || old.is_some_and(|e| e.field_written);
         // A set that lost its last filter stays, empty: a variable that still holds an old filter, the holder's copy
         // included, reads it and not its own (assumption `group-one-filter-forms-other-variable`, the stale-copy cells).
         if filters.is_empty() && old.is_none() {
@@ -399,6 +407,7 @@ impl Session {
             find_set_readers: Vec::new(),
             temporary_not_at_clears,
             by_rule,
+            field_written,
             made_in,
         };
         self.global_group1.filters.by_table.insert(table, entry);
@@ -437,6 +446,7 @@ impl Session {
                 temporary_not_at_clears: None,
                 worker: WorkerReads::None,
                 by_rule: true,
+                field_written: false,
                 made_in: MadeIn::Session,
             };
             true
@@ -760,6 +770,16 @@ impl Session {
             return self.group1_refusal(false, Group1Op::RowRead);
         }
         Ok(())
+    }
+
+    /// Refuses a page's row read where the set of `rec`'s table was written through a variable that did not hold it
+    /// ([`Group1Set::Field`]). The caller says which opens.
+    pub(crate) fn group1_refuse_field_written(&self, rec: &Rec) -> Result<(), Signal> {
+        let table = rec.borrow().table;
+        match self.global_group1.filters.by_table.get(&table) {
+            Some(e) if e.field_written => self.group1_refusal(e.taken_back(), Group1Op::RowRead),
+            _ => Ok(()),
+        }
     }
 
     /// A row read (FindSet or Next) the runtime makes itself: whether there was a row. `measured`: the reader is one the
