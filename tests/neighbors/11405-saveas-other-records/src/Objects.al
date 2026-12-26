@@ -226,3 +226,30 @@ report 50315 "SOR Processing"
     var
         Log: Codeunit "SOR Log";
 }
+
+report 50317 "SOR SaveValues"
+{
+    dataset
+    {
+        dataitem(Row; "SOR Row")
+        {
+            column(RowId; Id) { }
+        }
+    }
+
+    requestpage
+    {
+        SaveValues = true;
+
+        layout
+        {
+            area(Content)
+            {
+                field(ChoiceField; Choice) { }
+            }
+        }
+    }
+
+    var
+        Choice: Text;
+}

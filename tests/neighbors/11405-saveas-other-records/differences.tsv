@@ -36,6 +36,10 @@ SOR Static Tests::Extended_Xml_VariantRecord_Used	ASSUMED saveas-record-argument
 SOR Static Tests::Extended_Xml_VariantRecord_Statement	ASSUMED saveas-record-argument
 SOR Static Tests::Processing_Xml_VariantRecord_Used	ASSUMED saveas-record-argument
 SOR Static Tests::Processing_Xml_VariantRecord_Statement	ASSUMED saveas-record-argument
+SOR Static Tests::Word_Xml_RefOther_Filtered	ASSUMED saveas-record-argument
+SOR Static Tests::Word_Xml_RefOther_Temporary	ASSUMED saveas-record-argument
+SOR Static Tests::Word_Xml_VariantRecord_Filtered	ASSUMED saveas-record-argument
+SOR Static Tests::Word_Xml_VariantRecord_Temporary	ASSUMED saveas-record-argument
 SOR Static Tests::Rdlc_Xml_RefOther_Subscriber	ASSUMED saveas-record-argument
 SOR Static Tests::Word_Xml_RefOther_PendingRow	ASSUMED saveas-record-argument
 SOR Variable Tests::Word_Xml_RefOther_Used	ASSUMED saveas-record-argument
@@ -110,3 +114,4 @@ SOR Refused Tests::Variable_Processing_Xml_VariantText_Used	ASSUMED ran-after-re
 SOR Refused Tests::Variable_Processing_Xml_VariantText_Statement	ASSUMED ran-after-refused-step,saveas-record-argument
 SOR Refused Tests::Word_VariantRecord_AfterASave	ASSUMED ran-after-refused-step,saveas-record-argument
 SOR Refused Tests::Word_Html_RefOther_Parameters	ASSUMED ran-after-refused-step,saveas-record-argument
+SOR Refused Tests::SaveValues_VariantRecord_ThenASave	REFUSED a SaveAs with a Variant on a report variable whose request page has SaveValues

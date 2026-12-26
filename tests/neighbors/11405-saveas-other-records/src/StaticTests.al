@@ -537,6 +537,56 @@ codeunit 50321 "SOR Static Tests"
     end;
 
     [Test]
+    procedure Word_Xml_RefOther_Filtered()
+    var
+        Other: Record "SOR Other";
+        TempOther: Record "SOR Other" temporary;
+        Row: Record "SOR Row";
+    begin
+        Prepare('');
+        Other.SetRange(Id, 1);
+        RecRef.GetTable(Other);
+        Finish(Format(Report.SaveAs(Report::"SOR Word", '', ReportFormat::Xml, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure Word_Xml_RefOther_Temporary()
+    var
+        Other: Record "SOR Other";
+        TempOther: Record "SOR Other" temporary;
+        Row: Record "SOR Row";
+    begin
+        Prepare('');
+        RecRef.GetTable(TempOther);
+        Finish(Format(Report.SaveAs(Report::"SOR Word", '', ReportFormat::Xml, OutS, RecRef), 0, 9));
+    end;
+
+    [Test]
+    procedure Word_Xml_VariantRecord_Filtered()
+    var
+        Other: Record "SOR Other";
+        TempOther: Record "SOR Other" temporary;
+        Row: Record "SOR Row";
+    begin
+        Prepare('');
+        Row.SetRange(Id, 1);
+        V := Row;
+        Finish(Format(Report.SaveAs(Report::"SOR Word", '', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
+    procedure Word_Xml_VariantRecord_Temporary()
+    var
+        Other: Record "SOR Other";
+        TempOther: Record "SOR Other" temporary;
+        Row: Record "SOR Row";
+    begin
+        Prepare('');
+        V := TempOther;
+        Finish(Format(Report.SaveAs(Report::"SOR Word", '', ReportFormat::Xml, OutS, V), 0, 9));
+    end;
+
+    [Test]
     procedure Rdlc_Xml_RefOther_Subscriber()
     var
         Subscriber: Codeunit "SOR Subscriber";

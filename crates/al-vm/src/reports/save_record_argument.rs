@@ -55,7 +55,10 @@ impl Session {
         let Some(error) = call.record_ref.and_then(al_builtins::conv::variant_into_record_ref) else {
             return Ok(());
         };
-        let record = matches!(call.record_ref, Some(Value::Record(_)));
+        let record = match call.record_ref {
+            Some(Value::Record(rec)) => plain_record(&rec.borrow()),
+            _ => false,
+        };
         if !(record && report.is_some_and(|r| self.record_save_is_pinned(r, call))) {
             assumptions::assume(Assumption::SaveasRecordArgument);
         }
@@ -86,6 +89,11 @@ impl Session {
             if quit && schema.report().has_request_page {
                 return unsupported(
                     "a SaveAs with a Variant after CurrReport.Quit in OnInitReport of a report with a request page (not pinned)",
+                );
+            }
+            if self.object_saves_values(schema.object) {
+                return unsupported(
+                    "a SaveAs with a Variant on a report variable whose request page has SaveValues (when the stored values are read is not pinned)",
                 );
             }
             self.request_page_init_at_first_use(inst)?;
@@ -127,7 +135,7 @@ impl Session {
             let what = format!("Report.SaveAs as {}", call.format);
             self.refuse_layout_event_subscribers(schema, &what, &[], None, self.bound_at())?;
         }
-        let pinned = self.record_save_is_pinned(report, call);
+        let pinned = plain_record(&view.borrow()) && self.record_save_is_pinned(report, call);
         if call.by_variable {
             self.report_mark_started(inst, Started::SaveAs);
         } else {
@@ -174,7 +182,7 @@ impl Session {
 
     /// The calls and the report of corpus:"SXT SaveAs Other Table Tests"/SaveAs_OtherTable_RecordRef and its siblings: static, no
     /// parameters, Pdf or Xml, no open write transaction, English, corpus:report:"RXD Decl Word" (a Word layout, one data item, no
-    /// report trigger, no extension).
+    /// report trigger, no extension). The record itself: `plain_record`.
     fn record_save_is_pinned(&self, report: &ir::Report, call: RecordSave<'_>) -> bool {
         !call.by_variable
             && call.parameters.is_empty()
@@ -197,6 +205,11 @@ impl Session {
             _ => unpinned_text_error(&e.code, PROBE),
         }
     }
+}
+
+/// A record as the pinned calls hand it over: of a database table, without a filter, a mark or another view.
+fn plain_record(s: &al_builtins::value::RecordState) -> bool {
+    crate::records::plain_view(s) && s.filters.is_empty() && s.marks.is_empty()
 }
 
 /// The record of an open RecordRef.

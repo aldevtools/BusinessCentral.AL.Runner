@@ -615,4 +615,16 @@ codeunit 50323 "SOR Refused Tests"
         BindSubscription(Subscriber);
         Finish(Format(Report.SaveAs(Report::"SOR Word", '', ReportFormat::Pdf, OutS, RecRef), 0, 9));
     end;
+
+    [Test]
+    procedure SaveValues_VariantRecord_ThenASave()
+    var
+        SaveRpt: Report "SOR SaveValues";
+        Saved: Boolean;
+    begin
+        Prepare('VariantRecord');
+        asserterror SaveRpt.SaveAs('', ReportFormat::Xml, OutS, V);
+        Saved := SaveRpt.SaveAs('', ReportFormat::Xml, OutS);
+        Finish(Format(Saved, 0, 9));
+    end;
 }
