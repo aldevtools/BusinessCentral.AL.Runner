@@ -134,6 +134,14 @@ impl Session {
         Ok(back)
     }
 
+    /// Whether this window read lands on the first row as an open does, and whether it reads the rows again because the
+    /// test set the key or the order of a plain List (`note_sort_refill`), which is no open.
+    pub(super) fn take_refill_marks(st: &St) -> (bool, bool) {
+        let mut s = st.borrow_mut();
+        let sorted = std::mem::take(&mut s.sort_refill);
+        (std::mem::take(&mut s.landing_first) && !sorted, sorted)
+    }
+
     /// The extra read of `note_sort_refill`, before OnAfterGetCurrRecord.
     pub(super) fn read_once_more_after_sort(&mut self, st: &St) -> Result<(), Signal> {
         if std::mem::take(&mut st.borrow_mut().sort_reads_more) {

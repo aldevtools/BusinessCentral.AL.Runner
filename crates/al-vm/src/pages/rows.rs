@@ -463,8 +463,7 @@ impl Session {
         let mut keys = Vec::new();
         let mut walked = 0;
         let mut end_reached = false;
-        let sorted = std::mem::take(&mut st.borrow_mut().sort_refill);
-        let opening = std::mem::take(&mut st.borrow_mut().landing_first) && !sorted;
+        let (opening, sorted) = Self::take_refill_marks(st);
         // The list opens on a row its OnOpenPage left Rec on (`open_on_rec_moved_by_onopenpage`).
         let moved_open = st.borrow().open_reads_above;
         let backwards = st.borrow_mut().read_backwards.take();
