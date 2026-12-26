@@ -235,3 +235,65 @@ fn a_record_handed_back_by_a_cancelled_lookup_flags_at_its_read() {
     ];
     assert_eq!(flagged, expected.map(|(n, f)| (n.to_string(), f)));
 }
+
+/// Pages of the assumption's rule for which no cell measures an action that takes the row out of the view: a Card with code per
+/// row, with a part or with its own OnFindRecord, and a dialog with a repeater. They answer by the rule before the assumption.
+#[test]
+fn an_action_that_takes_the_row_out_keeps_the_earlier_rule_where_no_cell_measures_the_page() {
+    let page = |id: u32, name: &str, page_type: &str, content: &str, code: &str| {
+        format!(
+            "page {id} \"{name}\" {{ PageType = {page_type}; SourceTable = \"LNR Row\";
+               layout {{ area(Content) {{ {content} }} }}
+               actions {{ area(Processing) {{
+                 action(DoDel) {{ trigger OnAction() var R: Record \"LNR Row\"; begin R.Get(Rec.\"No.\"); R.Delete(); CurrPage.Update(false); end; }}
+                 action(DoOut) {{ trigger OnAction() var R: Record \"LNR Row\"; begin R.Get(Rec.\"No.\"); R.Grp := 'Y'; R.Modify(); CurrPage.Update(false); end; }} }} }}
+               {code} var N: Integer; }}\n"
+        )
+    };
+    let fields = "group(G) { field(\"No.\"; Rec.\"No.\") { } }";
+    let pages = [
+        page(62721, "LNR Row Code", "Card", fields, "trigger OnAfterGetRecord() begin N += 1; end;"),
+        page(62722, "LNR Row Dialog", "StandardDialog", "repeater(G) { field(\"No.\"; Rec.\"No.\") { } }", ""),
+        page(
+            62723,
+            "LNR Part Card",
+            "Card",
+            "group(G) { field(\"No.\"; Rec.\"No.\") { } } part(P; \"LNR Part\") { }",
+            "",
+        ),
+        "page 62724 \"LNR Part\" { PageType = CardPart; SourceTable = \"LNR Row\"; layout { area(Content) { field(\"No.\"; Rec.\"No.\") { } } } }\n".into(),
+    ]
+    .concat();
+    let test = |name: &str, page: &str, action: &str| {
+        format!(
+            "[Test] [HandlerFunctions('{name}H')] procedure {name}() var R: Record \"LNR Row\"; begin
+               R.DeleteAll(); R.\"No.\" := 'A'; R.Grp := 'X'; R.Insert(); R.SetRange(Grp, 'X');
+               if Page.RunModal(Page::\"{page}\", R) = Action::None then Error('answer');
+               Error('%1/%2', R.\"No.\", R.Grp); end;
+             [ModalPageHandler] procedure {name}H(var P: TestPage \"{page}\") begin P.{action}.Invoke(); end;\n"
+        )
+    };
+    let tests = [
+        test("RowCodeDel", "LNR Row Code", "DoDel"),
+        test("RowCodeOut", "LNR Row Code", "DoOut"),
+        test("DialogDel", "LNR Row Dialog", "DoDel"),
+        test("DialogOut", "LNR Row Dialog", "DoOut"),
+        test("PartDel", "LNR Part Card", "DoDel"),
+        test("PartOut", "LNR Part Card", "DoOut"),
+    ]
+    .concat();
+    let src = format!("{OBJECTS}\n{pages}codeunit 62720 T {{ Subtype = Test;\n{tests} }}");
+    let answers: Vec<(String, String, bool)> = al_testkit::outcomes_and_marks_alone_in(&src, "T")
+        .into_iter()
+        .map(|(name, outcome, marks)| {
+            let Outcome::Fail(text) = outcome else {
+                panic!("{name}: {outcome:?}")
+            };
+            let rec = text.lines().next().unwrap_or_default().to_string();
+            (name, rec, marks.contains(&ModalBuiltinOkCancelShapes))
+        })
+        .collect();
+    for (name, rec, flagged) in answers {
+        assert_eq!((rec.as_str(), flagged), ("A/X", false), "{name}");
+    }
+}

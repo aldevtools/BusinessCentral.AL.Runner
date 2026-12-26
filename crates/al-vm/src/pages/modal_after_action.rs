@@ -10,38 +10,77 @@ use al_builtins::page_op::PageMethod;
 use al_builtins::value_codec;
 
 impl Session {
-    /// After an action, whether modal page `st` left the row it stood on here. Measured (matrix `record-after-close`, corpus PR 2804)
-    /// for a List and a Worksheet with a repeater, a Card and a Document without one, and a ListPlus and a page without PageType
-    /// with and without one, that have no parts and no row triggers and whose filters the action left alone; any other page, and a
-    /// deleted row with rows left beside it, goes on to `settle_after_action`. A page without a repeater does as the Card.
+    /// Whether page `st` is of a shape the matrix `record-after-close` (corpus PR 2804) measured after an action that took its row out
+    /// of the view: a List or Worksheet with a repeater, a Card or Document without one, a ListPlus or a page without PageType with
+    /// or without one, that has no part, finds its rows by its view and runs no code per row.
+    fn left_row_page(&self, st: &St) -> bool {
+        let (page_type, no_parts) = {
+            let s = st.borrow();
+            let page_type = self.engine.object_facts[s.object as usize].page_type_lower();
+            (page_type, s.parts.is_empty() && s.hidden_parts.is_empty())
+        };
+        let repeater = self.has_own_repeater(st);
+        let type_measured = match page_type {
+            "" | "listplus" => true,
+            "card" | "document" => !repeater,
+            "list" | "worksheet" => repeater,
+            _ => false,
+        };
+        type_measured
+            && no_parts
+            && !self.declares(st, "onfindrecord")
+            && !self.declares(st, "onnextrecord")
+            && !self.runs_record_triggers(st)
+    }
+
+    /// Whether the rule for the row a modal page left by an action covers page `st` after the running action: a measured page
+    /// whose filters and marks the action left alone. Every other one keeps `settle_after_action` and the close before the rule.
+    fn left_row_rule(&self, st: &St) -> bool {
+        self.left_row_page(st)
+            && self.modal_record_rule(st)
+            && !Self::shows_marked_view(st)
+            && !self.view_changed_by_action(st)
+    }
+
+    /// Notes that the running action took the row of page `st` out of its view where no cell measures the record its caller gets
+    /// then: `modal_record_rule` is off until the next open. A StandardDialog without a repeater stays on its row and is measured
+    /// (cells D_*_ActOut and D_*_ActDel of the matrix).
+    fn note_left_row_unmeasured(&mut self, st: &St) -> Result<(), Signal> {
+        let dialog_measured = {
+            let engine = self.engine();
+            engine.object_facts[st.borrow().object as usize].page_type_lower() == "standarddialog"
+                && !self.has_own_repeater(st)
+        };
+        if dialog_measured || self.left_row_page(st) || !self.modal_record_rule(st) {
+            return Ok(());
+        }
+        let rec = self.page_rec(st);
+        let view = self.view_at_close(st, &rec);
+        view.borrow_mut().position = None;
+        let left = !matches!(self.settled_row(&view)?, SettledRow::InView);
+        st.borrow_mut().left_row_unmeasured = left;
+        Ok(())
+    }
+
+    /// After an action, whether modal page `st` left the row it stood on here, by `left_row_rule`. Any other page, and a deleted row
+    /// with rows left beside it, goes on to `settle_after_action`. A page without a repeater does as the Card.
     ///
     /// `CurrPage.SaveRecord()` without an Update leaves a List or Worksheet on its row while the view has another one.
     pub(super) fn modal_page_left_its_row(&mut self, st: &St) -> Result<bool, Signal> {
         let on_row = {
             let s = st.borrow();
-            s.open && s.cursor == Cursor::Row && !s.draft && s.parts.is_empty()
+            s.open && s.cursor == Cursor::Row && !s.draft
         };
-        let own_rows = self.declares(st, "onfindrecord") || self.declares(st, "onnextrecord");
-        if !on_row
-            || own_rows
-            || !self.modal_record_rule(st)
-            || self.runs_record_triggers(st)
-            || Self::shows_marked_view(st)
-            || self.view_changed_by_action(st)
-        {
+        if !on_row {
+            return Ok(false);
+        }
+        if !self.left_row_rule(st) {
+            self.note_left_row_unmeasured(st)?;
             return Ok(false);
         }
         let engine = self.engine();
         let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
         let card = !self.has_own_repeater(st);
-        let measured = match page_type {
-            "" | "listplus" => true,
-            "card" | "document" => card,
-            _ => !card,
-        };
-        if !measured {
-            return Ok(false);
-        }
         let rec = self.page_rec(st);
         let stored = self.stored_row(&rec)?;
         // The page stayed on the stored row and read it again; a deleted one it left by `settle_after_action`.
@@ -144,7 +183,7 @@ impl Session {
     }
 
     /// The close of a Card whose row an action deleted, or whose view it left empty. The caller of a modal Card gets what a Cancel
-    /// hands back there, or the row the Card moved to, and the action of a page that closes itself.
+    /// hands back there, or the row the Card moved to, and the action of a page that closes itself, where `left_row_rule` covers it.
     pub(super) fn card_closes_itself(&mut self, st: &St) -> Result<(), Signal> {
         let parts: Vec<St> = st.borrow().parts.iter().map(|(_, c)| c.clone()).collect();
         if parts
@@ -155,7 +194,7 @@ impl Session {
         }
         let engine = self.engine();
         let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
-        let one_record = self.modal_record_rule(st) && Self::reads_one_record(page_type);
+        let one_record = Self::reads_one_record(page_type) && self.left_row_rule(st);
         // `Page.RunModal(Id, Rec)` as a statement hands nothing back; its page reads the record by its key all the same.
         let measured = one_record && !st.borrow().statement_run;
         let mut left = None;

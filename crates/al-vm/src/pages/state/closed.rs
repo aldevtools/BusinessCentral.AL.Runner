@@ -271,6 +271,7 @@ closed_check! {
     lookup_set_in_open: !*lookup_set_in_open,
     set_record_after_close: !*set_record_after_close,
     row_before_action: row_before_action.is_none(),
+    left_row_unmeasured: !*left_row_unmeasured,
     ran_non_modal: !*ran_non_modal,
     row_before_write: row_before_write.is_none(),
     part_refind_forward: !*part_refind_forward,

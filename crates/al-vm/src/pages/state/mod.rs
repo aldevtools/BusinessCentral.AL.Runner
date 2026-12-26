@@ -1120,6 +1120,8 @@ pub struct PageState {
     /// An action of this run left the page off the row it stood on, or closed it, where the page stayed on the row before the
     /// measured rule (`modal_after_action.rs`): the row it stayed on. What shows another value runs under the assumption.
     pub row_before_action: Option<EarlierRecord>,
+    /// An action of this run took the row out of the view on a page no cell measures that for (`modal_after_action.rs`).
+    pub left_row_unmeasured: bool,
     /// A `Run` of the page variable since its page last opened (`closed_on_no_row.rs`).
     pub ran_non_modal: bool,
     /// The fields of a part's Rec when the test's last SetValue on it began (`control_set_value`).
