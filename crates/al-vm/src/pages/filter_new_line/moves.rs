@@ -1,6 +1,6 @@
 //! Moves and `New()` on the page of `FilterLine` (`list-header-filter-new-line`; the E cells and the `_Last`, `_Previous` and
-//! `_New` cells of corpus pull request 2830): Last, Previous and `New()` from the new-row line, and the moves of a page that
-//! stayed on its row because it does not know the end of its view. Every other move goes on in `page_move_inner`. Entry
+//! `_New` cells of corpus pull request 2830): Last, Previous and `New()` from the new-row line, and the moves between the rows
+//! held of a page that does not know both ends of its view. Every other move goes on in `page_move_inner`. Entry
 //! points: `filter_line_move_rule` (by `filter_line_call_begins`), `filter_line_move` (by `page_move_inner`) and
 //! `filter_line_new` (by `test_page_op`).
 
@@ -30,6 +30,7 @@ impl Session {
             return Ok(None);
         };
         let eof = st.borrow().window.eof;
+        let whole = eof && st.borrow().window.from_start;
         if line.cursor.is_none() {
             let shows = if how == Last { 2 } else { 0 };
             return Ok(match how {
@@ -55,7 +56,8 @@ impl Session {
                 let row = self.view_from_held(&rec, &last, load_size())?;
                 return Ok(row.map(ClientMove::LoadThenLast));
             }
-            Next if !eof && at + 1 < rows => at + 1,
+            Next if !whole && at + 1 < rows => at + 1,
+            Previous if !whole && at > 0 => at - 1,
             First if !eof && at > 0 && st.borrow().window.from_start => 0,
             _ => return Ok(None),
         };
