@@ -309,9 +309,10 @@ impl Session {
                     "datacaptionfields",
                 ],
             )
-            // With InsertAllowed, ModifyAllowed or DeleteAllowed the first instance's OnOpenPage reads Editable() No in BC
+            // With InsertAllowed, ModifyAllowed or DeleteAllowed the first instance's OnOpenPage (and maybe OnInit) reads
+            // Editable() No in BC
             // (TestField_Lookup_FixedList_OpensTwoInstances) and Yes here.
-            && (page.triggers.iter().all(|(n, _)| n != "onopenpage")
+            && (page.triggers.iter().all(|(n, _)| n != "onopenpage" && n != "oninit")
                 || !engine.program.objects[page_object].properties.iter().any(|(k, _)| {
                     ["insertallowed", "modifyallowed", "deleteallowed"]
                         .iter()
