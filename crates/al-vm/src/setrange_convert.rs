@@ -14,6 +14,9 @@
 //! guid-field-text-filter, corpus PR 2022; `GUID_TEXT_ROWS`). A pair of types they do not measure keeps that conversion.
 //! One typed Boolean given to `FieldRef.SetRange(X)` or `FieldRef.SetFilter('%1', X)` is pinned for the six field types of
 //! `typed_boolean_into_field` (`typed_boolean_call`); a Boolean in any other shape keeps the answer it had.
+//! A text with a letter into a number field raises in more calls than those cells (`no_number`, al-runner issue 9263).
+
+mod no_number;
 
 use crate::Session;
 use al_builtins::assumptions::{Assumption, assume};
@@ -614,7 +617,7 @@ impl Session {
                 && f.id < 2_000_000_000
                 && measured_call(at, &f.ty, state(), pair)
         };
-        for v in values.iter_mut() {
+        for (i, v) in values.iter_mut().enumerate() {
             // A Boolean in any other shape goes on below, as before.
             if let Some(converted) = self.typed_boolean_cell(v, &t, pos)
                 && measured(Pair::TypedBoolean)
@@ -635,7 +638,16 @@ impl Session {
                 }
                 _ => (Pair::Pr1552, None),
             };
-            match self.setrange_cell(v, &f.ty, at) {
+            let cell = self.setrange_cell(v, &f.ty, at);
+            // A cell of corpus PR 1552 goes first: it runs through its own entry.
+            if i == 0
+                && matches!(cell, Some(Cell::Convert(_) | Cell::Unmeasured))
+                && !(matches!(cell, Some(Cell::Convert(_))) && measured(pair))
+                && let Some(e) = self.text_with_letter_error(v, &f.ty, &rec.borrow(), at, text)
+            {
+                return Err(e);
+            }
+            match cell {
                 None | Some(Cell::MainEveryShape) => {}
                 // Main's answer, measured by the open probe alone.
                 Some(Cell::Main(entry)) if measured(pair) => assume(entry),
