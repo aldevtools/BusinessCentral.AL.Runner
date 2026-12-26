@@ -105,8 +105,9 @@ codeunit 51607 "NR Test"
     procedure Run(): Text
     var Head: Record "NR Head"; Line: Record "NR Line"; Log: Codeunit "NR Log"; Host: TestPage "NR Host"; R: Text; i: Integer;
     begin
+        for i := 1 to @BEFORE@ do begin Head."No." := 'A' + Format(i); Head.Total := 1; Head.Insert(false); end;
         for i := 1 to @HEADS@ do begin Head."No." := 'H' + Format(i); Head.Total := 1; Head.Insert(false); end;
-        for i := 1 to 3 do begin
+        for i := 1 to @ROWS@ do begin
             Line."Doc No." := 'H1'; Line."Line No." := i * 10000; Line.Item := 'R' + Format(i); Line.Qty := i; Line.Insert(false);
         end;
         Log.Setup(@SAVE@, '@FLAGS@');
@@ -141,7 +142,12 @@ const OTHER_FIND: &str = r#"trigger OnFindRecord(Which: Text): Boolean var Found
 /// One page set and one run of it.
 struct Cell {
     host: &'static str,
+    /// `H1` and the rows after it in key order.
     host_rows: u8,
+    /// Rows before `H1` in key order: the host stands on a later row.
+    host_before: u8,
+    /// Stored rows of the part.
+    part_rows: u8,
     both: bool,
     /// The part has OnAfterGetCurrRecord.
     agcr: bool,
@@ -157,6 +163,8 @@ struct Cell {
 const CARD_BOTH: Cell = Cell {
     host: "Card",
     host_rows: 1,
+    host_before: 0,
+    part_rows: 3,
     both: true,
     agcr: true,
     other: None,
@@ -191,6 +199,8 @@ fn run(c: Cell) -> Result<Value, Signal> {
         .replace("@BOTH@", if c.both { "UpdatePropagation = Both;" } else { "" })
         .replace("@PARTS@", parts)
         .replace("@HEADS@", &c.host_rows.to_string())
+        .replace("@BEFORE@", &c.host_before.to_string())
+        .replace("@ROWS@", &c.part_rows.to_string())
         .replace("@SAVE@", if c.save { "true" } else { "false" })
         .replace("@FLAGS@", c.flags)
         .replace("@STAND@", &"Host.Other.Next(); ".repeat(usize::from(c.other_row - 1)));
@@ -348,7 +358,7 @@ fn another_part_without_current_read_runs_on_find_record_from_its_later_row() {
     );
 }
 
-/// Not measured: refused, as on main.
+/// Not measured (a view of three rows): refused, as on main.
 #[test]
 fn gate_a_refused_insert_beside_a_second_part_without_both_keeps_main() {
     let r = run(Cell {
@@ -384,26 +394,81 @@ fn gate_a_part_without_current_read_with_both_and_update_true_keeps_main() {
     );
 }
 
-/// Not measured: main's log (no O.* and B.* reads).
+/// Not measured (a later row of a host view longer than one load): main's log, the last row as xRec and no O.* and B.* reads.
 #[test]
 fn gate_an_unpinned_host_with_a_changed_row_does_not_read_other_parts() {
+    let got = log(Cell {
+        host: "Worksheet",
+        host_before: 30,
+        host_rows: 15,
+        other: Some(OTHER_AGCR),
+        save: false,
+        flags: "ITEM HOST",
+        ..CARD_BOTH
+    });
+    let steps: Vec<&str> = got.split('|').collect();
     assert_eq!(
-        log(Cell {
-            host: "Worksheet",
-            host_rows: 2,
-            other: Some(OTHER_AGCR),
-            save: false,
-            flags: "ITEM HOST",
-            ..CARD_BOTH
-        }),
-        concat!(
+        steps[..2],
+        [
             "L.AGCR(0  q=0 x=30000)",
-            "|L.V(0 NEW x=R3) L.V.end(0 NEW) H.AGR(t=2 x.t=1) H.AGCR(t=2 x.t=1)",
-            "|line=0 item=NEW qty=0",
-            "|L.Q(0 NEW q=7)",
-            "|line=0 item=NEW qty=7",
-            "|L.INSR(15000 NEW q=7) T.INS(15000 NEW q=7)",
-            "|rows 10000:R1:1 15000:NEW:7 20000:R2:2 30000:R3:3 H1:t=2 H2:t=1"
+            "L.V(0 NEW x=R3) L.V.end(0 NEW) H.AGR(t=2 x.t=1) H.AGCR(t=2 x.t=1)",
+        ]
+    );
+}
+
+/// `A_Worksheet_R1of45_Both_Row1_UF_Ins_Same`: the rows of the first load, then the row twice.
+#[test]
+fn a_list_host_reads_the_rows_of_its_first_load() {
+    let got = log(Cell {
+        host: "Worksheet",
+        host_rows: 45,
+        save: false,
+        flags: "ITEM",
+        ..CARD_BOTH
+    });
+    let reads = "H.AGR(t=1 x.t=1) ".repeat(22);
+    assert_eq!(
+        got.split('|').nth(1),
+        Some(format!("L.V(0 NEW x=) L.V.end(0 NEW) {reads}H.AGCR(t=1 x.t=1)").as_str())
+    );
+}
+
+/// `A_Worksheet_R3of4_Both_Row1_UT_Ins_Chg`: the row, the rows after it, the row, the rows before it, the row twice.
+#[test]
+fn a_list_host_on_a_later_row_reads_the_rows_around_it() {
+    let got = log(Cell {
+        host: "Worksheet",
+        host_before: 2,
+        host_rows: 2,
+        flags: "ITEM HOST",
+        ..CARD_BOTH
+    });
+    let mut steps = got.split('|');
+    assert_eq!(steps.next(), Some("L.AGCR(0  q=0 x=0)"));
+    assert!(
+        steps.next().is_some_and(|item| item.contains(concat!(
+            "L.V.end(15000 NEW) H.AGR(t=2 x.t=1) H.AGR(t=1 x.t=2) H.AGR(t=2 x.t=1) H.AGR(t=1 x.t=2) ",
+            "H.AGR(t=1 x.t=1) H.AGR(t=2 x.t=1) H.AGR(t=2 x.t=2) H.AGCR(t=2 x.t=1) L.AGR(15000"
+        ))),
+        "{got}"
+    );
+}
+
+/// `D_LinkAgcr_Document_Same`: the refused insert moves to the row below; the second part reads nothing.
+#[test]
+fn a_refused_insert_beside_a_second_part_without_both_moves_to_the_row_below() {
+    let got = log(Cell {
+        host: "Document",
+        part_rows: 1,
+        both: false,
+        other: Some(OTHER_AGCR),
+        flags: "ITEM DENY",
+        ..CARD_BOTH
+    });
+    assert_eq!(
+        got.split('|').nth(1),
+        Some(
+            "L.V(0 NEW x=) L.INSR(20000 NEW q=0) L.V.end(20000 NEW) L.AGR(10000 R1 q=1 x=0) L.AGR(10000 R1 q=1 x=10000) L.AGCR(10000 R1 q=1 x=20000)"
         )
     );
 }

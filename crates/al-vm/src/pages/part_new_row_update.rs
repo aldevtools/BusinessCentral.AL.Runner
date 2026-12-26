@@ -10,6 +10,12 @@ use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::{PageMethod, PageOp};
 use al_ir::PageType;
 
+/// The rows of a Worksheet or List host's view from its start, and the place of the row it stands on.
+struct ListHostRows {
+    rows: Vec<Vec<Value>>,
+    at: usize,
+}
+
 /// A part on its new row when the SetValue began.
 pub(super) struct NewLineStart {
     /// The blank line as it was set up (xRec).
@@ -192,10 +198,9 @@ impl Session {
         if u.stored && !u.saves {
             return Ok(None);
         }
-        // A refused insert beside a second part without UpdatePropagation Both is not measured: where the dropped line of a
-        // one-row Card or Document view is pinned, it keeps that answer (below), elsewhere it is refused.
-        let refused_beside = u.outcome() == NewRow::Refused && !u.both && Self::has_second_part(host);
-        let row = if refused_beside { NewRow::Dropped } else { u.outcome() };
+        let row = u.outcome();
+        // A refused insert beside a second part without UpdatePropagation Both: measured on a view of one row (below).
+        let refused_beside = row == NewRow::Refused && !u.both && Self::has_second_part(host);
         let changed_line = st.borrow().new_record_changed_line;
         let list_host = self.list_host_view(host, st)?.filter(|_| !changed_line);
         let host_ok = !changed_line && (self.pinned_part_host(host) || list_host.is_some());
@@ -217,9 +222,15 @@ impl Session {
             && reads_current
             && !observes_new
             && (page_type == Some(PageType::Document) || page_type == Some(PageType::Card) && !u.host_changed);
+        // Beside a second part it moves to the row below as without one, and the other parts read only changed rows
+        // (corpus pull request 2724, "NPR Refused Beside Tests" `D_*`).
+        let beside_measured = rows.len() == 1
+            && reads_current
+            && !observes_new
+            && matches!(page_type, Some(PageType::Card | PageType::Document));
         let at = self.row_after_update(st, row, &rows)?.filter(|_| {
             host_ok
-                && (!refused_beside || pinned_drop)
+                && (!refused_beside || beside_measured)
                 && self.is_list(st)
                 && rows.len() <= load_size()
                 && match row {
@@ -265,7 +276,7 @@ impl Session {
         st.borrow_mut().refresh.cancel();
         let (before, after) = Self::other_parts(host, st);
         if u.both {
-            self.host_reads_with_both(host, &u, list_host.as_deref())?;
+            self.host_reads_with_both(host, &u, list_host.as_ref())?;
             self.parts_read_with_host(host, &before)?;
         }
         self.part_reads_after_new_row(st, row, &rows, at, u.start.line)?;
@@ -372,7 +383,7 @@ impl Session {
         st: &St,
         host: &St,
         u: NewRowUpdate,
-        list_host: Option<Vec<Vec<Value>>>,
+        list_host: Option<ListHostRows>,
         host_ok: bool,
     ) -> Result<Option<bool>, Signal> {
         let on_card = self.engine.object_facts[host.borrow().object as usize].page_type == Some(PageType::Card);
@@ -385,7 +396,7 @@ impl Session {
             st.borrow_mut().update_kept_line = !u.host_changed;
         }
         st.borrow_mut().refresh.cancel();
-        self.host_reads_with_both(host, &u, list_host.as_deref())?;
+        self.host_reads_with_both(host, &u, list_host.as_ref())?;
         if measured {
             let (before, after) = Self::other_parts(host, st);
             self.parts_read_with_host(host, &before)?;
@@ -404,10 +415,11 @@ impl Session {
         control.is_some_and(|c| self.part_propagates_both(host, c))
     }
 
-    /// The rows of `host`, a Worksheet or List page without OnFindRecord and OnNextRecord that stands on the first of 1 or 3 rows,
-    /// when `st` is a ListPart of it. Another number of rows, and a second part when `st` has no UpdatePropagation Both, are not
-    /// measured.
-    fn list_host_view(&mut self, host: &St, st: &St) -> Result<Option<Vec<Vec<Value>>>, Signal> {
+    /// The view of `host`, a Worksheet or List page without OnFindRecord and OnNextRecord, when `st` is a ListPart of it. On its
+    /// first row the host reads the rows of its first load (`A_*_R1of45_*` `item log`: 20 of 45 rows); on a later row of a view that
+    /// ends within one load it reads around its row (`A_*_R{2of2,2of3,3of4}_*`; corpus pull request 2724, "NPR Host Rows Tests").
+    /// Not measured: a later row of a longer view, and a second part when `st` has no UpdatePropagation Both.
+    fn list_host_view(&mut self, host: &St, st: &St) -> Result<Option<ListHostRows>, Signal> {
         let shape = self.is_list(host)
             && (!Self::has_second_part(host) || self.part_of_host_propagates_both(host, st))
             && (self.list_part_on_host(st, &PageType::Worksheet) || self.list_part_on_host(st, &PageType::List))
@@ -418,12 +430,11 @@ impl Session {
             return Ok(None);
         }
         let rec = self.page_rec(host);
-        let rows = self.view_rows(&rec, 4)?;
+        let rows = self.view_rows(&rec, load_size() + 1)?;
         let (table, key) = (self.table(&rec)?, self.row_key(&rec)?);
-        let on_first = rows
-            .first()
-            .is_some_and(|r| Self::same_key(&table.primary_key(r), &key));
-        Ok(Some(rows).filter(|rows| on_first && matches!(rows.len(), 1 | 3)))
+        let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &key));
+        let at = at.filter(|at| *at == 0 || rows.len() <= load_size());
+        Ok(at.map(|at| ListHostRows { rows, at }))
     }
 
     /// After `New()` on a ListPart of a Worksheet or List page the part's triggers see the blank new line as xRec, as on the other
@@ -490,19 +501,20 @@ impl Session {
             )
     }
 
-    /// With Both a Worksheet or List host (`list_host`, its rows) reads its view as a list does: every row, the first one twice more
-    /// (once more when it is the only row), OnAfterGetCurrRecord (`NPX R3 A List Tests` `A_List_H3_Both_*_Chg` `item log`
+    /// With Both a Worksheet or List host (`list_host`, its view) reads it as a part reads its rows around the row it stands on:
+    /// that row, the rows after it, then on a later row the row and the rows before it; then the row twice more (once more when it
+    /// is the only row) and OnAfterGetCurrRecord (`NPX R3 A List Tests` `A_List_H3_Both_*_Chg` `item log`
     /// `H.AGR(t=2 x.t=1) H.AGR(t=1 x.t=2) H.AGR(t=1 x.t=1) H.AGR(t=2 x.t=1) H.AGR(t=2 x.t=2) H.AGCR(t=2 x.t=1)`). Another host reads its row.
     fn host_reads_with_both(
         &mut self,
         host: &St,
         u: &NewRowUpdate,
-        list_host: Option<&[Vec<Value>]>,
+        list_host: Option<&ListHostRows>,
     ) -> Result<(), Signal> {
         match list_host {
-            Some(rows) => {
+            Some(view) => {
                 self.set_xrec_fields(host, u.start.host_read.clone());
-                self.read_part_rows_around(host, rows, 0)
+                self.read_part_rows_around(host, &view.rows, view.at)
             }
             None => self.host_reads_alone(host, u.start.host_read.clone()),
         }
