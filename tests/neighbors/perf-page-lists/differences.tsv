@@ -1,1 +1,3 @@
 # key	entry
+PL Pick Tests::ListOfAClosedHostRunByCurrPage	PINNED corpus:"PNL Page Var Open Row"/TempPick_TwoRowsPreloaded_CurrPageRun_HandlerTypesRow the list was a part of a closed host; main counted that gone part as a second page
+PL Pick Tests::ListOfSeventyClosedHostsRunByCurrPage	PINNED corpus:"PNL Page Var Open Row"/TempPick_TwoRowsPreloaded_CurrPageRun_HandlerTypesRow as the row above, after the lists were pruned

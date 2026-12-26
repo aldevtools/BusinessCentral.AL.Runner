@@ -758,6 +758,23 @@ fn a_stop_after_a_page_variable_of_its_own_keeps_mains_install_run() {
     }
 }
 
+/// [`LOG_CARD`] with a part, and a procedure that reaches it.
+const LOG_CARD_WITH_PART: &str = "page 63111 LogLines { PageType = ListPart; SourceTable = Log; layout { area(Content) { repeater(R) { field(Kind; Rec.Kind) { } } } }\n\
+    procedure Reach()\n    begin\n    end;\n}\n\
+    page 63110 LogCard { SourceTable = Log; layout { area(Content) { part(Sub; LogLines) { } } }\n\
+    procedure Reach()\n    begin\n        CurrPage.Sub.Page.Reach();\n    end;\n}\n";
+
+// Runner PR 12119: the part of a page that is gone is gone with it (red on main: refused as
+// "events.pages_with_instance", the part counted because its host's part list holds it).
+#[test]
+fn a_stop_after_a_page_variable_that_reached_its_part_keeps_mains_install_run() {
+    let got = rows_with_var("P: Page LogCard;", "P.Reach(); GlobalLanguage(-5);", LOG_CARD_WITH_PART);
+    match got {
+        Outcome::Fail(rows) => assert!(rows.starts_with("install;language 1033;"), "{rows}"),
+        other => panic!("expected main's install rows, got {other:?}"),
+    }
+}
+
 // Review of PR 9620, round 5 (H1): the `refuse` class the stop compares counts the live entries of its lists of weak
 // references too. The stopped subscriber set CurrFieldNo on a local record (`CurrFieldNo :=` in a table procedure, the one
 // assignment AL compiles); the record is gone when its frame unwinds
