@@ -291,14 +291,15 @@ impl Session {
     }
 
     /// Whether every filter of the source of `st` but the link of a part is one the test's `TestFilter.SetFilter` set
-    /// (`PageState::test_typed_filter`). A filter the page's AL set is not measured.
+    /// (a group 0 filter,
+    /// `PageState::test_typed_filter`). A filter the page's AL set, in any filter group, is not measured.
     fn filters_are_the_tests(&self, st: &St) -> bool {
         let rec = self.page_rec(st);
         let rec = rec.borrow();
         let s = st.borrow();
         (rec.filters.iter())
             .filter(|f| f.group != super::parts::LINK_GROUP)
-            .all(|f| s.test_typed_filter(&rec, f.field).is_some())
+            .all(|f| f.group == 0 && s.test_typed_filter(&rec, f.field).is_some())
     }
 
     /// The pages the held-row moves and the landing of a test filter are measured on: a Worksheet or List of its own, or the only

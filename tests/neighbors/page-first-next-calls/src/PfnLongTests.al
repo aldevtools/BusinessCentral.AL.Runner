@@ -279,4 +279,70 @@ codeunit 71103 "PFN Long Tests"
         X += ' / 07 Lines.First() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
         Error(X);
     end;
+
+    [Test]
+    procedure Kept_TempPartGroupFilter_Edit()
+    var
+        T: TestPage "PFN Group Filter Card";
+        X: Text;
+        A: Text;
+    begin
+        Lines.Lines('A', 0);
+        L.Take();
+        T.OpenEdit();
+        X := 'open ' + L.Take();
+        // The page sets its group 2 filter on row 2, so it is on the source when the test filters.
+        A := Format(T.Lines.Next());
+        X += ' / 00 Lines.Next() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        T.Lines.Filter.SetFilter("Line No.", '1..3');
+        X += ' / 00 Lines.SetFilter |' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.First());
+        X += ' / 01 Lines.First() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.Next());
+        X += ' / 02 Lines.Next() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.Previous());
+        X += ' / 03 Lines.Previous() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.Last());
+        X += ' / 04 Lines.Last() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.Previous());
+        X += ' / 05 Lines.Previous() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.Next());
+        X += ' / 06 Lines.Next() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.First());
+        X += ' / 07 Lines.First() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
+
+    [Test]
+    procedure Kept_TempPartGroupFilter_View()
+    var
+        T: TestPage "PFN Group Filter Card";
+        X: Text;
+        A: Text;
+    begin
+        Lines.Lines('A', 0);
+        L.Take();
+        T.OpenView();
+        X := 'open ' + L.Take();
+        // The page sets its group 2 filter on row 2, so it is on the source when the test filters.
+        A := Format(T.Lines.Next());
+        X += ' / 00 Lines.Next() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        T.Lines.Filter.SetFilter("Line No.", '1..3');
+        X += ' / 00 Lines.SetFilter |' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.First());
+        X += ' / 01 Lines.First() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.Next());
+        X += ' / 02 Lines.Next() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.Previous());
+        X += ' / 03 Lines.Previous() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.Last());
+        X += ' / 04 Lines.Last() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.Previous());
+        X += ' / 05 Lines.Previous() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.Next());
+        X += ' / 06 Lines.Next() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        A := Format(T.Lines.First());
+        X += ' / 07 Lines.First() ' + A + '|' + T.Lines."Line No.".Value() + '|' + L.Take();
+        Error(X);
+    end;
 }

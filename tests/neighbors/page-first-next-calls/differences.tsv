@@ -53,3 +53,5 @@ PFN Back Tests::Back20_Find_View_Filter	ASSUMED page-moves-in-held-rows (corpus 
 PFN More Tests::Served_Part_OneRow_RowTriggers_Last	ASSUMED page-moves-in-held-rows (corpus PR 2821; BC 28.5 standalone walks CPGC_Edit_O1c and O1d): the second Last on a part of one row with row triggers logs one more OnAfterGetCurrRecord of the blank line, as BC does
 # FindBranchOnEqual_FindRows_Edit and FindBranchOnEqual_All_View_Filter have no row: they stay red on purpose and give
 # main's answer. A page whose OnFindRecord has its own '=' branch and that has row triggers is not served.
+PFN Long Tests::Kept_TempPartGroupFilter_Edit	ASSUMED page-moves-in-held-rows (main's answer at every step, the page's group 2 filter keeps main's; the flag is from Lines.Next() before the page set that filter)
+PFN Long Tests::Kept_TempPartGroupFilter_View	ASSUMED page-moves-in-held-rows (main's answer at every step, the page's group 2 filter keeps main's; the flag is from Lines.Next() before the page set that filter)
