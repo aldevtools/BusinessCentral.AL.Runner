@@ -1661,7 +1661,10 @@ mod tests {
         assert!(loaded.unsourced.is_empty(), "{:?}", loaded.unsourced);
         for file in ["damaged.app", "other.app"] {
             assert!(
-                loaded.notes.iter().any(|n| n.contains(file) && n.contains("object names are not known")),
+                loaded
+                    .notes
+                    .iter()
+                    .any(|n| n.contains(file) && n.contains("object names are not known")),
                 "{file}: {:?}",
                 loaded.notes
             );

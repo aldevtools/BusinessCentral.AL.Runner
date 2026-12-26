@@ -1129,7 +1129,10 @@ fn a_package_object_answers_only_for_a_name_no_loaded_object_has() {
         files: vec![
             file("a.al", r#"namespace One; codeunit 50001 "X" { }"#),
             file("b.al", r#"namespace Two; codeunit 50002 "X" { }"#),
-            file("c.al", r#"namespace Three; using One; using Two; codeunit 50003 "Asks" { }"#),
+            file(
+                "c.al",
+                r#"namespace Three; using One; using Two; codeunit 50003 "Asks" { }"#,
+            ),
         ],
     };
     let mut ws = Workspace::load_apps(vec![app], vec![AppKind::Workspace], &BTreeSet::new());
