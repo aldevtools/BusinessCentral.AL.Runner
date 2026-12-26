@@ -45,11 +45,19 @@ mod tests {
     #[test]
     fn a_mark_keeps_another_assumptions_fields() {
         let mut mark = None;
-        BufferAssumption::mark(&mut mark, CardOpensOnHandedRecord, FieldSet::Of(vec![0].into_iter().collect()));
+        BufferAssumption::mark(
+            &mut mark,
+            CardOpensOnHandedRecord,
+            FieldSet::Of(vec![0].into_iter().collect()),
+        );
         let earlier = mark.clone();
         BufferAssumption::mark(&mut mark, ModalBuiltinOkCancelShapes, FieldSet::All);
         assert_eq!(mark, earlier);
-        BufferAssumption::mark(&mut mark, CardOpensOnHandedRecord, FieldSet::Of(vec![1].into_iter().collect()));
+        BufferAssumption::mark(
+            &mut mark,
+            CardOpensOnHandedRecord,
+            FieldSet::Of(vec![1].into_iter().collect()),
+        );
         assert_eq!(mark.and_then(|m| m.read(Some(1))), Some(CardOpensOnHandedRecord));
     }
 }

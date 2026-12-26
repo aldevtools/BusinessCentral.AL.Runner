@@ -431,14 +431,19 @@ fn layout_row(
             t,
             9,
             match lprop(l, "MimeType").and_then(string_lit) {
-            Some(mime) => Value::Text(mime.chars().take(250).collect()),
-            None => unknown(t, 9, &format!("{}, a Custom layout without a MimeType", what())),
+                Some(mime) => Value::Text(mime.chars().take(250).collect()),
+                None => unknown(t, 9, &format!("{}, a Custom layout without a MimeType", what())),
             }
         );
     }
     // CaptionML (4): blank for a layout that declares none (:379, :413).
     if lprop(l, "CaptionML").is_some() {
-        set!(r, t, 4, unknown(t, 4, &format!("{}, which declares a CaptionML", what())));
+        set!(
+            r,
+            t,
+            4,
+            unknown(t, 4, &format!("{}, which declares a CaptionML", what()))
+        );
     }
     // "Report Name" (12): the Caption, else the name, of the report, which for an extension's layout is the extended one
     // (:250, :454; corpus:"LT UG Report Layout List" Y17_ReportLayoutList_ReportName_WithCaption).
@@ -447,8 +452,8 @@ fn layout_row(
         t,
         12,
         match report {
-        Some(report) => report_name(t, report, &what()),
-        None => unknown(t, 12, &format!("{}, whose extended report is not known", what())),
+            Some(report) => report_name(t, report, &what()),
+            None => unknown(t, 12, &format!("{}, whose extended report is not known", what())),
         }
     );
     // "Layout Publisher" (13): the name, " by " and the publisher of the app that declares the layout, for an extension of
@@ -458,8 +463,8 @@ fn layout_row(
         t,
         13,
         match c.apps.get(o.app as usize) {
-        Some(app) => Value::Text(format!("{} by {}", app.name, app.publisher).chars().take(250).collect()),
-        None => unknown(t, 13, &format!("{}, whose app is not known", what())),
+            Some(app) => Value::Text(format!("{} by {}", app.name, app.publisher).chars().take(250).collect()),
+            None => unknown(t, 13, &format!("{}, whose app is not known", what())),
         }
     );
     // ReportIsInstalled (15): Yes (:253).
