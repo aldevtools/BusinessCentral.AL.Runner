@@ -183,6 +183,41 @@ codeunit 70002 C
         Line.FindFirst(); if Line."Line No." <> 15 then Error('%1', Line."Line No.");
     end;
 
+    // The same line, and code deletes the row below it: the client still counts with that row.
+    [Test]
+    procedure T_RowBelowDeletedPlainValue()
+    var P: TestPage "LM List"; Line: Record "LM Line";
+    begin
+        Seed('');
+        P.OpenEdit(); P.First(); P.New();
+        Line.Get('', 20); Line.Delete();
+        P.Descr.SetValue('x'); P.Close();
+        Line.FindLast(); if Line."Line No." <> 15 then Error('%1', Line."Line No.");
+    end;
+
+    // The rows belong to another document than the new line, whose "Head Code" is blank.
+    [Test]
+    procedure T_RowAboveOfAnotherDocument()
+    var P: TestPage "LM List"; Line: Record "LM Line";
+    begin
+        Seed('H1');
+        P.OpenEdit(); P.Last(); P.New(); P.Descr.SetValue('x'); P.Close();
+        if not Line.Get('', 10020) then Error('no line');
+    end;
+
+    // First() leaves the untouched blank line in the list, New() starts a second one above it.
+    [Test]
+    procedure T_NewAboveAnUntouchedLine()
+    var P: TestPage "LM List"; Line: Record "LM Line"; I: Integer;
+    begin
+        Line.DeleteAll();
+        for I := 1 to 3 do begin Line."Line No." := I * 10000; Line.Insert(); end;
+        P.OpenEdit(); P.First(); P.New();
+        Line.Get('', 20000); Line.Rename('', 50000);
+        P.First(); P.New(); P.Descr.SetValue('x'); P.Close();
+        Line.Get('', 20000); if Line.Descr <> 'x' then Error('no line');
+    end;
+
     // The same line while the row above stays.
     [Test]
     procedure T_RowAboveStaysPlainValue()
@@ -370,12 +405,19 @@ fn an_action_moves_an_untouched_line_below_the_last_row() {
     }
 }
 
-/// The pins start a line below a row that is still stored at the insert.
+/// The number of the rule the corpus pins is no assumption, whatever code did to the rows; any other number is one.
 #[test]
-fn a_line_below_a_row_code_deleted_is_marked() {
+fn only_a_number_the_pinned_rule_does_not_give_is_marked() {
+    for name in [
+        "T_RowAboveStaysPlainValue",
+        "T_RowAboveDeletedPlainValue",
+        "T_RowAboveOfAnotherDocument",
+        "T_NewAboveAnUntouchedLine",
+    ] {
+        assert_eq!(marks(name), &[], "{name}");
+    }
     assert_eq!(
-        marks("T_RowAboveDeletedPlainValue"),
+        marks("T_RowBelowDeletedPlainValue"),
         &[Assumption::AutoSplitKeyListedLines]
     );
-    assert_eq!(marks("T_RowAboveStaysPlainValue"), &[]);
 }

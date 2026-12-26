@@ -39,6 +39,14 @@ use waiting::{Call, NewLine};
 /// The primary key of a listed row.
 type RowKey = Vec<Value>;
 
+/// What the rule the corpus pins counts a new line from: the row the page stood on (`None`: none) and the place of the line among
+/// the blank ones below it. That rule knows the rows stored at the insert, not the listed ones.
+#[derive(Debug, Clone, Copy)]
+struct PinnedStart {
+    above: Option<D>,
+    place: (u32, u32),
+}
+
 /// The lines the client lists around the page's current one.
 #[derive(Debug, Clone, Default)]
 pub struct SplitLines {
@@ -60,8 +68,9 @@ pub struct SplitLines {
     action_row: bool,
     /// A line was saved at another place than its key has in primary key order.
     out_of_order: bool,
-    /// The corpus pins the number of a line started this way. Every other way runs under `Assumption::AutoSplitKeyListedLines`.
-    pinned: bool,
+    /// Where the pinned rule starts the line. `None`: no pin has a line started this way, so its number runs under
+    /// `Assumption::AutoSplitKeyListedLines`.
+    pinned: Option<PinnedStart>,
     /// The line holds its first value: `number` is final (`None`: the numbering raised, and raises again at the insert).
     first_value: bool,
     number: Option<Value>,
@@ -87,14 +96,19 @@ impl SplitLines {
     pub(in crate::pages) fn blank_of_empty_list(pinned: bool) -> Self {
         SplitLines {
             rows: vec![None],
-            pinned,
+            pinned: pinned.then_some(PinnedStart {
+                above: None,
+                place: (1, 1),
+            }),
             ..SplitLines::default()
         }
     }
 
     /// The corpus types into this blank line of an empty list (see `blank_of_empty_list`).
     pub(in crate::pages) fn pin_blank_of_empty_list(&mut self) {
-        self.pinned |= self.neighbors().0.is_none();
+        if self.neighbors().0.is_none() {
+            self.pin_here();
+        }
     }
 
     /// The page read its rows again (`SetFilter`, a host that moved).
@@ -170,7 +184,19 @@ impl SplitLines {
     fn start_line(&mut self, pinned: bool) {
         self.cur = (self.cur + 1).min(self.rows.len());
         self.rows.insert(self.cur, None);
-        self.pinned = pinned;
+        self.pinned = None;
+        if pinned {
+            self.pin_here();
+        }
+    }
+
+    /// The pinned rule starts the current line where the list has it. It knows no blank line below one right below a row.
+    fn pin_here(&mut self) {
+        let place = self.place();
+        self.pinned = Some(PinnedStart {
+            above: self.neighbors().0,
+            place: if place.0 == 1 { (1, 1) } else { place },
+        });
     }
 
     fn position(&self, key: &[Value]) -> Option<usize> {
@@ -196,7 +222,7 @@ impl Session {
             let from_row = Self::on_listed_row(st);
             lines = self.split_list(st, from_row)?;
             let s = st.borrow();
-            let still_empty = lines.rows.is_empty() && s.split.pinned && matches!(s.split.rows[..], [None]);
+            let still_empty = lines.rows.is_empty() && s.split.pinned.is_some() && matches!(s.split.rows[..], [None]);
             lines.start_line(from_row || still_empty);
         }
         st.borrow_mut().split = lines;
@@ -235,9 +261,8 @@ impl Session {
                 }
             }
             lines.start_line(on_row);
-            lines.pinned &= lines.place() == (1, 1);
         } else if blank && !lines.rows.is_empty() && (placeholder || !lines.next_to_negative()) {
-            let pinned = placeholder && (lines.pinned || lines.neighbors().0.is_none());
+            let pinned = placeholder && (lines.pinned.is_some() || lines.neighbors().0.is_none());
             lines.start_line(pinned);
         } else {
             lines = SplitLines::blank_of_empty_list(true);
@@ -282,11 +307,10 @@ impl Session {
         let split = &mut st.borrow_mut().split;
         (split.first_value, split.number) = (false, None);
         // The corpus starts a line right below the row the page stands on.
-        let above = split.cur.checked_sub(1).and_then(|i| split.rows[i].as_deref());
-        split.pinned = split.place() == (1, 1)
-            && on_row
-                .flatten()
-                .is_some_and(|key| above.is_some_and(|above| Self::same_key(above, &key)));
+        split.pinned = on_row.flatten().map(|key| PinnedStart {
+            above: key.last().and_then(key_number),
+            place: (1, 1),
+        });
         match split.formula(&ty) {
             Err(Signal::Error(_)) if started == NewLine::Between => Err(no_key_in_call()),
             _ => Ok(Some(true)),
@@ -331,7 +355,7 @@ impl Session {
             pinned
         } else {
             let s = st.borrow();
-            read && s.split.pinned && s.split.between_adjacent_rows(&ty)
+            read && s.split.pinned.is_some() && s.split.between_adjacent_rows(&ty)
         };
         if !pinned {
             assume(Assumption::AutoSplitKeyListedLines);
@@ -407,7 +431,7 @@ impl Session {
         let mut s = st.borrow_mut();
         // The pins type into a line that was below the last row before the action too.
         let same_place = s.split.cur == lines.rows.len() && s.split.rows.len() == lines.rows.len() + 1;
-        let pinned = s.split.pinned && same_place;
+        let pinned = s.split.pinned.is_some() && same_place;
         lines.start_line(pinned);
         s.split = lines;
         Ok(())
@@ -539,13 +563,7 @@ impl Session {
         if !matches!(self.takes_split_number(&rec), Ok(true)) {
             return Ok(());
         }
-        let above = st.borrow().split.neighbors().0;
         let brought = self.split_value_brings_changes(st, idx, true)?;
-        {
-            // The pins start a line below a row that is still stored; only the assumption's probe deletes that row.
-            let split = &mut st.borrow_mut().split;
-            split.pinned &= split.neighbors().0 == above;
-        }
         match self.listed_number(st, &rec) {
             Ok(number) => st.borrow_mut().split.number = Some(number),
             Err(Signal::Error(_)) if brought => return Err(no_key_in_call()),
@@ -619,8 +637,9 @@ impl Session {
         ops::convert(Value::Decimal(number), &ty)
     }
 
-    /// The pins do not tell the listed rows from the rows stored at the insert: a line started the pinned way whose number
-    /// (or error) both give is a clean pass, every other one runs under the assumption. In another order: the pinned scenario.
+    /// The pins do not tell the listed rows from the rows stored at the insert: a number (or error) that their rule gives too is
+    /// a clean pass, also below a row code deleted; every other one runs under the assumption. The rule has no line between two
+    /// rows that was started from a blank one. In another order: the pinned scenario.
     fn mark_listed_number(&mut self, st: &St, rec: &Rec, number: &Result<Value, Signal>) -> Result<(), Signal> {
         let clean = if Self::reads_in_view_order(rec) {
             let Some(pinned) = self.split_order_known(st, rec)? else {
@@ -629,28 +648,26 @@ impl Session {
             pinned
         } else {
             let ty = self.split_key_type(rec)?;
-            let (pinned, lower, place) = {
-                let s = st.borrow();
-                (s.split.pinned, s.split.neighbors().0, s.split.place())
-            };
-            // The row above the line, when code did not delete it, and the one below that.
-            let (above, below) = match lower {
-                Some(l) => {
-                    let l = ops::convert(Value::Decimal(l), &ty)?;
-                    let same = FilterExpr::Range(Some(l.clone()), Some(l.clone()));
-                    (
-                        self.split_stored(rec, false, RecordOp::FindFirst, same)?,
-                        self.split_stored(rec, false, RecordOp::FindFirst, FilterExpr::Gt(l))?,
-                    )
+            let start = st.borrow().split.pinned;
+            match start {
+                None => false,
+                Some(PinnedStart { above, place }) => {
+                    let below = match above {
+                        Some(l) => {
+                            let after = FilterExpr::Gt(ops::convert(Value::Decimal(l), &ty)?);
+                            self.split_stored(rec, false, RecordOp::FindFirst, after)?
+                        }
+                        None => None,
+                    };
+                    let by_pins =
+                        split_formula(above, below, place, &ty).and_then(|n| ops::convert(Value::Decimal(n), &ty));
+                    match (number, &by_pins) {
+                        _ if place.0 > 1 && below.is_some() => false,
+                        (Ok(a), Ok(b)) => key_number(a) == key_number(b),
+                        (Err(_), Err(_)) => true,
+                        _ => false,
+                    }
                 }
-                None => (None, None),
-            };
-            let pinned = pinned && above == lower;
-            let stored = split_formula(lower, below, place, &ty).and_then(|n| ops::convert(Value::Decimal(n), &ty));
-            match (number, &stored) {
-                (Ok(a), Ok(b)) => pinned && key_number(a) == key_number(b),
-                (Err(_), Err(_)) => pinned,
-                _ => false,
             }
         };
         if !clean {

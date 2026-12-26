@@ -209,7 +209,9 @@ impl Session {
         } else if moved && to + 1 == st.borrow().split.rows.len() {
             // The blank line below the last row, reached as in "Test Page New Row Line Tests".
             let split = &mut st.borrow_mut().split;
-            split.pinned = split.place() == (1, 1);
+            if split.place().0 == 1 {
+                split.pin_here();
+            }
         }
         Ok(Some(moved))
     }
@@ -251,7 +253,7 @@ impl Session {
                 let landed = self.land_on_new_line(st);
                 st.borrow_mut().split = SplitLines {
                     cur: to,
-                    pinned: false,
+                    pinned: None,
                     // A blank line that is walked to has no value yet.
                     first_value: false,
                     number: None,
