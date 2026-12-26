@@ -1866,12 +1866,7 @@ impl Session {
         // (corpus:"LT P135 ClearAll Report Tests"/P135_ClearAll_In_OnPreDataItem: `row 1`, `row 2`).
         rec = self.report_item_record(run, r)?;
         let own_top = enclosing.is_empty() && matches!(r, ItemRef::Base(_));
-        self.ret_used = true;
-        let mut more = !no_rows
-            && matches!(
-                self.read_with_group1_now(RecordOp::FindSet, &rec, own_top)?,
-                Value::Boolean(true)
-            );
+        let mut more = !no_rows && self.runtime_row_read(RecordOp::FindSet, &rec, own_top)?;
         // Where this item's rows start in the dataset, and whether it read any: a SaveAsXml data file writes a Result for an item
         // that ran and read no row (dataset.rs `finish_data_set`).
         let dataset_mark = match &self.report.dataset {
@@ -1938,16 +1933,11 @@ impl Session {
             if item.max_iteration.is_some_and(|m| iterations >= m) {
                 let table = rec.borrow().table as usize;
                 if self.engine.program.objects[table].id != Some(INTEGER_TABLE) {
-                    self.ret_used = true;
-                    self.read_with_group1_now(RecordOp::Next, &rec, own_top)?;
+                    self.runtime_row_read(RecordOp::Next, &rec, own_top)?;
                 }
                 break 'rows;
             }
-            self.ret_used = true;
-            more = !matches!(
-                self.read_with_group1_now(RecordOp::Next, &rec, own_top)?,
-                Value::Integer(0)
-            );
+            more = self.runtime_row_read(RecordOp::Next, &rec, own_top)?;
         }
         if let (Some((since, read_any)), Some(d)) = (dataset_mark, self.report.dataset.as_mut()) {
             d.item_done(since, read_any);

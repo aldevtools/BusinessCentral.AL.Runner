@@ -463,19 +463,17 @@ impl Filters {
 }
 
 /// The table's set is empty: a variable that still holds an old filter of group 1 (a copy made before the take-back) has none,
-/// for any call (assumption `group-one-filter-forms-other-variable`, the stale-copy cells). Whether it held one.
-fn drop_old_group1(rec: &Rec) -> bool {
+/// for any call (assumption `group-one-filter-forms-other-variable`, the stale-copy cells).
+fn drop_old_group1(rec: &Rec) {
     let mut r = rec.borrow_mut();
-    let held = r.filters.iter().any(|f| f.group == 1);
-    if held {
+    if r.filters.iter().any(|f| f.group == 1) {
         r.filters.retain(|f| f.group != 1);
         al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
     }
-    held
 }
 
 /// The filters of a record in filter group 1, as text to compare.
-fn group1_signature(r: &RecordState) -> String {
+pub(crate) fn group1_signature(r: &RecordState) -> String {
     signature_of(&r.filters)
 }
 
@@ -707,16 +705,16 @@ impl Session {
     /// Before the runtime reads rows with `rec` itself (a report's data item, an XmlPort's table element, a page as it opens),
     /// which no call of [`Self::group1_use`] serves: the record's group 1 filters become what the table's set holds at this
     /// moment. BC holds one set per session and table and every single read asks it, also in a running loop and whichever
-    /// variable was handed over (assumption `group-one-filter-forms-other-variable`, the matrix of corpus PR 2583). Whether the
-    /// record's filters changed. A set in another form than [`Self::entry_forms_measured`], a temporary record and a record in
-    /// another order than its primary key keep what they hold.
-    pub(crate) fn group1_view_now(&self, rec: &Rec) -> bool {
+    /// variable was handed over (assumption `group-one-filter-forms-other-variable`, the matrix of corpus PR 2583). A set in
+    /// another form than [`Self::entry_forms_measured`], a temporary record and a record in another order than its primary key
+    /// keep what they hold.
+    pub(crate) fn group1_view_now(&self, rec: &Rec) {
         if !self.global_group1.has_tables() {
-            return false;
+            return;
         }
         let table = rec.borrow().table;
         let Some(entry) = self.global_group1.filters.by_table.get(&table) else {
-            return false;
+            return;
         };
         if entry.taken_back() {
             return drop_old_group1(rec);
@@ -725,28 +723,23 @@ impl Session {
             let r = rec.borrow();
             !r.temporary && primary_order(&r) && group1_signature(&r) != entry.signature
         };
-        if !changes || !self.entry_forms_measured(rec, entry) {
-            return false;
+        if changes && self.entry_forms_measured(rec, entry) {
+            let mut r = rec.borrow_mut();
+            r.filters.retain(|f| f.group != 1);
+            r.filters.extend(entry.filters.iter().cloned());
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
         }
-        let mut r = rec.borrow_mut();
-        r.filters.retain(|f| f.group != 1);
-        r.filters.extend(entry.filters.iter().cloned());
-        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::GroupOneFilterFormsOtherVariable);
-        true
     }
 
-    /// A row read the runtime makes itself, with the table's group 1 set as it is now ([`Self::group1_view_now`]) when the
-    /// reader is one the cells measured.
-    pub(crate) fn read_with_group1_now(
-        &mut self,
-        method: RecordOp,
-        rec: &Rec,
-        measured: bool,
-    ) -> Result<Value, Signal> {
+    /// A row read (FindSet or Next) the runtime makes itself: whether there was a row. `measured`: the reader is one the
+    /// cells measured, which asks for the set first ([`Self::group1_view_now`]).
+    pub(crate) fn runtime_row_read(&mut self, method: RecordOp, rec: &Rec, measured: bool) -> Result<bool, Signal> {
         if measured {
             self.group1_view_now(rec);
         }
-        self.record_op(method, rec, &mut [])
+        self.ret_used = true;
+        let row = self.record_op(method, rec, &mut [])?;
+        Ok(!matches!(row, Value::Boolean(false) | Value::Integer(0)))
     }
 
     /// Which change [`Self::set_global_group_filter`] makes, or the refusal of a shape no test measured.

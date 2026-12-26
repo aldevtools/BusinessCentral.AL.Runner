@@ -20,8 +20,8 @@ pub(super) fn attributed_leaf(schema: &Schema, c: usize) -> bool {
         && below_table(schema, p)
 }
 
-/// Whether text element `c` stands below a table element through text elements only.
-fn below_table(schema: &Schema, c: usize) -> bool {
+/// Whether element `c` stands below a table element through text elements only.
+pub(super) fn below_table(schema: &Schema, c: usize) -> bool {
     let mut up = schema.node(c).parent;
     while let Some(p) = up {
         match schema.node(p).kind {
