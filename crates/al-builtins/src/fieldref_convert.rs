@@ -129,8 +129,8 @@ pub fn pinned_in_every_state(v: &Value, t: &RtType, variant: bool, validate: boo
             letters(s.as_str())
                 || digits(s.as_str()).is_some_and(|n| match t {
                     RtType::Date | RtType::Time | RtType::DateTime => !small(n),
-                    RtType::Boolean => n != 0,
-                    _ => true,
+                    RtType::Boolean => n != 0 && whole_into(n, t).is_some(),
+                    _ => whole_into(n, t).is_some(),
                 })
         }
         (Value::Byte(_) | Value::Char(_), _) => {
@@ -150,11 +150,24 @@ pub fn pinned_in_every_state(v: &Value, t: &RtType, variant: bool, validate: boo
         (Value::Decimal(d), RtType::Date | RtType::Time | RtType::DateTime) => {
             !d.fract().is_zero() || !d.to_i64().is_some_and(small)
         }
+        // A whole Decimal that does not fit raises another error than it did before the table.
+        (Value::Decimal(d), _) if whole_field(t) && d.fract().is_zero() => {
+            !(d.is_zero() && *t == RtType::Boolean) && d.to_i64().is_some_and(|n| whole_into(n, t).is_some())
+        }
         (Value::Integer(n), RtType::Date | RtType::Time | RtType::DateTime) => !small(i64::from(*n)),
         (Value::BigInteger(n), RtType::Date | RtType::Time | RtType::DateTime) => !small(*n),
-        (_, RtType::Boolean) => whole_of(v) != Some(0) && !matches!(v, Value::Decimal(d) if d.is_zero()),
+        (_, RtType::Boolean) => whole_of(v) != Some(0),
         _ => true,
     }
+}
+
+/// Whether the write of the typed value `v` into a Guid field is pinned before BC 28, where the error names the value's type
+/// (corpus:"LT FRC Number Tests", corpus:"LT FRC Bool Date Tests").
+pub fn typed_into_guid_pinned_before_28(v: &Value) -> bool {
+    !matches!(
+        v,
+        Value::Duration(_) | Value::Option(..) | Value::Enum(..) | Value::Time(_) | Value::DateTime(_)
+    )
 }
 
 /// An undefined Date, Time or DateTime.
@@ -173,6 +186,11 @@ fn has_digit(s: &str) -> bool {
 
 fn format_text(v: &Value, ctx: &dyn FormatCtx) -> Option<String> {
     crate::format::try_format(v, 0, 0, ctx).ok()
+}
+
+/// Whether a field of type `t` reads a whole number ([`whole_into`]).
+fn whole_field(t: &RtType) -> bool {
+    whole_into(0, t).is_some() && *t != RtType::Decimal
 }
 
 /// The .NET type a number field reads its value as.

@@ -221,6 +221,62 @@ codeunit 78803 "FC Place Tests"
     end;
 
     [Test]
+    procedure Value_DecimalOverInt64_IntoBigInteger()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        D: Decimal;
+    begin
+        D := 99999999999999999999.0;
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(4);
+        asserterror F.Value := D;
+        Raised('Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 100000000000000000000 to System.Int64. | ConversionCast');
+    end;
+
+    [Test]
+    procedure Validate_DecimalOverInt64_IntoBigInteger()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        D: Decimal;
+    begin
+        D := 99999999999999999999.0;
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(4);
+        asserterror F.Validate(D);
+        Raised('Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 100000000000000000000 to System.Int64. | ConversionCast');
+    end;
+
+    [Test]
+    procedure Value_DecimalOverInt64_IntoDuration()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        D: Decimal;
+    begin
+        D := 99999999999999999999.0;
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(11);
+        asserterror F.Value := D;
+        Raised('Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 100000000000000000000 to System.Int64. | ConversionCast');
+    end;
+
+    [Test]
+    procedure Validate_DecimalOverInt64_IntoDuration()
+    var
+        Rec: RecordRef;
+        F: FieldRef;
+        D: Decimal;
+    begin
+        D := 99999999999999999999.0;
+        Rec.Open(Database::"FC Row");
+        F := Rec.Field(11);
+        asserterror F.Validate(D);
+        Raised('Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 100000000000000000000 to System.Int64. | ConversionCast');
+    end;
+
+    [Test]
     procedure SetFilter_NotEqual_DateIntoInteger()
     var
         Rec: RecordRef;

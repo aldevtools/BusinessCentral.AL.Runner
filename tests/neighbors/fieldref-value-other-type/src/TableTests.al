@@ -225,6 +225,33 @@ codeunit 78802 "FC Table Tests"
     end;
 
     [Test]
+    procedure Dec3Billion_IntoBigInteger()
+    var
+        X: Decimal;
+    begin
+        X := 3000000000.0;
+        Same(Cells.Dec('BigInteger', X), 'ok: 3000000000');
+    end;
+
+    [Test]
+    procedure Dec3Billion_IntoDecimal()
+    var
+        X: Decimal;
+    begin
+        X := 3000000000.0;
+        Same(Cells.Dec('Decimal', X), 'ok: 3,000,000,000 / ok: 3000000000');
+    end;
+
+    [Test]
+    procedure Dec3Billion_IntoDuration()
+    var
+        X: Decimal;
+    begin
+        X := 3000000000.0;
+        Same(Cells.Dec('Duration', X), 'ok: 34 days 17 hours 20 minutes / ok: P34DT17H20M0.0S');
+    end;
+
+    [Test]
     procedure OptOne_IntoInteger()
     var
         X: Option " ",One,Two;
@@ -864,6 +891,51 @@ codeunit 78802 "FC Table Tests"
     end;
 
     [Test]
+    procedure TxtOverInt_IntoDate()
+    var
+        X: Text;
+    begin
+        X := '2147483648';
+        Same(Cells.Txt('Date', X), 'E: The format of the Date ''2147483648'' does not match your device''s date settings.\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format ''yyyy-mm-dd''. | Evaluate:Conversion');
+    end;
+
+    [Test]
+    procedure TxtOverInt_IntoTime()
+    var
+        X: Text;
+    begin
+        X := '2147483648';
+        Same(Cells.Txt('Time', X), 'E: The value "2147483648" can''t be evaluated into type Time. | Evaluate:Conversion');
+    end;
+
+    [Test]
+    procedure TxtOverInt_IntoDateTime()
+    var
+        X: Text;
+    begin
+        X := '2147483648';
+        Same(Cells.Txt('DateTime', X), 'E: The value "2147483648" can''t be evaluated into type DateTime. | Evaluate:Conversion');
+    end;
+
+    [Test]
+    procedure TxtOverInt_IntoCode()
+    var
+        X: Text;
+    begin
+        X := '2147483648';
+        Same(Cells.Txt('Code', X), 'ok: 2147483648');
+    end;
+
+    [Test]
+    procedure TxtOverInt_IntoText()
+    var
+        X: Text;
+    begin
+        X := '2147483648';
+        Same(Cells.Txt('Text', X), 'ok: 2147483648');
+    end;
+
+    [Test]
     procedure CodABC_IntoInteger()
     var
         X: Code[50];
@@ -1275,6 +1347,96 @@ codeunit 78802 "FC Table Tests"
     begin
         X := 1000.5;
         Same(Cells.Dec('Guid', X), 'E: The value "1,000.5" can''t be evaluated into type GUID. | Evaluate:Argument');
+    end;
+
+    [Test]
+    procedure Dec3Billion_IntoInteger()
+    var
+        X: Decimal;
+    begin
+        X := 3000000000.0;
+        Same(Cells.Dec('Integer', X), 'E: Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 3000000000.0 to System.Int32. | ConversionCast');
+    end;
+
+    [Test]
+    procedure Dec3Billion_IntoBoolean()
+    var
+        X: Decimal;
+    begin
+        X := 3000000000.0;
+        Same(Cells.Dec('Boolean', X), 'E: Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 3000000000.0 to System.Int32. | ConversionCast');
+    end;
+
+    [Test]
+    procedure Dec3Billion_IntoOption()
+    var
+        X: Decimal;
+    begin
+        X := 3000000000.0;
+        Same(Cells.Dec('Option', X), 'E: Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 3000000000.0 to System.Int32. | ConversionCast');
+    end;
+
+    [Test]
+    procedure Dec3Billion_IntoEnum()
+    var
+        X: Decimal;
+    begin
+        X := 3000000000.0;
+        Same(Cells.Dec('Enum', X), 'E: Overflow under conversion of Microsoft.Dynamics.Nav.Runtime.Decimal18 value 3000000000.0 to System.Int32. | ConversionCast');
+    end;
+
+    [Test]
+    procedure Dec3Billion_IntoDate()
+    var
+        X: Decimal;
+    begin
+        X := 3000000000.0;
+        Same(Cells.Dec('Date', X), 'E: The format of the Date ''3,000,000,000'' does not match your device''s date settings.\\Make sure that the day, month, and year are in the correct order and use the correct separator (such as - or /). Alternatively, you can always use the format ''yyyy-mm-dd''. | Evaluate:Conversion');
+    end;
+
+    [Test]
+    procedure Dec3Billion_IntoTime()
+    var
+        X: Decimal;
+    begin
+        X := 3000000000.0;
+        Same(Cells.Dec('Time', X), 'E: The value "3,000,000,000" can''t be evaluated into type Time. | Evaluate:Conversion');
+    end;
+
+    [Test]
+    procedure Dec3Billion_IntoDateTime()
+    var
+        X: Decimal;
+    begin
+        X := 3000000000.0;
+        Same(Cells.Dec('DateTime', X), 'E: The value "3,000,000,000" can''t be evaluated into type DateTime. | Evaluate:Conversion');
+    end;
+
+    [Test]
+    procedure Dec3Billion_IntoGuid()
+    var
+        X: Decimal;
+    begin
+        X := 3000000000.0;
+        Same(Cells.Dec('Guid', X), 'E: The value "3,000,000,000" can''t be evaluated into type GUID. | Evaluate:Argument');
+    end;
+
+    [Test]
+    procedure Dec3Billion_IntoCode()
+    var
+        X: Decimal;
+    begin
+        X := 3000000000.0;
+        Same(Cells.Dec('Code', X), 'ok: 3,000,000,000');
+    end;
+
+    [Test]
+    procedure Dec3Billion_IntoText()
+    var
+        X: Decimal;
+    begin
+        X := 3000000000.0;
+        Same(Cells.Dec('Text', X), 'ok: 3,000,000,000');
     end;
 
     [Test]
@@ -1869,6 +2031,78 @@ codeunit 78802 "FC Table Tests"
     begin
         X := '123';
         Same(Cells.Txt('Guid', X), 'E: Invalid format of GUID string. The correct format of the GUID string is: CDEF7890-ABCD-0123-1234-567890ABCDEF where 0-9, A-F symbolizes hexadecimal digits. | InvalidGuidFormat ~ rv E: The value "123" can''t be evaluated into type GUID. | Evaluate:Argument ~ fv E: The value "123" can''t be evaluated into type GUID. | Evaluate:Argument ~ vv E: The value "123" can''t be evaluated into type GUID. | Evaluate:Argument ~ dv E: The value "123" can''t be evaluated into type GUID. | Evaluate:Argument');
+    end;
+
+    [Test]
+    procedure TxtOverInt_IntoInteger()
+    var
+        X: Text;
+    begin
+        X := '2147483648';
+        Same(Cells.Txt('Integer', X), 'E: Value was either too large or too small for an Int32. | AL:Overflow');
+    end;
+
+    [Test]
+    procedure TxtOverInt_IntoBigInteger()
+    var
+        X: Text;
+    begin
+        X := '2147483648';
+        Same(Cells.Txt('BigInteger', X), 'ok: 2147483648');
+    end;
+
+    [Test]
+    procedure TxtOverInt_IntoDecimal()
+    var
+        X: Text;
+    begin
+        X := '2147483648';
+        Same(Cells.Txt('Decimal', X), 'ok: 2,147,483,648 / ok: 2147483648');
+    end;
+
+    [Test]
+    procedure TxtOverInt_IntoDuration()
+    var
+        X: Text;
+    begin
+        X := '2147483648';
+        Same(Cells.Txt('Duration', X), 'ok: 24 days 20 hours 31 minutes 23 seconds 648 milliseconds / ok: P24DT20H31M23.648S');
+    end;
+
+    [Test]
+    procedure TxtOverInt_IntoBoolean()
+    var
+        X: Text;
+    begin
+        X := '2147483648';
+        Same(Cells.Txt('Boolean', X), 'E: Value was either too large or too small for an Int32. | AL:Overflow');
+    end;
+
+    [Test]
+    procedure TxtOverInt_IntoOption()
+    var
+        X: Text;
+    begin
+        X := '2147483648';
+        Same(Cells.Txt('Option', X), 'E: Value was either too large or too small for an Int32. | AL:Overflow');
+    end;
+
+    [Test]
+    procedure TxtOverInt_IntoEnum()
+    var
+        X: Text;
+    begin
+        X := '2147483648';
+        Same(Cells.Txt('Enum', X), 'E: Value was either too large or too small for an Int32. | AL:Overflow');
+    end;
+
+    [Test]
+    procedure TxtOverInt_IntoGuid()
+    var
+        X: Text;
+    begin
+        X := '2147483648';
+        Same(Cells.Txt('Guid', X), 'E: Invalid format of GUID string. The correct format of the GUID string is: CDEF7890-ABCD-0123-1234-567890ABCDEF where 0-9, A-F symbolizes hexadecimal digits. | InvalidGuidFormat ~ rv E: The value "2147483648" can''t be evaluated into type GUID. | Evaluate:Argument ~ fv E: The value "2147483648" can''t be evaluated into type GUID. | Evaluate:Argument ~ vv E: The value "2147483648" can''t be evaluated into type GUID. | Evaluate:Argument ~ dv E: The value "2147483648" can''t be evaluated into type GUID. | Evaluate:Argument');
     end;
 
     [Test]

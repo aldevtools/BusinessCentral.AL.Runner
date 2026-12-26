@@ -61,6 +61,10 @@ impl Session {
     ) -> bool {
         let ty = &t.fields[pos].ty;
         let variant = matches!(written, Some(WrittenArg::FieldRefVariant | WrittenArg::RecordVariant));
+        let before28 = !self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
+        if *ty == RtType::Guid && !variant && before28 && !fieldref_convert::typed_into_guid_pinned_before_28(v) {
+            return false;
+        }
         if fieldref_convert::pinned_in_every_state(v, ty, variant, validate) {
             return true;
         }
