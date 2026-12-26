@@ -157,7 +157,9 @@ impl Session {
     /// The page `st` with InsertAllowed = false stays on its unchanged row, and the test moved no part: BC runs no trigger of a
     /// part (corpus PR 2669 "WGP Tests" `*_S1_*` `set` and `first`: OnAfterGetCurrRecord, OnFindRecord, OnAfterGetRecord and a
     /// page background task; corpus PR 2870 `TestFilter_SetFilter_PartOpen*`, `TestFilter_SetFilter_All*` and corpus PR 2822
-    /// `PartExt_*`: a part that another app extends). Another part reads its rows as main did.
+    /// `PartExt_*`: a part that another app extends). Another part reads its rows as main did. A part that shows no row runs
+    /// nothing either, so this does not ask for one (corpus PR 2919 `ConstMiss_StayEqRow1`, `ConstMiss_StayFirst`,
+    /// `PlainIns_Normal`, `PlainIns_First`).
     pub(super) fn sheet_stay_measured(&mut self, st: &St, before: &StayBefore) -> Result<bool, Signal> {
         if !self.temp_sheet(st)? || before.change != RowChange::Unchanged || self.stay_unmeasured(st, before, &[], true)
         {
@@ -177,7 +179,8 @@ impl Session {
     /// the first row of the view: each part reads at every row passed and at the row found, except at the row the page showed
     /// before when that is the first one (corpus PR 2870 `TestFilter_SetFilter_PartOpen*` `open` `P:2;P:3;`, corpus PR 2919
     /// `*_Go3`, `*_Go3Go5`, `*_Go3Go3`, `*_Go3Go1`). A GoToKey to the first row while the page shows it passes no row: it keeps
-    /// the answer of every other page.
+    /// the answer of every other page. A part that shows no row reads at the same rows, so this does not ask for one
+    /// (`sheet_walk_reads_blank`).
     pub(super) fn sheet_walk_measured(&mut self, st: &St, stood_on: &[Value], want: &[Value]) -> Result<bool, Signal> {
         let on_row = {
             let s = st.borrow();
@@ -194,7 +197,77 @@ impl Session {
         if self.row_left_view(&target)? || (Self::same_key(stood_on, want) && self.on_first_row_of_view(&target)?) {
             return Ok(false);
         }
+        if !self.walk_has_no_unmeasured_blank(st, stood_on, want)? {
+            return Ok(false);
+        }
         assume(Assumption::FilterStayParts);
+        st.borrow_mut().sheet_walk = true;
+        Ok(true)
+    }
+
+    /// Reads the parts of `st` with `read` at a row a GoToKey walks: on a temporary Worksheet a part that shows no row there
+    /// then runs its trigger too (`sheet_walk_reads_blank`).
+    pub(super) fn walk_part_read(
+        &mut self,
+        st: &St,
+        read: impl FnOnce(&mut Self) -> Result<(), Signal>,
+    ) -> Result<(), Signal> {
+        if st.borrow().sheet_walk {
+            self.with_blank_landing(st, read)
+        } else {
+            read(self)
+        }
+    }
+
+    /// Part `st`, which shows no row at a row the GoToKey of its temporary Worksheet walks, runs OnAfterGetCurrRecord there on
+    /// a blank record that holds the link values (corpus PR 2919 `ConstMiss_Go3` `P:2;P:3;`, `ConstMiss_Go3Go1` `P:1;`,
+    /// `PlainIns_Read` `P:1;P:2;`). The cells have a card FactBox without a Provider and without code on a new row; another
+    /// part reads nothing there, as before.
+    pub(super) fn sheet_walk_reads_blank(&self, st: &St) -> bool {
+        let Some((host, control)) = st.borrow().host.as_ref().and_then(|(h, c)| Some((h.upgrade()?, *c))) else {
+            return false;
+        };
+        let walking = host.borrow().sheet_walk;
+        walking && self.blank_read_measured(&host, control, st)
+    }
+
+    /// Part control `control` of `host`, with its page `part`, has the shape whose read without a row was measured.
+    fn blank_read_measured(&self, host: &St, control: usize, part: &St) -> bool {
+        if self.has_repeater(part) || self.runs_new_record_code(part) {
+            return false;
+        }
+        let engine = self.engine();
+        let control = &page_of(&engine, host).controls[control];
+        control.factbox && control.part_link.as_ref().is_some_and(|l| l.provider.is_none())
+    }
+
+    /// Every part of `st` that shows no row at a row the GoToKey walks has the measured shape: the walk goes from the first
+    /// row of the view to `want`, without the first one when the page showed it (`stood_on`). Another GoToKey reads as main did.
+    fn walk_has_no_unmeasured_blank(&mut self, st: &St, stood_on: &[Value], want: &[Value]) -> Result<bool, Signal> {
+        let parts: Vec<usize> = self
+            .kept_parts(st)
+            .into_iter()
+            .filter(|(i, c)| !self.blank_read_measured(st, *i, c))
+            .map(|(i, _)| i)
+            .collect();
+        if parts.is_empty() {
+            return Ok(true);
+        }
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        for (at, row) in self.view_rows(&rec, usize::MAX)?.into_iter().enumerate() {
+            let key = table.primary_key(&row);
+            if at > 0 || !Self::same_key(&key, stood_on) {
+                for &i in &parts {
+                    if self.part_row_for(st, i, &row)?.is_none() {
+                        return Ok(false);
+                    }
+                }
+            }
+            if Self::same_key(&key, want) {
+                break;
+            }
+        }
         Ok(true)
     }
 }

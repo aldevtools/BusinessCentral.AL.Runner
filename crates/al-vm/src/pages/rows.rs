@@ -2164,6 +2164,7 @@ impl Session {
             );
         }
         st.borrow_mut().walk_synced_parts = false;
+        st.borrow_mut().sheet_walk = false;
         if let Some(found) = self.go_to_key_find_without_row_triggers(st, &want)? {
             return Self::go_to_key_answer(found, result_used);
         }

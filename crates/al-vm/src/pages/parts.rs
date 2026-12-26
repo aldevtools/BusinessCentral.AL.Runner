@@ -474,10 +474,15 @@ impl Session {
         name: PageMethod,
         left_row: bool,
     ) -> Result<(), Signal> {
-        if name == PageMethod::GoToKey && left_row && !st.borrow().walk_synced_parts {
-            return self.sync_parts_with(st, Sync::GoToKeyMoved);
+        let how = if name == PageMethod::GoToKey && left_row && !st.borrow().walk_synced_parts {
+            Sync::GoToKeyMoved
+        } else {
+            Sync::HostRows
+        };
+        if name == PageMethod::GoToKey {
+            return self.walk_part_read(st, |s| s.sync_parts_with(st, how));
         }
-        self.sync_parts_of_host_rows(st)
+        self.sync_parts_with(st, how)
     }
 
     /// [`Self::sync_parts`] after a GoToKey or GoToRecord of the host that stayed on its row (`Sync::Stayed`).

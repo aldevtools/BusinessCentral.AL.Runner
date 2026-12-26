@@ -270,7 +270,10 @@ impl Session {
     /// OnAfterGetCurrRecord on the blank record (`card_part_blank_on_new_host`).
     pub(super) fn factbox_blank_landing(&self, st: &St) -> bool {
         let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade());
-        host.is_some_and(|h| h.borrow().factbox_blank_landing)
+        host.is_some_and(|h| {
+            let h = h.borrow();
+            h.factbox_blank_landing && (!h.sheet_walk || self.sheet_walk_reads_blank(st))
+        })
     }
 
     /// The parts of host `st` read as the host opens; on an empty view of the probe's pages the part runs OnAfterGetCurrRecord
