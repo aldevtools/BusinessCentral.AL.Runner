@@ -471,11 +471,6 @@ impl Session {
     /// A table procedure starts that runs with `how`; true when it shares an operation's xRec ([`Self::leave_shared_xrec`] ends
     /// it). A pinned step ([`Self::pinned_step`]) flags no read of its own, and a value an assumed step wrote stays flagged in it;
     /// in an assumed one every read of a value is flagged.
-    /// The mark of an extension's insert or delete trigger lists the record methods the trigger's own code may call on its xRec;
-    /// the procedure calls every method, also a copy from it (corpus:"LT XRM Three Tests"/Insert_True_ThreeExt_TableProcReadsXRecView,
-    /// /Delete_True_ThreeExt_TableProcReadsXRecView: `GetFilters`, `CurrentKey`, `Count`). So the mark is off while it runs, and its
-    /// reads mark the step from the trigger to the procedure, `xrec-copy-at-call`, not the trigger's own `xrec-insert-delete-call`:
-    /// that one goes to the SingleInstance codeunits the trigger wrote (`xrec_written.rs`) and from them to later tests.
     pub(crate) fn enter_shared_proc(&mut self, how: &ProcXrec) -> bool {
         let marked = |x: &Rec| x.borrow().unpinned_buffer == Some(XREC_OF_INSERT_DELETE_CALL);
         let (x, assumed) = match how {
@@ -486,29 +481,31 @@ impl Session {
         let blank = self.initial_fields(x.borrow().table as usize);
         let read = assumed && !Self::same_values(&x.borrow().fields, &blank);
         self.enter_assumed_xrec(x, read);
-        if marked(x) {
-            let mut xs = x.borrow_mut();
-            let before = xs.buffer_assumption.clone();
-            xs.unpinned_buffer = None;
-            xs.buffer_assumption.get_or_insert(Assumption::XrecCopyAtCall.into());
-            drop(xs);
-            if let Some(shared) = self.shared_xrecs.last_mut() {
-                shared.trigger_mark = Some(before);
-            }
-        }
         true
     }
 
-    /// A use of `x` starts that no pinned test measures; `flag`: its reads are flagged from the start.
+    /// A table procedure or a nested Validate starts to run on an operation's xRec; `flag`: its reads are flagged from the start.
+    ///
+    /// The mark of an extension's insert or delete trigger lists the record methods the trigger's own code may call on its xRec;
+    /// the code that starts here calls every method, also a copy from it (corpus:"LT XRM Three Tests"/Insert_True_ThreeExt_TableProcReadsXRecView,
+    /// /Delete_True_ThreeExt_TableProcReadsXRecView: `GetFilters`, `CurrentKey`, `Count`). So the mark is off while it runs, and its
+    /// reads mark the step from the trigger to it, `xrec-copy-at-call`, not the trigger's own `xrec-insert-delete-call`:
+    /// that one goes to the SingleInstance codeunits the trigger wrote (`xrec_written.rs`) and from them to later tests.
     fn enter_assumed_xrec(&mut self, x: &Rec, flag: bool) {
         let mut xs = x.borrow_mut();
         let before = (!xs.innermost_xrec_assumed).then(|| xs.fields.clone());
         xs.innermost_xrec_assumed |= flag;
+        let trigger_mark = (xs.unpinned_buffer == Some(XREC_OF_INSERT_DELETE_CALL)).then(|| {
+            let own = xs.buffer_assumption.clone();
+            xs.unpinned_buffer = None;
+            xs.buffer_assumption.get_or_insert(Assumption::XrecCopyAtCall.into());
+            own
+        });
         self.shared_xrecs.push(SharedXrec {
             x: x.clone(),
             before,
             row: None,
-            trigger_mark: None,
+            trigger_mark,
         });
     }
 

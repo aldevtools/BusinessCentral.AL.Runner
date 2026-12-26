@@ -322,7 +322,8 @@ fn a_trigger_that_writes_more_than_the_log_keeps_the_mark() {
 }
 
 /// One xRec with two assumptions keeps both ids: the Validate an extension's OnAfterInsert starts has the copy of assumption
-/// `xrec-insert-delete-call`, and a SingleInstance codeunit hands it on to a table procedure (`xrec-innermost-operation`, corpus PR 2671).
+/// `xrec-copy-at-call` (the id main gives a read in that OnValidate itself), and a SingleInstance codeunit hands it on to a
+/// table procedure (`xrec-innermost-operation`, corpus PR 2671).
 #[test]
 fn an_unmeasured_step_on_an_assumed_xrec_keeps_both_ids() {
     let src = r#"
@@ -361,7 +362,7 @@ codeunit 50443 "Z Both Plain" { Subtype = Test;
         let o = al_testkit::outcomes_and_marks_in(src, codeunit);
         assert!(
             matches!(o.as_slice(), [(_, Outcome::Pass, marks)] if marks.contains(&Assumption::XrecInnermostOperation)
-                && marks.contains(&Assumption::XRecInsertDeleteCall)),
+                && marks.contains(&Assumption::XrecCopyAtCall)),
             "{codeunit}: {o:?}"
         );
     }
