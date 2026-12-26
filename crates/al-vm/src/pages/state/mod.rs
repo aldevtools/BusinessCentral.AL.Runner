@@ -775,6 +775,8 @@ pub struct PageState {
     /// A SetValue left the row dirty since the last save: an action's save runs the modify chain even when the value is the one
     /// stored (pages/actions/Y45SaveBeforeAction.al:371 Card_SetSameName_Action).
     pub set_value_held: bool,
+    /// While the row is dirty: a SetValue changed a value of Rec since the row was read (`Session::note_set_value`).
+    pub set_value_changed_rec: bool,
     /// The row an OnModifyRecordEvent subscriber refused to save (AllowModify false): the page does not save it again; another
     /// edit saved after it is not pinned (al-vm pages/draft.rs `save_row`).
     pub modify_vetoed: Option<Vec<Value>>,
