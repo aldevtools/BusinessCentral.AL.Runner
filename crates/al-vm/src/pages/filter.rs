@@ -288,7 +288,9 @@ impl Session {
                 let Some(key) = self.first_key_starting_with(table.object, &table.keys, &wanted) else {
                     return unsupported("TestFilter.SetCurrentKey without a matching key (error text not pinned)");
                 };
+                let before = (rec.borrow().key, rec.borrow().ascending);
                 rec.borrow_mut().key = key;
+                self.note_sort_refill(st, before);
                 self.filter_changed(st, false)?;
                 Ok(Value::Null)
             }
@@ -300,8 +302,16 @@ impl Session {
                     super::sourceless_host_filter::refuse_sourceless_host_filter().map(|()| Value::Null)
                 }
                 Some(v) => {
+                    let before = (rec.borrow().key, rec.borrow().ascending);
                     rec.borrow_mut().ascending = ops::truthy(v)?;
-                    self.filter_changed(st, false)?;
+                    // An unchanged order that does not keep the rows reads them as on main: no cell reads them again.
+                    let same = (rec.borrow().key, rec.borrow().ascending) == before;
+                    if !same {
+                        self.note_sort_refill(st, before);
+                    }
+                    if !self.keeps_rows_at_same_order(st, before)? {
+                        self.filter_changed(st, false)?;
+                    }
                     Ok(Value::Null)
                 }
                 None => Ok(Value::Boolean(rec.borrow().ascending)),
@@ -331,6 +341,9 @@ impl Session {
     /// SetFilter_EvenWhenCurrentRowStillQualifies_RepositionsToTheFirstMatch). `set_filter`: the change came from
     /// `Filter.SetFilter` (not `SetCurrentKey` or `Ascending`).
     fn filter_changed(&mut self, st: &St, set_filter: bool) -> Result<(), Signal> {
+        if set_filter {
+            Self::forget_read_row(st);
+        }
         self.client_view_follows_test(st, set_filter);
         let quiet_from = match set_filter {
             true => self.quiet_parts_key_before_filter(st)?,
