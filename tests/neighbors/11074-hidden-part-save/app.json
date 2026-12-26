@@ -1,0 +1,16 @@
+{
+  "id": "c1a9d3e5-1107-4b22-8c1f-000000011074",
+  "name": "Neighbors: hidden part typed row",
+  "publisher": "al-runner neighbors",
+  "version": "1.0.0.0",
+  "platform": "27.0.0.0",
+  "runtime": "15.0",
+  "target": "Cloud",
+  "idRanges": [
+    {
+      "from": 68740,
+      "to": 68749
+    }
+  ],
+  "dependencies": []
+}
