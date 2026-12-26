@@ -1072,6 +1072,24 @@ codeunit 95530 "Neighbor TFF Routes"
         Mock.Stop();
     end;
 
+    // Only Record.CalcFields in a codeunit is measured for a system holder: another route keeps main's answer.
+    [Test]
+    procedure SystemHolderFieldRef()
+    var
+        Temp: Record "Access Control" temporary;
+        RecRef: RecordRef;
+        FldRef: FieldRef;
+    begin
+        Seed();
+        Mock.Start();
+        Mock.Set('LT TFF Parent R');
+        Temp."User Security ID" := UserSecurityId();
+        RecRef.GetTable(Temp);
+        FldRef := RecRef.Field(Temp.FieldNo("User Name"));
+        FldRef.CalcField();
+        Mock.Stop();
+    end;
+
     local procedure Seed()
     var
         Child: Record "LT TFF Child";

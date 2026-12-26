@@ -53,6 +53,8 @@ pub(crate) enum Asked {
     RecordFilter,
     /// A measured route on a temporary record, which reads without permission (permission_temporary_flowfield.rs).
     TemporaryHolder,
+    /// As [`Asked::TemporaryHolder`], by the AL call `Record.CalcFields` itself.
+    TemporaryCall,
     /// Any other caller: a query, a page, a field(..) condition, a FlowField key.
     Other,
 }

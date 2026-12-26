@@ -46,7 +46,8 @@ impl Session {
     /// the code making the read is codeunit, table or page code, and the source is an app table that is not `TableType = Temporary`, or User.
     pub(crate) fn temporary_holder_reads(&self, source: u32, table: usize, stack: &[CalcFrame]) -> bool {
         let measured = stack.split_first().is_some_and(|(outer, inner)| {
-            outer.asked == Asked::TemporaryHolder && inner.iter().all(|f| f.asked == Asked::SourceRow)
+            matches!(outer.asked, Asked::TemporaryHolder | Asked::TemporaryCall)
+                && inner.iter().all(|f| f.asked == Asked::SourceRow)
         });
         let heads = self.engine.program.objects.heads();
         let kinds = [ir::ObjKind::Codeunit, ir::ObjKind::Table, ir::ObjKind::Page];
@@ -64,21 +65,28 @@ impl Session {
                 .is_some_and(|&o| kinds.into_iter().any(|k| heads[o].is_kind(k)))
     }
 
-    /// Whether the record that holds the outermost FlowField is of a measured kind: a table of an app, or one of the two system
-    /// tables measured over User (corpus-pr2856:"LT TFF Route Tests"/SystemTableHolder).
+    /// Whether the record that holds the outermost FlowField is of a measured kind: a table of an app on any marked route, or one
+    /// of the two system tables over User read by `Record.CalcFields` in a codeunit
+    /// (corpus-pr2856:"LT TFF Route Tests"/SystemTableHolder).
     fn temporary_holder_measured(&self, source: u32, stack: &[CalcFrame]) -> bool {
         stack.first().is_some_and(|outer| {
             let head = self.engine.program.objects.heads()[outer.table].id;
-            crate::object_ids::declared_id(head)
-                .is_ok_and(|holder| holder < SYSTEM_TABLES || (source == USER && HOLDERS_OVER_USER.contains(&holder)))
+            let codeunit_call = outer.asked == Asked::TemporaryCall
+                && self
+                    .frames
+                    .last()
+                    .is_some_and(|&o| self.engine.program.objects.heads()[o].is_kind(ir::ObjKind::Codeunit));
+            crate::object_ids::declared_id(head).is_ok_and(|holder| {
+                holder < SYSTEM_TABLES || (codeunit_call && source == USER && HOLDERS_OVER_USER.contains(&holder))
+            })
         })
     }
 
-    /// `asked` for a `CalcFields` of `rec`: [`Asked::TemporaryHolder`] for the AL call `Record.CalcFields` on a temporary
+    /// `asked` for a `CalcFields` of `rec`: [`Asked::TemporaryCall`] for the AL call `Record.CalcFields` on a temporary
     /// record.
     pub(crate) fn temporary_call_asked(&self, rec: &Rec, asked: Asked) -> Asked {
         if temporary_here(rec) && self.is_al_record_call(RecordOp::CalcFields, rec) {
-            Asked::TemporaryHolder
+            Asked::TemporaryCall
         } else {
             asked
         }
