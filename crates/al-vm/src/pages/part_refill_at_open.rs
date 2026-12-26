@@ -626,17 +626,16 @@ impl Session {
             // `*_HostNextThenPartNext_Close`), and the host's First after the part's Next refills the part from the row it left
             // it on (probe PR 2790 `*_PartNextThenHostFirst_RefillsFromRow31`). Another value typed into the host is left
             // refused: BC ignores it there (`*_HostTypeOtherCode_KeepsTheRow`), which the runner does not serve. A
-            // GoToRecord or GoToKey that answers No is refused at the move (`refuse_missed_forward_move`).
+            // GoToRecord or GoToKey that answers No reads as one that landed (`*Missing_ReadsPartOnce`); on more host
+            // rows than the cells' one it is refused at the move (`refuse_missed_forward_move`).
             RefillFrom::OpenForward | RefillFrom::ForwardMoveRunning => {
                 let measured = Moves {
                     host_ok: false,
                     host_writes: 0,
+                    host_key_no: 0,
                     ..moves
                 };
-                moves.part_keys == 0
-                    && moves.host_move_no == 0
-                    && moves.host_value_changes == 0
-                    && measured.without_no_writes_or_ok()
+                moves.part_keys == 0 && moves.host_value_changes == 0 && measured.without_no_writes_or_ok()
             }
             // The part's moves and the host's OK (probe PR 2838; its First and Last as probe PR 2747 `*_PartFirst_Close`,
             // `*_PartLast_Close`); after a host move, write or other call the close reads nothing, without a refusal.

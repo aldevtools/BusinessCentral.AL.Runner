@@ -1,0 +1,7 @@
+# key	entry
+# A GoToRecord or GoToKey that answers No on the one-row `=>` cells reads once instead of refusing (probe PR 2790).
+NB PF Tests::Miss_GoToKey_OneRow	ASSUMED openedit-part-second-read (corpus PR 2790)
+NB PF Tests::Miss_GoToRecord_OneRow	ASSUMED openedit-part-second-read (corpus PR 2790)
+NB PF Tests::Miss_GoToKey_CardOpenEdit	ASSUMED openedit-part-second-read (corpus PR 2790)
+NB PF Tests::Miss_GoToKey_TwoRows	ASSUMED openedit-part-second-read (corpus PR 2790)
+NB PF Tests::Miss_GoToRecord_TwoRows	ASSUMED openedit-part-second-read (corpus PR 2790)

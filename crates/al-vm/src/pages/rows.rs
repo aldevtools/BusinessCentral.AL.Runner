@@ -2310,7 +2310,12 @@ impl Session {
             }
             // A card goes back to the row it started from by reading the rows from the first one again (corpus:"W1 Nav Tests":
             // GoToKey_Card_WhichRowsAreRead `goto_99_miss`).
-            if !self.is_list(st) && st.borrow().host.is_none() && before_cursor == Cursor::Row && !before_draft {
+            if !self.is_list(st)
+                && st.borrow().host.is_none()
+                && before_cursor == Cursor::Row
+                && !before_draft
+                && !self.forward_cell_on_its_one_row(st)?
+            {
                 let origin = table.primary_key(&before_fields);
                 let mut at = self.nav_find(st, "-")?;
                 while at {

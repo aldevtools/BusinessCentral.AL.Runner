@@ -713,7 +713,7 @@ impl Session {
                 self.refresh_parts_unfollow(st, &waiting, name == PageMethod::Next, skipped_unlinked)?;
             }
         }
-        Self::refuse_missed_forward_move(st, name, &r)?;
+        self.refuse_missed_forward_move(st, name, &r)?;
         Self::end_host_move_refills(st);
         Ok(r)
     }
