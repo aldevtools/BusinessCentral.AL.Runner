@@ -131,7 +131,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `record_fields.rs`: `Fields`, a record's field buffer. Entry: `Fields`.
 - `marks.rs`: Marks of a state, their transfer and event tables (ADR-088).
 - `load_list.rs`: SetLoadFields list. Entry: `LoadList::request`.
-- `load_state.rs`: what a record buffer holds of its row. Entry: `LoadState`.
+- `load_state.rs`: what a record buffer holds of its row; every answer read from it goes through one accessor. Entry: `LoadState::decide`.
 - `load_write_mark.rs`: whether AL wrote to a record variable. Entry: `WriteMark`.
 - `value.rs`: Runtime values (ADR-010).
 - `version.rs`: Version type. Entry: `native_for`.
