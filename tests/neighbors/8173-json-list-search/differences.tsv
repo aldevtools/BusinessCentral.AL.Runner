@@ -1,0 +1,43 @@
+# key	entry
+NB JL Answered Before::EqualArrays	PINNED corpus:"List Json Search Neighbors"/JsonArray_SameAndEqual_Search
+NB JL Answered Before::EqualObjects	PINNED corpus:"List Json Search Neighbors"/JsonToken_KindsAndObject_IndexOf
+NB JL R Payload_NullAttachment::Payload_NullAttachment_OwnTrigger	REFUSED an attachment that is null in the RenderingPayload
+NB JL Served::AfterClear	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_Search
+NB JL Served::ArrayElement	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_Search
+NB JL Served::AsArray_InAnArrayList	PINNED corpus:"List Json Search Neighbors"/JsonArray_MoreContent_Search
+NB JL Served::AsObject_InAnObjectList	PINNED corpus:"List Json Search Neighbors"/JsonObject_ContentDiffers_Search
+NB JL Served::AsValue_TextInAValueList	PINNED corpus:"List Json Search Neighbors"/JsonValue_MoreContent_Search
+NB JL Served::Cloned	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_Search
+NB JL Served::FailedReadAfterwards	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_Search
+NB JL Served::FalseAgainstItsText	ASSUMED list-search-json
+NB JL Served::FirstRead_Global	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_Search
+NB JL Served::FirstRead_Null	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_Search
+NB JL Served::FirstRead_OtherNameBefore	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_Search
+NB JL Served::FirstRead_Statement	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_Search
+NB JL Served::FirstRead_Stream	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_Search
+NB JL Served::FirstRead_Text	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_IndexOf
+NB JL Served::FirstRead_TryFunction	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_Search
+NB JL Served::FirstRead_UsedResult	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_Search
+NB JL Served::FirstRead_VarParameter	PINNED corpus:"List Json Search Neighbors"/JsonToken_ArrayToken_Search
+NB JL Served::MemberOfAnObject	PINNED corpus:"List Json Search Neighbors"/JsonToken_KindsAndObject_IndexOf
+NB JL Served::OneAgainstOnePointZero	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_IndexOf
+NB JL Served::OtherKey_Decimal	ASSUMED list-search-json
+NB JL Served::OtherKey_InATokenList	ASSUMED list-search-json
+NB JL Served::OtherKey_NestedDecimal	ASSUMED list-search-json
+NB JL Served::OtherKind_ObjectOfADecimalAgainstNull	ASSUMED list-search-json
+NB JL Served::OtherText_InAValueList	ASSUMED list-search-json
+NB JL Served::Payload_RightKind_ExtensionTrigger	ASSUMED report-rendering-payload
+NB JL Served::Payload_WrongKind_ExtensionTrigger	ASSUMED report-rendering-payload
+NB JL Served::Payload_WrongKind_OwnTrigger	ASSUMED report-rendering-payload
+NB JL Served::ReadTwice	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_Search
+NB JL Served::SameVariable_Decimal	ASSUMED list-search-json
+NB JL Served::SameVariable_DecimalInAnArray	ASSUMED list-search-json
+NB JL Served::SameVariable_False	ASSUMED list-search-json
+NB JL Served::SecondElement_LastIndex	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_Search
+NB JL Served::Shorter_EmptyAgainstNull	ASSUMED list-search-json
+NB JL Served::Shorter_InAnArrayList	ASSUMED list-search-json
+NB JL Served::Shorter_OneAgainstTheSameTwice	PINNED corpus:"List Json Search Neighbors"/JsonToken_ArrayToken_IndexOf
+NB JL Served::Shorter_TwoAgainstThree	ASSUMED list-search-json
+NB JL Served::TextInAnArrayList	ASSUMED list-search-json
+NB JL Served::TrueAgainstItsText	PINNED corpus:"List Json Search Neighbors"/JsonToken_ValueToken_IndexOf
+NB JL Served::TrueAgainstItsText_InAValueList	ASSUMED list-search-json
