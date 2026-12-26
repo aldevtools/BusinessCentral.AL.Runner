@@ -90,8 +90,10 @@ impl Session {
         let (have, held) = {
             let r = rec.borrow();
             match &r.load.buffer {
-                Some(b) if r.load.partial && !b.cleared && !b.init && !matches!(b.have, FieldSet::All) => {
-                    (b.have.clone(), b.row.clone())
+                Some(b)
+                    if *r.load.partial.noted() && !b.cleared && !b.init && !matches!(b.have.noted(), FieldSet::All) =>
+                {
+                    (b.have.noted().clone(), b.row.clone())
                 }
                 _ => return Ok(None),
             }

@@ -161,7 +161,7 @@ impl Session {
             .fields
             .iter()
             .any(|f| f.stored && f.ty == RtType::Library(LibraryKind::Blob));
-        if blob || rec.borrow().load.partial || !t.fields.iter().any(|f| f.id == 2_000_000_005) {
+        if blob || !t.fields.iter().any(|f| f.id == 2_000_000_005) || rec.borrow().load.decide(|l| l.partial) {
             return Ok(false);
         }
         let cx = self.cx_for(rec, t)?;

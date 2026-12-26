@@ -572,7 +572,7 @@ impl Session {
             RecordOp::Modify => {
                 let Some(row) = stored()? else { return Ok(false) };
                 let r = rec.borrow();
-                if r.load.partial {
+                if r.load.decide(|l| l.partial) {
                     return Ok(false);
                 }
                 let mut changed = false;

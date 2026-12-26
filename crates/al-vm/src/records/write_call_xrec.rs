@@ -136,7 +136,7 @@ impl XrecBuffer {
         if !self.shared {
             return;
         }
-        let same_load = !self.load.partial || x.load.buffer == self.load.buffer;
+        let same_load = !self.load.partial.noted() || x.load.buffer == self.load.buffer;
         if !(same_load && fields_identical(&x.fields, &self.fields)) {
             x.buffer_assumption
                 .get_or_insert(Assumption::XRecInsertDeleteCall.into());
@@ -1376,7 +1376,7 @@ impl Session {
             XrecBuffer {
                 fields: fields.clone(),
                 load: r.load.clone(),
-                shared: r.load.partial,
+                shared: r.load.decide(|l| l.partial),
             }
         };
         let delete_source = {

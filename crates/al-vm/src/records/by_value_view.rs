@@ -410,7 +410,7 @@ fn plain_state(s: &RecordState) -> bool {
 /// Whether `s` holds a SetLoadFields and a buffer (`load.buffer` is set by a read and kept by `Clear`), whichever came
 /// first.
 fn load_after_read(s: &RecordState) -> bool {
-    s.load.list.request().is_some() && s.load.buffer.is_some()
+    s.load.list.request_noted().is_some() && s.load.buffer.is_some()
 }
 
 /// Whether the buffer of `s` holds the row a read fetched, as the read left it: not kept by `Clear` (`Buffer::cleared`), no
@@ -422,7 +422,7 @@ fn fetched_row(s: &RecordState) -> bool {
         return false;
     };
     let as_fetched = |p: usize| {
-        b.have.contains(p)
+        b.have.noted().contains(p)
             // A FlowField SetAutoCalcFields calculated after the read (cells `AutoCalc_Loaded`, `AutoCalc_Loaded_UpdLock`).
             || s.auto_calc.contains(&p)
             || b.fetched
@@ -461,7 +461,7 @@ fn declared_view(s: &RecordState, item_view: bool) -> bool {
 /// (corpus:"BVV By Value View Tests"/ByValue_EventSubscriberParameter, `SetRange(Status, Posted)` on a fresh record) and of
 /// `ByValue_TemporaryToPlainParameter` (corpus:"BVV By Value View Tests"/ByValue_TemporaryToPlainParameter).
 fn group0_view(s: &RecordState) -> bool {
-    group0_declared_view(s) && s.key == 0 && s.load.list.request().is_none() && measured_state(s)
+    group0_declared_view(s) && s.key == 0 && s.load.list.request_noted().is_none() && measured_state(s)
 }
 
 /// Whether `s` has the view of a fresh record ([`primary_view`]) and no SetLoadFields: a by-value copy of it has no filter,
@@ -487,7 +487,7 @@ fn event_view_measured(table: Option<&ir::Table>, s: &RecordState) -> bool {
         .all(|f| matches!(f.group, 0 | 2 | 4) && normal_field(table, f.field))
         && s.filter_group == 0
         && s.adhoc.is_none()
-        && s.load.list.request().is_none()
+        && s.load.list.request_noted().is_none()
         && plain_state(s)
         && session_table_view(s)
         // No cell calls ChangeCompany; naming the session company leaves `company` empty.
@@ -585,7 +585,7 @@ fn holds_fresh_view(s: &RecordState) -> bool {
         && s.run_page_link.is_none()
         && s.auto_calc.is_empty()
         && s.read_isolation.assigned() == 0
-        && s.load.list.request().is_none()
+        && s.load.list.request_noted().is_none()
 }
 
 /// Whether `a` is the subscriber attribute of the cell (corpus:"BVV Subscriber"/HandleThing): `[EventSubscriber]` with six
@@ -618,7 +618,7 @@ fn item_row_view(table: Option<&ir::Table>, s: &RecordState, item_key: Option<us
         && s.field_descending == 0
         && s.marks.is_empty()
         && !s.marked_only
-        && s.load.list.request().is_none()
+        && s.load.list.request_noted().is_none()
         && plain_state(s)
         && !s.temporary
 }
@@ -1426,7 +1426,7 @@ impl Session {
             && s.field_descending == 0
             && s.marks.is_empty()
             && !s.marked_only
-            && s.load.list.request().is_none()
+            && s.load.list.request_noted().is_none()
             && plain_state(s)
     }
 
@@ -1460,7 +1460,7 @@ impl Session {
             && matches!(s.filter_group, 0 | 2)
             && s.field_descending == 0
             && s.marks.is_empty() != s.marked_only
-            && (s.load.list.request().is_none()
+            && (s.load.list.request_noted().is_none()
                 || (s.filters.is_empty()
                     && s.load
                         .buffer
@@ -1558,7 +1558,7 @@ impl Session {
             s.filter_group == 0 && s.ascending && s.field_descending == 0 && s.marks.is_empty() && !s.marked_only;
         let no_filter = s.filters.is_empty();
         let pinned_key = s.key == 0 || s.adhoc.as_ref().is_some_and(|(k, _)| *k == s.key);
-        let load_pending = s.load.list.request().is_some() && s.load.buffer.is_none();
+        let load_pending = s.load.list.request_noted().is_some() && s.load.buffer.is_none();
         // A report procedure from a caller no cell measured: its copy keeps main's view only where that is a fresh record's.
         let unmeasured_report = callee_kind == ObjKind::Report && measured.is_none();
         // The cells call from a codeunit, and `Buffer.Proc(Head)` also from a third table's OnInsert trigger
@@ -1589,7 +1589,7 @@ impl Session {
             && auto_calc_caller
             && callee_kind != ObjKind::Report
             && s.unpinned_buffer.is_none()
-            && (s.load.list.request().is_none() || (load_row && pinned_codeunit))
+            && (s.load.list.request_noted().is_none() || (load_row && pinned_codeunit))
             && self.measured_auto_calc(&s);
         let load_read =
             load_row && (pinned_codeunit || fresh_call || item_view) && (s.auto_calc.is_empty() || auto_calc_dropped);

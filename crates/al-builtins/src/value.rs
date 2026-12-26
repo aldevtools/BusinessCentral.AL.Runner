@@ -4,7 +4,7 @@
 //! `RtType`, `RecordState`, `Instance`, `DotNetObject`.
 
 pub use crate::buffer_assumption::BufferAssumption;
-pub use crate::load_state::{LoadState, LoadedWithout};
+pub use crate::load_state::{Held, LoadState, Loaded, LoadedWithout};
 pub use crate::page_handle::{ControlHandle, PageHandle};
 use rust_decimal::Decimal;
 use std::cell::RefCell;
@@ -1716,7 +1716,7 @@ impl FieldSet {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Buffer {
     /// The fields known to be loaded.
-    pub have: FieldSet,
+    pub have: crate::load_state::Held<FieldSet>,
     /// Fields outside `have` whose state the corpus does not pin: asking about one is refused.
     pub unsure: FieldSet,
     /// The primary key of the row fetched, when the buffer is partial (`None` for a full one).

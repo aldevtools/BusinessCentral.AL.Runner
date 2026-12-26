@@ -8,7 +8,7 @@ use super::plain::PlainFilter;
 use super::thaw::Maker;
 use al_builtins::load_list::LoadList;
 use al_builtins::value::{
-    Buffer, ByValueRefSource, DirtyBase, FetchedRow, FieldSet, HeldVersion, LoadState, OwnRead, OwnReadAt,
+    Buffer, ByValueRefSource, DirtyBase, FetchedRow, FieldSet, Held, HeldVersion, LoadState, OwnRead, OwnReadAt,
     ProbedSource, RecordState, RowOrigin, RowSource, TableGlobals, Value, VersionEntry, VersionSource,
 };
 use std::rc::Rc;
@@ -448,7 +448,7 @@ impl Walker<'_> {
                 row_cache: _,
             } = b;
             BufferNode {
-                have: have.clone(),
+                have: have.noted().clone(),
                 unsure: unsure.clone(),
                 row: row.clone(),
                 cleared: *cleared,
@@ -462,7 +462,7 @@ impl Walker<'_> {
         Ok(LoadNode {
             list: list.clone(),
             buffer,
-            partial: *partial,
+            partial: *partial.noted(),
             write_mark: *write_mark,
             loaded_without: loaded_without.as_deref().cloned(),
         })
@@ -685,7 +685,7 @@ impl Maker<'_> {
         LoadState {
             list: l.list.clone(),
             buffer: l.buffer.as_ref().map(|b| Buffer {
-                have: b.have.clone(),
+                have: Held::new(b.have.clone()),
                 unsure: b.unsure.clone(),
                 row: b.row.clone(),
                 cleared: b.cleared,
@@ -695,7 +695,7 @@ impl Maker<'_> {
                 init: b.init,
                 row_cache: Default::default(),
             }),
-            partial: l.partial,
+            partial: Held::new(l.partial),
             write_mark: l.write_mark,
             loaded_without: l.loaded_without.clone().map(Rc::new),
         }

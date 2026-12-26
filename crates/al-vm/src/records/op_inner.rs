@@ -863,7 +863,7 @@ impl Session {
                     self.load_missing_fields(rec, None)?;
                 }
                 if let Some(b) = &mut rec.borrow_mut().load.buffer {
-                    b.have = al_builtins::value::FieldSet::All;
+                    b.have = al_builtins::value::Held::new(al_builtins::value::FieldSet::All);
                     b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
                 }
                 let (xrec, _write_call) = self.modify_xrec(rec, run && caller == ModifyCaller::Statement);

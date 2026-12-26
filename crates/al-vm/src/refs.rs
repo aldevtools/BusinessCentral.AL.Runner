@@ -1109,8 +1109,8 @@ impl Session {
         };
         let (partial, have, unsure) = {
             let r = rec.borrow();
-            match (&r.load.buffer, r.load.partial) {
-                (Some(b), true) => (true, b.have.clone(), b.unsure.clone()),
+            match (&r.load.buffer, *r.load.partial.noted()) {
+                (Some(b), true) => (true, b.have.noted().clone(), b.unsure.clone()),
                 _ => (
                     false,
                     al_builtins::value::FieldSet::All,

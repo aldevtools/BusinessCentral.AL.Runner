@@ -127,7 +127,7 @@ pub(crate) fn plain_view(s: &RecordState) -> bool {
         && s.adhoc.is_none()
         && s.ascending
         && s.field_descending == 0
-        && s.load.list.request().is_none()
+        && s.load.list.request_noted().is_none()
         && s.auto_calc.is_empty()
         && s.run_page_link.is_none()
         && s.unpinned_buffer.is_none()
@@ -1832,7 +1832,7 @@ impl Session {
         let cached = self.row_cache_get(rec, &t, &row, via_get && !via_sysid && !via_find, fresh);
         // A temporary record loads every field whatever SetLoadFields asked for (record/load-fields/
         // corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_CopyOfPartialRecord, corpus:"LT AFL Are Fields Loaded"/AreFieldsLoaded_Temporary, partial_name and partial_qty after FindFirst and Get).
-        if rec.borrow().load.list.request().is_some() && !rec.borrow().temporary {
+        if rec.borrow().load.list.request_noted().is_some() && !rec.borrow().temporary {
             self.note_partial_fetch(rec, &row, via_get)?;
             if let Some(b) = &mut rec.borrow_mut().load.buffer {
                 b.row_cache.0 = cached.map(|request| (Rc::downgrade(rec), request));

@@ -45,11 +45,23 @@ impl LoadList {
         if self.set_table_list {
             assume(Assumption::LoadFieldsSetTableList);
         }
+        if self.left_with_caller {
+            assume(Assumption::ByValueRecordCopy);
+        }
     }
 
     /// The requested field positions; `None` is the full load.
     pub fn request(&self) -> Option<&Vec<usize>> {
         self.mark();
+        self.taken()
+    }
+
+    /// The request for a step that records assumption `by-value-record-copy` itself where the left request would change its
+    /// answer: a fetch (`LoadState::loaded_without`), a copy, the functions that answer from the request.
+    pub fn request_noted(&self) -> Option<&Vec<usize>> {
+        if self.set_table_list {
+            assume(Assumption::LoadFieldsSetTableList);
+        }
         self.taken()
     }
 
@@ -64,7 +76,7 @@ impl LoadList {
 
     /// The by-value copy that holds this list does not take the request in it.
     pub fn leave_with_caller(&mut self) {
-        if self.request().is_some() {
+        if self.request_noted().is_some() {
             self.left_with_caller = true;
             self.set_table_list = false;
         }

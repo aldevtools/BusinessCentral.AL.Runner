@@ -15,7 +15,7 @@ use crate::partial_gone::FIRST_SYSTEM_FIELD;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{Buffer, FetchedRow, FieldSet, LoadState, LoadedWithout, RecordState, Value};
+use al_builtins::value::{Buffer, FetchedRow, FieldSet, Held, LoadState, LoadedWithout, RecordState, Value};
 use al_data::{Store, TableDef};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -24,7 +24,7 @@ use std::rc::Rc;
 pub(crate) fn buffer_without(load: &LoadState) -> Option<Buffer> {
     let mut b = load.buffer.clone()?;
     if let Some(w) = &load.loaded_without {
-        b.have = w.have.clone();
+        b.have = Held::new(w.have.clone());
     }
     Some(b)
 }
@@ -32,7 +32,7 @@ pub(crate) fn buffer_without(load: &LoadState) -> Option<Buffer> {
 /// `now`, a later subscriber's copy, has other loaded fields than the first copy had (`first`, without the assumption).
 pub(super) fn keep_loaded_without(first: &LoadState, now: &mut RecordState) {
     let without = LoadedWithout {
-        have: buffer_without(first).map_or(FieldSet::Of(Vec::new()), |b| b.have),
+        have: buffer_without(first).map_or(FieldSet::Of(Vec::new()), |b| b.have.noted().clone()),
         assigned: Vec::new(),
     };
     let count = now.fields.len();
@@ -75,11 +75,8 @@ pub(super) fn with_left_request(source: &Rec) -> Option<Rec> {
     }
     let mut st = s.clone();
     st.load.buffer = buffer_without(&st.load);
-    st.load.partial = st
-        .load
-        .buffer
-        .as_ref()
-        .is_some_and(|b| !matches!(b.have, FieldSet::All));
+    let partial = (st.load.buffer.as_ref()).is_some_and(|b| !matches!(b.have.noted(), FieldSet::All));
+    st.load.partial = Held::new(partial);
     st.load.loaded_without = None;
     st.load.list = st.load.list.with_left_request();
     Some(Rc::new(RefCell::new(st)))
@@ -93,7 +90,7 @@ pub(super) fn values_otherwise(first: &RecordState, later: &RecordState) -> Opti
     if !(0..later.fields.len()).any(differs) {
         return None;
     }
-    let left_out = |r: &RecordState, p| r.load.buffer.as_ref().is_some_and(|b| !b.have.contains(p));
+    let left_out = |r: &RecordState, p| r.load.buffer.as_ref().is_some_and(|b| !b.have.noted().contains(p));
     let all = (0..later.fields.len()).filter(|&p| differs(p) || left_out(first, p) || left_out(later, p));
     Some(Rc::new(all.collect()))
 }
@@ -199,7 +196,10 @@ impl Session {
         let mut r = rec.borrow_mut();
         let without = (r.load.list.left_request()).filter(|_| !r.temporary).map(|request| {
             let old = buffer_without(&r.load);
-            let have = partial_buffer(t, &r, request, old.as_ref(), &row_id(t, row), via_get).have;
+            let have = partial_buffer(t, &r, request, old.as_ref(), &row_id(t, row), via_get)
+                .have
+                .noted()
+                .clone();
             LoadedWithout {
                 have,
                 assigned: Vec::new(),
@@ -229,7 +229,7 @@ impl Session {
             Some(p) => normal(&t, p) && !have.contains(p),
             None => (0..t.fields.len()).any(|p| normal(&t, p) && !have.contains(p)),
         };
-        let (with, without) = (loads(&held.have), loads(&state.have));
+        let (with, without) = (loads(held.have.noted()), loads(&state.have));
         if !with && !without {
             return Ok(None);
         }
@@ -262,7 +262,7 @@ impl Session {
             Some(row) => {
                 // A field only one of the two loads: the row's value now against the one the record holds.
                 let loaded = (0..l.t.fields.len()).any(|p| {
-                    let (a, b) = (l.held.have.contains(p), l.state.have.contains(p));
+                    let (a, b) = (l.held.have.noted().contains(p), l.state.have.contains(p));
                     let assigned = if a { &l.state.assigned } else { &l.held.assigned };
                     normal(&l.t, p)
                         && a != b
@@ -270,7 +270,7 @@ impl Session {
                         && !in_hand(&FieldSet::Of(Vec::new()), assigned, Some(&l.fetched), p, &l.fields[p])
                         && !row[p].identical(&l.fields[p])
                 });
-                let have = if l.with { &l.held.have } else { &l.state.have };
+                let have = if l.with { l.held.have.noted() } else { &l.state.have };
                 loaded
                     || match read {
                         Some(p) if one_loads => (self)
@@ -294,6 +294,27 @@ impl Session {
                 r.load.list.add([p]);
             }
         }
+        Ok(())
+    }
+
+    /// `rec` is about to load the fields `wanted` by a `LoadFields` call. A field the held buffer lacks takes the row's value
+    /// now, which the assumption changes where the two differ. One that only the other buffer lacks counts as loaded there
+    /// too when the row still holds the value; otherwise a later read of it records the assumption (`note_load_without`).
+    pub(crate) fn note_load_fields(&mut self, rec: &Rec, wanted: &[usize]) -> Result<(), Signal> {
+        let Some(l) = self.other_load(rec, None)? else {
+            return Ok(());
+        };
+        let Some(row) = &l.stored else { return Ok(()) };
+        let same = |p: usize| row[p].identical(&l.fields[p]);
+        let mut state = l.state.clone();
+        for &p in wanted {
+            match (l.held.have.noted().contains(p), l.state.have.contains(p)) {
+                (false, true) if !same(p) => assume(Assumption::ByValueRecordCopy),
+                (true, false) if same(p) => state.have.add(p),
+                _ => {}
+            }
+        }
+        (rec.borrow_mut().load).set_loaded_without(Some(state), l.t.fields.len());
         Ok(())
     }
 

@@ -123,7 +123,7 @@ impl Session {
             return Ok(());
         }
         let table = self.table(copy)?;
-        let defaulted = copy.borrow().load.partial && table.per_company;
+        let defaulted = *copy.borrow().load.partial.noted() && table.per_company;
         let mut st = copy.borrow_mut();
         if defaulted {
             crate::partial::default_unloaded_fields(&table, &mut st);
@@ -196,7 +196,7 @@ impl Session {
             && matches!(s.filter_group, 0 | 2 | 10)
             && s.adhoc.is_none()
             && (s.ascending || s.filters.is_empty())
-            && s.load.list.request().is_none()
+            && s.load.list.request_noted().is_none()
             && (s.auto_calc.is_empty() || self.measured_auto_calc(s))
     }
 

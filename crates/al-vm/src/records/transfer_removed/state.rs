@@ -20,7 +20,9 @@ pub(super) fn keys_measured((from, source): (&TableDef, &[Value]), (to, target):
     let numbers = |t: &TableDef| t.keys[0].iter().map(|&f| t.fields[f].id).collect::<Vec<_>>();
     let same_key =
         || al_builtins::ops::compare_keys(&from.primary_key(source), &to.primary_key(&target.fields)).unwrap_or(false);
-    key_types(&types(from), &types(to)) && numbers(from) == numbers(to) && (!target.load.partial || same_key())
+    key_types(&types(from), &types(to))
+        && numbers(from) == numbers(to)
+        && target.load.decide(|l| !l.partial || same_key())
 }
 
 /// Whether the two keys have as many fields and every field of the source's goes into one of the target's that a cell ran. The

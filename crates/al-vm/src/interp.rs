@@ -1775,11 +1775,7 @@ impl Session {
                         .as_ref()
                         .and_then(|s| s.fields.get(*pos))
                         .is_some_and(|f| f.stored);
-                    let without = r.load.loaded_without.as_ref();
-                    let missing = stored
-                        && (r.load.buffer.as_ref().is_some_and(|b| !b.have.contains(*pos))
-                            || without.is_some_and(|w| !w.have.contains(*pos)))
-                        && !matches!(r.fields[*pos], Value::Blob(_));
+                    let missing = stored && r.load.read_loads(*pos) && !matches!(r.fields[*pos], Value::Blob(_));
                     drop(r);
                     if missing && !rc.borrow().temporary {
                         // A read of a field that is not loaded loads every missing field from the row (partial.rs).

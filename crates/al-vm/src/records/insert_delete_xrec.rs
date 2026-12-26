@@ -771,7 +771,7 @@ pub(super) fn record_miss(r: &RecordState, delete_all: bool, statement: bool) ->
         (statement || !r.fields_from_other, ExtXrecMiss::FieldsFromOther),
         (statement || !r.copied_in, ExtXrecMiss::CopiedIn),
         (
-            statement || (r.load.list.request().is_none() && !r.load.partial),
+            statement || (r.load.list.request().is_none() && !r.load.decide(|l| l.partial)),
             ExtXrecMiss::LoadFields,
         ),
         (r.company.is_none(), ExtXrecMiss::OtherCompany),
