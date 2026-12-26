@@ -1,7 +1,8 @@
-//! A list page opened without code of its own on a table whose filter group 1 (the global group) another record set: BC
-//! shows the page with that filter (types/text-code-char/P145PageRunView.al:232-235; SF_B_NoRecordArgument
-//! :273-289 reads `g1=[Qty: >=3]` on the page), the runtime would list every row, so the page's read is refused.
+//! A list page opened without code of its own on a table whose filter group 1 (the global group) another record set
+//! shows the page with that filter (corpus:"LT P145 Page Run View"/SF_B_NoRecordArgument reads `g1=[Qty: >=3]` and
+//! the filtered rows on the page; assumption `group-one-filter-forms-other-variable` for the read the runtime makes).
 
+use al_builtins::assumptions::Assumption;
 use al_test_cli::report::Outcome;
 
 const SRC: &str = r#"
@@ -18,7 +19,14 @@ page 70961 "GF List"
 codeunit 70962 T
 {
     Subtype = Test;
-    [PageHandler] procedure H(var P: TestPage "GF List") begin P.First(); end;
+    // The row after the last one is the list's new line.
+    [PageHandler] procedure H(var P: TestPage "GF List")
+    var Seen: Text;
+    begin
+        if P.First() then
+            repeat Seen += P.NoCtl.Value + ' '; until not P.Next();
+        if Seen <> '3 4 5 6 0 ' then Error('rows %1', Seen);
+    end;
 
     [Test]
     procedure SetGlobal()
@@ -39,12 +47,10 @@ codeunit 70962 T
 "#;
 
 #[test]
-fn a_page_on_a_table_with_a_global_filter_from_another_record_is_refused() {
-    let o = al_testkit::outcomes_in(SRC, "T");
+fn a_page_on_a_table_with_a_global_filter_from_another_record_shows_the_set() {
+    let o = al_testkit::outcomes_and_marks_in(SRC, "T");
     assert_eq!(o.len(), 2, "{o:?}");
     assert_eq!(o[0].1, Outcome::Pass, "{o:?}");
-    match &o[1].1 {
-        Outcome::NotRun(why) => assert!(why.contains("filter group 1"), "{why}"),
-        other => panic!("expected a refusal, got {other:?}"),
-    }
+    assert_eq!(o[1].1, Outcome::Pass, "{o:?}");
+    assert!(o[1].2.contains(&Assumption::GroupOneFilterFormsOtherVariable), "{o:?}");
 }
