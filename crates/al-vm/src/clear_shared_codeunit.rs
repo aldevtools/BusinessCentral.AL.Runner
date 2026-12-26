@@ -8,7 +8,7 @@
 //! ClearSharedCodeunitHolderSlots.al: the slot of the sharer, measured for six stores, one answer for every slot).
 //! `Clear` gives such a variable nothing used yet a fresh instance, and `ClearAll()` resets such an instance in place,
 //! keeping its temporary rows, in the measured (owner, store, holding) cells (`measured`); the cells the probes do not
-//! measure refuse. Five stores have more cells, of open corpus PR 9999 (`probed`, assumption
+//! measure refuse. Five stores have more cells, of open corpus PR 2867 (`Session::probed_cell`, assumption
 //! clear-all-store-owners-and-states). An instance nothing else holds keeps main's answer unless its temporary table holds
 //! rows; then it is reset in place in the cells of open corpus PR 1800 (ClearAllTempRowsRun.al, `temp_rows.rs`). The store
 //! shapes are also what the login check counts at their declared value (`Session::login_store`, read by
@@ -835,7 +835,7 @@ impl Session {
                     None => "no measured store shape".to_string(),
                 },
             },
-            (Some(o), Some(s)) if !measured(o, s, holding, hold) && !probed(o, s, hold) => format!(
+            (Some(o), Some(s)) if !measured(o, s, holding, hold) && !self.probed_cell(o, s, rc, holding, hold) => format!(
                 "an instance {} held by {} is not measured for {} store",
                 holding.describe(),
                 o.describe(),
@@ -925,7 +925,7 @@ impl Session {
                 && !self.holds_bound_codeunit(v)
                 && !self.self_tree_runs(v, running);
         }
-        (self.pinned_cell(owner, s, rc, holding, hold) || probed(o, s, hold))
+        (self.pinned_cell(owner, s, rc, holding, hold) || self.probed_cell(o, s, rc, holding, hold))
             && (!matches!(s, Store::Register | Store::TableNoKinds | Store::TableNoSingle | Store::TableNoWhse | Store::Tree) || self.register_as_measured(rc))
             && (s != Store::Tree || self.tree_as_measured(rc, 0))
             && ((o, s) != (Owner::Plain, Store::TableNoKinds) || self.plain_owner_register(rc.borrow().object as usize))
@@ -945,7 +945,7 @@ impl Session {
     /// Whether the pinned corpus holds the (owner, store, holding) cell of [`measured`] for instance `rc` of store `store`.
     /// Its cells of the five stores [`five_stores`] names share an instance no call made through codeunit variables and a
     /// Variant only, so for a codeunit that implements an interface, which an Interface, List or Dictionary slot can hold,
-    /// such a cell is the probe's ([`probed`]).
+    /// such a cell is the probe's ([`Session::probed_cell`]).
     fn pinned_cell(
         &self,
         owner: usize,
@@ -959,6 +959,26 @@ impl Session {
             && (holding != Holding::SharedUncalled
                 || !five_stores(store)
                 || self.implements_no_interface(rc.borrow().object as usize))
+    }
+
+    /// The cells of `ClearAll()` in owner kind `o` that open corpus PR 2867 measures beside [`measured`]'s, for
+    /// [`five_stores`] (CODClearFacePlus.Codeunit.al, assumption clear-all-store-owners-and-states): the reset in place under
+    /// every owner kind but a report. Its tests cross the five owners with an instance no call made, one a call made that
+    /// wrote nothing, one with scalars only and one with rows, held by an interface in eight kinds of slot or by a codeunit
+    /// variable, and a wrapper nothing else holds whose inner store another variable holds. Any other store nothing else
+    /// holds, and a temporary table a record outside shares, is not in it.
+    fn probed_cell(
+        &self,
+        o: Owner,
+        store: Store,
+        rc: &Rc<RefCell<Instance>>,
+        holding: Holding,
+        hold: TempHold,
+    ) -> bool {
+        o != Owner::Report
+            && five_stores(store)
+            && !hold.shared()
+            && (holding != Holding::Written || self.wrapped_store_shared(rc))
     }
 
     /// Whether codeunit `object` lists no interface after `implements` ([`al_ir::IMPLEMENTS_INTERFACE`]).
@@ -1425,7 +1445,7 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
         // ClearSharedCodeunitOwnerKinds.al StorePlus_* :644 :661 :684, Deep_* :701 :723 :745. Every holder slot, rows now
         // and none: ClearSharedCodeunitHolderKinds.al Plus_VarParam_Rows :2396 to Wrap_SetterIn_Never :3184;
         // ClearSharedCodeunitHolderSlots.al Plus :8127 to :9132, Wrap :9161 to :10534.
-        // No call made the shared instance: StorePlus_UnusedAlias :684; the wrapper after calls that wrote nothing: [`probed`].
+        // No call made the shared instance: StorePlus_UnusedAlias :684; the wrapper after calls that wrote nothing: [`Session::probed_cell`].
         (Plain, TempRefPlus, _) | (Plain, Wrapper, Written | Shared) => true,
         // ClearSharedCodeunitSetterOwner.al: shared through a setter, TableNo owner (:318 :345 :372 Run, :508 :535 :562
         // procedure), plain owner (:698 :725 :752 Run, :888 :915 :942 procedure), by-value setter (:1078 :1105); the owner's
@@ -1435,7 +1455,7 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
         // (RegPlain :5195 to :5378, RegTableNo :5607 to :5790), Interface, List and Dictionary slots (RegPlain :6025 to
         // :6310, RegTableNo :6641 to :6926); the same with no row (RegPlain :5405 to :5580 and :6335 to :6618, RegTableNo
         // :5817 to :5992 and :6951 to :7234).
-        // After calls that wrote nothing: [`probed`].
+        // After calls that wrote nothing: [`Session::probed_cell`].
         (Plain | TableNo, Register, Written | Shared) => true,
         // ClearSharedCodeunitStoreShapes.al: the price store nothing else holds, rows now, ClearAll in SetLine called
         // through an interface (Price_ViaInterface_Filled_SetLine :1206) or directly (:1225), twice (:1277).
@@ -1446,12 +1466,12 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
         // local, caller local and global :4418 :4447 :4464, List and Dictionary of Interface :4492 :4527 :4555 :4590,
         // Interface parameter var and by value :4618 :4639 :4660 :4680; the same cells with no row :4702 to :5167). Every
         // shared cell of these files made the instance with a call that wrote a scalar first (Price_VarParam_Never :1323
-        // calls Mark()). After calls that wrote nothing: [`probed`].
+        // calls Mark()). After calls that wrote nothing: [`Session::probed_cell`].
         (Plain, PriceList, Written | Shared) => true,
         // ClearSharedCodeunitTempArrayShare.al TwoDimWritten_InStore_ClearAll_NoAlias :688, ..._AliasWroteBefore :707.
         // Every holder slot, rows now and none: ClearSharedCodeunitHolderKinds.al TwoDim_VarParam_Rows :3228 to
         // TwoDim_SetterIn_Never :3511; ClearSharedCodeunitHolderSlots.al :10569 to :11502.
-        // After calls that wrote nothing: [`probed`].
+        // After calls that wrote nothing: [`Session::probed_cell`].
         (Plain, TwoDimArray, Written | Shared) => true,
         // The five stores above, no call made the shared instance: ClearSharedCodeunitPlusUncalled.al (Plus), and
         // ClearSharedCodeunitTwoHolders.al and ClearSharedCodeunitHolderClearAll.al (all five), the `_Never` cells of the
@@ -1463,7 +1483,7 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
         }
         // The same files, the `_Rows` cells of the SingleInstance and test owners: a call wrote rows, and they are there
         // now (SIWrap_TwoVarParam_Rows :14660, SIReg_TwoGlobalPair_Rows :20836, SIPrice_TwoVarParam_Rows :23818). No cell
-        // of these owners has a called store without rows ([`probed`]).
+        // of these owners has a called store without rows ([`Session::probed_cell`]).
         (SingleInstance | Test, TempRefPlus | Wrapper | TwoDimArray | Register | PriceList, Shared) => {
             hold == TempHold::Rows
         }
@@ -1531,20 +1551,10 @@ fn measured(owner: Owner, store: Store, holding: Holding, hold: TempHold) -> boo
     }
 }
 
-/// The stores [`probed`] measures: a store with one more Integer, a wrapper, the 2-D store, the register, the price store.
+/// The stores of [`Session::probed_cell`]: a store with one more Integer, a wrapper, the 2-D store, the register, the price store.
 fn five_stores(store: Store) -> bool {
     use Store::*;
     matches!(store, TempRefPlus | Wrapper | TwoDimArray | Register | PriceList)
-}
-
-/// The cells of `ClearAll()` in `owner` that open corpus PR 9999 measures beside [`measured`]'s, for [`five_stores`]
-/// (CODClearFacePlus.Codeunit.al, assumption clear-all-store-owners-and-states): the reset in place under every
-/// owner kind but a report, whatever the holding is. Its tests cross the five owners with an instance no call made, one a
-/// call made that wrote nothing, one with scalars only and one with rows, held by an interface in eight kinds of slot, by a
-/// codeunit variable or by nothing else, and a wrapper whose inner store another variable holds. A temporary table a
-/// record outside shares is not in it.
-fn probed(owner: Owner, store: Store, hold: TempHold) -> bool {
-    owner != Owner::Report && five_stores(store) && !hold.shared()
 }
 
 /// The cells in which `ClearAll()` in `owner` keeps the table of its global array of temporary records of `dims` dimensions

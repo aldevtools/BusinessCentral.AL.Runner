@@ -3,7 +3,7 @@
 //! every store here when its codeunit implements no interface: ClearSharedCodeunit.al ClearAll_GlobalUnusedIface,
 //! ClearSharedCodeunitTempRef.al :382, ClearSharedCodeunitOwnerKinds.al :418 and :684, ClearSharedCodeunitPlusUncalled.al,
 //! and ClearSharedCodeunitTwoHolders.al (the wrapper, the 2-D store, the register, the price store). The rest is assumption
-//! clear-all-store-owners-and-states (open corpus PR 9999, CODClearFacePlus.Codeunit.al): a store that implements
+//! clear-all-store-owners-and-states (open corpus PR 2867, CODClearFacePlus.Codeunit.al): a store that implements
 //! an interface, and the instance a call that wrote nothing made, for the store with one more Integer and those four.
 
 use crate::clear_shared_codeunit::{assert_refused, run_cell, run_marked};

@@ -143,8 +143,8 @@ fn clear_all_of_a_shared_price_store_keeps_one_instance_and_the_shared_table() {
 }
 
 // Shared while T1 holds no row, after a call made the instance, runs flagged (corpus PR 1564 ClearSharedCodeunitHolderKinds.al
-// Price_VarParam_Never :1323, ClearSharedCodeunitHolderSlots.al :4702 to :5167: Mark() or SetInt first). With no
-// call made: ClearSharedCodeunitTwoHolders.al PlainPrice_TwoVarParam_Never :22805.
+// Price_VarParam_Never :1323, ClearSharedCodeunitHolderSlots.al :4702 to :5167: Mark() or SetInt first). With no call
+// made: ClearSharedCodeunitTwoHolders.al PlainPrice_TwoVarParam_Never :22805.
 #[test]
 fn clear_all_of_a_shared_price_store_with_no_row_runs() {
     assert_eq!(
@@ -154,26 +154,14 @@ fn clear_all_of_a_shared_price_store_with_no_row_runs() {
     assert_eq!(cell("AliasNeverWritten"), ("done".to_string(), true));
 }
 
-// The shapes Z lists as not measured refuse: shared and Copy-shared at once, Copy-shared while T1 holds no row, a
-// store whose Label has no Comment or is Locked, or that has one more global.
+// The shapes Z lists as not measured refuse: shared and Copy-shared at once, Copy-shared while T1 holds no row, under
+// a SingleInstance or a TableNo owner, a store whose Label has no Comment or is Locked, or that has one more global.
 #[test]
 fn clear_all_of_a_price_store_in_an_unmeasured_shape_refuses() {
     assert_refused("AliasAndCopy", "a temporary table that another record shares");
     assert_refused("CopySharedEmpty", "a temporary table that another record shares");
-    for name in ["PlainLabel", "LockedLabel", "More"] {
+    for name in ["SiOwner", "TableNoOwner", "PlainLabel", "LockedLabel", "More"] {
         assert_refused(name, "whose instance holds temporary rows");
-    }
-}
-
-// The price store nothing else holds, rows now, under a SingleInstance owner and one with a TableNo: assumption
-// clear-all-store-owners-and-states (corpus PR 9999, ClearAll_SIOwner_PriceStore_Rows_* and
-// ClearAll_TableNoOwner_PriceStore_Rows_*, 'owner only').
-#[test]
-fn clear_all_of_a_price_store_in_a_probed_owner_runs() {
-    for name in ["SiOwner", "TableNoOwner"] {
-        let entry = al_builtins::assumptions::Assumption::ClearAllStoreOwnersAndStates;
-        let got = crate::clear_shared_codeunit::run_marked(SOURCE, name, vec![], entry);
-        assert_eq!(got, ("done".to_string(), true), "{name}");
     }
 }
 

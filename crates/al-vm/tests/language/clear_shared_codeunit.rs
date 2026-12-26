@@ -722,7 +722,8 @@ fn clear_all_of_a_temp_store_in_a_pair_1564_measures_runs() {
 
 // The cells no probe measures refuse: the Label store shared under a SingleInstance owner, as a test codeunit global,
 // behind a by-value parameter of the routine that runs ClearAll while never written before; a Label between the RecordRef array and the Integer
-// array, a Label with Locked; "CLS Arr Store" under a codeunit with Subtype = Normal; a wrapper never written whose store an alias shares; an array of stores whose shared
+// array, a Label with Locked; "CLS Arr Store" under a codeunit with Subtype = Normal; "CLB Store" with one more Integer
+// under a SingleInstance owner; a wrapper never written whose store an alias shares; an array of stores whose shared
 // element holds no rows.
 #[test]
 fn clear_all_of_a_temp_store_in_an_unmeasured_pair_refuses() {
@@ -733,6 +734,7 @@ fn clear_all_of_a_temp_store_in_an_unmeasured_pair_refuses() {
         ("LabelBetweenArrays", "whose instance holds temporary rows"),
         ("LabelLocked", "whose instance holds temporary rows"),
         ("ArrNormalWritten", "whose instance holds temporary rows"),
+        ("PlusSiWritten", "whose instance holds temporary rows"),
         (
             "WrapperInnerSharedUnwritten",
             "whose inner store another variable shares",
@@ -749,15 +751,6 @@ fn clear_all_of_a_temp_store_in_an_unmeasured_pair_refuses() {
         got.starts_with("refused: ClearAll of a global array whose codeunit element another variable shares"),
         "{got}"
     );
-}
-
-// "CLB Store" with one more Integer that nothing else holds, rows now, under a SingleInstance owner, is reset in place
-// (corpus PR 9999 CODClearFacePlus.Codeunit.al ClearAll_SIOwner_PlusStore_Rows_*, 'owner only').
-#[test]
-fn clear_all_of_an_unshared_store_in_a_probed_owner_runs() {
-    let entry = Assumption::ClearAllStoreOwnersAndStates;
-    let got = run_marked(TEMP_STORE, "PlusSiWritten", vec![], entry);
-    assert_eq!(got, ("done".to_string(), true));
 }
 
 // ClearAll in the owner of a codeunit global whose temporary table holds no row now and that no record outside it shares: a

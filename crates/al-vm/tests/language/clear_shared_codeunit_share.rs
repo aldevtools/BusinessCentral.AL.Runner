@@ -5,8 +5,7 @@
 //! dimensions (ClearSharedCodeunitTempArrayShare.al, "T:"). Next to each, the shapes the file lists as not measured,
 //! which refuse. Every measured cell runs through assumption `clear-shared-codeunit`.
 
-use crate::clear_shared_codeunit::{run_cell, run_marked};
-use al_builtins::assumptions::Assumption;
+use crate::clear_shared_codeunit::run_cell;
 
 const SOURCE: &str = "
 table 50880 Row { fields { field(1; No; Integer) { } } keys { key(PK; No) { } } }
@@ -216,23 +215,20 @@ fn clear_all_of_an_unshared_register_keeps_its_rows() {
     assert_eq!(cell("RegUnsharedEmptied"), (format!("rows=0 {RESET}"), false));
 }
 
-// The register shapes ClearSharedCodeunitSetterOwner.al lists as not measured refuse: a
-// record that is not temporary that read a row, and an unshared register whose table a record outside shares.
+// The register shapes ClearSharedCodeunitSetterOwner.al lists as not measured refuse: a Subtype = Normal
+// owner, a record that is not temporary that read a row, and an unshared register whose table a record outside shares.
 #[test]
 fn clear_all_of_a_register_in_an_unmeasured_shape_refuses() {
+    assert_refused("RegNormalOwner", "whose instance holds temporary rows");
     assert_refused("RegRecRead", "whose instance another variable shares");
     assert_refused("RegUnsharedCopy", "a temporary table that another record shares");
 }
 
-// The register under a SingleInstance owner, shared after a call wrote rows, is pinned (ClearSharedCodeunitTwoHolders.al
-// SIReg_TwoGlobalPair_Rows :20836). Under a Subtype = Normal owner, nothing else holding it, it is a cell of assumption
-// clear-all-store-owners-and-states (corpus PR 9999, ClearAll_NormalOwner_RegStore_Rows_*, 'owner only').
+// The register under a SingleInstance owner, shared after a call wrote rows (ClearSharedCodeunitTwoHolders.al
+// SIReg_TwoGlobalPair_Rows :20836).
 #[test]
-fn clear_all_of_a_register_in_a_single_instance_or_normal_owner_runs() {
+fn clear_all_of_a_shared_register_in_a_single_instance_owner_runs() {
     assert_eq!(cell("RegSiOwner"), ("done".to_string(), true));
-    let entry = Assumption::ClearAllStoreOwnersAndStates;
-    let got = run_marked(SOURCE, "RegNormalOwner", vec![], entry);
-    assert_eq!(got, ("done".to_string(), true));
 }
 
 // An unshared register with a TableNo and one more global, a Text, is reset in place with its rows kept and the Text empty
