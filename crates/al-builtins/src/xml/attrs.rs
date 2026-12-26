@@ -10,7 +10,7 @@ pub(super) fn set_attribute(c: &mut dyn Ctx, r: Option<&mut Value>, a: &mut [Val
     unassigned_element::check(&r, unassigned_element::Member::SetAttribute, a, c.ret_used())?;
     let h = recv(r)?;
     let name = arg_txt(a, 0)?;
-    create_names::check_forbidden(&name)?;
+    create_names::check_set_attribute(&name)?;
     set_plain_attribute(&h, name.into(), lone_halves::value_arg(a, 1)?)
 }
 

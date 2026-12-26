@@ -88,8 +88,8 @@ pub(super) fn check_create_name(name: &str, site: Site<'_>) -> Result<(), Signal
     unsupported(format!("XML name `{name}` that the name check accepts (not pinned)"))
 }
 
-/// The characters corpus:"Xml Invalid Chars Location" (`ElemName_*`, `SetAttrName_*`, `AttrName_*`, `PITarget_*`) put between two letters
-/// of a name, and corpus:"LT Xml WriteTo Errors" also at its end (ElementName_WriteTo, AttributeName_WriteTo, ProcessingInstruction_Target_WriteTo).
+/// The characters corpus:"Xml Invalid Chars Location" (`ElemName_*`, `SetAttrName_*`, `AttrName_*`, `PITarget_*`) put between two
+/// letters of a name.
 const FORBIDDEN: &[char] = &[
     '\u{1}',
     '\u{8}',
@@ -109,10 +109,29 @@ const FORBIDDEN: &[char] = &[
     '\u{1F600}',
 ];
 
-/// Raises BC's error for a name with one of [`FORBIDDEN`], or with half of a surrogate pair, after ASCII letters and followed by
-/// nothing but ASCII letters. The four calls that were measured ask for it: `XmlElement.Create(Name)`,
-/// `XmlAttribute.Create(Name, Value)`, `XmlElement.SetAttribute(Name, Value)` and
-/// `XmlProcessingInstruction.Create(Target, Data)`. Every other name keeps the caller's result.
+/// Those of [`FORBIDDEN`] that corpus:"LT Xml WriteTo Errors" (ElementName_WriteTo, AttributeName_WriteTo, ProcessingInstruction_Target_WriteTo) put
+/// at the end of a name, for the three `Create` calls.
+const AT_THE_END: &[char] = &['\u{1}', '\t', '\u{B}', '\u{1F}', '\u{7F}', '\u{FFFE}', '\u{FFFF}'];
+
+/// [`check_forbidden`] for `XmlElement.SetAttribute(Name, Value)`: of a character at the end only U+0001 is pinned, and only that the
+/// call raises (corpus:"LT Xml WriteTo Errors"/Names_Raise_At_Create_Or_WriteTo), so nobody can read that error.
+pub(super) fn check_set_attribute(name: &Txt) -> Result<(), Signal> {
+    let text = name.audited_str();
+    if text.ends_with(|c: char| c.is_ascii_alphabetic()) {
+        return check_forbidden(name);
+    }
+    let start = text.strip_suffix('\u{1}').unwrap_or_default();
+    if !start.is_empty() && start.chars().all(|c| c.is_ascii_alphabetic()) {
+        let error = crate::native::unpinned_error_for("XmlElement.SetAttribute with U+0001 at the end of the name");
+        return Err(Signal::Error(Box::new(error)));
+    }
+    Ok(())
+}
+
+/// Raises BC's error for a name with one of [`FORBIDDEN`], or with half of a surrogate pair, between ASCII letters, or
+/// with one of [`AT_THE_END`] after them. The calls that were measured ask for it: `XmlElement.Create(Name)`,
+/// `XmlAttribute.Create(Name, Value)`, `XmlProcessingInstruction.Create(Target, Data)` and, through [`check_set_attribute`],
+/// `XmlElement.SetAttribute(Name, Value)`. Every other name keeps the caller's result.
 pub(super) fn check_forbidden(name: &Txt) -> Result<(), Signal> {
     let (text, halves) = (name.audited_str(), name.lone_units());
     let Some((at, bad)) = text.char_indices().find(|(_, c)| !c.is_ascii_alphabetic()) else {
@@ -122,10 +141,11 @@ pub(super) fn check_forbidden(name: &Txt) -> Result<(), Signal> {
     if at == 0 || !rest.chars().all(|c| c.is_ascii_alphabetic()) {
         return Ok(());
     }
+    let measured = if rest.is_empty() { AT_THE_END } else { FORBIDDEN };
     let (shown, value) = match halves {
         // A line feed in an error text reads as a backslash.
-        [] if bad == '\n' => ("\\".to_string(), 0x0A),
-        [] if FORBIDDEN.contains(&bad) => (bad.to_string(), u32::from(bad)),
+        [] if bad == '\n' && measured.contains(&bad) => ("\\".to_string(), 0x0A),
+        [] if measured.contains(&bad) => (bad.to_string(), u32::from(bad)),
         // .NET takes the letter after a high half as the low half: U+D800 before `y` is shown with it, the value below zero.
         [(_, 0xD800)] if rest.starts_with('y') => ("\u{FFFD}y".to_string(), 0xFFFF_2479),
         [(_, 0xDC00)] if !rest.is_empty() => (bad.to_string(), 0xDC00),

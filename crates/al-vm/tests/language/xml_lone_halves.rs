@@ -59,6 +59,16 @@ const REFUSED: &[(&str, &str)] = &[
     ("Name_FirstCharacter", "El := XmlElement.Create(C(1) + 'y');"),
     ("Name_AfterDigit", "El := XmlElement.Create('x1' + C(1) + 'y');"),
     ("Name_TwoBad", "El := XmlElement.Create('x' + C(1) + ':y');"),
+    ("Name_OtherAtTheEnd", "El := XmlElement.Create('x' + C(8));"),
+    ("Name_LineFeedAtTheEnd", "El := XmlElement.Create('x' + C(10));"),
+    (
+        "Name_SetAttributeAtTheEnd",
+        "El := XmlElement.Create('a'); El.SetAttribute('x' + C(9), 'z');",
+    ),
+    (
+        "Name_SetAttributeAtTheEndText",
+        "El := XmlElement.Create('a'); asserterror El.SetAttribute('x' + C(1), 'z'); S := GetLastErrorText();",
+    ),
     ("Name_HighHalfAtTheEnd", "El := XmlElement.Create('x' + C(55296));"),
     (
         "Name_HighHalfBeforeOther",

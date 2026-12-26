@@ -44,6 +44,42 @@ codeunit 69983 "XFN Kept"
     end;
 
     [Test]
+    procedure Name_OtherAtTheEnd()
+    var
+        El: XmlElement;
+    begin
+        El := XmlElement.Create('x' + C(8));
+    end;
+
+    [Test]
+    procedure Name_LineFeedAtTheEnd()
+    var
+        El: XmlElement;
+    begin
+        El := XmlElement.Create('x' + C(10));
+    end;
+
+    [Test]
+    procedure Name_SetAttributeAtTheEnd()
+    var
+        El: XmlElement;
+    begin
+        El := XmlElement.Create('a');
+        El.SetAttribute('x' + C(9), 'z');
+    end;
+
+    [Test]
+    procedure Name_SetAttributeAtTheEndText()
+    var
+        El: XmlElement;
+        S: Text;
+    begin
+        El := XmlElement.Create('a');
+        asserterror El.SetAttribute('x' + C(1), 'z');
+        S := GetLastErrorText();
+    end;
+
+    [Test]
     procedure Name_HighHalfAtTheEnd()
     var
         El: XmlElement;
