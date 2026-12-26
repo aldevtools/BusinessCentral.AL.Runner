@@ -19,7 +19,7 @@
       "tests_run": 110
     },
     "extra apps: ; dirs: al-language-implied-a, al-language-implied-b, al-language-implied-d, al-language-implied-e, al-language-implied-e4, al-language-implied-c, al-language-implied-e5, al-language-implied-p, al-language-implied-e5p, al-language-implied-h, al-language-implied-e6, al-language-implied-e8, al-language-implied-e2a, al-language-implied-e2b, al-language-implied-h4, al-language-implied-p4": {
-      "baseline_rows": 5522,
+      "baseline_rows": 5756,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -27,7 +27,7 @@
       "dependency_apps_from_cache": 0,
       "dependency_apps_from_source": 9,
       "dependency_objects_lowered": 9112,
-      "dependency_routines_lowered": 100971,
+      "dependency_routines_lowered": 101041,
       "objects_from_cache": 0,
       "objects_from_kept": 0,
       "objects_loaded": 34085,
@@ -36,7 +36,7 @@
       "tests_run": 23
     },
     "extra apps: ; dirs: al-language-login-a, al-language-login-b, al-language-login-c, al-language-login-d, al-language-login-e, al-language-login-f": {
-      "baseline_rows": 4012,
+      "baseline_rows": 4246,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -44,7 +44,7 @@
       "dependency_apps_from_cache": 0,
       "dependency_apps_from_source": 9,
       "dependency_objects_lowered": 9112,
-      "dependency_routines_lowered": 100969,
+      "dependency_routines_lowered": 101039,
       "objects_from_cache": 0,
       "objects_from_kept": 0,
       "objects_loaded": 34118,
@@ -53,7 +53,7 @@
       "tests_run": 0
     },
     "extra apps: Tests-TestLibraries, Data Archive; dirs: al-language-xhandler-lib, al-language-xhandler-a, al-language-xhandler-c, al-language-xhandler-d": {
-      "baseline_rows": 5180,
+      "baseline_rows": 5414,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -70,7 +70,7 @@
       "tests_run": 99
     },
     "main": {
-      "baseline_rows": 5497,
+      "baseline_rows": 5731,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -78,16 +78,16 @@
       "dependency_apps_from_cache": 0,
       "dependency_apps_from_source": 9,
       "dependency_objects_lowered": 9127,
-      "dependency_routines_lowered": 105843,
+      "dependency_routines_lowered": 105955,
       "objects_from_cache": 0,
       "objects_from_kept": 0,
       "objects_loaded": 34519,
       "objects_lowered": 24539,
       "routines_lowered": 136094,
-      "tests_run": 44432
+      "tests_run": 44867
     },
     "server settings: DisableWriteInsideTryFunctions=false": {
-      "baseline_rows": 5016,
+      "baseline_rows": 5250,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -95,7 +95,7 @@
       "dependency_apps_from_cache": 0,
       "dependency_apps_from_source": 9,
       "dependency_objects_lowered": 9112,
-      "dependency_routines_lowered": 100969,
+      "dependency_routines_lowered": 101039,
       "objects_from_cache": 0,
       "objects_from_kept": 0,
       "objects_loaded": 34059,
@@ -104,7 +104,7 @@
       "tests_run": 33
     },
     "suite: install-session": {
-      "baseline_rows": 5237,
+      "baseline_rows": 5471,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 1,
@@ -112,7 +112,7 @@
       "dependency_apps_from_cache": 0,
       "dependency_apps_from_source": 9,
       "dependency_objects_lowered": 9112,
-      "dependency_routines_lowered": 100969,
+      "dependency_routines_lowered": 101039,
       "objects_from_cache": 0,
       "objects_from_kept": 0,
       "objects_loaded": 34058,
@@ -121,7 +121,7 @@
       "tests_run": 4
     },
     "total": {
-      "baseline_rows": 30464,
+      "baseline_rows": 31868,
       "cache_layers_built": 0,
       "cache_layers_hit": 0,
       "compiles": 7,
@@ -129,13 +129,13 @@
       "dependency_apps_from_cache": 0,
       "dependency_apps_from_source": 62,
       "dependency_objects_lowered": 45817,
-      "dependency_routines_lowered": 513983,
+      "dependency_routines_lowered": 514375,
       "objects_from_cache": 0,
       "objects_from_kept": 28697,
       "objects_loaded": 206162,
       "objects_lowered": 126875,
       "routines_lowered": 362648,
-      "tests_run": 44701
+      "tests_run": 45136
     }
   }
 }

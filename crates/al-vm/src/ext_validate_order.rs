@@ -185,6 +185,21 @@ impl Session {
         })
     }
 
+    /// The table extensions `exts` of table `table` in the order they apply ([`Self::ext_lists`]), for a property that the last
+    /// one decides. Marks `application-floor-implies-dependencies` where the declared edges alone give another order.
+    pub(crate) fn table_extensions_in_order(&self, table: usize, exts: &[usize]) -> Vec<usize> {
+        if exts.len() < 2 {
+            return exts.to_vec();
+        }
+        let lists = self.ext_lists(table);
+        let of = |list: &[usize]| -> Vec<usize> { list.iter().copied().filter(|e| exts.contains(e)).collect() };
+        let order = of(&lists.served);
+        if lists.declared.as_ref().is_some_and(|declared| of(declared) != order) {
+            assume(Assumption::ApplicationFloorImpliesDependencies);
+        }
+        order
+    }
+
     /// `triggers` (triggers of table extensions of table `table`) in the order of [`Self::ext_lists`]: the order they run
     /// in. Marks `application-floor-implies-dependencies` on every call where the list of the declared edges alone runs
     /// the bodies with code in another order: the mark is of the order that runs, never of a comparison.

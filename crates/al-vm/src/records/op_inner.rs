@@ -654,7 +654,7 @@ impl Session {
                     };
                     return self.insert_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
-                let empty_blob = Self::temp_insert_blobs(rec, &stored);
+                let empty_blob = self.temp_insert_blobs(rec, &t, &stored);
                 let never_loaded = self.blobs_to_insert(rec, &mut stored);
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
@@ -1865,7 +1865,7 @@ impl Session {
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    crate::platform::assumed_value::al_write(&mut rec.borrow_mut().fields, pos, v);
+                    self.write_validated(rec, pos, v);
                 }
                 let xrec = self
                     .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec, &before)
@@ -2004,7 +2004,7 @@ impl Session {
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
-                    Self::rename_taken_back(rec, old.clone(), mark_at_call);
+                    self.rename_taken_back(rec, old.clone(), mark_at_call);
                     // A Rename raises whether or not its result is used, like onto an existing primary key below
                     // (corpus-pr2778:"LT DKS Temporary Writes", "LT DKS Key Shapes"/DependencyAppEnabledKey).
                     if result_used {
@@ -2128,19 +2128,19 @@ impl Session {
                         if new_rounds
                             || (!rec.borrow().temporary && crate::sqltime::key_rounds(&t.primary_key(&old))) =>
                     {
-                        Self::rename_taken_back(rec, old.clone(), mark_at_call);
+                        self.rename_taken_back(rec, old.clone(), mark_at_call);
                         unsupported(
                             "a failed Rename of a record whose Time or DateTime key value the SQL column rounds (its error is not pinned)",
                         )
                     }
                     RenameOutcome::NotFound => {
-                        Self::rename_taken_back(rec, old.clone(), mark_at_call);
+                        self.rename_taken_back(rec, old.clone(), mark_at_call);
                         self.fail(&t, &old, false)
                     }
                     // A rename that cannot be done raises whether or not the Boolean is used (corpus:"LT RfT Write"/Rename_Variants
                     // `rename_existing`: `B := RecRef.Rename('D2')`).
                     RenameOutcome::AlreadyExists => {
-                        Self::rename_taken_back(rec, old, mark_at_call);
+                        self.rename_taken_back(rec, old, mark_at_call);
                         self.ret_used = false;
                         self.fail(&t, &row, true)
                     }

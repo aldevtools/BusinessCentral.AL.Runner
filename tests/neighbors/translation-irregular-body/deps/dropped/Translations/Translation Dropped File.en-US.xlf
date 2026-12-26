@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file datatype="xml" source-language="en-US" target-language="en-US" original="Translation Dropped File">
+    <body>
+      <group id="body">
+        <trans-unit id="Table 3117142888 - Field 1596556440 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Lost field</source>
+          <target>Lost field en</target>
+        </trans-unit>
+        <trans-unit id="Enum 3674799623 - EnumValue 1596556440 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Lost value</source>
+          <target>Lost value en</target>
+        </trans-unit>
+        <trans-unit id="Codeunit 1323192348 - NamedType 3620728498" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Lost label</source>
+          <target>Lost label en</target>
+        </trans-unit>
+        <trans-unit id="Table 2462889666 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Second table</source>
+          <target>Second table E</target>
+        </trans-unit>
+        <trans-unit id="Table 2462889666 - Field 1821279055 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Second field</source>
+          <target>Second field E</target>
+        </trans-unit>
+        <trans-unit id="Table 1498340958 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Primary table</source>
+          <target>Primary table E</target>
+        </trans-unit>
+        <trans-unit id="Table 1498340958 - Field 1821279055 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Primary field</source>
+          <target>Primary field E</target>
+        </trans-unit>
+        <trans-unit id="Table 3661119488 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>English table</source>
+          <target>English table E</target>
+        </trans-unit>
+        <trans-unit id="Table 3661119488 - Field 1821279055 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>English field</source>
+          <target>English field E</target>
+        </trans-unit>
+        <trans-unit id="Table 1854799024 - Field 87576350 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Same field</source>
+          <target>Same field</target>
+        </trans-unit>
+        <trans-unit id="Table 1854799024 - Field 3448339824 - Property 2879900210" size-unit="char" translate="yes" xml:space="preserve">
+          <source>Other field</source>
+          <target>Other field E</target>
+        </trans-unit>
+        <trans-unit id="Table 1854799024 - Field 2518017600 - Property 2879900210" size-unit="char" xml:space="preserve">
+          <source>Bare field</source>
+          <target>Bare field E</target>
+        </trans-unit>
+        <trans-unit id="Table 1854799024 - Field 1658712587 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>One,Two</source>
+          <target>One,Two</target>
+        </trans-unit>
+        <trans-unit id="Table 1854799024 - Field 3297158417 - Property 62802879" size-unit="char" translate="yes" xml:space="preserve">
+          <source>One,Two</source>
+          <target>One E,Two E</target>
+        </trans-unit>
+      </group>
+    </body>
+  </file>
+</xliff>

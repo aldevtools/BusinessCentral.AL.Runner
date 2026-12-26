@@ -99,6 +99,7 @@ mod modify_own_rolled_back_events;
 mod np_blockers;
 mod option_init_ordinal;
 mod partial_own_delete_event;
+mod platform_column_missing;
 mod profile_extension_enabled;
 mod provider_tables_in_install;
 mod published_application_tenant_id;
