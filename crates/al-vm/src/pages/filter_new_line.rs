@@ -87,7 +87,9 @@ fn no_rule(line: &FilterLine) -> Result<(), Signal> {
 }
 
 impl Session {
-    /// A call of the test on the page of `FilterLine`. Value reads go through. The calls with a rule:
+    /// A call of the test on the page of `FilterLine`. Value reads go through, and on the line so do `Visible()`, `Enabled()`
+    /// and `Editable()` of a control or an action, which run no trigger and move nothing (corpus pull request 2865,
+    /// codeunit 83939 "HFP Tests"). The calls with a rule:
     /// - Close, wherever the page stands (Close on the line runs no trigger, corpus pull request 2850,
     ///   RecNew_ThreeRows_Close);
     /// - on the line: Next, First, and a SetValue or an action, which `filter_line_call_ends` takes as without a rule when
@@ -103,7 +105,7 @@ impl Session {
         call: Option<TestCall>,
         control: Option<&ControlTarget>,
     ) -> Result<(), Signal> {
-        use PageMethod::{Close, First, Invoke, Next};
+        use PageMethod::{Close, Editable, Enabled, First, Invoke, Next, Visible};
         if !st.borrow().open {
             st.borrow_mut().filter_line = None;
         }
@@ -115,7 +117,15 @@ impl Session {
         if line.running {
             return no_rule(&line);
         }
-        if Self::call_reads_row(call) || (line.left_rules && matches!(call, TestCall::Write(_))) {
+        let on_line = line.cursor.is_none();
+        let property_read = on_line
+            && matches!(call, TestCall::Other(Editable | Enabled | Visible))
+            && matches!(control, Some(ControlTarget::Control(_)));
+        if Self::call_reads_row(call) || property_read || (line.left_rules && matches!(call, TestCall::Write(_))) {
+            // A line below rows: before these rules the page stood on a row there, or refused.
+            if property_read && line.bookmark.is_some() && !line.left_rules {
+                assume(Assumption::ListHeaderFilterNewLine);
+            }
             st.borrow_mut().filter_line = Some(line);
             return Ok(());
         }
@@ -126,7 +136,6 @@ impl Session {
             }
             return Ok(());
         }
-        let on_line = line.cursor.is_none();
         let change = matches!(call, TestCall::Write(_) | TestCall::Other(Invoke));
         let ruled = match call {
             TestCall::Page(Close) => true,
