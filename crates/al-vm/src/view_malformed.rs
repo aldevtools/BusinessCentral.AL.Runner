@@ -1,12 +1,13 @@
 //! A view given to `Record.SetView` or `RecordRef.SetView`, read by BC's rule where the view reader (`views::set_view_in`) refuses
 //! or reads it otherwise. The rule, one walk over the text for any number of conditions:
 //!
-//! - A view is `WORD(...)` parts of the words VERSION, SORTING, ORDER and WHERE, in any case. Another word raises.
-//! - A condition of the WHERE is a name up to `=`, `FILTER` or `CONST` up to `(`, the value up to its closing parenthesis, then
-//!   `,` or the `)` that ends the WHERE. Anything else raises `Invalid expression of type: table view.`, also an empty name, and
-//!   the record keeps its view.
-//! - A condition on a name of no field is dropped. The start of a field's name or caption names the first field in the table
-//!   that starts so ([`Session::field_a_view_names`]).
+//! - A view is `WORD(...)` parts of the words VERSION, SORTING, ORDER and WHERE, each once, in any order and case. Another word raises.
+//! - SORTING names fields, VERSION a number. A name of no field in a SORTING is dropped, an empty one raises.
+//! - A condition of the WHERE is a name up to `=`, a keyword up to `(`, the value, then `,` or the `)` that ends the WHERE. The
+//!   value of `CONST` or `0` is the text up to the first `)`, that of `FILTER` or `1` the text up to the closing parenthesis,
+//!   apart from what single quotes hold.
+//! - Anything else raises `Invalid expression of type: table view.`, also an empty name, and the record keeps its view.
+//! - A condition on a name of no field is dropped. [`Session::field_a_view_names`] is the one place that knows what a name names.
 //!
 //! The rule raises: corpus:"LT SetView Malformed", corpus:"LT SVR RecordRef", corpus:"LT SVR RecordRef Temp", corpus:"LT SVR Temp Record",
 //! corpus:"LT SVR Value Forms Record" and corpus:"LT SVR Caption Record"; lists of conditions: corpus:"LT SVR Multi Record" and
@@ -23,7 +24,7 @@
 use crate::Session;
 use crate::view_unknown::{droppable_unknown, field_number, user_name_field};
 use crate::views::{balanced, invalid_view, split_top, view_parts};
-use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::assumptions::{Assumption, assume, with_marks_apart};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::native::{AlError, Signal, unpinned_text_error, unsupported};
 use al_builtins::value::{RecordState, RtType};
@@ -94,6 +95,9 @@ enum Named {
     Otherwise(usize),
     /// The column `timestamp`, which the runner does not model.
     Timestamp,
+    /// No name or number of a field, where the captions are not known: a session in a language other than English and German, or
+    /// a translation file the runner cannot read.
+    Unread,
     Nothing,
 }
 
@@ -123,10 +127,16 @@ impl Session {
             }
             Reading::Unknown(why) => unsupported(why),
             Reading::As { text, empty, pinned } => {
-                self.set_view(rec, t, &text)?;
+                let before = rec.borrow().clone();
+                if let Err(e) = self.set_view(rec, t, &text) {
+                    // A view BC refuses leaves the record as it was.
+                    *rec.borrow_mut() = before;
+                    return Err(e);
+                }
                 flag(pinned);
                 let mut r = rec.borrow_mut();
                 let group = r.filter_group;
+                r.filters.retain(|f| f.group != group || !empty.contains(&f.field));
                 r.filters.extend(empty.into_iter().map(|field| FieldFilter {
                     equal_ends: None,
                     lang: al_builtins::filter::filter_language(),
@@ -139,12 +149,12 @@ impl Session {
         }
     }
 
-    /// BC writes the sentence in the session's language. The pinned cells have the English one and the cells of assumption
-    /// `set-view-malformed-spelling` the German one; in another language only reading the text is refused.
+    /// BC writes the sentence in the language of the running call. The pinned cells have the English one and the cells of
+    /// assumption `set-view-malformed-spelling` the German one; in another language only reading the text is refused.
     fn invalid_view_in_language(&self, view: &str) -> Signal {
-        match self.global_language() {
-            1033 => invalid_view(view),
-            1031 => {
+        match self.platform_text_language() {
+            Some(LANGUAGE_OF_THE_CELLS) => invalid_view(view),
+            Some(GERMAN) => {
                 assume(Assumption::SetViewMalformedSpelling);
                 Signal::Error(Box::new(AlError {
                     message: format!(
@@ -163,6 +173,17 @@ impl Session {
     }
 }
 
+/// A condition of a WHERE after its `=`.
+struct Condition<'a> {
+    /// The keyword as written.
+    written: &'a str,
+    /// The keyword is `FILTER` or `1`, not `CONST` or `0`.
+    is_filter: bool,
+    value: &'a str,
+    /// `KEYWORD(value)`.
+    cond: &'a str,
+}
+
 /// A step of the walk the runner has no pin for on any receiver.
 const FLAGGED: Receivers = Receivers::None;
 
@@ -173,22 +194,32 @@ struct Walk<'a> {
     view: &'a str,
     /// The language of the cells: a translated caption is another step.
     english: bool,
+    temporary: bool,
     /// The receivers of the steps read so far.
     steps: Vec<Receivers>,
     /// The conditions read so far, as name and `KEYWORD(value)`.
     items: Vec<(&'a str, &'a str)>,
 }
 
-/// The view raises here, and the receivers a pinned cell has for it.
-struct Raises(Receivers);
+/// Where the walk ends before the end of the view.
+enum Stop {
+    /// BC raises, and the receivers a pinned cell has for it.
+    Raises(Receivers),
+    /// No cell shows what a name names: the reader's answer stays.
+    Reader,
+}
 
 /// The conditions of a WHERE BC keeps, as text for the reader, and the fields it sets `FILTER()` on.
 #[derive(Default)]
 struct Kept {
-    conditions: Vec<(usize, String)>,
+    conditions: Vec<String>,
     empty: Vec<usize>,
+    /// A condition on a name of no field, which the reader drops where it is the only one.
+    dropped: bool,
     /// The reader does not find the same in the text as written.
     rewritten: bool,
+    /// Why the reader's answer for a condition does not hold in a rewritten view.
+    doubtful: Option<String>,
     unknown: Option<String>,
 }
 
@@ -202,16 +233,27 @@ impl Session {
             english: self.global_language() == LANGUAGE_OF_THE_CELLS,
             steps: Vec::new(),
             items: Vec::new(),
+            temporary,
         };
-        let read = walk.parts();
+        let mut read = walk.parts();
+        if let Ok((text, kept)) = &mut read {
+            kept.rewritten |= (kept.dropped && walk.items.len() > 1) || !walk.as_the_reader();
+            if kept.rewritten && kept.unknown.is_none() {
+                // One quote in each of two values: the reader pairs them.
+                let split_alike = conditions_of_the_reader(text).is_some_and(|c| c.len() == kept.conditions.len());
+                let quotes = || format!("SetView with quotes in several values: `{view}`");
+                kept.unknown = kept.doubtful.take().or_else(|| (!split_alike).then(quotes));
+            }
+        }
         let pinned = walk.steps.iter().all(|r| r.include(of, temporary));
         match read {
             // The reader raises for a view whose parentheses do not pair (corpus:"LT SetView Malformed"/SetView_MissingCloseParen).
-            Err(Raises(receivers)) => Reading::Raises {
+            Err(Stop::Raises(receivers)) => Reading::Raises {
                 pinned: view_parts(view).is_none() || (pinned && receivers.include(of, temporary)),
             },
+            Err(Stop::Reader) => Reading::Reader,
             Ok((_, Kept { unknown: Some(why), .. })) => Reading::Unknown(why),
-            Ok((_, Kept { rewritten: false, .. })) if walk.as_the_reader() => Reading::Reader,
+            Ok((_, Kept { rewritten: false, .. })) => Reading::Reader,
             Ok((text, kept)) => Reading::As {
                 text,
                 empty: kept.empty,
@@ -220,38 +262,47 @@ impl Session {
         }
     }
 
-    /// The field a name in a view names. BC looks for the name of a field, `Field<n>`, the number alone, `$` and the name of a
-    /// system field, a caption, and then for the first field in the order of the table whose name or caption starts with the
-    /// name, all in any case. The one place that knows this order.
-    fn field_a_view_names(&self, t: &TableDef, name: &str) -> Named {
-        let reader = self.view_field(t, name).ok();
-        let name = name.trim_matches('"').to_lowercase();
+    /// What a name in a view names, in any case. BC looks for the name of a field, its number (`Field<n>` or the number alone), a
+    /// caption, the first field whose name starts with the text, and the first one whose caption does, in the order the table
+    /// and then its extensions declare them. The column `timestamp` comes before them, and the name of the SystemId field is
+    /// `$systemId` (`SystemId`, no name in BC, keeps the reader's answer: al-runner issue 11863).
+    fn field_a_view_names(&self, t: &TableDef, written: &str) -> Named {
+        let reader = self.view_field(t, written).ok();
+        let name = unquoted(written).unwrap_or(written).to_lowercase();
         let fields = 0..t.fields.len();
-        let captions = |p: usize| self.captions_a_view_reads(t, p);
-        let by_name = |wanted: &str| fields.clone().find(|&p| t.fields[p].name.to_lowercase() == wanted);
-        let by_number = |id: u32| fields.clone().find(|&p| t.fields[p].id == id);
-        let found = if let Some(p) = by_name(&name) {
+        let found = if let Some(p) = fields.clone().find(|&p| t.fields[p].name.to_lowercase() == name) {
             Some(p)
-        } else if name == TIMESTAMP {
+        } else if TIMESTAMP == name || name.is_empty() {
             return Named::Timestamp;
-        } else if let Some(id) = field_number(&name).or_else(|| name.parse().ok()) {
+        } else if let Some(id) = number_in_a_view(&name) {
             if id == 0 {
                 return Named::Timestamp;
             }
-            by_number(id)
-        } else if let Some(system) = name.strip_prefix('$') {
-            by_name(system).filter(|&p| t.fields[p].id >= FIRST_SYSTEM_FIELD)
+            fields.clone().find(|&p| t.fields[p].id == id)
+        } else if !matches!(self.global_language(), LANGUAGE_OF_THE_CELLS | GERMAN) {
+            return Named::Unread;
         } else {
-            let exact = fields.clone().find(|&p| captions(p).to_lowercase() == name);
-            let begins = |text: &str| text.to_lowercase().starts_with(&name);
-            let start = || {
-                fields
-                    .clone()
-                    .find(|&p| begins(&t.fields[p].name) || begins(&captions(p)))
+            let captions: Vec<Option<String>> = fields.clone().map(|p| self.caption_a_view_reads(t, p)).collect();
+            let captioned = |is: &dyn Fn(&str) -> bool| {
+                captions
+                    .iter()
+                    .position(|c| c.as_ref().is_some_and(|c| is(&c.to_lowercase())))
             };
-            match exact.or_else(start) {
-                None if TIMESTAMP.starts_with(&name) => return Named::Timestamp,
-                found => found,
+            let starts = |text: &str| text.starts_with(&name);
+            if let Some(p) = captioned(&|c| c == name) {
+                Some(p)
+            } else if starts(TIMESTAMP) {
+                return Named::Timestamp;
+            } else {
+                let found = fields
+                    .clone()
+                    .find(|&p| starts(&name_in_a_view(&t.fields[p]).to_lowercase()))
+                    .or_else(|| captioned(&starts));
+                let unread = |p: usize| captions[p].is_none();
+                if found.is_none() && fields.clone().any(unread) {
+                    return Named::Unread;
+                }
+                found
             }
         };
         match found {
@@ -261,55 +312,238 @@ impl Session {
         }
     }
 
-    /// The caption of field `pos` in the language in force, as a view reads it: the translated one where the app has it.
-    fn captions_a_view_reads(&self, t: &TableDef, pos: usize) -> String {
-        match self.field_caption_translation(t, pos, true) {
-            Ok(Some(translated)) => translated,
-            _ => self.field_caption(t, pos),
+    /// The caption of field `pos` a view reads in an English or German session: the one of the session language, not the source
+    /// caption beside it. `None`: a translation file the runner cannot read.
+    fn caption_a_view_reads(&self, t: &TableDef, pos: usize) -> Option<String> {
+        let language = self.global_language();
+        if language == LANGUAGE_OF_THE_CELLS {
+            return Some(self.field_caption(t, pos));
+        }
+        if t.fields[pos].id >= FIRST_SYSTEM_FIELD {
+            // The other system fields have no caption in German that a cell shows: their names stand.
+            let german = GERMAN_SYSTEM_CAPTIONS.iter().find(|(id, _)| *id == t.fields[pos].id);
+            return Some(
+                german
+                    .map_or(t.fields[pos].name.as_str(), |(_, caption)| caption)
+                    .to_string(),
+            );
+        }
+        // A view read by a translated caption runs through this module's own assumption.
+        let (translated, _) = with_marks_apart(|| self.field_caption_translation(t, pos, true));
+        if let Some(text) = translated.ok()? {
+            return Some(text);
+        }
+        match self.field_property(t, pos, "CaptionML") {
+            Some(ml) if self.field_property(t, pos, "Caption").is_none() => {
+                let (entry, _) = al_builtins::format::ml_entry_in_language(&ml, language).ok()?;
+                Some(entry.unwrap_or_else(|| t.fields[pos].name.clone()))
+            }
+            _ => Some(self.field_caption(t, pos)),
         }
     }
 }
 
+/// The name BC gives a field: its own, and `$systemId` for the SystemId field.
+fn name_in_a_view(field: &al_data::FieldDef) -> &str {
+    match field.id {
+        FIRST_SYSTEM_FIELD => "$systemId",
+        _ => &field.name,
+    }
+}
+
+/// The number of `Field2`, `field 02`, `Field+2` or `2`.
+fn number_in_a_view(name: &str) -> Option<u32> {
+    let digits = name.strip_prefix("field").unwrap_or(name).trim();
+    let digits = digits.strip_prefix('+').unwrap_or(digits);
+    digits
+        .bytes()
+        .all(|b| b.is_ascii_digit())
+        .then(|| digits.parse().ok())?
+}
+
+/// The name in `"name"`; `None` for one that does not start and end with a quote.
+fn unquoted(name: &str) -> Option<&str> {
+    name.strip_prefix('"')?.strip_suffix('"')
+}
+
+/// The value of a CONST condition and the text after its `)`; `s` starts after the `(`. A value in double quotes ends at the
+/// second one, any other at the first `)`.
+fn const_value(s: &str) -> Option<(&str, &str)> {
+    let Some(inside) = s.trim_start().strip_prefix('"') else {
+        return s.split_once(')');
+    };
+    let rest = &inside[inside.find('"')? + 1..];
+    let after = rest.trim_start().strip_prefix(')')?;
+    Some((&s[..s.len() - after.len() - 1], after))
+}
+
+/// The names of a SORTING and the text after its `)`; `s` starts after the `(`. The `)` is the first one with the end of the
+/// view or another part behind it: a name may hold one.
+fn sorting_names(s: &str) -> Option<(&str, &str)> {
+    let ends = |after: &str| {
+        let after = after.trim_start();
+        let word = after.split_once('(').map(|(word, _)| word.trim().to_ascii_uppercase());
+        after.is_empty() || word.is_some_and(|w| matches!(w.as_str(), "VERSION" | "SORTING" | "ORDER" | "WHERE"))
+    };
+    s.match_indices(')')
+        .map(|(i, _)| (&s[..i], &s[i + 1..]))
+        .find(|(_, after)| ends(after))
+}
+
+/// Whether the filter text `value` reads as anything but the value itself.
+fn reads_as_a_filter(value: &str) -> bool {
+    value.contains(['<', '>', '=', '|', '&', '*', '?', '@', '(', ')'])
+        || value.contains("..")
+        || value.trim().starts_with(['\'', '"'])
+}
+
+/// The filter text for the value `text` itself; a value in double quotes is the text between them. `None`: a value whose text
+/// GetView writes otherwise than the runner.
+fn quoted(text: &str) -> Option<String> {
+    let text = unquoted(text).unwrap_or(text);
+    let written_otherwise = text.contains(['*', '?']) || text.starts_with(['\'', '@']);
+    (!written_otherwise).then(|| format!("'{}'", text.replace('\'', "''")))
+}
+
+/// The value of a FILTER condition and the text after its `)`; `s` starts after the `(`. Parentheses pair; what stands between
+/// two single quotes does not count, and neither does a quote without a second one.
+fn filter_value(s: &str) -> Option<(&str, &str)> {
+    let mut depth = 1usize;
+    let mut quoted = false;
+    for (i, c) in s.char_indices() {
+        match c {
+            '\'' if quoted => quoted = false,
+            '\'' => quoted = s[i + 1..].contains('\''),
+            '(' if !quoted => depth += 1,
+            ')' if !quoted => {
+                depth -= 1;
+                if depth == 0 {
+                    return (s[..i].trim() != "'").then(|| (&s[..i], &s[i + 1..]));
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 impl<'a> Walk<'a> {
     /// The parts of the view as text for the reader, and what its conditions keep.
-    fn parts(&mut self) -> Result<(String, Kept), Raises> {
+    fn parts(&mut self) -> Result<(String, Kept), Stop> {
         let mut kept = Kept::default();
         let mut text = Vec::new();
+        let mut words: Vec<String> = Vec::new();
         let mut rest = self.view.trim_start();
         self.step(rest.len() == self.view.len(), Receivers::Every);
         while !rest.is_empty() {
-            let Some(open) = rest.find('(') else {
-                return Err(Raises(FLAGGED));
-            };
+            let open = rest.find('(').ok_or(Stop::Raises(FLAGGED))?;
             let word = &rest[..open];
             let upper = word.trim().to_ascii_uppercase();
+            if words.contains(&upper) {
+                return Err(Stop::Raises(FLAGGED));
+            }
             let after = match upper.as_str() {
                 "WHERE" => {
                     self.step(matches!(word, "WHERE" | "where"), Receivers::Every);
-                    let from = kept.conditions.len();
                     let after = self.conditions(&rest[open + 1..], &mut kept)?;
-                    let conditions: Vec<&str> = kept.conditions[from..].iter().map(|(_, c)| c.as_str()).collect();
-                    if !conditions.is_empty() {
-                        text.push(format!("WHERE({})", conditions.join(",")));
+                    if !kept.conditions.is_empty() {
+                        text.push(format!("WHERE({})", kept.conditions.join(",")));
                     }
                     after
                 }
-                "VERSION" | "SORTING" | "ORDER" => {
-                    let (inner, after) = balanced(&rest[open..]).ok_or(Raises(FLAGGED))?;
-                    // corpus:"LT SetView Sorting NonKey"/SetView_SortingWithFieldNumbersAndErrors `empty_sorting`.
-                    if upper == "SORTING" && inner.trim().is_empty() {
-                        return Err(Raises(Receivers::Every));
+                "SORTING" => {
+                    let (inner, after) = sorting_names(&rest[open + 1..]).ok_or(Stop::Raises(FLAGGED))?;
+                    text.extend(self.sorting(inner, &mut kept)?);
+                    self.steps.push(self.head(word, inner));
+                    after
+                }
+                "VERSION" | "ORDER" => {
+                    let (inner, after) = balanced(&rest[open..]).ok_or(Stop::Raises(FLAGGED))?;
+                    if upper == "VERSION" && inner.trim().parse::<i32>().is_err() {
+                        return Err(Stop::Raises(FLAGGED));
                     }
                     self.steps.push(self.head(word, inner));
                     text.push(format!("{upper}({inner})"));
                     after
                 }
-                _ => return Err(Raises(self.other_word(rest, open))),
+                _ => return Err(Stop::Raises(self.other_word(rest, open))),
             };
+            words.push(upper);
             rest = after.trim_start();
             self.step(rest.is_empty() || rest.len() + 1 == after.len(), Receivers::Every);
         }
         Ok((text.join(" "), kept))
+    }
+
+    /// The SORTING of the names `inner` as text for the reader: the names of no field are dropped, and `None` when none is left
+    /// (the primary key).
+    fn sorting(&self, inner: &str, kept: &mut Kept) -> Result<Option<String>, Stop> {
+        let names: Vec<&str> = inner.split(',').map(str::trim).collect();
+        if names.iter().any(|n| n.is_empty()) {
+            // corpus:"LT SetView Sorting NonKey"/SetView_SortingWithFieldNumbersAndErrors `empty_sorting`.
+            return Err(Stop::Raises(if inner.trim().is_empty() {
+                Receivers::Every
+            } else {
+                FLAGGED
+            }));
+        }
+        let mut fields = Vec::new();
+        for name in &names {
+            match self.named(name, kept)? {
+                Named::Field(pos) => fields.push(pos),
+                Named::Otherwise(pos) => {
+                    kept.rewritten = true;
+                    fields.push(pos);
+                }
+                // The reader gives the primary key for one name of no field.
+                Named::Nothing => {
+                    kept.rewritten |= names.len() > 1 || !self.english || self.session.view_field(self.t, name).is_ok();
+                }
+                // `named` keeps the reason, or stops.
+                Named::Timestamp | Named::Unread => {}
+            }
+        }
+        if self.temporary && fields.iter().any(|&p| !self.t.fields[p].stored) {
+            // BC raises, the reader sorts.
+            let why = "SetView with a SORTING of a FlowField on a temporary record";
+            kept.doubtful.get_or_insert(why.to_string());
+        }
+        let fields: Vec<String> = fields
+            .iter()
+            .map(|&p| format!("Field{}", self.t.fields[p].id))
+            .collect();
+        Ok((!fields.is_empty()).then(|| format!("SORTING({})", fields.join(","))))
+    }
+
+    /// [`Session::field_a_view_names`], with the reason in `kept` for a name the runner cannot follow.
+    fn named(&self, name: &str, kept: &mut Kept) -> Result<Named, Stop> {
+        if name.starts_with('"') && (name.len() == 1 || !name.ends_with('"')) {
+            return Err(Stop::Raises(FLAGGED));
+        }
+        let named = self.session.field_a_view_names(self.t, name);
+        if unquoted(name).unwrap_or(name).eq_ignore_ascii_case("SystemId") {
+            // BC knows no such name, only `$systemId`; the reader's answer stays where the view is one it reads.
+            kept.doubtful
+                .get_or_insert(format!("SetView with the name `{name}` (al-runner issue 11863)"));
+        }
+        if let Named::Field(pos) | Named::Otherwise(pos) = named
+            && self.t.fields[pos].name.eq_ignore_ascii_case("SystemRowVersion")
+        {
+            // BC gives this field another number and the caption `timestamp`.
+            kept.doubtful.get_or_insert(format!("SetView with the name `{name}`"));
+        }
+        let why = match named {
+            Named::Timestamp => format!("SetView with the name `{name}`, the column timestamp"),
+            Named::Unread => {
+                format!("SetView with the name `{name}` on a table with a translated caption that is not read")
+            }
+            Named::Nothing if user_name_field(name) => format!(
+                "a view condition on the user-name system FlowField `{name}` (filters on it are not supported yet)"
+            ),
+            _ => return Ok(named),
+        };
+        kept.unknown.get_or_insert(why);
+        Ok(Named::Timestamp)
     }
 
     /// A step pinned on `receivers` in the spelling of the cells, which this one has or has not.
@@ -359,21 +593,35 @@ impl<'a> Walk<'a> {
     }
 
     /// The conditions of a WHERE from after its `(`; the text after its `)`.
-    fn conditions(&mut self, inner: &'a str, kept: &mut Kept) -> Result<&'a str, Raises> {
+    fn conditions(&mut self, inner: &'a str, kept: &mut Kept) -> Result<&'a str, Stop> {
         let mut rest = inner;
         loop {
-            let (name, after) = rest.split_once('=').ok_or_else(|| Raises(self.no_operator(rest)))?;
-            let open = after.find('(').ok_or_else(|| Raises(self.no_keyword(name, after)))?;
+            let (name, after) = rest
+                .split_once('=')
+                .ok_or_else(|| Stop::Raises(self.no_operator(rest)))?;
+            let open = after
+                .find('(')
+                .ok_or_else(|| Stop::Raises(self.no_keyword(name, after)))?;
             let written = &after[..open];
             let keyword = written.trim().to_ascii_uppercase();
             if !matches!(keyword.as_str(), "FILTER" | "CONST" | "0" | "1") {
-                return Err(Raises(self.no_keyword(name, after)));
+                return Err(Stop::Raises(self.no_keyword(name, after)));
             }
-            let (value, tail) = balanced(&after[open..]).ok_or(Raises(FLAGGED))?;
-            if name.trim().trim_matches('"').is_empty() {
-                let cell = matches!((written, value), ("FILTER", ""))
-                    || (matches!(written, "FILTER" | "CONST") && plain_value(value));
-                return Err(Raises(if cell && name.is_empty() {
+            let is_filter = matches!(keyword.as_str(), "FILTER" | "1");
+            let inside = &after[open + 1..];
+            let value = if is_filter {
+                filter_value(inside)
+            } else {
+                const_value(inside)
+            };
+            let (value, tail) = value.ok_or(Stop::Raises(FLAGGED))?;
+            if name.trim().is_empty() {
+                let cell = match written {
+                    "FILTER" => value.is_empty() || plain_value(value),
+                    "CONST" => plain_value(value),
+                    _ => false,
+                };
+                return Err(Stop::Raises(if cell && name.is_empty() {
                     Receivers::Every
                 } else {
                     FLAGGED
@@ -381,7 +629,16 @@ impl<'a> Walk<'a> {
             }
             let cond = after[..after.len() - tail.len()].trim();
             self.items.push((name.trim(), cond));
-            self.condition(name, cond, written, value, kept);
+            self.condition(
+                name,
+                Condition {
+                    written,
+                    is_filter,
+                    value,
+                    cond,
+                },
+                kept,
+            )?;
             rest = tail.trim_start();
             let blanks = tail.len() - rest.len();
             self.step(blanks == 0, Receivers::Every);
@@ -392,79 +649,85 @@ impl<'a> Walk<'a> {
             let Some(next) = rest.strip_prefix(',') else {
                 self.steps.pop();
                 let cell = blanks == 1 && rest.split_once('=').is_some_and(|(n, _)| self.own_field(n).is_some());
-                return Err(Raises(if cell { Receivers::Database } else { FLAGGED }));
+                return Err(Stop::Raises(if cell { Receivers::Database } else { FLAGGED }));
             };
             rest = next;
         }
     }
 
     /// One condition: kept on the field its name names, or dropped.
-    fn condition(&mut self, written_name: &str, cond: &str, written: &str, value: &str, kept: &mut Kept) {
+    fn condition(&mut self, written_name: &str, c: Condition, kept: &mut Kept) -> Result<(), Stop> {
         let name = written_name.trim();
-        let filter = matches!(written.trim().to_ascii_uppercase().as_str(), "FILTER" | "1");
-        let pos = match self.session.field_a_view_names(self.t, name) {
-            Named::Timestamp => {
-                kept.unknown.get_or_insert(format!(
-                    "SetView with a condition on the name `{name}`, the column timestamp"
-                ));
-                return;
-            }
-            Named::Nothing if user_name_field(name) => {
-                kept.unknown.get_or_insert(format!(
-                    "a view condition on the user-name system FlowField `{name}` (filters on it are not supported yet)"
-                ));
-                return;
-            }
+        let pos = match self.named(name, kept)? {
+            Named::Timestamp | Named::Unread => return Ok(()),
             Named::Nothing => {
-                self.steps.push(self.dropped(written_name, written, value));
-                // The reader drops a condition that is the only one.
-                kept.rewritten |= !(droppable_unknown(name, cond) && self.items.len() == 1);
-                return;
+                self.steps.push(self.dropped(written_name, c.written, c.value));
+                let read = self.english && droppable_unknown(name, c.cond);
+                kept.dropped = true;
+                kept.rewritten |= !read || self.session.view_field(self.t, name).is_ok();
+                return Ok(());
             }
             Named::Field(pos) => {
-                self.steps.push(self.own_condition(written_name, written, value));
+                self.steps.push(self.own_condition(written_name, c.written, c.value));
                 pos
             }
             Named::Otherwise(pos) => {
-                self.steps.push(self.start_of_a_name(written_name, pos, written, value));
+                self.steps
+                    .push(self.start_of_a_name(written_name, pos, c.written, c.value));
                 kept.rewritten = true;
                 pos
             }
         };
-        if value.trim().is_empty() && filter && !empty_filter_is_read(&self.t.fields[pos].ty) {
-            if kept.conditions.iter().any(|(p, _)| *p == pos) {
-                kept.unknown
-                    .get_or_insert(format!("SetView with two conditions on `{name}`, one of them FILTER()"));
-            }
+        let ty = &self.t.fields[pos].ty;
+        kept.empty.retain(|p| *p != pos);
+        if c.is_filter && c.value.trim().is_empty() && !empty_filter_is_read(ty) {
             // corpus:"LT SVR Value Forms Record"/SetView_ValueEmptyFilter.
             self.steps.pop();
-            let cell = matches!(self.t.fields[pos].ty, RtType::Code(_)) && self.own_field(written_name).is_some();
+            let cell = matches!(ty, RtType::Code(_)) && self.own_field(written_name).is_some();
             self.step(
-                cell && written == "FILTER" && value.is_empty(),
+                cell && c.written == "FILTER" && c.value.is_empty(),
                 Receivers::DatabaseRecord,
             );
             kept.empty.push(pos);
             kept.rewritten = true;
-            return;
+            return Ok(());
         }
-        if kept.empty.contains(&pos) {
-            kept.unknown
-                .get_or_insert(format!("SetView with two conditions on `{name}`, one of them FILTER()"));
+        let mut cond = c.cond.to_string();
+        if c.is_filter && c.value.trim() == "=" && !matches!(ty, RtType::Text(_)) {
+            // BC raises, the reader takes the blank value.
+            kept.doubtful.get_or_insert(format!("SetView with `{}`", c.cond));
         }
-        kept.conditions
-            .push((pos, format!("Field{}={cond}", self.t.fields[pos].id)));
+        if !c.is_filter && reads_as_a_filter(c.value) {
+            let why = format!(
+                "SetView with a filter sign in `{}`, which CONST reads as part of the value",
+                c.cond
+            );
+            match ty {
+                RtType::Text(_) | RtType::Code(_) if let Some(text) = quoted(c.value.trim()) => {
+                    kept.rewritten = true;
+                    cond = format!("FILTER({text})");
+                }
+                // The reader's own answer: it reads most of these texts as BC does.
+                RtType::Date | RtType::Time | RtType::DateTime => {
+                    kept.doubtful.get_or_insert(why);
+                }
+                _ => {
+                    kept.unknown.get_or_insert(why);
+                }
+            }
+        } else if !c.is_filter && matches!(ty, RtType::DateTime) && !c.value.trim().is_empty() {
+            // BC takes the moment, the reader the day.
+            kept.doubtful
+                .get_or_insert(format!("SetView with a DateTime value in `{}`", c.cond));
+        }
+        let id = self.t.fields[pos].id;
+        kept.conditions.push(format!("Field{id}={cond}"));
+        Ok(())
     }
 
     /// The view reader splits the view into the same conditions. It does not where a name holds a comma or a parenthesis.
     fn as_the_reader(&self) -> bool {
-        let parts = view_parts(self.view).unwrap_or_default();
-        let items: Vec<(&str, &str)> = (parts.iter())
-            .filter(|(word, _)| word == "WHERE")
-            .flat_map(|(_, inner)| split_top(inner, ','))
-            .filter_map(|item| item.split_once('='))
-            .map(|(name, cond)| (name.trim(), cond.trim()))
-            .collect();
-        items == self.items
+        conditions_of_the_reader(self.view).is_some_and(|items| items == self.items)
     }
 
     /// The text after `(` or `,` has no `=`: `WHERE()`, `WHERE( )` (corpus:"LT SetView Malformed"/SetView_EmptyWhereWithSpace), a
@@ -547,7 +810,9 @@ impl<'a> Walk<'a> {
         let start = name.to_lowercase();
         let begins = |text: &str| text.to_lowercase().starts_with(&start);
         let others = (0..self.t.fields.len()).any(|p| {
-            p != pos && (begins(&self.t.fields[p].name) || begins(&self.session.captions_a_view_reads(self.t, p)))
+            p != pos
+                && (begins(&self.t.fields[p].name)
+                    || self.session.caption_a_view_reads(self.t, p).is_some_and(|c| begins(&c)))
         });
         let field = &self.t.fields[pos].name;
         let cell = self.english
@@ -615,6 +880,17 @@ impl<'a> Walk<'a> {
     }
 }
 
+/// The conditions the view reader finds in `view`, as name and `KEYWORD(value)`; `None` for a view it does not read.
+fn conditions_of_the_reader(view: &str) -> Option<Vec<(&str, &str)>> {
+    let parts = view_parts(view)?;
+    let items = (parts.iter())
+        .filter(|(word, _)| word == "WHERE")
+        .flat_map(|(_, inner)| split_top(inner, ','))
+        .map(|item| item.split_once('='))
+        .map(|item| item.map(|(name, cond)| (name.trim(), cond.trim())));
+    items.collect()
+}
+
 /// The view reader has the answer for `FILTER()` on a field of type `ty` (`view_empty`).
 fn empty_filter_is_read(ty: &RtType) -> bool {
     crate::view_empty::empty_filter_keeps_every_row("FILTER", ty)
@@ -628,6 +904,18 @@ const TIMESTAMP: &str = "timestamp";
 
 /// The session language every cell ran in.
 const LANGUAGE_OF_THE_CELLS: i32 = 1033;
+
+/// The other language the cells of assumption `set-view-malformed-spelling` have.
+const GERMAN: i32 = 1031;
+
+/// The captions of the system fields in a German session (corpus-pr2809, `LT 7401`).
+const GERMAN_SYSTEM_CAPTIONS: [(u32, &str); 5] = [
+    (2_000_000_000, "System-ID"),
+    (2_000_000_001, "Erstellt am"),
+    (2_000_000_002, "Erstellt von"),
+    (2_000_000_003, "Geändert am"),
+    (2_000_000_004, "Geändert von"),
+];
 
 /// A name of the characters the cells use: letters, digits, single blanks between words, and dots; no digit first.
 fn spelled_as_the_cells(name: &str) -> bool {
