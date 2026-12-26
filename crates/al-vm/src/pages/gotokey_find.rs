@@ -1,36 +1,215 @@
 //! GoToKey and GoToRecord on lists whose client walks to the key row by row: a list with OnAfterGetCurrRecord only, and the lists
 //! that serve their rows from OnFindRecord and OnNextRecord with a full first window of rows.
 
+use super::find_field::{GoneRowEnd, MissFrom};
 use super::*;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
+
+/// What the measured pages of a miss differ in ([`Session::miss_page`]).
+pub(super) struct MissPage {
+    pub list: bool,
+    /// The page itself declares OnAfterGetRecord and OnAfterGetCurrRecord.
+    own_row_triggers: bool,
+    /// A page extension declares OnAfterGetRecord and OnAfterGetCurrRecord.
+    ext_row_triggers: bool,
+    /// Editable or InsertAllowed is false.
+    pub locked: bool,
+}
+
+impl MissPage {
+    pub(super) fn row_triggers(&self) -> bool {
+        self.own_row_triggers || self.ext_row_triggers
+    }
+}
+
+/// The walk over the rows that ended in a miss: the key it looked for, and the row, cursor and draft the page goes back to.
+pub(super) struct MissWalk<'a> {
+    pub want: &'a [Value],
+    pub before: (Vec<Value>, Cursor, bool),
+}
 
 impl Session {
     /// What GoToKey and GoToRecord answer for a key `page_go_to_key` did not find, whatever made it a miss (no row has the key, a
-    /// lowercase text for a Code field, a value of another type). With the result used: false. With the result unused the row
-    /// error: on a part (corpus:"Test TestPart" TestPart_GoToKey_ErrorsForAMissingKeyWhenTheReturnIsDiscarded), and
+    /// lowercase text for a Code field, a value of another type; `walk` is `None` for the last two). With the result used: false. With
+    /// the result unused the row error: on a part (corpus:"Test TestPart" TestPart_GoToKey_ErrorsForAMissingKeyWhenTheReturnIsDiscarded), and
     /// on a list page (al-runner issue 7412; corpus:"LT K12 Page Run Filters"/Y7412_Run0_StatementForm: a list
     /// without triggers run by Page.Run(0, Rec), the three rows outside the record's filters each `error:The row does not exist
     /// on the TestPage.|TestRowNotFound`; corpus:"LT P82 TestPage"/Navigation_GoToKey `wrong-type` on a list). The same for GoToRecord and
     /// GoToKey on a row the list's OnFindRecord and OnNextRecord skip, and for a key no row has (al-runner issue 7409;
     /// corpus:"LT K12 GoTo Skipped Row"/Y7409_StatementForm_HiddenAndShownRow).
-    pub(super) fn go_to_key_miss(&self, st: &St, result_used: bool) -> Result<Value, Signal> {
-        self.refuse_statement_miss_off_list(st, result_used)?;
+    pub(super) fn go_to_key_miss(
+        &mut self,
+        st: &St,
+        from: &MissFrom,
+        walk: Option<MissWalk>,
+        result_used: bool,
+    ) -> Result<Value, Signal> {
+        let gone = self.gone_row_end(st, from)?;
+        self.refuse_statement_miss_off_list(st, from, gone, result_used)?;
+        let walk = match walk {
+            None => self.walk_for_no_key(st, from, gone)?,
+            walk => walk,
+        };
+        let own = match &walk {
+            Some(w) => self.is_key_of(st, from, w.want)?,
+            None => false,
+        };
+        match gone {
+            // A list still holds the gone row, and finds it (assumption row-gone-miss).
+            Some(GoneRowEnd::NewLine | GoneRowEnd::SameRow) if own => {
+                self.end_on_gone_row(st, from, GoneRowEnd::SameRow)?;
+                return Ok(Value::Boolean(true));
+            }
+            Some(end @ (GoneRowEnd::LastRow | GoneRowEnd::NewLine)) => {
+                self.end_on_gone_row(st, from, end)?;
+            }
+            None | Some(GoneRowEnd::SameRow | GoneRowEnd::NotMeasured) => self.go_back_after_miss(st, walk)?,
+        }
         if result_used {
             return Ok(Value::Boolean(false));
+        }
+        if self.is_measured_card(st, from) {
+            assume(Assumption::CardStatementKeyMiss);
         }
         Err(row_not_found())
     }
 
-    /// A page that is neither a list nor a part (a Card, a Document) is pinned for a miss whose result is used only
-    /// (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss` `No ... id=4`). Whether the statement form
-    /// raises the row error there, as it does on a list, nothing pins: refused, before the walk back to the row it started from.
-    pub(super) fn refuse_statement_miss_off_list(&self, st: &St, result_used: bool) -> Result<(), Signal> {
-        if result_used || st.borrow().host.is_some() || self.is_list(st) {
+    /// The walk of a card for a lowercase text on a Code key or a value of another type. A card reads its rows for such a key as for any
+    /// other key no row has (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss` pins a key of the right type;
+    /// assumption card-statement-key-miss has these two). A card without them has no mark: [`Session::miss_page`]
+    /// leaves out the controls of a page that show a read another way.
+    /// `None`: not a settled card of [`Session::miss_page`] on a row it can go back to; the page reads nothing.
+    fn walk_for_no_key(
+        &mut self,
+        st: &St,
+        from: &MissFrom,
+        gone: Option<GoneRowEnd>,
+    ) -> Result<Option<MissWalk<'static>>, Signal> {
+        let measured = matches!(gone, None | Some(GoneRowEnd::LastRow));
+        let Some(page) = self.miss_page(st).filter(|p| measured && from.settled && !p.list) else {
+            return Ok(None);
+        };
+        if gone.is_none() && page.row_triggers() {
+            assume(Assumption::CardStatementKeyMiss);
+        }
+        let fields = self.page_rec(st).borrow().fields.to_vec();
+        self.walk_card_rows(st, None)?;
+        Ok(Some(MissWalk {
+            want: &[],
+            before: (fields, Cursor::Row, false),
+        }))
+    }
+
+    /// Back to the row the walk started from. A card reads the rows from the first one again
+    /// (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss`).
+    fn go_back_after_miss(&mut self, st: &St, walk: Option<MissWalk>) -> Result<(), Signal> {
+        let Some(MissWalk {
+            before: (fields, cursor, draft),
+            ..
+        }) = walk
+        else {
+            return Ok(());
+        };
+        let rec = self.page_rec(st);
+        if !self.is_list(st) && st.borrow().host.is_none() && cursor == Cursor::Row && !draft {
+            let origin = self.table(&rec)?.primary_key(&fields);
+            self.walk_card_rows(st, Some(&origin))?;
+        }
+        rec.borrow_mut().fields = fields.into();
+        let mut s = st.borrow_mut();
+        s.cursor = cursor;
+        s.draft = draft;
+        Ok(())
+    }
+
+    /// A page that is neither a list nor a part is pinned for a miss whose result is used only
+    /// (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss` `No ... id=4`). The statement form raises the row
+    /// error on the cards `is_measured_card` names (assumption card-statement-key-miss); any other such page is refused, and so
+    /// is one whose row is gone in a way no cell measured.
+    fn refuse_statement_miss_off_list(
+        &self,
+        st: &St,
+        from: &MissFrom,
+        gone: Option<GoneRowEnd>,
+        result_used: bool,
+    ) -> Result<(), Signal> {
+        let measured = gone != Some(GoneRowEnd::NotMeasured) && self.is_measured_card(st, from);
+        if result_used || st.borrow().host.is_some() || self.is_list(st) || measured {
             return Ok(());
         }
         unsupported(
-            "GoToKey, GoToRecord or the move back of a Find...Field call, as a statement for a key no row has, on a page that is neither a list nor a part (not pinned)",
+            "GoToKey or GoToRecord, as a statement for a key no row has, on a page that is neither a list nor a part, and is not a card of the measured kind (page type Card without a repeater, no trigger other than OnAfterGetRecord with OnAfterGetCurrRecord, no event subscriber, not on an untouched new record; a card that is locked or has these triggers itself: on a stored row with nothing typed) (not pinned)",
         )
+    }
+
+    /// The cards a statement miss was measured on (assumption card-statement-key-miss): a [`MissPage`] that is a card. One that is
+    /// locked or declares the row triggers itself was measured on a settled row only. An untouched new record is left out:
+    /// BC shows a stored row after that miss (al-runner issue 11846).
+    fn is_measured_card(&self, st: &St, from: &MissFrom) -> bool {
+        self.miss_page(st)
+            .is_some_and(|p| !p.list && !from.untouched_new && (from.settled || !(p.locked || p.own_row_triggers)))
+    }
+
+    /// The pages the answers of a miss were measured on, for a key no row has and for a page whose row went away
+    /// (corpus-pr2779:"LT FFD GoTo Truncate"/CardGoTo_Edit, corpus-pr2779:"LT FFD Find List View"/FindNextField_Miss_Stmt): not a part of
+    /// another page, a list with a repeater or a card without one, no trigger but OnAfterGetRecord with OnAfterGetCurrRecord,
+    /// both in the page or both in page extensions, no event subscriber, ModifyAllowed and DeleteAllowed not false, no
+    /// control whose read runs a procedure: an AutoFormatExpression of its table field, or its own CaptionClass or
+    /// AutoFormatExpression (not measured, al-runner issue 11846). Each caller reads the facts its own cells vary.
+    pub(super) fn miss_page(&self, st: &St) -> Option<MissPage> {
+        let object = st.borrow().object as usize;
+        let list = match self.engine.object_facts[object].page_type {
+            Some(al_ir::PageType::List) => true,
+            Some(al_ir::PageType::Card) => false,
+            _ => return None,
+        };
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        let allowed = |name| flag_denied(&engine, object, name).ok().map(|denied| !denied);
+        let own_row_triggers = both_row_triggers(page.triggers.iter().map(|(n, _)| n.as_str()).collect())?;
+        let ext_row_triggers = both_row_triggers(page.ext_triggers.iter().map(|(n, _, _)| n.as_str()).collect())?;
+        if st.borrow().host.is_some()
+            || self.is_list(st) != list
+            || own_row_triggers && ext_row_triggers
+            || engine.events.any_subscriber_of(object)
+            || !allowed("ModifyAllowed")?
+            || !allowed("DeleteAllowed")?
+            || !self.format_procedure_controls(st).is_empty()
+            || self.control_property_calls_procedure(st)
+        {
+            return None;
+        }
+        Some(MissPage {
+            list,
+            own_row_triggers,
+            ext_row_triggers,
+            locked: !(allowed("Editable")? && allowed("InsertAllowed")?),
+        })
+    }
+
+    /// A control's own CaptionClass or AutoFormatExpression calls a procedure. Every row read runs it
+    /// ([`Session::populate_expressions`]), so AL code can see which rows a page read.
+    fn control_property_calls_procedure(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        page_of(&engine, st).controls.iter().any(|c| {
+            ["captionclass", "autoformatexpression"].iter().any(|name| {
+                let (owner, routine) = match c.prop(name) {
+                    Some(&ir::PropVal::Routine(r)) => (c.owner.unwrap_or(object), r),
+                    Some(&ir::PropVal::Ext(e, r)) => (e, r),
+                    _ => return false,
+                };
+                let mut calls = false;
+                al_ir::types::for_each_expr_post(
+                    engine.program.objects[owner].routines[routine].body.stmts(),
+                    &mut |e| {
+                        calls |= matches!(e, ir::Expr::Call { .. } | ir::Expr::InterfaceCall { .. });
+                    },
+                );
+                calls
+            })
+        })
     }
 
     /// GoToKey on a list that declares OnAfterGetCurrRecord and no OnAfterGetRecord: from a row other than the first the client goes to the
@@ -271,5 +450,15 @@ impl Session {
         let s = st.borrow();
         let at = s.window.iter().position(|w| Self::same_key(&w.key, &key));
         Ok(!at.is_some_and(|at| at + 2 < s.window.len()))
+    }
+}
+
+/// The two triggers the measured pages declare: `Some(false)` none, `Some(true)` both, `None` anything else.
+fn both_row_triggers(mut names: Vec<&str>) -> Option<bool> {
+    names.sort_unstable();
+    match names.as_slice() {
+        [] => Some(false),
+        ["onaftergetcurrrecord", "onaftergetrecord"] => Some(true),
+        _ => None,
     }
 }
