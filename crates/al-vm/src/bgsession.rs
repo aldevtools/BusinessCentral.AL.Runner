@@ -10,8 +10,9 @@
 //! while the starting session holds an uncommitted write or a lock (whether the new session waits, and what it sees), a
 //! start into another company, a record with filters of another filter group or another key or order, a session that
 //! waits with Sleep or still runs at its Timeout, an error in the new session other than the one `Session::failed_session_served`
-//! lists, a session started from it, and its reads of session state a new session sets up for itself (WorkDate, GlobalLanguage,
-//! GuiAllowed, CurrentClientType). Its UI calls are refused as UI outside a test method.
+//! lists, and a session started from it (except once from a company-open subscriber). Its UI calls are refused as UI outside a
+//! test method. What it reads of WorkDate, GlobalLanguage, GuiAllowed, CurrentClientType and ApplicationArea:
+//! assumption `started-session-host-values`.
 //!
 //! A session that fails with an `Error` keeps what it committed and loses its writes since its last Commit
 //! (`Session::failed_session_served`).
