@@ -91,6 +91,7 @@ table 50100 "HF Row"
         field(1; "No."; Code[20]) { }
         field(2; Batch; Integer) { }
         field(3; Note; Text[30]) { }
+        field(4; Extra; Text[30]) { }
     }
     keys { key(PK; "No.") { Clustered = true; } }
 }
@@ -303,6 +304,65 @@ page 50103 "HF Seen Rows"
         BatchFilter: Integer;
         Plain: Integer;
         Seen: Text;
+        Answer: Text;
+}
+
+page 50104 "HF Trigger Rows"
+{
+    PageType = List;
+    SourceTable = "HF Row";
+    DelayedInsert = true;
+
+    layout
+    {
+        area(Content)
+        {
+            field(BatchCtl; BatchFilter)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.SetRange(Batch, BatchFilter);
+                    CurrPage.Update(false);
+                end;
+            }
+            field(ExtraCtl; Plain)
+            {
+                trigger OnValidate()
+                begin
+                    Answer := Rec.Extra;
+                end;
+            }
+            field(AnswerCtl; Answer) { }
+            repeater(Lines)
+            {
+                field(NoCtl; Rec."No.") { }
+                field(NoteCtl; Rec.Note) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        Rec.SetRange(Batch, BatchFilter);
+    end;
+
+    trigger OnAfterGetCurrRecord()
+    begin
+        if Rec."No." <> '' then
+            Rec.Extra := 'agcr ' + Rec."No.";
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    trigger OnNewRecord(BelowxRec: Boolean)
+    begin
+    end;
+
+    var
+        BatchFilter: Integer;
+        Plain: Integer;
         Answer: Text;
 }
 
@@ -611,6 +671,20 @@ codeunit 50100 "HF Tests"
         Same('B1/B1', P.SeenCtl.Value());
     end;
 
+    // Rec keeps what OnAfterGetCurrRecord did to the row the page stands on.
+    [Test]
+    procedure TypedFieldThenCodeReadsTheTriggersValue()
+    var
+        P: TestPage "HF Trigger Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoteCtl.SetValue('zz');
+        P.ExtraCtl.SetValue(7);
+        Same('agcr B1', P.AnswerCtl.Value());
+    end;
+
     // Rec is the row it read: LoadFields finds it, and nothing changed a field of it.
     [Test]
     procedure TypedFieldThenCodeLoadsFields()
@@ -743,6 +817,7 @@ fn page_code_after_a_step_off_the_line_sees_rec_as_the_row_it_read() {
     check(
         &run(SRC, "HF Tests"),
         &[
+            ("TypedFieldThenCodeReadsTheTriggersValue", PASS, false),
             ("TypedFieldThenCodeLoadsFields", PASS, false),
             ("FilterWithoutUpdateThenCodeLoadsFields", PASS, false),
             ("FilterWithoutUpdateThenCodeAsksIsDirty", PASS, false),
