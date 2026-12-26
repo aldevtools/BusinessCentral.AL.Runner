@@ -63,6 +63,11 @@ pub trait FormatCtx {
     fn record_id_namespace(&self, table: u32) -> Option<Option<String>> {
         self.record_id_table(table).map(|(_, namespace)| namespace)
     }
+    /// Whether an Option field of a system table has these members (false where the context knows no program).
+    fn system_table_option(&self, members: &[String]) -> bool {
+        let _ = members;
+        false
+    }
     /// Whether the target BC version has the behavior of `gate` (false where the context knows no target).
     fn format_gate(&self, gate: al_version::Gate) -> bool {
         let _ = gate;

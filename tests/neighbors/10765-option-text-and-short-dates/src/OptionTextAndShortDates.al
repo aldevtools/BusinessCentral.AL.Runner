@@ -22,6 +22,15 @@ table 50100 "NBR Option Row"
             OptionCaption = 'Small Cap,Medium Cap,Large Cap';
         }
         field(5; Kind; Enum "NBR Option Kind") { }
+        field(6; Mid; Option)
+        {
+            OptionMembers = Open," ",Closed;
+            OptionCaption = 'Open Cap, ,Closed Cap';
+        }
+        field(7; Bare; Option)
+        {
+            OptionMembers = Small,Medium,Large;
+        }
     }
     keys
     {
@@ -74,6 +83,7 @@ codeunit 50102 "NBR Option Helper"
             R.Capt := i;
             R.Plain := i;
             R.Size := i;
+            R.Mid := i;
             if i > 0 then
                 R.Kind := R.Kind::Seventh;
             R.Insert();
@@ -795,6 +805,133 @@ codeunit 50104 "NBR Option Open"
     local procedure LocalShown(V: Variant): Text
     begin
         exit(Format(V));
+    end;
+
+    [Test]
+    procedure Filter_BlankMiddle_OtherCase()
+    var
+        R: Record "NBR Option Row";
+    begin
+        H.Fill();
+        R.SetFilter(Mid, 'closed cap');
+        H.IsEqual('1', Format(R.Count()));
+    end;
+
+    [Test]
+    procedure Filter_BlankMiddle_Range()
+    var
+        R: Record "NBR Option Row";
+    begin
+        H.Fill();
+        R.SetFilter(Mid, 'Open Cap..Closed Cap');
+        H.IsEqual('3', Format(R.Count()));
+    end;
+
+    [Test]
+    procedure Filter_BlankMiddle_NotEqual()
+    var
+        R: Record "NBR Option Row";
+    begin
+        H.Fill();
+        R.SetFilter(Mid, '<>Closed Cap');
+        H.IsEqual('2', Format(R.Count()));
+    end;
+
+    [Test]
+    procedure Filter_BlankMiddle_Caption()
+    var
+        R: Record "NBR Option Row";
+    begin
+        H.Fill();
+        R.SetFilter(Mid, 'Closed Cap');
+        H.IsEqual('1', Format(R.Count()));
+    end;
+
+    [Test]
+    procedure Filter_BlankMiddle_Unknown()
+    var
+        R: Record "NBR Option Row";
+    begin
+        asserterror R.SetFilter(Mid, 'Nonsense');
+        H.ErrorIs('The filter "Nonsense" is not valid for the Mid field on the NBR Option Row table. ''Nonsense'' is not an option. The existing options are: Open Cap, ,Closed Cap', 'Filter:CSide');
+    end;
+
+    [Test]
+    procedure Filter_BlankMiddle_FieldRef_Unknown()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"NBR Option Row");
+        FR := RR.Field(6);
+        asserterror FR.SetFilter('Nonsense');
+        H.ErrorIs('The filter "Nonsense" is not valid for the Mid field on the NBR Option Row table. ''Nonsense'' is not an option. The existing options are: Open Cap, ,Closed Cap', 'Filter:CSide');
+    end;
+
+    [Test]
+    procedure Filter_BlankMiddle_FieldRef_Caption()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        H.Fill();
+        RR.Open(Database::"NBR Option Row");
+        FR := RR.Field(6);
+        FR.SetFilter('Closed Cap');
+        H.IsEqual('1', Format(RR.Count()));
+    end;
+
+    [Test]
+    procedure Validate_BlankMiddle_Caption()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"NBR Option Row");
+        FR := RR.Field(6);
+        asserterror FR.Validate('Closed Cap');
+    end;
+
+    [Test]
+    procedure Validate_BlankMiddle_Name()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"NBR Option Row");
+        FR := RR.Field(6);
+        asserterror FR.Validate('closed');
+    end;
+
+    [Test]
+    procedure Validate_BlankMiddle_Negative()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"NBR Option Row");
+        FR := RR.Field(6);
+        FR.Validate('-1');
+    end;
+
+    [Test]
+    procedure Validate_BareName()
+    var
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        RR.Open(Database::"NBR Option Row");
+        FR := RR.Field(7);
+        asserterror FR.Validate('Small');
+    end;
+
+    [Test]
+    procedure Number_SystemTableOption()
+    var
+        U: Record User;
+    begin
+        U.State := U.State::Disabled;
+        H.IsEqual('1', Format(U.State, 0, '<Number>'));
     end;
 }
 

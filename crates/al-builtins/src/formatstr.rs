@@ -1355,7 +1355,8 @@ fn option_number(v: &Value, code: &str) -> Option<Result<String, String>> {
 
 /// Whether the corpus pins the text `option_number` gave: `<Number>` or `<Number,N>` as the whole string on the ordinal of a
 /// member of an app's Option or Enum (the tests cited there). An ordinal that names no member (a negative one, 99, any ordinal
-/// of an Option without known members), a platform option (`sysenum::is_platform`, Action), and text or a second code beside
+/// of an Option without known members), a platform option (`sysenum::is_platform`, Action), the members of an
+/// Option field of a system table, and text or a second code beside
 /// it rest on assumption `option-enum-number-format`. Every value that is no Option or Enum has its own pins.
 fn option_number_pinned(v: &Value, template: &str, ctx: &dyn FormatCtx) -> bool {
     let member = match v {
@@ -1363,6 +1364,7 @@ fn option_number_pinned(v: &Value, template: &str, ctx: &dyn FormatCtx) -> bool 
             usize::try_from(*n).is_ok_and(|n| n < members.len())
                 && !crate::sysenum::is_platform(members)
                 && !crate::sysenum::ordinals_hidden(members, 2)
+                && !ctx.system_table_option(members)
         }
         // `enum_name` of an ordinal without a value is the ordinal itself.
         Value::Enum(id, n) => ctx.enum_name(*id, *n) != n.to_string(),
