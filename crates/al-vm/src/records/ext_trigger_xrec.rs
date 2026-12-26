@@ -198,6 +198,7 @@ pub(crate) fn unmeasured_trigger_xrec(why: &str) -> bool {
     ExtXrecMiss::is_mark(why)
         || why == XREC_AFTER_EXT_BEFORE_UNMEASURED
         || why == super::page_insert_xrec::XREC_OF_PAGE_INSERT
+        || why == super::page_insert_xrec::XREC_OF_PART_INSERT
         || why == crate::crm::XREC_OF_CRM_TRIGGER
 }
 
@@ -424,7 +425,11 @@ impl Session {
             .find_map(|(_, x)| match x.borrow().unpinned_buffer {
                 Some(w) if ExtXrecMiss::is_mark(w) => Some(w),
                 Some(crate::crm::XREC_OF_CRM_TRIGGER) => Some(crate::crm::XREC_OF_CRM_TRIGGER),
-                Some(w) if w == served || w == super::page_insert_xrec::XREC_OF_PAGE_INSERT => {
+                Some(w)
+                    if w == served
+                        || w == super::page_insert_xrec::XREC_OF_PAGE_INSERT
+                        || w == super::page_insert_xrec::XREC_OF_PART_INSERT =>
+                {
                     Some(ExtXrecMiss::ProcOfTrigger.mark())
                 }
                 // A Validate holds the xRec of a card's insert trigger (`lend_card_xrec` took its mark off): the trigger

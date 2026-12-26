@@ -11,7 +11,9 @@
 use super::state::{ModalRun, veto_error};
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-use al_ir::PageType::{self, Card, ConfirmationDialog, List, StandardDialog};
+use al_ir::PageType::{
+    self, Card, ConfirmationDialog, Document, List, ListPlus, NavigatePage, StandardDialog, Worksheet,
+};
 
 /// The argument of a close trigger asked with `action`.
 pub(in crate::pages) fn action_value(action: &str) -> Value {
@@ -106,6 +108,18 @@ impl EndedRun {
     /// four page types is measured, so none of those is read here.
     fn measured(&self) -> bool {
         self.plain && matches!(self.page, Some(StandardDialog | Card | List | ConfirmationDialog))
+    }
+
+    /// An allowed `TestPage.Close()` in the handler: these page types raise as a Card does, with and without parts, by a
+    /// variable or by id (BC 28.5, cells {Document,ListPlus,Worksheet,NavigatePage,Part*}_{L,P,S}_Close_N_E, corpus PR 2705).
+    /// The pinned corpus holds a Worksheet with a ListPart (corpus:"LT WB Modal Close Tests"/ExplicitTestPageCloseRaisesAlreadyClosedError).
+    fn handler_close_measured(&self) -> bool {
+        !self.refused
+            && !self.others
+            && matches!(
+                self.page,
+                Some(Card | List | Document | ListPlus | Worksheet | NavigatePage)
+            )
     }
 
     /// The rule for a RunModal the platform closed: a refused close leaves the form registered, else it is the variable's own.
@@ -269,7 +283,7 @@ impl Session {
             return;
         }
         for r in self.page_records(st) {
-            r.borrow_mut().buffer_assumption = on.then_some(Assumption::DialogCloseRefused);
+            r.borrow_mut().buffer_assumption = on.then_some(Assumption::DialogCloseRefused.into());
         }
     }
 
@@ -541,7 +555,7 @@ impl Session {
         };
         if !pinned {
             // `Other` (a relation lookup from a place no pin names) keeps the refusal it had (issue 7479).
-            if of == ModalRun::Other || !run.measured() {
+            if of == ModalRun::Other || !(run.measured() || run.handler_close_measured()) {
                 if vetoed {
                     self.refuse_unpinned_modal_veto(st)?;
                 }

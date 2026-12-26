@@ -1,7 +1,7 @@
 //! `Src.Data := Other.Data` where `Other` holds content a stream wrote in memory, then `CalcFields` on `Src` (a database
 //! record): BC reads the row back. With no row (never inserted) the Blob is empty; over a stored row it shows the row's
 //! content (corpus:"LT BC4 Sequences"/HByValueAssignedNeverInserted, corpus:"LT BC4 Sequences"/HCopyAssignedNeverInserted, corpus:"LT BC4 Sequences"/HByValueAssignedOverStored, corpus:"LT BC4 Sequences"/CalcFields_AfterAssign_ByValueAndCopy, CalcFields_AfterAssign_ByValueAndCopy). A stream write
-//! into `Src` itself keeps its content (main's answer).
+//! into `Src` itself reads empty the same way, under the assumption `blob-calcfields-by-stored-row`.
 
 const SRC: &str = r#"
 table 50987 "Bx Row"
@@ -79,14 +79,14 @@ fn an_assigned_blob_over_a_stored_row_reads_the_row_after_calcfields() {
 }
 
 #[test]
-fn an_own_stream_write_keeps_its_content_after_calcfields() {
-    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "OwnWrite")), "hv:gamma");
+fn an_own_stream_write_of_a_record_never_inserted_reads_empty_after_calcfields() {
+    al_builtins::assumptions::clear_hits();
+    assert_eq!(al_testkit::text(al_testkit::run_in(SRC, "C", "OwnWrite")), "nohv:");
+    assert!(!al_builtins::assumptions::take_hits().is_empty());
 }
 
-/// The shapes around the pin that no cell measures (al-runner PR 8149 review, probe p1 N05-N08, N10, N13, N14, N17, N18, N22):
-/// CalcFields of
-/// the record never inserted refuses. The pin assigns another record's in-memory write to the fresh Blob of a record with no
-/// write, and calls CalcFields on that record, a by-value copy or a `Record.Copy` (corpus:"LT BC4 Sequences"/HByValueAssignedNeverInserted, corpus:"LT BC4 Sequences"/HCopyAssignedNeverInserted).
+/// More shapes of a record never inserted, each under the assumption `blob-calcfields-by-stored-row`: there is no row, so
+/// `CalcFields` leaves an empty Blob. They were refused before (al-runner PR 8149 review).
 const NEIGHBORS: &str = r#"
 table 50989 "By Row"
 {
@@ -109,7 +109,7 @@ codeunit 50990 C
         OutS.WriteText(T);
     end;
 
-    procedure Chained()
+    procedure Chained(): Text
     var Src: Record "By Row"; Other: Record "By Row"; Third: Record "By Row";
     begin
         Src.Key1 := 10;
@@ -118,9 +118,10 @@ codeunit 50990 C
         Src.Data := Other.Data;
         Third.Data := Src.Data;
         Third.CalcFields(Data);
+        exit(Format(Third.Data.HasValue()));
     end;
 
-    procedure TargetHadOwnWrite()
+    procedure TargetHadOwnWrite(): Text
     var Src: Record "By Row"; Other: Record "By Row";
     begin
         Src.Key1 := 10;
@@ -128,18 +129,20 @@ codeunit 50990 C
         W(Other, 'beta');
         Src.Data := Other.Data;
         Src.CalcFields(Data);
+        exit(Format(Src.Data.HasValue()));
     end;
 
-    procedure SameRecordOtherField()
+    procedure SameRecordOtherField(): Text
     var Src: Record "By Row";
     begin
         Src.Key1 := 10;
         W2(Src, 'beta');
         Src.Data := Src.Data2;
         Src.CalcFields(Data);
+        exit(Format(Src.Data.HasValue()));
     end;
 
-    procedure TransferFieldsThenCalc()
+    procedure TransferFieldsThenCalc(): Text
     var Src: Record "By Row"; Other: Record "By Row"; Dst: Record "By Row";
     begin
         Src.Key1 := 10;
@@ -147,9 +150,10 @@ codeunit 50990 C
         Src.Data := Other.Data;
         Dst.TransferFields(Src);
         Dst.CalcFields(Data);
+        exit(Format(Dst.Data.HasValue()));
     end;
 
-    procedure ThroughRecordRef()
+    procedure ThroughRecordRef(): Text
     var Src: Record "By Row"; Other: Record "By Row"; RR: RecordRef; FR: FieldRef;
     begin
         Src.Key1 := 10;
@@ -159,9 +163,10 @@ codeunit 50990 C
         FR := RR.Field(2);
         FR.CalcField();
         RR.SetTable(Src);
+        exit(Format(Src.Data.HasValue()));
     end;
 
-    procedure FailedModifyBetween()
+    procedure FailedModifyBetween(): Text
     var Src: Record "By Row"; Other: Record "By Row";
     begin
         Src.Key1 := 10;
@@ -169,23 +174,25 @@ codeunit 50990 C
         Src.Data := Other.Data;
         if Src.Modify() then;
         Src.CalcFields(Data);
+        exit(Format(Src.Data.HasValue()));
     end;
 
-    local procedure CalcIn(R: Record "By Row")
+    local procedure CalcIn(R: Record "By Row"): Text
     begin
         R.CalcFields(Data);
+        exit(Format(R.Data.HasValue()));
     end;
 
-    procedure TempTargetByValue()
+    procedure TempTargetByValue(): Text
     var Src: Record "By Row" temporary; Other: Record "By Row";
     begin
         Src.Key1 := 10;
         W(Other, 'beta');
         Src.Data := Other.Data;
-        CalcIn(Src);
+        exit(CalcIn(Src));
     end;
 
-    procedure SourceFilledByCopyStream()
+    procedure SourceFilledByCopyStream(): Text
     var Src: Record "By Row"; Other: Record "By Row"; Feed: Record "By Row"; InS: InStream; OutS: OutStream;
     begin
         Src.Key1 := 10;
@@ -195,9 +202,10 @@ codeunit 50990 C
         CopyStream(OutS, InS);
         Src.Data := Other.Data;
         Src.CalcFields(Data);
+        exit(Format(Src.Data.HasValue()));
     end;
 
-    procedure FilterOnTarget()
+    procedure FilterOnTarget(): Text
     var Src: Record "By Row"; Other: Record "By Row";
     begin
         Src.Key1 := 10;
@@ -205,9 +213,10 @@ codeunit 50990 C
         W(Other, 'beta');
         Src.Data := Other.Data;
         Src.CalcFields(Data);
+        exit(Format(Src.Data.HasValue()));
     end;
 
-    procedure AssignedTwiceSecondEmpty()
+    procedure AssignedTwiceSecondEmpty(): Text
     var Src: Record "By Row"; Other: Record "By Row"; Empty: Record "By Row";
     begin
         Src.Key1 := 10;
@@ -216,12 +225,13 @@ codeunit 50990 C
         Src.Data := Empty.Data;
         Src.Data := Other.Data;
         Src.CalcFields(Data);
+        exit(Format(Src.Data.HasValue()));
     end;
 }
 "#;
 
 #[test]
-fn calcfields_after_an_assignment_outside_the_pin_is_refused() {
+fn an_unsaved_blob_of_a_record_never_inserted_reads_empty_after_calcfields() {
     for routine in [
         "Chained",
         "TargetHadOwnWrite",
@@ -234,11 +244,8 @@ fn calcfields_after_an_assignment_outside_the_pin_is_refused() {
         "SourceFilledByCopyStream",
         "FilterOnTarget",
     ] {
-        match al_testkit::run_in(NEIGHBORS, "C", routine) {
-            Err(al_builtins::native::Signal::Unsupported(why)) => {
-                assert!(why.contains("assigned"), "{routine}: {why}")
-            }
-            other => panic!("{routine}: expected a refusal, got {other:?}"),
-        }
+        al_builtins::assumptions::clear_hits();
+        let hand = al_testkit::text(al_testkit::run_in(NEIGHBORS, "C", routine));
+        assert_eq!(hand, "No", "{routine}");
     }
 }

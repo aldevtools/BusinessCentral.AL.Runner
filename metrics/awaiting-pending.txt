@@ -52,8 +52,6 @@ enum-lists-base-and-derived-interface
 enum-plain-name-outside-namespace
 errorinfo-internal-text
 evaluate-guid-hex-groups
-evaluate-record-id-key-values
-evaluate-record-id-table-number
 evaluate-record-id-unknown-table-number
 ext-request-control-unshown-base-variable
 ext-request-trigger-order
@@ -66,10 +64,7 @@ fieldref-value-temporal-into-number
 filter-placeholder-wildcard-edges
 first-test-rollback-ends-runner-transaction
 for-char-literal-bounds
-format-comma-point
 format-json-standard-formats
-format-length-date-string
-format-length-date-string-more
 get-resource-as-json-object-value
 graph-no-directory-members
 guarded-run-consistent-arg
@@ -210,9 +205,7 @@ xliff-enum-fieldref-captions
 xliff-evaluate-option-translated
 xliff-implicit-field-caption
 xliff-label-cut-to-maxlength
-xml-attrs-get-out-of-range
 xml-invalid-chars
-xml-list-get-out-of-range
 xml-read-invalid-chars
 xml-write-to-outstream-state
 xmlport-autoupdate-assign-triggers

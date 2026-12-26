@@ -38,6 +38,8 @@ pub enum AssignedWrite {
     Unmeasured,
 }
 
+pub use crate::blob_replaced::{Replaced, part};
+
 /// What a Blob field holds.
 #[derive(Debug, Default, Clone)]
 pub struct BlobBuf {
@@ -88,7 +90,7 @@ pub struct BlobBuf {
     /// created on it since: the next `CreateOutStream` on the record writes to a copy, and the row keeps its content
     /// (corpus:"LT QR XP Container Tests" TT_ImportTwice_Direct).
     pub temp_inserted: bool,
-    /// The buffer is the unloaded copy a read of a database row handed out (`copy_blob_db_row`): the first stream write
+    /// The buffer is the unloaded copy a read of a database row handed out (`copy_blob_db_row_of`): the first stream write
     /// after `CreateOutStream` replaces the stored content (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_EmptyStoredBlob_Write_Modify, corpus:"LT BlobCalc"/RF_CalcFieldsBeforeWrite_ShorterWrite_Modify, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_TwoWrites, corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_OutStreamNotWritten_Modify).
     pub db_row: bool,
     /// `CreateOutStream` was called on an unloaded database-row Blob and nothing was written yet: the next write empties
@@ -113,6 +115,9 @@ pub struct BlobBuf {
     /// `blob_transfer::assigned_copy`, al-runner issue 7961, corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns (Assign_Ins_FromTmpIns)), and nothing saved, fetched or wrote it since:
     /// `CalcFields` keeps it as it keeps an unsaved stream write (al-vm `Session::load_blobs`). A copy does not keep it.
     pub assigned_unsaved: bool,
+    /// Whether a move put this buffer in place of the one the record field held, while no save and no fetch came since: the
+    /// value is assigned and not saved (al-vm `records/blob_in_hand.rs`). A record copy keeps it.
+    pub replaced: Replaced,
     /// Whether the buffer is a copy `Target.Field := Source.Blob` stored, and in which shape (al-vm
     /// `blob_transfer::assigned_copy`), while nothing saved, fetched or wrote it since. Copies of the buffer keep it.
     pub assigned_write: AssignedWrite,
@@ -207,9 +212,13 @@ pub const DOTNET_WRITE_AFTER_CLOSE: &str = "System.IO.Stream write after Close";
 /// then holds is not pinned (al-runner issue 7947; the bridge is in tools/dotnet-sidecar/Marshal.cs).
 pub const DOTNET_BRIDGE_OVERWRITTEN: &str = "a DotNet write over bytes an OutStream had handed back";
 
-/// Whether a mark says a .NET stream left bytes in the Blob that no later `CreateOutStream` makes known.
-fn dotnet_bytes_unknown(mark: Option<&str>) -> bool {
-    matches!(mark, Some(DOTNET_WRITE_AFTER_CLOSE | DOTNET_BRIDGE_OVERWRITTEN))
+/// Whether a mark says a .NET stream or a stopped XML `WriteTo` left bytes in the Blob that no later `CreateOutStream` makes known.
+fn bytes_stay_unknown(mark: Option<&str>) -> bool {
+    use crate::stream_after_stop::HALF_BYTES_UNKNOWN;
+    matches!(
+        mark,
+        Some(DOTNET_WRITE_AFTER_CLOSE | DOTNET_BRIDGE_OVERWRITTEN | HALF_BYTES_UNKNOWN)
+    )
 }
 
 /// The mark on the Metadata Blob of a query's Application Object Metadata row: the bytes hold only the query's id, for
@@ -281,6 +290,9 @@ pub fn is_unloaded_write_mark(what: &str) -> bool {
 pub fn render_pending_error(report: &str) -> Signal {
     if crate::placeholder_output::is_placeholder(report) {
         return crate::placeholder_output::refusal(report);
+    }
+    if report == crate::stream_after_stop::HALF_BYTES_UNKNOWN {
+        return crate::stream_after_stop::half_bytes_unknown();
     }
     if report == UNLOADED_WRITE {
         return Signal::Unsupported(
@@ -405,6 +417,7 @@ pub fn take_pending_observation() -> Option<Signal> {
 impl BlobBuf {
     /// Refuses a look at the buffer when it is pending (ADR-040).
     pub fn observe(&self) -> Result<(), Signal> {
+        crate::stream_live_view::look_at_left(self);
         match &self.render_pending {
             Some(report) => Err(render_pending_error(report)),
             None => Ok(()),
@@ -490,6 +503,7 @@ pub fn new_blob() -> BlobRef {
         never_loaded_insert: false,
         temp_read: false,
         assigned_unsaved: false,
+        replaced: Replaced::No,
         assigned_write: AssignedWrite::No,
         utf16_binary: false,
         unicode_read: None,
@@ -541,6 +555,7 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     copy.dotnet_rewritten = false;
     copy.temp_inserted = false;
     copy.assigned_unsaved = false;
+    copy.replaced = Replaced::No;
     copy.never_loaded_insert = false;
     copy.temp_read = false;
     copy.shared_pos = None;
@@ -548,12 +563,8 @@ pub fn copy_for_assignment(b: &BlobRef) -> BlobRef {
     std::sync::Arc::new(BlobCell::new(copy))
 }
 
-/// The unloaded copy a read of a database row hands out (`BlobBuf::db_row`).
-pub fn copy_blob_db_row(b: &BlobRef) -> BlobRef {
-    copy_blob_db_row_of(b, false)
-}
-
-/// [`copy_blob_db_row`] of a field whose `Compressed` property is false when `uncompressed`.
+/// The unloaded copy a read of a database row hands out (`BlobBuf::db_row`), of a field whose `Compressed` property is false when
+/// `uncompressed`.
 pub fn copy_blob_db_row_of(b: &BlobRef, uncompressed: bool) -> BlobRef {
     let c = copy_blob(b, false);
     {
@@ -1223,7 +1234,10 @@ type NResult = Result<Value, Signal>;
 
 fn blob_of(r: Option<&mut Value>) -> Result<BlobRef, Signal> {
     match r {
-        Some(Value::Blob(b)) => Ok(b.clone()),
+        Some(Value::Blob(b)) => {
+            crate::stream_live_view::look_at_left(&b.borrow());
+            Ok(b.clone())
+        }
         other => unsupported(format!("Blob method on {}", other.describe())),
     }
 }
@@ -1304,8 +1318,7 @@ fn blob_create_out(_: &mut dyn Ctx, mut r: Option<&mut Value>, a: &mut [Value]) 
         buf.dotnet_view = 0;
         if unloaded_content || buf.render_pending.as_deref().is_some_and(is_unloaded_write_mark) {
             buf.put_mark(UNLOADED_WRITE.into());
-        } else if !dotnet_bytes_unknown(buf.render_pending.as_deref()) && crate::placeholder_output::of(&buf).is_none()
-        {
+        } else if !bytes_stay_unknown(buf.render_pending.as_deref()) && crate::placeholder_output::of(&buf).is_none() {
             // The bytes a .NET stream wrote after Close or over handed-back bytes stay unknown: the new stream writes over
             // the content, so the mark stays and a later read still refuses. So do a placeholder report output's: the stream
             // writes over its first bytes and the rest stays (`placeholder_output`).
@@ -1375,6 +1388,7 @@ pub(crate) fn create_empty_in_stream(a: &mut [Value]) -> Result<(), Signal> {
         never_loaded_insert: false,
         temp_read: false,
         assigned_unsaved: false,
+        replaced: Replaced::No,
         assigned_write: AssignedWrite::No,
         utf16_binary: false,
         unicode_read: None,
@@ -1455,7 +1469,7 @@ fn blob_length(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResu
 }
 
 /// `Blob.Length` written as an operand of a comparison with the literal 0 (al-sema `blob_length_sign.rs`): only its sign is
-/// observed, so the stored size of non-empty content that is not pinned is answered with a positive number.
+/// observed, and it is pinned for every content.
 pub fn blob_length_sign(c: &mut dyn Ctx, r: Option<&mut Value>, _: &mut [Value]) -> NResult {
     blob_length_of(c, r, true)
 }
@@ -1473,14 +1487,8 @@ fn blob_length_of(c: &mut dyn Ctx, r: Option<&mut Value>, sign_only: bool) -> NR
         crate::stream_call_stack::refuse_length(buf.call_stack_text, &buf.bytes, "Blob.Length")?;
     }
     if !buf.loaded {
-        // Before CalcFields the length is the stored size. An empty blob is 0 (corpus:"PA Stream Contracts":
-        // BlobLength_EmptyUnloaded); a temporary row's is its content's (corpus:"LT PnA Blob Length":
-        // Length_InMemoryAndFindVariants). The stored size is the content plus 6 on every major for 4 bytes (corpus:"LT StT Streams"/LengthNeedsCalcFields,
-        // LengthNeedsCalcFields), 5 bytes (corpus:"Probe Streams Contracts"/Blob_Length_WithoutCalcFields_ReportsTheStoredSize, Blob_Length_WithoutCalcFields_ReportsTheStoredSize),
-        // 8 bytes (corpus:"LT BAC Tests"/Persistent_InsertedRecord_Blob, Persistent_InsertedRecord_Blob) and 12 bytes (corpus:"LT BAC Tests"/Persistent_WithoutSetAutoCalcFields_Blob, corpus:"LT BAC Tests"/Persistent_CalcFields_Blob;
-        // corpus:"LT TB Temporary Blob"/RealTable_ModifyThenGet), and for 1 and 2 bytes from BC 29 (misc/lt-probes-needed-1/
-        // corpus:"LT PnA Blob Length"/Length_ByStoredSize, Length_ByStoredSize; the test is BC 29 only). 100 bytes and more are a compressed size (corpus:"LT PnA Blob Length"/Length_ByStoredSize:
-        // 10, 31, 118 for 100, 10000, 100000 `x`). The other sizes are not pinned and are refused. Probe wanted (docs/probes-needed.md).
+        // Before CalcFields the length is the stored size (`stored_size::of`). An empty blob is 0 (corpus:"PA Stream Contracts":
+        // BlobLength_EmptyUnloaded); a temporary row's is its content's (corpus:"LT PnA Blob Length": Length_InMemoryAndFindVariants).
         let n = buf.bytes.len();
         if n == 0 || buf.temp_row {
             return Ok(Value::Integer(n as i32));
@@ -1490,54 +1498,18 @@ fn blob_length_of(c: &mut dyn Ctx, r: Option<&mut Value>, sign_only: bool) -> NR
         if buf.uncompressed {
             return Ok(Value::Integer(n as i32));
         }
-        // 2 and 3 bytes on every major: corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_LongerWrite_Modify ('ab' 8), corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify ('new' 9).
-        // The stored size is compressed (40 repeated digits are 19 at corpus:"LT BlobCalc"/RF_CompanyInformationPicture_GetWithoutCalcFields_Write), so for longer content only the texts the corpus
-        // stored are given: 'stored' 12 (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_OutStreamNotWritten_Modify) and 'a long stored value' 25 (corpus:"LT BlobCalc"/RF_GetWithoutCalcFields_ShorterWrite_Modify).
-        let pinned = matches!(n, 2 | 3 | 4 | 5 | 8 | 12)
-            || (n == 1 && c.gate(al_version::Gate::ProbedValuesDifferFrom29))
-            || matches!(&buf.bytes[..], b"stored" | b"a long stored value");
-        if is_y57_three_mb(&buf.bytes) {
-            return Ok(Value::Integer(3072));
+        if sign_only {
+            // Positive for every content that is not empty (1 byte to 5 MB; text, XML, random, zero and repeated bytes; Get, FindSet
+            // and Modify): the `g=`, `fs=` and `mg=` values of corpus:"LT BSS Probe" StoredSize_*_Result (`p` = positive).
+            // Any positive number answers the comparison.
+            return Ok(Value::Integer(1));
         }
-        if let Some(size) = measured_stored_size(&buf.bytes, c.gate(al_version::Gate::ProbedValuesDifferFrom29)) {
-            return Ok(Value::Integer(size));
-        }
-        if !pinned && sign_only {
-            // The stored size of non-empty content is positive whenever HasValue is Yes, for every content measured (1 byte to 5 MB;
-            // text, XML, random, zero and repeated bytes; Compressed true and false; Get, FindSet and Modify): the `g=`, `fs=` and `mg=`
-            // values of corpus:"LT BSS Probe" StoredSize_*_Result (`p` = positive; Windows 27.5, 28.5). An
-            // empty or cleared blob is 0 with HasValue No (corpus:"LT BSS Probe"/StoredSize_EmptyAndCleared_Result). Assumed until that file is in the pinned corpus
-            // (`blob-stored-size-positive`). Any positive number answers the comparison.
-            crate::assumptions::assume(crate::assumptions::Assumption::BlobStoredSizePositive);
-            return Ok(Value::Integer(n as i32 + 6));
-        }
-        if !pinned {
-            return unsupported(format!(
-                "Blob.Length before CalcFields of a stored blob of {n} bytes (the stored size is not pinned)"
-            ));
-        }
-        return Ok(Value::Integer(n as i32 + 6));
+        return Ok(crate::stored_size::of(
+            &buf.bytes,
+            c.gate(al_version::Gate::ProbedValuesDifferFrom29),
+        ));
     }
     Ok(Value::Integer(buf.bytes.len() as i32))
-}
-
-/// The stored size of a content the corpus measured whose size the other rules do not give: 40 digits `0123456789` four times
-/// are 19 (corpus:"LT BlobCalc"/RF_CompanyInformationPicture_GetWithoutCalcFields_Write, `before write`), `into field` is 16 (corpus:"LT DE Blob ToRecordRef":
-/// 52-60, `modified length before calcfields`); from BC 29 (`from_29`), 100, 10000 and 100000 `x` are 10, 31 and 118
-/// (corpus:"LT PnA Blob Length"/Length_ByStoredSize, Length_ByStoredSize, a BC 29 test: Linux and BC 29 compress to other sizes than Windows
-/// 27 and 28, the file header of corpus:"LT BSS Probe").
-fn measured_stored_size(b: &[u8], from_29: bool) -> Option<i32> {
-    match b {
-        b"0123456789012345678901234567890123456789" => Some(19),
-        b"into field" => Some(16),
-        _ if from_29 && b.iter().all(|c| *c == b'x') => match b.len() {
-            100 => Some(10),
-            10_000 => Some(31),
-            100_000 => Some(118),
-            _ => None,
-        },
-        _ => None,
-    }
 }
 
 /// The characters `OutStream.Write(Text)` on an MS-DOS (or default) stream writes as another character of code page 437 (.NET's
@@ -1558,13 +1530,6 @@ pub(crate) fn write_best_fit(enc: Encoding, t: &str) -> std::borrow::Cow<'_, str
         return std::borrow::Cow::Borrowed(t);
     }
     std::borrow::Cow::Owned(t.chars().map(|c| fit(c).unwrap_or(c)).collect())
-}
-
-/// The one large content whose stored size is pinned: 3 MB of `x` and 7 `y`, stored as 3072 bytes
-/// (corpus:"LT Y57 Blob Length Integer"/BlobLength_IntoInteger `after_get_int`).
-fn is_y57_three_mb(b: &[u8]) -> bool {
-    const X: usize = 3 * 1024 * 1024;
-    b.len() == X + 7 && b[..X].iter().all(|c| *c == b'x') && b[X..].iter().all(|c| *c == b'y')
 }
 
 pub(crate) fn in_state<'a>(r: Option<&'a mut Value>) -> Result<std::cell::RefMut<'a, LibraryValue>, Signal> {

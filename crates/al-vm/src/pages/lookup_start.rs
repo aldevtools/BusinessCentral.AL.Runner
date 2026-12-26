@@ -49,7 +49,7 @@ impl Session {
         start: Option<Vec<Value>>,
     ) -> Result<(), Signal> {
         if self.declares(related, "onopenpage") {
-            self.page_trigger(related, "onopenpage", vec![])?;
+            self.on_open_page_noting_lookup(related)?;
         }
         let Some(fields) = start else { return Ok(()) };
         handed.borrow_mut().fields = fields.clone().into();

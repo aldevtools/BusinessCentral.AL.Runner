@@ -222,10 +222,9 @@ fn typed_response_header_values_follow_the_probe() {
     assert_eq!(call("Resp", "Accept-Ranges", "a b"), "ret=No get=E");
 }
 
-/// GetValues of a missing name as a statement on response headers raises an error whose text and code no corpus test pins
-/// (corpus:"LT AY Header Add Result" `get=E`; the text is pinned on content headers, corpus:"LT HtT Content Text"/OldHeadersHandle_AfterWriteFrom, and on request and client headers,
-/// corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders). Every read of them is
-/// refused, naming the probe.
+/// HttpHeaders.Add as a statement of a User-Agent product that is not `name` or `name/version` raises an error whose text
+/// and code no corpus test pins (corpus:"LT Y7 User Agent Forms"/Y7_UserAgent_RequestHeaders pins that it raises). Every read
+/// of them is refused, naming the probe.
 const UNPINNED_SRC: &str = r#"
 table 50191 "HH Row"
 {
@@ -239,24 +238,22 @@ page 50192 "HH Card"
     layout { area(Content) { field(NameCtl; Rec.Name) { trigger OnValidate() begin Missing(); end; } } }
     local procedure Missing()
     var
-        R: HttpResponseMessage;
+        R: HttpRequestMessage;
         H: HttpHeaders;
-        Vals: List of [Text];
     begin
-        H := R.Headers();
-        H.GetValues('X-Missing', Vals);
+        R.GetHeaders(H);
+        H.Add('User-Agent', 'bad@product');
     end;
 }
 codeunit 50193 C
 {
     local procedure Missing()
     var
-        R: HttpResponseMessage;
+        R: HttpRequestMessage;
         H: HttpHeaders;
-        Vals: List of [Text];
     begin
-        H := R.Headers();
-        H.GetValues('X-Missing', Vals);
+        R.GetHeaders(H);
+        H.Add('User-Agent', 'bad@product');
     end;
 
     procedure Caught(): Boolean
@@ -299,7 +296,7 @@ codeunit 50193 C
 fn refused_naming_the_probe(r: Result<al_builtins::value::Value, al_builtins::native::Signal>) -> String {
     match r {
         Err(al_builtins::native::Signal::Unsupported(why)) => {
-            assert!(why.contains("http-get-values-missing-error"), "{why}");
+            assert!(why.contains("http-user-agent-bad-product-error"), "{why}");
             why.into_reason()
         }
         other => panic!("expected a refusal, got {other:?}"),
@@ -307,7 +304,7 @@ fn refused_naming_the_probe(r: Result<al_builtins::value::Value, al_builtins::na
 }
 
 #[test]
-fn the_unpinned_get_values_error_can_be_caught() {
+fn the_unpinned_header_error_can_be_caught() {
     assert!(al_testkit::boolean(al_testkit::run_in(UNPINNED_SRC, "C", "Caught")));
 }
 

@@ -1,0 +1,13 @@
+# corpus PR 2879: refused on main, or a last error main does not leave or give a text for
+NBR Date Open::Date_Used_Day32_Text	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::Date_Used_Month13_Noon	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::DateTime_Used_Month13_Noon	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::DateTime_Used_H2500_Text	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::DateTime_Used_OneDigit_Pm1300	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::Date_Used_OneDigit_Noon	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::DateTime_Statement_Pm1300	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::Date_Rejected_TextRead	ASSUMED evaluate-date-variable-time-dropped
+NBR Date Open::DateTime_Used_Month13_T1200_Code	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
+NBR Date Open::DateTime_Used_OneDigit_H2500_Code	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
+NBR Date Open::Date_Statement_Month13_Noon	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step
+NBR Date Open::Date_Used_Month13_Noon_Code	ASSUMED evaluate-date-variable-time-dropped,ran-after-refused-step

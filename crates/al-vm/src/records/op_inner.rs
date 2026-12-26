@@ -9,6 +9,21 @@ use crate::state::{UnpinnedLock, WriteOfAl};
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
+    /// A method that reads the view of `rec`, or gives it to another record, uses the view an XmlPort export restored
+    /// (`al_builtins::xport_view`). One that only writes the view does not.
+    pub(crate) fn note_view_read(method: RecordOp, rec: &Rec, args: &[Value]) {
+        if rec.borrow().filters.xport.restored.is_none()
+            || by_value_view::reads_no_view(method)
+            || method.writes_filters() && !matches!(method, RecordOp::FilterGroup | RecordOp::CopyFilter)
+            || method.writes_order(args.len())
+            || matches!(method, RecordOp::FilterGroup | RecordOp::MarkedOnly) && !args.is_empty()
+            || matches!(method, RecordOp::Mark | RecordOp::ClearMarks)
+        {
+            return;
+        }
+        al_builtins::xport_view::view_used(&rec.borrow());
+    }
+
     /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver,
     /// and for `CopyFilter` its target argument. One that writes the receiver's key or direction moves its order counter.
     pub(super) fn note_filter_write(method: RecordOp, rec: &Rec, args: &[Value]) {
@@ -639,7 +654,7 @@ impl Session {
                     };
                     return self.insert_sql_range(rec, &t, bad, shape, (old_version, stamped));
                 }
-                let empty_blob = Self::temp_insert_blobs(rec, &stored);
+                let empty_blob = self.temp_insert_blobs(rec, &t, &stored);
                 let never_loaded = self.blobs_to_insert(rec, &mut stored);
                 let before = self.store.change_counter();
                 // The SQL counters' buffer before their first read (sqlcount.rs, `SqlCounters::pre_insert`).
@@ -1816,7 +1831,7 @@ impl Session {
                 // entry is popped below on every way out (the result is held, not `?`-ed, until then), so no other
                 // record can get the address while it is on the stack (tests/store/xrec.rs).
                 let handle = entry.0;
-                let outer = self.outer_validate_before(handle, t.object as usize);
+                let outer = self.outer_validate_before(handle, entry.1, t.object as usize);
                 let before = self.validate_before_image(handle, outer.clone(), rec, args.get(1).is_some())?;
                 let old_value = rec.borrow().fields[pos].clone();
                 let snapshot = rec.borrow().fields.to_vec();
@@ -1850,10 +1865,10 @@ impl Session {
                     entry.1,
                 )?;
                 if let Some(v) = new_value {
-                    crate::platform::assumed_value::al_write(&mut rec.borrow_mut().fields, pos, v);
+                    self.write_validated(rec, pos, v);
                 }
                 let xrec = self
-                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
+                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec, &before)
                     .or_else(|| self.write_call_validate_xrec(rec))
                     .or_else(|| self.card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));
@@ -1989,7 +2004,7 @@ impl Session {
                 let _ = self.stamp_rename(&t, rec);
                 let row = audit.row(&rec.borrow().fields);
                 if let Some(unique_key) = self.unique_violation(rec, &t, &row, Some(&old_pk))? {
-                    Self::rename_taken_back(rec, old.clone(), mark_at_call);
+                    self.rename_taken_back(rec, old.clone(), mark_at_call);
                     // A Rename raises whether or not its result is used, like onto an existing primary key below
                     // (corpus-pr2778:"LT DKS Temporary Writes", "LT DKS Key Shapes"/DependencyAppEnabledKey).
                     if result_used {
@@ -2113,19 +2128,19 @@ impl Session {
                         if new_rounds
                             || (!rec.borrow().temporary && crate::sqltime::key_rounds(&t.primary_key(&old))) =>
                     {
-                        Self::rename_taken_back(rec, old.clone(), mark_at_call);
+                        self.rename_taken_back(rec, old.clone(), mark_at_call);
                         unsupported(
                             "a failed Rename of a record whose Time or DateTime key value the SQL column rounds (its error is not pinned)",
                         )
                     }
                     RenameOutcome::NotFound => {
-                        Self::rename_taken_back(rec, old.clone(), mark_at_call);
+                        self.rename_taken_back(rec, old.clone(), mark_at_call);
                         self.fail(&t, &old, false)
                     }
                     // A rename that cannot be done raises whether or not the Boolean is used (corpus:"LT RfT Write"/Rename_Variants
                     // `rename_existing`: `B := RecRef.Rename('D2')`).
                     RenameOutcome::AlreadyExists => {
-                        Self::rename_taken_back(rec, old, mark_at_call);
+                        self.rename_taken_back(rec, old, mark_at_call);
                         self.ret_used = false;
                         self.fail(&t, &row, true)
                     }

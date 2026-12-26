@@ -61,12 +61,13 @@ impl UnknownNumber {
 /// The byte size of the placeholder `mark` (`Blob.Length`, `File.Len`): at least 1, because BC's rendering is not empty
 /// (corpus:"LT AM Report Output Tests"/Probe), and at most 2,147,483,647, because both methods return an Integer. So a computation on the size
 /// that cannot overflow at the upper end cannot overflow. `ty` is the type of the method that asks: the length of a
-/// stream on the same content is a BigInteger, and [`only_compared`].
-pub fn size(mark: &Arc<str>, ty: SqlType, only_compared: bool) -> Value {
+/// stream on the same content is a BigInteger, and [`only_compared`]. `low`: the least size, 1 for a placeholder and more for a stored
+/// Blob (`placeholder_output::stored_size_at_least`).
+pub fn size(mark: &Arc<str>, ty: SqlType, low: i32, only_compared: bool) -> Value {
     Value::PlaceholderSize(Rc::new(UnknownNumber {
         mark: mark.clone(),
         ty,
-        low: Decimal::ONE,
+        low: Decimal::from(low),
         high: Decimal::from(i32::MAX),
         whole: true,
         computed: false,
@@ -339,7 +340,7 @@ mod tests {
 
     fn a_size(stream: bool) -> Value {
         let ty = if stream { SqlType::BigInteger } else { SqlType::Integer };
-        size(&Arc::from("mark"), ty, stream)
+        size(&Arc::from("mark"), ty, 1, stream)
     }
 
     #[test]
