@@ -30,6 +30,7 @@ use crate::state::WriteLogMark;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
+use al_builtins::value::{OwnRead, RecordState, RolledRead, VersionEntry};
 
 type Key = Vec<Value>;
 
@@ -66,12 +67,43 @@ pub struct FilterLine {
 enum Stood {
     /// On its new-row line too: no view had a row yet.
     Line,
-    /// On this row, with the values it showed: in the first view with rows the row nearest the blank Rec (`nearest_row`,
-    /// the last one of a descending view), then the row it settled on after an action (`settled_row`).
-    Row(Vec<Value>),
+    /// On this row: in the first view with rows the row nearest the blank Rec (`nearest_row`, the last one of a descending
+    /// view), then the row it settled on after an action (`settled_row`).
+    Row(Rc<RowStand>),
     /// Nowhere: a later filter took that row out of the view, which a page with both read triggers refused
     /// (`settle_list_off_its_row`).
     Refused,
+}
+
+/// Rec, xRec and the page as they stand on a row the page read: `Session::stand_on` takes them, `Session::put_back` brings
+/// them back. The key of the row above a new line (`PageState::lower_key`) is not here: every new line sets it anew.
+#[derive(Debug)]
+struct RowStand {
+    /// A record that read the row, with the values the page showed for it.
+    rec: Rec,
+    xrec: Vec<Value>,
+    agcr_xrec: Option<Vec<Value>>,
+    agcr_after_new: bool,
+}
+
+impl RowStand {
+    /// `to` holds the row as its read left it: the buffer and every fact a read sets. The rest is `to`'s own and stays: its
+    /// view (filters, key, `Mark`s), its load list, its table globals. A clone of a record state drops `is_dirty_base`,
+    /// `own_read` and `rolled_read` and marks `version_entry` as a clone's, so they are copied one by one.
+    fn give_row(&self, to: &mut RecordState) {
+        let row = self.rec.borrow();
+        to.take_buffer(&row);
+        to.position = row.position.clone();
+        to.load.buffer = row.load.buffer.clone();
+        to.load.partial = row.load.partial;
+        to.row_origin = row.row_origin;
+        to.row_source = row.row_source;
+        to.failed_insert_id = row.failed_insert_id;
+        to.is_dirty_base = row.is_dirty_base.copy();
+        to.version_entry = VersionEntry(row.version_entry.0.clone());
+        to.own_read = OwnRead(row.own_read.0.clone());
+        to.rolled_read = RolledRead(row.rolled_read.0.clone());
+    }
 }
 
 impl FilterLine {
@@ -289,33 +321,81 @@ impl Session {
             Stood::Refused => return unsupported(UPDATE_ON_NO_ROW),
             Stood::Row(row) => row,
         };
-        let rec = self.page_rec(st);
-        let now = rec.borrow().fields.to_vec();
-        rec.borrow_mut().fields = row.into();
-        self.set_xrec(st);
-        if let Some(start) = line.at_call {
-            let table = self.table(&rec)?;
-            let same_row = Self::same_key(&table.primary_key(&start.fields), &table.primary_key(&now));
-            let moved = Rc::new(RefCell::new(rec.borrow().clone()));
-            moved.borrow_mut().fields = now.clone().into();
-            if !same_row && self.stored_row(&moved)?.is_some() {
-                rec.borrow_mut().fields = now.into();
-            } else {
-                let mut r = rec.borrow_mut();
-                for (at, value) in now.into_iter().enumerate() {
-                    if !Self::same_values(&start.fields[at..=at], std::slice::from_ref(&value)) {
-                        r.fields[at] = value;
-                    }
-                }
-            }
-        }
+        self.put_back(st, &row, line.at_call)?;
         let mut s = st.borrow_mut();
         s.cursor = Cursor::Row;
         s.draft = false;
         s.placeholder_line = false;
-        // OnAfterGetCurrRecord ran last on the row, not on the line: the next one sees the row as xRec (`page_trigger`).
-        s.agcr_after_new = false;
         Ok(())
+    }
+
+    /// The page as it stood on `row`, before it went to the line. Rec keeps the view that page code gave it on the line, and
+    /// what the code of the call that began at `call` did to its fields.
+    fn put_back(&mut self, st: &St, row: &RowStand, call: Option<CallStart>) -> Result<(), Signal> {
+        let rec = self.page_rec(st);
+        let now = rec.borrow().fields.to_vec();
+        let moved = match &call {
+            Some(start) => {
+                let table = self.table(&rec)?;
+                !Self::same_key(&table.primary_key(&start.fields), &table.primary_key(&now))
+                    && self.stored_row(&rec)?.is_some()
+            }
+            None => false,
+        };
+        if !moved {
+            let mut r = rec.borrow_mut();
+            row.give_row(&mut r);
+            let start = call.map_or_else(|| now.clone(), |c| c.fields);
+            for (at, (was, value)) in start.iter().zip(now).enumerate() {
+                if !crate::hostvalues::same_value(was, &value) {
+                    r.before_field_write();
+                    r.fields[at] = value;
+                }
+            }
+        }
+        self.set_xrec_fields(st, row.xrec.clone());
+        self.xrec_measured(st);
+        let mut s = st.borrow_mut();
+        s.agcr_xrec = row.agcr_xrec.clone();
+        s.agcr_after_new = row.agcr_after_new;
+        Ok(())
+    }
+
+    /// Row `at` of the rows the page holds, as the page stood on it before these rules: a record reads it as the refresh of
+    /// such a page does (`reread_view_from_row`), and the values are the ones the page shows. `current`: the page stands on
+    /// that row now, so what OnAfterGetCurrRecord did to Rec counts too.
+    fn stand_on(&mut self, st: &St, at: usize, current: bool) -> Result<Option<RowStand>, Signal> {
+        let page = self.page_rec(st);
+        let Some(shown) = st.borrow().window.get(at).map(|w| w.shown.clone()) else {
+            return Ok(None);
+        };
+        let shown = if current { page.borrow().fields.to_vec() } else { shown };
+        let rec = Rc::new(RefCell::new(page.borrow().clone()));
+        rec.borrow_mut().fields = shown.clone().into();
+        let mut key = self.row_key(&rec)?;
+        self.ret_used = true;
+        self.record_op(al_builtins::record_op::RecordOp::Get, &rec, &mut key)?;
+        {
+            let mut r = rec.borrow_mut();
+            if !Self::same_values(&r.fields, &shown) {
+                r.before_field_write();
+                r.fields = shown.clone().into();
+            }
+        }
+        let s = st.borrow();
+        let agcr_xrec = s
+            .agcr_xrec
+            .as_ref()
+            .map(|x| if current { x.clone() } else { shown.clone() });
+        let agcr_after_new = s.agcr_after_new;
+        drop(s);
+        let xrec = if current { self.page_xrec_fields(st) } else { shown };
+        Ok(Some(RowStand {
+            rec,
+            xrec,
+            agcr_xrec,
+            agcr_after_new,
+        }))
     }
 
     /// The page lands on a new-row line on another way than `client_line`, which takes the state off the page first.
@@ -731,9 +811,11 @@ impl Session {
         self.client_current(st, line, &rows[at])?;
         // An action on a line that held no row left the page on that line (the `NoRow_Add*` cells).
         if !after_action || line.below_rows() {
-            line.stood = stood
-                .and_then(|at| st.borrow().window.get(at).map(|w| Stood::Row(w.shown.clone())))
-                .unwrap_or(Stood::Refused);
+            let stand = match stood {
+                Some(row) => self.stand_on(st, row, row == at)?,
+                None => None,
+            };
+            line.stood = stand.map_or(Stood::Refused, |row| Stood::Row(Rc::new(row)));
         }
         self.client_line(st, line)?;
         st.borrow_mut().refresh.cancel();
@@ -766,10 +848,10 @@ impl Session {
         let row = match &line.stood {
             Stood::Line => return self.nearest_row(rec, keys),
             Stood::Refused => return Ok(None),
-            Stood::Row(row) => row.clone(),
+            Stood::Row(row) => row.rec.borrow().fields.clone(),
         };
         let probe = Rc::new(RefCell::new(rec.borrow().clone()));
-        probe.borrow_mut().fields = row.into();
+        probe.borrow_mut().fields = row;
         match self.settled_row(&probe)? {
             SettledRow::InView => {}
             SettledRow::Moved(fields) if after_action => probe.borrow_mut().fields = fields,

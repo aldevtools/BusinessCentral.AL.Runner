@@ -250,6 +250,28 @@ page 50103 "HF Seen Rows"
                     CurrPage.Update(false);
                 end;
             }
+            field(LoadCtl; Plain)
+            {
+                trigger OnValidate()
+                begin
+                    Answer := Format(Rec.LoadFields(Note));
+                end;
+            }
+            field(NoteFilterCtl; Plain)
+            {
+                trigger OnValidate()
+                begin
+                    Rec.SetFilter(Note, '<>x');
+                end;
+            }
+            field(DirtyCtl; Plain)
+            {
+                trigger OnValidate()
+                begin
+                    Answer := Format(Rec.IsDirty());
+                end;
+            }
+            field(AnswerCtl; Answer) { }
             field(SeenCtl; Seen) { }
             repeater(Lines)
             {
@@ -281,6 +303,7 @@ page 50103 "HF Seen Rows"
         BatchFilter: Integer;
         Plain: Integer;
         Seen: Text;
+        Answer: Text;
 }
 
 codeunit 50100 "HF Tests"
@@ -587,6 +610,33 @@ codeunit 50100 "HF Tests"
         P.First();
         Same('B1/B1', P.SeenCtl.Value());
     end;
+
+    // Rec is the row it read: LoadFields finds it, and nothing changed a field of it.
+    [Test]
+    procedure TypedFieldThenCodeLoadsFields()
+    var
+        P: TestPage "HF Seen Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoteCtl.SetValue('zz');
+        P.LoadCtl.SetValue(7);
+        Same('Yes', P.AnswerCtl.Value());
+    end;
+
+    [Test]
+    procedure FilterWithoutUpdateThenCodeAsksIsDirty()
+    var
+        P: TestPage "HF Seen Rows";
+    begin
+        Rows();
+        P.OpenEdit();
+        P.BatchCtl.SetValue(3);
+        P.NoteFilterCtl.SetValue(7);
+        P.DirtyCtl.SetValue(7);
+        Same('No', P.AnswerCtl.Value());
+    end;
 }
 "#;
 
@@ -656,6 +706,18 @@ fn page_code_that_moves_rec_after_a_typed_field_sees_the_xrec_of_the_row() {
         &[
             ("TypedFieldThenCodeMovesRecAndUpdates", PASS, false),
             ("TypedFieldThenCodeMovesRecThenFirst", PASS, false),
+        ],
+    );
+}
+
+/// Rec is the row the page read, not only its values: the row LoadFields finds again and what IsDirty compares with.
+#[test]
+fn page_code_after_a_step_off_the_line_sees_rec_as_the_row_it_read() {
+    check(
+        &run(SRC, "HF Tests"),
+        &[
+            ("TypedFieldThenCodeLoadsFields", PASS, false),
+            ("FilterWithoutUpdateThenCodeAsksIsDirty", PASS, false),
         ],
     );
 }
