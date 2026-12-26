@@ -42,3 +42,5 @@ HXR Tests::RowNone_NotOrder_HistFalse	ASSUMED filter-stay-parts the row stays an
 HXR Tests::RowOwn_NotOrder_HistFalse	ASSUMED filter-stay-parts the row stays and no part reads; main gives the same values without the id
 HXR Tests::ValModify_EqOrder	ASSUMED testfilter-enum-text-atoms,testfilter-eq-text-extended-worksheet
 HXR Tests::ValModify_EqZero	ASSUMED testfilter-eq-text-extended-worksheet
+HXR2 Tests::PartLacksAStoredRow_Fill	ASSUMED filter-stay-parts the open over the empty table serves a read and names the id; the fill keeps the one read of main
+HXR2 Tests::GoToKeyToTheFirstRowShown	ASSUMED filter-stay-parts the open over the empty table and the fill name the id; the GoToKey reads what main reads

@@ -16,8 +16,8 @@ impl Session {
     /// `st` is a Worksheet with InsertAllowed = false over a temporary table that the test opened with OpenEdit or OpenView, one
     /// of its parts runs code (only such a part shows when it reads), each part has a measured link (`sheet_link_measured`),
     /// and the test moved no part. The one shape every site of this module asks for. The page's own triggers, and those of an
-    /// extension of it, change nothing here (corpus PR 2919 "XA HXS Tests" `RowOwn_*`, `CurrOwn_*`, `RowExt_*`, `CurrExt_*`,
-    /// `Both_*`, `Find_*` and `FindNext_*` beside `RowNone_*`).
+    /// extension of it, change nothing here (corpus PR 2919 "XA HXS Tests" `RowOwn_*`, `CurrOwn_*`, `RowExt_*`, `CurrExt_*`
+    /// beside `RowNone_*`; "XA HXT Tests" `Both_*`, `Find_*` and `FindNext_*` beside `Plain_*`).
     fn temp_sheet(&mut self, st: &St) -> Result<bool, Signal> {
         if !self.has_source(st)
             || !Self::opened_by_test_for_edit_or_view(&st.borrow())
