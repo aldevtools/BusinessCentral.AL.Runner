@@ -4,7 +4,7 @@ ListHeaderFilterNewLine => {
     tests: "None in Microsoft's tests; al-runner issue 11888.",
     probe: "Open: corpus pull request 2830, codeunit 80990 \"HFA Tests\" in HeaderFilterThenActionTests.al (90 cells), and corpus pull request 2850, codeunit 80005 \"HFC Tests\" in HeaderFilterCloseTests.al (30 cells: Close, and the page that declares OnAfterGetRecord alone), and corpus pull request 2865, codeunit 83939 \"HFP Tests\" in HeaderFilterPropertyTests.al (42 tests: Visible, Enabled and Editable on the line, and an action that adds the first row of the view). Corpus pull request 2914 (ListHeaderFilterNewLine*Tests.al, 420 tests) holds 302 cells of the same filter set again, a header field without a filter, a filter removed twice, SaveRecord, Update(true) and actions that insert rows, and 118 of the cells named next. Observed on the same Business Central container (28 series, minor 5) and not in a corpus pull request yet: 618 cells of the other trigger sets, page extensions, subscribers, sort orders, views of 10 to 45 rows, second filters, writes in the action and typed lines, and 302 cells of ten pages with the same filter again, a SetValue without a refresh and an action that adds the first row; a selection of them follows as its own corpus pull request. The line with rows after the header control alone is pinned (codeunit 78862, QV_Edit_*). Still to measure: a fill that begins in the middle of the view.",
     awaiting: Awaiting {
-        issues: &[11888],
+        issues: &[11888, 12056],
         cases: &[
             r#"corpus-pr2830:"HFA Tests""#,
             r#"corpus-pr2850:"HFC Tests""#,
