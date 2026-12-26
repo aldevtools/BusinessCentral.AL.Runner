@@ -18,24 +18,6 @@
   ],
   "dependencies": [
     {
-      "id": "7c0e51d4-93ab-4f6e-8d27-5b1f0a6c9d02",
-      "name": "Translation Inner Element",
-      "publisher": "alrunner",
-      "version": "1.0.0.0"
-    },
-    {
-      "id": "7c0e51d4-93ab-4f6e-8d27-5b1f0a6c9d03",
-      "name": "Translation Regular Body",
-      "publisher": "alrunner",
-      "version": "1.0.0.0"
-    },
-    {
-      "id": "7c0e51d4-93ab-4f6e-8d27-5b1f0a6c9d04",
-      "name": "Translation Irregular Enu",
-      "publisher": "alrunner",
-      "version": "1.0.0.0"
-    },
-    {
       "id": "7c0e51d4-93ab-4f6e-8d27-5b1f0a6c9d05",
       "name": "Translation Dropped File",
       "publisher": "alrunner",

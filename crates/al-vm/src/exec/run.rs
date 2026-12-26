@@ -594,7 +594,7 @@ impl Session {
         let lone_write = (lone == LoneBody::FieldRefWrite).then_some(self.tx.assert_frames.len());
         let outer = std::mem::replace(&mut self.lone_assert, lone_write);
         let pending_before = self.tx.open.deferred_insert.is_some();
-        let language = self.language_set_by_call();
+        let language_before = self.language_set_by_call();
         let body = self.run_range::<true>(chunk, f, pc, stop);
         self.lone_assert = outer;
         self.tx.assert_frames.pop();
@@ -616,10 +616,10 @@ impl Session {
                 // Nothing in between reads them.
                 self.cap_close_to(open);
                 self.guarded_bodies_leave_pin();
+                self.restore_language_set_by_call(language_before);
                 self.trapped_error_rollback(&e, crate::records::TrappedRollback::AssertError)?;
                 self.add_top_frame(&mut e);
                 self.catch_error(*e, crate::caught_errors::TrappedBy::AssertError)?;
-                self.restore_language_set_by_call(language);
                 // Temporaries of the body that the error left behind hold nothing alive.
                 for r in from.max(nl) as usize..f.locals.len() {
                     f.locals[r] = Value::Null;
@@ -1543,8 +1543,7 @@ impl Session {
                         f,
                     );
                     self.report.rebind_after_run = false;
-                    self.report.report_executed.retain(|w| w.strong_count() > 0);
-                    self.report.report_executed.push(std::rc::Rc::downgrade(&old));
+                    self.report_mark_started(&old, crate::reports::running::Started::Run);
                     let fresh = self.report_fresh_instance(&old);
                     self.write(place, Value::Codeunit(fresh), f)?;
                     return r;

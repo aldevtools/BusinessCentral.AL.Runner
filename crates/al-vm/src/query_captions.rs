@@ -115,7 +115,9 @@ impl Session {
     fn caption_without_class(&self, t: &TableDef, field: usize) -> Result<String, String> {
         let f = &t.fields[field];
         if f.id >= SYSTEM_ID {
-            let language = self.platform_text_language();
+            let Some(language) = self.platform_text_language() else {
+                return Err(format!("system field {} in a background session (not pinned)", f.name));
+            };
             return system_field_caption(f.id, language)
                 .map(str::to_string)
                 .ok_or_else(|| format!("system field {} in language {language} (not pinned)", f.name));
