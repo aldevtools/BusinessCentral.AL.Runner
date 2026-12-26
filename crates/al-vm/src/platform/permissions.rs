@@ -693,13 +693,7 @@ impl Providers {
     fn tenant_sets_present(&self, store: &MemStore, cx: &AccessContext) -> Result<bool, StoreError> {
         let engine = self.engine();
         for id in [TENANT_PERMISSION_SET, TENANT_PERMISSION] {
-            let Some(oi) = engine
-                .program
-                .objects
-                .heads()
-                .iter()
-                .position(|o| o.is_kind(al_ir::ObjKind::Table) && o.id == Some(id) && o.table.is_some())
-            else {
+            let Some(oi) = engine.program.objects.table(id) else {
                 continue;
             };
             let Some(def) = engine.tables[oi].clone() else { continue };

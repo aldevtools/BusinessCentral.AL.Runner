@@ -58,7 +58,7 @@ pub struct Objects {
 struct ById {
     /// The extension objects of the object of this kind and id.
     extensions: HashMap<(ObjKind, Option<u32>), Vec<usize>>,
-    /// The first table object with this id that has its table.
+    /// The first compiled table object with this id that has its table.
     tables: HashMap<u32, usize>,
 }
 
@@ -115,7 +115,7 @@ impl Objects {
                 if let Some(base) = head.kind.extended() {
                     by_id.extensions.entry((base, head.extends_id)).or_default().push(i);
                 }
-                if let (ObjKind::Table, Some(id), Some(_)) = (head.kind, head.id, &head.table) {
+                if let (false, ObjKind::Table, Some(id), Some(_)) = (head.uncompiled, head.kind, head.id, &head.table) {
                     by_id.tables.entry(id).or_insert(i);
                 }
             }
@@ -129,7 +129,7 @@ impl Objects {
         self.by_id().extensions.get(&(base, id)).map_or(&[], Vec::as_slice)
     }
 
-    /// The position of the first table object with id `id` that has its table. Reads heads only.
+    /// The position of the first compiled table object with id `id` that has its table. Reads heads only.
     pub fn table(&self, id: u32) -> Option<usize> {
         self.by_id().tables.get(&id).copied()
     }
@@ -460,6 +460,12 @@ mod tests {
             extends_id: Some(of),
             ..object(1)
         };
+        // A shell is not a table, even one that carries a table.
+        let shell = |of| Object {
+            uncompiled: true,
+            ..table(of)
+        };
+        assert_eq!(Objects::from_iter([shell(5), table(5)]).table(5), Some(1));
         let all = vec![extension(5), table(5), extension(6), extension(5)];
         let heads: Arc<[ObjectHead]> = all.iter().map(ObjectHead::of).collect();
         let source = Arc::new(Counting(AtomicUsize::new(0)));

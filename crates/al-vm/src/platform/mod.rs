@@ -694,13 +694,7 @@ impl Providers {
     /// compiled it.
     fn compiled_platform_def(&self, id: u32) -> Option<Arc<TableDef>> {
         let engine = self.engine();
-        let oi = engine
-            .program
-            .objects
-            .heads()
-            .iter()
-            .position(|o| o.is_kind(al_ir::ObjKind::Table) && o.id == Some(id) && o.table.is_some())?;
-        engine.tables[oi].clone()
+        engine.tables[engine.program.objects.table(id)?].clone()
     }
 
     /// The Feature Key rows for one read (a Get, a scan or a count: every read of the table comes here), with the
