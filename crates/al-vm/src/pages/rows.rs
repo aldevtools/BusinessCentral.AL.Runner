@@ -2122,7 +2122,7 @@ impl Session {
             return if shown {
                 Ok(Value::Boolean(true))
             } else {
-                self.go_to_key_miss(st, result_used)
+                self.go_to_key_miss_in_place(st, &from, result_used)
             };
         }
         if let Some(found) = self.go_to_key_off_untouched_new_line(st, off_new_line, &want)? {

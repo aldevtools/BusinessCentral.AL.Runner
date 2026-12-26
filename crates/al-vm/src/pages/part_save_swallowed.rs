@@ -173,7 +173,8 @@ impl Session {
                 if shown {
                     super::Value::Boolean(true)
                 } else {
-                    self.go_to_key_miss(st, self.ret_used)?
+                    let from = self.miss_from(st);
+                    self.go_to_key_miss_in_place(st, &from, self.ret_used)?
                 }
             }
             (false, None, FindNextField | FindPreviousField) => super::Value::Boolean(false),

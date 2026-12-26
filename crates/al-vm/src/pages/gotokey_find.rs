@@ -75,6 +75,21 @@ impl Session {
         Err(row_not_found())
     }
 
+    /// The miss of a page that neither moves nor reads after it (`part_save_swallowed.rs`): no walk and no gone row, and
+    /// no card is a measured one.
+    pub(super) fn go_to_key_miss_in_place(
+        &self,
+        st: &St,
+        from: &MissFrom,
+        result_used: bool,
+    ) -> Result<Value, Signal> {
+        self.refuse_statement_miss_off_list(st, from, Some(GoneRowEnd::NotMeasured), result_used)?;
+        if result_used {
+            return Ok(Value::Boolean(false));
+        }
+        Err(row_not_found())
+    }
+
     /// The walk of a card for a lowercase text on a Code key or a value of another type. A card reads its rows for such a key as for any
     /// other key no row has (corpus:"W1 Nav Tests"/GoToKey_Card_WhichRowsAreRead `goto_99_miss` pins a key of the right type;
     /// assumption card-statement-key-miss has these two). A card without them has no mark: [`Session::miss_page`]
