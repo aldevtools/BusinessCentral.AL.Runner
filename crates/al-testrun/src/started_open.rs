@@ -16,13 +16,7 @@ pub(crate) fn plan(lowered: &Lowered, events: &al_vm::events::Registry) -> Vec<O
         .filter(|&(o, _)| taken(o))
         .collect();
     let login = crate::login::after_login_publisher(lowered, events).filter(|_| !subscribers.is_empty());
-    let order = crate::install::open_order(
-        lowered,
-        events,
-        |o, _| taken(o),
-        (false, login.is_some()),
-        Some(&|_| true),
-    );
+    let order = crate::install::open_order(lowered, events, |o, _| taken(o), (false, login.is_some()), true);
     let completed = events
         .subscribers
         .get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".to_string()));

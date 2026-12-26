@@ -1,7 +1,7 @@
 //! The order of the Company Triggers subscribers of apps under test in the test session's company open
-//! (`open_order_apps.rs`). The corpus pins the order for a chain of apps under test
-//! (corpus PR 2092, merged after the pin: SystemInitialization_Login_Sequence); these tests pin its edges: which apps are
-//! ordered and which keep the order by codeunit id.
+//! (`open_order_apps.rs`). The corpus pins that an app's subscribers run after those of the apps it depends on
+//! (corpus:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence); these tests pin its edges: which subscribers the
+//! dependencies order and which keep the order by codeunit id.
 use super::*;
 use al_sema::workspace::{AppKind, AppSource};
 
@@ -121,20 +121,37 @@ fn a_chain_in_dependency_order_already_moves_nothing() {
     assert_eq!(log, "A;B;");
 }
 
-/// Two apps that do not depend on one another keep main's order by codeunit id (BC's order for them is not measured here), also
-/// when a third app they both depend on is ordered before them.
+/// Two apps that do not depend on one another keep their order by codeunit id (BC's order for them is not measured in this
+/// session), and an app both depend on runs before them: the apps of corpus-pr2501:"LT COS Tests", where XApp A runs before XApps B and D,
+/// which do not depend on one another.
 #[test]
-fn apps_that_do_not_depend_on_one_another_keep_the_order_by_codeunit_id() {
+fn an_unrelated_pair_of_apps_does_not_stop_the_order_of_the_related_ones() {
     let a = format!("{LOG} {READER} {}", sub(50990, "A", "OnCompanyOpen"));
     let b = sub(50950, "B", "OnCompanyOpen");
-    let c = sub(50920, "C", "OnCompanyOpen");
-    let log = opened(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[0], &c, true)]);
-    assert_eq!(log, "C;B;A;");
+    let d = sub(50920, "D", "OnCompanyOpen");
+    let m = sub(50910, "M", "OnCompanyOpen");
+    let log = opened(&[
+        ("A", &[], &a, true),
+        ("B", &[0], &b, true),
+        ("D", &[0], &d, true),
+        ("M", &[1], &m, true),
+    ]);
+    assert_eq!(log, "A;D;B;M;");
 }
 
-/// A subscriber of a dependency app (not under test) is not one of the apps ordered: it keeps its place by codeunit id.
+/// Apps without any relation: main's order by codeunit id, the subscribers of one app not kept together.
 #[test]
-fn a_dependency_apps_subscriber_keeps_its_place() {
+fn apps_that_do_not_depend_on_one_another_keep_the_order_by_codeunit_id() {
+    let a = format!("{} {}", completed(50990, "A2"), completed(50930, "A1"));
+    let (b, c) = (completed(50950, "B"), completed(50920, "C"));
+    let order = slots(&[("A", &[], &a, true), ("B", &[], &b, true), ("C", &[], &c, true)]);
+    assert_eq!(order, ["C 50920", "A1 50930", "B 50950", "A2 50990"]);
+}
+
+/// The OnCompanyOpen subscribers of a dependency app do not run in the test session's company open (`install.rs`), and the
+/// apps under test keep the order of their dependencies.
+#[test]
+fn a_dependency_apps_open_subscriber_does_not_run_in_the_test_session() {
     let a = format!("{LOG} {}", sub(50990, "A", "OnCompanyOpen"));
     let b = format!("{READER} {}", sub(50950, "B", "OnCompanyOpen"));
     let c = sub(50920, "C", "OnCompanyOpen");
@@ -169,13 +186,7 @@ fn completed(id: u32, name: &str) -> String {
 /// The order of the slots a company open holds, by the name of the codeunit of each subscriber (dependency apps' too).
 fn slots(apps: &[App<'_>]) -> Vec<String> {
     let (l, engine) = program(apps);
-    let order = crate::install::open_order(
-        &l,
-        &engine.events,
-        |_, _| true,
-        (false, false),
-        Some(&|o| !l.dependency[o]),
-    );
+    let order = crate::install::open_order(&l, &engine.events, |_, _| true, (false, false), true);
     order
         .into_iter()
         .filter_map(|s| match s {
@@ -185,22 +196,16 @@ fn slots(apps: &[App<'_>]) -> Vec<String> {
         .collect()
 }
 
-/// A dependency app's subscriber whose id lies between those of the apps under test: BC's order of it against theirs is not
-/// measured, so nothing moves across it (main's order by codeunit id). B (50920) depends on A (50990), which depends on the
-/// dependency app D (50950): main runs B, D, A, and A must not run before its own dependency D.
+/// A dependency app is ordered like an app under test: B (50920) depends on A (50990), which depends on the dependency app D,
+/// wherever D's codeunit id lies (corpus:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence: a chain of apps, and BC has
+/// no notion of an app under test).
 #[test]
-fn a_dependency_apps_subscriber_between_the_places_keeps_main_order() {
-    let (d, a, b) = (completed(50950, "D"), completed(50990, "A"), completed(50920, "B"));
-    let order = slots(&[("A", &[2], &a, true), ("B", &[0], &b, true), ("D", &[], &d, false)]);
-    assert_eq!(order, ["B 50920", "D 50950", "A 50990"]);
-}
-
-/// The same chain with the dependency app's subscriber outside the places: the apps under test are ordered.
-#[test]
-fn a_dependency_apps_subscriber_outside_the_places_does_not_stop_the_order() {
-    let (d, a, b) = (completed(50999, "D"), completed(50990, "A"), completed(50920, "B"));
-    let order = slots(&[("A", &[2], &a, true), ("B", &[0], &b, true), ("D", &[], &d, false)]);
-    assert_eq!(order, ["A 50990", "B 50920", "D 50999"]);
+fn a_dependency_apps_subscriber_runs_before_the_apps_that_depend_on_it() {
+    for id in [50950, 50999] {
+        let (d, a, b) = (completed(id, "D"), completed(50990, "A"), completed(50920, "B"));
+        let order = slots(&[("A", &[2], &a, true), ("B", &[0], &b, true), ("D", &[], &d, false)]);
+        assert_eq!(order, [format!("D {id}"), "A 50990".into(), "B 50920".into()]);
+    }
 }
 
 /// What App B's subscriber of `event` reads after App A, which runs first, wrote a committed row and then did `act` in

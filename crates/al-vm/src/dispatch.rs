@@ -1118,15 +1118,7 @@ fn app_order(
 ) -> Vec<usize> {
     let depends = |a: usize, b: usize| graph.depends(a, b);
     // Dependency order; apps that do not depend on each other keep the order of their lowest subscriber id.
-    let mut order: Vec<usize> = Vec::with_capacity(apps.len());
-    let mut left: Vec<usize> = apps.to_vec();
-    while !left.is_empty() {
-        let at = left
-            .iter()
-            .position(|&a| !left.iter().any(|&b| b != a && depends(a, b)))
-            .unwrap_or(0);
-        order.push(left.remove(at));
-    }
+    let order = graph.dependencies_first(apps, Some);
     let unrelated = order
         .iter()
         .enumerate()
