@@ -677,19 +677,6 @@ codeunit 50104 "NBR Option Open"
         H.ErrorIs('The filter "Nonsense" is not valid for the Size field on the NBR Option Row table. ''Nonsense'' is not an option. The existing options are: Small Cap,Medium Cap,Large Cap', 'Filter:CSide');
     end;
 
-    local procedure LocalShown(V: Variant): Text
-    begin
-        exit(Format(V));
-    end;
-}
-
-codeunit 50105 "NBR Option Refused"
-{
-    Subtype = Test;
-
-    var
-        H: Codeunit "NBR Option Helper";
-
     [Test]
     procedure DateTime_Statement_Pm1300()
     var
@@ -707,6 +694,119 @@ codeunit 50105 "NBR Option Refused"
         if Evaluate(D, '02/30/25') then;
         H.IsEqual('The format of the Date', CopyStr(GetLastErrorText(), 1, 22));
     end;
+
+    [Test]
+    procedure Date_Used_Day32_Text()
+    var
+        D: Date;
+    begin
+        ClearLastError();
+        if Evaluate(D, '01/32/25') then
+            Error('evaluated');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+        H.IsEqual('The format of the Date ''01/32/25''', CopyStr(GetLastErrorText(), 1, 33));
+    end;
+
+    [Test]
+    procedure Date_Used_Month13_Noon()
+    var
+        D: Date;
+    begin
+        ClearLastError();
+        if Evaluate(D, '13/04/25 noon') then
+            Error('evaluated');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+        H.IsEqual('The format of the Date ''13/04/25 noon''', CopyStr(GetLastErrorText(), 1, 38));
+    end;
+
+    [Test]
+    procedure DateTime_Used_Month13_Noon()
+    var
+        DT: DateTime;
+    begin
+        ClearLastError();
+        if Evaluate(DT, '13/04/25 noon') then
+            Error('evaluated');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+        H.IsEqual('The format of the Date ''13/04/25''', CopyStr(GetLastErrorText(), 1, 33));
+    end;
+
+    [Test]
+    procedure DateTime_Used_H2500_Text()
+    var
+        DT: DateTime;
+    begin
+        ClearLastError();
+        if Evaluate(DT, '01/04/25 25:00') then
+            Error('evaluated');
+        H.IsEqual('Evaluate', GetLastErrorCode());
+        H.IsEqual('The value " 25:00" can''t be evaluated into type Time.', CopyStr(GetLastErrorText(), 1, 53));
+    end;
+
+    [Test]
+    procedure DateTime_Used_OneDigit_Pm1300()
+    var
+        DT: DateTime;
+    begin
+        ClearLastError();
+        if Evaluate(DT, '1/4/25 13:00 PM') then
+            Error('evaluated');
+        H.IsEqual('DateInvalid', GetLastErrorCode());
+        H.IsEqual('The date is not valid.', CopyStr(GetLastErrorText(), 1, 22));
+    end;
+
+    [Test]
+    procedure Date_Used_OneDigit_Noon()
+    var
+        D: Date;
+    begin
+        if not Evaluate(D, '1/4/25 noon') then
+            Error('not evaluated');
+        H.IsEqual('2025-01-04', Format(D, 0, 9));
+    end;
+
+    [Test]
+    procedure Date_Used_OtherMinute()
+    var
+        D: Date;
+    begin
+        if not Evaluate(D, '01/04/25 11:59 PM') then
+            Error('not evaluated');
+        H.IsEqual('2025-01-04', Format(D, 0, 9));
+    end;
+
+    [Test]
+    procedure Date_Used_FourDigitYear_Month13()
+    var
+        D: Date;
+    begin
+        if Evaluate(D, '13/04/2025 noon') then
+            Error('evaluated');
+    end;
+
+    [Test]
+    procedure DateTime_Used_Noon_NoLastError()
+    var
+        DT: DateTime;
+    begin
+        ClearLastError();
+        if Evaluate(DT, '01/04/25 noon') then
+            Error('evaluated');
+        H.IsEqual('', GetLastErrorText());
+    end;
+
+    local procedure LocalShown(V: Variant): Text
+    begin
+        exit(Format(V));
+    end;
+}
+
+codeunit 50105 "NBR Option Refused"
+{
+    Subtype = Test;
+
+    var
+        H: Codeunit "NBR Option Helper";
 
     [Test]
     procedure Number_NegativeLength()

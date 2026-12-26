@@ -6,8 +6,8 @@
 //! `evaluate_with_max`).
 
 use super::{Parsed, date};
-use crate::assumptions::{Assumption, assume};
-use crate::native::{Ctx, Signal, unsupported};
+use crate::assumptions::{Assumption, HitBits, assume};
+use crate::native::{AlError, Ctx, Signal, unsupported};
 use crate::value::Value;
 
 /// What follows the date part of a measured text: exactly the tails the probe measured, each one text (a blank before it,
@@ -100,66 +100,59 @@ fn shape(text: &str) -> Option<Shape<'_>> {
     })
 }
 
-/// Whether `mm/dd/yy` names no day in the measured way: the Date reader of `evaluate.rs` (which owns the two-digit year and the
-/// month lengths) rejects it, and the day is from 1 to 31 (`13/01/25`, `00/01/25`, `02/30/25`). Day 0 and days past 31 are not
-/// measured.
+/// Whether `mm/dd/yy` names no day: the Date reader of `evaluate.rs` (which owns the two-digit year and the month lengths)
+/// rejects it (`13/01/25`, `00/01/25`, `02/30/25`, `01/00/25`, `01/32/25`). The other digit forms are not measured with such a day.
 fn not_a_day(date: &str) -> bool {
-    let day_measured = date
-        .split('/')
-        .nth(1)
-        .and_then(|d| d.parse::<u32>().ok())
-        .is_some_and(|d| (1..=31).contains(&d));
-    day_measured && matches!(super::date(date, 0, None, None, true), Ok(Parsed::Rejected))
+    matches!(super::date(date, 0, None, None, true), Ok(Parsed::Rejected))
 }
 
 /// What a measured text does; `None`: the readers of `evaluate.rs` answer it.
 enum Cell {
     /// The date part reads, the tail is not read: the Date, or the DateTime at midnight.
     DateOnly,
-    /// Rejected; with the result used it leaves a last error of this code whose text is not measured. The statement form
-    /// raises the type's own error (measured), unless `statement_measured` is false: then it refuses.
-    LastError {
-        code: &'static str,
-        statement_measured: bool,
-    },
+    /// Rejected with `The date is not valid.` in both call forms.
+    DateInvalid,
+    /// Rejected; the statement form raises the type's own error, the form with a used result leaves this one.
+    LastError(LastError),
 }
 
+/// The error a rejected text leaves when the result is used: the one of the reader that failed.
+#[derive(Clone, Copy)]
+enum LastError {
+    /// The Date error that quotes the whole text.
+    WholeText,
+    /// The Date error that quotes the date part.
+    DatePart,
+    /// The Time error that quotes the tail.
+    Tail,
+}
+
+/// The cells of the `EveryTimeTail` tests (corpus PR 2879, format-evaluate/EvalShortUsDate.al) `evaluate.rs` does not answer.
 fn cell(datetime: bool, ret_used: bool, s: &Shape) -> Option<Cell> {
-    // The date parts `m/d/yy` and `mm/dd/yyyy` are measured into a Date with `12:00 PM` and `1:20 AM` only.
-    if s.form != DateForm::TwoDigits && (datetime || !matches!(s.tail, Tail::Pm1200 | Tail::Am0120)) {
+    // A day that does not exist in another digit form keeps main's answer: the readers of `evaluate.rs`, and for a Date with
+    // these two tails a refusal ([`read`]).
+    let refused = !datetime && matches!(s.tail, Tail::Pm1200 | Tail::Am0120);
+    if s.form != DateForm::TwoDigits && not_a_day(s.date) && !refused {
         return None;
     }
+    if s.bad {
+        return Some(Cell::LastError(match (datetime, s.tail) {
+            // The statement form without a tail is pinned already (corpus:"FE ShortUsDate Tests"/Date_Statement_NoNumber,
+            // corpus:"FE ShortUsDate Tests"/DateTime_Statement_NoNumber: `evaluate.rs` answers it).
+            (_, Tail::None) if !ret_used => return None,
+            (false, _) | (true, Tail::None | Tail::T1200) => LastError::WholeText,
+            (true, Tail::H2500) => LastError::Tail,
+            (true, _) => LastError::DatePart,
+        }));
+    }
     match (datetime, s.tail) {
-        // EvalShortUsDate.al Date_ShortDate_*_Return `13/01/25`, `02/30/25`, `00/01/25` (lasterr=Evaluate) and DateTime_ShortDate_*;
-        // the statement form is pinned already (Date_Statement_*, DateTime_Statement_* answer as main does).
-        (_, Tail::None) if s.bad && ret_used => Some(Cell::LastError {
-            code: "Evaluate",
-            statement_measured: true,
-        }),
         (_, Tail::None) => None,
-        // Date_WithTime_*_Return `13/04/25 12:00 PM` (lasterr=Evaluate), Date_Statement_* (the Date error with the whole text);
-        // DateTime_WithTime_* and DateTime_Statement_* (the DateTime error).
-        (_, Tail::Pm1200) if s.bad => Some(Cell::LastError {
-            code: "Evaluate",
-            statement_measured: true,
-        }),
-        // A day that does not exist with another tail is not measured.
-        _ if s.bad => None,
-        // DateTime_WithTime_*_Return `01/04/25 13:00 PM`: lasterr=DateInvalid; the statement form is not measured.
-        (true, Tail::Pm1300) => Some(Cell::LastError {
-            code: "DateInvalid",
-            statement_measured: false,
-        }),
-        // DateTime_WithTime_*_Return `01/04/25 25:00` (lasterr=Evaluate), DateTime_Statement_* (the DateTime error).
-        (true, Tail::H2500) => Some(Cell::LastError {
-            code: "Evaluate",
-            statement_measured: true,
-        }),
-        // DateTime_WithTime_* `01/04/25T12:00`: midnight.
+        (true, Tail::Pm1300) => Some(Cell::DateInvalid),
+        (true, Tail::H2500) => Some(Cell::LastError(LastError::Tail)),
         (true, Tail::T1200) => Some(Cell::DateOnly),
+        // A time that reads, and `noon`, which leaves no last error.
         (true, _) => None,
-        // Date_WithTime_* and Date_Statement_*: `12:00 PM`, `12:00 AM`, `1:20 AM`, `13:00 PM`, two blanks, `23:59:59`, `noon`,
-        // `T12:00`. `hh:mm` after a blank (`25:00`) is pinned (date_forms `dropped_suffix`, corpus:"LT FM Eval Date"/Evaluate_Date_5).
+        // `hh:mm` after a blank is pinned (date_forms `dropped_suffix`, corpus:"LT FM Eval Date"/Evaluate_Date_5).
         (false, Tail::H2500) => None,
         (false, _) => Some(Cell::DateOnly),
     }
@@ -172,7 +165,11 @@ fn pinned(datetime: bool, ret_used: bool, s: &Shape) -> bool {
         (DateForm::OneDigit, tail) => ret_used && tail == Tail::Am0120,
         (DateForm::FourDigitYear, tail) => ret_used && tail == Tail::Pm1200,
         // corpus:"FE ShortUsDate Tests"/Date_ShortDate_NoNumber_Return, corpus:"FE ShortUsDate Tests"/DateTime_ShortDate_NoNumber_Return.
-        (DateForm::TwoDigits, Tail::None) => true,
+        // Day 0 and a day past 31 are not among them.
+        (DateForm::TwoDigits, Tail::None) => {
+            let day = s.date.get(3..5);
+            !s.bad || day.is_some_and(|day| ("01"..="31").contains(&day))
+        }
         // `13/04/25 12:00 PM`: a month past 12, in both call forms and into both types.
         (DateForm::TwoDigits, _) if s.bad => s.date.get(..2).is_some_and(|month| month > "12"),
         // corpus:"FE ShortUsDate Tests"/DateTime_WithTime_NoNumber_Return; the statement form of `25:00` only
@@ -196,11 +193,12 @@ pub(super) fn measured(c: &dyn Ctx, datetime: bool, text: &str) -> bool {
     crate::format::en_us_session(c) && measured_cell(datetime, c.ret_used(), text).is_some()
 }
 
-/// The reading of a text [`measured`] took.
+/// The reading of a text [`measured`] took. The text of a last error left by a used result is the assumption's in every cell:
+/// the pinned tests read its code alone.
 pub(super) fn read(c: &mut dyn Ctx, datetime: bool, text: &str) -> Result<Parsed, Signal> {
     let ret_used = c.ret_used();
     let Some((s, cell)) = measured_cell(datetime, ret_used, text) else {
-        return unsupported(format!("Evaluate of `{text}` outside the shapes of corpus PR 1503"));
+        return unsupported(format!("Evaluate of `{text}` outside the shapes of corpus PR 2879"));
     };
     let parsed = match cell {
         Cell::DateOnly => match date(s.date, 0, c.today_day(), c.work_date_day(), true)? {
@@ -208,21 +206,33 @@ pub(super) fn read(c: &mut dyn Ctx, datetime: bool, text: &str) -> Result<Parsed
             p @ Parsed::Value(Value::Date(_, false)) => p,
             _ => return unsupported(format!("Evaluate of `{text}`: a date part not measured")),
         },
-        Cell::LastError { code, .. } if ret_used => Parsed::RejectedUsedCode(code),
-        Cell::LastError {
-            statement_measured: true,
-            ..
-        } => Parsed::Rejected,
-        Cell::LastError { .. } => {
-            return unsupported(format!(
-                "the error of the statement Evaluate of `{text}` into a DateTime (not measured)"
-            ));
-        }
+        Cell::DateInvalid if ret_used => used_error("The date is not valid.".into(), "DateInvalid"),
+        Cell::DateInvalid => Parsed::RejectedWith("The date is not valid.", "DateInvalid"),
+        Cell::LastError(e) => used_error(
+            match e {
+                LastError::WholeText => super::date_error_text(text),
+                LastError::DatePart => super::date_error_text(s.date),
+                LastError::Tail => {
+                    let tail = &text[s.date.len()..];
+                    format!("The value \"{tail}\" can't be evaluated into type Time.")
+                }
+            },
+            "Evaluate",
+        ),
     };
     if !pinned(datetime, ret_used, &s) {
         assume(Assumption::EvaluateDateVariableTimeDropped);
     }
     Ok(parsed)
+}
+
+fn used_error(message: String, code: &str) -> Parsed {
+    Parsed::RejectedUsedError(Box::new(AlError {
+        message,
+        code: code.into(),
+        text_hits: HitBits::EMPTY.with(Assumption::EvaluateDateVariableTimeDropped),
+        ..Default::default()
+    }))
 }
 
 #[cfg(test)]
@@ -246,6 +256,9 @@ mod tests {
             (false, "1/4/25 12:00 PM"),
             (false, "01/04/2025 1:20 AM"),
             (false, "13/04/25 12:00 PM"),
+            (false, "01/04/2025 12:00 AM"),
+            (false, "13/04/25 1:20 AM"),
+            (true, "01/32/25"),
         ] {
             assert!(is_measured(datetime, text), "{text}");
         }
@@ -259,10 +272,11 @@ mod tests {
             (false, "1/04/2025 11:59 PM"),
             (false, "01/4/2025 12:00 PM"),
             (false, "1/4/25 11:59 PM"),
-            (false, "01/04/2025 12:00 AM"),
             (false, "01/04/25 11:59 PM"),
             (false, "01/04/25 13:00 AM"),
-            (false, "13/04/25 1:20 AM"),
+            (false, "13/04/2025 noon"),
+            (true, "13/04/2025 25:00"),
+            (true, "0/1/25"),
         ] {
             assert!(!is_measured(datetime, text), "{text}");
         }
@@ -301,19 +315,22 @@ mod tests {
         }
     }
 
-    /// The statement form of `13:00 PM` into a DateTime is not measured; the form with the result used leaves `DateInvalid`.
+    /// The last error a used result leaves names what the failing reader read, and its text marks the entry when it is read.
     #[test]
-    fn the_statement_form_of_13_pm_into_a_datetime_refuses() {
-        let mut ctx = TestCtx::default();
-        assert!(matches!(
-            read(&mut ctx, true, "01/04/25 13:00 PM"),
-            Ok(Parsed::RejectedUsedCode("DateInvalid"))
-        ));
-        ctx.result_ignored = true;
-        assert!(matches!(
-            read(&mut ctx, true, "01/04/25 13:00 PM"),
-            Err(Signal::Unsupported(_))
-        ));
+    fn the_last_error_of_a_used_result_quotes_what_was_read() {
+        for (datetime, text, code, quoted) in [
+            (false, "01/32/25 noon", "Evaluate", "Date '01/32/25 noon'"),
+            (true, "01/32/25 noon", "Evaluate", "Date '01/32/25'"),
+            (true, "13/04/25T12:00", "Evaluate", "Date '13/04/25T12:00'"),
+            (true, "13/04/25 25:00", "Evaluate", "\" 25:00\""),
+            (true, "01/04/25 13:00 PM", "DateInvalid", "The date is not valid."),
+        ] {
+            let Ok(Parsed::RejectedUsedError(e)) = read(&mut TestCtx::default(), datetime, text) else {
+                panic!("{text}");
+            };
+            assert!(e.code == code && e.message.contains(quoted), "{text}: {}", e.message);
+            assert!(e.text_hits != HitBits::EMPTY);
+        }
     }
 
     /// A text outside the cells is refused by `read` as well (a caller that skipped `measured`).

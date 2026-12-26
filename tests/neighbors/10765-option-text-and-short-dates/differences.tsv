@@ -32,6 +32,12 @@ NBR Option Open::Variant_LocalParameter	ASSUMED variant-of-option-field-caption
 # two entries on main, one here: the entry of the rejected dates is gone, its open cells are in the other one
 NBR Option Open::Date_Rejected_Day30_WithTime	ASSUMED evaluate-date-variable-time-dropped
 NBR Option Open::DateTime_Rejected_Month00_WithTime	ASSUMED evaluate-date-variable-time-dropped
-# refused as on main, without the entry of the rejected dates
-NBR Option Refused::Date_Rejected_TextRead	REFUSED GetLastErrorText of an error whose text is not pinned
-NBR Option Refused::DateTime_Statement_Pm1300	REFUSED the error of the statement Evaluate of `01/04/25 13:00 PM` into a DateTime (not measured)
+# corpus PR 2879: every tail and every rejected date
+NBR Option Open::Date_Used_Day32_Text	ASSUMED evaluate-date-variable-time-dropped
+NBR Option Open::Date_Used_Month13_Noon	ASSUMED evaluate-date-variable-time-dropped
+NBR Option Open::DateTime_Used_Month13_Noon	ASSUMED evaluate-date-variable-time-dropped
+NBR Option Open::DateTime_Used_H2500_Text	ASSUMED evaluate-date-variable-time-dropped
+NBR Option Open::DateTime_Used_OneDigit_Pm1300	ASSUMED evaluate-date-variable-time-dropped
+NBR Option Open::Date_Used_OneDigit_Noon	ASSUMED evaluate-date-variable-time-dropped
+NBR Option Open::DateTime_Statement_Pm1300	ASSUMED evaluate-date-variable-time-dropped
+NBR Option Open::Date_Rejected_TextRead	ASSUMED evaluate-date-variable-time-dropped
