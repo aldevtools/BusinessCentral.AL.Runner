@@ -8,6 +8,7 @@ codeunit 78620 "IK Sets"
     procedure Writes()
     begin
         IsolatedStorage.Set('IK-NEW', 'v');
+        IsolatedStorage.Set('IK-GUID', CreateGuid());
         IsolatedStorage.Set('IK-TWICE', 'v');
         IsolatedStorage.Set('IK-TWICE', 'w');
         IsolatedStorage.Set('IK-AGAIN', 'v');
@@ -83,6 +84,15 @@ codeunit 78622 "IK Reads Later"
         T: Text;
     begin
         if not IsolatedStorage.Get('IK-NEW', T) then
+            Error('missing');
+    end;
+
+    [Test]
+    procedure GuidKey_IsFound()
+    var
+        T: Text;
+    begin
+        if not IsolatedStorage.Get('IK-GUID', T) then
             Error('missing');
     end;
 
@@ -272,4 +282,151 @@ codeunit 78629 "IK Reads Relates"
         if not Relates.IsEmpty() then
             Error('rows');
     end;
+}
+
+table 78622 "IK Listed"
+{
+    fields
+    {
+        field(1; K; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; K) { }
+    }
+}
+
+codeunit 78630 "IK Case" implements ITestContext
+{
+}
+
+codeunit 78631 "IK Source" implements ITestDataSource
+{
+    procedure ListTestCases(DataSetIdentifier: Text; context: DataSourceContext): List of [Text]
+    var
+        Listed: Record "IK Listed";
+        Cases: List of [Text];
+    begin
+        Listed.K := 'LIST';
+        Listed.Insert();
+        Cases.Add('one');
+        exit(Cases);
+    end;
+
+    procedure GetTestCase(DataSetIdentifier: Text; TestCaseIndex: Integer; TestCaseIdentifier: Text; context: DataSourceContext): Interface ITestContext
+    var
+        TestCase: Codeunit "IK Case";
+    begin
+        exit(TestCase);
+    end;
+}
+
+/// Reads "IK Listed", which only its data source writes, and stops before its data-driven test.
+codeunit 78632 "IK Stops With Source"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Reads()
+    var
+        Listed: Record "IK Listed";
+    begin
+        if Listed.Count() > 1 then
+            Error('rows');
+    end;
+
+    [Test]
+    procedure Stops_Fails()
+    var
+        Gate: Record "IK Gate";
+    begin
+        Gate.FindFirst();
+    end;
+
+    [TestDataSource(78631, 'Set')]
+    procedure Rows(Context: Interface ITestContext)
+    begin
+    end;
+}
+
+codeunit 78633 "IK Reads Listed"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure RowsOfASource_MainAnswer()
+    var
+        Listed: Record "IK Listed";
+    begin
+        if Listed.Count() > 1 then
+            Error('rows');
+    end;
+}
+
+/// Reads "Record Link", which a Rename of any table rewrites in the runtime, and stops before its Rename.
+codeunit 78634 "IK Stops Before Link Move"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+    RequiredTestIsolation = Disabled;
+
+    [Test]
+    procedure Reads()
+    var
+        Links: Record "Record Link";
+    begin
+        if not Links.IsEmpty() then
+            Error('rows');
+    end;
+
+    [Test]
+    procedure Renames_Fails()
+    var
+        Renamed: Record "IK Moved";
+    begin
+        Renamed.FindFirst();
+        Renamed.Rename('NEW');
+    end;
+}
+
+codeunit 78635 "IK Reads Links"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure LinksOfARename()
+    var
+        Links: Record "Record Link";
+    begin
+        if not Links.IsEmpty() then
+            Error('rows');
+    end;
+}
+
+table 78623 "IK Gate"
+{
+    fields
+    {
+        field(1; K; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; K) { }
+    }
+}
+
+table 78624 "IK Moved"
+{
+    fields
+    {
+        field(1; K; Code[10]) { }
+    }
+    keys
+    {
+        key(PK; K) { }
+    }
 }

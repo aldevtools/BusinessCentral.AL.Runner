@@ -31,8 +31,9 @@ impl Session {
         }
     }
 
-    /// The Module scope keys that `start` did not hold and whose one change since the baseline was a `Set` of a Text or
-    /// Guid value (not `SetEncrypted`, not a SecretText) in a test method body.
+    /// The Module scope keys that `start` did not hold and whose one change since the baseline was a `Set` (not
+    /// `SetEncrypted`) of a value that is not a SecretText, in a test method body. BC keeps the key for every value type
+    /// that compiles, a Guid as `Format(Guid)` (assumption `disabled-test-isolated-key-next-codeunit`, corpus PR 2934).
     pub fn isolated_keys_only_set(&self, start: &Baseline) -> BTreeSet<Slot> {
         let slot_of = |k: &Slot| crate::storage_kind::iso_slot(&k.0, &k.1);
         let held: BTreeSet<Slot> = start.isolated_storage.keys().map(slot_of).collect();
