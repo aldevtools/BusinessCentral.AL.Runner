@@ -176,3 +176,8 @@ ASN Listed Moves::Part_Saved_Next	ASSUMED auto-split-key-listed-lines (corpus PR
 ASN Listed Moves::Part_Saved_NextNext	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ASN Listed Moves::Part_Saved_Previous	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
 ASN Listed Moves::Part_Saved_PreviousPrevious	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
+ASN Delete All::List_DeleteAll_New_WalkFromFirst	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
+ASN Delete All::List_DeleteAll_New_Previous	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
+ASN Delete All::List_DeleteAll_New_Next	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
+ASN Delete All::List_InsertOutsideTheView_New	ASSUMED auto-split-key-listed-lines (corpus PR 2824)
+ASN Delete All::List_RenameOutsideTheView_New	ASSUMED auto-split-key-listed-lines (corpus PR 2824)

@@ -769,7 +769,7 @@ fn cannot_split() -> Signal {
 }
 
 /// No number is free for the line in the call that brings waiting changes: the client raises, and `asserterror` does not catch it
-/// (corpus branch probe-autosplitkey-numbering).
+/// (text and catch behavior measured on BC, the 28 series, minor 5; corpus PR 2824, the probe of the entry, holds no cell for them).
 fn no_key_in_call() -> Signal {
     assume(Assumption::AutoSplitKeyListedLines);
     Signal::Uncatchable(Box::new(al_builtins::native::AlError {
