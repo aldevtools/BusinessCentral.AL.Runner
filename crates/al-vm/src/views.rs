@@ -754,13 +754,19 @@ impl Session {
                 // The numeric form of a record writes an Option filter as its ordinal (record/keys-sorting/
                 // corpus:"LT Y43 SA FlowField Tests"/Y43_G415_SetAscendingFalse_FindSetOrder `WHERE(Field1=1(1))`), and an Enum filter too, from a Record and a RecordRef
                 // (corpus master format-evaluate/EnumCaptionReaders.al:1530-1551, ECR_RecordRefSetViewEnumName_GetViewFalseWritesTheOrdinal).
-                let numeric_option =
-                    !use_names && record_form && matches!(t.fields[f.field].ty, RtType::Option(_) | RtType::Enum(_));
-                let text = if option_ordinals || numeric_option {
+                // A Boolean filter is 1 and 0 there too, in every filter form
+                // (corpus-pr2583:RECFG1StaleReaders.Codeunit.al Group1_StaleReaders_GetViewBoolean_*).
+                let numeric_value = !use_names
+                    && record_form
+                    && matches!(
+                        t.fields[f.field].ty,
+                        RtType::Option(_) | RtType::Enum(_) | RtType::Boolean
+                    );
+                let text = if option_ordinals || numeric_value {
                     // A Date or DateTime value takes the XML form here too (corpus:"LT W Pt Observe"/FilterPageBuilder_Run
                     // `WHERE(Field5=1(2020-01-01..))`). A Boolean filter of a FilterPageBuilder's GetView(Name, false) is not
                     // pinned (al-runner issue 7632).
-                    if matches!(t.fields[f.field].ty, RtType::Boolean) {
+                    if option_ordinals && matches!(t.fields[f.field].ty, RtType::Boolean) {
                         return unsupported(format!(
                             "FilterPageBuilder.GetView(Name, false) with a filter on the Boolean field {}: the text is not pinned",
                             t.fields[f.field].name
@@ -1175,10 +1181,11 @@ pub(crate) fn invalid_view(view: &str) -> Signal {
     }))
 }
 
-/// `e` with every Option and Enum value replaced by its ordinal.
+/// `e` with every Option, Enum and Boolean value replaced by its number.
 fn ordinals(e: &FilterExpr) -> FilterExpr {
     let v = |x: &Value| match x {
         Value::Option(o, _) | Value::Enum(_, o) => Value::Integer(*o),
+        Value::Boolean(b) => Value::Integer(i32::from(*b)),
         other => other.clone(),
     };
     match e {
