@@ -363,7 +363,7 @@ impl<'a> Parser<'a> {
         }
         self.invalid_char_in(&body, self.i)?;
         self.bump(end + 3);
-        Ok(new_node(XData::Comment(body)))
+        Ok(new_node(XData::Comment(body.into())))
     }
 
     fn pi(&mut self) -> PResult<Handle> {
@@ -388,7 +388,10 @@ impl<'a> Parser<'a> {
         }
         self.invalid_char_in(&data, self.i)?;
         self.bump(end + 2);
-        Ok(new_node(XData::Pi { target, data }))
+        Ok(new_node(XData::Pi {
+            target,
+            data: data.into(),
+        }))
     }
 
     fn resolve(&self, prefix: &str, is_attr: bool, at: usize) -> PResult<String> {
@@ -488,7 +491,7 @@ impl<'a> Parser<'a> {
                 prefix: ap,
                 local: al,
                 ns: ans,
-                value: v,
+                value: v.into(),
             }));
         }
         let mut children = Vec::new();
@@ -555,7 +558,7 @@ impl<'a> Parser<'a> {
                 self.invalid_char_in(&self.s[self.i..self.i + end], self.i)?;
                 let body = self.s[self.i..self.i + end].replace("\r\n", "\n").replace('\r', "\n");
                 self.bump(end + 3);
-                children.push(new_node(XData::CData(body)));
+                children.push(new_node(XData::CData(body.into())));
             } else if self.starts("<?") {
                 children.push(self.pi()?);
             } else if self.starts("<!") {
@@ -591,7 +594,7 @@ impl<'a> Parser<'a> {
                 // White space is kept, inside and outside the root
                 // (corpus:"Probe Xml Contracts"/XmlDocument_ReadFrom_KeepsWhiteSpaceInsideAndOutsideTheRoot).
                 let text = self.decode(&raw, false, self.i - end)?;
-                children.push(new_node(XData::Text(text)));
+                children.push(new_node(XData::Text(text.into())));
             }
         }
     }
@@ -680,7 +683,7 @@ impl<'a> Parser<'a> {
             self.skip_ws();
             if self.i > ws_start {
                 let ws = self.s[ws_start..self.i].replace("\r\n", "\n").replace('\r', "\n");
-                children.push(new_node(XData::Text(ws)));
+                children.push(new_node(XData::Text(ws.into())));
             }
             if self.peek().is_none() {
                 break;
