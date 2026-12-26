@@ -1163,11 +1163,13 @@ impl Session {
 
     /// Whether the page still stands untouched on the line of `filter_line`.
     pub(super) fn on_filter_line(&self, st: &St) -> bool {
+        st.borrow().filter_line.as_ref().is_some_and(|l| l.cursor.is_none()) && Self::on_untyped_new_line(st)
+    }
+
+    /// Whether the page stands on a new-row line that holds no typed value.
+    fn on_untyped_new_line(st: &St) -> bool {
         let s = st.borrow();
-        s.filter_line.as_ref().is_some_and(|l| l.cursor.is_none())
-            && s.cursor == Cursor::NewLine
-            && s.placeholder_line
-            && !s.dirty
+        s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty
     }
 
     /// First on the row the last fill began with, which is the first of the view: nothing runs (corpus pull request 2914,

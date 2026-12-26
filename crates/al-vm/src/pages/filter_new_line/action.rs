@@ -11,11 +11,7 @@ impl Session {
         let table = self.table(&rec)?;
         let now = rec.borrow().fields.to_vec();
         let key = table.primary_key(&now);
-        let on_line = {
-            let s = st.borrow();
-            s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty
-        };
-        if !on_line
+        if !Self::on_untyped_new_line(st)
             || Self::same_key(&table.primary_key(&start.fields), &key)
             || !crate::records::same_filters(&start.filters, &rec.borrow().filters)
             || self.other_table_writes_since(line.writes, table.object).is_none()

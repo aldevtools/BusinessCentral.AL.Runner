@@ -16,10 +16,7 @@ impl Session {
     fn line_assigned(&mut self, st: &St, line: &FilterLine, start: &CallStart) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
         let table = self.table(&rec)?.object;
-        let on_line = {
-            let s = st.borrow();
-            s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty && !s.window.is_empty()
-        };
+        let on_line = Self::on_untyped_new_line(st) && !st.borrow().window.is_empty();
         let assigned = {
             let r = rec.borrow();
             r.key == 0
