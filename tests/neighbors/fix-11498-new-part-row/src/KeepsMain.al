@@ -1,5 +1,6 @@
-// Gates of new-part-row-update that keep main's answer. Each test raises what it observed, so the main run and the
-// head run differ as soon as one value differs.
+// Shapes at the gates of new-part-row-update. Each test raises what it observed, so the main run and the head run differ
+// as soon as one value differs. A `Keeps_` name says what the row was written for; a later review round measured some of
+// these shapes and the head now serves them (differences.tsv).
 // BC versions: 27, 28, 29
 
 page 53140 "NPX KM Lines Plain"

@@ -1,20 +1,13 @@
 # key	entry
-NPX Tests::BothNoDI_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::BothNoDI_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::BothPlain_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::BothPlain_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::CardNew_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::CardNew_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardNew_3Rows_On2_PartAGCR_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::CardNew_5Rows_On5_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::CardNoDI_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardNoDI_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_3Rows_On1_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_3Rows_On1_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_3Rows_On2_PartAGCR_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::CardPlain_3Rows_On2_QtyValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_3Rows_On2_QtyValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_3Rows_On3_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_3Rows_On3_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
@@ -23,12 +16,7 @@ NPX Tests::CardPlain_5Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-upda
 NPX Tests::CardPlain_5Rows_On3_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_5Rows_On5_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::CardPlain_5Rows_On5_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::DocPlain_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Tests::DocPlain_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::PlusPlain_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::PlusPlain_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
-NPX Tests::BothNoDI_3Rows_On2_QtyValidate_UpdateFalse	PINNED corpus:"LT QJ Part Propagation Tests"/QN_CardBoth_PartUpdate_HostRowUnchanged stored part row; main passes it too, flagged only because it runs after a refused test
-NPX Tests::BothNoDI_3Rows_On2_QtyValidate_UpdateTrue	PINNED corpus:"LT QJ Part Propagation Tests"/QN_CardBoth_PartUpdate_HostRowUnchanged stored part row; main passes it too, flagged only because it runs after a refused test
 NPX Other Part Tests::Two_3Rows_UpdateTrue_HostSame_None	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Other Part Tests::Two_3Rows_UpdateTrue_HostSame_OtherNext	ASSUMED new-part-row-update (corpus PR 2724)
 NPX Other Part Tests::Two_3Rows_UpdateTrue_HostSame_Host	ASSUMED new-part-row-update (corpus PR 2724)
@@ -48,11 +36,6 @@ NPX NoAGCR Tests::NoAGCR_0Rows_UpdateFalse	ASSUMED new-part-row-update (corpus P
 NPX NoAGCR Tests::NoAGCR_1Row_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX NoAGCR Tests::NoAGCR_3Rows_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX NoAGCR Tests::NoAGCR_1Row_UpdateTrue	ASSUMED xrec-ext-triggers-part-caller
-NPX Tests::CardNoDI_3Rows_On1_QtyValidate_UpdateFalse	ASSUMED xrec-ext-triggers-part-caller
-NPX Tests::CardNoDI_3Rows_On2_QtyValidate_UpdateFalse	ASSUMED xrec-ext-triggers-part-caller
-NPX Tests::CardNoDI_3Rows_On2_QtyValidate_UpdateTrue	ASSUMED xrec-ext-triggers-part-caller
-NPX Tests::CardNew_3Rows_On2_PartAGCR_UpdateFalse	PINNED corpus:"LT QJ Part Propagation Tests"/QN_Card_PartUpdate_HostRowUnchanged nearest pin only; main answers this case the same, flagged there because it runs after a refused test
-NPX Tests::CardPlain_3Rows_On2_PartAGCR_UpdateFalse	PINNED corpus:"LT QJ Part Propagation Tests"/QN_Card_PartUpdate_HostRowUnchanged nearest pin only; main answers this case the same, flagged there because it runs after a refused test
 NPX R2 Empty Part Tests::M1_SingleBoth_UpdateTrueDenied_HostChanged_Typed1	ASSUMED new-part-row-update (corpus PR 2724)
 NPX R2 Empty Part Tests::M1_Single_UpdateTrueDenied_HostSame_Typed1	ASSUMED new-part-row-update (corpus PR 2724)
 NPX R2 Host Type Tests::H2_Card_0Rows_UpdateTrueDenied_HostChanged	ASSUMED new-part-row-update (corpus PR 2724)
@@ -72,4 +55,19 @@ NPX R2 Other Trigger Tests::H3_Find_0Rows_UpdateTrue	ASSUMED new-part-row-update
 NPX R2 Other Trigger Tests::H3_NextBoth_3Rows_OtherOn2_UpdateFalse	ASSUMED new-part-row-update (corpus PR 2724)
 NPX R2 Other Trigger Tests::H3_NoAGCRBoth_3Rows_OtherOn2_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
 NPX R2 Other Trigger Tests::H3_NoAGCR_3Rows_UpdateTrue	ASSUMED new-part-row-update (corpus PR 2724)
-NPX RS Tests::Both_InsertDenied_UpdateTrue	ASSUMED new-part-row-update,ran-after-refused-step (corpus PR 2724; the expected text of the test is a placeholder that fails on both binaries)
+NPX KM Keeps Main Tests::Keeps_NoAfterGetCurrRecord_UpdateTrue	ASSUMED ran-after-refused-step observations identical to main, only the note on refused tests differs; BC (local 28.5, this app) differs from both
+NPX KM Keeps Main Tests::Keeps_NoRowBelow_Denied	ASSUMED new-part-row-update head = local BC 28.5 (this app); corpus PR 2724
+NPX KM Keeps Main Tests::Keeps_OnFindRecord_Denied	ASSUMED new-part-row-update head = local BC 28.5 (this app); corpus PR 2724
+NPX KM Keeps Main Tests::Keeps_OnNewRecord_Denied	ASSUMED new-part-row-update head = local BC 28.5 (this app); corpus PR 2724
+NPX KM Keeps Main Tests::Keeps_OnNextRecord_Denied	ASSUMED new-part-row-update head = local BC 28.5 (this app); corpus PR 2724
+NPX KM Keeps Main Tests::Keeps_WithoutBoth_Denied	ASSUMED new-part-row-update head = local BC 28.5 (this app); corpus PR 2724
+NPX RS Tests::Both_InsertDenied_UpdateTrue	ASSUMED new-part-row-update head = local BC 28.5 (this app); corpus PR 2724
+NPX RS Tests::InsertDenied_UpdateTrue	ASSUMED new-part-row-update head = local BC 28.5 (this app); corpus PR 2724
+NPX Tests::BothNoDI_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update,ran-after-refused-step head = local BC 28.5 (this app), corpus PR 2724
+NPX Tests::BothPlain_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update,ran-after-refused-step head = local BC 28.5 (this app), corpus PR 2724
+NPX Tests::CardNew_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED ran-after-refused-step,xrec-ext-triggers-part-caller observations identical to main, only the note on refused tests differs; BC (local 28.5, this app) differs from both
+NPX Tests::CardNoDI_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update,ran-after-refused-step head = local BC 28.5 (this app), corpus PR 2724
+NPX Tests::CardPlain_3Rows_On2_QtyValidate_UpdateFalse	ASSUMED new-part-row-update,ran-after-refused-step head = local BC 28.5 (this app), corpus PR 2724
+NPX Tests::DocPlain_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update,ran-after-refused-step head = local BC 28.5 (this app), corpus PR 2724
+NPX Tests::PlusPlain_3Rows_On2_ItemValidate_UpdateFalse	ASSUMED new-part-row-update,ran-after-refused-step head = local BC 28.5 (this app), corpus PR 2724
+NPX Tests::PlusPlain_3Rows_On2_ItemValidate_UpdateTrue	ASSUMED new-part-row-update,ran-after-refused-step head = local BC 28.5 (this app), corpus PR 2724
