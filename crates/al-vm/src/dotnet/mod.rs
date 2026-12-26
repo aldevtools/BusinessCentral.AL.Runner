@@ -1610,7 +1610,7 @@ impl Session {
             let session = self.dotnet.session.as_mut().expect("opened above");
             if self.dotnet.host_region.is_none() && !session.formatting_at_start() {
                 // A culture that AL code set before the report: the region replaces it and it comes back after the report
-                // (corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_CultureSetInTest).
+                // (corpus-pr2908:"DOT ReportCulture Tests"/ReportCulture_CultureSetInTest).
                 al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::DotNetReportRegionCulture);
             }
             session

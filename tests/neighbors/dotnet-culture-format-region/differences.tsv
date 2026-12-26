@@ -12,15 +12,15 @@ Nb Rc Tests::Property_StringBuilder	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_R
 Nb Rc Tests::Property_StringFormat	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' String.Format and a long date
 Nb Rc Tests::Property_UiCulture	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' only the rows after it differ
 Nb Rc Tests::Property_VariableRun	PINNED corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion#'report_formatregion_de-DE' started on a report variable
-Nb Rc Assumed::AlCultureBeforeTheReport_ComesBack	ASSUMED dotnet-report-region-culture (corpus PR @@) the region replaces a culture AL code set before the report
-Nb Rc Assumed::Execute	ASSUMED dotnet-report-region-culture (corpus PR @@) started by Report.Execute
-Nb Rc Assumed::NoProperty_SetterFrFr	ASSUMED dotnet-report-region-culture (corpus PR @@) the setter with another region
-Nb Rc Assumed::NoProperty_SetterInProcedure	ASSUMED dotnet-report-region-culture (corpus PR @@) the setter counts until the procedure ends
-Nb Rc Assumed::NoProperty_SetterInRow	ASSUMED dotnet-report-region-culture (corpus PR @@) the setter in OnAfterGetRecord
-Nb Rc Assumed::Property_NestedReport	ASSUMED dotnet-report-region-culture (corpus PR @@) a report without a region started from a trigger
-Nb Rc Assumed::Property_OtherTriggers	ASSUMED dotnet-report-region-culture (corpus PR @@) every trigger after OnInitReport
-Nb Rc Assumed::Property_RoundTrip	ASSUMED dotnet-report-region-culture (corpus PR @@) a number written in OnAfterGetRecord and read in OnPostReport
-Nb Rc Assumed::Property_SetterFrFr	ASSUMED dotnet-report-region-culture (corpus PR @@) the setter with another region
-Nb Rc Assumed::Property_SetterInProcedure	ASSUMED dotnet-report-region-culture (corpus PR @@) the setter counts until the procedure ends
-Nb Rc Assumed::Property_SetterInRow	ASSUMED dotnet-report-region-culture (corpus PR @@) the setter in OnAfterGetRecord
+Nb Rc Assumed::AlCultureBeforeTheReport_ComesBack	ASSUMED dotnet-report-region-culture (corpus PR 2908) the region replaces a culture AL code set before the report
+Nb Rc Assumed::Execute	ASSUMED dotnet-report-region-culture (corpus PR 2908) started by Report.Execute
+Nb Rc Assumed::NoProperty_SetterFrFr	ASSUMED dotnet-report-region-culture (corpus PR 2908) the setter with another region
+Nb Rc Assumed::NoProperty_SetterInProcedure	ASSUMED dotnet-report-region-culture (corpus PR 2908) the setter counts until the procedure ends
+Nb Rc Assumed::NoProperty_SetterInRow	ASSUMED dotnet-report-region-culture (corpus PR 2908) the setter in OnAfterGetRecord
+Nb Rc Assumed::Property_NestedReport	ASSUMED dotnet-report-region-culture (corpus PR 2908) a report without a region started from a trigger
+Nb Rc Assumed::Property_OtherTriggers	ASSUMED dotnet-report-region-culture (corpus PR 2908) every trigger after OnInitReport
+Nb Rc Assumed::Property_RoundTrip	ASSUMED dotnet-report-region-culture (corpus PR 2908) a number written in OnAfterGetRecord and read in OnPostReport
+Nb Rc Assumed::Property_SetterFrFr	ASSUMED dotnet-report-region-culture (corpus PR 2908) the setter with another region
+Nb Rc Assumed::Property_SetterInProcedure	ASSUMED dotnet-report-region-culture (corpus PR 2908) the setter counts until the procedure ends
+Nb Rc Assumed::Property_SetterInRow	ASSUMED dotnet-report-region-culture (corpus PR 2908) the setter in OnAfterGetRecord
 Nb Rc Kept::UnmeasuredRegionInAMeasuredReport	REFUSED a DotNet call in a report run that mixes a format region

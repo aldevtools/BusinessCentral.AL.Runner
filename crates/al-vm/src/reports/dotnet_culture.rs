@@ -9,7 +9,7 @@
 //!
 //! Pinned by corpus:"LT DotNet DtAmPmSpace"/AmPm_ReportFormatRegion for OnPreReport and OnAfterGetRecord of a processing-only
 //! report started by `Report.Run`, the regions de-DE and en-GB and the setter in OnPreReport itself. The rest runs through the
-//! assumption `dotnet-report-region-culture` (corpus-pr@@:"DOT ReportCulture Tests").
+//! assumption `dotnet-report-region-culture` (corpus-pr2908:"DOT ReportCulture Tests").
 //!
 //! Not measured ([`Culture::Unknown`]), so the host keeps its own culture as before: another region, OnPreRendering, a run or a
 //! save that renders, a background session or page background task that a trigger starts. A text written there and read in a
@@ -56,7 +56,7 @@ struct SetRegion {
 }
 
 /// The culture of a region as the property or the setter spells it. The measured ones:
-/// corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_Regions.
+/// corpus-pr2908:"DOT ReportCulture Tests"/ReportCulture_Regions.
 fn culture_of(region: &str) -> Culture {
     let measured = [
         "de-DE", "en-GB", "en-AU", "fr-FR", "de-CH", "de-AT", "ja-JP", "es-ES", "da-DK", "nl-NL", "it-IT", "sv-SE",

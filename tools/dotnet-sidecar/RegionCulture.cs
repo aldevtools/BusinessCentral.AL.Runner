@@ -25,7 +25,7 @@ public sealed class RegionCulture
 
     /// BC's settings of a region where they can differ from those of the culture data here, which also depends on the ICU
     /// version of the machine: long date, short date, short time, group separator of numbers
-    /// (corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_RegionSettings). The long time adds the seconds.
+    /// (corpus-pr2908:"DOT ReportCulture Tests"/ReportCulture_RegionSettings). The long time adds the seconds.
     static readonly Dictionary<string, (string LongDate, string ShortDate, string ShortTime, string Group)> Settings = new()
     {
         ["de-DE"] = ("dddd, d. MMMM yyyy", "dd.MM.yyyy", "HH:mm", "."),
