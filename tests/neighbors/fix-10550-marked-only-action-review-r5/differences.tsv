@@ -1,0 +1,62 @@
+# 180 cells on one list page: V = marks + MarkedOnly, M = marks only, P = no marks. BC 28.5 results: corpus PR 2675 (codeunit 76421).
+# key	entry
+SVM Tests V::V_SR_All_Ac	REFUSED TestField.Value after an action turned MarkedOnly on for a list with OnAfterGetRecord or OnAfterGetCurrRecord
+SVM Tests V::V_SR_All_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_SR_All_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_SR_All_Nx	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_SR_Asg_Ac	REFUSED TestField.Value after an action turned MarkedOnly on for a list with OnAfterGetRecord or OnAfterGetCurrRecord
+SVM Tests V::V_SR_Asg_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_SR_Asg_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_SR_Asg_Nx	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_SR_Del_Ac	REFUSED TestAction.Invoke after an action turned MarkedOnly on for a list with OnAfterGetRecord or OnAfterGetCurrRecord
+SVM Tests V::V_SR_Del_Fl	REFUSED TestPage.Filter after an action turned MarkedOnly on for a list with OnAfterGetRecord or OnAfterGetCurrRecord
+SVM Tests V::V_SR_Del_Go	REFUSED TestPage.GoToRecord after an action turned MarkedOnly on for a list with OnAfterGetRecord or OnAfterGetCurrRecord
+SVM Tests V::V_SR_Del_Nx	REFUSED TestField.Value after an action turned MarkedOnly on for a list with OnAfterGetRecord or OnAfterGetCurrRecord
+SVM Tests V::V_SR_Mod_Ac	REFUSED TestField.Value after an action turned MarkedOnly on for a list with OnAfterGetRecord or OnAfterGetCurrRecord
+SVM Tests V::V_SR_Mod_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_SR_Mod_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_SR_Mod_Nx	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_SR_None_Ac	REFUSED TestField.Value after an action turned MarkedOnly on for a list with OnAfterGetRecord or OnAfterGetCurrRecord
+SVM Tests V::V_SR_None_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_SR_None_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_SR_None_Nx	ASSUMED marked-only-action-rows (corpus PR 2675)
+SVM Tests V::V_UF_All_Ac	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UF_All_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UF_All_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UF_All_Nx	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UF_Asg_Ac	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UF_Asg_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UF_Asg_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UF_Asg_Nx	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UF_Del_Ac	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UF_Del_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UF_Del_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UF_Del_Nx	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UF_Mod_Ac	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UF_Mod_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UF_Mod_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UF_Mod_Nx	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UF_None_Ac	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UF_None_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UF_None_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UF_None_Nx	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UT_All_Ac	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UT_All_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UT_All_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UT_All_Nx	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UT_Asg_Ac	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UT_Asg_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UT_Asg_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UT_Asg_Nx	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UT_Del_Ac	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UT_Del_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UT_Del_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UT_Del_Nx	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UT_Mod_Ac	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UT_Mod_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UT_Mod_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UT_Mod_Nx	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UT_None_Ac	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)
+SVM Tests V::V_UT_None_Fl	REFUSED TestPage.Filter on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UT_None_Go	REFUSED TestPage.GoToRecord on the marked rows a list shows after an action turned MarkedOnly on
+SVM Tests V::V_UT_None_Nx	ASSUMED marked-only-action-rows,ran-after-refused-step (corpus PR 2675)

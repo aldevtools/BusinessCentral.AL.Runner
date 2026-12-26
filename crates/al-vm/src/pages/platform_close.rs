@@ -268,7 +268,7 @@ impl Session {
             return;
         }
         for r in self.page_records(st) {
-            r.borrow_mut().buffer_assumption = on.then_some(Assumption::DialogCloseRefused);
+            r.borrow_mut().buffer_assumption = on.then_some(Assumption::DialogCloseRefused.into());
         }
     }
 

@@ -267,7 +267,6 @@ pub(crate) use relation_lookup_close_only::LookupCall;
 mod relation_text_entry;
 mod row_var_outside_call;
 mod split_key_view;
-mod split_part_second_control_xrec;
 mod text_control_value;
 use text_control_value::TextConv;
 pub(crate) mod request;
@@ -287,6 +286,8 @@ mod caption_expr_list;
 mod caption_relation;
 mod caption_runs;
 mod card_insert_xrec;
+mod part_held_row;
+mod part_insert_xrec;
 pub(crate) use caption_runs::{CaptionDialogs, CaptionWriteGuard};
 mod caption_translation;
 mod clear_test_page;
@@ -362,6 +363,7 @@ mod lookup_next;
 mod lookup_refresh;
 mod lookup_start;
 mod lookup_trigger;
+mod marked_only_action;
 mod marked_refill_goto;
 mod modal_answer;
 mod modify_denied;
@@ -612,6 +614,9 @@ impl Session {
     /// declare one trigger and extension triggers that answer a Boolean. The answer returned
     /// is the page's own.
     fn page_trigger(&mut self, st: &St, name: &str, args: Vec<Value>) -> Result<Option<Value>, Signal> {
+        if name == "onaftergetrecord" {
+            self.note_row_read(st)?;
+        }
         self.data_caption_before_trigger(st, name)?;
         self.ws_caption_before_trigger(st, name)?;
         let part_marks = match name {
