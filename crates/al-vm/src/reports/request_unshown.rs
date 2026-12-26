@@ -33,7 +33,8 @@ impl Session {
     /// With a SaveValues request page that is a first use as a procedure of the report is one: the variables take the stored
     /// values (corpus pull request 2736, "RPT SVX First Use Tests" Own_StoreBetweenBuiltinAndRun, Ext_StoreBetweenExtWriteAndRun).
     pub(super) fn used_first_without_start(&mut self, inst: &Inst) -> Result<(), Signal> {
-        match self.object_saves_values(inst.borrow().object as usize) {
+        let object = inst.borrow().object as usize;
+        match self.object_saves_values(object) {
             true => self.take_stored_values(inst),
             false => Ok(()),
         }
