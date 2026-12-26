@@ -375,3 +375,37 @@ codeunit 79959 "NSP Cust Triggers"
         Row.Insert();
     end;
 }
+
+// A host without a source table with a part linked by a constant: it reads as on main.
+page 79961 "NSP Const Card"
+{
+    PageType = Card;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NSP Cust Lines")
+            {
+                ApplicationArea = All;
+                SubPageLink = Cust = const('C1');
+            }
+        }
+    }
+}
+
+codeunit 79962 "NSP Const Card Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    [Test]
+    procedure SourcelessHostWithConstLink()
+    var
+        Card: TestPage "NSP Const Card";
+    begin
+        Card.OpenEdit();
+        Card.Close();
+    end;
+}
