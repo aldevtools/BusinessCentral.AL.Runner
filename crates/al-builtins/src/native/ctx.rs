@@ -676,6 +676,10 @@ pub trait Ctx: FormatCtx {
     fn collect_error(&mut self, _info: &Value) -> bool {
         false
     }
+    /// Whether the open collecting scopes hold an Internal error a measured collection gave (`errorinfo::collected_measured`).
+    fn error_scopes_hold_measured_internal(&self) -> bool {
+        false
+    }
     /// How many `[ErrorBehavior(Collect)]` scopes are open, how many errors they hold and how many of those are Internal
     /// ones, `(open, held, held Internal)`; `(0, 0, 0)` in a context without collecting scopes.
     fn error_scopes_open_and_held(&self) -> (usize, usize, usize) {

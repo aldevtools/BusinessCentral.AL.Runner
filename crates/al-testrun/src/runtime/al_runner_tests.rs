@@ -557,8 +557,8 @@ fn on_after_test_run_of_a_failed_method_reads_the_failure_as_the_last_error() {
     );
 }
 
-// The failure text of an uncaught Internal ErrorInfo, read in OnAfterTestRun, was not measured (cell 8 of corpus PR 1674
-// could not run there; assumption `errorinfo-internal-text`): the runner keeps main's text, the braced id, there, while the
+// The failure text of an uncaught Internal ErrorInfo, read in OnAfterTestRun, was not measured (a corpus test cannot
+// run a TestRunner codeunit, see the header of corpus:"LT EIT Internal Text"): the runner keeps main's text, the braced id, there, while the
 // test's own failure text has the bare id.
 #[test]
 fn on_after_test_run_reads_main_text_for_an_uncaught_internal_error_info() {
