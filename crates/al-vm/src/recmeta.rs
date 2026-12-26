@@ -946,8 +946,8 @@ impl Session {
                 let group = rec.borrow().filter_group;
                 let pk = &rec_filter_fields(t, rec.borrow().key);
                 let mut r = rec.borrow_mut();
-                r.filters.retain(|f| !(pk.contains(&f.field) && f.group == group));
                 for &p in pk {
+                    r.filters.remove_key(p, group);
                     let v = r.fields[p].clone();
                     r.filters.push(al_builtins::filter::FieldFilter {
                         equal_ends: None,
@@ -1084,7 +1084,7 @@ impl Session {
         };
         self.move_blobs(table, &mut d.fields, None, how, holder)?;
         Session::blobs_of_other_record(&d, &src.borrow().fields);
-        d.filters = s.filters;
+        d.filters.assign(s.filters);
         // The page's view mark comes over with Record.Copy (`R.Copy(PageRec)`, corpus PR 1622 ConsistentGuardedRunPageConst.al
         // :945-:1020), not with RecordRef.Copy; `s` is a clone, which never carries it (`PageViewMark`).
         d.page_view = match by_record {

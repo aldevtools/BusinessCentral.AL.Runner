@@ -284,6 +284,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `lock_table_wait.rs`: Errors LockTable raises before it locks. Entry: `lock_table_wait_check`.
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
+- `query_captions.rs`: Captions of query columns. Entry: `column_caption`.
 - `query_group_key.rs`: Whole group key of an aggregated query, compared at the scan. Entry: `ScanKeys::of`.
 - `platform/` (35 files): Platform system table rows. Entry: `Providers`.
 - `queries.rs`: Query objects. Entry: `query_op`.
@@ -295,7 +296,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `records/transfer_errors.rs`: The errors of a failing TransferFields.
 - `records.rs`: Record.* on the store: Insert, Modify, Delete, Get. Entry: `record_op`.
 - `get_key_value.rs`: `Record.Get` key values. Entry: `get_key`.
-- `records/` (67 files): `blob_in_hand.rs`: whether CalcFields keeps an unsaved Blob. `changed_system_id.rs`: Modify or Rename with a changed SystemId. `non_member_filter.rs`: SetFilter with a non-member. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId. `no_company.rs`.
+- `records/` (68 files): `blob_in_hand.rs`: whether CalcFields keeps an unsaved Blob. `changed_system_id.rs`: Modify or Rename with a changed SystemId. `non_member_filter.rs`: SetFilter with a non-member. `caption.rs`: table caption, `Get(RecordId)` error text. `xrec_operation.rs`: xRec shapes. `followed_target.rs`: failed Inserts. `running_ops.rs`. `insert_buffer.rs`: the insert queue. `stale.rs`: row versions. `system_id_unique.rs`: unique SystemId. `no_company.rs`. `handed_back.rs`: the mark of a record a closed page handed back.
 - `refs.rs`: `RecordRef`, `FieldRef` and `KeyRef` on the VM. Entry: `record_ref_value`.
 - `key_enabled.rs`: is a key with Enabled = false disabled. Entry: `key_enabled`.
 - `unopened_refs.rs`: Members of a RecordRef that is not open… Entry: `record_not_open`.

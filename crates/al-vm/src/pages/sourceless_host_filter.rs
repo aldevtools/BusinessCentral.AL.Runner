@@ -1,7 +1,8 @@
 //! A TestPage filter on a part whose host page has no source table (al-runner issue 11239). The gates that compare a filtered
-//! part against measured shapes read the host's Rec, which such a host has none of. The one shape corpus PRs 2587, 2656 and 2726 measure
+//! part against measured shapes read the host's Rec, which such a host has none of. The one shape corpus PRs 2587, 2656, 2726 and 2851 and 2893 measure
 //! and the runner gives BC's values on runs the ordinary path, under an assumption; every other one is refused. Entry
-//! points: `Session::sourceless_host_filter` (by `measured_reread`) and `refuse_sourceless_host_filter` (by `served`); `refuse_after_sourceless_host_filter` (by `refuse_after_pinned_end`); `sourceless_view_blank_line`
+//! points: `sourceless_filter_on_empty_part` (by `served`), `refilled_after_empty_look` (the SetFilter after it),
+//! `sourceless_key_right_after_action`, `Session::sourceless_host_filter` (by `measured_reread`) and `refuse_sourceless_host_filter` (by `served`); `refuse_after_sourceless_host_filter` (by `refuse_after_pinned_end`); `sourceless_view_blank_line`
 //! (by a part's Next; al-runner issue 11310), `sourceless_view_blank_insert` and `next_after_blank_insert` (a write on
 //! that line; al-runner issue 11830).
 
@@ -44,7 +45,7 @@ impl Session {
     }
 
     /// Call `call` of the test after the gate served a filter, on the host (`st` is the root) or on its part. The cells
-    /// only Close the host then; on the part they go on as `ProbeCalls` says and read a value once First ran.
+    /// only Close the host then, or run the refill after a filter on the empty part; on the part they go on as `ProbeCalls` says and read a value once First ran.
     pub(super) fn refuse_after_sourceless_host_filter(
         &self,
         st: &St,
@@ -55,11 +56,17 @@ impl Session {
         let calls = root.borrow().probe_calls;
         let measured = if part.is_none() {
             call == TestCall::Page(PageMethod::Close)
+                || (calls == ProbeCalls::UnfilledLooked && call == TestCall::Other(PageMethod::Invoke))
         } else if Session::call_reads_row(call) {
             // The cells read one column: a Code field outside the primary key, shown after a move.
             matches!(
                 calls,
-                ProbeCalls::Looking(Round::Second) | ProbeCalls::Empty | ProbeCalls::Looked(Round::Second)
+                ProbeCalls::UnfilledFirst
+                    | ProbeCalls::UnfilledLooked
+                    | ProbeCalls::Found(Round::Second)
+                    | ProbeCalls::Looking(Round::Second)
+                    | ProbeCalls::Empty
+                    | ProbeCalls::Looked(Round::Second)
             ) && matches!(control, Some(ControlTarget::Control(read))
                 if matches!(page_of(&self.engine(), st).controls[*read].binding,
                     ir::Binding::Field(f) if Some(f) == self.shown_column(st)))
@@ -117,12 +124,7 @@ impl Session {
         {
             return false;
         }
-        let engine = self.engine();
-        let repeater = page_of(&engine, st)
-            .controls
-            .iter()
-            .any(|c| c.kind == ir::ControlKind::Repeater);
-        drop(engine);
+        let repeater = self.has_repeater(st);
         let rec = self.page_rec(st);
         let Ok(table) = self.table(&rec) else {
             return false;
@@ -349,6 +351,101 @@ impl Session {
                 })
     }
 
+    /// The quiet temporary part with one shown column the cells filter and sort.
+    fn sourceless_part_measured(&mut self, st: &St) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let temporary = rec.borrow().temporary;
+        Ok(temporary && self.shown_column(st).is_some() && self.table_runs_no_trigger(table.object as usize))
+    }
+
+    /// The test's filter on a part that has no row yet, its first call on an OpenView host without a source table: BC
+    /// finds no row, and the filter after the refill finds its row (corpus PR 2587, NoSrcHostPartFilter.al
+    /// "LT NSPF Test"/ViewHost_FilterWithoutActionBefore_PartEmptyUntilRefill, NoSrcHostPartFilter.al:383). Answers whether it is that shape.
+    pub(super) fn sourceless_filter_on_empty_part(&mut self, host: &St, st: &St) -> Result<bool, Signal> {
+        let shown = self.shown_column(st);
+        let typed = {
+            let rec = self.page_rec(st);
+            let r = rec.borrow();
+            matches!(r.filters.as_slice(), [f] if f.group == 0 && Some(f.field) == shown && one_value(&f.expr))
+        };
+        // At `Start` no action ran, so the temporary part of these quiet pages has no row.
+        if !typed
+            || host.borrow().probe_calls != ProbeCalls::Start
+            || !self.sourceless_host_pages_shape(host, st)
+            || !self.has_repeater(st)
+            || !self.sourceless_part_measured(st)?
+        {
+            return Ok(false);
+        }
+        assume(Assumption::SourcelessHostPartFilter);
+        let mut h = host.borrow_mut();
+        h.probe_calls = ProbeCalls::Unfilling;
+        h.sourceless_filter_served = true;
+        Ok(true)
+    }
+
+    /// The host of part `st` when the running SetFilter follows the refill after the look at the empty part. The view it
+    /// left held no row, so no refresh waits and `measured_reread` is not reached (NoSrcHostPartFilter.al:383).
+    pub(super) fn refilled_after_empty_look(st: &St) -> Option<St> {
+        let host = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade())?;
+        let refilled = host.borrow().probe_calls == ProbeCalls::Refilled;
+        refilled.then_some(host)
+    }
+
+    /// SetCurrentKey as the first part call after the second action, on a part whose view its refill left: BC sorts the
+    /// refilled rows (corpus PR 2587, NoSrcHostPartFilter.al:438 "LT NSPF Test"/EditHost_KeyRightAfterSecondAction_PartSortsByComponent).
+    /// The calls after it go on as after a served filter. Answers whether it is that shape.
+    pub(super) fn sourceless_key_right_after_action(
+        &mut self,
+        st: &St,
+        m: PageMethod,
+        args: &[Value],
+    ) -> Result<bool, Signal> {
+        let Some(host) = st.borrow().host.as_ref().and_then(|(h, _)| h.upgrade()) else {
+            return Ok(false);
+        };
+        if m != PageMethod::SetCurrentKey
+            || host.borrow().host.is_some()
+            || self.has_source(&host)
+            || !host.borrow().test_open_edit()
+            || host.borrow().probe_calls != ProbeCalls::Acted(Round::Second)
+            || !self.sourceless_host_pages_measured(&host, st)
+            || !self.has_repeater(st)
+            || !self.sourceless_part_measured(st)?
+        {
+            return Ok(false);
+        }
+        // The cells name the shown column alone, and its key has no other field.
+        let shown = self.shown_column(st);
+        if !matches!(args, [Value::Integer(p)] if Some(*p as usize) == shown) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let reset = {
+            let r = rec.borrow();
+            r.filters.is_empty()
+                && r.key == 0
+                && r.ascending
+                && r.adhoc.is_none()
+                && r.field_descending == 0
+                && !r.marked_only
+        };
+        // However many rows the refill left, none too (NoSrcHostPartKeyAfterRefill.al:183-288), and a row written after
+        // its Update too: the key reads the table as it is then (:316, :349; only a late insert is measured).
+        let table = self.table(&rec)?;
+        let wanted: Vec<usize> = shown.into_iter().collect();
+        let own_key = self
+            .first_key_starting_with(table.object, &table.keys, &wanted)
+            .is_some_and(|k| table.keys[k][..] == wanted[..]);
+        let reset = reset && own_key;
+        if reset {
+            assume(Assumption::SourcelessHostPartFilter);
+            host.borrow_mut().sourceless_filter_served = true;
+        }
+        Ok(reset)
+    }
+
     /// The column the cells filter, sort and read: the part's one field control, on a stored Code field outside the
     /// primary key (NoSrcHostPartFilter.al:166).
     fn shown_column(&self, st: &St) -> Option<usize> {
@@ -377,7 +474,10 @@ impl Session {
 
     fn sourceless_host_filter_measured(&mut self, host: &St, st: &St) -> Result<bool, Signal> {
         // The probes' calls up to the running SetFilter: an action, a filter and a look, a second action.
-        let calls_measured = host.borrow().probe_calls == ProbeCalls::Acted(Round::Second);
+        let calls_measured = matches!(
+            host.borrow().probe_calls,
+            ProbeCalls::Acted(Round::Second) | ProbeCalls::Refilled
+        );
         if !self.sourceless_host_pages_measured(host, st) || !calls_measured {
             return Ok(false);
         }
@@ -410,7 +510,8 @@ impl Session {
         }
         // A value filter over a part without a row is measured by no cell.
         if rec.borrow().filters.is_empty() {
-            return Ok(true);
+            // The cell with the empty part filters to a value there, it clears none.
+            return Ok(host.borrow().probe_calls != ProbeCalls::Refilled);
         }
         let all = Rc::new(RefCell::new(rec.borrow().clone()));
         all.borrow_mut().filters.clear();
@@ -423,6 +524,15 @@ impl Session {
     /// The two pages of the measured shape, and the part's Update that left its view: asked from a host action, with
     /// `false`.
     fn sourceless_host_pages_measured(&mut self, host: &St, st: &St) -> bool {
+        st.borrow().left_view_asked_by == HostStep::Action
+            && !st.borrow().saving_update_asked
+            // No cell's host asks an Update of its own.
+            && host.borrow().updates_asked == 0
+            && self.sourceless_host_pages_shape(host, st)
+    }
+
+    /// The two pages of the measured shape, whatever the calls since the open.
+    fn sourceless_host_pages_shape(&mut self, host: &St, st: &St) -> bool {
         let engine = self.engine();
         let page_type = |page: &St| engine.object_facts[page.borrow().object as usize].page_type.clone();
         // No trigger but the actions', and no control property but the ones the probe's controls declare.
@@ -450,10 +560,6 @@ impl Session {
             && parts == 1
             && !self.part_linked(st)
             && page_type(st) == Some(ir::PageType::Other("listpart".into()))
-            && st.borrow().left_view_asked_by == HostStep::Action
-            && !st.borrow().saving_update_asked
-            // No cell's host asks an Update of its own.
-            && host.borrow().updates_asked == 0
             && self.page_declares_within(host, &[], &[])
             && self.page_declares_within(st, &[], &["sourcetabletemporary"])
             && quiet(host)
@@ -462,9 +568,10 @@ impl Session {
                 .iter()
                 .all(|c| c.kind != ir::ControlKind::Field)
             && quiet(st)
-            && page_of(&engine, st).controls.iter().all(|c| {
-                c.kind != ir::ControlKind::Field || matches!(c.binding, ir::Binding::Field(_))
-            })
+            && page_of(&engine, st)
+                .controls
+                .iter()
+                .all(|c| c.kind != ir::ControlKind::Field || matches!(c.binding, ir::Binding::Field(_)))
     }
 }
 
@@ -548,10 +655,20 @@ pub enum Round {
 pub enum ProbeCalls {
     #[default]
     Start,
+    /// The running call filters a part that has no row yet (`sourceless_filter_on_empty_part`). The cell then makes one
+    /// First and one Next, which answer No, one action and a SetFilter, and goes on as the second look does.
+    Unfilling,
+    Unfilled,
+    UnfilledFirst,
+    UnfilledLooked,
+    /// The action after that look: the running SetFilter is gated as the second one of the other cells.
+    Refilled,
     Acted(Round),
     Filtered(Round),
     Ordered(PageMethod),
-    /// First found a row, and every Next since did.
+    /// First found a row.
+    Found(Round),
+    /// A Next since found one, and every one after it did.
     Looking(Round),
     /// The second look's First answered No: one Next, which answers No, ends it.
     Empty,
@@ -573,14 +690,24 @@ impl ProbeCalls {
             // The open itself.
             (Start, false, TestCall::Page(M::OpenEdit | M::OpenView)) => Start,
             (Start, false, TestCall::Other(M::Invoke)) => Acted(Round::First),
-            // Also a First alone, as in the reporter's repro of issue 11239.
-            (Looking(Round::First) | Looked(Round::First), false, TestCall::Other(M::Invoke)) => Acted(Round::Second),
+            (Unfilling, true, TestCall::Other(M::SetFilter)) => Unfilled,
+            (Unfilled, true, TestCall::Page(M::First)) if no => UnfilledFirst,
+            (UnfilledFirst, true, TestCall::Page(M::Next)) if no => UnfilledLooked,
+            (UnfilledLooked, false, TestCall::Other(M::Invoke)) => Refilled,
+            (Refilled, true, TestCall::Other(M::SetFilter)) => Filtered(Round::Second),
+            // Wherever the first look ended, First alone too (NoSrcHostPartRefillGaps.al:191, :219, :249).
+            (Found(Round::First) | Looking(Round::First) | Looked(Round::First), false, TestCall::Other(M::Invoke)) => {
+                Acted(Round::Second)
+            }
             (Acted(round), true, TestCall::Other(M::SetFilter)) => Filtered(round),
             (Filtered(Round::Second), true, TestCall::Other(by @ (M::SetCurrentKey | M::Ascending))) => Ordered(by),
+            (Acted(Round::Second), true, TestCall::Other(M::SetCurrentKey)) => Ordered(M::SetCurrentKey),
             (Filtered(Round::Second) | Ordered(_), true, TestCall::Page(M::First)) if no => Empty,
             (Empty, true, TestCall::Page(M::Next)) if no => Looked(Round::Second),
-            (Filtered(round), true, TestCall::Page(M::First)) if !no => Looking(round),
-            (Ordered(_), true, TestCall::Page(M::First)) => Looking(Round::Second),
+            (Filtered(round), true, TestCall::Page(M::First)) if !no => Found(round),
+            (Ordered(_), true, TestCall::Page(M::First)) => Found(Round::Second),
+            (Found(round), true, TestCall::Page(M::Next)) if no => Looked(round),
+            (Found(round), true, TestCall::Page(M::Next)) => Looking(round),
             (Looking(round), true, TestCall::Page(M::Next)) if no => Looked(round),
             (Looking(round), true, TestCall::Page(M::Next)) => Looking(round),
             _ => Broken,
