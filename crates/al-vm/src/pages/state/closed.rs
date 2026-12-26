@@ -239,6 +239,7 @@ closed_check! {
     left_view_row_held: !*left_view_row_held,
     saving_update_asked: !*saving_update_asked,
     sourceless_filter_served: !*sourceless_filter_served,
+    blank_insert: blank_insert.is_none(),
     probe_calls: *probe_calls == Default::default(),
     probe_call: probe_call.is_none(),
     test_writes: test_writes.is_empty(),
