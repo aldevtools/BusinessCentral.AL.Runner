@@ -2161,7 +2161,7 @@ pub struct ErrorInfoState {
     pub collected_field_error: Option<String>,
     /// Set only on the copy the collection of an Internal ErrorInfo collects (al-builtins
     /// `errorinfo::collect_internal`, from `Error` and `TestField`); every copy keeps it.
-    pub collected_internal: Option<CollectedInternal>,
+    pub collected_internal: Option<Box<CollectedInternal>>,
 }
 
 /// What the collection of an Internal ErrorInfo gave: the collected Message (bare id), and the Message main

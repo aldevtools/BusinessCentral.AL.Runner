@@ -484,11 +484,11 @@ fn collect_internal(s: &mut ErrorInfoState, id: &str, main_message: String, pinn
         Some(before) => before.message.clone(),
         None => collected_text(id),
     };
-    s.collected_internal = Some(CollectedInternal {
+    s.collected_internal = Some(Box::new(CollectedInternal {
         message: s.message.clone(),
         main_message,
         pinned: pinned.then(|| pinned_values(s)),
-    });
+    }));
 }
 
 /// The properties a pinned shape may have beside its Message.
