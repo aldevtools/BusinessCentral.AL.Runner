@@ -28,7 +28,7 @@ const HELPERS: &str = "
 [TryFunction] local procedure VarDoc() var P: Page \"MHC Doc\"; begin P.RunModal(); end;
 [TryFunction] local procedure StaticDoc() begin Page.RunModal(Page::\"MHC Doc\"); end;
 [TryFunction] local procedure StaticPartCard() begin Page.RunModal(Page::\"MHC Part Card\"); end;
-local procedure Seed() var R: Record \"MHC Row\"; begin R.Id := 1; R.Insert(); Commit(); end;
+local procedure Seed() var R: Record \"MHC Row\"; begin R.Id := 1; if R.Insert() then; Commit(); end;
 [TryFunction] local procedure StaticCard() begin Page.RunModal(Page::\"MHC Card\"); end;
 [TryFunction] local procedure StaticDialog() begin Page.RunModal(Page::\"MHC Dialog\"); end;
 local procedure Check(Ok: Boolean; Id: Integer) begin
