@@ -976,7 +976,7 @@ codeunit 50110 "ANS Tests"
     var
         P: TestPage "ANS List";
     begin
-        Seed('10000i 20000i');
+        Seed('+10000 +20000');
         P.OpenEdit();
         P.First();
         P.New();
