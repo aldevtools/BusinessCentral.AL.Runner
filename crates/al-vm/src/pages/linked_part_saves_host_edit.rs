@@ -43,7 +43,7 @@ use al_builtins::page_op::PageMethod;
 
 impl Session {
     /// Whether call `m` on `target` of part `child` (on the part itself when `target` is `None`) is a first call corpus PRs
-    /// 2245, 2508 and 2723 measure saving the edit of `host`, every fact the cells hold by equality:
+    /// 2245, 2508, 2723 and 2858 measure saving the edit of `host`, every fact the cells hold by equality:
     /// - the call: Visible(), Editable(), First(), Last() or New() of the part, or Value() of a field of it
     ///   (`*_Linked_*_Part{Visible,Editable,First,Last,New}`, `*_Linked_*_ColumnValue`). A field read on a Document keeps
     ///   `first_part_access`'s pinned save (corpus:"LT QI SP Tests"/QI_HostPlain_ChangedValue), so it is not taken here;
@@ -166,7 +166,7 @@ impl Session {
     }
 
     /// Whether the test's calls on `host` and its part `child` since the host opened are those of a route corpus PRs 2245,
-    /// 2508 and 2723 measure, the running call on the part last:
+    /// 2508, 2723 and 2858 measure, the running call on the part last:
     /// - OpenNew, then one SetValue of a field control of the host, which inserted the row OpenNew started
     ///   (`*_Linked_OpenNew_*`: `PageMode::New`, `draft_from_open`);
     /// - OpenEdit on the stored host, then that SetValue (`*_Linked_OpenEdit_HostRow_*`: `PageMode::Edit` on a row neither
