@@ -396,7 +396,7 @@ codeunit 78473 "CRD Lookup Tests"
         Seed(3);
         Pg.LookupMode(true);
         asserterror Pg.RunModal();
-        Seen('close=GB QB XB; error=The RunModal procedure could not close the page 78473 as it has already been closed.; code=TestCodeUnit');
+        Seen('close=GB QB XB; error=The RunModal procedure could not close the page 78493 as it has already been closed.; code=TestCodeUnit');
     end;
 
     [Test]
@@ -407,7 +407,7 @@ codeunit 78473 "CRD Lookup Tests"
     begin
         Seed(3);
         asserterror Pg.RunModal();
-        Seen('close=GB QB XB; error=The RunModal procedure could not close the page 78473 as it has already been closed.; code=TestCodeUnit');
+        Seen('close=GB QB XB; error=The RunModal procedure could not close the page 78493 as it has already been closed.; code=TestCodeUnit');
     end;
 
     [Test]
