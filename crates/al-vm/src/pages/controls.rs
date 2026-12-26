@@ -38,10 +38,11 @@ impl Session {
         let expanded = st.borrow().expanded.clone();
         // A control write ends the shape `next_held_row_read` reads in (`set_value_reading_held_row` read before this).
         st.borrow_mut().next_held_row = None;
+        let row_before = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());
+        let dirty_before = st.borrow().dirty;
         // The row a part held before this write (`part_refresh_find_forward.rs` compares it with the row after).
-        let was_dirty = st.borrow().dirty;
-        let held_row = self.has_source(st).then(|| self.page_rec(st).borrow().fields.to_vec());
-        st.borrow_mut().row_before_write = held_row.clone().filter(|_| st.borrow().host.is_some());
+        let held_row = row_before.clone().filter(|_| st.borrow().host.is_some());
+        st.borrow_mut().row_before_write = held_row;
         let writes_before = self.write_mark().0;
         let r = match (
             self.control_set_value_now(st, idx, args),
@@ -50,6 +51,9 @@ impl Session {
             (Ok(_), Some(failed_insert)) => Err(failed_insert),
             (r, _) => r,
         };
+        if let Some(before) = &row_before {
+            self.note_set_value(st, dirty_before, before);
+        }
         if let (Ok(_), Some(held)) = (&r, refill_held) {
             if !st.borrow().refresh.asked()
                 && self.temp_refill_shape_or_tree(st)
@@ -62,8 +66,8 @@ impl Session {
             self.page_code_ran(st)?;
         }
         if r.is_ok() && st.borrow().dirty && !st.borrow().draft {
-            let changed = (was_dirty && st.borrow().set_value_changed)
-                || held_row.is_some_and(|before| !Self::same_values(&before, &self.page_rec(st).borrow().fields));
+            let changed = (dirty_before && st.borrow().set_value_changed)
+                || row_before.is_some_and(|before| !Self::same_values(&before, &self.page_rec(st).borrow().fields));
             let mut s = st.borrow_mut();
             s.set_value_held = true;
             s.set_value_changed = changed;
@@ -244,7 +248,7 @@ impl Session {
         rec_bound: bool,
         own_onvalidate: bool,
         empty_view: bool,
-        start: ValidateStart,
+        mut start: ValidateStart,
     ) -> Result<(), Signal> {
         let saved = std::mem::take(&mut st.borrow_mut().save_record_called);
         let update_asked = st.borrow().refresh.asked();
@@ -252,10 +256,15 @@ impl Session {
             self.defer_lookup_refresh(st);
         }
         let part_updates = Self::part_updates_in_validate(st);
+        if own_onvalidate {
+            self.note_parts_moved_by_code(&start)?;
+            self.read_parts_turned_visible(st, &mut start)?;
+        }
         self.refresh_after_control_validate(st, idx, empty_view, update_asked)?;
         if own_onvalidate {
             self.relink_parts_after_validate(st)?;
             self.refill_parts_after_host_validate(st, idx, &part_updates, update_asked || saved)?;
+            self.read_parts_that_asked_update(st, &part_updates, &mut start)?;
         }
         if saved && !update_asked && rec_bound {
             self.reread_parts_after_host_save_record(st)?;

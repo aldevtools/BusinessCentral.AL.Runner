@@ -67,6 +67,8 @@ impl Session {
         st.borrow_mut().left_view_asked_by = Default::default();
         st.borrow_mut().part_kept_view = Default::default();
         st.borrow_mut().part_open_row = None;
+        st.borrow_mut().onopenpage_left_a_row = false;
+        st.borrow_mut().onopenpage_asked_one_update = false;
         st.borrow_mut().part_first_fill = None;
         st.borrow_mut().open_read_asks.clear();
         st.borrow_mut().test_writes = Vec::new();
@@ -174,6 +176,7 @@ impl Session {
             child.borrow_mut().part_first_fill = Some(self.tx.write_counts.all - writes);
             self.note_part_opened_view(&child);
             self.note_part_open_row(&child);
+            self.note_part_left_a_row(&child)?;
         }
         Ok(())
     }
@@ -1264,10 +1267,7 @@ impl Session {
                     return Ok(());
                 }
             }
-            let mut r = rec.borrow_mut();
-            r.filters
-                .retain(|f| !(f.group == LINK_GROUP && fields.contains(&f.field)));
-            r.filters.extend(fresh);
+            self.replace_link_filters(child, &fields, fresh);
         }
         // A part linked by field(filter(...)) that stands on a row is read again from that row, `=><` as a page opened
         // on a record (corpus:"LT Y37 LF Tests"/LT_C311_Link_HostFlowFilter `LP.c A2` after the host's filter left B2
@@ -2703,14 +2703,17 @@ impl Session {
         Ok(x)
     }
 
-    /// Saves what was typed into the rows the parts stand on.
-    pub(super) fn save_parts(&mut self, st: &St) -> Result<(), Signal> {
+    /// Saves what was typed into the rows the parts stand on. `handler_close`: `Some(true)` when every part keeps the save error
+    /// of an unwritten Blob (`close_with`), `Some(false)` for a TestPage.Close() in a ModalPageHandler, where only a part whose
+    /// own close has an extension trigger or a subscriber keeps it.
+    pub(super) fn save_parts(&mut self, st: &St, handler_close: Option<bool>) -> Result<(), Signal> {
         let parts = st.borrow().parts.clone();
         for (_, child) in parts {
             // A part whose ModifyAllowed is false with a typed row: the Close raises `Page cannot be saved.` (TestWrapped), as for a
             // page of its own (corpus:"LT Y80 Modify Denied Tests" Y80_MD_Doc_PartSet_HostNext `close`; needs corpus bump).
             if child.borrow().open {
-                self.close_denied_modify(&child)?;
+                let keep = handler_close.is_some_and(|host| host || self.modal_veto_unpinned(&child));
+                self.close_denied_modify(&child, keep)?;
                 self.reread_part_at_close(&child)?;
                 self.save_row(&child)?;
             }

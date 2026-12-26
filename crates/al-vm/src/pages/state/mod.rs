@@ -652,6 +652,12 @@ pub struct PageState {
     /// The page's source is temporary and its OnOpenPage left Rec as it stood before (key, order, filters and row): the row
     /// was set before the open, for example by a procedure of the page variable (see `rec_moved_by_onopenpage`).
     pub onopenpage_kept_rec: bool,
+    /// The page is a part over a temporary source with OnOpenPage and OnFindRecord whose Rec named a stored row when its
+    /// OnOpenPage ended (`part_open_pins.rs` `open_cell_first_read_forward`).
+    pub onopenpage_left_a_row: bool,
+    /// Such a part whose OnOpenPage asked its own `CurrPage.Update(false)` once (`part_refill_at_open.rs`
+    /// `refill_part_asked_at_open`).
+    pub onopenpage_asked_one_update: bool,
     /// Until the page has its first row, a Card's Rec as it stood when OnOpenPage started; and whether OnOpenPage left Rec on
     /// another primary key (`handed_moved.rs`).
     pub rec_before_onopenpage: Option<Rc<RefCell<RecordState>>>,
@@ -772,6 +778,8 @@ pub struct PageState {
     /// With `set_value_held`: one of those SetValue changed the row, also when a later one set it back
     /// (`part_call_stores_pending.rs` `holds_stored_values`).
     pub set_value_changed: bool,
+    /// While the row is dirty: a SetValue changed a value of Rec since the row was read (`Session::note_set_value`).
+    pub set_value_changed_rec: bool,
     /// The row an OnModifyRecordEvent subscriber refused to save (AllowModify false): the page does not save it again; another
     /// edit saved after it is not pinned (al-vm pages/draft.rs `save_row`).
     pub modify_vetoed: Option<Vec<Value>>,
@@ -1019,6 +1027,8 @@ pub struct PageState {
     /// On a host without a source table: the gate served a filter on its part (`pages/sourceless_host_filter.rs`), so the
     /// later calls on both are limited to the probes'.
     pub sourceless_filter_served: bool,
+    /// The test wrote the blank line of the part of such a host, on the top page.
+    pub blank_insert: Option<crate::pages::sourceless_host_filter::BlankInsert>,
     /// How far the test's calls since the open follow those probes, and the running call (on a part?), on the top page.
     pub probe_calls: crate::pages::sourceless_host_filter::ProbeCalls,
     pub probe_call: Option<(bool, crate::pages::pinned_shape::TestCall)>,
@@ -1783,11 +1793,16 @@ impl PageState {
     }
 
     /// The test's `TestFilter.SetFilter` set `expr` on field `field` with `text` (`None`: it took the field's filter off).
-    pub(crate) fn note_test_filter(&mut self, field: usize, typed: Option<(String, al_builtins::filter::FilterExpr)>) {
+    pub(crate) fn note_test_filter(&mut self, field: usize, typed: Option<TypedFilter>) {
         self.test_filter_named = Some(field);
         self.test_filters.retain(|t| t.field != field);
-        if let Some((text, expr)) = typed {
-            self.test_filters.push(TestTypedFilter { field, text, expr });
+        if let Some((text, shown, expr)) = typed {
+            self.test_filters.push(TestTypedFilter {
+                field,
+                text,
+                shown,
+                expr,
+            });
         }
     }
 
@@ -1839,6 +1854,7 @@ impl PageState {
         self.next_answered_no = false;
         self.test_filter_named = None;
         self.sourceless_filter_served = false;
+        self.blank_insert = None;
         self.probe_calls = Default::default();
         self.probe_call = None;
         self.saving_update_asked = false;
@@ -1957,12 +1973,17 @@ impl OpenEditable {
     }
 }
 
+/// The text the test typed, what GetFilter reads instead of it, and the filter it set (`TestTypedFilter`).
+type TypedFilter = (String, Option<String>, al_builtins::filter::FilterExpr);
+
 /// A filter the test's `TestFilter.SetFilter` put on a field (`PageState::test_filters`).
 #[derive(Debug, Clone)]
 pub struct TestTypedFilter {
     pub field: usize,
     /// The text the test typed.
     pub text: String,
+    /// What GetFilter reads instead of the filter's own text (`EnumText::Replace`).
+    pub shown: Option<String>,
     /// The filter that text set (filter group 0).
     pub expr: al_builtins::filter::FilterExpr,
 }

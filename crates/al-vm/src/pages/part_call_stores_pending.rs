@@ -331,7 +331,12 @@ impl Session {
     /// When the host's save raises, the parts are stored all the same and Close raises the host's error (E_Card_Held_FAIL_LinesSetValue,
     /// E_Card_HeldSibling_NameFAIL). A key typed again in a new host the part call inserted is dropped: the stored row keeps its
     /// key (C_Card_HeldNewHost_LinesSetValue).
-    pub(super) fn close_saves_held_edit_first(&mut self, st: &St, test_close: bool) -> Result<bool, Signal> {
+    pub(super) fn close_saves_held_edit_first(
+        &mut self,
+        st: &St,
+        test_close: bool,
+        handler_close: Option<bool>,
+    ) -> Result<bool, Signal> {
         let pending: Vec<St> = {
             let h = st.borrow();
             let parts = h.parts.iter().map(|(_, c)| c.clone());
@@ -353,7 +358,7 @@ impl Session {
         let Err(Signal::Error(e)) = saved else {
             return saved.map(|()| true);
         };
-        if !test_close || matches!(self.save_parts(st), Err(Signal::Error(_))) {
+        if !test_close || matches!(self.save_parts(st, handler_close), Err(Signal::Error(_))) {
             return unsupported(
                 "a Close that stores a host edit and then a row of a part, where the host's save raises an error, other than \
                  TestPage.Close() with parts that store (not pinned)",
