@@ -8,7 +8,7 @@ SetViewMalformedSpelling => {
         cases: &[
             r#"corpus-pr2834:"REC SetView Kinds Tests""#,
             r#"corpus-pr2877:"REC SetView Rule Tests""#,
-            r#"corpus-pr2877:"REC SetView Digits Tests""#,
+            r#"corpus-pr2920:"REC SetView Digits Tests""#,
         ],
         since: "2026-12-25",
     },
