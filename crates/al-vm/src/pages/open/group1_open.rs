@@ -36,7 +36,7 @@ impl Session {
             return Ok(false);
         }
         let table = self.table(rec)?;
-        Ok(Self::key_is_blank(rec, &table)?)
+        Self::key_is_blank(rec, &table)
     }
 
     /// The opens measured on BC 28.5 (corpus PR 2583): a List with a repeater or a Card without one that AL code runs, answered
