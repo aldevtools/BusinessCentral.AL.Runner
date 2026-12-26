@@ -2,7 +2,10 @@
 //! `lower/evaluate_id.rs`), without a number or with number 0, in an en-US session: a short US date with a time after it, and
 //! the last error a rejected text leaves when the result is used (corpus:"FE ShortUsDate Tests"; al-runner issues 8643 and
 //! 8644). The cells [`pinned`] leaves out rest on assumption `evaluate-date-variable-time-dropped`; where the readers of
-//! `evaluate.rs` reject the text too ([`readers_answer`]), only the last error does, and the statement form is theirs. Every other
+//! `evaluate.rs` reject the text too ([`readers_answer`]), only the last error does, and the statement form is theirs. Excepted
+//! are the cells `first_probe` names there, whose result rests on the entry too: ` 12:00 PM` after a date that names no day, with
+//! a day from 01 to 31; and, but for such a date, into a DateTime `mm/dd/yy` with ` 13:00 PM`, ` 25:00` or `T12:00`, and into a
+//! Date `mm/dd/yy` with every tail but ` 25:00`, and `m/d/yy` and `mm/dd/yyyy` with ` 12:00 PM` or ` 1:20 AM`. Every other
 //! text, target, number and language keeps those readers. Entry points: `measured`, `read` (by `evaluate_with_max`).
 
 use super::{Parsed, date, datetime};
