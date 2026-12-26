@@ -90,12 +90,22 @@ impl Session {
     /// `Ascending` with the order the list already has reads no row on a plain List
     /// (TestPageListReads_DescTwice `step2`, TestPageListReads_AscNoChange `step1`). A second `SetCurrentKey` with the
     /// same key reads them again (TestPageListReads_SortTwice).
-    pub(super) fn keeps_rows_at_same_order(&self, st: &St, before: (usize, bool)) -> bool {
-        let keeps = self.order_of(st) == before && self.is_plain_list(st);
+    /// The cells stand on the first row of the view with nothing to save; any other state reads as on main.
+    pub(super) fn keeps_rows_at_same_order(&mut self, st: &St, before: (usize, bool)) -> Result<bool, Signal> {
+        let still = {
+            let s = st.borrow();
+            s.cursor == Cursor::Row && !s.draft && !s.dirty
+        };
+        if !still || self.order_of(st) != before || !self.is_plain_list(st) {
+            return Ok(false);
+        }
+        let rec = self.page_rec(st);
+        let key = self.row_key(&rec)?;
+        let keeps = self.stands_on_first_of_view(st, &rec, &key)?;
         if keeps {
             assume(Assumption::PlainListReads);
         }
-        keeps
+        Ok(keeps)
     }
 
     /// Whether a GoToKey came back to the row the page read last: the action then reads it once
