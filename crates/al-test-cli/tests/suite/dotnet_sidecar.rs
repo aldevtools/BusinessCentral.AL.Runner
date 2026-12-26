@@ -2275,10 +2275,10 @@ fn the_formatting_is_at_start_until_al_changes_the_culture_or_its_formats_and_ag
     sess.close();
 }
 
-/// The culture of a report trigger's region ends with the trigger, except where AL code set another one meanwhile, and a session
-/// that ends inside the trigger leaves a clean process.
+/// The culture of a report's region ends with the report, except where AL code set another one meanwhile, and a session that ends
+/// inside the report leaves a clean process.
 #[test]
-fn a_region_culture_ends_with_its_trigger_and_with_its_session() {
+fn a_region_culture_ends_with_its_report_and_with_its_session() {
     let Some(h) = reuse_host() else { return };
     let culture_type = st("System.Globalization.CultureInfo");
     let name = |sess: &mut dyn al_host::dotnet::DotNetSession| {
@@ -2294,6 +2294,8 @@ fn a_region_culture_ends_with_its_trigger_and_with_its_session() {
     assert_eq!(name(&mut *a), DotNetValue::Str("de-DE".into()));
     a.set_region_culture(Some("en-GB")).unwrap();
     assert_eq!(name(&mut *a), DotNetValue::Str("en-GB".into()));
+    let refused = a.set_region_culture(Some("pl-PL")).unwrap_err().to_string();
+    assert!(refused.contains("'pl-PL' is not measured"), "{refused}");
     a.set_region_culture(None).unwrap();
     assert!(
         a.formatting_at_start(),

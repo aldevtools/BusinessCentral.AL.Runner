@@ -67,12 +67,14 @@ impl Session {
         {
             return Err(error);
         }
+        if let Some(Value::Text(t) | Value::Code(t)) = args.first() {
+            self.set_dotnet_region(t);
+        }
         match args.first() {
             Some(Value::Text(t) | Value::Code(t))
                 if self.report.report_preview_pinned.last() == Some(&crate::state::ReportStart::Run) =>
             {
                 let t = t.to_string();
-                self.set_dotnet_region(&t);
                 match self.report.curr_report_language {
                     None if t == "en-US" => self.report.format_region = None,
                     None => self.report.format_region = Some(t),

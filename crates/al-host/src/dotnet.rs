@@ -328,7 +328,7 @@ pub trait DotNetSession {
     fn formatting_at_start(&mut self) -> bool {
         false
     }
-    /// Makes the culture of `region` the host's current culture (a report trigger with a format region runs), or with `None`
+    /// Makes the culture of `region` the host's current culture (code of a report with a format region runs), or with `None`
     /// puts the culture from before it back. The default refuses: a host that cannot do it would answer in another culture.
     fn set_region_culture(&mut self, _region: Option<&str>) -> Result<(), DotNetFailure> {
         Err(DotNetFailure::Refused(

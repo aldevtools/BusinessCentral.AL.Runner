@@ -473,6 +473,8 @@ pub(crate) struct Dataset {
     root: bool,
     /// The save is `ReportFormat::Pdf`.
     pub pdf: bool,
+    /// The save is `ReportFormat::Xml`.
+    pub xml: bool,
     /// The report's `FormatRegion` property: the `formatRegion` of the top data items and the culture of the columns
     /// (reports/runtime/YReportPropsTests.al:34-148). `None`: the session's en-US.
     pub region: Option<(String, al_builtins::format::Region)>,
@@ -529,6 +531,7 @@ impl Dataset {
                 && matches!(target, crate::reports::SaveTarget::Stream(_))
                 && plain_call,
             pdf: format == "Pdf",
+            xml: format == "Xml",
             region,
             language: (language == 1031).then(|| "de-DE".to_string()),
             ..Self::default()

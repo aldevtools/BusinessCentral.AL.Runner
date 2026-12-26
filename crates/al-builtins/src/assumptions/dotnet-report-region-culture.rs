@@ -1,0 +1,27 @@
+DotNetReportRegionCulture => {
+    id: "dotnet-report-region-culture",
+    assumed: "Inside a report, .NET code runs in the culture of the report's format region (al-vm reports/dotnet_culture.rs): in every trigger after OnInitReport, those of a report extension included, and in the source expressions of columns, for a processing-only report started by Run, RunModal or Execute and for a SaveAs in the format Xml; the region is that of the FormatRegion property or of the report variable, and without one the region of the trigger that started the report. CurrReport.FormatRegion := r changes it until the procedure or trigger that ran it ends. Regions: de-DE, en-GB, en-AU, fr-FR, de-CH, de-AT, ja-JP, es-ES, da-DK, nl-NL, it-IT, sv-SE, nb-NO and pt-BR; the date, time and number settings of each are those measured (tools/dotnet-sidecar/RegionCulture.cs), the rest is .NET's own culture data. The region replaces a culture that AL code set before the report, which comes back after it. The runner keeps en-US for any other region, in OnPreRendering, in a run or a SaveAs that renders, and in a background session or page background task that a trigger starts. Pinned and not flagged: OnPreReport and OnAfterGetRecord of a processing-only report without an extension started by Run or RunModal with de-DE or en-GB, and the setter in OnPreReport itself.",
+    tests: "None in the pinned corpus beyond LT DotNet DtAmPmSpace AmPm_ReportFormatRegion.",
+    probe: "Corpus PR @@ (open): codeunit 99435 \"DOT ReportCulture Tests\", every trigger, region, setter place and start above; 15 of its 19 tests wait on this entry. The other four read what the runner does not do yet: a culture that AL code sets ends with its procedure, a report without a region resets a culture set before it, the UI culture follows GlobalLanguage, and FormatRegion := en-GB on a report variable.",
+    awaiting: Awaiting {
+        issues: &[10613],
+        cases: &[
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_Triggers"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_SetterInOnPreReport"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_SetterInOnPreDataItem"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_SetterInOnAfterGetRecord"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_SetterInOnPostDataItem"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_SetterInProcedure"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_SetterTwice"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_LanguageThenSetter"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_NestedReport"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_NestedReportAfterSetter"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_Regions"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_RegionSettings"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_Starts"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_SaveAsXml"#,
+            r#"corpus-pr@@:"DOT ReportCulture Tests"/ReportCulture_SaveAsXml_RegionOfTheVariable"#,
+        ],
+        since: "2026-12-26",
+    },
+}

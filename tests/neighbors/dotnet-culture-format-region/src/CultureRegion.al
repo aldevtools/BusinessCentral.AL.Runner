@@ -35,6 +35,25 @@ codeunit 77320 "Nb Rc Facts"
         exit(S.Format('{0:D}', Dn));
     end;
 
+    // A number written in one trigger and read in another.
+    procedure Written(): Text
+    var
+        Ci: DotNet NbRcCi;
+        D: DotNet NbRcDouble;
+    begin
+        D := D.Parse('1234.5', Ci.InvariantCulture);
+        exit(D.ToString());
+    end;
+
+    procedure Read(S: Text): Text
+    var
+        Ci: DotNet NbRcCi;
+        D: DotNet NbRcDouble;
+    begin
+        D := D.Parse(S);
+        exit(D.ToString(Ci.InvariantCulture));
+    end;
+
     procedure UiName(): Text
     var
         Ci: DotNet NbRcCi;
@@ -130,7 +149,9 @@ report 77320 "Nb Rc De"
             begin
                 if L.Is('setrow') and (Number = 1) then
                     CurrReport.FormatRegion := 'en-GB';
-                if not L.Is('others') then
+                if L.Is('roundtrip') and (Number = 1) then
+                    Written := F.Written();
+                if not (L.Is('others') or L.Is('roundtrip')) then
                     L.Add(F.Here());
                 if L.Is('quit') then
                     CurrReport.Quit();
@@ -172,6 +193,11 @@ report 77320 "Nb Rc De"
                     end;
                     L.Add(F.Here());
                 end;
+            L.Is('pl-PL'):
+                begin
+                    CurrReport.FormatRegion := 'pl-PL';
+                    L.Add(F.Here());
+                end;
             L.Is('procedure'):
                 begin
                     SetInProcedure();
@@ -201,16 +227,20 @@ report 77320 "Nb Rc De"
     begin
         if L.Is('others') then
             L.Add('post ' + F.Here());
+        if L.Is('roundtrip') then
+            L.Add(F.Read(Written));
     end;
 
     local procedure SetInProcedure()
     begin
         CurrReport.FormatRegion := 'en-GB';
+        L.Add(F.Here());
     end;
 
     var
         F: Codeunit "Nb Rc Facts";
         L: Codeunit "Nb Rc Log";
+        Written: Text;
 }
 
 report 77321 "Nb Rc None"
@@ -234,7 +264,9 @@ report 77321 "Nb Rc None"
             begin
                 if L.Is('setrow') and (Number = 1) then
                     CurrReport.FormatRegion := 'en-GB';
-                if not L.Is('others') then
+                if L.Is('roundtrip') and (Number = 1) then
+                    Written := F.Written();
+                if not (L.Is('others') or L.Is('roundtrip')) then
                     L.Add(F.Here());
                 if L.Is('quit') then
                     CurrReport.Quit();
@@ -276,6 +308,11 @@ report 77321 "Nb Rc None"
                     end;
                     L.Add(F.Here());
                 end;
+            L.Is('pl-PL'):
+                begin
+                    CurrReport.FormatRegion := 'pl-PL';
+                    L.Add(F.Here());
+                end;
             L.Is('procedure'):
                 begin
                     SetInProcedure();
@@ -305,16 +342,20 @@ report 77321 "Nb Rc None"
     begin
         if L.Is('others') then
             L.Add('post ' + F.Here());
+        if L.Is('roundtrip') then
+            L.Add(F.Read(Written));
     end;
 
     local procedure SetInProcedure()
     begin
         CurrReport.FormatRegion := 'en-GB';
+        L.Add(F.Here());
     end;
 
     var
         F: Codeunit "Nb Rc Facts";
         L: Codeunit "Nb Rc Log";
+        Written: Text;
 }
 
 report 77322 "Nb Rc Inner"
@@ -448,6 +489,92 @@ codeunit 77324 "Nb Rc Tests"
         F.Want(L.Take(), DeTok + '|' + DeTok + '|');
         F.Want(F.Here(), EnUsTok);
     end;
+}
+
+// Measured on BC by the open probe of the assumption dotnet-report-region-culture.
+codeunit 77325 "Nb Rc Assumed"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        F: Codeunit "Nb Rc Facts";
+        L: Codeunit "Nb Rc Log";
+        EnUsTok: Label 'en-US 1234.5 1/15/2023', Locked = true;
+        DeTok: Label 'de-DE 1234,5 15.01.2023', Locked = true;
+        GbTok: Label 'en-GB 1234.5 15/01/2023', Locked = true;
+        FrTok: Label 'fr-FR 1234,5 15/01/2023', Locked = true;
+
+    local procedure Runs(ReportId: Integer; Mode: Text; Expected: Text)
+    begin
+        L.Start(Mode);
+        Report.Run(ReportId, false);
+        F.Want(L.Take(), Expected);
+        F.Want(F.Here(), EnUsTok);
+    end;
+
+    [Test]
+    procedure Property_OtherTriggers()
+    begin
+        Runs(Report::"Nb Rc De", 'others', 'init ' + EnUsTok + '|preitem ' + DeTok + '|postitem ' + DeTok + '|post ' + DeTok + '|');
+    end;
+
+    [Test]
+    procedure Property_RoundTrip()
+    begin
+        Runs(Report::"Nb Rc De", 'roundtrip', '1234.5|');
+    end;
+
+    [Test]
+    procedure Property_SetterFrFr()
+    begin
+        Runs(Report::"Nb Rc De", 'fr-FR', FrTok + '|' + DeTok + '|' + DeTok + '|');
+    end;
+
+    [Test]
+    procedure NoProperty_SetterFrFr()
+    begin
+        Runs(Report::"Nb Rc None", 'fr-FR', FrTok + '|' + EnUsTok + '|' + EnUsTok + '|');
+    end;
+
+    [Test]
+    procedure Property_SetterInRow()
+    begin
+        Runs(Report::"Nb Rc De", 'setrow', GbTok + '|' + DeTok + '|');
+    end;
+
+    [Test]
+    procedure NoProperty_SetterInRow()
+    begin
+        Runs(Report::"Nb Rc None", 'setrow', GbTok + '|' + EnUsTok + '|');
+    end;
+
+    [Test]
+    procedure Property_SetterInProcedure()
+    begin
+        Runs(Report::"Nb Rc De", 'procedure', GbTok + '|' + DeTok + '|' + DeTok + '|' + DeTok + '|');
+    end;
+
+    [Test]
+    procedure NoProperty_SetterInProcedure()
+    begin
+        Runs(Report::"Nb Rc None", 'procedure', GbTok + '|' + EnUsTok + '|' + EnUsTok + '|' + EnUsTok + '|');
+    end;
+
+    [Test]
+    procedure Property_NestedReport()
+    begin
+        Runs(Report::"Nb Rc De", 'nestedlog', 'inner ' + DeTok + '|' + DeTok + '|' + DeTok + '|' + DeTok + '|');
+    end;
+
+    [Test]
+    procedure Execute()
+    begin
+        L.Start('rows');
+        Report.Execute(Report::"Nb Rc De", '');
+        F.Want(L.Take(), DeTok + '|' + DeTok + '|');
+        F.Want(F.Here(), EnUsTok);
+    end;
 
     // The culture is set in the test itself: on BC one that a called procedure sets ends with that procedure.
     [Test]
@@ -468,8 +595,8 @@ codeunit 77324 "Nb Rc Tests"
     end;
 }
 
-// No pinned test measures these: the texts are the ones the runner gave before the region reached .NET.
-codeunit 77325 "Nb Rc Kept"
+// Nothing measures how the runner should treat these: main's answer stays.
+codeunit 77326 "Nb Rc Kept"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -481,51 +608,11 @@ codeunit 77325 "Nb Rc Kept"
         JaTok: Label 'ja-JP 1234.5 2023/01/15', Locked = true;
 
     [Test]
-    procedure Property_OtherTriggers()
+    procedure SetterToAnUnmeasuredRegion()
     begin
-        L.Start('others');
-        Report.Run(Report::"Nb Rc De", false);
-        F.Want(L.Take(), 'init ' + EnUsTok + '|preitem ' + EnUsTok + '|postitem ' + EnUsTok + '|post ' + EnUsTok + '|');
-    end;
-
-    [Test]
-    procedure SetterFrFr()
-    begin
-        L.Start('fr-FR');
+        L.Start('pl-PL');
         Report.Run(Report::"Nb Rc None", false);
         F.Want(L.Take(), EnUsTok + '|' + EnUsTok + '|' + EnUsTok + '|');
-    end;
-
-    [Test]
-    procedure SetterInRow()
-    begin
-        L.Start('setrow');
-        Report.Run(Report::"Nb Rc None", false);
-        F.Want(L.Take(), EnUsTok + '|' + EnUsTok + '|');
-    end;
-
-    [Test]
-    procedure SetterInProcedure()
-    begin
-        L.Start('procedure');
-        Report.Run(Report::"Nb Rc None", false);
-        F.Want(L.Take(), EnUsTok + '|' + EnUsTok + '|' + EnUsTok + '|');
-    end;
-
-    [Test]
-    procedure Execute()
-    begin
-        L.Start('rows');
-        Report.Execute(Report::"Nb Rc De", '');
-        F.Want(L.Take(), EnUsTok + '|' + EnUsTok + '|');
-    end;
-
-    [Test]
-    procedure NestedReport_NoProperty()
-    begin
-        L.Start('nestedlog');
-        Report.Run(Report::"Nb Rc De", false);
-        F.Want(CopyStr(L.Take(), 1, 28), 'inner ' + EnUsTok);
     end;
 
     [Test]
