@@ -316,6 +316,7 @@ closed_check! {
     agr_xrec: agr_xrec.is_none(),
     agcr_xrec: agcr_xrec.is_none(),
     agcr_started: agcr_started.is_none(),
+    agcr_saw_xrec: agcr_saw_xrec.is_none(),
     agcr_after_new: !*agcr_after_new,
     shows_sibling_save: shows_sibling_save.is_none(),
     provider_loaded_no_row: !*provider_loaded_no_row,

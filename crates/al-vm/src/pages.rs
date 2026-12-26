@@ -709,7 +709,9 @@ impl Session {
         };
         if declared && name == "onaftergetcurrrecord" && stored_row && self.has_source(st) {
             let started = self.page_rec(st).borrow().fields.clone();
-            st.borrow_mut().agcr_started = Some(started.into_vec());
+            let mut s = st.borrow_mut();
+            s.agcr_started = Some(started.into_vec());
+            s.agcr_saw_xrec = s.agcr_xrec.clone();
         }
         let apart = self.shared_views.page_trigger_starts(name, &self.page_records(st));
         // OnAfterGetCurrRecord changes what the current row shows only for the variables it sets.

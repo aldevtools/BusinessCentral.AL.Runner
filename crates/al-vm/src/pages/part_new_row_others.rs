@@ -1,7 +1,8 @@
 //! What the OTHER parts of a host read after `CurrPage.Update` on the new row of one of its parts (`part_new_row_update.rs`
 //! decides that update and calls this file). With UpdatePropagation Both every other part reads with the host. Without it the
 //! client reads only the row that changed, in each part that holds it: the stored part row in a list part over the same table,
-//! the host's row in a part over the host's table. Assumption `new-part-row-update` (corpus pull request 2724, `NPX Two Parts Tests`).
+//! the host's row in a part over the host's table. Assumption `new-part-row-update` (corpus pull request 2724, `NPX Two Parts Tests`,
+//! `NPX Other Part Tests`).
 
 use super::part_reload_reads::PartRead;
 use super::*;
@@ -26,7 +27,8 @@ impl Session {
 
     /// UpdatePropagation Both: each of `parts` reads its rows as after a move of the host. A part on its blank line comes back to
     /// it: over an empty view it lands there three times, as the updated part does (`TwoBoth_0Rows_UpdateFalse_*`
-    /// `O.AGCR(0 x=0)` three times), after the row the update stored once more (`TwoBoth_0Rows_UpdateTrue_*`).
+    /// `O.AGCR(0 x=0)` three times), after the row the update stored once more (`TwoBoth_0Rows_UpdateTrue_*`). A list part stays on
+    /// a later row of its view (`NPX Other Part Tests` TwoBoth_3Rows_OtherOn2_*).
     pub(super) fn parts_read_with_host(&mut self, host: &St, parts: &[(usize, St)]) -> Result<(), Signal> {
         for (control, part) in parts {
             let on_blank_line = {
@@ -43,12 +45,37 @@ impl Session {
                     continue;
                 }
             }
+            if self.part_stays_on_later_row(part)? {
+                continue;
+            }
             self.sync_part(host, *control, part)?;
             if on_blank_line {
                 self.land_on_new_line(part)?;
             }
         }
         Ok(())
+    }
+
+    /// List part `part` on a later row than the first of its view reads its rows around it and stays there. `false`: it does not
+    /// stand on one, or its view does not end in one load.
+    fn part_stays_on_later_row(&mut self, part: &St) -> Result<bool, Signal> {
+        let stands = {
+            let p = part.borrow();
+            p.open && p.cursor == Cursor::Row && !p.draft && !p.dirty
+        };
+        if !stands || !self.list_part(part) || !self.declares(part, "onaftergetcurrrecord") {
+            return Ok(false);
+        }
+        let rec = self.page_rec(part);
+        let (key, table) = (self.row_key(&rec)?, self.table(&rec)?);
+        let rows = self.view_rows(&rec, load_size() + 1)?;
+        let at = rows.iter().position(|r| Self::same_key(&table.primary_key(r), &key));
+        let Some(at) = at.filter(|at| *at > 0 && rows.len() <= load_size()) else {
+            return Ok(false);
+        };
+        assume(Assumption::NewPartRowUpdate);
+        self.read_part_rows_around(part, &rows, at)?;
+        Ok(true)
     }
 
     /// Without UpdatePropagation Both: each of `parts` that holds a changed row reads it.
@@ -75,7 +102,15 @@ impl Session {
                 }
                 (_, Some(row)) if table == host_table && part.borrow().cursor == Cursor::Row => {
                     if Self::same_key(&self.row_key(&rec)?, &self.row_key(&self.page_rec(host))?) {
-                        self.part_reads_row(host, *control, part, PartRead::Row { row: row.to_vec(), stands: true })?;
+                        self.part_reads_row(
+                            host,
+                            *control,
+                            part,
+                            PartRead::Row {
+                                row: row.to_vec(),
+                                stands: true,
+                            },
+                        )?;
                     }
                 }
                 _ => {}
@@ -109,10 +144,21 @@ impl Session {
         Ok(())
     }
 
-    /// One read of `part`: its OnAfterGetCurrRecord sees a blank xRec (`O.AGCR(15000 NEW x=0)`, `B.AGCR(t=2 x.t=0)`).
+    /// One read of `part`: its OnAfterGetCurrRecord sees the xRec it saw the time before (`O.AGCR(15000 NEW x=0)` from the first
+    /// row, `x=10000` from the second, `NPX Other Part Tests` Two_3Rows_OtherOn2_UpdateTrue_HostSame); from another row the next
+    /// move then sees the row the part stands on (Two_3Rows_UpdateTrue_HostSame_OtherNext `O.AGCR(20000 R2 x=10000)`).
     fn part_reads_row(&mut self, host: &St, control: usize, part: &St, read: PartRead) -> Result<(), Signal> {
         assume(Assumption::NewPartRowUpdate);
-        part.borrow_mut().agcr_xrec = None;
-        self.part_reads(host, control, part, read)
+        let elsewhere = matches!(read, PartRead::Row { stands: false, .. });
+        let own = {
+            let mut p = part.borrow_mut();
+            let seen = p.agcr_saw_xrec.clone();
+            std::mem::replace(&mut p.agcr_xrec, seen)
+        };
+        self.part_reads(host, control, part, read)?;
+        if elsewhere {
+            part.borrow_mut().agcr_xrec = own;
+        }
+        Ok(())
     }
 }
