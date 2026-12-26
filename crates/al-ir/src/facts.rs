@@ -115,15 +115,11 @@ impl ObjectFacts {
         ObjectFacts::of_properties(&o.properties)
     }
 
-    /// Whether the table has the key on the SystemId that BC adds after the declared ones. A table with `TableType =
-    /// Temporary`, `CRM` or `CDS` has none; a temporary record of another table keeps it (corpus PR 2781, assumption
-    /// `key-table-declared-key-properties`). Other TableType values are not measured and keep the key.
+    /// Whether the table has the key on the SystemId that BC adds after the declared ones: only a table with no `TableType`
+    /// or with `TableType = Normal`. Every other value has none; a temporary record of a table that has it keeps it (corpus
+    /// PR 2781, assumption `key-table-declared-key-properties`).
     pub fn has_system_id_key(&self) -> bool {
-        match &self.table_type {
-            Some(TableType::Temporary | TableType::Crm) => false,
-            Some(TableType::Other(v)) => v != "cds",
-            Some(TableType::Normal) | None => true,
-        }
+        matches!(self.table_type, None | Some(TableType::Normal))
     }
 
     pub fn of_properties(properties: &[(String, String)]) -> ObjectFacts {

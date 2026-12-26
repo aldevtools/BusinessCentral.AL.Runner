@@ -93,6 +93,57 @@ codeunit 50140 "KP OnPrem Types"
         AssertKey(Database::"KP OnPrem Graph", 4, 'Amt', 'Amt');
     end;
 
+    [Test]
+    procedure ExternalSQL_NoSystemIdKey()
+    var
+        KeyRow: Record "Key";
+        TempRec: Record "KP OnPrem Sql" temporary;
+        Ref: RecordRef;
+    begin
+        KeyRow.SetRange(TableNo, Database::"KP OnPrem Sql");
+        Assert.AreEqual(4, KeyRow.Count(), 'rows');
+        if KeyRow.Get(Database::"KP OnPrem Sql", 5) then
+            Error('a SystemId row');
+        Ref.GetTable(TempRec);
+        Assert.AreEqual(4, Ref.KeyCount(), 'KeyCount');
+        asserterror Ref.CurrentKeyIndex(5);
+        Assert.AreEqual('DB:KeyNotFound', GetLastErrorCode(), 'CurrentKeyIndex');
+    end;
+
+    [Test]
+    procedure Exchange_NoSystemIdKey()
+    var
+        KeyRow: Record "Key";
+        TempRec: Record "KP OnPrem Exch" temporary;
+        Ref: RecordRef;
+    begin
+        KeyRow.SetRange(TableNo, Database::"KP OnPrem Exch");
+        Assert.AreEqual(4, KeyRow.Count(), 'rows');
+        if KeyRow.Get(Database::"KP OnPrem Exch", 5) then
+            Error('a SystemId row');
+        Ref.GetTable(TempRec);
+        Assert.AreEqual(4, Ref.KeyCount(), 'KeyCount');
+        asserterror Ref.CurrentKeyIndex(5);
+        Assert.AreEqual('DB:KeyNotFound', GetLastErrorCode(), 'CurrentKeyIndex');
+    end;
+
+    [Test]
+    procedure MicrosoftGraph_NoSystemIdKey()
+    var
+        KeyRow: Record "Key";
+        TempRec: Record "KP OnPrem Graph" temporary;
+        Ref: RecordRef;
+    begin
+        KeyRow.SetRange(TableNo, Database::"KP OnPrem Graph");
+        Assert.AreEqual(4, KeyRow.Count(), 'rows');
+        if KeyRow.Get(Database::"KP OnPrem Graph", 5) then
+            Error('a SystemId row');
+        Ref.GetTable(TempRec);
+        Assert.AreEqual(4, Ref.KeyCount(), 'KeyCount');
+        asserterror Ref.CurrentKeyIndex(5);
+        Assert.AreEqual('DB:KeyNotFound', GetLastErrorCode(), 'CurrentKeyIndex');
+    end;
+
     local procedure AssertKey(TableNo: Integer; KeyNo: Integer; ExpectedKey: Text; ExpectedSum: Text)
     var
         KeyRow: Record "Key";

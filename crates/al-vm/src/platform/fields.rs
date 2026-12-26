@@ -747,7 +747,6 @@ fn key_row(
     default_clustered: bool,
     primary: bool,
     unique: bool,
-    measured_type: bool,
 ) -> Entry {
     let kprop = |name: &str| {
         props
@@ -781,27 +780,21 @@ fn key_row(
     r[pos(t, 10)] = Value::Boolean(clustered);
     // A primary key that is not the clustered one because another key is.
     resting.extend((primary && !clustered).then(|| pos(t, 10)));
-    // SQLIndex and MaintainSQLIndex (corpus PR 2781, assumption key-table-declared-key-properties): a key that says
-    // `MaintainSQLIndex = false` lists no SQLIndex, and a disabled key is not maintained whatever it says.
+    // SQLIndex and MaintainSQLIndex, whatever the TableType (corpus PR 2781, assumption
+    // key-table-declared-key-properties): a key that says `MaintainSQLIndex = false` lists no SQLIndex, and a disabled key is not maintained whatever it says.
     let maintain_sql = kprop("MaintainSQLIndex").is_none_or(truthy);
-    if measured_type {
-        let sql_index = kprop("SQLIndex")
-            .filter(|_| maintain_sql)
-            .map(al_ir::listed_names)
-            .map(|names| field_list(&schema.fields, names.iter().map(String::as_str)).0)
-            .unwrap_or_default();
-        r[pos(t, 6)] = Value::Text(sql_index.into());
-        r[pos(t, 8)] = Value::Boolean(enabled && maintain_sql);
-    } else {
-        for col in [6, 8] {
-            r[pos(t, col)] = super::unknown(t, col, "a table of this TableType");
-        }
-    }
+    let sql_index = kprop("SQLIndex")
+        .filter(|_| maintain_sql)
+        .map(al_ir::listed_names)
+        .map(|names| field_list(&schema.fields, names.iter().map(String::as_str)).0)
+        .unwrap_or_default();
+    r[pos(t, 6)] = Value::Text(sql_index.into());
+    r[pos(t, 8)] = Value::Boolean(enabled && maintain_sql);
     // True only for a key that has SumIndexFields and does not say `MaintainSIFTIndex = false`
     // (corpus:"Probe Metadata Declaration"/Key_MaintainSIFTIndexAndObsoleteState_FromTheDeclaration), and that is not
     // disabled (assumption key-table-disabled-key-sift).
     let declared_sift = kprop("SumIndexFields").is_some() && kprop("MaintainSIFTIndex").is_none_or(truthy);
-    let disabled_sift = declared_sift && !enabled && measured_type;
+    let disabled_sift = declared_sift && !enabled;
     r[pos(t, 9)] = Value::Boolean(declared_sift && !disabled_sift);
     let state = match kprop("ObsoleteState") {
         None => 0,
@@ -824,21 +817,15 @@ fn key_row(
         true => Entry::ok(r).assuming_in(Assumption::KeyTableDisabledKeySift, vec![pos(t, 9)]),
         false => Entry::ok(r),
     };
-    with_assumed_columns(row, t, measured_type, resting)
+    with_assumed_columns(row, t, resting)
 }
 
 /// SQLIndex, MaintainSQLIndex and the columns `resting` of a row rest on the assumption: a filter or an order on them marks
 /// it, and so does a read of one of their values, by the mark a buffer takes with the row ([`key_row_mark`]). A count, or a read
 /// of another column, does not.
-fn with_assumed_columns(row: Entry, t: &TableDef, measured_type: bool, resting: Vec<usize>) -> Entry {
-    let mut cols = resting;
-    if measured_type {
-        cols.extend([pos(t, 6), pos(t, 8)]);
-    }
-    match cols.is_empty() {
-        true => row,
-        false => row.and_in(Assumption::KeyTableDeclaredKeyProperties, cols),
-    }
+fn with_assumed_columns(row: Entry, t: &TableDef, mut resting: Vec<usize>) -> Entry {
+    resting.extend([pos(t, 6), pos(t, 8)]);
+    row.and_in(Assumption::KeyTableDeclaredKeyProperties, resting)
 }
 
 /// The mark of the values of `row`, a row of the Key table as the database holds it: the columns [`key_row`] built it with. Told
@@ -911,11 +898,6 @@ fn table_key_rows(
         }));
         return;
     };
-    // SQLIndex, MaintainSQLIndex and the primary key's Clustered value are measured on CRM and CDS tables too (corpus PR
-    // 2781, assumption key-table-declared-key-properties).
-    let table_type = prop(o, "TableType");
-    let measured_type = al_ir::key_rows_measured(table_type)
-        || table_type.is_some_and(|v| ["CRM", "CDS"].iter().any(|t| v.trim().eq_ignore_ascii_case(t)));
     let keys = TableKeys::of(engine, engine.tables[i].as_ref().expect("a table with a schema"));
     let declares_clustered = |props: &[(String, String)]| {
         props
@@ -942,7 +924,6 @@ fn table_key_rows(
                 false,
                 false,
                 rk.unique,
-                measured_type,
             )
             .assuming(Assumption::KeyTableRemovedKeyRow),
             KeyRow::Declared(n) => {
@@ -954,10 +935,9 @@ fn table_key_rows(
                     no,
                     &schema.keys[n],
                     schema.key_props.get(n).map_or(&[][..], Vec::as_slice),
-                    n == 0 && (!any_clustered || !measured_type),
+                    n == 0 && !any_clustered,
                     n == 0,
                     schema.unique_keys.get(n).copied().unwrap_or(false),
-                    measured_type,
                 );
                 // Its No. counts the Removed keys before it.
                 match no as usize > n + 1 {
@@ -966,7 +946,7 @@ fn table_key_rows(
                 }
             }
             KeyRow::SystemId => {
-                let row = system_key_row(blank, t, tid, no, measured_type);
+                let row = system_key_row(blank, t, tid, no);
                 // Where the table has no such key, a read that would have found its row is flagged.
                 out.push(match (keys.has_system_key(), keys.has_removed()) {
                     (false, _) => row.left_out(Assumption::KeyTableDeclaredKeyProperties),
@@ -981,20 +961,14 @@ fn table_key_rows(
 }
 
 /// The row of the key on the SystemId: BC adds a unique key after the declared ones (TestKeyVirtualTable.al:50-56).
-fn system_key_row(blank: &Blank, t: &TableDef, table: u32, no: i32, measured_type: bool) -> Entry {
+fn system_key_row(blank: &Blank, t: &TableDef, table: u32, no: i32) -> Entry {
     let mut r = blank.row();
     r[pos(t, 1)] = Value::Integer(table as i32);
     r[pos(t, 2)] = Value::Integer(no);
     r[pos(t, 4)] = Value::Text("$systemId".into());
     r[pos(t, 7)] = Value::Boolean(true);
     r[pos(t, 13)] = Value::Boolean(true);
-    if measured_type {
-        r[pos(t, 6)] = Value::Text("$systemId".into());
-        r[pos(t, 8)] = Value::Boolean(true);
-    } else {
-        for col in [6, 8] {
-            r[pos(t, col)] = super::unknown(t, col, "a table of this TableType");
-        }
-    }
-    with_assumed_columns(Entry::ok(r), t, measured_type, Vec::new())
+    r[pos(t, 6)] = Value::Text("$systemId".into());
+    r[pos(t, 8)] = Value::Boolean(true);
+    with_assumed_columns(Entry::ok(r), t, Vec::new())
 }

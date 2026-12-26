@@ -35,9 +35,9 @@ fn declared_disabled(props: &[(String, String)]) -> bool {
 }
 
 /// Whether the unique check of a write has a measurement for a disabled key with these properties: `Enabled`, `Unique = true`,
-/// SumIndexFields, MaintainSQLIndex, MaintainSIFTIndex, Clustered, IncludedFields, ObsoleteState = Pending and its
-/// ObsoleteReason and ObsoleteTag (corpus-pr2778:"LT DKS Disabled Unique Shapes"; assumption entry
-/// disabled-unique-key-write). Next to any other property, such as SQLIndex, the write is checked as for an enabled key.
+/// SumIndexFields, SQLIndex, MaintainSQLIndex, MaintainSIFTIndex, Clustered, IncludedFields, ObsoleteState = Pending and its
+/// ObsoleteReason and ObsoleteTag (corpus-pr2778:"LT DKS Disabled Unique Shapes"; SQLIndex: corpus PR 2781; assumption entry
+/// disabled-unique-key-write). Next to any other property the write is checked as for an enabled key.
 fn unique_write_measured(props: &[(String, String)]) -> bool {
     let value = |p: &(String, String), name: &str, v: &str| {
         p.0.eq_ignore_ascii_case(name) && p.1.trim().eq_ignore_ascii_case(v)
@@ -45,6 +45,7 @@ fn unique_write_measured(props: &[(String, String)]) -> bool {
     props.iter().all(|p| {
         [
             "SumIndexFields",
+            "SQLIndex",
             "MaintainSQLIndex",
             "MaintainSIFTIndex",
             "Clustered",

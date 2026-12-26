@@ -22,7 +22,7 @@ pub mod walk;
 pub use body::{Body, BodyFixup};
 pub use facts::{FieldClass, FieldFacts, ObjectFacts, PageType, TableType};
 pub use head::{EventRoutine, ObjectHead, ObjectInfo, is_event_attribute};
-pub use keys::{key_rows_measured, listed_names};
+pub use keys::listed_names;
 pub use objects::{ObjectSource, Objects};
 pub use objkind::{ObjKind, UnknownKind};
 pub use positions::{PositionSource, Positions};
