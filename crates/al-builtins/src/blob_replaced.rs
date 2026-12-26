@@ -1,0 +1,43 @@
+//! How the buffer of a Blob field came into its record field since the last save or fetch (`BlobBuf::replaced`): what tells a
+//! value nobody saved from a stored one, and whether a temporary record still shares the buffer with its row. Read by al-vm
+//! `records/blob_in_hand.rs` (`CalcFields`, assumption `blob-calcfields-by-stored-row`).
+
+use crate::stream::BlobCell;
+
+/// Whether a buffer took the place of another one in its record field since the last save or fetch (`BlobBuf::replaced`).
+#[derive(Debug, Default, Clone)]
+pub enum Replaced {
+    #[default]
+    No,
+    /// A temporary record holds it apart from the row under its key (`CalcFields` loaded it, or [`Replaced::cut`]): a value
+    /// assigned after it does not reach the row.
+    Own,
+    /// A move put it there.
+    Yes,
+    /// `Target.Field := Source` of a temporary record put it there, in place of the buffer `row` (the first one of a chain),
+    /// which the row holds. `cut`: the record and the row went apart since, the row keeps the value.
+    Assigned { row: std::sync::Weak<BlobCell>, cut: bool },
+    /// The row of a temporary record holds a value assigned before this one, which the runtime did not store, or two rows hold
+    /// the buffer.
+    Unserved,
+}
+
+impl Replaced {
+    /// The record and its temporary row no longer share the buffer.
+    pub fn cut(&mut self) {
+        match self {
+            Replaced::No => *self = Replaced::Own,
+            Replaced::Assigned { cut, .. } => *cut = true,
+            Replaced::Own | Replaced::Yes | Replaced::Unserved => {}
+        }
+    }
+
+    /// `Modify` of a temporary record stored the buffer. An empty one stays shared, content is copied to the row.
+    pub fn saved(&mut self, empty: bool) {
+        *self = match self {
+            Replaced::No if empty => Replaced::No,
+            Replaced::Assigned { .. } | Replaced::Unserved if empty => Replaced::Unserved,
+            _ => Replaced::Own,
+        };
+    }
+}

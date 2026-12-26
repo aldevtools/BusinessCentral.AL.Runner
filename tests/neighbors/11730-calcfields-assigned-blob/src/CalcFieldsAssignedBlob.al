@@ -1,6 +1,6 @@
-// CalcFields of a Blob field that holds a value nothing saved (al-runner issue 11730). The tests whose result is pinned by
-// corpus:"LT BACF Matrix" or corpus:"LT BACF Neighbors" have a line in differences.tsv. Every other test holds a shape no
-// corpus cell measures: it ends in an error with the value, so a change of the value shows, and nothing says it is right.
+// CalcFields of a Blob field that holds a value nothing saved (al-runner issue 11730). Every test expects the
+// value BC 28.5 gave for it. The cells of the corpus probe are in UnsavedBlobCells.al; the tests here hold other shapes around
+// them. A test that fails on main and on the head names a shape the change leaves as it is.
 table 50100 "NCB Row"
 {
     DataClassification = SystemMetadata;
@@ -24,8 +24,16 @@ table 50100 "NCB Row"
     }
     keys { key(PK; Key1) { Clustered = true; } }
 
+    trigger OnInsert()
+    begin
+        if Info = 'err' then
+            Error('fails');
+    end;
+
     trigger OnModify()
     begin
+        if Info = 'err' then
+            Error('fails');
         if Info = 'go' then
             AssignAndCalc();
     end;
@@ -91,6 +99,16 @@ codeunit 50104 "NCB Fails"
     trigger OnRun()
     begin
         Error('fails');
+    end;
+}
+
+codeunit 50106 "NCB Works"
+{
+    TableNo = "NCB Row";
+
+    trigger OnRun()
+    begin
+        Rec.Info := 'run';
     end;
 }
 
@@ -447,7 +465,7 @@ codeunit 50101 "NCB Tests"
         PrepTemp(Tmp);
         Row.Content := Tmp.Content;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'old');
     end;
 
     [Test]
@@ -462,7 +480,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Content := Src.Content;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'old');
     end;
 
     [Test]
@@ -478,7 +496,7 @@ codeunit 50101 "NCB Tests"
         PrepTemp(Tmp);
         Row.Content := Tmp.Content;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'old');
     end;
 
     [Test]
@@ -494,7 +512,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Tmp.Content;
         Change('other');
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'other');
     end;
 
     // A filter on the target.
@@ -510,7 +528,7 @@ codeunit 50101 "NCB Tests"
         PrepTemp(Tmp);
         Row.Content := Tmp.Content;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, '');
     end;
 
     // The target row read by FindFirst.
@@ -526,7 +544,7 @@ codeunit 50101 "NCB Tests"
         PrepTemp(Tmp);
         Row.Content := Tmp.Content;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // The target loaded by CalcFields before.
@@ -543,7 +561,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Content := Src.Content;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // The target modified after its Insert.
@@ -561,7 +579,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Content := Src.Content;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // Modify between saves the value.
@@ -578,7 +596,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.Modify();
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // Another field written between.
@@ -595,7 +613,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.Info := 'x';
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // The key of another stored row with an empty Blob.
@@ -613,7 +631,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.Key1 := 9;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // The key of another stored row with content.
@@ -631,7 +649,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.Key1 := 9;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'nine');
     end;
 
     // CalcFields of another Blob between.
@@ -648,7 +666,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.CalcFields(Other);
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     [Test]
@@ -664,7 +682,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.SetRange(Info, 'x');
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // Two WriteText after the assignment.
@@ -684,7 +702,7 @@ codeunit 50101 "NCB Tests"
         OutS.WriteText('z');
         OutS.WriteText('y');
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'zyllo');
     end;
 
     // The record copied after the assignment.
@@ -703,7 +721,7 @@ codeunit 50101 "NCB Tests"
         Other := Row;
         Other.CalcFields(Content);
         Row := Other;
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // A Variant copy of a stored source.
@@ -721,7 +739,7 @@ codeunit 50101 "NCB Tests"
         V := Src.Content;
         Row.Content := V;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // Clear of the Blob after the assignment.
@@ -738,7 +756,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Clear(Row.Content);
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, '');
     end;
 
     [Test]
@@ -753,7 +771,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.TransferFields(Src, false);
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     [Test]
@@ -768,7 +786,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Validate(Content, Src.Content);
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // The FieldRef.Value of a RecordRef that GetTable filled.
@@ -789,7 +807,7 @@ codeunit 50101 "NCB Tests"
         FR.Value := Tmp.Content;
         FR.CalcField();
         RR.SetTable(Row);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // Two WriteText into the unread Blob.
@@ -806,7 +824,7 @@ codeunit 50101 "NCB Tests"
         OutS.WriteText('hel');
         OutS.WriteText('lo');
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // One WriteText over unread content.
@@ -820,7 +838,7 @@ codeunit 50101 "NCB Tests"
         Row.Get(1);
         W(Row, 'hello');
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'old');
     end;
 
     // The row read by FindFirst.
@@ -834,7 +852,7 @@ codeunit 50101 "NCB Tests"
         Row.FindFirst();
         W(Row, 'hello');
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // A committed row.
@@ -851,7 +869,7 @@ codeunit 50101 "NCB Tests"
         PrepTemp(Tmp);
         Row.Content := Tmp.Content;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // The target renamed after its Insert.
@@ -868,7 +886,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Content := Src.Content;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // A stream write, then another variable changes the row.
@@ -883,7 +901,7 @@ codeunit 50101 "NCB Tests"
         W(Row, 'hello');
         ChangeInfo();
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // A source field with Compressed = false.
@@ -903,7 +921,7 @@ codeunit 50101 "NCB Tests"
         Tmp.Insert();
         Row.Content := Tmp.Plain;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // A source field of a table extension.
@@ -923,7 +941,7 @@ codeunit 50101 "NCB Tests"
         Tmp.Insert();
         Row.Content := Tmp.Added;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // The same through a Variant.
@@ -945,7 +963,7 @@ codeunit 50101 "NCB Tests"
         V := Tmp.Added;
         Row.Content := V;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // In the OnValidate trigger of the record.
@@ -958,7 +976,7 @@ codeunit 50101 "NCB Tests"
         Store(1, '');
         Row.Get(1);
         Row.Validate(Info, 'go');
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // In the OnModify trigger of the record.
@@ -972,7 +990,7 @@ codeunit 50101 "NCB Tests"
         Row.Get(1);
         Row.Info := 'go';
         Row.Modify(true);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // In the OnDelete trigger of the record.
@@ -986,7 +1004,7 @@ codeunit 50101 "NCB Tests"
         Row.Get(1);
         Row.Info := 'go';
         Row.Delete(true);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     // The Rec of a page, a new row.
@@ -1003,7 +1021,7 @@ codeunit 50101 "NCB Tests"
         Card.Close();
         Row.Get(1);
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     [Test]
@@ -1019,7 +1037,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Commit();
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
     end;
 
     [Test]
@@ -1064,7 +1082,49 @@ codeunit 50101 "NCB Tests"
         Row.Insert();
         Commit();
         Row.Validate(Info, 'run');
-        Report(Row);
+        Expect(Row, '');
+    end;
+
+    // Another variable of the same temporary table empties the Blob of the row.
+    [Test]
+    procedure Temp_OtherClears()
+    var
+        Row: Record "NCB Row" temporary;
+        Tmp: Record "NCB Row" temporary;
+        Shared: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepTemp(Tmp);
+        Row.Content := Tmp.Content;
+        Shared.Copy(Row, true);
+        Shared.Get(1);
+        Clear(Shared.Content);
+        Shared.Modify();
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // Another variable of the same temporary table saves the row.
+    [Test]
+    procedure Temp_OtherSaves()
+    var
+        Row: Record "NCB Row" temporary;
+        Tmp: Record "NCB Row" temporary;
+        Shared: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepTemp(Tmp);
+        Row.Content := Tmp.Content;
+        Shared.Copy(Row, true);
+        Shared.Get(1);
+        Shared.Info := 'x';
+        Shared.Modify();
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
     end;
 
     [Test]
@@ -1112,7 +1172,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Content := Src.Content;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'old');
     end;
 
     // Another temporary row with an empty Blob.
@@ -1132,7 +1192,7 @@ codeunit 50101 "NCB Tests"
         Row.Content := Src.Content;
         Row.Key1 := 9;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, '');
     end;
 
     // The temporary row read by Get.
@@ -1149,7 +1209,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Content := Src.Content;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, '');
     end;
 
     // Loaded by CalcFields before.
@@ -1166,7 +1226,7 @@ codeunit 50101 "NCB Tests"
         PrepStored(Src);
         Row.Content := Src.Content;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, '');
     end;
 
     // A temporary record that holds no row.
@@ -1181,7 +1241,1370 @@ codeunit 50101 "NCB Tests"
         PrepTemp(Tmp);
         Row.Content := Tmp.Content;
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, '');
+    end;
+
+    // A failed Codeunit.Run of the record before the assignment.
+    [Test]
+    procedure Temp_FailedRun_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Commit();
+        if not Codeunit.Run(Codeunit::"NCB Fails", Row) then;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // The failed Codeunit.Run after the assignment.
+    [Test]
+    procedure Temp_Calc_FailedRunBetween()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Commit();
+        if not Codeunit.Run(Codeunit::"NCB Fails", Row) then;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A stream write after a failed Codeunit.Run of the record.
+    [Test]
+    procedure Temp_FailedRun_Write()
+    var
+        Row: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Commit();
+        if not Codeunit.Run(Codeunit::"NCB Fails", Row) then;
+        W(Row, 'hello');
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // A stream write before it.
+    [Test]
+    procedure Temp_Write_FailedRunBetween()
+    var
+        Row: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Commit();
+        W(Row, 'hello');
+        if not Codeunit.Run(Codeunit::"NCB Fails", Row) then;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // In OnValidate.
+    [Test]
+    procedure Temp_OnValidate_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Validate(Info, 'go');
+        Expect(Row, 'hello');
+    end;
+
+    // A Validate of another field before.
+    [Test]
+    procedure Temp_ValidateInfo_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Validate(Info, 'i');
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A Validate of another field between.
+    [Test]
+    procedure Temp_Calc_ValidateInfoBetween()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.Validate(Info, 'i');
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // In OnModify.
+    [Test]
+    procedure Temp_OnModify_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Info := 'go';
+        Row.Modify(true);
+        Expect(Row, 'hello');
+    end;
+
+    // In OnDelete.
+    [Test]
+    procedure Temp_OnDelete_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Info := 'go';
+        Row.Delete(true);
+        Expect(Row, 'hello');
+    end;
+
+    // A second Insert that fails, before.
+    [Test]
+    procedure Temp_FailedInsert_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        if Row.Insert() then;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // A second Insert that fails, between.
+    [Test]
+    procedure Temp_Calc_FailedInsertBetween()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        if Row.Insert() then;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A Get that fails, before.
+    [Test]
+    procedure Temp_FailedGet_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        if Row.Get(5) then;
+        Row.Key1 := 1;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // The target renamed after its Insert.
+    [Test]
+    procedure Temp_Rename_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Rename(8);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // Modify between saves the value.
+    [Test]
+    procedure Temp_Calc_ModifyBetween()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.Modify();
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A second assignment after a Modify.
+    [Test]
+    procedure Temp_Calc_Modify_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.Modify();
+        Clear(Src);
+        Src.Key1 := 4;
+        W(Src, 'four');
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // Reset before.
+    [Test]
+    procedure Temp_Reset_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Reset();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // Clear of the empty Blob before.
+    [Test]
+    procedure Temp_Clear_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Clear(Row.Content);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // CalcFields of another Blob before.
+    [Test]
+    procedure Temp_CalcFieldsOther_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.CalcFields(Other);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A stream write before the assignment.
+    [Test]
+    procedure Temp_WriteBefore_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        W(Row, 'dirty');
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // Deleted and inserted again.
+    [Test]
+    procedure Temp_DeletedAndInserted_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Delete();
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // The row replaced by the record itself.
+    [Test]
+    procedure Temp_Calc_DeleteAllInsertBetween()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.DeleteAll();
+        Row.Insert();
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // The record used for a second row.
+    [Test]
+    procedure Temp_TwoRows_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 2;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Row.Key1 := 1;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // The record used for a second row, the second row read.
+    [Test]
+    procedure Temp_TwoRows_Second_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 2;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // The record used for a second row, the first row read at once.
+    [Test]
+    procedure Temp_TwoRows_First_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 2;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.Key1 := 1;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // Assigned under a key without a row, then the key of the row.
+    [Test]
+    procedure Temp_OneRow_OtherKey_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 2;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.Key1 := 1;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // An assignment after a stream write and a Modify.
+    [Test]
+    procedure Temp_Write_Modify_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        W(Row, 'hello');
+        Row.Modify();
+        Src.Key1 := 4;
+        W(Src, 'four');
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A Modify before the assignment.
+    [Test]
+    procedure Temp_Modify_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Modify();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A Modify before a stream write.
+    [Test]
+    procedure Temp_Modify_Write()
+    var
+        Row: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Modify();
+        W(Row, 'hello');
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A stream write after an assignment and a Modify.
+    [Test]
+    procedure Temp_Calc_Modify_Write()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.Modify();
+        W(Row, 'four');
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A stream write after a second Insert that fails.
+    [Test]
+    procedure Temp_FailedInsert_Write()
+    var
+        Row: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        if Row.Insert() then;
+        W(Row, 'hello');
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // Two assignments.
+    [Test]
+    procedure Temp_SecondAssign_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Clear(Src);
+        Src.Key1 := 4;
+        W(Src, 'four');
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'four');
+    end;
+
+    // A failed Codeunit.Run, then a second row.
+    [Test]
+    procedure Temp_FailedRun_InsertOther_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Commit();
+        if not Codeunit.Run(Codeunit::"NCB Fails", Row) then;
+        Row.Key1 := 2;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A Modify that finds no row, before.
+    [Test]
+    procedure Temp_FailedModify_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 5;
+        if Row.Modify() then;
+        Row.Key1 := 1;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // A Delete that finds no row, before.
+    [Test]
+    procedure Temp_FailedDelete_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 5;
+        if Row.Delete() then;
+        Row.Key1 := 1;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // A successful Codeunit.Run of the record, before.
+    [Test]
+    procedure Temp_SuccessfulRun_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Commit();
+        if Codeunit.Run(Codeunit::"NCB Works", Row) then;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A Codeunit.Run that fails under asserterror, before.
+    [Test]
+    procedure Temp_AssertErrorRun_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Commit();
+        asserterror Codeunit.Run(Codeunit::"NCB Fails", Row);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A second Insert that fails under asserterror, before.
+    [Test]
+    procedure Temp_AssertErrorInsert_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Commit();
+        asserterror Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // Another key and back, before.
+    [Test]
+    procedure Temp_KeyChanged_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 5;
+        Row.Key1 := 1;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // Another key and back, before a stream write.
+    [Test]
+    procedure Temp_KeyChanged_Write()
+    var
+        Row: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 5;
+        Row.Key1 := 1;
+        W(Row, 'hello');
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // The same key assigned, before.
+    [Test]
+    procedure Temp_KeySame_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 1;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // The same key validated, before.
+    [Test]
+    procedure Temp_KeyValidated_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Validate(Key1, 1);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // Another key validated and back, before.
+    [Test]
+    procedure Temp_KeyValidatedChanged_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Validate(Key1, 5);
+        Row.Validate(Key1, 1);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // Another key and back, between.
+    [Test]
+    procedure Temp_Calc_KeyChangedBetween()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.Key1 := 5;
+        Row.Key1 := 1;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // Another key and back between two assignments.
+    [Test]
+    procedure Temp_Calc_KeyChanged_Assign_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.Key1 := 5;
+        Row.Key1 := 1;
+        Clear(Src);
+        Src.Key1 := 4;
+        W(Src, 'four');
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // Another key and back through a FieldRef, before.
+    [Test]
+    procedure Temp_KeyChangedByRef_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        RR.GetTable(Row);
+        FR := RR.Field(1);
+        FR.Value := 5;
+        RR.SetTable(Row);
+        Row.Key1 := 1;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // Another key and back in a procedure with a var parameter, before.
+    [Test]
+    procedure Temp_KeyChangedByVar_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        SetKey(Row.Key1, 5);
+        SetKey(Row.Key1, 1);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // Another key by += and back, before.
+    [Test]
+    procedure Temp_KeyIncremented_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 += 1;
+        Row.Key1 -= 1;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // Another field changed, before.
+    [Test]
+    procedure Temp_InfoChanged_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Info := 'x';
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // Another key and back, deleted and inserted again.
+    [Test]
+    procedure Temp_KeyChanged_Insert_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 5;
+        Row.Key1 := 1;
+        Row.Delete();
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // Another key and back, then Modify.
+    [Test]
+    procedure Temp_KeyChanged_Modify_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 5;
+        Row.Key1 := 1;
+        Row.Modify();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // A failed Codeunit.Run, then Modify.
+    [Test]
+    procedure Temp_FailedRun_Modify_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Commit();
+        if not Codeunit.Run(Codeunit::"NCB Fails", Row) then;
+        Row.Modify();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // A failed Insert, then Modify.
+    [Test]
+    procedure Temp_FailedInsert_Modify_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        if Row.Insert() then;
+        Row.Modify();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // The record assigned to another one and back, before.
+    [Test]
+    procedure Temp_ValueCopyBack_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Tmp: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Tmp := Row;
+        Row := Tmp;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // A failed Codeunit.Run, assigned, Modify, assigned.
+    [Test]
+    procedure Temp_FailedRun_Assign_Modify_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Commit();
+        if not Codeunit.Run(Codeunit::"NCB Fails", Row) then;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.Modify();
+        Clear(Src);
+        Src.Key1 := 4;
+        W(Src, 'four');
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // RecordRef.GetTable and SetTable, before.
+    [Test]
+    procedure Temp_RefRoundTrip_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+        RR: RecordRef;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        RR.GetTable(Row);
+        RR.SetTable(Row);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // RecordRef.GetTable and SetTable, before a stream write.
+    [Test]
+    procedure Temp_RefRoundTrip_Write()
+    var
+        Row: Record "NCB Row" temporary;
+        RR: RecordRef;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        RR.GetTable(Row);
+        RR.SetTable(Row);
+        W(Row, 'hello');
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // RecordRef.GetTable, before.
+    [Test]
+    procedure Temp_GetTable_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+        RR: RecordRef;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        RR.GetTable(Row);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // Another key and back by a FieldRef, without SetTable, before.
+    [Test]
+    procedure Temp_KeyByFieldRef_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+        RR: RecordRef;
+        FR: FieldRef;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        RR.GetTable(Row);
+        FR := RR.Field(1);
+        FR.Value := 5;
+        FR.Value := 1;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // Another key by Evaluate and back, before.
+    [Test]
+    procedure Temp_KeyEvaluated_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Evaluate(Row.Key1, '5');
+        Evaluate(Row.Key1, '1');
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // Init, before.
+    [Test]
+    procedure Temp_Init_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Init();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // Init, before a stream write.
+    [Test]
+    procedure Temp_InitWrite_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Init();
+        W(Row, 'hello');
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // A Rename to a taken key that fails under asserterror, before.
+    [Test]
+    procedure Temp_AssertErrorRename_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 2;
+        Row.Insert();
+        Commit();
+        asserterror Row.Rename(1);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // Another key and back, then a failed Insert, then Delete and Insert.
+    [Test]
+    procedure Temp_KeyChanged_FailedInsertOther_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        if Row.Insert() then;
+        Row.Delete();
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // The key of another variable of the table changed, before.
+    [Test]
+    procedure Temp_KeyDifferentVariable_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Shared: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Shared.Copy(Row, true);
+        Shared.Key1 := 5;
+        Shared.Key1 := 1;
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // Another variable of the table assigned and read.
+    [Test]
+    procedure Temp_SharedCopy_Assign_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Shared: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Shared.Copy(Row, true);
+        PrepStored(Src);
+        Shared.Content := Src.Content;
+        Shared.CalcFields(Content);
+        Row := Shared;
+        Expect(Row, '');
+    end;
+
+    // Another key by SetPosition and back, before.
+    [Test]
+    procedure Temp_SetPosition_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Shared: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+        T: Text;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Shared.Key1 := 5;
+        T := Row.GetPosition(false);
+        Row.SetPosition(Shared.GetPosition(false));
+        Row.SetPosition(T);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // A second Insert whose OnInsert fails under asserterror, before.
+    [Test]
+    procedure Temp_OnInsertError_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Info := 'err';
+        Commit();
+        asserterror Row.Insert(true);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A Modify whose OnModify fails under asserterror, before.
+    [Test]
+    procedure Temp_OnModifyError_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Info := 'err';
+        Commit();
+        asserterror Row.Modify(true);
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // Inserted through a RecordRef of the record, before.
+    [Test]
+    procedure Temp_InsertedByRef_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+        RR: RecordRef;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        RR.GetTable(Row);
+        RR.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // A Modify of another value, before.
+    [Test]
+    procedure Temp_ModifiedInfo_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Info := 'x';
+        Row.Modify();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // An empty Blob assigned, Modify, then assigned.
+    [Test]
+    procedure Temp_AssignedEmpty_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Clear(Src);
+        Row.Content := Src.Content;
+        Row.Modify();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // TransferFields after an assignment.
+    [Test]
+    procedure Temp_Transfer_AfterAssign_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+        Other: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Clear(Other);
+        Other := Src;
+        Clear(Other.Content);
+        W(Other, 'other');
+        Row.TransferFields(Other);
+        Row.CalcFields(Content);
+        Expect(Row, '');
+    end;
+
+    // RecordRef.GetTable and SetTable, between.
+    [Test]
+    procedure Temp_RefRoundTripBetween_Calc()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+        RR: RecordRef;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        RR.GetTable(Row);
+        RR.SetTable(Row);
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A stream write after an assignment and a failed Codeunit.Run.
+    [Test]
+    procedure Temp_FailedRunBetween_Write()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Commit();
+        if not Codeunit.Run(Codeunit::"NCB Fails", Row) then;
+        W(Row, 'four');
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A stream write after an assignment and another key and back.
+    [Test]
+    procedure Temp_KeyBetween_Write()
+    var
+        Row: Record "NCB Row" temporary;
+        Src: Record "NCB Row";
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        PrepStored(Src);
+        Row.Content := Src.Content;
+        Row.Key1 := 5;
+        Row.Key1 := 1;
+        W(Row, 'four');
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
     end;
 
     // A stream write into the temporary row: unchanged.
@@ -1195,7 +2618,40 @@ codeunit 50101 "NCB Tests"
         Row.Insert();
         W(Row, 'hello');
         Row.CalcFields(Content);
-        Report(Row);
+        Expect(Row, 'hello');
+    end;
+
+    // A stream write after a second row, the second row read.
+    [Test]
+    procedure Temp_TwoRows_Second_Write()
+    var
+        Row: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 2;
+        Row.Insert();
+        W(Row, 'hello');
+        Row.CalcFields(Content);
+        Expect(Row, 'hello');
+    end;
+
+    // A stream write after a second row, the first row read.
+    [Test]
+    procedure Temp_TwoRows_First_Write()
+    var
+        Row: Record "NCB Row" temporary;
+    begin
+        Reset();
+        Row.Key1 := 1;
+        Row.Insert();
+        Row.Key1 := 2;
+        Row.Insert();
+        W(Row, 'hello');
+        Row.Key1 := 1;
+        Row.CalcFields(Content);
+        Expect(Row, '');
     end;
 
     local procedure Reset()
@@ -1203,6 +2659,11 @@ codeunit 50101 "NCB Tests"
         Row: Record "NCB Row";
     begin
         Row.DeleteAll();
+    end;
+
+    local procedure SetKey(var KeyField: Integer; Value: Integer)
+    begin
+        KeyField := Value;
     end;
 
     local procedure W(var Row: Record "NCB Row"; T: Text)

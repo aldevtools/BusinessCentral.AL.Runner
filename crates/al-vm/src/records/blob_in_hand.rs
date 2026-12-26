@@ -1,0 +1,132 @@
+//! `CalcFields` of a Blob field that holds something already: whether the value in hand stays or the row is read. The one owner of
+//! that rule (al-runner issue 11730); `Session::load_blobs` asks it.
+//!
+//! BC decides by the stored row, not by how the value came into the record: the row's Blob is empty, the value in hand stays;
+//! it holds content, the row is read; there is no row, the Blob becomes empty ([`by_stored_row`], assumption
+//! `blob-calcfields-by-stored-row`). [`by_its_marks`] holds what is pinned without it. Once the probe is pinned it goes, with
+//! the marks `BlobBuf::assigned_unsaved` and `BlobBuf::assigned_write` that only it reads.
+
+use super::*;
+use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::stream::{AssignedWrite, BlobBuf, Replaced};
+
+/// What `CalcFields` does with the Blob in hand.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum InHand {
+    Keeps,
+    /// The Blob becomes the row's, or empty when there is no row.
+    ReadsRow,
+    /// There is no row: the record gets a new empty Blob, and a stream opened before keeps the old one.
+    NewEmpty,
+}
+
+/// What the marks of the buffer alone say: the pinned cells below, and else what the runtime did before the rule. `None`: it
+/// refuses. `keeps_content`: the buffer holds content no row read replaces; `stale`: another variable changed the row's Blob
+/// since. [`by_stored_row`] corrects it.
+pub(super) fn by_its_marks(
+    r: &RecordState,
+    buf: &BlobBuf,
+    row: Option<&Value>,
+    keeps_content: bool,
+    stale: bool,
+) -> Option<InHand> {
+    let stored = row.is_some();
+    // An assigned Blob that nothing saved or wrote since is kept, as an unsaved stream write is, when the stored row's Blob is
+    // empty (al-runner issue 7961; corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns).
+    let stored_empty = matches!(row, Some(Value::Blob(src)) if src.borrow().bytes.is_empty());
+    if keeps_content && stored_empty && buf.assigned_unsaved {
+        return Some(InHand::Keeps);
+    }
+    // Pinned: corpus:"LT Blob CalcFields Stale" (empty, loaded-earlier and unsaved-write buffers).
+    if stale || !keeps_content {
+        return Some(InHand::ReadsRow);
+    }
+    // Pinned: corpus:"LT Blob Write Then Copy" (Stored_*), the unsaved write survives the copy.
+    if buf.refetch && buf.written {
+        return Some(if stored { InHand::Keeps } else { InHand::ReadsRow });
+    }
+    if !stored && r.inserted {
+        return Some(InHand::ReadsRow);
+    }
+    // An assigned copy of an in-memory write in a record never inserted and without filters reads empty
+    // (streams/BlobCopyNeighbors.al:3102-3134, :3311-3316, `AssignedNeverInserted`; no cell sets a filter).
+    match buf.assigned_write {
+        AssignedWrite::NeverInsertedEmpties if !stored && r.filters.is_empty() => Some(InHand::ReadsRow),
+        AssignedWrite::NeverInsertedEmpties | AssignedWrite::Unmeasured if !stored => None,
+        _ => Some(InHand::Keeps),
+    }
+}
+
+/// `CalcFields` of the Blob in hand `buf` over the Blob `row` of the stored row (`None`: no row under the key). BC looks at the row
+/// alone: no row empties the Blob, content replaces it, an empty Blob leaves what is in hand. `marks` is the answer of
+/// [`by_its_marks`]; the assumption is marked only where the row changes it.
+///
+/// The answer of the marks stays where the rule is not served:
+/// - a buffer in the mark of another rule (a report not rendered, a `File`, .NET, a Blob an Insert did not store);
+/// - a Blob the variable's own Insert or Modify saved, while another variable emptied the row. BC keeps it as well, but its
+///   next Modify does not store it, and the runtime's would;
+/// - a temporary row another variable saved since: the stored buffer is a new one;
+/// - a value assigned to a temporary record over an earlier one its row holds, or after a second row (`Replaced::Unserved`).
+pub(super) fn by_stored_row(
+    r: &RecordState,
+    buf: &BlobBuf,
+    row: Option<&Value>,
+    marks: Option<InHand>,
+) -> Result<InHand, Signal> {
+    let rule = if other_rule(buf) { None } else { row_says(r, buf, row) };
+    // Either answer leaves the same Blob.
+    let same = match row {
+        Some(Value::Blob(b)) => b.borrow().bytes == buf.bytes && (buf.loaded || buf.bytes.is_empty()),
+        _ => buf.bytes.is_empty(),
+    };
+    match (marks, rule) {
+        (Some(marks), None) => Ok(marks),
+        (Some(marks), Some(rule)) if marks == rule || same => Ok(marks),
+        (_, Some(rule)) => {
+            assume(Assumption::BlobCalcFieldsByStoredRow);
+            Ok(if row.is_none() { InHand::NewEmpty } else { rule })
+        }
+        (None, None) => Err(Signal::unsupported(
+            "CalcFields of a Blob assigned from an in-memory write, in a record never inserted, outside the measured shape (not pinned)",
+        )),
+    }
+}
+
+/// A buffer in the mark of another rule.
+fn other_rule(b: &BlobBuf) -> bool {
+    b.render_pending.is_some()
+        || b.file
+        || b.dotnet_view != 0
+        || b.dotnet_rewritten
+        || b.unread_content
+        || b.never_loaded_insert
+}
+
+/// The rule of [`by_stored_row`]. `None`: not served.
+fn row_says(r: &RecordState, buf: &BlobBuf, row: Option<&Value>) -> Option<InHand> {
+    let stored = match row {
+        None => return Some(InHand::ReadsRow),
+        Some(Value::Blob(stored)) => stored,
+        Some(_) => return None,
+    };
+    if other_rule(&stored.borrow()) {
+        return None;
+    }
+    // A temporary row inserted with an empty Blob and the record share one buffer, and a value assigned to the record goes into
+    // it: the row holds the value in hand as long as it holds the buffer the assignment replaced.
+    if r.temporary {
+        return match &buf.replaced {
+            Replaced::Unserved => None,
+            Replaced::Assigned { row, .. } if std::ptr::eq(row.as_ptr(), std::sync::Arc::as_ptr(stored)) => {
+                Some(InHand::Keeps)
+            }
+            _ => Some(InHand::ReadsRow),
+        };
+    }
+    if !stored.borrow().bytes.is_empty() {
+        return Some(InHand::ReadsRow);
+    }
+    // A Blob never loaded, the record's own or a source's, holds no value, whatever its bytes say.
+    let in_hand = buf.db_row || matches!(buf.replaced, Replaced::Yes | Replaced::Assigned { .. });
+    (buf.written || (buf.loaded && in_hand)).then_some(InHand::Keeps)
+}

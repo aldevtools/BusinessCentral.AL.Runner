@@ -23,15 +23,12 @@ impl CallerRecord {
     /// The statement form under asserterror keeps the changes (corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_RecordByForm) and does not call this.
     /// The rows of a temporary table are not part of the state: the run's row changes stay (corpus:"LT RFR Run Failed Record"/CodeunitRun_FailedRun_TemporaryRecord).
     /// The record methods the variable ran are the runner's own fact, not the record's content (`state_render::compared`
-    /// leaves them out too): the live ones stay, and so does what `AssignedBlobNote` knows of the variable.
+    /// leaves them out too): the live ones stay.
     pub(crate) fn restore(self) {
         let CallerRecord(rec, mut state) = self;
-        {
-            let live = rec.borrow();
-            state.methods = live.methods;
-            state.assigned_blob = live.assigned_blob.without_note();
-        }
+        state.methods = rec.borrow().methods;
         *rec.borrow_mut() = state;
+        crate::Session::cut_temp_blobs(&rec.borrow());
     }
 }
 

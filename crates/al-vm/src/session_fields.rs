@@ -243,6 +243,8 @@ macro_rules! session_fields {
                 xrec_operation,
                 // Read only for the call whose serial it notes (`clear_shared_codeunit/walk.rs`).
                 walk_test_locals,
+                // Weak handles of this session's own arrays (`returned_array.rs`).
+                array_origins,
                 ret_used,
                 receiver,
                 exited_with_value,
@@ -326,7 +328,7 @@ macro_rules! session_fields {
                 relation_field_no_refs [image_only] => |s: &Session| s.relation_field_no_refs.as_new(),
                 // The marks of the stored rows of temporary Field tables live beside those tables: an image takes a login
                 // that left none. Not held of install code, whose temporary tables end with it.
-                relation_field_no_stored [image_only] => |s: &Session| s.relation_field_no_stored.is_empty(),
+                assumed_values_stored [image_only] => |s: &Session| s.assumed_values_stored.is_empty(),
                 // Set only by a test page call (`pages/part_update_left_view.rs`), which install code never makes.
                 test_filter_steps [image_only] => |s: &Session| s.test_filter_steps.is_none(),
                 pages => |s: &Session| crate::install_left::clients::pages_as_new(&s.pages, crate::install_left::reads::Weaks::All);

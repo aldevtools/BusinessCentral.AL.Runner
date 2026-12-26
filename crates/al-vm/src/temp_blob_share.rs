@@ -10,7 +10,7 @@
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::library_kind::LibraryKind;
 use al_builtins::native::Signal;
-use al_builtins::stream::{BlobCell, BlobRef, OutOpen};
+use al_builtins::stream::{BlobCell, BlobRef, OutOpen, Replaced};
 use al_builtins::value::{LibraryValue, RecordState, RtType, TempId, Value};
 use al_data::TableDef;
 use al_ir as ir;
@@ -232,18 +232,64 @@ impl Session {
     /// Before a temporary table's Insert stores `stored`, the record's fields. The table holds the record's own Blob object
     /// (corpus:"Test Blob Uncomm Isolation"/TempBlob_UncommittedWrite_SameInstanceReGet_KeepsWrite); one that holds content now is copied by the next CreateOutStream on
     /// the record (`BlobBuf::temp_inserted`). Whether a Blob the row stores is empty. Any other record: false, nothing marked.
-    pub(crate) fn temp_insert_blobs(rec: &Rc<RefCell<RecordState>>, stored: &[Value]) -> bool {
+    pub(crate) fn temp_insert_blobs(&mut self, rec: &Rc<RefCell<RecordState>>, t: &TableDef, stored: &[Value]) -> bool {
         let mut empty = false;
         if rec.borrow().temporary {
-            for v in stored {
+            for (pos, v) in stored.iter().enumerate() {
                 if let Value::Blob(b) = v {
+                    // Two rows then hold it: which one a value assigned next is in is not served.
+                    let second_row = b.borrow().bytes.is_empty() && self.last_row_holds(rec, t, pos, b);
                     let mut b = b.borrow_mut();
                     b.temp_inserted = !b.bytes.is_empty();
+                    b.replaced = if second_row { Replaced::Unserved } else { Replaced::No };
                     empty |= !b.temp_inserted;
                 }
             }
         }
         empty
+    }
+
+    /// Whether the row the temporary table's last Insert of an empty Blob stored holds buffer `b` in field `pos`.
+    fn last_row_holds(&mut self, rec: &Rc<RefCell<RecordState>>, t: &TableDef, pos: usize, b: &BlobRef) -> bool {
+        // The buffer went apart from a row before, or the record never inserted it.
+        if matches!(b.borrow().replaced, Replaced::No) {
+            return false;
+        }
+        let (Ok(cx), Some(id)) = (self.cx_for(rec, t), rec.borrow().temp_id.clone()) else {
+            return false;
+        };
+        let is_b = |v: &Value| matches!(v, Value::Blob(o) if Arc::ptr_eq(o, b));
+        let Ok(store) = self.store_for(rec) else { return false };
+        id.with_empty_blob_insert_key(|key| key.is_some_and(|key| store.row_field_holds(&cx, t, key, pos, is_b)))
+    }
+
+    /// The temporary record goes apart from the row its Insert shares an empty Blob with: a value put into the record since does
+    /// not reach the row (`Replaced::cut`). A failed `Codeunit.Run` with the record, a failed Insert or Rename and another value
+    /// in a primary key field do it (assumption `blob-calcfields-by-stored-row`).
+    pub(crate) fn cut_temp_blobs(r: &RecordState) {
+        if r.temporary {
+            for v in r.fields.iter() {
+                if let Value::Blob(b) = v {
+                    b.borrow_mut().replaced.cut();
+                }
+            }
+        }
+    }
+
+    /// [`Session::cut_temp_blobs`] before `new` goes into field `pos`, where that changes the primary key.
+    pub(crate) fn cut_temp_blobs_by_key(&self, r: &RecordState, pos: usize, new: &Value) {
+        if r.temporary && !matches!(new, Value::Blob(_)) && !new.identical(&r.fields[pos]) {
+            let table = self.engine.program.objects[r.table as usize].table.as_ref();
+            if table.is_some_and(|t| t.keys.first().is_some_and(|k| k.contains(&pos))) {
+                Self::cut_temp_blobs(r);
+            }
+        }
+    }
+
+    /// `v`, the converted new value of a Validate, into field `pos`.
+    pub(crate) fn write_validated(&self, rec: &Rc<RefCell<RecordState>>, pos: usize, v: Value) {
+        self.cut_temp_blobs_by_key(&rec.borrow(), pos, &v);
+        crate::platform::assumed_value::al_write(&mut rec.borrow_mut().fields, pos, v);
     }
 
     /// After the Insert of [`Session::temp_insert_blobs`] stored the row: the table keeps the row's key while a Blob it stores

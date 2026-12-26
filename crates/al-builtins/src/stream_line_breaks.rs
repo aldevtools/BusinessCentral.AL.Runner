@@ -25,7 +25,7 @@ pub fn line_break_source(v: &mut Value, out_form: bool) -> Result<Option<Vec<u8>
         if !reads_blob {
             return Ok(None);
         }
-        if out_form && (s.pos, s.after_line_break_call) != (0, false) {
+        if out_form && (s.pos.get(), s.after_line_break_call) != (0, false) {
             return unsupported(
                 "Base64Convert.ToBase64(InStream, true, OutStream) on a stream not at position 0 or converted before (not measured)",
             );
@@ -74,17 +74,18 @@ fn measured_source(s: &InState, out_form: bool) -> bool {
         return false;
     };
     let buf = b.borrow();
+    let pos = s.pos.get();
     let made = (s.on_blob_field, s.view.holder_of(b).is_some(), s.created_edits);
     let content = (buf.loaded, buf.file, buf.dotnet_view, buf.dotnet_rewritten);
     let encoding = match s.enc {
         Encoding::MsDos => true,
-        Encoding::Utf8 => (s.pos, out_form, s.after_line_break_call) == (0, false, false),
+        Encoding::Utf8 => (pos, out_form, s.after_line_break_call) == (0, false, false),
         Encoding::Windows | Encoding::Utf16 => false,
     };
     made == (true, true, buf.content_edits)
         && content == (true, false, 0, false)
-        && (s.text_len_pos, s.moved_by_call) == (s.pos, false)
-        && s.pos < buf.bytes.len()
+        && (s.text_len_pos, s.moved_by_call) == (pos, false)
+        && pos < buf.bytes.len()
         && encoding
 }
 
@@ -92,7 +93,7 @@ fn measured_source(s: &InState, out_form: bool) -> bool {
 /// as it follows `ReadText(Text, Length)` (corpus:"STR B64 Blob Stream History"/ToBase64_ReadWithLengthBeforeCall_LineBreaks).
 pub(crate) fn note_read_len(s: &mut InState, from: usize) {
     if s.text_len_pos == from {
-        s.text_len_pos = s.pos;
+        s.text_len_pos = s.pos.get();
     }
 }
 
@@ -323,18 +324,6 @@ impl LineBreakHistory {
     /// wrote, and nothing else edited it since it was made or cleared (al-vm `blob_transfer::assigned_write`).
     pub fn one_text_write(&self, content_edits: u32) -> bool {
         self.text_writes(content_edits) == Some(1)
-    }
-
-    /// Whether the buffer is a copy of one that was edited, and nothing edited it since (al-vm `records/assigned_blob.rs`).
-    pub fn unedited_copy(&self, content_edits: u32) -> bool {
-        content_edits != 0 && content_edits == self.base_edits
-    }
-
-    /// Whether one `WriteText(Text)` through the one `CreateOutStream` of the default encoding wrote into the content the buffer
-    /// held when it was made, and nothing else edited it since (al-vm `records/assigned_blob.rs`).
-    pub fn one_text_write_over_content(&self, content_edits: u32) -> bool {
-        let edits = content_edits.wrapping_sub(self.base_edits);
-        (edits, self.out_opens, self.empty_opens, self.default_text_writes) == (2, 1, 0, 1)
     }
 
     /// How many `WriteText(Text)` calls (0 or 1) wrote the buffer when every edit of it since it was made or cleared is the one

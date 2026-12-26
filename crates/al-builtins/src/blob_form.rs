@@ -73,12 +73,12 @@ pub(crate) fn put(b: &BlobBuf, out: &mut Vec<u8>) {
         content_edits,
         shared_pos,
         line_breaks,
-        // A link between live buffers (`stream_live_view`): a baseline has no reader, so the bytes form keeps none.
+        // Links between live buffers (`stream_live_view`, `BlobBuf::replaced`): a baseline has no reader and no unsaved value,
+        // so the bytes form keeps none.
         live_view: _,
+        replaced: _,
         // Runtime state of a `File`'s streams: a baseline keeps none of it, so the bytes form keeps none either.
         file_streams: _,
-        // Read only for a buffer in a record variable, which gets it when it is loaded.
-        from_other_field_kind: _,
     } = b;
     put_bytes(out, bytes);
     put_u64(out, *write_pos as u64);
@@ -166,7 +166,6 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         n => Some(encoding_of(n - 1)?),
     };
     Some(BlobBuf {
-        from_other_field_kind: false,
         bytes,
         write_pos,
         loaded: on(LOADED),
@@ -208,6 +207,7 @@ pub(crate) fn read(r: &mut Reader) -> Option<BlobBuf> {
         },
         line_breaks: LineBreakHistory::read(r)?,
         live_view: Default::default(),
+        replaced: Default::default(),
         file_streams: Default::default(),
     })
 }
@@ -284,9 +284,10 @@ impl BlobBuf {
             shared_pos,
             line_breaks,
             live_view,
+            // A link to a live buffer, on no bytes form.
+            replaced: _,
             // Runtime state of a `File`'s streams, on no bytes form and left out of the comparison like the bytes form.
             file_streams: _,
-            from_other_field_kind: _,
         } = self;
         let same = [
             ("bytes", *bytes == other.bytes),
@@ -384,9 +385,9 @@ mod tests {
             line_breaks,
             // A copy stands in no view, so the set buffer keeps the default: the one field this test cannot set apart.
             live_view: Default::default(),
+            replaced: Default::default(),
             // The `File` stream state is runtime-only, on no bytes form: the round-trip leaves it at its default too.
             file_streams: Default::default(),
-            from_other_field_kind: false,
         }
     }
 

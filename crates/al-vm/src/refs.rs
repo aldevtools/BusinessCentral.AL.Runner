@@ -1236,9 +1236,6 @@ impl Session {
             None => self.recordref_op_inner(method, lib, args),
         };
         self.relation_field_no_after_recordref_op(trace, method, &lib.borrow(), &r);
-        if let (Ok(_), LibraryValue::RecordRef(rec), Some(op)) = (&r, &*lib.borrow(), RecordOp::from_name(method)) {
-            self.note_filter_writer(op, rec, args);
-        }
         if unopened_tried {
             crate::unopened_refs::after_open_attempt(method, lib, args, &r);
         }
@@ -1936,22 +1933,6 @@ impl Session {
         }
     }
 
-    /// Stores `v`, the converted value of `FieldRef.Value := v`, in the field at `pos` of `rec`, a record of table `table`.
-    fn store_fieldref_value(&self, rec: &Rec, table: usize, pos: usize, v: Value) -> Result<(), Signal> {
-        let mut r = rec.borrow_mut();
-        let kind = || self.blob_field_kind(table, pos);
-        let how = BlobMove::FieldRefValue;
-        let cell = crate::records::assigned(&r, self.commits, pos, &v, how, kind);
-        let v = crate::blob_transfer::moved(Some(&r.fields[pos]), v, how, Holder::Other, kind)?;
-        crate::platform::relation_field_no_readers::al_write(&mut r.fields, pos, v);
-        self.note_assigned_blob(&mut r, pos, cell);
-        crate::partial::note_buffer_write(&mut r);
-        if r.load.partial {
-            r.load.written(pos);
-        }
-        Ok(())
-    }
-
     fn fieldref_op(&mut self, method: &str, lib: &Lib, args: &mut [Value]) -> Result<Value, Signal> {
         // How this call's value was written. Taken here, before any trigger runs, so that a write a trigger makes does not
         // read it.
@@ -2059,7 +2040,20 @@ impl Session {
                     if let Value::Decimal(d) = &v {
                         self.decimal_field_range(&rec, pos, *d, ops::FieldWrite::FieldRefValue)?;
                     }
-                    self.store_fieldref_value(&rec, t.object as usize, pos, v)?;
+                    let mut r = rec.borrow_mut();
+                    let kind = || self.blob_field_kind(t.object as usize, pos);
+                    let v = crate::blob_transfer::moved(
+                        Some(&r.fields[pos]),
+                        v,
+                        BlobMove::FieldRefValue,
+                        Holder::Other,
+                        kind,
+                    )?;
+                    crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
+                    crate::partial::note_buffer_write(&mut r);
+                    if r.load.partial {
+                        r.load.written(pos);
+                    }
                     Ok(Value::Null)
                 }
             },
@@ -2538,9 +2532,7 @@ impl Session {
                 // OptionCaption reads the file's unit (step 2, `option_caption_translation`).
                 let mut translated = None;
                 if ml.is_some() || self.field_property(t, pos, "OptionCaption").is_some() {
-                    if let Some(why) = self.translated_read_refusal(t.object as usize, || {
-                        format!("the OptionCaption of field {} of table {}", t.fields[pos].name, t.name)
-                    }) {
+                    if let Some(why) = self.option_caption_refusal(t, pos) {
                         if !session_language {
                             return unsupported(why);
                         }
@@ -2601,7 +2593,8 @@ impl Session {
             "OptionMembers" => Some(CaptionRead::Names),
             _ => None,
         };
-        // The translated captions of an Enum field under a da-DK file (`enum_field_captions_translated`, its three readers).
+        // The translated captions of an Enum field under a da-DK or de-DE file (`enum_field_captions_translated`, its three
+        // readers).
         let translated = matches!(
             method,
             "OptionCaption" | "GetEnumValueCaption" | "GetEnumValueCaptionFromOrdinalValue"

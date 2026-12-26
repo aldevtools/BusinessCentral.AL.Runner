@@ -356,6 +356,10 @@ pub struct QueryState {
     pub security_filtering: Option<i32>,
     /// The result set between `Open` and `Close`.
     pub run: Option<crate::query_run::QueryRun>,
+    /// A SetRange, SetFilter or TopNumberOfRows came while the query was open, from AL code or from OnBeforeOpen at a save:
+    /// `Read` raises until `Open` (corpus:"LT PnA Q OpenRead"/SetRangeBetweenOpenAndFirstRead,
+    /// SetRangeBeforeOpen_ThenChangedBeforeFirstRead). `Close` keeps the mark (assumption `query-change-outlives-close`).
+    pub changed_while_open: bool,
     /// The instance of a query with code: its variables live as long as the query variable
     /// (corpus:"Probe Query Open Variables"/OnBeforeOpen_SeesTheFilters_CanChangeThem_AndKeepsItsVariables). Made on first use.
     pub instance: Option<Rc<RefCell<Instance>>>,
@@ -382,11 +386,17 @@ impl QueryState {
             top: None,
             security_filtering: None,
             run: None,
+            changed_while_open: false,
             instance: None,
             in_before_open: false,
             closed: false,
             plain_variable: false,
         }
+    }
+
+    /// Notes a change of the filters or the row cap: only an open query is marked.
+    pub fn metadata_changed(&mut self) {
+        self.changed_while_open |= self.run.is_some();
     }
 }
 
@@ -812,9 +822,6 @@ pub struct RecordState {
     pub unpinned_buffer: Option<&'static str>,
     /// The media import from an InStream never created that marked the buffer (see [`crate::stream_cleared::UncreatedImport`]).
     pub uncreated_import: crate::stream_cleared::AfterUncreatedImport,
-    /// The Blob the variable's last write assigned, while a cell measures what `CalcFields` does with it (see
-    /// [`crate::assigned_blob::AssignedBlobNote`]).
-    pub assigned_blob: crate::assigned_blob::AssignedBlobNote,
     /// A by-value copy whose filters were dropped on an assumption (`by-value-table-proc-other-table`,
     /// `by-value-report-procedure`, al-vm `records/by_value_view.rs`): a read of its view marks them. A set, since a copy
     /// holds the id of every step of its chain. Clones of the state keep it; `Reset`, `SetView` and `Clear` end it.

@@ -1412,7 +1412,9 @@ impl Session {
         if !pinned_shape || !Self::same_values(&self.page_rec(st).borrow().fields, &before) {
             return Ok(unpinned());
         }
-        let caption = self.test_page_caption(st)?;
+        // Without the caption of a page extension: this text with one is not measured (the standalone probe of BC 28.5
+        // raised no `has to close` for any card, so it could not be read).
+        let caption = self.test_page_caption_from(st, false)?;
         Ok(self.has_to_close(st, e, caption))
     }
 
@@ -1976,7 +1978,7 @@ impl Session {
                         // The read ran to the end of the view (see the Last above).
                         st.borrow_mut().window.read_to_end = true;
                         false
-                    } else if st.borrow().new_line {
+                    } else if st.borrow().new_line || self.sourceless_view_blank_line(st) {
                         // corpus:"Test Page New Row Line Tests": Next() past the last data
                         // row lands on the blank line and answers true.
                         return self.walk_onto_new_line(st);

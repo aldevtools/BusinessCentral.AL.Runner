@@ -25,7 +25,7 @@ use crate::Session;
 use al_builtins::builtin_id::{BuiltinId, ids};
 use al_builtins::native::Signal;
 use al_builtins::record_op::RecordOp;
-use al_builtins::stream::{AssignedWrite, copy_blob_db_row_of, copy_for_assignment, new_blob};
+use al_builtins::stream::{AssignedWrite, Replaced, copy_blob_db_row_of, copy_for_assignment, new_blob};
 use al_builtins::value::{LibraryValue, ProbedSource, RecordState, RtType, Value};
 use al_ir::{Attribute, Const};
 use std::cell::RefCell;
@@ -724,9 +724,62 @@ pub(crate) fn moved(
     holder: Holder,
     kind: impl FnOnce() -> FieldKind,
 ) -> Result<Value, Signal> {
+    let of_record = match (&v, how) {
+        (
+            Value::Blob(b),
+            BlobMove::GetTable
+            | BlobMove::SetTable
+            | BlobMove::SetTableShared
+            | BlobMove::RecordCopy { .. }
+            | BlobMove::RecordByValue { .. },
+        ) => {
+            let mut replaced = b.borrow().replaced.clone();
+            // A record that `RecordRef.SetTable` fills holds a buffer of its own.
+            if matches!(how, BlobMove::SetTable | BlobMove::SetTableShared) {
+                replaced.cut();
+            }
+            Some(replaced)
+        }
+        _ => None,
+    };
     let out = moved_blob(cur, v, how, holder, kind)?;
     unmeasured_after_move(how, &out);
+    match (of_record, &out) {
+        (Some(replaced), Value::Blob(b)) => b.borrow_mut().replaced = replaced,
+        _ => note_replaced(cur, &out, how),
+    }
     Ok(out)
+}
+
+/// The moved Blob `new` takes the place of the one the field held, `cur` (`BlobBuf::replaced`). Only `Target.Field := Source`
+/// reaches the row of a temporary record, and only when the field still held the empty buffer its Insert stored.
+fn note_replaced(cur: Option<&Value>, new: &Value, how: BlobMove) {
+    let (Some(Value::Blob(old)), Value::Blob(new)) = (cur, new) else {
+        return;
+    };
+    if std::sync::Arc::ptr_eq(old, new) {
+        return;
+    }
+    let assigned = matches!(
+        how,
+        BlobMove::Assign {
+            target_temporary: true,
+            ..
+        }
+    );
+    let replaced = {
+        let o = old.borrow();
+        match &o.replaced {
+            Replaced::Assigned { cut: false, .. } if assigned => o.replaced.clone(),
+            Replaced::Assigned { .. } | Replaced::Unserved => Replaced::Unserved,
+            Replaced::No if assigned && !o.temp_inserted => Replaced::Assigned {
+                row: std::sync::Arc::downgrade(old),
+                cut: false,
+            },
+            _ => Replaced::Yes,
+        }
+    };
+    new.borrow_mut().replaced = replaced;
 }
 
 /// [`moved`] before the mark of an assigned copy is settled.

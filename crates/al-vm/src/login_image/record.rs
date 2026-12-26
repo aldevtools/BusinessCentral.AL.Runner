@@ -26,8 +26,6 @@ pub(crate) struct RecordNode {
     moved_to_session_company: bool,
     fields: Vec<Frozen>,
     filters: Vec<PlainFilter>,
-    /// The (field, group) of the filters under a note (`FilterSet::note_unread_writer`).
-    unread_writers: Vec<(usize, i32)>,
     decimal_cut_filters: Vec<PlainFilter>,
     filter_generation: al_builtins::value::FilterGeneration,
     filter_group: i32,
@@ -90,7 +88,6 @@ impl RecordNode {
             });
         all(&self.fields)
             + self.filters.len() * size_of::<PlainFilter>()
-            + self.unread_writers.len() * size_of::<(usize, i32)>()
             + self
                 .marks
                 .iter()
@@ -277,8 +274,6 @@ impl Walker<'_> {
             row_source,
             // The image thaws it unset: the mark in `unpinned_buffer` then refuses every use.
             uncreated_import: _,
-            // The image thaws it unset: CalcFields then decides from the buffer alone.
-            assigned_blob: _,
             // No kind of mark exists yet (ADR-088): the set is empty, and the thaw makes an empty one.
             value_marks: _,
         } = r;
@@ -291,6 +286,10 @@ impl Walker<'_> {
         }
         if *failed_insert_id {
             return Err(refuse("Record whose SystemId a failed Insert nulled on an assumption"));
+        }
+        // The frozen fields are values alone: the thaw would lose the mark (al-vm `platform/assumed_value.rs`).
+        if fields.value_mark().is_some() {
+            return Err(refuse("Record holding a value that rests on an assumption"));
         }
         if run_page_link.is_some() {
             return Err(refuse("Record with a page link"));
@@ -355,7 +354,6 @@ impl Walker<'_> {
             moved_to_session_company: *moved_to_session_company,
             fields: self.field_values(fields, path)?,
             filters: plain_filters,
-            unread_writers: filters.unread_writers().to_vec(),
             decimal_cut_filters: plain_cut_filters,
             filter_generation: *filter_generation,
             filter_group: *filter_group,
@@ -555,7 +553,6 @@ impl Maker<'_> {
             moved_to_session_company,
             fields,
             filters,
-            unread_writers,
             decimal_cut_filters,
             filter_generation,
             filter_group,
@@ -611,11 +608,7 @@ impl Maker<'_> {
             crm_opened: Default::default(),
             // A buffer that shared a table's initial values is copied on its first write: an owned one reads the same.
             fields: self.field_values(fields).into(),
-            filters: {
-                let mut set: al_builtins::filter_set::FilterSet = filters.iter().map(PlainFilter::filter).collect();
-                set.note_unread_writer(|f| unread_writers.contains(&(f.field, f.group)));
-                set
-            },
+            filters: filters.iter().map(PlainFilter::filter).collect(),
             decimal_cut_filters: decimal_cut_filters.iter().map(PlainFilter::filter).collect(),
             filter_generation: *filter_generation,
             filter_group: *filter_group,
@@ -672,7 +665,6 @@ impl Maker<'_> {
             view_assumptions: view_assumptions.clone(),
             buffer_assumption: *buffer_assumption,
             uncreated_import: Default::default(),
-            assigned_blob: Default::default(),
             run_page_link: None,
             page_view: Default::default(),
             codeunit_read: Default::default(),

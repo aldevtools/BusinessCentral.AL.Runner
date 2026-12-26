@@ -15,9 +15,10 @@ use al_builtins::filter::{FieldFilter, FilterExpr, key_cmp};
 use al_builtins::native::{AlError, Signal, unsupported};
 use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
-use al_builtins::stream::AssignedWrite;
+use al_builtins::stream::{AssignedWrite, Replaced};
 use al_builtins::value::{Instance, RecordState, RtType, Value};
 use al_data::{InsertOutcome, RenameOutcome, Scan, Store, TableDef, WriteOutcome, memory::MemStore, position};
+use delete_all_order::RowPlace;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -30,14 +31,13 @@ mod changed_system_id;
 mod delete_all;
 mod delete_all_cursor;
 mod delete_all_flow;
-mod delete_all_media;
+pub(crate) mod delete_all_media;
 pub(crate) mod delete_all_order;
 mod delete_all_shape;
 pub(crate) mod demo_written;
 mod empty_find_origin;
 mod enum_filter_error;
 mod filter_error;
-mod filter_writer;
 mod flowfield_key;
 mod followed_target;
 mod insert_buffer;
@@ -104,8 +104,8 @@ pub(crate) use initial::{InitialFields, declared_view, state_with_fields};
 mod locking_read_cells;
 mod lone_range_filter;
 pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
-mod assigned_blob;
-pub(crate) use assigned_blob::assigned;
+mod blob_in_hand;
+use blob_in_hand::InHand;
 mod uncreated_import;
 mod write_notes;
 pub(crate) use uncreated_import::{reads_imported_media, uncreated_import_end_for_operands};
@@ -543,7 +543,7 @@ impl Session {
                 // Tables whose last record variable is gone are freed first.
                 if !self.temp_release.borrow().is_empty() {
                     for dead in self.temp_release.borrow_mut().drain(..) {
-                        self.relation_field_no_stored.free(&mut self.temps, dead);
+                        self.assumed_values_stored.free(&mut self.temps, dead);
                     }
                 }
                 (self.temps.entry(id).or_default(), unmeasured)
@@ -682,7 +682,7 @@ impl Session {
     }
 
     pub(crate) fn unseeded_read(&self, t: &TableDef, temporary: bool, what: &str) -> Result<(), Signal> {
-        self.note_row_code_read();
+        self.note_row_code_read_of(t.object);
         if !temporary {
             // Reads of a table's rows pass here, the indirect ones too (FlowField, list caption, a TableRelation check that
             // finds no row). A TableRelation check notes its read where it reads (`relation_read_cx`).
@@ -1178,13 +1178,17 @@ impl Session {
         }
         let at_call = self.rec_at_ext_before_call(t, run, "OnBeforeDelete", "OnDelete", true, rec);
         let call = self.insert_delete_call(t, CallKind::Delete, of_al, rec, delete_all, run);
-        self.before_delete_event(t, rec, run, &call)?;
+        self.in_row_place(RowPlace::BeforeDeleteEvent, |s| {
+            s.before_delete_event(t, rec, run, &call)
+        })?;
         if run {
             // The table's OnDelete gets the buffer as it was before the extensions' OnBeforeDelete ran.
             let x = Self::xrec_handle(rec, rec.borrow().fields.to_vec());
             self.run_insert_delete_ext_trigger(t, "OnBeforeDelete", rec, call.0.as_ref())?;
             let by = ByStatement::of(&call, of_al && delete_all.is_none());
-            self.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))?;
+            self.in_row_place(RowPlace::OnDelete, |s| {
+                s.run_insert_delete_table_trigger(t, "OnDelete", rec, by, at_call, Some(x))
+            })?;
             self.run_insert_delete_ext_trigger(t, "OnDelete", rec, call.0.as_ref())?;
         }
         self.global_trigger(t, GlobalOp::Delete, rec, None)?;
@@ -1237,7 +1241,9 @@ impl Session {
                 if run {
                     self.run_insert_delete_ext_trigger(t, "OnAfterDelete", rec, call.0.as_ref())?;
                 }
-                self.table_event(t, "onafterdeleteevent", rec, None, run, None)?;
+                self.in_row_place(RowPlace::AfterDeleteEvent, |s| {
+                    s.table_event(t, "onafterdeleteevent", rec, None, run, None)
+                })?;
                 Ok(Value::Boolean(true))
             }
             WriteOutcome::NotFound => self.fail(t, &row, false),
@@ -1858,7 +1864,7 @@ impl Session {
             let mut r = rec.borrow_mut();
             r.rolled_read = rolled_read;
             r.position = passes.then_some(pk);
-            self.relation_field_no_load(&mut r, &t, row);
+            self.assumed_value_load(&mut r, &t, row);
             r.row_origin = origin;
             r.version_entry = entry;
             r.row_id = row_id;
@@ -1935,8 +1941,9 @@ impl Session {
     /// the buffer already holds it (an in-memory write is kept:
     /// corpus:"Test Blob CalcFields Uncomm"); a temporary record's Blob is always loaded.
     pub(crate) fn load_blobs(&mut self, rec: &Rec, positions: &[usize]) -> Result<(), Signal> {
-        assigned_blob::assigned_blob_loads(rec, positions);
-        self.note_row_code_read();
+        if !positions.is_empty() {
+            self.note_row_code_read();
+        }
         let t = self.table(rec)?;
         let cx = self.cx_for(rec, &t)?;
         let mut stored: Option<Vec<Value>> = None;
@@ -1958,7 +1965,7 @@ impl Session {
             // row is stored, as the buffer it was copied from does (al-runner issue 7360). A copy of a row that is not stored
             // reads empty (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes): see `copied_write`.
             let copied_write = buf.borrow().refetch && buf.borrow().written;
-            let mut keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
+            let keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
             if stored.is_none() {
                 let fields = rec.borrow().fields.clone();
                 let pk = Self::exact_key(rec, &t, &fields, "a Blob read")?;
@@ -1997,40 +2004,19 @@ impl Session {
                     }
                     _ => false,
                 };
-            match self.unsaved_blob_in_hand(rec, &t, pos, stored.as_deref()) {
-                Some(assigned_blob::InHand::Keeps) => continue,
-                Some(assigned_blob::InHand::ReadsRow) => keeps_content = false,
-                None => {}
-            }
-            // An assigned Blob that nothing saved or wrote since is kept, as an unsaved stream write is, when the stored row's
-            // Blob is empty (al-runner issue 7961; corpus:"LT BACF Matrix"/Assign_Ins_FromTmpIns (Assign_Ins_FromTmpIns)).
-            let stored_empty =
-                matches!(stored.as_ref().map(|row| &row[pos]), Some(Value::Blob(src)) if src.borrow().bytes.is_empty());
-            if keeps_content && stored_empty && buf.borrow().assigned_unsaved {
-                continue;
-            }
-            if stale {
-                // Pinned: corpus:"LT Blob CalcFields Stale" (empty, loaded-earlier and unsaved-write buffers).
-            } else if copied_write {
-                if keeps_content && stored.is_some() {
-                    // Pinned: corpus:"LT Blob Write Then Copy" (Stored_*), the unsaved write survives the copy.
-                    continue;
+            let row_blob = stored.as_ref().map(|row| &row[pos]);
+            let marks = blob_in_hand::by_its_marks(&rec.borrow(), &buf.borrow(), row_blob, keeps_content, stale);
+            let in_hand = blob_in_hand::by_stored_row(&rec.borrow(), &buf.borrow(), row_blob, marks)?;
+            let (buf, seat) = match in_hand {
+                InHand::Keeps => continue,
+                InHand::ReadsRow => (buf, seat),
+                InHand::NewEmpty => {
+                    let new = al_builtins::stream::copy_for_assignment(&buf);
+                    let seat = al_builtins::stream_self_copy::seat(&new);
+                    rec.borrow_mut().fields[pos] = Value::Blob(new.clone());
+                    (new, seat)
                 }
-            } else if keeps_content && (stored.is_some() || !rec.borrow().inserted) {
-                // An assigned copy of an in-memory write in a record never inserted and without filters reads empty
-                // (streams/BlobCopyNeighbors.al:3102-3134, :3311-3316, `AssignedNeverInserted`; no cell sets a filter).
-                let never_inserted = stored.is_none() && !rec.borrow().inserted;
-                let unfiltered = rec.borrow().filters.is_empty();
-                match buf.borrow().assigned_write {
-                    AssignedWrite::NeverInsertedEmpties if never_inserted && unfiltered => {}
-                    AssignedWrite::NeverInsertedEmpties | AssignedWrite::Unmeasured if never_inserted => {
-                        return unsupported(
-                            "CalcFields of a Blob assigned from an in-memory write, in a record never inserted, outside the measured shape (not pinned)",
-                        );
-                    }
-                    _ => continue,
-                }
-            }
+            };
             // A row that is not stored (a copy of a record never inserted) leaves the Blob empty: the buffer
             // showed `*` after `Copy1 := Row`, and CalcFields reads nothing back
             // (corpus:"Probe Type Forms"/FormatRecord_AssignmentCopiesBlobBytes, BC 27.5).
@@ -2063,10 +2049,9 @@ impl Session {
             b.written = false;
             b.written_base = None;
             b.assigned_unsaved = false;
+            b.replaced = if temporary { Replaced::Own } else { Replaced::No };
             b.assigned_write = AssignedWrite::No;
             b.fetched = true;
-            b.from_other_field_kind =
-                self.blob_field_kind(t.object as usize, pos) != crate::blob_transfer::FieldKind::Plain;
             // ADR-040: the stored row carries the mark of an output that was never produced.
             b.render_pending = pending;
             b.saved_output = saved;
@@ -2086,6 +2071,9 @@ impl Session {
                 b.written = false;
                 b.written_base = None;
                 b.assigned_unsaved = false;
+                // An Insert shares the empty buffer again (`temp_insert_blobs`).
+                let empty = b.bytes.is_empty();
+                b.replaced.saved(empty);
                 b.assigned_write = AssignedWrite::No;
                 // A Blob the record read without CalcFields stays as stored by the save (record/load-fields/
                 // corpus:"LT P81 LoadFields"/Modify_AfterPartialLoad_KeepsUnloadedFields) and stays unloaded: a later CalcFields fetches it (corpus:"Test Blob"
@@ -2431,7 +2419,7 @@ impl Session {
         self.appended_key_record_op(method, rec)?;
         self.mark_key_order(rec.borrow().table, false);
         Self::note_filter_write(method, rec, args);
-        let stored = self.relation_field_no_before_op(method, rec, args)?;
+        let stored = self.assumed_value_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {
             write_call_xrec::note_buffer_read(rec);
         }
@@ -2452,13 +2440,11 @@ impl Session {
         let recorded = self.cap_write_open(method, rec, args);
         let partners = self.shared_view_before(method, rec);
         let bulk = self.shared_views.bulk_op_starts(method);
-        assigned_blob::assigned_blob_before(method, rec);
         let mut r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
-        assigned_blob::assigned_blob_after(method, rec);
         self.shared_views.bulk_op_ends(bulk);
         if let Err(Signal::Error(e)) = &mut r {
             e.note_raised_on(&rec.borrow());
@@ -2466,10 +2452,9 @@ impl Session {
         if recorded {
             self.cap_write_close(rec, &r);
         }
-        self.relation_field_no_after_op(stored, rec, &r);
+        self.assumed_value_after_op(stored, rec, &r);
         self.show_queued_to_test_session(hidden);
         if r.is_ok() {
-            self.note_filter_writer(method, rec, args);
             self.shared_view_after(method, rec, args, partners);
         }
         if let Some(tally) = self.pages.action_tally.as_mut() {

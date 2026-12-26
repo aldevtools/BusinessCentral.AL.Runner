@@ -207,7 +207,7 @@ impl Session {
 
     /// Notes that a guarded Insert of `rec` answered false (the key existed): the buffer keeps the version it had, and a Modify
     /// through it is refused when the row is newer (corpus:"LT Y71 Failed Insert Modify"). The version's entry counts
-    /// it.
+    /// it. Every failed Insert of a temporary record parts it from its row (`temp_blob_share.rs`).
     pub(crate) fn note_failed_insert(
         &self,
         t: &TableDef,
@@ -215,6 +215,7 @@ impl Session {
         outcome: &Result<Value, Signal>,
         insert_hook: DatabaseHookEffect,
     ) {
+        Self::cut_temp_blobs(&rec.borrow());
         if !(self.ret_used && matches!(outcome, Ok(Value::Boolean(false))) && !rec.borrow().temporary) {
             return;
         }
