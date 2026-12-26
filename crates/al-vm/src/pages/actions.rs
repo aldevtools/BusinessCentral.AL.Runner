@@ -122,6 +122,7 @@ impl Session {
             Some(ir::PropVal::Lit(v)) => Some(v.trim().trim_matches('"').to_string()),
             _ => None,
         };
+        // An OnDrillDown trigger wins over the control's `DrillDownPageId` (corpus:"LT PX Nav Tests"/PX_DrillDowns `DdBoth`).
         let drill_page = lit("drilldownpageid");
         if method == PageMethod::DrillDown {
             // `DrillDown = false` refuses the drill-down before any trigger runs, for a control of the page and of a page
@@ -137,12 +138,6 @@ impl Session {
                 return Err(error_code(
                     "The NavDrilldownAction method is not supported.",
                     "MethodNotSupported",
-                ));
-            }
-            if !found.is_empty() && drill_page.is_some() {
-                return unsupported(format!(
-                    "TestField.DrillDown on control {} with both an OnDrillDown trigger and a DrillDownPageId (not pinned)",
-                    ctl.name
                 ));
             }
         }
@@ -191,11 +186,14 @@ impl Session {
         } else {
             let r = self.owner_routine(st, owner, routine).map(|_| Value::Null);
             match r {
-                // An Error() of OnDrillDown comes out of the TestPage call with the test framework's prefix on its code
-                // (corpus:"LT U Page Props Tests"/PageExt_DrillDownOnAndOff `TestWrapped:Dialog`). Other codes, and errors of OnAssistEdit, are not
+                // An error of OnDrillDown comes out of the TestPage call with the code an action's error has: of an Error()
+                // (corpus:"LT U Page Props Tests"/PageExt_DrillDownOnAndOff `TestWrapped:Dialog`) and of a Get()
+                // (corpus:"LT PX Nav Tests"/PX_DrillDowns `DdErr:err|code`). Other codes, and errors of OnAssistEdit, are not
                 // pinned and keep their code.
-                Err(Signal::Error(mut e)) if method == PageMethod::DrillDown && e.code == "Dialog" => {
-                    e.code = "TestWrapped:Dialog".into();
+                Err(Signal::Error(mut e))
+                    if method == PageMethod::DrillDown && matches!(e.code.as_str(), "Dialog" | "DB:RecordNotFound") =>
+                {
+                    e.code = action_error_code(&e.code, &e.message);
                     Err(Signal::Error(e))
                 }
                 other => other,
