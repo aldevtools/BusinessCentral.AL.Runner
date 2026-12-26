@@ -76,7 +76,7 @@ pub(crate) struct StoppedSession {
     /// The tables its own reach writes, none of whose writes raises a `Global Triggers` event.
     writes: BTreeSet<u32>,
     /// The stores its own reach changes, isolated storage and number sequences apart.
-    storage: al_vm::StorageKinds,
+    storage: StorageKinds,
 }
 
 /// The routines whose writes chain codeunit `oi` leaves: its OnRun trigger when `onrun_only`, else its tests and the

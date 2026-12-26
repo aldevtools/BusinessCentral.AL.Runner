@@ -22,10 +22,11 @@ impl Session {
         .or_insert(set_by_test);
     }
 
-    /// A call names `slot`, which an earlier codeunit under Disabled isolation set: what it finds there is assumed.
-    pub(crate) fn check_isolated_from_disabled(&self, slot: &Slot) {
-        let named = crate::storage_kind::iso_slot(&slot.0, &slot.1);
-        if self.access_notes.isolated_from_disabled.contains(&named) {
+    /// A call names the slot of `scope` and `key`: what it finds there is assumed when an earlier codeunit under Disabled
+    /// isolation set it.
+    pub(crate) fn check_isolated_from_disabled(&self, scope: &str, key: &str) {
+        let set = &self.access_notes.isolated_from_disabled;
+        if !set.is_empty() && set.contains(&crate::storage_kind::iso_slot(scope, key)) {
             assume(Assumption::DisabledTestIsolatedKeyNextCodeunit);
         }
     }

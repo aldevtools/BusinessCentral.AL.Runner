@@ -1761,8 +1761,7 @@ fn carry_disabled(
     };
     let storage = super::carry_after::widen_changed(changeable, changed);
     let followed = !partial && !runner_disabled && session.rollbacks_made() == rollbacks_at_start;
-    let (unpinned, followed, from_tests, followed_keys) =
-        super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
+    let left = super::numbers_taken::disabled_unpinned(session, &start, followed, &storage);
     let storage_why = (!storage.is_empty()).then(|| {
         format!(
             "an earlier codeunit under {mode}, {}, changed isolated storage or a number sequence, which every \
@@ -1773,8 +1772,10 @@ fn carry_disabled(
     let mut baseline = session.capture_baseline();
     // The install code already ran for what it left; the later codeunits must not run it again on top.
     baseline.workspace_installs = Some(skipped_installs.to_vec());
-    baseline.sequences_from_tests.extend(from_tests);
-    baseline.isolated_from_disabled.extend(followed_keys.iter().cloned());
+    baseline.sequences_from_tests.extend(left.from_tests);
+    baseline
+        .isolated_from_disabled
+        .extend(left.followed_keys.iter().cloned());
     let carried = Carried {
         baseline: Some(baseline),
         unknown: if unfinished.is_some() {
@@ -1786,14 +1787,14 @@ fn carry_disabled(
         unbounded,
         unfinished,
         storage_why,
-        unpinned,
+        unpinned: left.unpinned,
         storage,
         storage_by_reach: false,
         after_refused,
         as_started: false,
         hub_disabled: false,
-        followed,
-        followed_keys,
+        followed: left.followed,
+        followed_keys: left.followed_keys,
         changeable,
     };
     CARRIED.with(|c| *c.borrow_mut() = Some(carried));

@@ -266,7 +266,8 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, ran: Ran) {
     // reader of any sequence there, `numbers_taken.rs` named all of them) and the link can change one itself. A link that
     // can change none left them as it found them, whatever branch BC's run of it took.
     let sequences = al_vm::StorageKinds::only(al_vm::StorageKind::Sequences);
-    if can_change.intersects(sequences) && before.unpinned.kinds.intersects(sequences) {
+    let changes = |kind| can_change.contains(kind);
+    if changes(al_vm::StorageKind::Sequences) && before.unpinned.kinds.contains(al_vm::StorageKind::Sequences) {
         left.unpinned.widen(sequences);
         left.followed.clear();
     } else if takes_numbers && !before.followed.is_empty() {
@@ -286,7 +287,7 @@ pub(super) fn follow(left: &mut Carried, before: &Carried, ran: Ran) {
     }
     // A link that is not a known run and can change isolated storage may have changed a followed key differently on BC:
     // main's answer.
-    if can_change.contains(al_vm::StorageKind::IsolatedStorage) && !before.followed_keys.is_empty() {
+    if changes(al_vm::StorageKind::IsolatedStorage) && !before.followed_keys.is_empty() {
         left.unpinned.merge(&al_vm::StorageSet::new(
             al_vm::StorageKinds::only(al_vm::StorageKind::IsolatedStorage),
             Default::default(),

@@ -142,33 +142,46 @@ fn left_after_tests(
     Some(left)
 }
 
-/// What of `changed`, the stores a codeunit under Disabled isolation changed since `start`, a later codeunit does not
-/// find as BC leaves it; then the sequences of `changed` that are followed by name (`Carried::followed`), and those of
-/// them that run on assumption `disabled-test-sequence-next-codeunit` (`Baseline::sequences_from_tests`). `followed`: the
+/// What a codeunit under Disabled isolation leaves of the stores it changed ([`disabled_unpinned`]).
+#[derive(Default)]
+pub(super) struct DisabledLeft {
+    /// What a later codeunit does not find as BC leaves it (`Carried::unpinned`).
+    pub unpinned: al_vm::StorageSet,
+    /// The sequences followed by name (`Carried::followed`).
+    pub followed: SequenceKeys,
+    /// Those of `followed` that run on assumption `disabled-test-sequence-next-codeunit` (`Baseline::sequences_from_tests`).
+    pub from_tests: SequenceKeys,
+    /// The isolated storage keys followed by key (`Carried::followed_keys`, `Session::isolated_keys_only_set`).
+    pub followed_keys: SequenceKeys,
+}
+
+/// What of `changed`, the stores a codeunit under Disabled isolation changed since `start`, it leaves. `followed`: the
 /// codeunit declares `RequiredTestIsolation = Disabled` (not a runner's `TestIsolation = Disabled`), ran whole and rolled
 /// no transaction back. Then a sequence it inserted, kept with a Commit statement and took no number from is there in
 /// the next codeunit as inserted. With the Insert and the Commit in its OnRun trigger: "SQFI Setup F" inserts and
 /// commits, and the next codeunit's first `Next` returns the seed (corpus:"SQFI F CM C A"/A_DrawThenCommitKind, the value
 /// asserted by its Z_Report as `a:seedoff=S+0`). With both in one test method body: corpus-pr2492:"SQDN R W2", assumed. An
 /// Insert and a Commit at two sites, an Insert without that Commit, numbers taken (from an older sequence or an inserted
-/// one), a Restart and a Delete stay as they are. The last
-/// set is the isolated storage keys followed by key (`Session::isolated_keys_only_set`).
+/// one), a Restart and a Delete stay as they are.
 pub(super) fn disabled_unpinned(
     session: &al_vm::Session,
     start: &al_vm::Baseline,
     followed: bool,
     changed: &al_vm::StorageSet,
-) -> (al_vm::StorageSet, SequenceKeys, SequenceKeys, SequenceKeys) {
+) -> DisabledLeft {
     let mut unpinned = changed.clone();
     if !followed {
-        return (unpinned, Default::default(), Default::default(), Default::default());
+        return DisabledLeft {
+            unpinned,
+            ..Default::default()
+        };
     }
     // Isolated storage keys its tests only set are followed by key: the next codeunit finds them with no Commit
     // (corpus-pr2364:"CCK Hub Dis B"/B1_Read) and with one (corpus-pr2492:"SQDN X Contains"/X_KeyIsThere).
-    let keys = session.isolated_keys_only_set(start);
+    let followed_keys = session.isolated_keys_only_set(start);
     if let al_vm::SeqScope::Keys(slots) = &mut unpinned.iso {
         let before = slots.len();
-        slots.retain(|k| !keys.contains(k));
+        slots.retain(|k| !followed_keys.contains(k));
         if slots.is_empty() && before > 0 {
             unpinned.kinds = unpinned.kinds.without(al_vm::StorageKind::IsolatedStorage);
         }
@@ -184,7 +197,12 @@ pub(super) fn disabled_unpinned(
         .filter(|(_, site)| **site == al_vm::SequenceSite::TestBody)
         .map(|(k, _)| k.clone())
         .collect();
-    (unpinned, inserted.into_keys().collect(), from_tests, keys)
+    DisabledLeft {
+        unpinned,
+        followed: inserted.into_keys().collect(),
+        from_tests,
+        followed_keys,
+    }
 }
 
 /// Number sequences by (company, name).
