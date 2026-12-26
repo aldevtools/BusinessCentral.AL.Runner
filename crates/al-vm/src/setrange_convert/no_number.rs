@@ -45,7 +45,7 @@ impl Session {
     /// The Evaluate error the first value `v` of the call `at` on a field of type `ty` of `rec` raises, through the assumption
     /// number-field-text-with-letter; `None` for a call no cell measures. In
     /// an en-US session: BC writes the text in the session's language. A Record takes only a Variant there (BC does not compile
-    /// a typed text into a number field). Filter group 6 is left out: `Record.SetFilter` raises nothing in it.
+    /// a typed text into a number field). `Record.SetFilter` in filter group 6 is left out: it raises nothing there.
     pub(super) fn text_with_letter_error(
         &self,
         v: &Value,
@@ -62,7 +62,7 @@ impl Session {
             && text_with_letter(s)
             && (!on_record || at.written == Some(Written::Variant))
             && measured_form(at, text)
-            && rec.filter_group != 6
+            && !(at.call == Call::RecordSetFilter && rec.filter_group == 6)
             && self.global_language() == 1033
             && al_builtins::format::FormatCtx::language(self) == 1033;
         if !raises {
