@@ -3,6 +3,7 @@
 //! (corpus-pr2092:"LT SBC Codeunit Tests"/SystemInitialization_Login_Sequence); these tests pin its edges: which subscribers the
 //! dependencies order and which keep the order by codeunit id.
 use super::*;
+use al_builtins::assumptions::{Assumption, HitBits};
 use al_sema::workspace::{AppKind, AppSource};
 
 /// One app of a program: its name, the apps (by index) it depends on, its source and whether it is an app under test.
@@ -61,14 +62,30 @@ fn opened(apps: &[App<'_>]) -> String {
     try_opened(apps).expect("the step runs")
 }
 
-/// [`opened`], or why the company did not open.
-fn try_opened(apps: &[App<'_>]) -> Result<String, String> {
+/// The company of the test session opened with `apps`: the program, the session and what the open wrote.
+fn open(apps: &[App<'_>]) -> Result<(al_sema::lower::Lowered, Session, crate::install::CompanyOpenWrites), String> {
     let (l, engine) = program(apps);
     let mut session = Session::new(engine);
     // As a test codeunit under Disabled isolation enters it (`enter_test_codeunit`): StartSession starts a session there.
     session.in_test_codeunit = true;
     session.hub_disabled = true;
-    crate::install::test_session_company_open(&l, &mut session, true, &[], false).map_err(|not| not.why)?;
+    let wrote = crate::install::test_session_company_open(&l, &mut session, true, &[], false).map_err(|not| not.why)?;
+    Ok((l, session, wrote))
+}
+
+/// The tables whose readers carry a mark of the open, and whether `company-open-app-order` is the mark (`Followed::finish`).
+fn marked_tables(apps: &[App<'_>]) -> (Vec<String>, bool) {
+    let (l, _, wrote) = open(apps).expect("the step runs");
+    wrote.company_open_marks.map_or((Vec::new(), false), |held| {
+        let only = held.marks == HitBits::EMPTY.with(Assumption::CompanyOpenAppOrder);
+        let name = |table: u32| l.program.objects[table as usize].name.clone();
+        (held.tables.into_iter().map(name).collect(), only)
+    })
+}
+
+/// [`opened`], or why the company did not open.
+fn try_opened(apps: &[App<'_>]) -> Result<String, String> {
+    let (l, mut session, _) = open(apps)?;
     let reader = (l.program.objects.iter())
         .position(|o| o.name == "Reader")
         .expect("a Reader");
@@ -90,8 +107,10 @@ fn a_chain_of_apps_under_test_runs_app_by_app_in_dependency_order() {
     );
     let b = sub(50950, "B", "OnCompanyOpen");
     let c = sub(50920, "C", "OnCompanyOpen");
-    let log = opened(&[("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)]);
-    assert_eq!(log, "A1;A2;B;C;");
+    let apps: [App<'_>; 3] = [("A", &[], &a, true), ("B", &[0], &b, true), ("C", &[1], &c, true)];
+    assert_eq!(opened(&apps), "A1;A2;B;C;");
+    // The order does not rest on `company-open-app-order`: no test that reads the log is marked.
+    assert_eq!(marked_tables(&apps), (vec![], false));
 }
 
 /// A chain through a middle app that holds no subscriber is still a chain (the apps compared are the apps with subscribers).
@@ -130,13 +149,15 @@ fn an_unrelated_pair_of_apps_does_not_stop_the_order_of_the_related_ones() {
     let b = sub(50950, "B", "OnCompanyOpen");
     let d = sub(50920, "D", "OnCompanyOpen");
     let m = sub(50910, "M", "OnCompanyOpen");
-    let log = opened(&[
+    let apps: [App<'_>; 4] = [
         ("A", &[], &a, true),
         ("B", &[0], &b, true),
         ("D", &[0], &d, true),
         ("M", &[1], &m, true),
-    ]);
-    assert_eq!(log, "A;D;B;M;");
+    ];
+    assert_eq!(opened(&apps), "A;D;B;M;");
+    // The apps are no chain, so the order rests on `company-open-app-order`: a test that reads the log is marked.
+    assert_eq!(marked_tables(&apps), (vec!["Seen".to_string()], true));
 }
 
 /// Apps without any relation: main's order by codeunit id, the subscribers of one app not kept together.
@@ -144,8 +165,9 @@ fn an_unrelated_pair_of_apps_does_not_stop_the_order_of_the_related_ones() {
 fn apps_that_do_not_depend_on_one_another_keep_the_order_by_codeunit_id() {
     let a = format!("{} {}", completed(50990, "A2"), completed(50930, "A1"));
     let (b, c) = (completed(50950, "B"), completed(50920, "C"));
-    let order = slots(&[("A", &[], &a, true), ("B", &[], &b, true), ("C", &[], &c, true)]);
-    assert_eq!(order, ["C 50920", "A1 50930", "B 50950", "A2 50990"]);
+    let apps: [App<'_>; 3] = [("A", &[], &a, true), ("B", &[], &b, true), ("C", &[], &c, true)];
+    assert_eq!(slots(&apps), ["C 50920", "A1 50930", "B 50950", "A2 50990"]);
+    assert_eq!(assumed(&apps), [false; 4]);
 }
 
 /// The OnCompanyOpen subscribers of a dependency app do not run in the test session's company open (`install.rs`), and the
@@ -183,11 +205,20 @@ fn completed(id: u32, name: &str) -> String {
     step(id, name, "", "").replace("'OnCompanyOpen'", "'OnCompanyOpenCompleted'")
 }
 
+/// Per step of a company open, dependency apps' subscribers included: whether its place rests on `company-open-app-order`.
+fn assumed(apps: &[App<'_>]) -> Vec<bool> {
+    let (l, engine) = program(apps);
+    let order = crate::install::open_order(&l, &engine.events, |_, _| true, (false, false), true);
+    (0..order.steps.len())
+        .map(|step| order.marks(step).has(Assumption::CompanyOpenAppOrder))
+        .collect()
+}
+
 /// The order of the slots a company open holds, by the name of the codeunit of each subscriber (dependency apps' too).
 fn slots(apps: &[App<'_>]) -> Vec<String> {
     let (l, engine) = program(apps);
     let order = crate::install::open_order(&l, &engine.events, |_, _| true, (false, false), true);
-    order
+    (order.steps)
         .into_iter()
         .filter_map(|s| match s {
             crate::install::Opens::Subscriber(o, _) => Some(l.program.objects[o].name.clone()),
@@ -203,9 +234,45 @@ fn slots(apps: &[App<'_>]) -> Vec<String> {
 fn a_dependency_apps_subscriber_runs_before_the_apps_that_depend_on_it() {
     for id in [50950, 50999] {
         let (d, a, b) = (completed(id, "D"), completed(50990, "A"), completed(50920, "B"));
-        let order = slots(&[("A", &[2], &a, true), ("B", &[0], &b, true), ("D", &[], &d, false)]);
-        assert_eq!(order, [format!("D {id}"), "A 50990".into(), "B 50920".into()]);
+        let apps: [App<'_>; 3] = [("A", &[2], &a, true), ("B", &[0], &b, true), ("D", &[], &d, false)];
+        assert_eq!(slots(&apps), [format!("D {id}"), "A 50990".into(), "B 50920".into()]);
+        // D's subscriber leaves its place by codeunit id.
+        assert_eq!(assumed(&apps), [true; 3], "{id}");
     }
+}
+
+/// A dependency app's subscriber that keeps its place before the chain of the apps under test marks nothing: main's order.
+#[test]
+fn a_dependency_apps_subscriber_before_the_chain_leaves_it_unmarked() {
+    let (d, a, b) = (completed(50910, "D"), completed(50990, "A"), completed(50920, "B"));
+    let apps: [App<'_>; 3] = [("A", &[2], &a, true), ("B", &[0], &b, true), ("D", &[], &d, false)];
+    assert_eq!(slots(&apps), ["D 50910", "A 50990", "B 50920"]);
+    assert_eq!(assumed(&apps), [false; 3]);
+}
+
+/// The same chain with a dependency app's subscriber that keeps its place between those of the apps under test: marked.
+#[test]
+fn a_dependency_apps_subscriber_inside_the_chain_marks_it() {
+    let (a, b, c) = (completed(50920, "A"), completed(50910, "B"), completed(50940, "C"));
+    let d = completed(50930, "D");
+    let apps: [App<'_>; 4] = [
+        ("A", &[], &a, true),
+        ("B", &[0], &b, true),
+        ("C", &[1], &c, true),
+        ("D", &[], &d, false),
+    ];
+    assert_eq!(slots(&apps), ["A 50920", "B 50910", "D 50930", "C 50940"]);
+    assert_eq!(assumed(&apps), [true; 4]);
+}
+
+/// The steps before the first one that leaves its place by codeunit id carry no mark, those of the event before included.
+#[test]
+fn only_the_steps_from_the_first_moved_one_on_rest_on_the_order_of_the_apps() {
+    let a = format!("{} {}", step(50991, "O", "", ""), completed(50990, "A"));
+    let (b, x) = (completed(50920, "B"), completed(50910, "X"));
+    let apps: [App<'_>; 3] = [("A", &[], &a, true), ("B", &[0], &b, true), ("X", &[], &x, true)];
+    assert_eq!(slots(&apps), ["O 50991", "X 50910", "A 50990", "B 50920"]);
+    assert_eq!(assumed(&apps), [false, false, true, true]);
 }
 
 /// What App B's subscriber of `event` reads after App A, which runs first, wrote a committed row and then did `act` in

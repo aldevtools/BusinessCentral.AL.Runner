@@ -29,6 +29,7 @@
 //! `ensure_facts`, `run_apps_under_test`, `not_ended_before_first_test`.
 
 use crate::install_ranks::{arranged_ranks, install_ranks};
+use crate::open_order_apps::{OpenOrder, by_dependencies};
 use crate::stability::MethodOrder;
 use crate::write_reach::{Bodies, Counted, WriteReach};
 use al_builtins::assumptions::Assumption;
@@ -1345,9 +1346,9 @@ pub(crate) fn open_order(
     keep: impl Fn(usize, &str) -> bool,
     (initialization, login): (bool, bool),
     by_apps: bool,
-) -> Vec<Opens> {
+) -> OpenOrder {
     let objs = &lowered.program.objects;
-    let mut out = Vec::new();
+    let mut out = OpenOrder::default();
     for (event, raise, own) in [
         ("oncompanyopen", initialization, Opens::Initialization),
         ("oncompanyopencompleted", login, Opens::Login),
@@ -1364,10 +1365,8 @@ pub(crate) fn open_order(
             slots.push((crate::login::LOGIN_RAISER, own));
         }
         slots.sort_by_key(|&(id, _)| id);
-        if by_apps {
-            slots = crate::open_order_apps::by_dependencies(lowered, events, slots);
-        }
-        out.extend(slots.into_iter().map(|(_, slot)| slot));
+        let assumed = (by_apps.then(|| by_dependencies(lowered, events, &mut slots))).flatten();
+        out.add(slots, assumed);
     }
     out
 }
@@ -1430,6 +1429,7 @@ fn installed_open_order(lowered: &Lowered, session: &Session, with_dependencies:
         (!with_dependencies, !with_dependencies),
         false,
     )
+    .steps
 }
 
 /// The login events of the installed apps under test, as raised in a company where the dependency apps' Company Triggers
@@ -1832,8 +1832,8 @@ fn open_test_session_company(
         .events
         .subscribers
         .get(&(al_vm::events::COMPANY_TRIGGERS, "oncompanyopencompleted".into()));
-    for slot in order {
-        let start = crate::company_open_marks::Followed::begin(session);
+    for (step, &slot) in order.steps.iter().enumerate() {
+        let start = crate::company_open_marks::Followed::begin(session, order.marks(step));
         let of_completed = match slot {
             Opens::Login => true,
             Opens::Subscriber(o, r) => completed.into_iter().flatten().any(|s| (s.object, s.routine) == (o, r)),
