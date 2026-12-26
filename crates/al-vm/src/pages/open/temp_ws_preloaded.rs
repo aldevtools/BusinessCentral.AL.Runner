@@ -37,6 +37,7 @@ impl Session {
             triggers: &["onaftergetrecord"],
             control_triggers: &["onvalidate"],
             properties: &["sourcetabletemporary", "sourcetableview", "insertallowed"],
+            control_props: None,
             action_props: None,
             part_props: None,
             table_triggers: &[],

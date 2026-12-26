@@ -344,51 +344,38 @@ impl Session {
             {
                 used_source_flowfilter = true;
                 if let Some(value) = exact {
-                    target.push(FieldFilter {
-                        equal_ends: None,
-                        lang: al_builtins::filter::filter_language(),
-                        field: related_pos,
-                        expr: FilterExpr::Eq(ops::convert(value, &related.fields[related_pos].ty)?),
-                        group: 0,
-                    });
+                    target.push(where_filter(
+                        related_pos,
+                        where_field_expr(value, &related.fields[related_pos].ty)?,
+                    ));
                 }
                 continue;
             }
             target.push(match w {
-                ir::RelationWhere::Value { related: p, text, .. } => FieldFilter {
-                    equal_ends: None,
-                    lang: al_builtins::filter::filter_language(),
-                    field: *p,
-                    expr: self
-                        .parse_filter_text(text, &related.fields[*p].ty)
+                ir::RelationWhere::Value { related: p, text, .. } => where_filter(
+                    *p,
+                    self.parse_filter_text(text, &related.fields[*p].ty)
                         .map_err(|e| Signal::unsupported(format!("where() of a relation: {e}")))?,
-                    group: 0,
-                },
-                ir::RelationWhere::Field { related: p, own } => FieldFilter {
-                    equal_ends: None,
-                    lang: al_builtins::filter::filter_language(),
-                    field: *p,
-                    expr: FilterExpr::Eq({
-                        // The check calculates a FlowField the filter names (staging corpus:"PZ Misc Probe":
-                        // Validate_TableRelationFilteredByAFlowField, BC 29.0). Whether the calculated value
-                        // stays on the record is not observed (docs/probes-needed.md).
-                        if self.is_flow_field(t.object, *own) {
-                            self.calc_fields(rec, &[*own])?;
-                        }
-                        // A condition that names the validated field itself (`Item Variant.Code where("Item No." =
-                        // field("Item No."), Code = field("Variant Code"))` on Prod. Order Line, Assembly Header and
-                        // Assembly Line "Variant Code") reads the value being validated, not the old one; the old
-                        // blank value would make the filter contradict the key. Pinned by record/table-relation/
-                        // corpus:"LT RWV Tests" (Validate_OldBlank_ExistingAndMissing, Validate_OldNonBlank_NewExisting).
-                        let own_value = if *own == pos {
-                            value.clone()
-                        } else {
-                            rec.borrow().fields[*own].clone()
-                        };
-                        ops::convert(own_value, &related.fields[*p].ty)?
-                    }),
-                    group: 0,
-                },
+                ),
+                ir::RelationWhere::Field { related: p, own } => where_filter(*p, {
+                    // The check calculates a FlowField the filter names (staging corpus:"PZ Misc Probe":
+                    // Validate_TableRelationFilteredByAFlowField, BC 29.0). Whether the calculated value
+                    // stays on the record is not observed (docs/probes-needed.md).
+                    if self.is_flow_field(t.object, *own) {
+                        self.calc_fields(rec, &[*own])?;
+                    }
+                    // A condition that names the validated field itself (`Item Variant.Code where("Item No." =
+                    // field("Item No."), Code = field("Variant Code"))` on Prod. Order Line, Assembly Header and
+                    // Assembly Line "Variant Code") reads the value being validated, not the old one; the old
+                    // blank value would make the filter contradict the key. Pinned by record/table-relation/
+                    // corpus:"LT RWV Tests" (Validate_OldBlank_ExistingAndMissing, Validate_OldNonBlank_NewExisting).
+                    let own_value = if *own == pos {
+                        value.clone()
+                    } else {
+                        rec.borrow().fields[*own].clone()
+                    };
+                    where_field_expr(own_value, &related.fields[*p].ty)?
+                }),
             });
         }
         let cx = self.relation_read_cx(Some(rec), &related)?;
@@ -718,6 +705,23 @@ fn covers_primary_key(related: &TableDef, rel_pos: usize, wheres: &[ir::Relation
         ir::RelationWhere::Value { related, .. } | ir::RelationWhere::Field { related, .. } => *related,
     };
     wheres.iter().all(|w| pk.contains(&on(w))) && pk.iter().all(|k| *k == rel_pos || wheres.iter().any(|w| on(w) == *k))
+}
+
+/// One condition of a TableRelation's where() as a filter on the related field `field`, in filter group 0: the check of a
+/// value and the lookup list build it here.
+pub(crate) fn where_filter(field: usize, expr: FilterExpr) -> FieldFilter {
+    FieldFilter {
+        equal_ends: None,
+        lang: al_builtins::filter::filter_language(),
+        field,
+        expr,
+        group: 0,
+    }
+}
+
+/// The expression of a `field()` condition: the related field, of type `ty`, equals `value`.
+pub(crate) fn where_field_expr(value: Value, ty: &al_builtins::value::RtType) -> Result<FilterExpr, Signal> {
+    Ok(FilterExpr::Eq(ops::convert(value, ty)?))
 }
 
 #[cfg(test)]

@@ -160,6 +160,7 @@ impl Session {
                     triggers: &["onqueryclosepage", "onclosepage"],
                     control_triggers: &[],
                     properties: &["editable"],
+                    control_props: None,
                     action_props: None,
                     part_props: None,
                     table_triggers: &[],

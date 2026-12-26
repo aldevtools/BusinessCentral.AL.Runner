@@ -1968,6 +1968,7 @@ mod tests {
                     big_integer_expressions: vec![],
                     restricted_refusals: vec![],
                     dropped_parts: 0,
+                    hidden_system_parts: 0,
                 }),
                 ..Default::default()
             },

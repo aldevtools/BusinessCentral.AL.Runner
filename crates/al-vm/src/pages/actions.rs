@@ -1,4 +1,5 @@
 //! Control navigation, lookups, invoking actions, refresh after an action.
+use super::relation_lookup::{table_page, table_property};
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
@@ -631,16 +632,13 @@ impl Session {
     /// nothing (:168).
     pub(super) fn field_lookup(&mut self, st: &St, idx: usize) -> Result<Value, Signal> {
         let Some(field) = self.control_field(st, idx) else {
-            return unsupported("TestField.Lookup on a control that is not bound to a table field");
+            return self.variable_relation_lookup(st, idx);
         };
         let (ctl_relation, ctl_page, ctl_name) = {
             let engine = self.engine();
             let c = &page_of(&engine, st).controls[idx];
-            let lit = |p: &str| match c.prop(p) {
-                Some(ir::PropVal::Lit(v)) => Some(v.trim().to_string()),
-                _ => None,
-            };
-            (lit("tablerelation"), lit("lookuppageid"), c.name.clone())
+            let (relation, page) = super::relation_lookup::own_relation_props(c);
+            (relation, page, c.name.clone())
         };
         if let Some(text) = ctl_relation {
             return self.control_relation_lookup(st, idx, &field, &text, ctl_page.as_deref());
@@ -669,26 +667,14 @@ impl Session {
         // The page is the related table's LookupPageId, else its DrillDownPageId; a table with
         // neither still shows a form, which nobody can answer (testpage/TestPageFieldRelationLookup_Tests.al:253).
         let table_obj = &engine.program.objects[table];
-        let page_of_table = ["LookupPageId", "DrillDownPageId"].iter().find_map(|prop| {
-            let name = table_obj
-                .properties
-                .iter()
-                .find(|(k, _)| k.eq_ignore_ascii_case(prop))
-                .map(|(_, v)| v.trim().trim_matches('"').to_string())?;
-            engine.program.objects.heads().iter().position(|o| {
-                o.is_kind(al_ir::ObjKind::Page)
-                    && (o.name.eq_ignore_ascii_case(&name) || o.id.is_some_and(|i| i.to_string() == name))
-            })
-        });
+        let page_of_table = ["LookupPageId", "DrillDownPageId"]
+            .iter()
+            .find_map(|prop| table_page(&engine, table, prop));
         // A page of a dependency app that nothing reached is not compiled (ADR-013); BC has it, and
         // it would open.
         if page_of_table.is_none() {
             for prop in ["LookupPageId", "DrillDownPageId"] {
-                let named = table_obj
-                    .properties
-                    .iter()
-                    .find(|(k, _)| k.eq_ignore_ascii_case(prop))
-                    .map(|(_, v)| v.trim().trim_matches('"').to_string());
+                let named = table_property(&engine, table, prop);
                 if let Some(name) = named.filter(|n| names_uncompiled_page(&engine, n)) {
                     return unsupported(format!(
                         "the {prop} of table {} is page {name}, which belongs to a dependency app and was not compiled (no code the workspace reaches uses it)",
@@ -709,12 +695,17 @@ impl Session {
             }
             return Err(error("Unhandled UI: ModalPage"));
         };
-        if !wheres.is_empty() {
-            return unsupported(
-                "Lookup over a TableRelation with a where() clause (the lookup page's filter is not pinned)",
-            );
-        }
-        self.lookup_through_page(st, idx, &field, page_object, arm.field)
+        let filter = if wheres.is_empty() {
+            None
+        } else {
+            let Some(filter) = self.field_where_filter(st, idx, &field, &arm, table, page_object)? else {
+                return unsupported(
+                    "Lookup over a TableRelation with a where() clause (the lookup page's filter is not pinned)",
+                );
+            };
+            Some(filter)
+        };
+        self.lookup_through_page(st, idx, Some(&field), page_object, arm.field, filter)
     }
 
     /// `TestField.DrillDown` on a control with a `DrillDownPageId` and no OnDrillDown trigger: that page opens non-modally

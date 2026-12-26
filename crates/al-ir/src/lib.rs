@@ -1504,6 +1504,9 @@ pub struct Page {
     /// extensions). The page lists none of them as a control: the test client has no member for them.
     #[serde(default)]
     pub dropped_parts: usize,
+    /// How many of `dropped_parts` are a `systempart` Links or Notes with `Visible = false`.
+    #[serde(default)]
+    pub hidden_system_parts: usize,
 }
 
 /// An `area(Name)` of a page's `actions` section.

@@ -39,6 +39,7 @@ impl Session {
             triggers: &["onaftergetrecord", "onaftergetcurrrecord"],
             control_triggers: &[],
             properties: &[],
+            control_props: None,
             action_props: None,
             part_props: None,
             table_triggers: &[],

@@ -22,6 +22,7 @@ const CODE: PinnedCode = PinnedCode {
     triggers: &["onopenpage", "onaftergetcurrrecord", "onclosepage"],
     control_triggers: &["onaction"],
     properties: &["editable", "sourcetabletemporary"],
+    control_props: None,
     action_props: Some(&["applicationarea"]),
     part_props: None,
     table_triggers: &["onmodify"],

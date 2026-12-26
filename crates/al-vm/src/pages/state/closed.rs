@@ -165,6 +165,7 @@ closed_check! {
     lookup: !*lookup,
     lookup_kind: untouched(lookup_kind),
     relation_origin: relation_origin.is_none(),
+    where_filtered: !*where_filtered,
     relation_close: relation_close.is_none(),
     result: result.is_none(),
     trapping: !*trapping,

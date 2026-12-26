@@ -21,6 +21,7 @@ const CODE: PinnedCode = PinnedCode {
     ],
     control_triggers: &[],
     properties: &["sourcetabletemporary"],
+    control_props: None,
     action_props: None,
     part_props: None,
     table_triggers: &[],

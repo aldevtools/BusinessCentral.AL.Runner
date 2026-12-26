@@ -258,6 +258,9 @@ pub(super) struct PinnedCode<'a> {
     /// The properties the page may declare, lower case, next to PageType, SourceTable, ApplicationArea, UsageCategory and
     /// Caption (which run nothing and change no read). The predicate checks the value of each one it lists.
     pub properties: &'a [&'a str],
+    /// The properties every control may declare, lower case, and `systempart` for a page whose layout declares a part
+    /// that is no control (`Page::dropped_parts`). `None`: not checked.
+    pub control_props: Option<&'a [&'a str]>,
     /// The properties an Action control of the page may set to an expression, lower case; its other properties are
     /// literal. `None`: the page has no Action control.
     pub action_props: Option<&'a [&'a str]>,
@@ -946,7 +949,15 @@ impl Session {
                 .collect(),
             pin.control_triggers,
         );
-        page_code && properties && controls
+        let layout = pin.control_props.is_none_or(|allowed| {
+            (page.dropped_parts == 0 || allowed.contains(&"systempart"))
+                && page.controls.iter().all(|c| {
+                    c.props
+                        .iter()
+                        .all(|(k, _)| allowed.contains(&k.to_ascii_lowercase().as_str()))
+                })
+        });
+        page_code && properties && controls && layout
     }
 
     /// Whether page `st` declares property `name` once, as `true`.

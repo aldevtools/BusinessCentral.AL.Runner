@@ -558,6 +558,7 @@ impl Lowerer<'_> {
             assumes: ext_assumes.into_inner(),
             big_integer_expressions,
             dropped_parts: layout.dropped_parts,
+            hidden_system_parts: layout.hidden_system_parts,
         }
     }
 

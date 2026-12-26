@@ -841,6 +841,8 @@ pub struct PageState {
     /// For a relation's lookup page: the pinned place of the control that opened it, and what closed it
     /// (`pages/relation_lookup_close.rs`).
     pub relation_origin: Option<crate::pages::relation_lookup_close::RelationOrigin>,
+    /// The page is the list a where() relation opened under its filter (`pages/relation_lookup.rs`).
+    pub where_filtered: bool,
     pub relation_close: Option<crate::pages::relation_lookup_close::RelationClose>,
     /// The `Action` the page closed with, once it has.
     pub result: Option<String>,
