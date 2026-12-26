@@ -125,6 +125,94 @@ codeunit 79713 "NB SL Primary Key After Action"
     end;
 }
 
+table 79705 "NB SL Pair Row"
+{
+    fields
+    {
+        field(1; "Line No."; Integer) { }
+        field(2; "Component No."; Code[20]) { }
+    }
+
+    keys
+    {
+        key(PK; "Line No.") { Clustered = true; }
+        key(Component; "Component No.", "Line No.") { }
+    }
+}
+
+page 79759 "NB SL Pair Part"
+{
+    PageType = ListPart;
+    SourceTable = "NB SL Pair Row";
+    SourceTableTemporary = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                field(ComponentNo; Rec."Component No.") { ApplicationArea = All; }
+            }
+        }
+    }
+
+    procedure Refill()
+    begin
+        Rec.Reset();
+        Rec.DeleteAll();
+        Rec.Init();
+        Rec."Line No." := 1;
+        Rec."Component No." := 'WHEEL';
+        Rec.Insert();
+        Rec."Line No." := 2;
+        Rec."Component No." := 'SADDLE';
+        Rec.Insert();
+        CurrPage.Update(false);
+    end;
+}
+
+page 79758 "NB SL Pair Host"
+{
+    PageType = Card;
+
+    layout
+    {
+        area(Content)
+        {
+            part(Lines; "NB SL Pair Part") { ApplicationArea = All; }
+        }
+    }
+
+    actions
+    {
+        area(Processing)
+        {
+            action(Build) { ApplicationArea = All; trigger OnAction() begin CurrPage.Lines.Page.Refill(); end; }
+        }
+    }
+}
+
+codeunit 79732 "NB SL Key Within Longer"
+{
+    Subtype = Test;
+
+    [Test]
+    procedure Run()
+    var
+        Host: TestPage "NB SL Pair Host";
+    begin
+        Host.OpenEdit();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetFilter("Component No.", 'SADDLE');
+        Host.Lines.First();
+        Host.Lines.Next();
+        Host.Build.Invoke();
+        Host.Lines.Filter.SetCurrentKey("Component No.");
+        Host.Close();
+    end;
+}
+
 codeunit 79714 "NB SL Two Fields After Action"
 {
     Subtype = Test;
@@ -1437,6 +1525,7 @@ fn a_key_right_after_the_second_action_of_another_shape_is_refused() {
         "NB SL Key After Ranged",
         "NB SL Primary Key After Action",
         "NB SL Two Fields After Action",
+        "NB SL Key Within Longer",
     ] {
         let outcomes = al_testkit::outcomes_and_marks_in(&app, codeunit);
         assert!(
