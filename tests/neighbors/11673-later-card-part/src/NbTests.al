@@ -715,4 +715,43 @@ codeunit 60000 "NB Tests"
         Page.RunModal(Page::"NB Host 2", Row);
         Check(Want);
     end;
+
+    [Test]
+    procedure HostCodeSetsEditableTrue()
+    var
+        Host: TestPage "NB Host 50";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesEditableTrueAtOpen()
+    var
+        Host: TestPage "NB Host 51";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
+
+    [Test]
+    procedure LinesExtensionEditableTrueAtOpen()
+    var
+        Host: TestPage "NB Host 52";
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Host.OpenEdit();
+        Check(Want);
+        Host.Close();
+    end;
 }

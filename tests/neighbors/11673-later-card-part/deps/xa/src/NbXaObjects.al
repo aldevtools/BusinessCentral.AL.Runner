@@ -3903,3 +3903,235 @@ page 50349 "NB Host 49"
     var
         ViewBy: Integer;
 }
+
+page 50250 "NB Lines 50"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50350 "NB Host 50"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 50") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50251 "NB Lines 51"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        CurrPage.Editable(true);
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50351 "NB Host 51"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 51") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}
+
+page 50252 "NB Lines 52"
+{
+    PageType = ListPart;
+    SourceTable = "NB Line";
+    SourceTableTemporary = true;
+    Editable = false;
+    InsertAllowed = false;
+    DeleteAllowed = false;
+    LinksAllowed = false;
+    SaveValues = true;
+
+    layout
+    {
+        area(Content)
+        {
+            repeater(Rows)
+            {
+                ShowCaption = false;
+                field("Line No."; Rec."Line No.") { ApplicationArea = All; }
+                field(Capacity; Rec.Capacity) { ApplicationArea = All; }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    var
+        Written: Record "NB Row";
+    begin
+        Rec.FillLines();
+        
+    end;
+
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        Log.Add('lines(' + Which + ')');
+        exit(Rec.Find(Which));
+    end;
+
+    trigger OnNextRecord(Steps: Integer): Integer
+    begin
+        exit(Rec.Next(Steps));
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    procedure Touch()
+    begin
+    end;
+
+    var
+        Log: Codeunit "NB Log";
+}
+
+page 50352 "NB Host 52"
+{
+    PageType = ListPlus;
+    SourceTable = "NB Row";
+
+    layout
+    {
+        area(Content)
+        {
+            group(Options)
+            {
+                field(ViewBy; ViewBy) { ApplicationArea = All;  }
+                
+            }
+            part(Lines; "NB Lines 52") { ApplicationArea = All; }
+        }
+    }
+
+    var
+        ViewBy: Integer;
+}

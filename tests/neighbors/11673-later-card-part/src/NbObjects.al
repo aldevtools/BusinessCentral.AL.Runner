@@ -2801,3 +2801,158 @@ pageextension 60249 "NB Lines Ext 49" extends "NB Lines 49"
     var
         Extra: Integer;
 }
+
+pageextension 60150 "NB Host Ext 50" extends "NB Host 50"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Editable(true);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+pageextension 60250 "NB Lines Ext 50" extends "NB Lines 50"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(Extra; Extra) { ApplicationArea = All;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        Extra: Integer;
+}
+
+pageextension 60151 "NB Host Ext 51" extends "NB Host 51"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+pageextension 60251 "NB Lines Ext 51" extends "NB Lines 51"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(Extra; Extra) { ApplicationArea = All;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        Extra: Integer;
+}
+
+pageextension 60152 "NB Host Ext 52" extends "NB Host 52"
+{
+    layout
+    {
+        addlast(Content)
+        {
+            part(P0; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+            part(P1; "NB Card Bare") { ApplicationArea = All; Visible = Flag;  }
+            part(P2; "NB Card") { ApplicationArea = All; Visible = Flag;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+        
+    end;
+
+    trigger OnClosePage()
+    begin
+    end;
+
+    var
+        Flag: Boolean;
+}
+
+pageextension 60252 "NB Lines Ext 52" extends "NB Lines 52"
+{
+    layout
+    {
+        addlast(Rows)
+        {
+            field(Extra; Extra) { ApplicationArea = All;  }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        CurrPage.Editable(true);
+    end;
+
+    trigger OnAfterGetRecord()
+    begin
+    end;
+
+    var
+        Extra: Integer;
+}

@@ -64,7 +64,7 @@ impl Session {
                 && !r.marked_only
         };
         // The lines' OnOpenPage fills the temporary table and ends on FindFirst. The probes' views have two rows; FindFirst
-        // in a view of one row gets `=>` too (corpus:pages/onopenpage-moves-rec/OpenFirstRowWhich.al:969).
+        // in a view of one row gets `=>` too (corpus PR 2072, OpenFirstRowWhich.al:969 at e5f2752).
         let on_first_row = plain_view
             && self.rec_on_a_stored_row(st)?
             && matches!(self.rec_holds_its_stored_row(&rec, false)?, Some(Held::Exactly))

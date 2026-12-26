@@ -1803,6 +1803,14 @@ impl PageState {
         self.lookup_kind = kind;
     }
 
+    /// Code called `CurrPage.Editable`, with either value, since the page opened.
+    pub(crate) fn editability_set_by_code(&self) -> bool {
+        self.editable_off
+            || self.editable_set_later.is_some()
+            || self.editable_set_after_open
+            || self.open_editable != OpenEditable::Unset
+    }
+
     /// `LookupMode(on)` called from AL, on the page variable or on `CurrPage`. A page the platform opened as a lookup
     /// (`open_as_lookup`) keeps its kind, also when its code switches the mode off.
     pub(crate) fn set_lookup_mode(&mut self, on: bool) {
@@ -1815,11 +1823,6 @@ impl PageState {
     /// A page that was never opened. Every field starts at its type's default except these (`mode` and `cursor`
     /// name their starting variant with `#[default]`). A new field needs no line here.
     /// The page opens: what the rules pinned for one scenario noted on its last run is gone (`pinned_shape.rs`).
-    /// Code called `CurrPage.Editable` since the page opened.
-    pub(crate) fn editability_set_by_code(&self) -> bool {
-        self.editable_off || self.editable_set_later.is_some() || self.editable_set_after_open
-    }
-
     pub(crate) fn forget_pinned_scenario(&mut self) {
         self.updates_asked = 0;
         self.asked_before_first_read = false;

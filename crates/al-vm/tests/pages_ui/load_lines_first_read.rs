@@ -59,7 +59,7 @@ fn another_shape_keeps_mains_answer() {
 #[test]
 fn a_changed_fact_of_the_cards_host_keeps_mains_answer() {
     let host = "PageType = ListPlus;\n    SourceTable = \"NB Row\";";
-    let edits: [(&str, Edit, Edit); 11] = [
+    let edits: [(&str, Edit, Edit); 12] = [
         (
             "host property",
             Some((
@@ -98,6 +98,14 @@ fn a_changed_fact_of_the_cards_host_keeps_mains_answer() {
             Some((
                 "part(P0; \"NB Card\") { ApplicationArea = All; Visible = Flag;  }",
                 "}\n        addlast(FactBoxes)\n        {\n            part(P0; \"NB Card\") { ApplicationArea = All; Visible = Flag; }",
+            )),
+        ),
+        (
+            "CurrPage.Editable(true)",
+            None,
+            Some((
+                "trigger OnOpenPage()\n    begin\n    end;\n\n    trigger OnAfterGetRecord()",
+                "trigger OnOpenPage()\n    begin\n        CurrPage.Editable(true);\n    end;\n\n    trigger OnAfterGetRecord()",
             )),
         ),
         (
