@@ -16,9 +16,12 @@ pub(super) struct ChangedRows<'a> {
     pub host: Option<&'a [Value]>,
 }
 
+/// Parts of a host with their control numbers.
+type Parts = Vec<(usize, St)>;
+
 impl Session {
     /// The parts of `host` but `st`, in control order: the ones before `st`, the ones after it.
-    pub(super) fn other_parts(host: &St, st: &St) -> (Vec<(usize, St)>, Vec<(usize, St)>) {
+    pub(super) fn other_parts(host: &St, st: &St) -> (Parts, Parts) {
         let parts = host.borrow().parts.clone();
         let own = parts.iter().position(|(_, p)| Rc::ptr_eq(p, st)).unwrap_or(0);
         let after = parts[parts.len().min(own + 1)..].to_vec();
@@ -100,18 +103,16 @@ impl Session {
                 (Some(row), _) if table == part_table && self.list_part(part) => {
                     self.part_reads_stored_row(host, *control, part, row)?;
                 }
-                (_, Some(row)) if table == host_table && part.borrow().cursor == Cursor::Row => {
-                    if Self::same_key(&self.row_key(&rec)?, &self.row_key(&self.page_rec(host))?) {
-                        self.part_reads_row(
-                            host,
-                            *control,
-                            part,
-                            PartRead::Row {
-                                row: row.to_vec(),
-                                stands: true,
-                            },
-                        )?;
-                    }
+                (_, Some(row))
+                    if table == host_table
+                        && part.borrow().cursor == Cursor::Row
+                        && Self::same_key(&self.row_key(&rec)?, &self.row_key(&self.page_rec(host))?) =>
+                {
+                    let read = PartRead::Row {
+                        row: row.to_vec(),
+                        stands: true,
+                    };
+                    self.part_reads_row(host, *control, part, read)?;
                 }
                 _ => {}
             }
