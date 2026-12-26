@@ -139,7 +139,7 @@ impl Session {
 
     /// `New()`. From a line below rows the page starts its new row from the last row of the view, whose values are the xRec of
     /// OnNewRecord, and the line stays the one of these rules (the `_New_First_Next`, `_New_Next` and `_New_Nothing` cells;
-    /// BC 28.5, probe app Probe11972R3, not in a corpus pull request yet: the e_ cells). From a row, on a page of `FilterLine::main_refuses`, it starts it from
+    /// BC 28.5, some of these cells are in corpus pull request 2937: the e_ cells). From a row, on a page of `FilterLine::main_refuses`, it starts it from
     /// that row (the `_New` cells of groups b and c).
     pub(in crate::pages) fn filter_line_new(&mut self, st: &St) -> Result<Value, Signal> {
         let Some(mut line) = st.borrow_mut().filter_line.take() else {
