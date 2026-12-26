@@ -380,7 +380,12 @@ fn run_execute_print_and_request_page_in_the_handler_call_it_again_and_end_the_r
         + &both("SX", "{w}", "row 2;again;", "row 1;row 2;again;")
         + &["XX", "XR", "XU", "XQ", "QX"].map(|s| again(s, "{w}")).concat()
         + &["WR", "UR", "QR"].map(|s| again(s, "true")).concat()
-        + &both("RX", "true", &format!("{new_instance}again;"), &format!("{new_instance}again;"));
+        + &both(
+            "RX",
+            "true",
+            &format!("{new_instance}again;"),
+            &format!("{new_instance}again;"),
+        );
     frame_passes("FrameHandler", &body);
 }
 
