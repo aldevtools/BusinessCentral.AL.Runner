@@ -55,7 +55,9 @@
 mod ext_trigger_chain;
 
 use super::ext_trigger_xrec::ExtXrecMiss;
-use super::insert_delete_xrec::{CallKind, LiveCall, XREC_OF_INSERT_DELETE_CALL, fields_identical, record_miss};
+use super::insert_delete_xrec::{
+    CallKind, LiveCall, TryFrames, XREC_OF_INSERT_DELETE_CALL, fields_identical, record_miss,
+};
 use crate::records::initial::declared_view;
 use crate::records::{Rec, same_filters, same_key};
 use crate::{Frame, Session};
@@ -1272,6 +1274,8 @@ impl Session {
     ///
     /// Every other statement (`Modify(true)`, `Rename`, `Insert(false)`, `Delete(false)`, a row of a `DeleteAll`) keeps main's
     /// answer: no whole write into the record (`RecordState::fields_from_other`), the frames of `call_site_miss`.
+    /// A `[TryFunction]` frame counts as plain where the caller uses its result, and for a row of a `DeleteAll(true)` also where
+    /// it is called as a plain statement ([`TryFrames`]). `try_depth` counts every `[TryFunction]`, used or not.
     pub(crate) fn write_call_miss(
         &self,
         kind: CallKind,
@@ -1290,7 +1294,12 @@ impl Session {
                 self.nested_statement_miss(test, table, caller, false)?;
             }
         } else {
-            self.call_site_miss(kind, table, true)?;
+            let tries = if delete_all && run_trigger {
+                TryFrames::Every
+            } else {
+                TryFrames::Used
+            };
+            self.call_site_miss(kind, table, tries)?;
         }
         outer_record_miss(kind, &caller.borrow(), delete_all, statement)?;
         // The try function is the last fact: `InTryFunction` says that every fact above holds, which is what

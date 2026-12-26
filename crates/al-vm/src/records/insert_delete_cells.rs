@@ -14,7 +14,7 @@
 //! Entry points: [`layout_measured`], [`CellReads::measured`], `Session::call_site_miss`.
 
 use super::ext_trigger_xrec::ExtXrecMiss;
-use super::insert_delete_xrec::CallKind;
+use super::insert_delete_xrec::{CallKind, TryFrames};
 use crate::Session;
 use al_builtins::record_op::RecordOp;
 use al_ir::ObjKind;
@@ -184,8 +184,8 @@ impl Session {
     ///
     /// Not measured: the first fact that does not hold, of the alternative whose frame stands right above the call (the test
     /// method's frames when it is neither).
-    pub(super) fn call_site_miss(&self, kind: CallKind, table: usize, try_scope: bool) -> Result<(), ExtXrecMiss> {
-        let direct = self.frames_miss(self.frames.len(), try_scope);
+    pub(super) fn call_site_miss(&self, kind: CallKind, table: usize, tries: TryFrames) -> Result<(), ExtXrecMiss> {
+        let direct = self.frames_miss(self.frames.len(), tries);
         if direct.is_ok() {
             return direct;
         }
@@ -211,7 +211,7 @@ impl Session {
             && routine.name.eq_ignore_ascii_case(trigger)
             && self.statement_table_triggers.contains(&top);
         if other_table_trigger {
-            return self.frames_miss(top, try_scope);
+            return self.frames_miss(top, tries);
         }
         let subscribed = self.engine.events.subscriptions_of(o, f.routine);
         let integration_subscriber = !routine.is_trigger
@@ -221,7 +221,7 @@ impl Session {
                 && self.call_stack[top - 1].event
                 && Self::has_attribute(&objects[*p].routines[self.call_stack[top - 1].routine], "IntegrationEvent"));
         if integration_subscriber {
-            return self.frames_miss(top - 1, try_scope);
+            return self.frames_miss(top - 1, tries);
         }
         direct
     }

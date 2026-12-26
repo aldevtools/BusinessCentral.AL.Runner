@@ -1,6 +1,7 @@
 // A [TryFunction] called as a plain statement, around each call whose statement facts the frames decide
 // (`insert_delete_xrec.rs` `Session::frames_miss`): the frame stays an attribute frame, as on main. A procedure that a subscriber
-// calls is answered by the innermost-operation rule with or without the try function.
+// calls is answered by the innermost-operation rule with or without the try function. Around a DeleteAll(true) the frame counts
+// as plain, measured (XRecInsDelCallTests.Codeunit.al `TryAll_*`).
 codeunit 50170 "XN St Log"
 {
     SingleInstance = true;
@@ -49,6 +50,7 @@ codeunit 50173 "XN St Do"
     [TryFunction] procedure Delete(var R: Record "XN St Row") begin R.Delete(false); end;
     [TryFunction] procedure DeleteAll(var R: Record "XN St Row") begin R.DeleteAll(true); end;
     [TryFunction] procedure ExtDeleteAll(var R: Record "XN St Ext Row") begin R.DeleteAll(true); end;
+    [TryFunction] procedure DeleteAllNoTrigger(var R: Record "XN St Row") begin R.DeleteAll(false); end;
     procedure Outer(var R: Record "XN St Row") begin Modify(R); end;
     [TryFunction] procedure Used(var R: Record "XN St Row") begin Modify(R); end;
 }
@@ -60,6 +62,7 @@ codeunit 50174 "XN St Tests"
     [Test] procedure StatementTry_Insert() var R: Record "XN St Row"; D: Codeunit "XN St Do"; L: Codeunit "XN St Log"; begin Start(R, false); L.Start(); D.Insert(R); Check('i42;'); end;
     [Test] procedure StatementTry_Delete() var R: Record "XN St Row"; D: Codeunit "XN St Do"; L: Codeunit "XN St Log"; begin Start(R, true); L.Start(); D.Delete(R); Check('x42;'); end;
     [Test] procedure StatementTry_DeleteAll() var R: Record "XN St Row"; D: Codeunit "XN St Do"; L: Codeunit "XN St Log"; begin Start(R, true); L.Start(); D.DeleteAll(R); Check('t42;d42;'); end;
+    [Test] procedure StatementTry_DeleteAllNoTrigger() var R: Record "XN St Row"; D: Codeunit "XN St Do"; L: Codeunit "XN St Log"; begin Start(R, true); L.Start(); D.DeleteAllNoTrigger(R); Check('x0;'); end;
     [Test] procedure StatementTryInAProcedure_Modify() var R: Record "XN St Row"; D: Codeunit "XN St Do"; L: Codeunit "XN St Log"; begin Start(R, true); L.Start(); R.Serial := 43; D.Outer(R); Check('m42;'); end;
     [Test] procedure StatementTryInAUsedTry_Modify() var R: Record "XN St Row"; D: Codeunit "XN St Do"; L: Codeunit "XN St Log"; begin Start(R, true); L.Start(); R.Serial := 43; if not D.Used(R) then Error('GOT %1', GetLastErrorText()); Check('m42;'); end;
     [Test] procedure StatementTry_ExtDeleteAll() var R: Record "XN St Ext Row"; D: Codeunit "XN St Do"; L: Codeunit "XN St Log"; begin R.DeleteAll(); R.Id := 1; R.Serial := 42; R.Insert(); R.Get(1); L.Start(); D.ExtDeleteAll(R); Check('e42;'); end;

@@ -22,7 +22,7 @@
 
 use super::Rec;
 use super::ext_trigger_xrec::ExtXrecMiss;
-use super::insert_delete_xrec::CallKind;
+use super::insert_delete_xrec::{CallKind, TryFrames};
 use super::nested_validate::{ProcXrec, ValidateSite};
 use crate::{Frame, Session};
 use al_builtins::assumptions::{Assumption, assume};
@@ -78,7 +78,7 @@ impl Session {
         let table = t.object as usize;
         let measured = self.base_application_table_id(table) == Some(LOCATION)
             && self.tx.try_depth == 0
-            && self.call_site_miss(CallKind::Insert, table, false).is_ok()
+            && self.call_site_miss(CallKind::Insert, table, TryFrames::Refused).is_ok()
             && self.placement_pinned(&t);
         measured.then(|| CardInsert {
             rec: std::rc::Rc::as_ptr(rec) as usize,

@@ -435,3 +435,12 @@ XPS Tests::CardCodeunit	ASSUMED xrec-innermost-operation (corpus PR 2671)
 XPS Tests::PartCodeunit	ASSUMED xrec-innermost-operation (corpus PR 2671)
 XPI Tests::insert_copyassign	REFUSED an assignment from a record:
 XPI Tests::insert_filters	REFUSED Record.GetFilters():
+XN St Tests::StatementTryInAProcedure_Modify	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN St Tests::StatementTryInAUsedTry_Modify	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN St Tests::StatementTry_Delete	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN St Tests::StatementTry_DeleteAll	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN St Tests::StatementTry_DeleteAllNoTrigger	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN St Tests::StatementTry_ExtDeleteAll	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN St Tests::StatementTry_Insert	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN St Tests::StatementTry_Modify	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN St Tests::StatementTry_Rename	ASSUMED xrec-innermost-operation (corpus PR 2671)

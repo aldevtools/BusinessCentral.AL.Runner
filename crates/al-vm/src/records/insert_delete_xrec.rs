@@ -369,6 +369,18 @@ fn subscriber_caller(c: &RecordState, t: &TableDef, header: bool) -> Option<Subs
 /// it is dropped.
 pub(crate) type InsertDeleteCalls = Rc<RefCell<Vec<Rc<LiveCall>>>>;
 
+/// Which `[TryFunction]` frames [`Session::frames_miss`] takes as plain ones.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum TryFrames {
+    /// None.
+    Refused,
+    /// One whose result its caller uses. Called as a plain statement it stays an attribute frame: not measured.
+    Used,
+    /// Every one, for a row of a `DeleteAll(true)`: measured with the try call as a plain statement too (corpus PR 2671
+    /// XRecInsDelCallTests.Codeunit.al `TryAll_*`).
+    Every,
+}
+
 /// The statement a measured call runs.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CallKind {
@@ -1034,13 +1046,13 @@ impl Session {
 
     /// [`Self::plain_frames_below`], with the first fact that does not hold: of the first frame from the test method up.
     pub(super) fn plain_frames_miss(&self, end: usize) -> Result<(), ExtXrecMiss> {
-        self.frames_miss(end, false)
+        self.frames_miss(end, TryFrames::Refused)
     }
 
-    /// [`Self::plain_frames_miss`]; with `try_scope` a frame of a procedure that declares `[TryFunction]` alone and whose
-    /// result is used is plain too: that call is the try scope itself, which `write_call_xrec.rs`
-    /// `Session::write_call_miss` asks last. A `[TryFunction]` called as a plain statement stays an attribute frame.
-    pub(super) fn frames_miss(&self, end: usize, try_scope: bool) -> Result<(), ExtXrecMiss> {
+    /// [`Self::plain_frames_miss`]; a frame of a procedure that declares `[TryFunction]` alone is plain too where
+    /// `tries` admits it: that call is the try scope itself, which `write_call_xrec.rs` `Session::write_call_miss` asks
+    /// last.
+    pub(super) fn frames_miss(&self, end: usize, tries: TryFrames) -> Result<(), ExtXrecMiss> {
         let objects = &self.engine.program.objects;
         let test = self.test_method_below(end)?;
         (test..end).try_for_each(|i| {
@@ -1052,7 +1064,12 @@ impl Session {
                 (
                     i == test
                         || routine.attributes.is_empty()
-                        || try_scope && routine.attributes.len() == 1 && self.is_used_try_frame(i, (o, f.routine)),
+                        || routine.attributes.len() == 1
+                            && match tries {
+                                TryFrames::Refused => false,
+                                TryFrames::Used => self.is_used_try_frame(i, (o, f.routine)),
+                                TryFrames::Every => Self::has_attribute(routine, "TryFunction"),
+                            },
                     ExtXrecMiss::AttributeFrame,
                 ),
                 (

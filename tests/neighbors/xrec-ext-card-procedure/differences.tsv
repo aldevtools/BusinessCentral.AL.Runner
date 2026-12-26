@@ -1,2 +1,3 @@
-# Neighbors of assumption xrec-ext-trigger-chain-page-caller: main and head answer every cell alike.
+# Neighbors of assumption xrec-ext-trigger-chain-page-caller: main and head differ in the call from a nested Validate.
 # key	entry
+XPC Tests::InsideANestedValidate	ASSUMED page-open-caption-class-expressions,ran-after-refused-step,xrec-ext-triggers-page-caller,xrec-innermost-operation (corpus PR 2671)
