@@ -36,14 +36,14 @@ fn measured_kind(kind: Option<&al_ir::PageType>) -> Option<&'static str> {
 }
 
 /// Whether the text of `n` is longer than the three characters a cue shows of an Integer or of the ordinal of an Option or an Enum:
-/// BC shows `999+` for 1000 and for -100, and 999 and -99 as they are (corpus-pr99999:"LT GFI Other Kinds Tests"/CueSourcesCard_ValueByNameAndById).
+/// BC shows `999+` for 1000 and for -100, and 999 and -99 as they are (corpus-pr2890:"LT GFI Other Kinds Tests"/CueSourcesCard_ValueByNameAndById).
 fn is_longer_than_a_cue_shows(n: i32) -> bool {
     !(-99..=999).contains(&n)
 }
 
 /// The page kinds on which a cue was measured to show a long Integer as `999+`: those of `measured_kind`, a Worksheet, a ListPlus, a
 /// NavigatePage, a StandardDialog, a ConfirmationDialog and a page without PageType
-/// (corpus-pr99999:"LT GFI Other Kinds Tests"/CueInteger_OnListPlus and the tests after it).
+/// (corpus-pr2890:"LT GFI Other Kinds Tests"/CueInteger_OnListPlus and the tests after it).
 fn shows_a_long_integer_short(kind: Option<&al_ir::PageType>) -> bool {
     use al_ir::PageType as T;
     measured_kind(kind).is_some()
@@ -54,7 +54,7 @@ fn shows_a_long_integer_short(kind: Option<&al_ir::PageType>) -> bool {
 }
 
 /// The page kinds whose CardParts and ListParts were measured to do the same
-/// (corpus-pr99999:"LT GFI Other Kinds Tests"/CueInteger_InCardPartOfDocument and the tests after it).
+/// (corpus-pr2890:"LT GFI Other Kinds Tests"/CueInteger_InCardPartOfDocument and the tests after it).
 fn has_measured_cue_parts(host: Option<&al_ir::PageType>) -> bool {
     use al_ir::PageType as T;
     matches!(
