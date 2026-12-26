@@ -36,7 +36,7 @@ use std::rc::Rc;
 
 impl Session {
     /// The Validate on `rec` ended whose OnValidate got `x`: when `x` is a copy of the live call on `rec` and no longer
-    /// holds the call's fields, the call's copies are not as given (`WriteCall::copies_as_given`).
+    /// holds the call's fields, the copy counts as acted on (`WriteCall::copy_acted_on`).
     ///
     /// A lent xRec of a card's insert goes back first (`Session::card_xrec_back`).
     pub(crate) fn validate_xrec_back(&mut self, rec: &Rec, x: &Rec) {
@@ -45,7 +45,6 @@ impl Session {
             && call.handed_out(x)
             && !crate::records::insert_delete_xrec::fields_identical(&x.borrow().fields, &call.fields)
         {
-            call.copies_as_given.set(false);
             call.copy_acted_on(x);
         }
     }

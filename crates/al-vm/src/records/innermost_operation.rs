@@ -175,7 +175,7 @@ impl Session {
         let (handle, table, top) = (Rc::as_ptr(rc) as usize, rc.borrow().table as usize, self.frames.len());
         let from_test = |depth: usize| self.only_test_codeunit_frames(0, top.saturating_sub(depth));
         let hops = |from: usize, to: usize, write: bool| (from + 1..to).all(|d| self.pinned_hop(d, table, write));
-        let untouched = |v: &super::ValidateRun| v.touches.len() == usize::from(by_validate);
+        let untouched = |v: &super::ValidateRun| v.touches == usize::from(by_validate);
         let (temporary, buffer) = (rc.borrow().temporary, Self::temporary_buffer_pinned(&rc.borrow()));
         let writes = self.running_ops.borrow();
         let writes: Vec<_> = writes.iter().filter(|o| o.handle() == handle).collect();

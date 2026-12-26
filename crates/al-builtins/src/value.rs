@@ -1246,8 +1246,7 @@ pub struct RowOrigin {
     /// company of corpus PR 2325 (al-vm `records/stale_rule.rs` `open_tx_contact`).
     pub read_by: ReadBy,
     /// Where the open transaction's write log ended when a Get or Find gave the buffer its version (al-vm `load_origin`);
-    /// `None` for an origin no read gave. Read only by the pinned buffers of corpus:"XTC XRec Through Cu Tests"
-    /// (al-vm `records/xrec_buffer_cells.rs`).
+    /// `None` for an origin no read gave.
     pub read_at: Option<WriteLogMark>,
 }
 

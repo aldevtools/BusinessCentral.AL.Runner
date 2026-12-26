@@ -104,32 +104,17 @@ pub(crate) struct ValidateRun {
     pub(crate) rec: std::rc::Weak<std::cell::RefCell<RecordState>>,
     /// The record's fields when its triggers start, the new value in.
     pub(crate) entered: Vec<Value>,
-    /// The record methods that write the record or read it again run on it since (`Session::note_record_op_under_validate`),
-    /// and the builtins that wrote into a field of it (`Session::note_builtin_field_write`, `Session::note_by_ref_write`,
-    /// `Session::note_blob_load_under_validate`), in order, the first [`TOUCHES_KEPT`] of them (`ValidateRun::touched`).
-    pub(crate) touches: Vec<Touch>,
+    /// How many record methods that write the record or read it again ran on it since (`Session::note_record_op_under_validate`),
+    /// with the builtins that wrote into a field of it (`Session::note_builtin_field_write`, `Session::note_by_ref_write`,
+    /// `Session::note_blob_load_under_validate`).
+    pub(crate) touches: usize,
     /// Whether another record's fields replaced the record's own since the Validate started
     /// (`Session::note_fields_from_other_record`: an assignment or a write-back, `RecordRef.SetTable`, `Page.GetRecord`,
-    /// `Page.SetSelectionFilter`, `TransferFields`); no cell of assumption `xrec-table-proc-routes` measures those writers.
+    /// `Page.SetSelectionFilter`, `TransferFields`).
     pub(crate) whole_write: bool,
     /// The source of the row version the record's buffer held when the Validate started (`HeldVersion::source`;
     /// `Session::buffer_version_measured`).
     pub(crate) version_at_start: Option<Rc<VersionSource>>,
-    /// The event publishers (object, routine) AL code raised since the Validate started, each with how often
-    /// (`Session::note_raise_under_validate`); read by `routes_subscriber_set` (xrec_route_cells.rs).
-    pub(crate) raises: Vec<(usize, usize, u32)>,
-    /// The touches and whole writes of the record while no Validate of it nested in this one ran: what this Validate's own
-    /// level did, each nested Validate seen only as its own touch (`Session::validated_by_codeunit_steps`, xrec_route_cells.rs).
-    pub(crate) own_level: OwnLevel,
-}
-
-/// What a running Validate's own level did to the record (`ValidateRun::own_level`), every touch kept in order.
-#[derive(Default)]
-pub(crate) struct OwnLevel {
-    pub(crate) touches: Vec<Touch>,
-    /// Where another record's fields replaced the record's own (`Session::note_fields_from_other_record`): each a `Touch`
-    /// without a record method, with its writer.
-    pub(crate) whole_writes: Vec<(Touch, WholeWriter)>,
 }
 
 /// The writer of a whole record into a record variable (`Session::note_fields_from_other_record`).
@@ -145,34 +130,11 @@ pub(crate) enum WholeWriter {
     Page,
 }
 
-/// How many touches a `ValidateRun` keeps: one more than the longest sequence a cell measured (`xrec_route_cells.rs`
-/// `validated_by_codeunit`), so a longer sequence matches none.
-const TOUCHES_KEPT: usize = 4;
-
-/// A Validate's field position, its call site (`Session::validate_at`) and whether it hands a value (`Touch::validate`).
-pub(crate) type ValidateCall = (usize, Option<ValidateSite>, bool);
-
-/// A record method or a builtin's field write on a record while a Validate of it runs (`ValidateRun::touches`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Touch {
-    /// The record method; `None` for a builtin that wrote into a field (through its receiver or a by-reference argument) and
-    /// for the load of a Blob field.
-    pub(crate) op: Option<RecordOp>,
-    /// The `call_stack` depth when it ran: the index of the frame that called it, plus one.
-    pub(crate) depth: usize,
-    /// The object and the routine of the frame that called it, and whether that frame runs as an event.
-    pub(crate) caller: Option<(usize, usize, bool)>,
-    /// For a Validate: what it validates and from where.
-    pub(crate) validate: Option<ValidateCall>,
-    /// The RunTrigger argument of an Insert, Modify or Delete; false for other touches.
-    pub(crate) run_trigger: bool,
-}
-
 impl ValidateRun {
     /// Whether a record method that writes the record or reads it again ran on it, or a builtin wrote into a field of it,
     /// since the Validate started.
     pub(crate) fn touched(&self) -> bool {
-        !self.touches.is_empty()
+        self.touches > 0
     }
 }
 
@@ -266,11 +228,9 @@ impl Session {
             xrec: xrec.clone(),
             rec: Rc::downgrade(rec),
             entered: rec.borrow().fields.to_vec(),
-            touches: Vec::new(),
+            touches: 0,
             whole_write: false,
             version_at_start: rec.borrow().version_entry.0.as_ref().map(|h| Rc::clone(&h.source)),
-            raises: Vec::new(),
-            own_level: OwnLevel::default(),
         });
         let r = hooks(self);
         self.validate_sites.pop();
@@ -390,7 +350,7 @@ impl Session {
     /// not. CalcFields of FlowFields changes FlowFields only, which shows in the fields (`ValidateRun::entered`); its load of a
     /// Blob field touches (`Session::note_blob_load_under_validate`). CalcSums writes Normal fields, so it touches (review of
     /// PR 9063, round 3).
-    pub(crate) fn note_record_op_under_validate(&mut self, method: RecordOp, rec: &Rec, args: &[Value]) {
+    pub(crate) fn note_record_op_under_validate(&mut self, method: RecordOp, rec: &Rec) {
         use RecordOp::*;
         let writes_or_reads = match method {
             CalcSums | ChangeCompany | Clear | Copy | Delete | DeleteAll | Find | FindFirst | FindLast | FindSet
@@ -406,15 +366,7 @@ impl Session {
             | SetRange | SetRecFilter | SetView | TableCaption | TableName | TestField | WritePermission => false,
         };
         if writes_or_reads {
-            let validate = (method == Validate).then(|| {
-                let handle = Rc::as_ptr(rec) as usize;
-                let site = self.validate_site.filter(|(h, _)| *h == handle).map(|(_, s)| s);
-                super::arg_pos(args, 0)
-                    .ok()
-                    .map(|pos| (pos, site, args.get(1).is_some()))
-            });
-            let run_trigger = matches!(method, Insert | Modify | Delete) && super::arg_bool(args, 0).unwrap_or(false);
-            self.mark_validates_touched(rec, Some(method), validate.flatten(), run_trigger);
+            self.mark_validates_touched(rec);
         }
     }
 
@@ -422,7 +374,7 @@ impl Session {
     /// running Validate of that record counts as touched. The calls: `Blob.CreateOutStream`, `Blob.Import` (review of PR
     /// 9063, round 3); `Media.ImportStream`, `Media.ImportFile`, `MediaSet.ImportStream`, `MediaSet.ImportFile`,
     /// `MediaSet.Insert`, `MediaSet.Remove` (issue 9161). A list, because a receiver is written back after every method, a
-    /// reading one (`HasValue`, `Count`) too. No cell of assumption `xrec-table-proc-routes` writes a field these ways.
+    /// reading one (`HasValue`, `Count`) too.
     pub(crate) fn note_builtin_field_write(
         &mut self,
         site: &crate::exec::BuiltinSite,
@@ -453,8 +405,7 @@ impl Session {
     /// `Clear`, `InStream.ReadText`, `Dictionary.Get` into a field and the like), a builtin's receiver
     /// (`note_builtin_field_write`), and a DotNet member's `var` arguments (`dotnet/mod.rs`: a registry member with
     /// `call_ref` such as `Dictionary.TryGetValue`, and the by-reference values the .NET sidecar returns such as
-    /// `Int32.TryParse`) (issue 9161, reviews of PR 9163). No cell of assumption `xrec-table-proc-routes` writes a field
-    /// through one.
+    /// `Int32.TryParse`) (issue 9161, reviews of PR 9163).
     /// It also marks a bound `var` Decimal parameter written (`var_decimal_field::mark_place_written`, issue 9548).
     pub(crate) fn note_by_ref_write(&mut self, place: &al_ir::Place, f: &mut Frame) -> Result<(), Signal> {
         crate::var_decimal_field::mark_place_written(f, place);
@@ -464,75 +415,28 @@ impl Session {
         if let al_ir::Place::Field(base, _) = place
             && let Value::Record(rc) = self.read(base, f)?
         {
-            self.mark_validates_touched(&rc, None, None, false);
+            self.mark_validates_touched(&rc);
         }
         Ok(())
-    }
-
-    /// Notes that AL code raised the event publisher `routine` of object `object` (`dispatch.rs` `publish`), on every running
-    /// Validate of any record.
-    pub(crate) fn note_raise_under_validate(&mut self, object: usize, routine: usize) {
-        for v in &mut self.validate_sites {
-            match v.raises.iter_mut().find(|(o, r, _)| (*o, *r) == (object, routine)) {
-                Some((_, _, n)) => *n = n.saturating_add(1),
-                None => v.raises.push((object, routine, 1)),
-            }
-        }
     }
 
     /// Notes that `CalcFields` loaded a Blob field of `rec` from its stored row (`flowfields.rs` `calc_fields_asked`): a
     /// Normal field written, so each running Validate of it counts as touched (issue 9161).
     pub(crate) fn note_blob_load_under_validate(&mut self, rec: &Rec) {
-        self.mark_validates_touched(rec, None, None, false);
+        self.mark_validates_touched(rec);
     }
 
-    /// Notes the touch `op` (`validate`: the Validate's field, site and value) on each running Validate of `rec`.
-    fn mark_validates_touched(
-        &mut self,
-        rec: &Rec,
-        op: Option<RecordOp>,
-        validate: Option<ValidateCall>,
-        run_trigger: bool,
-    ) {
-        let touch = Touch {
-            run_trigger,
-            ..self.touch_here(op, validate)
-        };
-        self.for_each_validate_of(rec, |v, innermost| {
-            if v.touches.len() < TOUCHES_KEPT {
-                v.touches.push(touch);
-            }
-            if innermost {
-                v.own_level.touches.push(touch);
-            }
-        });
+    /// Notes a touch on each running Validate of `rec`.
+    fn mark_validates_touched(&mut self, rec: &Rec) {
+        for v in self.validates_of(rec) {
+            v.touches += 1;
+        }
     }
 
-    /// Runs `note` on each running Validate of `rec`, telling it whether it is the innermost one (`ValidateRun::own_level`).
-    fn for_each_validate_of(&mut self, rec: &Rec, mut note: impl FnMut(&mut ValidateRun, bool)) {
+    /// The running Validates of `rec`, outermost first.
+    fn validates_of(&mut self, rec: &Rec) -> impl Iterator<Item = &mut ValidateRun> {
         let handle = Rc::as_ptr(rec) as usize;
-        let innermost = self.validate_sites.iter().rposition(|v| v.handle == handle);
-        for (i, v) in self.validate_sites.iter_mut().enumerate() {
-            if v.handle == handle {
-                note(v, Some(i) == innermost);
-            }
-        }
-    }
-
-    /// The touch `op` (`validate`: the Validate's field, site and value) called by the innermost frame.
-    fn touch_here(&self, op: Option<RecordOp>, validate: Option<ValidateCall>) -> Touch {
-        let caller = self
-            .frames
-            .last()
-            .zip(self.call_stack.last())
-            .map(|(&o, f)| (o, f.routine, f.event));
-        Touch {
-            op,
-            depth: self.call_stack.len(),
-            caller,
-            validate,
-            run_trigger: false,
-        }
+        self.validate_sites.iter_mut().filter(move |v| v.handle == handle)
     }
 
     /// Puts `fields`, taken from another record, into the record `rec` (its state `d`, borrowed) in place of its own, and notes
@@ -549,7 +453,7 @@ impl Session {
         fields: Fields,
         writer: WholeWriter,
     ) -> Fields {
-        self.note_fields_from_other_record(rec, d, writer);
+        self.note_fields_from_other_record(rec, d);
         self.end_codeunit_read_in(None, d);
         super::row_source::after_whole_write(d, writer == WholeWriter::Assignment);
         self.note_record_touch(None, rec, &[]);
@@ -564,14 +468,10 @@ impl Session {
     /// on every running Validate of `rec` (`ValidateRun::whole_write`), on the buffer's row version
     /// (`HeldVersion::fields_replaced`) and on the buffer (`RecordState::fields_from_other`, until a `Clear`), and ends its note of an import (`uncreated_import.rs`). The writers: `Session::replace_record_fields` and `Record.TransferFields`
     /// (`recmeta.rs`), which keeps the version unless it takes the key from a record of the same table.
-    pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState, writer: WholeWriter) {
-        let write = self.touch_here(None, None);
-        self.for_each_validate_of(rec, |v, innermost| {
+    pub(crate) fn note_fields_from_other_record(&mut self, rec: &Rec, d: &mut RecordState) {
+        for v in self.validates_of(rec) {
             v.whole_write = true;
-            if innermost {
-                v.own_level.whole_writes.push((write, writer));
-            }
-        });
+        }
         if let Some(h) = d.version_entry.0.as_mut() {
             h.fields_replaced = true;
         }

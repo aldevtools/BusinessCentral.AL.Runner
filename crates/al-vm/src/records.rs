@@ -2435,7 +2435,7 @@ impl Session {
             write_call_xrec::note_buffer_read(rec, None);
         }
         if !self.validate_sites.is_empty() {
-            self.note_record_op_under_validate(method, rec, args);
+            self.note_record_op_under_validate(method, rec);
         }
         self.note_record_touch(Some(method), rec, args);
         self.note_write_call_touch(Some(method), rec);

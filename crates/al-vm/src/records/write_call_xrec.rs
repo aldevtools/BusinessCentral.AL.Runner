@@ -197,10 +197,6 @@ pub(crate) struct WriteCall {
     /// One of the cell's record methods outside [`MEASURED_ACTS`] ran on Rec in the table's own trigger, by the code the
     /// cell lists, while `own_trigger_running`: the cell ran that code, so the Validate there still gets the copy; once the
     /// trigger returns it ends the measured shape as `touched` does ([`Self::own_trigger_returned`]).
-    /// No OnValidate wrote a field of the copy its Validate got ([`Session::note_validate_copy`]). BC shows such a write
-    /// in the trigger's xRec afterwards (neighbor cell `Direct_w`), which no copy does: the chain of
-    /// `ext_trigger_chain.rs` then keeps main's answer.
-    copies_as_given: Cell<bool>,
     cell_touched: Cell<bool>,
     /// What the `OnBeforeDeleteEvent` subscribers of a row did to Rec before the row's triggers ([`RowSubscribers`]).
     row_subscribers: Cell<RowSubscribers>,
@@ -1420,7 +1416,6 @@ impl Session {
             own_trigger,
             own_trigger_running: Cell::new(false),
             cell_touched: Cell::new(false),
-            copies_as_given: Cell::new(true),
             row_subscribers: Cell::new(row_subscribers),
             beyond_cells: Cell::new(false),
             given: RefCell::default(),

@@ -20,7 +20,7 @@ fn measured_on(spans: &[(Span, ())], target: Option<&Target>) -> Option<Resolved
 }
 
 /// Whether the cells of corpus PR 2020 that serve a subscriber leaving out trailing parameters (record/validate/
-/// XRecEventFromTableProcHandOn.al:682, :698, assumption `xrec-subscriber-leading-params`, al-vm `declared_params`) are
+/// XRecEventFromTableProcHandOn.al:682, :698, assumption `xrec-innermost-operation`, al-vm `declared_params`) are
 /// measured on the target's major: the CI legs of 28 and 29 ran them, the leg of 27 did not finish, and no local run of 27
 /// covers them. Not an inherited answer (owner decision 2026-12-11): major 27 keeps main's refusal; any other major, and no
 /// target, serve them.
