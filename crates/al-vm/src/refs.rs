@@ -1725,7 +1725,7 @@ impl Session {
             }
             Session::blobs_of_other_record(&d, &s.fields);
             d.probed_source = crate::blob_transfer::set_table_target(&d, share, self.commits);
-            d.filters = s.filters.clone();
+            d.filters.assign(s.filters.clone());
             d.key = s.key;
             d.adhoc = s.adhoc.clone();
             d.ascending = s.ascending;

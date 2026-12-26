@@ -1,6 +1,6 @@
 //! A page variable's modal page that shows no row when it is closed: what OK of a worksheet in lookup mode and
 //! `SetSelectionFilter` on the variable after the run give. Entry points: `Session::worksheet_no_row_has_no_ok` (by
-//! `lookup_ok_on_no_row`) and `Session::select_after_close_on_no_row` (by `Page.SetSelectionFilter`).
+//! `lookup_ok_pinned`) and `Session::select_after_close_on_no_row` (by `Page.SetSelectionFilter`).
 //!
 //! The cells (corpus PR 2677, "LT NR Lookup Tests", "LT NR Key Tests") are pages over tables with a one-field and a two-field key.
 
