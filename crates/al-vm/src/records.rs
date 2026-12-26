@@ -17,6 +17,7 @@ use al_builtins::ops;
 use al_builtins::record_op::RecordOp;
 use al_builtins::stream::AssignedWrite;
 use al_builtins::value::{Instance, RecordState, RtType, Value};
+use al_builtins::xport_view;
 use al_data::{InsertOutcome, RenameOutcome, Scan, Store, TableDef, WriteOutcome, memory::MemStore, position};
 use delete_all_order::RowPlace;
 use std::cell::RefCell;
@@ -239,7 +240,7 @@ pub(crate) const XP_NESTED_ROW_AFTER_ONCE: &str =
 /// an export under `SourceTableView`, or the record of a media import from an InStream never created
 /// (`al_builtins::stream_cleared::UNCREATED_IMPORT_BUFFER`).
 pub(crate) fn copy_refused_mark(rec: &Rec) -> Option<&'static str> {
-    write_call_xrec::note_buffer_read(rec);
+    write_call_xrec::note_buffer_read(rec, None);
     rec.borrow().unpinned_buffer.filter(|w| {
         *w == XP_VIEW_AFTER_EXPORT
             || *w == XP_BUFFER_AFTER_EXPORT
@@ -289,10 +290,10 @@ pub(crate) fn media_key_marked(rec: &Rec) -> bool {
 }
 
 /// The mark of `rec` that refuses a read of its buffer: a field read (`interp.rs` `read_record_field`) and `Format(Rec)`
-/// (`recmeta.rs` `format_composite_value`), which reads every field. A read of an xRec marked
+/// (`recmeta.rs` `format_composite_value`), which reads every field (`pos` is `None`). A read of an xRec marked
 /// [`XREC_OF_INSERT_DELETE_CALL`] runs and flags the test (`insert_delete_xrec::served_xrec_read`).
-pub(crate) fn buffer_read_refused(rec: &Rec) -> Option<&'static str> {
-    write_call_xrec::note_buffer_read(rec);
+pub(crate) fn buffer_read_refused(rec: &Rec, pos: Option<usize>) -> Option<&'static str> {
+    write_call_xrec::note_buffer_read(rec, pos);
     let why = rec.borrow().unpinned_buffer;
     if why == Some(XREC_OF_INSERT_DELETE_CALL) {
         insert_delete_xrec::served_xrec_read();
@@ -1843,7 +1844,7 @@ impl Session {
         // The record remembers the row as its own only when the row passed its filters when it was read; a filter set later forgets it
         // (corpus:"FSK Tests"/OwnFilter_ModifiedOutOfIt_FindStillFindsTheRow against misc/lt-probes-needed-3/
         // corpus:"LT PnC Find Forms"/FindEqual_OutsideFilter and corpus:"LT RcA CountMark"/MarkedOnly_With_Find_Get_And_Order).
-        let passes = self.row_passes(rec, &t, &row)?;
+        let passes = self.xp_row_passes(rec, &t, &row)?;
         let version = t.fields.iter().position(|f| f.id == 2_000_000_005).map(|i| &row[i]);
         let origin = self.load_origin(rec, version, [via_get, via_sysid, via_find]);
         let entry = self.load_version_entry(&t, rec, version, (via_get, via_sysid, find_how), &pk);
@@ -2319,18 +2320,16 @@ impl Session {
         let group0 = rec.borrow().filter_group == 0;
         // GetFilters reads '' while only the view's own filters are set (corpus PR 896, corpus:"LT NP4 XmlPort Tests"
         // Y9_XmlPort_LinkedOnceOnce_ZeroOneTwoRows `held 3/10/A/h3l10|filters=`: a linked element with a SourceTableView).
-        if method == RecordOp::GetFilters
+        // The link has a group of its own (corpus-pr2678:"LT XTN View Tests"), which shows it.
+        let view_and_link = method == RecordOp::GetFilters
             && args.is_empty()
             && self.xp_link_hidden.contains(&(Rc::as_ptr(rec) as usize))
-            && rec
-                .borrow()
-                .filters
-                .iter()
-                .all(|f| f.group == crate::reports::ITEM_VIEW_GROUP)
-        {
+            && xport_view::all_in_without_link_group(&rec.borrow(), crate::reports::ITEM_VIEW_GROUP);
+        if view_and_link && rec.borrow().filter_group != xport_view::LINK_GROUP {
             return Ok(Value::Text("".into()));
         }
         let pinned = match method {
+            RecordOp::GetFilters => view_and_link,
             RecordOp::Count | RecordOp::Reset | RecordOp::SetCurrentKey => true,
             RecordOp::GetView => matches!(args, [Value::Boolean(false)]),
             RecordOp::SetRange | RecordOp::SetFilter => group0,
@@ -2432,7 +2431,7 @@ impl Session {
         Self::note_filter_write(method, rec, args);
         let stored = self.assumed_value_before_op(method, rec, args)?;
         if !reads_table_metadata(method) {
-            write_call_xrec::note_buffer_read(rec);
+            write_call_xrec::note_buffer_read(rec, None);
         }
         if !self.validate_sites.is_empty() {
             self.note_record_op_under_validate(method, rec, args);
@@ -2451,11 +2450,13 @@ impl Session {
         let recorded = self.cap_write_open(method, rec, args);
         let partners = self.shared_view_before(method, rec);
         let bulk = self.shared_views.bulk_op_starts(method);
+        let noted = self.xp_noted_read(method, rec, args);
         let mut r = if self.coverage.profiler.is_some() {
             self.record_op_profiled(method, rec, args)
         } else {
             self.record_op_unprofiled(method, rec, args)
         };
+        Self::xp_noted_read_end(rec, noted);
         self.shared_views.bulk_op_ends(bulk);
         if let Err(Signal::Error(e)) = &mut r {
             e.note_raised_on(&rec.borrow());
@@ -2466,6 +2467,7 @@ impl Session {
         self.assumed_value_after_op(stored, rec, &r);
         self.show_queued_to_test_session(hidden);
         if r.is_ok() {
+            al_builtins::xport_view::part_written(&mut rec.borrow_mut(), method, args.len());
             self.shared_view_after(method, rec, args, partners);
         }
         if let Some(tally) = self.pages.action_tally.as_mut() {

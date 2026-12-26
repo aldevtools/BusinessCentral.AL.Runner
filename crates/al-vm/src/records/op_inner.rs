@@ -9,6 +9,21 @@ use crate::state::{UnpinnedLock, WriteOfAl};
 use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
+    /// A method that reads the view of `rec`, or gives it to another record, uses the view an XmlPort export restored
+    /// (`al_builtins::xport_view`). One that only writes the view does not.
+    pub(crate) fn note_view_read(method: RecordOp, rec: &Rec, args: &[Value]) {
+        if rec.borrow().filters.xport.restored.is_none()
+            || by_value_view::reads_no_view(method)
+            || method.writes_filters() && !matches!(method, RecordOp::FilterGroup | RecordOp::CopyFilter)
+            || method.writes_order(args.len())
+            || matches!(method, RecordOp::FilterGroup | RecordOp::MarkedOnly) && !args.is_empty()
+            || matches!(method, RecordOp::Mark | RecordOp::ClearMarks)
+        {
+            return;
+        }
+        al_builtins::xport_view::view_used(&rec.borrow());
+    }
+
     /// A method that writes filters moves the write counter of the record it writes (`FilterGeneration`): the receiver,
     /// and for `CopyFilter` its target argument. One that writes the receiver's key or direction moves its order counter.
     pub(super) fn note_filter_write(method: RecordOp, rec: &Rec, args: &[Value]) {
@@ -1817,7 +1832,7 @@ impl Session {
                 // entry is popped below on every way out (the result is held, not `?`-ed, until then), so no other
                 // record can get the address while it is on the stack (tests/store/xrec.rs).
                 let handle = entry.0;
-                let outer = self.outer_validate_before(handle, t.object as usize);
+                let outer = self.outer_validate_before(handle, entry.1, t.object as usize);
                 let before = self.validate_before_image(handle, outer.clone(), rec, args.get(1).is_some())?;
                 let old_value = rec.borrow().fields[pos].clone();
                 let snapshot = rec.borrow().fields.to_vec();
@@ -1854,7 +1869,7 @@ impl Session {
                     crate::platform::assumed_value::al_write(&mut rec.borrow_mut().fields, pos, v);
                 }
                 let xrec = self
-                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec)
+                    .nested_validate_xrec(handle, entry.1, args.get(1).is_some(), rec, &before)
                     .or_else(|| self.write_call_validate_xrec(rec))
                     .or_else(|| self.card_insert_validate_xrec(rec, entry.1, args.get(1).is_some(), field.on_validate))
                     .unwrap_or_else(|| Self::validate_xrec_handle(rec, &before));

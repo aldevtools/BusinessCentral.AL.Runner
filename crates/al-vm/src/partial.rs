@@ -31,7 +31,7 @@ use al_builtins::record_op::RecordOp;
 use al_builtins::value::{Buffer, FieldSet, LoadedWithout, RowCacheRequest, Value};
 use al_data::{Store, TableDef};
 
-fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
+pub(crate) fn positions(args: &[Value]) -> Result<Vec<usize>, Signal> {
     let mut out: Vec<usize> = Vec::new();
     for a in args {
         match a {
