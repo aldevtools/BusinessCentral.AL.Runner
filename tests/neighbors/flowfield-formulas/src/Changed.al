@@ -602,6 +602,60 @@ codeunit 50110 "NFF Changed"
         Assert('0H1', Format(H.Next()) + H."Code");
     end;
 
+    [Test]
+    procedure SignedLookup_KeyLoopModifyToATakenUniqueValue()
+    var
+        G: Record "NFF Shared Head";
+        H: Record "NFF Shared Head";
+    begin
+        SeedShared(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G.Get('H3');
+        G.Uq := 2;
+        asserterror G.Modify();
+        H.CalcFields(NLook);
+        Assert('0H1', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopInsertOfATakenUniqueValue()
+    var
+        G: Record "NFF Shared Head";
+        H: Record "NFF Shared Head";
+    begin
+        SeedShared(H);
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        G."Code" := 'H9';
+        G.Uq := 2;
+        if G.Insert() then;
+        H.CalcFields(NLook);
+        Assert('0H1', Format(H.Next()) + H."Code");
+    end;
+
+    [Test]
+    procedure SignedLookup_KeyLoopStaleModify()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+        Other: Record "NFF Head";
+    begin
+        Seed(H);
+        G.Get('H3');
+        Other.Get('H3');
+        Other.Rank := 8;
+        Other.Modify();
+        Commit();
+        H.SetCurrentKey(NLook);
+        H.FindSet();
+        asserterror G.Modify();
+        H.CalcFields(NLook);
+        Assert('0H1', Format(H.Next()) + H."Code");
+    end;
+
     local procedure SeedShared(var H: Record "NFF Shared Head")
     var
         L: Record "NFF Shared Line";
@@ -615,6 +669,7 @@ codeunit 50110 "NFF Changed"
             L.Amt := 10 - I;
             L.Insert();
             H."Code" := L.Owner;
+            H.Uq := I;
             H.Insert();
         end;
     end;

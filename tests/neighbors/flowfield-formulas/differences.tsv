@@ -40,3 +40,6 @@ NFF Changed::SignedLookup_KeyLoopFailedInsert	ASSUMED flowfield-key-place-of-rea
 NFF Changed::SignedLookup_KeyLoopLockTable	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_LoopContinues_LockTable)
 NFF Changed::SignedLookup_KeyLoopModifyAllOfNoRow	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_LoopContinues_ModifyAllOfNoRow)
 NFF Changed::SignedLookup_KeyLoopOfASharedTableWriteThroughAnotherCompany	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_LoopOverSharedTable_RowModifiedThroughAnotherCompany)
+NFF Changed::SignedLookup_KeyLoopModifyToATakenUniqueValue	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_LoopOverSharedTable_ModifyToATakenUniqueValue)
+NFF Changed::SignedLookup_KeyLoopInsertOfATakenUniqueValue	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_LoopOverSharedTable_InsertOfATakenUniqueValue)
+NFF Changed::SignedLookup_KeyLoopStaleModify	ASSUMED flowfield-key-place-of-read (corpus pull request 2876 FlowFieldSort_LoopOverSharedTable_ModifyOfAStaleRecord)

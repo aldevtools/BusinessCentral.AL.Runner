@@ -89,7 +89,7 @@ impl Session {
             .measured_stale_rename(rec, t, &old_pk, mine, new_stored, from_al, own_note)
             .and_then(|()| self.measured_stale_table(t, refs));
         match measured {
-            Ok(()) => Err(self.record_changed(t, rec)?),
+            Ok(()) => Err(self.record_changed_error(t, rec)?),
             Err(what) => unsupported(format!(
                 "Rename of {} through a stale record (another variable wrote the row after this one read it), in a shape that \
                  is not measured ({what}; RenameBlankKeyRelation.al:887 measures one)",

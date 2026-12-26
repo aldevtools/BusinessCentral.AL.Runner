@@ -105,11 +105,13 @@ table 50103 "NFF Shared Head"
         field(1; "Code"; Code[10]) { }
         field(2; Rank; Integer) { }
         field(3; NLook; Decimal) { FieldClass = FlowField; CalcFormula = -lookup("NFF Shared Line".Amt where(Owner = field("Code"))); }
+        field(4; Uq; Integer) { }
     }
 
     keys
     {
         key(PK; "Code") { Clustered = true; }
+        key(UqKey; Uq) { Unique = true; }
     }
 }
 

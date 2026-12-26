@@ -51,9 +51,7 @@ impl Session {
         self.tx.open.note_locked_table(&rec.borrow());
         self.note_table_locked(rec, table);
         self.note_row_lock_table(table);
-        if let Ok(cx) = self.cx_for(rec, t) {
-            self.store.note_asked(&cx, t);
-        }
+        self.note_write_asked(rec, t);
     }
 
     /// Raises the error a LockTable of these arguments raises, before it changes anything (the record, its filters and

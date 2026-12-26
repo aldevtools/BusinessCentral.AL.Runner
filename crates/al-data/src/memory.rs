@@ -220,7 +220,8 @@ pub struct MemStore {
     /// The stamp of the store's last write (`next_stamp`); never goes back, so a stamp is never reused.
     counter: u64,
     /// The moment of the last write or lock asked of each table ([`MemStore::asked_since`]). No part of the transaction: neither a
-    /// rollback nor a snapshot put back takes one away.
+    /// rollback nor a snapshot put back takes one away. A company dropped, renamed or copied notes none: no row is left, or none
+    /// was there, for a loop to go on to.
     asked: crate::pmap::PMap<Slot, u64>,
     /// Tables that have no stored rows (ADR-019).
     virtuals: Option<std::rc::Rc<dyn VirtualTables>>,
@@ -945,8 +946,8 @@ impl MemStore {
             .collect()
     }
 
-    /// Whether a write, or a lock ([`MemStore::note_asked`]), was asked of table `t` after the moment `since` ([`MemStore::moment`]),
-    /// in the company of `cx`: also a write that changed nothing because its row is missing or exists, and one a rollback undid.
+    /// Whether table `t` was written, or a write or a lock was asked of it ([`MemStore::note_asked`]), after the moment `since`
+    /// ([`MemStore::moment`]) in the company of `cx`: also a write that a rollback undid.
     pub fn asked_since(&self, cx: &AccessContext, t: &TableDef, since: u64) -> bool {
         self.asked.get(&slot(cx, t)).is_some_and(|at| *at > since)
     }
@@ -957,8 +958,8 @@ impl MemStore {
         next_stamp()
     }
 
-    /// Notes for [`MemStore::asked_since`] that a write or a lock was asked of table `t`. No change of the table: its version and
-    /// the change counter stay.
+    /// Notes for [`MemStore::asked_since`] that a write or a lock was asked of table `t`, whatever becomes of it: the caller
+    /// knows a write that is refused before it reaches the store. No change of the table: its version and the change counter stay.
     pub fn note_asked(&mut self, cx: &AccessContext, t: &TableDef) {
         self.asked.insert(slot(cx, t), next_stamp());
     }
@@ -1540,7 +1541,6 @@ impl Store for MemStore {
         let carry = self.has_orders(&slot(cx, t), t);
         let table = self.table_mut(cx, t);
         if table.contains_key(&k) {
-            self.note_asked(cx, t);
             return Ok(InsertOutcome::AlreadyExists);
         }
         let kept = carry.then(|| k.clone());
@@ -1610,7 +1610,6 @@ impl Store for MemStore {
         let before = self.stamp_of(&slot(cx, t), &self.versions);
         let table = self.table_mut(cx, t);
         if !table.contains_key(&k) {
-            self.note_asked(cx, t);
             return Ok(WriteOutcome::NotFound);
         }
         let changed = match table.get(&k) {
@@ -1673,10 +1672,7 @@ impl Store for MemStore {
                 self.carry_orders(cx, t, &k, order_carry::Change::Delete { old: &old }, from);
                 WriteOutcome::Done
             }
-            None => {
-                self.note_asked(cx, t);
-                WriteOutcome::NotFound
-            }
+            None => WriteOutcome::NotFound,
         })
     }
 
@@ -1699,11 +1695,9 @@ impl Store for MemStore {
         self.note_restored(cx, t, &Key::of(t, old.to_vec()), "Rename", None);
         let table = self.table_mut(cx, t);
         if !table.contains_key(&Key::of(t, old.to_vec())) {
-            self.note_asked(cx, t);
             return Ok(RenameOutcome::NotFound);
         }
         if table.contains_key(&new_k) {
-            self.note_asked(cx, t);
             return Ok(RenameOutcome::AlreadyExists);
         }
         table.remove(&Key::of(t, old.to_vec()));

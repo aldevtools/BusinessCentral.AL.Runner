@@ -1,6 +1,6 @@
 //! The place `Next` goes on from under a key that starts with a `lookup` FlowField of a Decimal, with or without a sign, when
 //! the rows change inside the loop. BC goes on from the values the row was read with while its set of rows is open, also after
-//! `CalcFields` changed the buffer. A write asked of the record's own table in the company it reads (also one that finds no row or
+//! `CalcFields` changed the buffer. A write asked of the record's own table in the company it reads (also one that is refused or
 //! that a rollback takes back), `LockTable` on it, a new filter, a value assigned to the FlowField and `SelectLatestVersion`
 //! close the set, and then the FlowField's value in the buffer counts (assumption
 //! `flowfield-key-place-of-read`). A loop that changes nothing is pinned: corpus:"FFM Ops Tests"/FlowFieldSort_SetCurrentKeyFlowField_RowOrder,
@@ -114,6 +114,26 @@ impl Session {
         if drop {
             r.flow_key_read = None;
         }
+    }
+
+    /// Notes that a write of `rec`'s table is asked of the database: its triggers have run, and whether the write finds a row
+    /// and may be stored is not decided yet. A write that is refused closes the set of rows of a loop as one that is stored
+    /// does; a trigger that raises first leaves it open. `ModifyAll` and `DeleteAll` note each row they write.
+    pub(crate) fn note_write_asked(&mut self, rec: &Rec, t: &TableDef) {
+        if !rec.borrow().temporary
+            && let Ok(cx) = self.cx_for(rec, t)
+        {
+            self.store.note_asked(&cx, t);
+        }
+    }
+
+    /// The outcome of a check of the row that al-vm makes before the triggers, or before [`Self::note_write_asked`]: BC makes
+    /// it in the write, so a write it refuses was asked.
+    pub(crate) fn asked_if_refused<T>(&mut self, rec: &Rec, t: &TableDef, r: Result<T, Signal>) -> Result<T, Signal> {
+        if r.is_err() {
+            self.note_write_asked(rec, t);
+        }
+        r
     }
 
     fn schema_calc_table(&self, t: &TableDef, ff: usize) -> u32 {

@@ -308,6 +308,29 @@ codeunit 50111 "NFF Same"
         Assert('0H2', Format(H.Next()) + H."Code");
     end;
 
+    [Test]
+    procedure Lookup_KeyLoopRefusedModifyAfterAChange()
+    var
+        G: Record "NFF Head";
+        H: Record "NFF Head";
+        L: Record "NFF Line";
+    begin
+        Seed(H);
+        Commit();
+        H.SetCurrentKey(Look);
+        H.FindSet();
+        H.Next();
+        L.Get(3);
+        L.Amt := 12;
+        L.Modify();
+        Commit();
+        G.Get('H3');
+        G.SystemId := CreateGuid();
+        asserterror G.Modify();
+        H.CalcFields(Look);
+        Assert('0H2', Format(H.Next()) + H."Code");
+    end;
+
     local procedure Seed(var H: Record "NFF Head")
     var
         L: Record "NFF Line";
