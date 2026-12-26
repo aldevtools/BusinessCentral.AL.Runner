@@ -221,6 +221,8 @@ struct Parser {
     depth: usize,
     /// The anchored nodes with the nodes they hold and their depth, to bound what the aliases expand to.
     expanded: usize,
+    /// Whether a rule of corpus PR 2884 read a flow form that was the YAML error before it (`scan::Scan::relaxed`).
+    relaxed: bool,
 }
 
 /// A text read as a YAML tree, and whether a rule of corpus PR 1549 decided it: then the read runs through the
@@ -248,13 +250,24 @@ pub(crate) fn document(text: &str, stream: bool) -> Read {
     }
     let scan = scan::tokens(&chars);
     let marked = scan.marked || chars.iter().any(|&c| !measured_char(c));
-    let doc = scan.toks.and_then(|t| tree(&chars, t, scan.unicode_breaks));
+    let doc = scan
+        .toks
+        .and_then(|t| tree(&chars, t, scan.unicode_breaks, scan.relaxed));
     Read { doc, marked }
+}
+
+/// The failure `e` of a text. `relaxed`: a rule of corpus PR 2884 read a flow form in it that was the YAML error before; where a
+/// shape follows that no probe measured, it still is.
+fn settle(e: Fail, relaxed: bool) -> Fail {
+    match e {
+        Fail::Refuse(_) if relaxed => Fail::Bad,
+        e => e,
+    }
 }
 
 /// The tokens `t` of `chars` as a YAML tree; `unicode_breaks` is the number of U+0085, U+2028 and U+2029 the scanner
 /// read where corpus PR 1549 measured them.
-fn tree(chars: &[char], t: Vec<Tok>, unicode_breaks: usize) -> Res<Yaml> {
+fn tree(chars: &[char], t: Vec<Tok>, unicode_breaks: usize, relaxed: bool) -> Res<Yaml> {
     let mut p = Parser {
         t,
         i: 1,
@@ -263,8 +276,10 @@ fn tree(chars: &[char], t: Vec<Tok>, unicode_breaks: usize) -> Res<Yaml> {
         version: Version::None,
         depth: 0,
         expanded: 0,
+        relaxed,
     };
-    let root = p.stream()?;
+    let root = p.stream();
+    let root = root.map_err(|e| scan::uncatchable(&p.t, settle(e, p.relaxed)))?;
     // A tagged scalar as the document: `!!int`, `!!bool` and `!!str` with a value are measured (corpus PR 1549
     // JsonYamlFinalTags.al `Top1_1`-`Top1_3`, `Top1_8`); they read as a number, a Boolean or a text, which is no object.
     // An empty `!!null` document is the YAML error, as `!!null` is everywhere (`Top1_10`).
@@ -284,7 +299,7 @@ fn tree(chars: &[char], t: Vec<Tok>, unicode_breaks: usize) -> Res<Yaml> {
     }
     let doc = match root {
         None => Yaml::Null,
-        Some(n) => convert(&n, p.version)?,
+        Some(n) => convert(&n, p.version).map_err(|e| settle(e, p.relaxed))?,
     };
     if chars.iter().filter(|&&c| unicode_break(c)).count() != unicode_breaks {
         return Err(Fail::Refuse(
@@ -292,6 +307,12 @@ fn tree(chars: &[char], t: Vec<Tok>, unicode_breaks: usize) -> Res<Yaml> {
         ));
     }
     Ok(doc)
+}
+
+/// A plain key that is empty, starts with a `:` or holds a `?`, which only the rules of corpus PR 2884 read (`FlowColon_EmptyKey`,
+/// `FlowPlain_FirstCharacter`).
+fn colon_key(k: &Node) -> bool {
+    matches!(k, Node::Scalar { v, style: Style::Plain, tag: None, key: true } if v.is_empty() || v.starts_with(':') || v.contains('?'))
 }
 
 fn empty() -> Node {
@@ -572,7 +593,7 @@ impl Parser {
                     if matches!(self.peek(), Tok::FlowEntry | Tok::FlowSeqEnd) {
                         empty()
                     } else {
-                        self.node(false, false)?
+                        self.flow_value(&k)?
                     }
                 } else {
                     empty()
@@ -587,9 +608,24 @@ impl Parser {
         }
     }
 
+    /// Whether an anchor, a tag or an alias stands between the token `from` and the next one.
+    fn decorated(&self, from: usize) -> bool {
+        self.t[from.min(self.i)..self.i].iter().any(Tok::decorates)
+    }
+
+    /// The value after the `:` of the key `k` in a flow form. An anchor, a tag or an alias after the `:` of a `colon_key` is
+    /// not measured: the YAML error, as before that rule.
+    fn flow_value(&mut self, k: &Node) -> Res<Node> {
+        if colon_key(k) && self.peek().decorates() {
+            return Err(Fail::Bad);
+        }
+        self.node(false, false)
+    }
+
     fn flow_map(&mut self) -> Res<Vec<(Node, Node)>> {
         self.i += 1;
         let mut pairs = Vec::new();
+        let mut pair = self.i;
         let mut first = true;
         loop {
             if *self.peek() == Tok::FlowMapEnd {
@@ -598,11 +634,14 @@ impl Parser {
             }
             if !first {
                 // After a flow collection, or a value with no `:` before it, a scalar may follow without a `,`
-                // (`FlowMapping_MissingComma`).
+                // (`FlowMapping_MissingComma`), but not after a pair that holds an anchor, a tag or an alias
+                // (not measured: the YAML error, as before that rule).
                 if *self.peek() == Tok::FlowEntry {
                     self.i += 1;
-                } else if !matches!(self.peek(), Tok::Scalar(..)) {
+                } else if self.decorated(pair) || !matches!(self.peek(), Tok::Scalar(..)) {
                     return Err(Fail::Bad);
+                } else {
+                    self.relaxed = true;
                 }
                 if *self.peek() == Tok::FlowMapEnd {
                     self.i += 1;
@@ -614,27 +653,34 @@ impl Parser {
             if explicit {
                 self.i += 1;
             }
+            let before = pair;
+            pair = self.i;
             let k = if explicit && matches!(self.peek(), Tok::Value | Tok::FlowEntry | Tok::FlowMapEnd) {
                 empty()
             } else {
                 self.node(false, false)?
             };
+            // Nor is it after a pair that holds one.
+            if colon_key(&k) && self.t[before..pair].iter().any(Tok::decorates) {
+                return Err(Fail::Bad);
+            }
             // `{a, b}`: keys with no value (`fm4`).
-            let v = if !explicit && !matches!(k, Node::Scalar { .. }) {
+            let v = if !explicit && !self.decorated(pair) && !matches!(k, Node::Scalar { .. }) {
                 empty()
             } else if *self.peek() == Tok::Value {
                 self.i += 1;
                 if matches!(self.peek(), Tok::FlowEntry | Tok::FlowMapEnd) {
                     empty()
                 } else {
-                    let v = self.node(false, false)?;
+                    let v = self.flow_value(&k)?;
                     if matches!(v, Node::Scalar { .. }) && !matches!(self.peek(), Tok::FlowEntry | Tok::FlowMapEnd) {
                         return Err(Fail::Bad);
                     }
                     v
                 }
-            } else if let Tok::Scalar(v, style, key) = self.peek().clone() {
+            } else if let (false, Tok::Scalar(v, style, key)) = (self.decorated(pair), self.peek().clone()) {
                 self.i += 1;
+                self.relaxed = true;
                 Node::Scalar {
                     v,
                     style,
@@ -709,16 +755,28 @@ fn collection_tag(tag: Option<&str>, map: bool) -> Res<()> {
 fn key_text(k: &Node, version: Version) -> Res<String> {
     match k {
         Node::Scalar { v, style, tag, key } => {
-            if *style == Style::Plain && !key && tags::plain_null(v) {
+            let kind = tag.as_deref().map(tags::kind);
+            // `NullWord_AsKey`, with no tag and with `!!str`; another tag is not measured.
+            if *style == Style::Plain && !key && tags::plain_null(v) && matches!(kind, None | Some(Kind::Str)) {
                 return Err(Fail::Bad);
             }
-            match tag {
+            match kind {
                 None => Ok(v.clone()),
-                Some(t) => tags::key(tags::kind(t), v, *style, version),
+                Some(kind) => tags::key(kind, v, *style, version),
             }
         }
-        // The members are read too: an error in one is the error of the whole text.
-        Node::Seq { .. } | Node::Map { .. } => convert(k, version).map(|_| "(Collection)".into()),
+        Node::Seq { tag, .. } => collection_key(k, tag.as_deref(), false, version),
+        Node::Map { tag, .. } => collection_key(k, tag.as_deref(), true, version),
+    }
+}
+
+/// A flow collection as a key. Its members are read too: an error in one is the error of the whole text; a member no probe
+/// measured does not stop the read, as the key shows none of it.
+fn collection_key(k: &Node, tag: Option<&str>, map: bool, version: Version) -> Res<String> {
+    collection_tag(tag, map)?;
+    match convert(k, version) {
+        Err(Fail::Bad) => Err(Fail::Bad),
+        Ok(_) | Err(Fail::Refuse(_)) => Ok("(Collection)".into()),
     }
 }
 

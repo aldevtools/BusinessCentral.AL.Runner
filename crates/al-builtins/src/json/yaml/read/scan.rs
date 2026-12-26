@@ -83,6 +83,12 @@ struct Scanner {
     marked: bool,
     /// The U+0085, U+2028 and U+2029 read where corpus PR 1549 measured them.
     unicode_breaks: usize,
+    /// `Scan::relaxed`.
+    relaxed: bool,
+    /// The position of a `?` that ended a plain scalar (`plain_scalar`).
+    key_mark: Option<usize>,
+    /// Whether the text starts with `...`.
+    end_first: bool,
 }
 
 /// The tokens of a text, whether a rule of corpus PR 1549 decided them, and the U+0085, U+2028 and U+2029 read where
@@ -91,6 +97,8 @@ pub(super) struct Scan {
     pub(super) toks: Res<Vec<Tok>>,
     pub(super) marked: bool,
     pub(super) unicode_breaks: usize,
+    /// Whether a plain scalar of a flow form holds a `?` or starts with a `:`: the YAML error before corpus PR 2884.
+    pub(super) relaxed: bool,
 }
 
 /// The UTF-16 units an implicit key may span up to its `:` (corpus PR 1549 JsonYamlFinalStructure.al
@@ -120,10 +128,20 @@ pub(super) fn tokens(text: &[char]) -> Scan {
         after: After::default(),
         marked: false,
         unicode_breaks: 0,
+        relaxed: false,
+        key_mark: None,
+        end_first: false,
     };
     let toks = loop {
         if let Err(e) = sc.next_token() {
             break Err(e);
+        }
+        // The token after the `...` is known once no open simple key can put another one before it; a text broken before that
+        // place is still the YAML error.
+        if sc.end_first && sc.toks.len() > 1 && sc.toks[1] != Tok::StreamEnd && !sc.waits(1) {
+            break Err(Fail::Refuse(
+                "ReadFromYaml of a text that starts with `...` and goes on after it (Business Central ends with an internal error)",
+            ));
         }
         if sc.toks.last() == Some(&Tok::StreamEnd) {
             break Ok(std::mem::take(&mut sc.toks));
@@ -133,7 +151,22 @@ pub(super) fn tokens(text: &[char]) -> Scan {
         toks,
         marked: sc.marked,
         unicode_breaks: sc.unicode_breaks,
+        relaxed: sc.relaxed,
     }
+}
+
+/// The failure `e` of the parser on the tokens `toks`. Observed on Business Central 28.5: a scalar document under a tag like
+/// `!!x]` ends the test with an ArgumentException (Global tags must be valid URIs) that no AL code catches, also where the text
+/// after it is broken (`--- !!x]` LF `}`), so no answer is right there. Not with the tag on the first key (`!!x] a: [`) or a local
+/// tag (`!x]: {`): those are the YAML error.
+pub(super) fn uncatchable(toks: &[Tok], e: Fail) -> Fail {
+    let document = |t: &[Tok]| matches!(t, [Tok::StreamStart | Tok::DocStart, Tok::Tag(handle, suffix)] if handle == "!!" && suffix.contains(['[', ']']));
+    if e == Fail::Bad && toks.windows(2).any(document) {
+        return Fail::Refuse(
+            "ReadFromYaml of a document under a global tag with `[` or `]` (Business Central ends with an internal error)",
+        );
+    }
+    e
 }
 
 /// The character a one-letter escape of a double-quoted text stands for (the cells `top[..]` and `list[..]`).
@@ -189,6 +222,13 @@ fn anchor_char(c: char) -> bool {
     word(c) || ".-/:#'\"%@!$*&=+~|>?^();<".contains(c) || matches!(c, 'ä' | 'é' | 'ß' | '中' | '\u{1F600}')
 }
 
+impl Tok {
+    /// An anchor, a tag or an alias.
+    pub(super) fn decorates(&self) -> bool {
+        matches!(self, Tok::Anchor(_) | Tok::Tag(..) | Tok::Alias(_))
+    }
+}
+
 impl Scanner {
     fn at(&self, k: usize) -> char {
         self.s.get(self.i + k).copied().unwrap_or('\0')
@@ -238,10 +278,14 @@ impl Scanner {
         self.col == 0 && self.at(0) == c && self.at(1) == c && self.at(2) == c && self.blankz(3)
     }
 
+    /// Whether an open simple key could still insert a token before the token `i`.
+    fn waits(&self, i: usize) -> bool {
+        self.keys.iter().flatten().any(|k| k.tok <= i)
+    }
+
     fn next_token(&mut self) -> Res<()> {
         // The parser waits while an open simple key could still insert a token before the scalar; else it read it already.
-        let waits = |i: usize| self.keys.iter().flatten().any(|k| k.tok <= i);
-        self.last_scalar = self.last_scalar.filter(|&i| waits(i));
+        self.last_scalar = self.last_scalar.filter(|&i| self.waits(i));
         self.skip_to_next_token()?;
         self.stale_keys()?;
         self.unroll(self.col as i64);
@@ -275,12 +319,7 @@ impl Scanner {
                 // with an exception no AL code catches (JsonYamlReaderRules.al, file header).
                 if first {
                     self.toks.pop();
-                    self.skip_to_next_token()?;
-                    if !self.eof() {
-                        return Err(Fail::Refuse(
-                            "ReadFromYaml of a text that starts with `...` and goes on after it (Business Central ends with an internal error)",
-                        ));
-                    }
+                    self.end_first = true;
                 }
             }
             return Ok(());
@@ -303,7 +342,7 @@ impl Scanner {
             '-' if self.blankz(1) => self.block_entry(),
             // `FlowDash_Alone`.
             '-' if self.flow > 0 && ",[]{}".contains(self.at(1)) => Err(Fail::Bad),
-            '?' if self.blankz(1) => self.key(),
+            '?' if self.blankz(1) || self.key_mark == Some(self.i) => self.key(),
             ':' if (self.flow == 0 && self.blankz(1)) || self.flow_value() => self.value(),
             '*' | '&' => self.anchor(c == '*'),
             '!' => self.tag(),
@@ -331,6 +370,7 @@ impl Scanner {
                     self.adv();
                 }
                 self.after = After::default();
+                self.relaxed |= self.flow > 0 && c == ':' && self.toks.last() != Some(&Tok::Key);
                 self.plain_scalar()
             }
         }
@@ -635,14 +675,6 @@ impl Scanner {
                 }
             }
         }
-        // Observed on Business Central 28.5: `!!x]` as a scalar document ends the test with an ArgumentException (Global tags must
-        // be valid URIs) that no AL code catches, also where the text after it is broken; a local tag (`!x]`) does not.
-        let document = matches!(self.toks.last(), Some(Tok::StreamStart | Tok::DocStart));
-        if document && handle != "!" && suffix.contains(['[', ']']) {
-            return Err(Fail::Refuse(
-                "ReadFromYaml of a document under a global tag with `[` or `]` (Business Central ends with an internal error)",
-            ));
-        }
         let c = self.at(0);
         // A tag right before the end of a flow form is the YAML error (corpus PR 1549 JsonYamlFinalTags.al
         // `Position1_11`, `Position1_12`, `Position1_14`); before a `,` it is not measured.
@@ -765,12 +797,21 @@ impl Scanner {
                 break;
             }
             // A word that starts with `*` keeps its `: `, unless the scalar must be a key (`PlainValue_WithColon`).
-            let star = self.at(0) == '*' && !required;
+            // Not after an anchor or a tag (not measured).
+            let star = self.at(0) == '*' && !required && !self.toks.last().is_some_and(Tok::decorates);
             while !self.blankz(0) {
                 let c = self.at(0);
                 let ends_key = c == ':' && !star && (self.blankz(1) || (self.flow > 0 && self.at(1) == ','));
                 if ends_key || (self.flow > 0 && ",[]{}".contains(c)) {
                     break;
+                }
+                if self.flow > 0 && c == '?' && !out.is_empty() {
+                    // Not measured after an anchor or a tag: the `?` still ends the scalar there.
+                    if self.toks.last().is_some_and(Tok::decorates) {
+                        self.key_mark = Some(self.i);
+                        break;
+                    }
+                    self.relaxed = true;
                 }
                 if leading || !ws.is_empty() {
                     if leading {
@@ -1115,7 +1156,9 @@ impl Scanner {
             (Some(true), Some(_)) if max > self.col => return Err(Fail::Bad),
             _ => {}
         }
-        if *indent == 0 && (self.col > 0 || self.indent > -1) {
+        // The text of a document that is a block scalar may start at column 0 (`BlockScalar_DocumentLevel`), but not after a
+        // tag (not measured).
+        if *indent == 0 && (self.col > 0 || self.indent > -1 || matches!(self.toks.last(), Some(Tok::Tag(..)))) {
             *indent = max.max((self.indent + 1).max(0) as usize).max(1);
         }
         Ok(())

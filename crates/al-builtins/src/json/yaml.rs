@@ -504,6 +504,11 @@ mod tests {
             // a tag with a character outside a URI, a date tag with a date no cell reads
             "a: !\u{e9} x",
             "q: !!timestamp 2001-12-15",
+            // Business Central ends the test on these: a text that starts with `...` and goes on, a document under `!!x]`
+            "...\na: 1",
+            "...\n---\na: 1",
+            "!!x] a",
+            "--- !!x]\n}",
             // a flow collection as a key longer than 1024 units, nesting past the measured depth, expansion
             flow_key.as_str(),
             deep.as_str(),
@@ -518,6 +523,40 @@ mod tests {
             }
         }
         assert!(unrefused.is_empty(), "read, not refused:\n{}", unrefused.join("\n"));
+    }
+
+    /// Shapes next to the rules of corpus PR 2884 that none of its cells has: an anchor, a tag or an alias where a `,` is missing
+    /// in a flow mapping or its `:` is on the next line, a tag with `]` that ends no test, and a key with a member no probe
+    /// measured. Each keeps the answer it had before those rules.
+    #[test]
+    fn shapes_next_to_the_reader_rules_keep_their_answer() {
+        const BAD: &str = "";
+        for (text, json) in [
+            ("{&x 'a' b}", BAD),
+            ("{!!str 'a' b}", BAD),
+            ("a: &x 1\nb: {*x c}", BAD),
+            ("{&x [1] b}", BAD),
+            ("{a: &x 'b' c}", BAD),
+            ("{a: !!str 'b' c}", BAD),
+            ("a: &x 1\nb: {c: *x d}", BAD),
+            ("{a: &x [1] c}", BAD),
+            ("a: &x [1]\nb: {c: *x d}", BAD),
+            ("{&x 'a'\n: 1}", r#"{"a":"1"}"#),
+            ("{!!str 'a'\n: 1}", r#"{"a":"1"}"#),
+            ("a: &x 1\nb: {*x\n  : 2}", r#"{"a":"1","b":{"1":"2"}}"#),
+            ("!!x] a: [", BAD),
+            ("!x]: {", BAD),
+            ("!<!x]> a: 1", BAD),
+            ("...", "{}"),
+            ("... #c", "{}"),
+            ("{[!!timestamp 2020-01-01]: 1}", r#"{"(Collection)":"1"}"#),
+        ] {
+            let (answer, got, last, marked) = read(text, true);
+            match json {
+                BAD => assert!(last.contains("YamlBadFormat"), "{text:?}: {answer:?} {got}"),
+                _ => assert_eq!((got.as_str(), marked), (json, true), "{text:?}: {last}"),
+            }
+        }
     }
 
     /// Shapes next to the cells of corpus PR 1549 that no cell measures: each refuses (review round 1 of PR 8881). The
