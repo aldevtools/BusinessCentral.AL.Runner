@@ -61,6 +61,9 @@ pub struct FilterLine {
     /// a SetValue without a refresh (`plain_set_value`), or a refresh of `id_or_owed`. The next call that sees the line takes
     /// the id; a step without a rule leaves the line and takes none.
     owes_id: bool,
+    /// The test typed into a field on the line, which is an ordinary new row from then on: a value read, a further typed
+    /// value, Next and Close go on as there (the `_TypeB1`, `_TypeY1` and `_Next` cells). Every other step has no rule.
+    typed: bool,
     /// The write log when the last call ended.
     writes: WriteLogMark,
     /// Rec and its filters when the trigger of an action, or a SetValue on the line, began.
@@ -213,9 +216,10 @@ impl Session {
     ///   request 2830, the F, L, A, N, M and E cells);
     /// - Last, wherever `filter_line_move_rule` has one, Previous on the line where it has one, and `New()` on a line below rows.
     ///
-    /// Every other call has no rule (`leave_filter_line`), a SetValue of a field's control among them: the value goes into the
-    /// row the page stood on before these rules. So has a move or a Close after a write to the page's table on a page of
-    /// `FilterLine::main_refuses`.
+    /// A SetValue of a field's control on a line below rows starts an ordinary new row (`FilterLine::typed`).
+    ///
+    /// Every other call has no rule (`leave_filter_line`). So has a move or a Close after a write to the page's table on a page
+    /// of `FilterLine::main_refuses`.
     pub(super) fn filter_line_call_begins(
         &mut self,
         st: &St,
@@ -247,6 +251,23 @@ impl Session {
                 assume(Assumption::ListHeaderFilterNewLine);
             }
             return Ok(());
+        }
+        if on_line && types_field && !matches!(line.stood, Stood::Line) {
+            assume(Assumption::ListHeaderFilterNewLine);
+            if let Some(line) = &mut st.borrow_mut().filter_line {
+                line.typed = true;
+            }
+            return Ok(());
+        }
+        if line.typed {
+            return match call {
+                TestCall::Page(Next) => Ok(()),
+                TestCall::Page(Close) => {
+                    st.borrow_mut().filter_line = None;
+                    Ok(())
+                }
+                _ => self.leave_filter_line(st),
+            };
         }
         let change = matches!(call, TestCall::Write(_) | TestCall::Other(Invoke));
         let ruled = match call {
@@ -366,7 +387,7 @@ impl Session {
         };
         no_rule(&line)?;
         let row = match line.stood {
-            _ if line.cursor.is_some() => return Ok(()),
+            _ if line.cursor.is_some() || line.typed => return Ok(()),
             Stood::Line => return Ok(()),
             Stood::Started => {
                 st.borrow_mut().placeholder_line = false;
@@ -462,7 +483,11 @@ impl Session {
     }
 
     /// The page lands on a new-row line on another way than `client_line`, which takes the state off the page first.
+    /// A typed line keeps it: the row Next saved there is followed by another new-row line.
     pub(super) fn end_filter_line(&self, st: &St) -> Result<(), Signal> {
+        if st.borrow().filter_line.as_ref().is_some_and(|line| line.typed) {
+            return Ok(());
+        }
         match st.borrow_mut().filter_line.take() {
             Some(line) => no_rule(&line),
             None => Ok(()),
@@ -586,6 +611,7 @@ impl Session {
             main_refuses: false,
             running: false,
             owes_id: false,
+            typed: false,
             writes: self.tx.write_log_mark(),
             at_call: None,
         });
@@ -972,8 +998,8 @@ impl Session {
     /// RecNew_Edit_FromNewLine_NoRow_None). Else, when the row the last fill began with is in the view, the page reads it
     /// once and fills from it; when it is not, the page fills from the row nearest the blank Rec in the view's order. Then
     /// that row is the current one, then the line shows once; after a later header filter the load above comes last. A page
-    /// that does not know the end of the view stays on that row. `false`, before anything ran: no rule. That is a nearest
-    /// row in the middle of the view, a row the page stood on before these rules that the fill does not read, and a key other
+    /// that does not know the end of the view stays on that row. `false`, before anything ran: no rule. That is
+    /// a row the page stood on before these rules that the fill does not read, and a key other
     /// than the primary key whose earlier row left the view. `after_action`: the refresh after an action, not after a header filter (`stood_in`).
     fn client_refresh(&mut self, st: &St, line: &mut FilterLine, after_action: bool) -> Result<bool, Signal> {
         let rec = self.page_rec(st);
@@ -994,9 +1020,6 @@ impl Session {
         }
         let mut view = self.client_view(marked.as_ref().unwrap_or(&nearest))?;
         let at = view.at;
-        if marked.is_none() && at > 0 && at + 1 < view.rows.len() {
-            return Ok(false);
-        }
         let stood = self.stood_in(&rec, line, after_action)?;
         let read = &view.keys[at.saturating_sub(2 * load_size())..];
         if stood
