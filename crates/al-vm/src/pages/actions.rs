@@ -3227,6 +3227,9 @@ impl Session {
             st.borrow_mut().cursor = Cursor::Row;
             let r = self.arrive(st);
             self.torn_down_on_error(st, r)?;
+            if self.sheet_filled_by_action(st)? {
+                self.sync_parts(st)?;
+            }
         }
         Ok(())
     }

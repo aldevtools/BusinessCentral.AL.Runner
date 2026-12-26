@@ -1,7 +1,8 @@
 //! The FactBoxes of a Worksheet over a temporary table that the test opened with OpenEdit or OpenView, and when they read the
 //! row of the page: each time the row the page shows changes, and at no other time. One owner of that page shape
 //! (`temp_sheet`), asked by each site that decides whether such a FactBox reads; every other page keeps the general rules.
-//! Entry points: `sheet_opens_without_row` (`list_factbox_new_line.rs`), `sheet_stay_measured` (`filter_stayed` and `first_last_stayed`, `first_last_stays.rs`),
+//! Entry points: `sheet_opens_without_row` (`list_factbox_new_line.rs`),
+//! `sheet_filled_by_action` (`actions.rs` `show_row_page_code_positioned`), `sheet_stay_measured` (`filter_stayed` and `first_last_stayed`, `first_last_stays.rs`),
 //! `sheet_walk_measured` (`walk_parts.rs`).
 //! Assumption `filter-stay-parts`.
 
@@ -54,6 +55,23 @@ impl Session {
             || self.view_row_count(st)? != 0
             || self.kept_parts(st).iter().any(|(_, c)| self.runs_new_record_code(c))
         {
+            return Ok(false);
+        }
+        assume(Assumption::FilterStayParts);
+        Ok(true)
+    }
+
+    /// An action of the page `st`, which showed no row, left Rec on the first row of the rows it stored and called
+    /// CurrPage.Update(false): each part reads as the page shows that row, and once more in the refresh that follows (corpus PR 2870
+    /// `TestFilter_SetFilter_PartOpen*` `open` `P:1;P:1;`, corpus PR 2669 `Cc_*_S1_*` `open` `C:R1;C:R1;`). Another row in Rec or no
+    /// Update is not measured.
+    pub(super) fn sheet_filled_by_action(&mut self, st: &St) -> Result<bool, Signal> {
+        let update_false = {
+            let s = st.borrow();
+            s.refresh.asked() && s.refresh.update_false()
+        };
+        let rec = self.page_rec(st);
+        if !update_false || self.temp_sheet(st)? != Some(TempSheet::NoInsert) || !self.on_first_row_of_view(&rec)? {
             return Ok(false);
         }
         assume(Assumption::FilterStayParts);
