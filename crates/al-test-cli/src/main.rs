@@ -1258,7 +1258,7 @@ fn published_apps(root: &Path, cfg: &config::OracleFile, version: &config::Versi
 /// CI publishes a suite's app in the job of that suite only (corpus `.github/workflows/ci.yml`, job `test-trywrite-allowed`), so its install code never runs in
 /// the main job (corpus tests/al-language-trywrite-allowed/TryWriteInstall.al header: "This app runs only in the CI job
 /// BC TryWrites"). The folders some suite lists in `extra_dirs` are left out too (CI publishes them in that suite's job
-/// only); `own` is the pass's own list, which follows the internals fixture in its order.
+/// only); `own` is the pass's own list, which follows the shared apps in its order.
 fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEntry]) -> Result<Vec<PathBuf>, String> {
     let all_suites = cfg.versions.iter().flat_map(|v| &v.suites);
     let mut skip: Vec<PathBuf> = all_suites.map(|s| root.join(&s.app)).collect();
@@ -1269,14 +1269,8 @@ fn publish_dirs(root: &Path, cfg: &config::OracleFile, suites: &[config::SuiteEn
         .first()
         .map(|s| s.extra_dirs.iter().map(|d| root.join(d)).collect())
         .unwrap_or_default();
-    // CI's `app_dirs` lists the internals fixture first, then these apps, then the cross-app fixtures.
-    let at = dirs
-        .iter()
-        .position(|d| d.ends_with("al-language-internals-fixture"))
-        .map_or(0, |i| i + 1);
-    for (n, d) in own.into_iter().enumerate() {
-        dirs.insert(at + n, d);
-    }
+    // CI's `app_dirs` lists these apps last, after the shared fixtures.
+    dirs.extend(own);
     Ok(dirs)
 }
 
@@ -1875,6 +1869,8 @@ fn run_version_inner(
         process_ends_after,
         // The corpus checks permissions where it pins them: a test that lowers its own is never run without them.
         ignore_permission_mock: false,
+        // The corpus CI published its apps in the order `publish_dirs` lists them, and recorded the expected values so.
+        published_in_order: true,
         no_client: args.no_client,
         // The corpus run is the conformance result: an unpinned error text is never reported as a failure (issue 6487).
         report_unpinned_errors: false,

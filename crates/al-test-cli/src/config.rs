@@ -148,8 +148,8 @@ pub struct SuiteEntry {
     pub extra_apps: Vec<ExtraApp>,
     /// Corpus app folders (relative to the repository root) the corpus CI publishes in the job of this suite only
     /// (corpus `.github/workflows/ci.yml`, `app_dirs` of that job: `tests/al-language-xhandler-*`, the cross-app
-    /// default test handler fixtures). They are published in this suite's pass, in the order given and right after the
-    /// internals fixture as CI does, and in no other pass: a default handler of an installed app runs for the test
+    /// default test handler fixtures). They are published in this suite's pass, in the order given and after the
+    /// shared apps as CI does, and in no other pass: a default handler of an installed app runs for the test
     /// codeunits of other apps.
     #[serde(default)]
     pub extra_dirs: Vec<String>,

@@ -1775,6 +1775,8 @@ fn test_inner(
         process_ends_after,
         // `--ignore-permission-mock` (issue 5996): a test that lowers its permissions runs, flagged.
         ignore_permission_mock: a.ignore_permission_mock,
+        // A project's apps have no publish order of their own: independent apps install by name (ADR-082 decision 1).
+        published_in_order: false,
         skip_after_timeout: a.skip_after_timeout,
         stop_after_first_failure: a.stop_after_first_failure, // issue 8210
         stop_after_timeout: a.stop_after_timeout,             // issue 9213

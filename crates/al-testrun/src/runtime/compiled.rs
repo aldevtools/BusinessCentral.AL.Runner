@@ -197,6 +197,11 @@ pub struct RunOptions {
     /// The dependency apps the run skipped, as the log names them (`deps::Dependencies::skipped`): a lookup by id of an
     /// object no loaded app declares is then refused, as it may land in one of them (`al_vm::Engine::skipped_apps`).
     pub skipped_dependencies: Vec<String>,
+    /// The caller lists its dependency apps in the order its environment publishes them: partner apps with no
+    /// dependency path between them then install in that order, with the compile cache too (ADR-082 decision 1,
+    /// `cache::install_list`). Set by `al-test-cli`, whose expected values the corpus CI job recorded in that order.
+    /// Default `false`: the compile cache orders such apps by name.
+    pub published_in_order: bool,
     /// Per dependency app (by app id), the reader of its package's layout files (`deps::Dependencies::layout_sources`): a
     /// Microsoft app keeps its layout files in the package, and `Media.ExportStream` of a Report Layout List layout reads one
     /// when it is asked for.

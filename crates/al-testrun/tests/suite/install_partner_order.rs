@@ -10,7 +10,8 @@
 //!    run's list (ADR-082 decision 2): the app listed first is installed while the other installs.
 
 use al_sema::workspace::AppSource;
-use al_testrun::runtime::{CorpusRuntime, Manifest};
+use al_testrun::compile_cache::CompileCache;
+use al_testrun::runtime::{CorpusRuntime, Manifest, RunOptions, SuiteRun};
 use al_testrun::{CaseId, Outcome};
 
 const BASE_ID: &str = "10000000-0000-0000-0000-000000006644";
@@ -254,6 +255,10 @@ fn manifest(publisher: &str) -> Manifest {
 /// Runs the test app (under test) over the dependency apps `deps` (id, name, publisher, dependencies, source), listed
 /// in that order.
 fn run(deps: Vec<(&str, &str, &str, Vec<&str>, String)>) -> CorpusRuntime {
+    run_with(deps, &RunOptions::default())
+}
+
+fn run_with(deps: Vec<(&str, &str, &str, Vec<&str>, String)>, opts: &RunOptions) -> CorpusRuntime {
     let mut apps = Vec::new();
     let mut kinds = Vec::new();
     let mut manifests = Vec::new();
@@ -267,7 +272,17 @@ fn run(deps: Vec<(&str, &str, &str, Vec<&str>, String)>) -> CorpusRuntime {
     apps.push(app(MAIN_ID, "Order Tests", &all, TESTS));
     kinds.push(al_sema::AppKind::Workspace);
     manifests.push(manifest("Partner"));
-    CorpusRuntime::run_for_apps(apps, kinds, &manifests, &Default::default(), None, Default::default())
+    CorpusRuntime::try_run_suites_with(
+        apps,
+        kinds,
+        &manifests,
+        &Default::default(),
+        None,
+        Default::default(),
+        &[SuiteRun::everything()],
+        opts,
+    )
+    .expect("the run starts")
 }
 
 fn outcome(rt: &CorpusRuntime, test: &str) -> Outcome {
@@ -332,6 +347,36 @@ fn partner_apps_whose_installs_meet_install_once_in_list_order() {
     let b_first = run(vec![base(), b(), a()]);
     assert_eq!(outcome(&b_first, "PartnerInstallRan"), Outcome::Pass);
     assert_eq!(outcome(&b_first, "ReadsTheLog"), Outcome::Pass);
+}
+
+/// The corpus CI publishes its apps in an order that is not the order of their names, and its expected values were
+/// recorded so (`RunOptions::published_in_order`, al-test-cli). With the compile cache, B listed before A is installed
+/// while A installs, although "Partner A" sorts first; without the option the cache orders them by name.
+#[test]
+fn apps_listed_as_published_install_in_that_order_with_the_compile_cache() {
+    let b_first = || {
+        vec![
+            base(),
+            (PB_ID, "Partner B", "Partner", vec![BASE_ID], logging(74000, "PB")),
+            (PA_ID, "Partner A", "Partner", vec![BASE_ID], PA.to_string()),
+        ]
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let cached = |published_in_order| RunOptions {
+        compile_cache: Some(CompileCache {
+            dir: dir.path().to_path_buf(),
+            require: false,
+            rebuild: false,
+            country: String::new(),
+        }),
+        published_in_order,
+        ..Default::default()
+    };
+    let by_name = run_with(b_first(), &cached(false));
+    assert_eq!(outcome(&by_name, "ReadsTheLog"), Outcome::Fail("empty".into()));
+    let published = run_with(b_first(), &cached(true));
+    assert_eq!(outcome(&published, "PartnerInstallRan"), Outcome::Pass);
+    assert_eq!(outcome(&published, "ReadsTheLog"), Outcome::Pass);
 }
 
 /// Issue 6924's shape: many partner apps tied to one install by one event (a telemetry registration). Each installs once,
