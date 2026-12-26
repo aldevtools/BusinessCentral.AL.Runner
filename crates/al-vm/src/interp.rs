@@ -1819,6 +1819,7 @@ impl Session {
             Store::CallBack { .. } => r.load.write_mark.written() || !v.identical(&r.fields[pos]),
             _ => true,
         };
+        self.cut_temp_blobs_by_key(&mut r, pos, &v);
         r.before_field_write();
         crate::platform::assumed_value::al_write(&mut r.fields, pos, v);
         r.touched = true;
