@@ -306,11 +306,28 @@ codeunit 78730 "NFL Served"
         P.Close();
     end;
 
+    [Test]
+    procedure HostTypedThenCallOnPart()
+    var
+        Head: Record "NFL Head";
+        P: TestPage "NFL Card";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        P.Note.SetValue('typed');
+        Assert(Format(P.Lines.Last()), 'No');
+        Head.Get('H1');
+        Assert(Head.Note, 'typed');
+        P.Close();
+    end;
+
     local procedure Seed(Mode: Text)
     var
         Head: Record "NFL Head";
+        Line: Record "NFL Line";
         QuietLine: Record "NFL Quiet Line";
     begin
+        Line.DeleteAll();
         QuietLine.DeleteAll();
         Head.DeleteAll();
         Head."Code" := 'H1';

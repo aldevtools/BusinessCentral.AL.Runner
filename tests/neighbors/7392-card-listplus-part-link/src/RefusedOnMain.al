@@ -61,6 +61,18 @@ codeunit 78732 "NFL Refused On Main"
         P.Close();
     end;
 
+    [Test]
+    procedure HostTypedWithCodeOnModify()
+    var
+        P: TestPage "NFL Card Modify Code";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        P.Note.SetValue('changed');
+        P.Lines.Last();
+        P.Close();
+    end;
+
     local procedure AddLine()
     var
         Line: Record "NFL Line";
@@ -73,7 +85,9 @@ codeunit 78732 "NFL Refused On Main"
     local procedure Seed(Mode: Text)
     var
         Head: Record "NFL Head";
+        Line: Record "NFL Line";
     begin
+        Line.DeleteAll();
         Head.DeleteAll();
         Head."Code" := 'H1';
         Head.Insert();

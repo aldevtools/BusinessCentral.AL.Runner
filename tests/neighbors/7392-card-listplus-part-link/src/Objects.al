@@ -787,3 +787,29 @@ page 78733 "NFL Factbox Neither"
         }
     }
 }
+
+page 78734 "NFL Card Modify Code"
+{
+    PageType = Card;
+    SourceTable = "NFL Head";
+
+    layout
+    {
+        area(Content)
+        {
+            field("Code"; Rec."Code") { }
+            field(Note; Rec.Note) { }
+            part(Lines; "NFL Part")
+            {
+                SubPageLink = "Head Code" = field("Code");
+            }
+        }
+    }
+
+    trigger OnModifyRecord(): Boolean
+    var
+        Log: Codeunit "NFL Log";
+    begin
+        Log.Add('MODIFY');
+    end;
+}

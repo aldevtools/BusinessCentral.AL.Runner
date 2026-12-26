@@ -18,3 +18,4 @@ NFL Served::InFactBoxesUpdatesItself	ASSUMED part-link-error-swallowed (corpus P
 NFL Served::InFactBoxesReadAsInteger	ASSUMED part-link-error-swallowed (corpus PR 2844 Document_Factbox_Refused_ReadAsInteger)
 NFL Served::TypeIntoLastRowBeside	ASSUMED part-link-error-swallowed (corpus PR 9999 Document_LinkedPartAfter_TypeNextOnLastRow)
 NFL Served::InFactBoxesLineStoredThenFiltered	ASSUMED part-link-error-swallowed (corpus PR 9999 Document_Factbox_LineStored_PartFilter)
+NFL Served::HostTypedThenCallOnPart	ASSUMED part-link-error-swallowed (corpus PR 9999 Card_HostTyped_PartLast)
