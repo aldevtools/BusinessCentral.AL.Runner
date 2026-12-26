@@ -10,8 +10,7 @@ use al_vm::started_open::OpenStep;
 
 /// The steps, none when a subscriber cannot run: the session then goes on as if none had run.
 pub(crate) fn plan(lowered: &Lowered, events: &al_vm::events::Registry) -> Vec<OpenStep> {
-    let taken =
-        |o: usize| !lowered.dependency[o] || crate::install_orders::is_partner(lowered, lowered.program.objects[o].app);
+    let taken = |o: usize| crate::install_orders::of_tested_or_partner_app(lowered, o);
     let subscribers: Vec<(usize, usize)> = (crate::login::after_login_subscribers(lowered, events).iter().copied())
         .filter(|&(o, _)| taken(o))
         .collect();
