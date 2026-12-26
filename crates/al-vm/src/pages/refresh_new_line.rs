@@ -395,16 +395,18 @@ impl Session {
             .rec_slot
             .is_some();
         let filtered = has_rec && !self.page_rec(st).borrow().filters.is_empty();
+        let call = if save_record {
+            CurrPageSave::SaveRecord
+        } else {
+            CurrPageSave::Update(save)
+        };
         if let Some(v) = st.borrow_mut().control_onvalidate.as_mut() {
             if !save_record {
                 v.update_on_filtered_view.get_or_insert(filtered);
             }
-            v.saves.push(if save_record {
-                CurrPageSave::SaveRecord
-            } else {
-                CurrPageSave::Update(save)
-            });
+            v.saves.push(call);
         }
+        Self::note_filter_line_save(st, call);
     }
 
     /// Whether `refresh_after_validate_filter` runs on this page: one that offers the new-row line is pinned on a Worksheet

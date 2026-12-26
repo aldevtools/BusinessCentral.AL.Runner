@@ -2,6 +2,7 @@
 use super::*;
 use al_builtins::page_op::PageMethod;
 use al_builtins::record_op::RecordOp;
+use filter_new_line::AfterFilterLine;
 use std::ops::ControlFlow;
 
 impl Session {
@@ -1142,7 +1143,7 @@ impl Session {
                 other => other,
             };
         } else if let Some(r) = page_of(&engine, st).controls[idx].trigger("onaction") {
-            let before = (self.has_source(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft)
+            let mut before = (self.has_source(st) && st.borrow().cursor == Cursor::Row && !st.borrow().draft)
                 .then(|| self.page_rec(st).borrow().fields.to_vec());
             // A card whose row was never stored (a temporary source nothing inserted into: Tasks over "RM Matrix
             // Management") has no row for the action to delete, so it stays open. `writes_before`: `held_rows_changed`.
@@ -1152,14 +1153,15 @@ impl Session {
             let empty_tree_part = self.empty_tree_part_in_key(st);
             let empty_view = self.empty_list_view(st)?;
             let empty = self.empty_page_shape(st)?;
-            let held_before = (empty.is_none()
+            let held_keys = || st.borrow().window.iter().map(|w| w.key.clone()).collect::<Vec<_>>();
+            let mut held_before = (empty.is_none()
                 && self.is_list(st)
                 && self.has_source(st)
                 && st.borrow().host.is_none()
                 && st.borrow().cursor == Cursor::Row
                 && !st.borrow().draft
                 && !st.borrow().window.is_empty())
-            .then(|| st.borrow().window.iter().map(|w| w.key.clone()).collect::<Vec<_>>());
+            .then(held_keys);
             let new_line_start = self.new_line_post_start(st, held_before.as_deref())?;
             if let Some(shape) = empty {
                 self.empty_page_before_action(st, shape)?;
@@ -1204,6 +1206,18 @@ impl Session {
             if self.update_on_untouched_draft_row(st)? || self.read_refilled_temp_list(st)? {
                 return Ok(Value::Null);
             }
+            let empty = match empty {
+                Some(EmptyShape::FilterLine) => match self.filter_line_after_action(st)? {
+                    AfterFilterLine::Served => return Ok(Value::Null),
+                    // Any other action on that line is one on the new-row line of a list opened for edit.
+                    AfterFilterLine::OnLine => Some(EmptyShape::EditList),
+                    AfterFilterLine::OnRow(row) => {
+                        (before, held_before) = (Some(row), Some(held_keys()));
+                        None
+                    }
+                },
+                shape => shape,
+            };
             if let Some(shape) = empty {
                 if self.empty_page_after_action(st, shape, tally.as_ref())? {
                     return Ok(Value::Null);
@@ -1738,15 +1752,6 @@ impl Session {
         if !st.borrow().open {
             return Ok(false);
         }
-        if shape == EmptyShape::FilterLine && self.filter_line_after_action(st)? {
-            return Ok(true);
-        }
-        // Any other action on that line is one on the new-row line of a list opened for edit.
-        let shape = if shape == EmptyShape::FilterLine {
-            EmptyShape::EditList
-        } else {
-            shape
-        };
         let n = self.view_row_count(st)?;
         let rec = self.page_rec(st);
         let table = rec.borrow().table as usize;

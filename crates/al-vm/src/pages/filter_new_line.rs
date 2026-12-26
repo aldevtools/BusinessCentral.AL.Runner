@@ -126,11 +126,22 @@ impl FilterLine {
     }
 }
 
-/// Rec's fields and filters when a call began.
+/// Rec's fields and filters when a call began, and what page code asked of `CurrPage` in it since, in order.
 #[derive(Clone, Debug)]
 struct CallStart {
     fields: Vec<Value>,
     filters: Vec<FieldFilter>,
+    saves: Vec<CurrPageSave>,
+}
+
+/// Where an action on the line left the page (`Session::filter_line_after_action`).
+pub(super) enum AfterFilterLine {
+    /// A rule served the refresh: the action is done.
+    Served,
+    /// On the line, as after any action on a new-row line.
+    OnLine,
+    /// On the row it stood on before these rules, whose values these are: the action goes on as one on that row.
+    OnRow(Vec<Value>),
 }
 
 impl CallStart {
@@ -139,6 +150,7 @@ impl CallStart {
         Self {
             fields: r.fields.to_vec(),
             filters: r.filters.to_vec(),
+            saves: Vec::new(),
         }
     }
 }
@@ -250,6 +262,13 @@ impl Session {
         Ok(())
     }
 
+    /// Page code called `CurrPage.SaveRecord` or `CurrPage.Update` in the running call (`CallStart::saves`).
+    pub(super) fn note_filter_line_save(st: &St, save: CurrPageSave) {
+        if let Some(call) = st.borrow_mut().filter_line.as_mut().and_then(|l| l.at_call.as_mut()) {
+            call.saves.push(save);
+        }
+    }
+
     /// That call ended without an error.
     pub(super) fn filter_line_call_ends(&mut self, st: &St) -> Result<(), Signal> {
         let running = st.borrow().filter_line.as_ref().is_some_and(|l| l.running);
@@ -277,6 +296,7 @@ impl Session {
         };
         let table = self.table(&self.page_rec(st))?.object;
         Ok(self.line_as_before_call(st, start)
+            && start.saves.is_empty()
             && !st.borrow().refresh.asked()
             && self.other_table_writes_since(line.writes, table).is_some())
     }
@@ -288,7 +308,6 @@ impl Session {
         s.cursor == Cursor::NewLine
             && s.placeholder_line
             && !s.dirty
-            && !s.save_record_called
             && Self::same_values(&start.fields, &rec.borrow().fields)
             && crate::records::same_filters(&start.filters, &rec.borrow().filters)
     }
@@ -905,6 +924,40 @@ impl Session {
         Ok(true)
     }
 
+    /// After an action on the line whose code moved Rec onto a stored row of the view, by record calls alone: the page reads
+    /// that row once, fills from it and stays on it (the `FindLast` cells). `false`, before anything ran: no rule.
+    fn client_moved_row(&mut self, st: &St, line: &mut FilterLine, start: &CallStart) -> Result<bool, Signal> {
+        let rec = self.page_rec(st);
+        let table = self.table(&rec)?;
+        let now = rec.borrow().fields.to_vec();
+        let key = table.primary_key(&now);
+        let on_line = {
+            let s = st.borrow();
+            s.cursor == Cursor::NewLine && s.placeholder_line && !s.dirty
+        };
+        if !on_line
+            || Self::same_key(&table.primary_key(&start.fields), &key)
+            || !crate::records::same_filters(&start.filters, &rec.borrow().filters)
+            || self.other_table_writes_since(line.writes, table.object).is_none()
+            || !self.stored_row(&rec)?.is_some_and(|row| Self::same_values(&row, &now))
+        {
+            return Ok(false);
+        }
+        let (rows, keys) = self.client_view(st)?;
+        let Some(at) = keys.iter().position(|k| Self::same_key(k, &key)) else {
+            return Ok(false);
+        };
+        if !Self::fill_measured(rows.len(), at) {
+            return Ok(false);
+        }
+        Self::off_the_line(st);
+        self.client_read(st, line, &rows[at])?;
+        self.client_fill(st, line, &rows, at)?;
+        self.client_current(st, line, &rows[at])?;
+        st.borrow_mut().refresh.cancel();
+        Ok(true)
+    }
+
     /// Whether the page still stands untouched on the line of `filter_line`.
     pub(super) fn on_filter_line(&self, st: &St) -> bool {
         let s = st.borrow();
@@ -926,6 +979,7 @@ impl Session {
         let both = ["onaftergetrecord", "onaftergetcurrrecord"].map(|t| self.runs_row_trigger(st, t)) == [true, true];
         if both {
             assume(Assumption::ListHeaderFilterNewLine);
+            self.first_held_row(st)?;
             self.read_row_off_new_line(st)?;
         }
         let key = self.row_key(&self.page_rec(st))?;
@@ -934,6 +988,24 @@ impl Session {
             line.cursor = Some(key);
         }
         Ok(both)
+    }
+
+    /// First off the line goes to the first row the page holds that the view still has, not to one stored before it since (the
+    /// cells Both_Three_TestAddA0_First_Next, _TestAddZ1_, _TestDelB1_ and _TestModB1_). Rec stands on the view's first row.
+    fn first_held_row(&mut self, st: &St) -> Result<(), Signal> {
+        let held: Vec<Key> = st.borrow().window.iter().map(|w| w.key.clone()).collect();
+        let (rows, keys) = self.client_view(st)?;
+        let at = held
+            .iter()
+            .find_map(|k| keys.iter().position(|x| Self::same_key(x, k)));
+        if let Some(at) = at.filter(|&at| at > 0) {
+            let rec = self.page_rec(st);
+            rec.borrow_mut().fields = rows[at].clone().into();
+            let mut key = self.row_key(&rec)?;
+            self.ret_used = true;
+            self.record_op(al_builtins::record_op::RecordOp::Get, &rec, &mut key)?;
+        }
+        Ok(())
     }
 
     /// `TestPage.Close()` (`test_close`) on a row the server does not stand on, after First off the line and value reads:
@@ -987,24 +1059,29 @@ impl Session {
         Ok(held)
     }
 
-    /// After that trigger, with or without `CurrPage.Update(false)` in it: the refresh from the line (`client_refresh`),
-    /// from the store as the trigger left it (the `Del*`, `Mod*`, `Add*`, `DelIns` and `Rename` cells of
-    /// `list-header-filter-new-line`). `false`: the action goes on as one on any new-row line. That is a view that held no row
-    /// and holds none, or one that `empty_page_after_action` reads as measured, and an action without a rule: one that changed Rec or its filters, or
-    /// called `CurrPage.SaveRecord` or `CurrPage.Update(true)`.
-    pub(super) fn filter_line_after_action(&mut self, st: &St) -> Result<bool, Signal> {
+    /// After that trigger, from the store as it left it (the `Del*`, `Mod*`, `Add*`, `DelIns` and `Rename` cells of
+    /// `list-header-filter-new-line`), by what its code did to the page. Rec and its filters as before the trigger:
+    /// - nothing, or `CurrPage.Update(false)`: the refresh from the line (`client_refresh`);
+    /// - `CurrPage.Update(true)`, or SaveRecord then `Update(false)`: the refresh after a save (`client_after_save`);
+    /// - SaveRecord alone: the page stays on the line and runs nothing.
+    ///
+    /// Rec on a stored row, without a call of `CurrPage` or with `Update(false)`: `client_moved_row`. After any other action a
+    /// page that holds rows goes back to the row it stood on before these rules (`leave_filter_line`), so the action goes on
+    /// as one on that row. A page that held no row stays on the line.
+    pub(super) fn filter_line_after_action(&mut self, st: &St) -> Result<AfterFilterLine, Signal> {
+        use CurrPageSave::{SaveRecord, Update};
+        if !st.borrow().open {
+            return Ok(AfterFilterLine::OnLine);
+        }
         let Some(mut line) = st.borrow_mut().filter_line.take() else {
-            return Ok(false);
+            return Ok(AfterFilterLine::OnLine);
         };
         let Some(start) = line.at_call.take() else {
             no_rule(&line)?;
-            return Ok(false);
+            return Ok(AfterFilterLine::OnLine);
         };
         let rec = self.page_rec(st);
-        let untouched = self.line_as_before_call(st, &start) && {
-            let s = st.borrow();
-            !s.refresh.asked() || s.refresh.asked_by_update_false()
-        };
+        let as_before = self.line_as_before_call(st, &start);
         let held = !st.borrow().window.is_empty();
         let now = self.view_row_count(st)?;
         // One row on a line that held none: `empty_page_after_action` reads as measured, except where OnAfterGetRecord runs
@@ -1012,19 +1089,41 @@ impl Session {
         let one_row = now == 1
             && self.runs_row_trigger(st, "onaftergetrecord")
             && (!self.runs_row_trigger(st, "onaftergetcurrrecord") || rec.borrow().key != 0);
-        if untouched && (held || now > 1 || one_row) {
-            let served = self.client_refresh(st, &mut line, true);
-            if self.torn_down_on_error(st, served)? {
-                self.id_or_owed(st, &mut line);
-                line.running = false;
-                st.borrow_mut().filter_line = Some(line);
-                return Ok(true);
+        let served = match start.saves.as_slice() {
+            // Something else than `CurrPage.Update` asked for a refresh.
+            _ if st.borrow().refresh.asked() && !st.borrow().refresh.asked_by_update() => Ok(false),
+            saves if as_before && saves.iter().all(|s| *s == Update(false)) => {
+                if held || now > 1 || one_row {
+                    self.client_refresh(st, &mut line, true)
+                } else {
+                    Ok(false)
+                }
             }
+            [SaveRecord] if as_before && held => Ok(true),
+            [SaveRecord, Update(false)] | [Update(true)] if as_before && held => self.client_after_save(st, &mut line),
+            [] | [Update(false)] if held => self.client_moved_row(st, &mut line, &start),
+            _ => Ok(false),
+        };
+        if self.torn_down_on_error(st, served)? {
+            self.id_or_owed(st, &mut line);
+            line.running = false;
+            st.borrow_mut().filter_line = Some(line);
+            return Ok(AfterFilterLine::Served);
+        }
+        if held && line.below_rows() {
+            let row = match &line.stood {
+                Stood::Row(row) => row.rec.borrow().fields.to_vec(),
+                _ => Vec::new(),
+            };
+            line.at_call = Some(start);
+            st.borrow_mut().filter_line = Some(line);
+            self.leave_filter_line(st)?;
+            return Ok(AfterFilterLine::OnRow(row));
         }
         no_rule(&line)?;
         if line.bookmark.is_some() && now == 0 {
             self.empty_view_after_action(st, &rec)?;
         }
-        Ok(false)
+        Ok(AfterFilterLine::OnLine)
     }
 }
