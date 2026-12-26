@@ -47,17 +47,6 @@ codeunit 78731 "NFL Refused"
         P.Close();
     end;
 
-    [Test]
-    procedure CodeChangesHostRow()
-    var
-        P: TestPage "NFL Code Change";
-    begin
-        Seed('error');
-        P.OpenEdit();
-        P.Change.Invoke();
-        P.Close();
-    end;
-
     local procedure Seed(Mode: Text)
     var
         Head: Record "NFL Head";

@@ -22,4 +22,6 @@ NFL Served::HostTypedThenCallOnPart	ASSUMED part-link-error-swallowed (corpus PR
 NFL Refused On Main::FactBoxPartSavesInNewRecord	REFUSED a part that saves its line in its own OnNewRecord
 NFL Refused On Main::FactBoxPartLineAddedMeanwhile	REFUSED TestPart.GoToKey on a part in the FactBoxes area after a row was stored for it
 NFL Refused On Main::FailedPartLineAddedThenHostTyped	REFUSED TestPart.Last on a part whose link value failed its validation as the host opened, after the test typed into the host
-NFL Refused On Main::HostTypedWithCodeOnModify	REFUSED TestPart.Last after the test typed into a host with a failed link value
+NFL Served::HostTypedWithCodeOnModify	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_TypedHost_Coded_Typed_LinesLast)
+NFL Served::HostTypedThenCallOnFactBoxPart	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_TypedHost_UnvalidatedPart_FieldActivate)
+NFL Served::HostActionNeverRuns	ASSUMED part-link-error-swallowed (corpus PR 2886 Document_HostCode_Failed_ActionSaves)

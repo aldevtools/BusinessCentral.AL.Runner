@@ -1,7 +1,7 @@
 //! A host the test typed into, before a call on one of its parts: when BC stores the host's row beside a link value that failed its
 //! validation as the host opened (`failed_link.rs`) or a part in the FactBoxes area whose link value was not validated
 //! (`factbox_line.rs`). Entry points: `save_typed_host_at_part_call` and `note_part_reached` (every test call on a part of such a
-//! host), `note_action_on_typed_host` (an action of the host).
+//! host), `refuse_failed_save_beside_failed_link` (its save), `beside_unvalidated_line` (an action of the host).
 
 use super::failed_link::{open_pinned, part_host, shows_row};
 use super::*;
@@ -12,8 +12,8 @@ use al_builtins::page_op::PageMethod;
 impl Session {
     /// Stores what the test typed into the host of part `st`, one with a failed link value or with an unvalidated line in the FactBoxes
     /// area, at the test call `name` on the part (`on_field`: on a field of it; `writes`: `.Value :=`). The first call on a part of the
-    /// content area stores it, Activate and SetValue on a field of any part always do, no other call does (the `HostTyped_*` cells of
-    /// "PGF Failed Link Beside Tests"). The code the save runs makes no difference, an error of it is swallowed, which is refused.
+    /// content area stores it, Activate and SetValue on a field of any part always do, no other call does (the `TypedHost_*` cells of
+    /// "PGF Typed Host Tests"). The code the save runs makes no difference, an error of it is swallowed, which is refused.
     pub(super) fn save_typed_host_at_part_call(
         &mut self,
         st: &St,
@@ -53,11 +53,17 @@ impl Session {
             Err(Signal::Error(_)) => unsupported(
                 "an error in the save of a host the test typed into, at a call on a part beside a link value that failed or was not validated as the host opened (BC swallows it, not implemented)",
             ),
-            other => other,
+            saved => {
+                // OnModifyRecord answered false: nothing is stored, and Close does not ask again (`TypedHost_Coded_Veto_*`).
+                if host.borrow().failed_link.is_some() {
+                    host.borrow_mut().dirty = false;
+                }
+                saved
+            }
         }
     }
 
-    /// Whether the save of the row of `host` has the form of the `HostTyped_*` cells: a stored row, on a page that allows it, without a
+    /// Whether the save of the row of `host` has the form of the `TypedHost_*` cells: a stored row, on a page that allows it, without a
     /// table extension or a subscriber of the page.
     fn typed_host_save_measured(&self, host: &St) -> bool {
         let engine = self.engine();
@@ -83,25 +89,12 @@ impl Session {
         }
         Ok(())
     }
+}
 
-    /// Notes that an action of host `st` stores what the test typed into it: BC does not store it then, also as the action updates the
-    /// page. A host main did not open is refused at once, on the others the update is (`refuse_save_beside_failed_link`).
-    pub(in crate::pages) fn note_action_on_typed_host(st: &St) -> Result<(), Signal> {
-        let mut s = st.borrow_mut();
-        if !s.dirty {
-            return Ok(());
-        }
-        match s.failed_link.as_mut() {
-            Some(link) if link.scope != FailedLinkScope::AsBefore && !link.open_pinned => unsupported(
-                "an action after the test typed into a host with a failed link value (BC does not store the row then, not implemented)",
-            ),
-            Some(link) => {
-                link.stored_by_action = true;
-                Ok(())
-            }
-            None => Ok(()),
-        }
-    }
+/// Whether host `st` has a part in the FactBoxes area whose link value was not validated and no failed one. An action stores what the test
+/// typed into it and reads nothing before its trigger runs, only after it.
+pub(in crate::pages) fn beside_unvalidated_line(st: &St) -> bool {
+    st.borrow().failed_link.is_none() && decides_host_save(st)
 }
 
 /// Whether `save_typed_host_at_part_call` says when a call on a part of `host` stores it: beside a failed link value whose parts all have
@@ -114,7 +107,7 @@ fn decides_host_save(host: &St) -> bool {
     }
 }
 
-/// Whether the `HostTyped_*` cells make the test call `name` on a part (`on_field`: on a field of it) after typing into the host.
+/// Whether the `TypedHost_*` cells make the test call `name` on a part (`on_field`: on a field of it) after typing into the host.
 fn call_measured_after_typing(name: PageMethod, on_field: bool) -> bool {
     use PageMethod as M;
     if matches!(name, M::Visible | M::Enabled | M::Caption | M::Editable) {
@@ -127,6 +120,7 @@ fn call_measured_after_typing(name: PageMethod, on_field: bool) -> bool {
                 | M::SetValue
                 | M::Activate
                 | M::AssertEquals
+                | M::DrillDown
                 | M::AsBoolean
                 | M::AsDate
                 | M::AsDecimal

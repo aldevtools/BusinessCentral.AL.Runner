@@ -587,7 +587,10 @@ page 78729 "NFL Refreshed"
             action(Refresh)
             {
                 trigger OnAction()
+                var
+                    Log: Codeunit "NFL Log";
                 begin
+                    Log.Add('ACTION');
                     CurrPage.Update(true);
                     CurrPage.Lines.Page.Update(false);
                 end;
@@ -811,5 +814,6 @@ page 78734 "NFL Card Modify Code"
         Log: Codeunit "NFL Log";
     begin
         Log.Add('MODIFY');
+        exit(true);
     end;
 }

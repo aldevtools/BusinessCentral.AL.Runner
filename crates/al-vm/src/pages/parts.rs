@@ -1579,7 +1579,7 @@ impl Session {
                 .part_link
                 .as_ref()
                 .is_some_and(|l| l.provider.is_none() && l.entries.iter().any(|e| e.host_field() == Some(pos)));
-            // The same value typed again reads no such part (the `HostTyped_*_SameLinkValue` cells of "PGF Failed Link Beside Tests").
+            // The same value typed again reads no such part (the `TypedHost_KindFactbox_*SameLinkValue` cells of "PGF Typed Host Tests").
             if reads && super::open::opened_on_factbox_line(child) {
                 let now = self.page_rec(st).borrow().fields[pos].clone();
                 if before.is_some_and(|b| Self::same_values(&b[pos..=pos], &[now])) {

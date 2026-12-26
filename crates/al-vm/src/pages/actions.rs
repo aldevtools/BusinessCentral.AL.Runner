@@ -907,7 +907,6 @@ impl Session {
         // A client sends the row it stands on to the server before it runs an action (corpus
         // testpage/TestPageAutoSplitKey_Tests.al:TestPage_ActionInvoke_OnANewSubpageRow_*).
         let was_dirty = st.borrow().dirty;
-        Self::note_action_on_typed_host(st)?;
         // A new row of a card whose key a SetValue typed is stored before the next action's trigger (pages/table-globals-page/
         // corpus:"LT P165 Page Globals"/QG_NewDraft_KeyTyped_ThenBumpAction: `stored after the SetValue` No, `stored
         // after BumpOnly` Yes, `Seen after BumpOnly` I0, `LastCount after ReadCount` 2).
@@ -987,7 +986,11 @@ impl Session {
                 st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
             }
             self.save_edit_before_action_read(st)?;
-            let r = self.run_refresh(st);
+            let r = if super::open::beside_unvalidated_line(st) {
+                Ok(())
+            } else {
+                self.run_refresh(st)
+            };
             if doc {
                 st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
             }

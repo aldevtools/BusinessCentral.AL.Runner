@@ -209,9 +209,14 @@ pub(super) fn control_call_on_factbox_line(page: &St, name: PageMethod, writes: 
     let answer = match name {
         PageMethod::Editable => Value::Boolean(false),
         PageMethod::Value if !writes => Value::Text("".into()),
-        PageMethod::SetValue => {
+        PageMethod::SetValue | PageMethod::Value => {
             assume(Assumption::PartLinkErrorSwallowed);
             return Err(row_not_found());
+        }
+        PageMethod::Invoke => {
+            return unsupported(
+                "an action of a part in the FactBoxes area on its line whose link value was not validated (BC runs the line's triggers once more after it, not implemented)",
+            );
         }
         PageMethod::AsBoolean => Value::default_for(&RtType::Boolean),
         PageMethod::AsDate => Value::default_for(&RtType::Date),

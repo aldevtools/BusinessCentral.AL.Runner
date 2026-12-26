@@ -74,7 +74,7 @@ impl Session {
 
     /// What the FactBoxes area says about `Editable()` of control `read` of part `st`: `Some(false)` where the module header's
     /// rule answers No, `None` where the control answers by itself.
-    fn factbox_field_editable(&mut self, st: &St, read: usize) -> Option<bool> {
+    pub(in crate::pages) fn factbox_field_editable(&mut self, st: &St, read: usize) -> Option<bool> {
         let fb = self.measured_factbox(st)?;
         // A part control that says the literal `Editable = false` is `part_field_gate`'s: it answers No for any field behind
         // it, on its pin (corpus:"LT PnG Part Rows"/ReadOnlyPartSetValue `ro-descr-editable`), and the pass stays clean.

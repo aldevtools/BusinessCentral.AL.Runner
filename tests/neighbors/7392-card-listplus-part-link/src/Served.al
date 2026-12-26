@@ -321,6 +321,56 @@ codeunit 78730 "NFL Served"
         P.Close();
     end;
 
+    [Test]
+    procedure HostActionNeverRuns()
+    var
+        Head: Record "NFL Head";
+        P: TestPage "NFL Code Change";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        P.Change.Invoke();
+        Assert(P.Note.Value(), '');
+        P.Close();
+        Head.Get('H1');
+        Assert(Head.Note, '');
+    end;
+
+    [Test]
+    procedure HostTypedWithCodeOnModify()
+    var
+        Head: Record "NFL Head";
+        P: TestPage "NFL Card Modify Code";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        P.Note.SetValue('typed');
+        Assert(Log.Take(), 'V NEW AGCR ');
+        Assert(Format(P.Lines.Last()), 'No');
+        Assert(Log.Take(), 'MODIFY ');
+        Head.Get('H1');
+        Assert(Head.Note, 'typed');
+        P.Close();
+    end;
+
+    [Test]
+    procedure HostTypedThenCallOnFactBoxPart()
+    var
+        Head: Record "NFL Head";
+        P: TestPage "NFL Factbox";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        P.Note.SetValue('typed');
+        Assert(Format(P.Lines.Last()), 'No');
+        Head.Get('H1');
+        Assert(Head.Note, '');
+        P.Lines.Descr.Activate();
+        Head.Get('H1');
+        Assert(Head.Note, 'typed');
+        P.Close();
+    end;
+
     local procedure Seed(Mode: Text)
     var
         Head: Record "NFL Head";

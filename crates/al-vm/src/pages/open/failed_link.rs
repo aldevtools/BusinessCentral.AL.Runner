@@ -113,7 +113,6 @@ impl Session {
             open_pinned,
             typing: None,
             typed: false,
-            stored_by_action: false,
         });
         link.parts.push(control);
         link.rows_at_open.push((control, rows));
@@ -504,22 +503,43 @@ impl Session {
     /// TestRowNotFound`, nothing logged or stored); Editable answers No for every field of the host and its parts.
     pub(in crate::pages) fn control_call_beside_failed_link(
         &mut self,
-        page: &St,
+        c: &ControlRef,
         name: PageMethod,
         writes: bool,
     ) -> Result<Option<Value>, Signal> {
+        let page = &c.page;
         self.save_typed_host_at_part_call(page, name, true, writes)?;
-        let answer = self.answer_control_beside_failed_link(page, name, writes);
+        let answer = self.answer_control_beside_failed_link(c, name, writes);
         note_part_reached(page, &answer);
+        if matches!(&answer, Err(Signal::Error(_))) && self.control_validates(c) {
+            return unsupported(
+                "TestField.SetValue on a field with an OnValidate of a part that shows no row beside a link value that failed or was not validated as the host opened (BC runs the trigger before its error, not implemented)",
+            );
+        }
         answer
+    }
+
+    /// Whether the field control `c` or the table field it shows has an OnValidate.
+    fn control_validates(&self, c: &ControlRef) -> bool {
+        let ControlTarget::Control(idx) = c.target else {
+            return false;
+        };
+        let engine = self.engine();
+        let control = &page_of(&engine, &c.page).controls[idx];
+        let table = self.page_rec(&c.page).borrow().table as usize;
+        let table = engine.program.objects[table].table.as_ref();
+        control.trigger("onvalidate").is_some()
+            || matches!(control.binding, ir::Binding::Field(pos)
+                if table.is_some_and(|t| t.fields[pos].on_validate.is_some()))
     }
 
     fn answer_control_beside_failed_link(
         &mut self,
-        page: &St,
+        c: &ControlRef,
         name: PageMethod,
         writes: bool,
     ) -> Result<Option<Value>, Signal> {
+        let page = &c.page;
         let failed = beside_failed_link(page);
         let own = page.borrow().failed_link.as_ref().map(|l| l.scope);
         if failed.is_none() && own.is_none_or(|s| s == FailedLinkScope::AsBefore) {
@@ -534,8 +554,22 @@ impl Session {
                 "TestField.{name} after a link value failed its validation as a host opened that is no Card or Document or has another part of an unmeasured form (not pinned)"
             ));
         }
+        if name == PageMethod::Invoke && own.is_some() && matches!(c.target, ControlTarget::Control(_)) {
+            // BC runs no action the host page declares: Invoke answers, and only what the test typed into a row of a part is stored
+            // (the `HostCode_Failed_*Action*` cells of "PGF Typed Host Tests", `*_Rows_TypeRefresh` of "PGF Failed Link Beside Tests").
+            assume(Assumption::PartLinkErrorSwallowed);
+            let parts: Vec<St> = page.borrow().parts.iter().map(|(_, part)| part.clone()).collect();
+            for part in &parts {
+                self.save_row(part)?;
+            }
+            return Ok(Some(Value::Null));
+        }
         if name == PageMethod::Editable {
-            if self.in_factboxes(page) && shows_row(page) {
+            if let ControlTarget::Control(idx) = c.target
+                && self.in_factboxes(page)
+                && shows_row(page)
+                && self.factbox_field_editable(page, idx).is_some()
+            {
                 // Such a field says No on every host.
                 return Ok(None);
             }
@@ -616,8 +650,8 @@ impl Session {
     }
 
     /// Reads part `child` of `host` again while a link value of the host is a failed one. BC runs and reads nothing while the host
-    /// stays on its row and the link values stay the same, also for CurrPage.Update, CurrPage.SaveRecord and an update of the
-    /// part itself. Another link value the test types opens the part's blank line again, as the host's open did.
+    /// stays on its row and the link values stay the same, also for an update of the part itself. CurrPage.Update and SaveRecord of
+    /// the host are refused (`refuse_save_beside_failed_link`). Another link value the test types opens the part's blank line again, as the host's open did.
     pub(in crate::pages) fn read_part_after_failed_link(
         &mut self,
         host: &St,
@@ -718,33 +752,22 @@ impl Session {
         Ok(())
     }
 
-    /// CurrPage.Update or CurrPage.SaveRecord on a host with a failed link value after code changed Rec: BC drops the change, which
-    /// is not modelled. Neither is the refresh after another link value was accepted.
+    /// CurrPage.Update or CurrPage.SaveRecord on a host with a failed link value (from an OnValidate: BC runs no action there) validates the
+    /// link value once more, which is refused. So is the refresh after another link value was accepted.
     pub(in crate::pages) fn refuse_save_beside_failed_link(&mut self, st: &St) -> Result<(), Signal> {
         let reopened = |(_, part): &(usize, St)| part.borrow().link_reopen == LinkReopen::Done;
-        let stored_by_action = |st: &St| st.borrow().failed_link.as_ref().is_some_and(|l| l.stored_by_action);
-        if stored_by_action(st) || part_host(st).is_some_and(|(host, _)| stored_by_action(&host)) {
+        let s = st.borrow();
+        if s.failed_link.is_some() {
             return unsupported(
-                "an update by an action after the test typed into a host with a failed link value (BC does not store the row then, not implemented)",
+                "CurrPage.Update or CurrPage.SaveRecord on a host with a failed link value (BC validates the value once more, not implemented)",
             );
         }
-        if st.borrow().failed_link.is_none() {
-            return if st.borrow().parts.iter().any(reopened) {
-                unsupported(
-                    "a refresh of a host after another link value of its part was accepted, the first one having failed its validation (not pinned)",
-                )
-            } else {
-                Ok(())
-            };
+        if s.parts.iter().any(reopened) {
+            return unsupported(
+                "a refresh of a host after another link value of its part was accepted, the first one having failed its validation (not pinned)",
+            );
         }
-        let rec = self.page_rec(st);
-        let stored = self.stored_row(&rec)?;
-        if stored.is_some_and(|row| Self::same_values(&row, &rec.borrow().fields)) {
-            return Ok(());
-        }
-        unsupported(
-            "a host that saves a change of its code after the link value of a part failed its validation as the host opened (not pinned)",
-        )
+        Ok(())
     }
 }
 
