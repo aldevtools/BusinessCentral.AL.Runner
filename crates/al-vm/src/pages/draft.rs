@@ -591,6 +591,8 @@ impl Session {
             s.new_by_call = true;
             s.new_line_entry = NewLineEntry::Started;
             s.dirty = false;
+            s.blank_line_update_true = false;
+            s.update_kept_line = false;
             s.refused = false;
             if !keep_focus {
                 s.focus = first;
@@ -896,11 +898,15 @@ impl Session {
             // In the save at the first call on a part, a row still stored means a trigger raised it (a Get of
             // another row): it is the save's own error (corpus PR 2213 NewHostTypedPartCallShapes.al Fail_*_NotFound). The same
             // holds at a TestPage.Close() (assumption `close-save-error-page-types`, GE_GetMissing_*).
-            let saving = {
+            // The line `save_part_line_at_close` modifies was never stored.
+            let (saving, never_stored) = {
                 let st = st.borrow();
-                st.part_call_saving || st.close.saving
+                (
+                    st.part_call_saving || st.close.saving,
+                    st.close.saving && st.blank_line_update_true,
+                )
             };
-            let from_trigger = saving && self.stored_row(&rec)?.is_some();
+            let from_trigger = never_stored || saving && self.stored_row(&rec)?.is_some();
             if e.code == "DB:RecordNotFound" && !vetoed && !from_trigger && self.refill_drops_renamed_row(st)? {
                 st.borrow_mut().dirty = false;
                 return Ok(None);

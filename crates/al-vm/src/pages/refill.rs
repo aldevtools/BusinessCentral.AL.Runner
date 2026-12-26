@@ -435,10 +435,10 @@ impl Session {
         for r in &rows[at..window_end] {
             held.push(self.read_refilled_row(st, &rec, r)?);
         }
+        if window_end > at + 1 && (at > 0 || by_order_key || walk == Walk::PartUnsettled) {
+            self.read_refilled_row(st, &rec, &rows[at])?;
+        }
         if at > 0 || by_order_key {
-            if window_end > at + 1 {
-                self.read_refilled_row(st, &rec, &rows[at])?;
-            }
             let mut above = Vec::new();
             for r in rows[..at].iter().rev() {
                 above.push(self.read_refilled_row(st, &rec, r)?);
