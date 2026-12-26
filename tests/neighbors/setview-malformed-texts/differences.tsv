@@ -90,7 +90,7 @@ SVM Const_FilterSigns::Test	ASSUMED set-view-malformed-spelling
 SVM Const_FirstParenthesis::Test	ASSUMED set-view-malformed-spelling
 SVM Twice_LastCounts::Test	ASSUMED set-view-malformed-spelling
 SVM Refused_Timestamp::Test	REFUSED SetView
-SVM Refused_ConstWildcard::Test	REFUSED SetView
+SVM Refused_ConstWildcard::Test	REFUSED the text of a filter
 SVM Three_KeptOption_Record::Test	ASSUMED set-view-malformed-spelling
 SVM German_CaughtOnly::Test	ASSUMED set-view-malformed-spelling
 SVM Dot::Test	ASSUMED set-view-malformed-spelling

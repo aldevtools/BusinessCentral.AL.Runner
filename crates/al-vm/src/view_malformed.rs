@@ -391,11 +391,13 @@ fn reads_as_a_filter(value: &str) -> bool {
 }
 
 /// The filter text for the value `text` itself; a value in double quotes is the text between them. `None`: a value whose text
-/// GetView writes otherwise than the runner.
+/// GetView writes otherwise than the runner. A value with a wildcard is BC's `='X*'`: it finds the rows, and reading its text is
+/// refused where GetView writes it.
 fn quoted(text: &str) -> Option<String> {
     let text = unquoted(text).unwrap_or(text);
-    let written_otherwise = text.contains(['*', '?']) || text.starts_with(['\'', '@']);
-    (!written_otherwise).then(|| format!("'{}'", text.replace('\'', "''")))
+    let equals = if text.contains(['*', '?']) { "=" } else { "" };
+    let written_otherwise = text.starts_with(['\'', '@']);
+    (!written_otherwise).then(|| format!("{equals}'{}'", text.replace('\'', "''")))
 }
 
 /// The value of a FILTER condition and the text after its `)`; `s` starts after the `(`. Parentheses pair; what stands between
