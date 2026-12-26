@@ -101,7 +101,7 @@ impl Session {
     /// refused one, is assumption `report-variable-started-once`.
     ///
     /// A call the handler takes (`taken`) starts nothing: nothing stops it, and it stops nothing (`report-handler-nested-run`).
-    /// So of a report that is not processing-only only a SaveAs after a SaveAs raises, whatever stands between them.
+    /// A SaveAs is never taken: a SaveAs after a SaveAs still raises, whatever taken calls stand between them.
     pub(super) fn report_started_before(&mut self, inst: &Inst, now: Started, taken: bool) -> bool {
         let of = Rc::as_ptr(inst);
         let Some(at) = self.report.report_started.iter().position(|(w, _)| w.as_ptr() == of) else {
