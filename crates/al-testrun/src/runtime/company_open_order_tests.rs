@@ -6,7 +6,7 @@ use super::*;
 use al_sema::workspace::{AppKind, AppSource};
 
 /// One app of a program: its name, the apps (by index) it depends on, its source and whether it is an app under test.
-type App<'a> = (&'a str, &'a [usize], &'a str, bool);
+pub(super) type App<'a> = (&'a str, &'a [usize], &'a str, bool);
 
 const LOG: &str =
     "table 50900 Seen { fields { field(1; Id; Integer) { } field(2; E; Text[30]) { } } keys { key(PK; Id) { } } }";
@@ -19,7 +19,7 @@ fn sub(id: u32, name: &str, event: &str) -> String {
 }
 
 /// The program of `apps`, lowered, with an engine whose emit version is known.
-fn program(apps: &[App<'_>]) -> (al_sema::lower::Lowered, std::sync::Arc<Engine>) {
+pub(super) fn program(apps: &[App<'_>]) -> (al_sema::lower::Lowered, std::sync::Arc<Engine>) {
     let sources = (apps.iter().enumerate())
         .map(|(i, (name, deps, src, _))| AppSource {
             id: format!("app{i}"),

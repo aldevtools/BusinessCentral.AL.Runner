@@ -1,0 +1,120 @@
+//! The company open of a session `StartSession` starts (`started_open.rs`, al-vm `started_open.rs`, al-runner issue 11570).
+//! The corpus pins it (corpus-pr2501:"LT COS Tests"); these tests pin the smallest shapes, and that a session keeps main's
+//! answer where a subscriber cannot run.
+use super::company_open_order_tests::{App, program};
+use super::*;
+use al_builtins::assumptions::{Assumption, hit_bits, take_hit_bits};
+use al_builtins::value::Value;
+
+const BASE: &str = r#"
+table 50900 Seen { fields { field(1; Id; Integer) { AutoIncrement = true; } field(2; E; Text[80]) { } } keys { key(PK; Id) { } } }
+table 50901 Other { fields { field(1; Id; Integer) { } } keys { key(PK; Id) { } } }
+codeunit 50904 Started { trigger OnRun() var S: Record Seen; begin S.E := 'run'; S.Insert(); end; }
+codeunit 50903 Starter
+{
+    procedure Start(): Text
+    var S: Record Seen; Id: Integer; T: Text;
+    begin
+        T := Format(StartSession(Id, Codeunit::Started), 0, 9) + ':';
+        if S.FindSet() then repeat T += S.E + ';'; until S.Next() = 0;
+        exit(T + GetLastErrorText());
+    end;
+    procedure ReadOther(): Text var O: Record Other; begin exit(Format(O.Count())); end;
+    procedure ReadSeen(): Text var S: Record Seen; begin exit(Format(S.Count())); end;
+}
+"#;
+
+fn sub(id: u32, event: &str, body: &str) -> String {
+    format!(
+        "codeunit {id} \"Sub {id}\" {{ [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Company Triggers\", '{event}', '', false, false)] local procedure S() var L: Record Seen; O: Record Other; begin {body} end; }}"
+    )
+}
+
+/// A session of `apps` as a test codeunit under Disabled isolation enters it.
+fn session(apps: &[App<'_>]) -> Session {
+    let (l, engine) = program(apps);
+    let mut session = Session::new(engine);
+    session.in_test_codeunit = true;
+    session.hub_disabled = true;
+    session.set_started_open(crate::started_open::plan(&l, &session.engine.events));
+    take_hit_bits();
+    session
+}
+
+fn call(session: &mut Session, routine: &str) -> String {
+    let objects = &session.engine.program.objects;
+    let o = objects.iter().position(|o| o.name == "Starter").expect("a Starter");
+    let r = objects[o].routines.iter().position(|r| r.name == routine).expect("the routine");
+    let inst = session.instance(o);
+    match session.call(o, r, inst, Vec::new()) {
+        Ok((Value::Text(t), _)) => t.to_string(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// What `Starter.Start` answers in one app under test with `subs`.
+fn started(subs: &[String]) -> String {
+    let src = format!("{BASE} {}", subs.concat());
+    call(&mut session(&[("A", &[], &src, true)]), "Start")
+}
+
+fn marked() -> bool {
+    hit_bits().has(Assumption::StartedSessionCompanyOpen)
+}
+
+/// Both events run before the started codeunit, OnCompanyOpen first (corpus-pr2501:"LT COS Tests"/CompanyOpen_AfterInsert_CallsA).
+#[test]
+fn a_started_session_runs_the_company_open_subscribers_before_its_codeunit() {
+    let done = sub(50910, "OnCompanyOpenCompleted", "L.E := 'done'; L.Insert();");
+    let open = sub(50920, "OnCompanyOpen", "L.E := 'open'; L.Insert();");
+    assert_eq!(started(&[done, open]), "true:open;done;run;");
+    assert!(marked());
+}
+
+/// An error of an OnCompanyOpen subscriber: StartSession answers false, the codeunit does not run, the starter's last error stays
+/// empty (corpus-pr2501:"LT COS Tests"/CompanyOpen_SubscriberError).
+#[test]
+fn an_error_in_an_on_company_open_subscriber_makes_start_session_return_false() {
+    let open = sub(50920, "OnCompanyOpen", "L.E := 'gone'; L.Insert(); Error('boom');");
+    assert_eq!(started(&[open]), "false:");
+}
+
+/// An error of an OnCompanyOpenCompleted subscriber ends that subscriber only (corpus-pr2501:"LT COS Tests"/CompanyOpenCompleted_SubscriberError).
+#[test]
+fn an_error_in_an_on_company_open_completed_subscriber_lets_the_session_go_on() {
+    let first = sub(50910, "OnCompanyOpenCompleted", "L.E := 'kept'; L.Insert();");
+    let second = sub(50920, "OnCompanyOpenCompleted", "L.E := 'gone'; L.Insert(); Error('boom');");
+    assert_eq!(started(&[first, second]), "true:kept;run;");
+}
+
+/// A subscriber the runner refuses while it runs, after a Commit: the session goes on as if no subscriber had run, with no mark.
+#[test]
+fn a_subscriber_that_cannot_run_leaves_the_session_as_if_none_had_run() {
+    let first = sub(50910, "OnCompanyOpen", "L.E := 'gone'; L.Insert(); Commit();");
+    let second = sub(50920, "OnCompanyOpenCompleted", "L.E := Format(WorkDate()); L.Insert();");
+    assert_eq!(started(&[first, second]), "true:run;");
+    assert!(!marked());
+}
+
+/// Without a subscriber nothing is marked.
+#[test]
+fn a_session_without_subscribers_is_not_marked() {
+    assert_eq!(started(&[]), "true:run;");
+    assert!(!marked());
+}
+
+/// After the test that started the session, only a read of a table a subscriber wrote carries the assumption.
+#[test]
+fn a_later_test_carries_the_assumption_only_for_a_table_a_subscriber_wrote() {
+    let open = sub(50920, "OnCompanyOpen", "if O.Get(1) then; L.E := 'open'; L.Insert();");
+    let src = format!("{BASE} {open}");
+    let mut s = session(&[("A", &[], &src, true)]);
+    call(&mut s, "Start");
+    let mut reads = |routine: &str| {
+        take_hit_bits();
+        call(&mut s, routine);
+        marked()
+    };
+    assert!(!reads("ReadOther"));
+    assert!(reads("ReadSeen"));
+}
