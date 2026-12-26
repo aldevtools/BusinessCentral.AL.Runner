@@ -242,7 +242,7 @@ impl Session {
         }
         let pinned = walk.steps.iter().all(|r| r.include(of, temporary));
         match read {
-            // The reader raises for a view whose parentheses do not pair (corpus:"LT SetView Malformed"/SetView_MissingCloseParen).
+            // The reader raises for a view whose parentheses do not pair (corpus:"LT SetView Malformed"/SetView_WhereUnclosed).
             Err(Raises(receivers)) => Reading::Raises {
                 pinned: view_parts(view).is_none() || (pinned && receivers.include(of, temporary)),
             },
@@ -548,7 +548,7 @@ impl<'a> Walk<'a> {
         self.steps.push(if as_the_cells { receivers } else { FLAGGED });
     }
 
-    /// A part before the WHERE: `SORTING(<field>)` (corpus:"LT SetView Malformed"/SetView_EmptyWhereAfterSorting), `VERSION(1)` and
+    /// A part before the WHERE: `SORTING(<field>)` (corpus:"LT SetView Malformed"/SetView_EmptyWhereWithSorting), `VERSION(1)` and
     /// `SORTING(<name of no field>)` (corpus:"LT SVR Multi Record"/SetView_UnknownMiddleSorting, SetView_UnknownMiddleSortingUnknown).
     fn head(&self, word: &str, inner: &str) -> Receivers {
         match word {
@@ -674,7 +674,7 @@ impl<'a> Walk<'a> {
         let ty = &self.t.fields[pos].ty;
         kept.empty.retain(|p| *p != pos);
         if c.is_filter && c.value.trim().is_empty() && !empty_filter_is_read(ty) {
-            // corpus:"LT SVR Value Forms Record"/SetView_ValueEmptyFilter.
+            // corpus:"LT SVR Value Forms Record"/SetView_ValidThenEmptyFilter.
             self.steps.pop();
             let cell = matches!(ty, RtType::Code(_)) && self.own_field(written_name).is_some();
             self.step(
