@@ -1344,6 +1344,7 @@ impl Session {
         if let Left::Stay = left {
             return Ok(Value::Boolean(false));
         }
+        let anchor = anchor.map(|row| self.split_started_below(st, row)).transpose()?;
         if let Some(moved) = self.split_list_move(st, how, anchor.as_deref())? {
             return Ok(Value::Boolean(moved));
         }

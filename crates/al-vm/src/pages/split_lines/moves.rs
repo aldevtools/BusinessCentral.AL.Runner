@@ -263,6 +263,28 @@ impl Session {
         Ok(false)
     }
 
+    /// The stored row the line the page leaves was started below: `anchor`, the row the page stood on at `New()`, or the last
+    /// one when a `DeleteAll` made `New()` read the rows again (`NewLine::Last`).
+    pub(in crate::pages) fn split_started_below(&mut self, st: &St, anchor: Vec<Value>) -> Result<Vec<Value>, Signal> {
+        let above = match &st.borrow().split {
+            SplitLines {
+                out_of_order: false,
+                rows,
+                cur,
+                ..
+            } if cur + 1 == rows.len() => match &rows[..] {
+                [.., Some(above), _] => above.clone(),
+                _ => return Ok(anchor),
+            },
+            _ => return Ok(anchor),
+        };
+        let rec = self.page_rec(st);
+        if Self::same_key(&above, &self.table(&rec)?.primary_key(&anchor)) {
+            return Ok(anchor);
+        }
+        Ok(self.split_stored_row(&rec, &above)?.unwrap_or(anchor))
+    }
+
     /// The key of the row `rows.rs` goes to with `how`, in the order of the view (`Some(None)`: no row, so the blank line or the
     /// line it stands on). `None`: it refuses the move.
     fn split_view_target(

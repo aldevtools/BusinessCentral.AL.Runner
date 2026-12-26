@@ -173,10 +173,7 @@ impl Session {
                     continue;
                 }
                 // A list that cannot be read is no reason to fail the write: the page goes on without one.
-                let lines = self
-                    .split_quiet_read(|s| s.split_list_before_change(&st))
-                    .ok()
-                    .flatten();
+                let lines = self.gate_read(|s| s.split_list_before_change(&st)).ok().flatten();
                 let split = &mut st.borrow_mut().split;
                 match lines {
                     Some(lines) => {
@@ -226,14 +223,6 @@ impl Session {
             }
         }
         Ok(false)
-    }
-
-    /// A read of the runner's own, which the client does not make: neither the call being served nor the SQL counters see it.
-    fn split_quiet_read<T>(&mut self, read: impl FnOnce(&mut Self) -> Result<T, Signal>) -> Result<T, Signal> {
-        let counted = std::mem::replace(&mut self.sql.active, false);
-        let result = self.gate_read(read);
-        self.sql.active = counted;
-        result
     }
 
     /// The list the client has of page `st`, with the values of its rows. `None`: a list no cell measured, without a stored row

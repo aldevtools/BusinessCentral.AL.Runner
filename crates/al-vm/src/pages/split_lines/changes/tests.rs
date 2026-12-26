@@ -34,11 +34,6 @@ codeunit 50100 Steps
     end;
     procedure OpenPlain() begin Add('A', 10000, ''); Q.OpenEdit(); end;
     procedure Insert() begin Add('A', 25000, ''); end;
-    procedure CountedInsert() Statements: BigInteger begin
-        Statements := SessionInformation.SqlStatementsExecuted();
-        Insert();
-        Statements := SessionInformation.SqlStatementsExecuted() - Statements;
-    end;
     procedure InsertMore() begin Add('A', 25000, 'more'); end;
     procedure InsertOther() begin Add('B', 25000, ''); end;
     procedure InsertTwice() begin Line.Get('A', 10000); if Line.Insert() then; end;
@@ -53,6 +48,18 @@ codeunit 50100 Steps
     procedure DeleteNone() begin Line.Reset(); Line.SetRange(No, 1); Line.DeleteAll(); end;
     procedure TypeRow() begin P.Text.SetValue('more'); end;
     procedure TypeNew() begin P.New(); P.Text.SetValue('more'); end;
+    local procedure NewAfterDeleteAll() begin
+        Add('', 10, 'A'); Add('', 20, 'B'); Add('', 40, 'C'); Add('', 80, 'D'); Add('', 160, 'E');
+        P.OpenEdit(); P.First();
+        Line.Reset(); Line.SetRange(No, 20); Line.DeleteAll();
+        P.New(); P.Text.SetValue('N');
+    end;
+    procedure WalkAfterDeleteAll() Shown: Text begin
+        NewAfterDeleteAll(); P.First();
+        repeat Shown += P.No.Value + P.Text.Value + ' '; until not P.Next();
+    end;
+    procedure NextAfterDeleteAll() Shown: Text begin NewAfterDeleteAll(); P.Next(); exit(P.No.Value + P.Text.Value); end;
+    procedure PreviousAfterDeleteAll() Shown: Text begin NewAfterDeleteAll(); P.Previous(); exit(P.No.Value + P.Text.Value); end;
     procedure Rollback() begin Commit(); asserterror begin Insert(); Error('x'); end; end;
     procedure Filter() begin P.Filter.SetFilter(No, '>0'); end;
 }
@@ -198,16 +205,20 @@ fn a_rollback_and_a_new_read_of_the_rows_forget_the_changes() {
     assert_eq!(notes(&["Insert", "Filter"]), "nothing");
 }
 
+/// `New()` after a `DeleteAll` reads the rows again and starts the line below the last one: the moves from the saved line start
+/// there too (BC 28.5, cell After_V0_All20_None_Inv of corpus pull request 2824).
 #[test]
-fn a_page_without_auto_split_key_does_not_register() {
-    assert!(after("OpenPlain", &["Insert"]).1.is_none());
+fn a_line_started_after_a_delete_all_stands_below_the_last_row() {
+    let shown = |step: &str| {
+        let (mut session, _) = after("InsertTemporary", &[]);
+        format!("{:?}", call(&mut session, step))
+    };
+    assert_eq!(shown("WalkAfterDeleteAll"), "Text(\"10A 40C 80D 160E 10160N 0 \")");
+    assert_eq!(shown("PreviousAfterDeleteAll"), "Text(\"160E\")");
+    assert_eq!(shown("NextAfterDeleteAll"), "Text(\"0\")");
 }
 
 #[test]
-fn the_reads_before_a_write_are_not_counted() {
-    let statements = |open: &str| {
-        let (mut session, _) = after(open, &[]);
-        format!("{:?}", call(&mut session, "CountedInsert"))
-    };
-    assert_eq!(statements("Open"), statements("Rows"));
+fn a_page_without_auto_split_key_does_not_register() {
+    assert!(after("OpenPlain", &["Insert"]).1.is_none());
 }
