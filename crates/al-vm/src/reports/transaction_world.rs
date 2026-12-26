@@ -153,9 +153,13 @@ enum Cell {
 }
 
 impl Moment {
-    /// The moment without whether a read ran since it began.
+    /// The moment without whether a read ran since it began, and from which code.
     pub(crate) fn but_read(self) -> Self {
-        Moment { read: false, ..self }
+        Moment {
+            read: false,
+            other_call: false,
+            ..self
+        }
     }
 }
 
