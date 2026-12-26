@@ -1352,8 +1352,8 @@ pub struct PageState {
     pub handler_set_record: bool,
     /// The page opened on a source table with no row to show (a card over an empty table): its Rec was never a stored row.
     pub never_stored: bool,
-    /// The page showed no row when the test last changed its filter or key (`cue_typed.rs`, `cue_no_row_state`).
-    pub filter_over_no_row: bool,
+    /// How the page came to show no row, when it shows none (`cue_typed.rs`).
+    pub no_row_by: super::cue_typed::NoRowBy,
     /// For a part: the page that hosts it and the index of the part control on that page.
     pub host: Option<(std::rc::Weak<RefCell<PageState>>, usize)>,
     /// The instances of the page's extensions (extension object, instance): they share the page's
@@ -1827,6 +1827,7 @@ impl PageState {
         self.object_opened_before = false;
         self.test_calls = Vec::new();
         self.test_calls_overflow = false;
+        self.no_row_by = Default::default();
         self.unmeasured_new_line_call = false;
         self.moved_since_open = false;
         self.first_last_stay = false;

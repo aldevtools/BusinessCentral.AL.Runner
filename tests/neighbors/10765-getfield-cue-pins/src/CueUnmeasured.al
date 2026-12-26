@@ -1,0 +1,208 @@
+// Cues no probe test has: a page without a source table, a control with a number format of its own, an Option with a long ordinal.
+table 60100 "LT CUN Row"
+{
+    fields
+    {
+        field(1; "No."; Code[20]) { }
+        field(2; Blank; Integer) { BlankZero = true; }
+        field(3; Plain; Integer) { }
+        field(4; Neg; Integer) { }
+        field(5; Long; Option) { OptionMembers = Zero,One; }
+    }
+    keys
+    {
+        key(PK; "No.") { }
+    }
+}
+
+page 60100 "LT CUN No Source"
+{
+    PageType = Card;
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            cuegroup(Cues)
+            {
+                field(VarText; TextValue) { }
+                field(VarOption; OptionValue) { }
+                field(VarInteger; IntegerValue) { }
+                field(VarLong; LongValue) { }
+                label(InfoLabel) { Caption = 'Info'; }
+            }
+            cuegroup(Wide)
+            {
+                CuegroupLayout = Wide;
+                field(WideInteger; IntegerValue) { }
+                field(WideLong; LongValue) { }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        TextValue := 'Alpha';
+        OptionValue := OptionValue::Two;
+        IntegerValue := 5;
+        LongValue := 1000;
+    end;
+
+    var
+        TextValue: Text;
+        OptionValue: Option Zero,One,Two;
+        IntegerValue: Integer;
+        LongValue: Integer;
+}
+
+page 60101 "LT CUN Formats"
+{
+    PageType = Card;
+    SourceTable = "LT CUN Row";
+    ApplicationArea = All;
+
+    layout
+    {
+        area(Content)
+        {
+            cuegroup(Cues)
+            {
+                field(BlankOnField; Rec.Blank) { }
+                field(BlankZeroCue; Rec.Plain) { BlankZero = true; }
+                field(BlankPos; Rec.Plain) { BlankNumbers = BlankPos; }
+                field(BlankNeg; Rec.Neg) { BlankNumbers = BlankNeg; }
+                field(AutoFormat; Rec.Plain) { AutoFormatType = 10; AutoFormatExpression = '<Standard Format,0>'; }
+                field(LongOption; Rec.Long) { }
+            }
+            cuegroup(Wide)
+            {
+                CuegroupLayout = Wide;
+                field(WideBlankZero; Rec.Plain) { BlankZero = true; }
+                field(WideBlankNeg; Rec.Neg) { BlankNumbers = BlankNeg; }
+            }
+        }
+    }
+}
+
+codeunit 60100 "LT CUN Tests"
+{
+    Subtype = Test;
+
+    var
+        Assert: Codeunit Assert;
+
+    local procedure Initialize()
+    var
+        Row: Record "LT CUN Row";
+    begin
+        Row.DeleteAll();
+        Row."No." := 'R1';
+        Row.Blank := 1000;
+        Row.Plain := 1000;
+        Row.Neg := -100;
+        Row.Long := 1000;
+        Row.Insert();
+    end;
+
+    [Test]
+    procedure NoSourceTable_Text()
+    var
+        Pg: TestPage "LT CUN No Source";
+    begin
+        Pg.OpenView();
+        Assert.AreEqual('0', Pg.VarText.Value(), 'text');
+    end;
+
+    [Test]
+    procedure NoSourceTable_Option()
+    var
+        Pg: TestPage "LT CUN No Source";
+    begin
+        Pg.OpenView();
+        Assert.AreEqual('2', Pg.VarOption.Value(), 'option');
+    end;
+
+    [Test]
+    procedure NoSourceTable_Label()
+    var
+        Pg: TestPage "LT CUN No Source";
+    begin
+        Pg.OpenView();
+        Assert.AreEqual('Info', Pg.InfoLabel.Value(), 'label');
+    end;
+
+    [Test]
+    procedure NoSourceTable_Integers()
+    var
+        Pg: TestPage "LT CUN No Source";
+    begin
+        Pg.OpenView();
+        Assert.AreEqual('5', Pg.VarInteger.Value(), 'integer');
+        Assert.AreEqual('5', Pg.WideInteger.Value(), 'wide');
+    end;
+
+    [Test]
+    procedure NoSourceTable_LongIntegers()
+    var
+        Pg: TestPage "LT CUN No Source";
+    begin
+        Pg.OpenView();
+        Assert.AreEqual('999+', Pg.VarLong.Value(), 'long');
+        Assert.AreEqual('999+', Pg.WideLong.Value(), 'wide');
+    end;
+
+    // The five below keep main's text; no cell says what BC shows.
+    [Test]
+    procedure BlankZero_LongInteger()
+    var
+        Pg: TestPage "LT CUN Formats";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Assert.AreEqual('1,000', Pg.BlankOnField.Value(), 'on the field');
+        Assert.AreEqual('1,000', Pg.BlankZeroCue.Value(), 'on the control');
+    end;
+
+    [Test]
+    procedure BlankNumbers_LongInteger()
+    var
+        Pg: TestPage "LT CUN Formats";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Assert.AreEqual('', Pg.BlankPos.Value(), 'positive');
+        Assert.AreEqual('', Pg.BlankNeg.Value(), 'negative');
+    end;
+
+    [Test]
+    procedure AutoFormat_LongInteger()
+    var
+        Pg: TestPage "LT CUN Formats";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Assert.AreEqual('1,000', Pg.AutoFormat.Value(), 'auto format');
+    end;
+
+    [Test]
+    procedure Wide_NumberFormats()
+    var
+        Pg: TestPage "LT CUN Formats";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Assert.AreEqual('1,000', Pg.WideBlankZero.Value(), 'blank zero');
+        Assert.AreEqual('', Pg.WideBlankNeg.Value(), 'blank negative');
+    end;
+
+    [Test]
+    procedure LongOption()
+    var
+        Pg: TestPage "LT CUN Formats";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Assert.AreEqual('1000', Pg.LongOption.Value(), 'option');
+    end;
+}

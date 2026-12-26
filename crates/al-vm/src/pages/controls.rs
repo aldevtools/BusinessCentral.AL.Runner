@@ -1589,8 +1589,8 @@ impl Session {
             PageMethod::Value if !args.is_empty() && self.in_cue_group(st, idx) => Ok(Value::Null),
             PageMethod::Value if !args.is_empty() => self.assign_control_value(st, idx, args),
             PageMethod::Value => {
-                if let Some(held) = self.cue_held_without_row(st, idx)? {
-                    return Ok(Value::Text(cue_typed::held_text(&held).into()));
+                if let Some(shown) = self.cue_value_without_row(st, idx)? {
+                    return Ok(Value::Text(shown.into()));
                 }
                 if self.value_reads_blank(st, idx)? || self.reads_blank_without_row(st, idx) {
                     return Ok(Value::Text(String::new().into()));

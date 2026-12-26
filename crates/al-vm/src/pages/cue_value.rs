@@ -1,6 +1,6 @@
 //! The Value a TestPage reads from a field control in a cuegroup, by its name and through `TestPage.GetField` (al-runner issue
-//! 8845): a Decimal its value as anywhere else, an Integer its value and an Option or an Enum its ordinal, both `999+` when the text is
-//! longer than three characters, a label its caption, and any other measured type `0`.
+//! 8845): a Decimal its value as anywhere else, an Integer its value and an Option or an Enum its ordinal, `999+` for an
+//! Integer or an Enum when the text is longer than three characters, a label its caption, and any other measured type `0`.
 //!
 //! Pinned by testpage/GetFieldByControlId.al for a control that shows a Normal field of the source table and at most three
 //! characters (`cue_source_pinned`; the other sources, longer numbers, and a wide Text or Boolean off a Card run under the assumption `cuegroup-value-other-source`): on a
@@ -35,7 +35,7 @@ fn measured_kind(kind: Option<&al_ir::PageType>) -> Option<&'static str> {
     }
 }
 
-/// Whether the text of `n` is longer than the three characters a cue shows of an Integer or of the ordinal of an Option or an Enum:
+/// Whether the text of `n` is longer than the three characters a cue shows of an Integer or of the ordinal of an Enum:
 /// BC shows `999+` for 1000 and for -100, and 999 and -99 as they are (corpus-pr2890:"LT GFI Other Kinds Tests"/CueSourcesCard_ValueByNameAndById).
 pub(super) fn is_longer_than_a_cue_shows(n: i32) -> bool {
     !(-99..=999).contains(&n)
@@ -153,8 +153,8 @@ impl Session {
         if let Value::Integer(n) = v
             && !wide
         {
-            // Elsewhere a long Integer keeps its own text.
-            if !(long_integer_measured && is_longer_than_a_cue_shows(*n)) {
+            // Elsewhere, and in a control with a number format of its own, a long Integer keeps main's text.
+            if !(long_integer_measured && is_longer_than_a_cue_shows(*n)) || self.cue_has_a_number_format(st, idx) {
                 return Ok(None);
             }
             assume(Assumption::CuegroupValueOtherSource);
@@ -183,13 +183,21 @@ impl Session {
         {
             assume(Assumption::CuegroupTypedReads);
         }
-        if !(wide_pinned && self.cue_source_pinned(st, idx, v)) {
+        let label = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
+        // A Text that is no label, on a List or wide on a Card, was served here before the probe, whatever the control shows
+        // (corpus:"LT AB Tests"/CueShowAsTreeAndFileUploadActionListAllRows, corpus:"LT AB Layout Tests"/LayoutValuesCompileAndFieldsRead).
+        let served_before =
+            matches!(v, Value::Text(_)) && !label && (kind == "list" && !wide || kind == "card" && wide);
+        if !(served_before || wide_pinned && self.cue_source_pinned(st, idx, v)) {
             assume(Assumption::CuegroupValueOtherSource);
         }
         Ok(match v {
             // A label shows its caption.
-            Value::Text(_) if matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption) => None,
-            Value::Integer(n) | Value::Option(n, _) | Value::Enum(_, n) if is_longer_than_a_cue_shows(*n) => {
+            Value::Text(_) if label => None,
+            // Not an Option: no cell has a long ordinal of one.
+            Value::Integer(n) | Value::Enum(_, n)
+                if is_longer_than_a_cue_shows(*n) && !self.cue_has_a_number_format(st, idx) =>
+            {
                 Some(Value::Text("999+".into()))
             }
             Value::Integer(_) => None,
@@ -202,16 +210,39 @@ impl Session {
     /// its neighbors): a control of the page itself, bound to a Normal field of the source table, and an Option or an Enum with an
     /// ordinal of one digit, or an Integer a cue shows in full.
     pub(super) fn cue_source_pinned(&self, st: &St, idx: usize, v: &Value) -> bool {
-        let table = self.page_rec(st).borrow().table as usize;
         let engine = self.engine();
         let ctl = &page_of(&engine, st).controls[idx];
-        let normal_field = matches!(ctl.binding, ir::Binding::Field(f)
-            if engine.field_facts[table].get(f).is_some_and(|x| x.class == ir::FieldClass::Normal));
+        // A page without a source table has no such control.
+        let normal_field = matches!(ctl.binding, ir::Binding::Field(f) if self.has_source(st)
+            && engine.field_facts[self.page_rec(st).borrow().table as usize]
+                .get(f)
+                .is_some_and(|x| x.class == ir::FieldClass::Normal));
         let small = match v {
             Value::Option(ordinal, _) | Value::Enum(_, ordinal) => (0..10).contains(ordinal),
             Value::Integer(n) => !is_longer_than_a_cue_shows(*n),
             _ => true,
         };
         ctl.owner.is_none() && normal_field && small
+    }
+
+    /// Whether control `idx`, or the table field it shows, states a property that formats a number. No cell measures `999+` there.
+    pub(super) fn cue_has_a_number_format(&self, st: &St, idx: usize) -> bool {
+        let field = self.control_field(st, idx);
+        let engine = self.engine();
+        let ctl = &page_of(&engine, st).controls[idx];
+        [
+            "blankzero",
+            "blanknumbers",
+            "decimalplaces",
+            "autoformattype",
+            "autoformatexpression",
+        ]
+        .iter()
+        .any(|p| {
+            ctl.prop(p).is_some()
+                || field
+                    .as_ref()
+                    .is_some_and(|f| f.properties.iter().any(|(k, _)| k.eq_ignore_ascii_case(p)))
+        })
     }
 }

@@ -423,7 +423,7 @@ impl Session {
 
     /// Whether test call `call` only reads the page or a control (`method_only_reads`) or the filter (`filter_read`), or is
     /// the page's `Filter`, which only hands the filter out.
-    fn call_only_reads(call: TestCall) -> bool {
+    pub(super) fn call_only_reads(call: TestCall) -> bool {
         match call {
             TestCall::Read => true,
             TestCall::Page(PageMethod::Filter) => true,
@@ -489,6 +489,7 @@ impl Session {
         self.note_shown_vars(st, method, call, control);
         let mut s = st.borrow_mut();
         listpart_own_caption::note_new_line_call(&mut s, call);
+        cue_typed::note_no_row_call(&mut s, call);
         if s.test_calls.len() < KEPT_CALLS {
             s.test_calls.push(call);
         } else {
