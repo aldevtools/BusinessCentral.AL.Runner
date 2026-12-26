@@ -443,6 +443,7 @@ mod rows;
 mod rows_above;
 mod rows_client;
 mod runobject;
+mod saved_row_shown;
 mod server_row_lag;
 mod shown;
 mod sourceless_host_filter;

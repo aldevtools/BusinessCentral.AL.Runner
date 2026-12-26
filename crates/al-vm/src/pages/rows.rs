@@ -989,6 +989,7 @@ impl Session {
         let shown = s.window[0].shown.clone();
         let stored = s.window[0].stored.clone();
         drop(s);
+        self.saved_row_shown(st, 0);
         rec.borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);
         Ok(true)
@@ -1188,7 +1189,7 @@ impl Session {
             let key = self.row_key(&self.page_rec(st))?;
             if !self.in_window(st, &key) {
                 self.populate_window(st)?;
-            } else {
+            } else if !self.arrive_on_saved_row(st, &key) {
                 // A row of the window shows the buffer OnAfterGetRecord left, as long as the stored
                 // row is still the one that buffer was made from.
                 let rec = self.page_rec(st);
@@ -1312,10 +1313,7 @@ impl Session {
             }
         }
         // Leaving a row saves it.
-        let saves_row = {
-            let s = st.borrow();
-            s.cursor == Cursor::Row && s.dirty && !s.draft
-        } && !Self::same_values(&self.page_rec(st).borrow().fields, &self.page_xrec_fields(st));
+        let saves_row = self.leaves_edited_row(st);
         let anchor = st.borrow_mut().take_after_new();
         let writes = self.write_mark();
         let (left, origin) = self.traced(st, |s| s.leave_row(st, how));
@@ -1341,6 +1339,9 @@ impl Session {
         }
         if let Left::Stay = left {
             return Ok(Value::Boolean(false));
+        }
+        if saves_row {
+            self.note_row_saved_on_leave(st)?;
         }
         // A new line saved in the middle of a list: Next() goes to the row below the one it was
         // started under, not to the row after its own key (corpus
@@ -1824,6 +1825,7 @@ impl Session {
         let rec = self.page_rec(st);
         let held = st.borrow().window.iter().position(|w| Self::same_key(&w.key, want));
         if let Some(i) = held {
+            self.saved_row_shown(st, i);
             let shown = st.borrow().window[i].shown.clone();
             rec.borrow_mut().fields = shown.into();
             self.set_xrec(st);
@@ -2070,7 +2072,11 @@ impl Session {
             return Ok(Value::Boolean(true));
         }
         let off_new_line = self.off_new_line_pinned(st, PageMethod::GoToKey)?;
+        let saves_row = self.leaves_edited_row(st);
         self.save_row(st)?;
+        if saves_row {
+            self.note_row_saved_on_leave(st)?;
+        }
         // The cursor leaves the new row: the row it was started below no longer decides where Next goes.
         st.borrow_mut().take_after_new();
         let rec = self.page_rec(st);

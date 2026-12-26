@@ -464,10 +464,11 @@ const ISSUE_8285_NEIGHBORS: &str = include_str!("../fixtures/outside-fb/Issue828
 /// The corpus probe of issue 8285 (pinned: corpus:"LT NS Tests") and the reporter's
 /// repro: `CurrPage.SaveRecord()` then `CurrPage.Update(false)`, and `CurrPage.Update(true)`, on the new line the table field
 /// inserted, also on the host with a CardPart FactBox. Every test passes: the probe's with no assumption, the repro's (whose code
-/// is not the probe's) under list-new-line-save-record-repro.
+/// is not the probe's) under list-new-line-save-record-repro. The two tests that leave the saved line with Previous and come back with
+/// Next also carry list-row-saved-on-leave-shown.
 #[test]
 fn issue_8285_save_record_and_update_true_land_on_the_row() {
-    use al_builtins::assumptions::Assumption::ListNewLineSaveRecordRepro;
+    use al_builtins::assumptions::Assumption::{ListNewLineSaveRecordRepro, ListRowSavedOnLeaveShown};
     for (src, codeunit, want) in [
         (ISSUE_8285_PROBE, "LT NS Tests", vec![]),
         (
@@ -479,7 +480,13 @@ fn issue_8285_save_record_and_update_true_land_on_the_row() {
         let o = assert_stub_outcomes(src, codeunit);
         let bad: Vec<_> = o
             .iter()
-            .filter(|(_, r, marks)| *r != Outcome::Pass || *marks != want)
+            .filter(|(name, r, marks)| {
+                let mut want = want.clone();
+                if name.starts_with("ListNewLine_PartHost_") && name.ends_with("_RowBefore_PartFollowsTheLine") {
+                    want.push(ListRowSavedOnLeaveShown);
+                }
+                *r != Outcome::Pass || *marks != want
+            })
             .collect();
         assert!(!o.is_empty() && bad.is_empty(), "{codeunit}: {bad:#?}");
     }

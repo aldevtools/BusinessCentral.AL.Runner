@@ -958,6 +958,8 @@ pub struct PageState {
     /// The fields the page's server-side Rec still has after the test client moved onto a row it holds without running a read
     /// trigger (`Session::note_server_row_lag`): a procedure called through a held `Page` variable reads this row.
     pub server_lag: Option<Vec<Value>>,
+    /// The rows a move saved: key, and the values the window row holds since then (`saved_row_shown.rs`).
+    pub rows_saved_on_leave: Vec<(Vec<Value>, Vec<Value>)>,
     /// The key of the row a `Next` that started `server_lag` just moved onto, on the page `held_row_page_pinned` names, and
     /// the store's write mark then (`next_held_row_read`). Any other call on the page or its controls clears it.
     pub next_held_row: Option<(Vec<Value>, (i64, u64))>,

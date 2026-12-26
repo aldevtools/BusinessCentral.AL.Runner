@@ -108,6 +108,7 @@ impl Session {
             (s.window[left_on].shown.clone(), s.window[left_on].stored.clone())
         };
         let rec = self.page_rec(st);
+        self.saved_row_shown(st, left_on);
         rec.borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);
         Ok(false)
@@ -167,6 +168,7 @@ impl Session {
                     }
                     (s.window[0].shown.clone(), s.window[0].stored.clone())
                 };
+                self.saved_row_shown(st, 0);
                 self.page_rec(st).borrow_mut().fields = shown.into();
                 self.set_xrec_fields(st, stored);
                 Some(true)
@@ -299,6 +301,7 @@ impl Session {
             });
             (s.window[0].shown.clone(), s.window[0].stored.clone())
         };
+        self.saved_row_shown(st, 0);
         self.page_rec(st).borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);
         Ok(true)
@@ -377,6 +380,7 @@ impl Session {
             }
             (s.window[last].shown.clone(), s.window[last].stored.clone())
         };
+        self.saved_row_shown(st, last);
         rec.borrow_mut().fields = shown.into();
         self.set_xrec_fields(st, stored);
         Ok(true)
