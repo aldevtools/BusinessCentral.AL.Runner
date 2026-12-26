@@ -592,7 +592,9 @@ fn needed(
             continue;
         }
         let value = p.value_text();
-        let Some(ty) = dynamic_type_of(&name, &value) else { continue };
+        let Some(ty) = dynamic_type_of(&name, &value) else {
+            continue;
+        };
         if !is_literal(ty, &value) {
             out.push((
                 name.to_ascii_lowercase(),

@@ -810,7 +810,7 @@ impl Session {
     /// The global slots the property `name` (an Editable or Enabled expression) of control `idx` reads, when the control is the
     /// page's own and the expression is made of the page's variables, constants and operators only (`Editable =
     /// SequenceEditable`, `Enabled = not Locked`); `None` for any other expression. A `ShowMandatory` expression may also
-    /// read fields of the record, which holds the row asked about (corpus:"PGC ShowMand Tests" Worksheet operators).
+    /// read fields of the record, which holds the row asked about (corpus-pr2872:"PGC ShowMand Tests" Worksheet operators).
     pub(crate) fn prop_global_slots(&self, st: &St, idx: usize, name: &str) -> Option<Vec<usize>> {
         fn slots(e: &ir::Expr, fields: bool, out: &mut Vec<usize>) -> bool {
             match e {

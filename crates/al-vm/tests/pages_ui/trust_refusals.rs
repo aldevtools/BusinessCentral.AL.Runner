@@ -49,7 +49,8 @@ codeunit 69992 C
 }
 
 /// corpus:"LT P119 HideValue Tests"/P119_HideValue: `HideValue = <variable>` hides the value, so HideValue is
-/// evaluated like Visible, Editable and Enabled. Another boolean property written as an expression is refused, not read as false.
+/// evaluated like Visible, Editable and Enabled. A ShowMandatory expression is evaluated too (corpus-pr2872:"PGC ShowMand Tests"
+/// `VarCtl`, assumption `computed-show-mandatory`).
 #[test]
 fn a_boolean_control_property_written_as_an_expression_is_evaluated_or_refused() {
     let src = r#"
@@ -88,7 +89,7 @@ codeunit 69995 C
 "#;
     assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "F")), "[]");
     assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "G")), "Yes");
-    refused(al_testkit::run_in(src, "C", "H"), "showmandatory");
+    assert_eq!(al_testkit::text(al_testkit::run_in(src, "C", "H")), "Yes");
 }
 
 /// corpus:"LT X Table Props Tests"/OptionCaptionML_Field_CaptionPerLanguage: a page control shows the session language's entry of its table
