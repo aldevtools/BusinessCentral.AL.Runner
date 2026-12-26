@@ -212,3 +212,63 @@ fn the_last_error_after_a_swallowed_close_error_is_not_read() {
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+const CLOSED_BY_CODE: &str = r#"
+table 50500 "W Row" { LookupPageId = "W List"; fields { field(1; Code; Code[10]) { } field(2; Txt; Text[10]) { } } keys { key(PK; Code) { } } }
+table 50501 "W Host" { fields { field(1; Code; Code[10]) { } field(3; Plain; Code[10]) { TableRelation = "W Row"; }
+    field(4; Cond; Code[10]) { TableRelation = if (Code = const('H')) "W Row"; }
+    field(5; Two; Code[10]) { TableRelation = if (Code = const('X')) "W Host" else "W Row"; } field(6; Sub; Code[10]) { TableRelation = "W Sub"; } }
+  keys { key(PK; Code) { } } }
+table 50502 "W Sub" { LookupPageId = "W Sub List"; fields { field(1; Code; Code[10]) { } } keys { key(PK; Code) { } } }
+page 50500 "W List" { PageType = List; SourceTable = "W Row";
+  layout { area(Content) { repeater(R) { field(Code; Rec.Code) { } field(Txt; Rec.Txt) { trigger OnValidate() begin if Rec.Txt = 'X' then CurrPage.Close(); end; } } } }
+  actions { area(Processing) { action(JustClose) { trigger OnAction() begin CurrPage.Close(); end; }
+    action(WorkClose) { trigger OnAction() begin N += 1; CurrPage.Close(); end; } } } var N: Integer; }
+page 50502 "W Sub List" { PageType = List; SourceTable = "W Sub"; layout { area(Content) { repeater(R) { field(Code; Rec.Code) { } } } }
+  actions { area(Processing) { action(JustClose) { trigger OnAction() begin CurrPage.Close(); end; } } } }
+page 50501 "W Card" { PageType = Card; SourceTable = "W Host"; layout { area(Content) { field(Plain; Rec.Plain) { } field(Cond; Rec.Cond) { }
+  field(Two; Rec.Two) { } field(Sub; Rec.Sub) { } } } }
+codeunit 50503 "W Subscriber" { [EventSubscriber(ObjectType::Page, Page::"W Sub List", 'OnBeforeActionEvent', 'JustClose', false, false)]
+  local procedure Before(var Rec: Record "W Sub") begin end; }
+"#;
+
+// A lookup writes the row its page shows without an OK only from a relation without a condition, and only where the handler
+// returned or the action's whole body is `CurrPage.Close()`; no cell measures the others, which leave the field as before.
+#[test]
+fn a_lookup_closed_by_other_code_or_from_a_conditional_relation_leaves_the_field() {
+    let shapes = [
+        ("PlainRet", "Plain", "", true),
+        ("PlainJust", "Plain", "P.JustClose.Invoke();", true),
+        ("PlainWork", "Plain", "P.WorkClose.Invoke();", false),
+        ("PlainValid", "Plain", "P.Txt.SetValue('X');", false),
+        ("CondRet", "Cond", "", false),
+        ("CondJust", "Cond", "P.JustClose.Invoke();", false),
+        ("TwoRet", "Two", "", false),
+        ("TwoJust", "Two", "P.JustClose.Invoke();", false),
+        ("SubJust", "Sub", "P.JustClose.Invoke();", false),
+    ];
+    let tests: String = shapes
+        .iter()
+        .map(|(name, field, act, _)| {
+            let list = if *field == "Sub" { "W Sub List" } else { "W List" };
+            format!(
+                "[Test] [HandlerFunctions('{name}H')] procedure {name}() var H: Record \"W Host\"; R: Record \"W Row\"; S: Record \"W Sub\"; P: TestPage \"W Card\"; begin
+                   H.DeleteAll(); R.DeleteAll(); S.DeleteAll(); H.Code := 'H'; H.Insert(); R.Code := 'B'; R.Insert(); S.Code := 'B'; S.Insert();
+                   P.OpenEdit(); P.GoToKey('H'); P.{field}.Lookup(); Error('v=%1', P.{field}.Value()); end;
+                 [ModalPageHandler] procedure {name}H(var P: TestPage \"{list}\") begin P.GoToKey('B'); {act} end;\n"
+            )
+        })
+        .collect();
+    let src = format!("{CLOSED_BY_CODE}\ncodeunit 50510 T {{ Subtype = Test;\n{tests} }}");
+    let answers = al_testkit::outcomes_and_marks_alone_in(&src, "T");
+    for ((name, _, _, written), (_, outcome, marks)) in shapes.iter().zip(answers) {
+        let want = if *written { "v=B" } else { "v=" };
+        let text = format!("{outcome:?}");
+        let flagged = marks.contains(&al_builtins::assumptions::Assumption::ModalBuiltinOkCancelShapes);
+        assert!(
+            text.contains(&format!("{want}\\n")) || text.contains(&format!("{want}\"")),
+            "{name}: {text}"
+        );
+        assert_eq!(flagged, *written, "{name}");
+    }
+}

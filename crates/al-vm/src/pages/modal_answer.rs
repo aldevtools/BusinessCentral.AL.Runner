@@ -3,6 +3,7 @@
 //! what the page shows (`modal_builtin_found`); the `Action` it returns (`close_action`, `unattended_action`); and the record
 //! the caller gets back (`note_left_record`, `hand_back_selection`).
 
+use super::relation_lookup_close::RelationClose;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::record_fields::Fields;
@@ -641,19 +642,24 @@ impl Session {
     }
 
     /// Whether a TableRelation lookup writes the row its page `related` shows into the field: on LookupOK; from a plain field of a
-    /// Card (`from_card`) only while that row is still stored, and then also when the handler invoked nothing, although the page
-    /// reports LookupCancel.
+    /// Card (`from_card`) only while that row is still stored, and then also when the handler invoked nothing or an action that only
+    /// closes the page, although the page reports LookupCancel. Measured for a relation without a condition; the lookup of any
+    /// other one (`relation`) writes as before.
     pub(super) fn relation_row_written(
         &mut self,
         related: &St,
         from_card: bool,
+        relation: &[ir::RelationArm],
         outcome: &Value,
     ) -> Result<bool, Signal> {
         let ok = Self::action_is(outcome, "LookupOK");
         let (switched, on_row, left_alone) = {
             let s = related.borrow();
-            let platform = s.relation_close == Some(relation_lookup_close::RelationClose::Platform);
-            let left_alone = platform && !s.open && Self::action_is(outcome, "LookupCancel");
+            let without_ok = matches!(
+                s.relation_close,
+                Some(RelationClose::Platform | RelationClose::ClosingAction)
+            );
+            let left_alone = without_ok && !s.open && Self::action_is(outcome, "LookupCancel");
             (
                 s.lookup != s.opened_as_lookup(),
                 s.cursor == Cursor::Row && !s.draft,
@@ -662,7 +668,11 @@ impl Session {
         };
         // The answer without the measured cells: a page whose OnOpenPage switched the mode off reads OK as plain OK.
         let earlier = ok && !switched;
-        let written = if !from_card || !self.modal_record_rule(related) {
+        let unconditional =
+            matches!(relation, [arm] if arm.conditions.is_empty() && arm.wheres.as_ref().is_some_and(Vec::is_empty));
+        let written = if !unconditional {
+            earlier
+        } else if !from_card || !self.modal_record_rule(related) {
             ok
         } else if on_row && (ok || left_alone) {
             let row = self.page_rec(related);

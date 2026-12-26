@@ -228,7 +228,7 @@ impl Session {
         };
         let confirmed = match self.relation_pick_written(&related, &outcome) {
             Some(written) => written,
-            None => self.relation_row_written(&related, from_card, &outcome)?,
+            None => self.relation_row_written(&related, from_card, &field.relation_arms, &outcome)?,
         };
         if !confirmed {
             return Ok(Value::Null);
