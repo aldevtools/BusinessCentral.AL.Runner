@@ -489,10 +489,16 @@ impl Session {
         probe.borrow_mut().filters.clear();
         let mut pk = table.primary_key(&rec.borrow().fields);
         self.ret_used = true;
-        Ok(match self.record_op(RecordOp::Get, &probe, &mut pk)? {
-            Value::Boolean(true) => Some(probe.borrow().fields.to_vec()),
-            _ => None,
-        })
+        self.look_up_past_early_stored(
+            table.object,
+            |s| {
+                Ok(match s.record_op(RecordOp::Get, &probe, &mut pk)? {
+                    Value::Boolean(true) => Some(probe.borrow().fields.to_vec()),
+                    _ => None,
+                })
+            },
+            |row| table.primary_key(row),
+        )
     }
 
     /// A new record on the page: xRec stays on the row the cursor was on, Rec starts from the table's

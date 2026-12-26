@@ -9,6 +9,9 @@
 //! note ends where the edit was stored before (`early_store_ends`); after a Commit or a rollback in between the two differ for
 //! good, so its end takes the assumption too.
 //!
+//! A lookup of one row by its primary key that the runner makes itself (`stored_row`) sees the noted row only when it answers
+//! with that row: New() on another part of the same table asks for the new row's key.
+//!
 //! The edited or new row of another part leaves the same note, kept by that part: the runner stored it before at the next
 //! write into another part (`save_sibling_parts`) or at Close. A call on that part other than a field read takes the assumption.
 //!
@@ -24,6 +27,8 @@ use al_builtins::builtin_id::BuiltinId;
 pub(crate) struct EarlyStoredHost {
     host: std::rc::Weak<RefCell<PageState>>,
     table: u32,
+    /// The primary key of the stored row.
+    key: Vec<Value>,
     assumption: Assumption,
     /// The write transaction the row went into (`Tx::ended`), and whether the save opened it.
     transaction: u64,
@@ -57,11 +62,14 @@ impl Session {
             return Ok(());
         }
         let rec = self.page_rec(row);
-        let table = self.table(&rec)?.object;
+        let table = self.table(&rec)?;
+        let key = table.primary_key(&rec.borrow().fields);
+        let table = table.object;
         let transaction = self.tx.ended;
         self.pages.early_stored_hosts.push(EarlyStoredHost {
             host: Rc::downgrade(row),
             table,
+            key,
             assumption,
             transaction,
             opened,
@@ -77,6 +85,29 @@ impl Session {
                 assume(n.assumption);
             }
         }
+    }
+
+    /// Runs `look`, the runner's own lookup of one row by its primary key, and takes the assumption of a noted row only when
+    /// that row is the answer (`key_of` gives the primary key of an answer).
+    pub(super) fn look_up_past_early_stored(
+        &mut self,
+        table: u32,
+        look: impl FnOnce(&mut Self) -> Result<Option<Vec<Value>>, Signal>,
+        key_of: impl FnOnce(&[Value]) -> Vec<Value>,
+    ) -> Result<Option<Vec<Value>>, Signal> {
+        // A Get runs no AL code, so no note is added meanwhile.
+        let notes = std::mem::take(&mut self.pages.early_stored_hosts);
+        let found = look(self);
+        self.pages.early_stored_hosts = notes;
+        if let Ok(Some(row)) = &found {
+            let key = key_of(row);
+            for n in &self.pages.early_stored_hosts {
+                if n.table == table && Self::same_values(&n.key, &key) {
+                    assume(n.assumption);
+                }
+            }
+        }
+        found
     }
 
     /// AL code calls builtin `id` (`None`: a DotNet member).

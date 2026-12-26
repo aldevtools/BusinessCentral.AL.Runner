@@ -83,6 +83,20 @@ page 50873 "ESH Card"
     }
 }
 
+page 50874 "ESH Two Parts"
+{
+    PageType = Card;
+    SourceTable = "ESH Host";
+    layout
+    {
+        area(Content)
+        {
+            part(A; "ESH Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+            part(B; "ESH Lines") { ApplicationArea = All; SubPageLink = "Doc No." = field("No."); }
+        }
+    }
+}
+
 codeunit 50871 C
 {
     local procedure Seed()
@@ -216,6 +230,34 @@ codeunit 50871 C
         exit(Stored());
     end;
 
+    local procedure Lines(): Text
+    var Line: Record "ESH Line"; Out: Text;
+    begin
+        if Line.FindSet() then
+            repeat Out += Format(Line."Line No.") + ':' + Format(Line.Amount) + ' '; until Line.Next() = 0;
+        exit(Out);
+    end;
+
+    procedure PartRowOtherKey(): Text
+    var P: TestPage "ESH Two Parts";
+    begin
+        Seed();
+        P.OpenEdit(); P.A.GoToKey('H1', 20); P.A.Amount.SetValue(5);
+        P.B.New(); P.B.Amount.SetValue(7);
+        P.Close();
+        exit(Lines());
+    end;
+
+    procedure PartRowOfTheNewKey(): Text
+    var P: TestPage "ESH Two Parts";
+    begin
+        Seed();
+        P.OpenEdit(); P.A.New(); P.A.Amount.SetValue(5);
+        P.B.New();
+        P.Close();
+        exit(Lines());
+    end;
+
     local procedure LeaveOpen()
     var P: TestPage "ESH Document";
     begin
@@ -265,15 +307,20 @@ codeunit 50871 C
 
 /// `routine` of codeunit C answers `stored`, and takes the assumption exactly when `flagged`.
 fn check(routine: &str, stored: &str, flagged: bool) {
+    check_id(
+        Assumption::LinkedPartCallSavesHostEdit,
+        routine,
+        stored,
+        flagged,
+    );
+}
+
+fn check_id(id: Assumption, routine: &str, stored: &str, flagged: bool) {
     assumptions::clear_hits();
     let out = al_testkit::run_in(SRC, "C", routine).map(|v| text(Ok(v)));
     let hits = assumptions::take_hits();
     assert_eq!(out.expect("runs"), stored, "{routine}");
-    assert_eq!(
-        hits.contains(&Assumption::LinkedPartCallSavesHostEdit),
-        flagged,
-        "{routine}: {hits:?}"
-    );
+    assert_eq!(hits.contains(&id), flagged, "{routine}: {hits:?}");
 }
 
 /// Nothing looks at the host's rows before the runner stored the edit anyway: corpus:"LT AH Part Tests"/DocumentHost_HeaderEditAndPartEdit.
@@ -308,4 +355,13 @@ fn the_row_of_a_page_left_open_takes_the_assumption() {
 fn a_save_that_does_more_than_store_the_row_takes_the_assumption_at_once() {
     check("FieldReadStores", "new/0", true);
     check("SaveRunsCode", "new", true);
+}
+
+/// The row another part's first call stored is looked at by New() there, which asks for a row with the new row's key: only a
+/// stored row with that key answers it (corpus:"LT UJ Tests"/UJ_SubPageLink_ConstEnum_NewRow types line 9, asks for line 0).
+#[test]
+fn a_part_row_stored_early_takes_the_assumption_only_when_it_can_be_seen() {
+    let id = Assumption::FirstPartCallStoresPendingRow;
+    check_id(id, "PartRowOtherKey", "0:7 10:0 20:5 ", false);
+    check_id(id, "PartRowOfTheNewKey", "0:5 10:0 20:0 ", true);
 }
