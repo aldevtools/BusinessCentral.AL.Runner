@@ -2226,7 +2226,8 @@ fn the_rgba_replace_keeps_every_mark_of_rendered_content() {
 
 // ---- The formatting state the sidecar started with (al-runner pull request 9427, review round 1) ----------------------
 
-const LONG_TIME: &str = "h:mm:ss\u{202F}tt";
+/// The start culture's pattern: BC's plain space (corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture).
+const LONG_TIME: &str = "h:mm:ss tt";
 
 fn current_format(sess: &mut dyn DotNetSession) -> DotNetTarget {
     let culture = sess
@@ -2248,7 +2249,7 @@ fn the_formatting_is_at_start_until_al_changes_the_culture_or_its_formats_and_ag
     assert!(sess.formatting_at_start(), "a fresh process");
     let format = current_format(&mut *sess);
     let pattern = sess.get_property(format.clone(), "LongTimePattern").unwrap().value;
-    assert_eq!(pattern, DotNetValue::Str(LONG_TIME.into()), "ICU's en-US");
+    assert_eq!(pattern, DotNetValue::Str(LONG_TIME.into()), "BC's en-US");
     sess.set_property(format.clone(), "LongTimePattern", DotNetValue::Str("HH:mm:ss".into()))
         .unwrap();
     assert!(!sess.formatting_at_start(), "a format set in place");
@@ -2271,6 +2272,25 @@ fn the_formatting_is_at_start_until_al_changes_the_culture_or_its_formats_and_ag
     assert!(!sess.formatting_at_start(), "another culture object, even an en-US one");
     sess.set_property(culture_type, "CurrentCulture", start).unwrap();
     assert!(sess.formatting_at_start(), "the start culture set back");
+    sess.close();
+}
+
+/// Only the current culture has BC's plain space: the UI culture is an object of its own and keeps ICU's U+202F, which no
+/// corpus test measures.
+#[test]
+fn the_ui_culture_keeps_the_space_of_icu() {
+    let Some(h) = host() else { return };
+    let mut sess = h.open_session(&DotNetSessionConfig::default());
+    let ui = sess
+        .get_property(st("System.Globalization.CultureInfo"), "CurrentUICulture")
+        .unwrap();
+    let format = sess
+        .get_property(DotNetTarget::Instance(handle_of(&ui)), "DateTimeFormat")
+        .unwrap();
+    let pattern = sess
+        .get_property(DotNetTarget::Instance(handle_of(&format)), "LongTimePattern")
+        .unwrap();
+    assert_eq!(pattern.value, DotNetValue::Str("h:mm:ss\u{202F}tt".into()));
     sess.close();
 }
 

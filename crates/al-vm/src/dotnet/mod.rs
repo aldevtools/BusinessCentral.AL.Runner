@@ -9,7 +9,6 @@
 mod blob_stream;
 mod blob_stream_position;
 pub mod compression;
-mod datetime_text;
 mod drawing;
 mod exception_frames;
 mod generic_dictionary;
@@ -811,7 +810,6 @@ impl Session {
                 one_accessor::gate(r.streams.walked, walk, &shown)?;
                 let v = self.apply_reply(r, &book, &places, &shown, f)?;
                 gzip_read::note_stream_reader(&clr_type, &member, &recv, &values, &v);
-                let v = self.datetime_reply_text(&target, kind, &member, &values, v);
                 if let Err(why) = self.workbook_effects(&target, &member, open_workbook, &v) {
                     return unsupported(format!("DotNet {shown}: {why} (ADR-056)"));
                 }

@@ -23,10 +23,11 @@ public static class Program
         // The oracle's invariant (ADR-014 section 9): culture en-US. The time zone (UTC) and the
         // cleared environment come from the parent when it starts this process.
         var culture = new CultureInfo("en-US");
+        var uiCulture = new CultureInfo("en-US");
         CultureInfo.DefaultThreadCurrentCulture = culture;
-        CultureInfo.DefaultThreadCurrentUICulture = culture;
+        CultureInfo.DefaultThreadCurrentUICulture = uiCulture;
         CultureInfo.CurrentCulture = culture;
-        CultureInfo.CurrentUICulture = culture;
+        CultureInfo.CurrentUICulture = uiCulture;
         // BC's server answers the Windows and DOS code pages (1252, 850, 437) by number and by name; .NET 8 has them only
         // through this provider (part of the shared framework, no NuGet). Pinned by corpus
         // tests/al-language-onprem-dotnet/dotnet/dotnet/RaEncodingCodePages.al:115, :131, :244.
@@ -49,6 +50,12 @@ public static class Program
         }
         else
         {
+            // BC's session culture has a plain space before AM and PM, where the data of .NET's ICU has U+202F
+            // (corpus:"LT DotNet DtAmPmSpace"/AmPm_ObjectNowAndCulture, current_longtimepattern and
+            // current_shorttimepattern). A culture object AL code makes keeps U+202F (en-US_longtimepattern there), and so
+            // does the UI culture here, an object of its own: its patterns are not pinned.
+            culture.DateTimeFormat.LongTimePattern = "h:mm:ss tt";
+            culture.DateTimeFormat.ShortTimePattern = "h:mm tt";
             var server = new Server();
             handle = server.Handle;
             failureOf = server.FailureOf;

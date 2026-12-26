@@ -71,7 +71,7 @@ public sealed class SessionGuard
     }
 
     /// The current culture is the object of a process that just answered `hello` and its date and time formats have their
-    /// values of then (the `formatting` request; al-vm `dotnet/datetime_text.rs` reads it).
+    /// values of then (the `formatting` request).
     public bool FormattingAtStart() => ReferenceEquals(CultureInfo.CurrentCulture, culture) && FormatsAtStart();
 
     bool FormatsAtStart() => Formats(culture).SequenceEqual(formats);

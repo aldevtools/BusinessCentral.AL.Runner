@@ -1,0 +1,402 @@
+// The space before AM and PM in .NET texts: every reader of the session's .NET culture beside the forms of
+// corpus:"LT DotNet DtAmPmSpace", and the culture objects that must keep .NET's own U+202F.
+dotnet
+{
+    assembly("mscorlib")
+    {
+        type("System.DateTime"; NbDt) { }
+        type("System.DateTimeOffset"; NbOff) { }
+        type("System.String"; NbStr) { }
+        type("System.Threading.Thread"; NbThread) { }
+        type("System.Globalization.CultureInfo"; NbCi) { }
+        type("System.Globalization.DateTimeFormatInfo"; NbDfi) { }
+    }
+}
+
+codeunit 77300 "Nb AmPm Facts"
+{
+    // The text with U+202F written as #.
+    procedure Spell(S: Text) R: Text
+    var
+        i: Integer;
+        C: Integer;
+    begin
+        for i := 1 to StrLen(S) do begin
+            C := S[i];
+            if C = 8239 then
+                R += '#'
+            else
+                R += CopyStr(S, i, 1);
+        end;
+    end;
+
+    procedure Narrow(S: Text) R: Text
+    var
+        N: Text[1];
+    begin
+        N[1] := 8239;
+        exit(ConvertStr(S, '#', N));
+    end;
+
+    procedure ThreePm(): Text
+    var
+        Dn: DotNet NbDt;
+    begin
+        Dn := Dn.DateTime(2023, 1, 15, 15, 4, 5);
+        exit(Spell(Dn.ToString() + '|' + Dn.ToString('t')));
+    end;
+
+    procedure Want(Is: Text; Expected: Text)
+    begin
+        if Is <> Expected then
+            Error('is [%1], expected [%2]', Is, Expected);
+    end;
+}
+
+codeunit 77301 "Nb AmPm Log"
+{
+    SingleInstance = true;
+
+    var
+        Line: Text;
+
+    procedure Add(S: Text)
+    begin
+        Line += S + ';';
+    end;
+
+    procedure Take() R: Text
+    begin
+        R := Line;
+        Line := '';
+    end;
+}
+
+codeunit 77302 "Nb AmPm Run"
+{
+    trigger OnRun()
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+    begin
+        Log.Add(F.ThreePm());
+    end;
+}
+
+report 77303 "Nb AmPm No Region"
+{
+    ProcessingOnly = true;
+    UseRequestPage = false;
+
+    trigger OnPreReport()
+    begin
+        Log.Add(F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+}
+
+report 77304 "Nb AmPm Request"
+{
+    ProcessingOnly = true;
+
+    dataset
+    {
+        dataitem(Row; Integer)
+        {
+            DataItemTableView = where(Number = const(1));
+        }
+    }
+
+    requestpage
+    {
+        trigger OnOpenPage()
+        begin
+            Log.Add(F.ThreePm());
+        end;
+    }
+
+    procedure Show(): Text
+    begin
+        exit(F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+}
+
+page 77306 "Nb AmPm Page"
+{
+    trigger OnOpenPage()
+    begin
+        Log.Add(F.ThreePm());
+    end;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+}
+
+codeunit 77310 "Nb AmPm Tests"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+        Log: Codeunit "Nb AmPm Log";
+
+    [Test]
+    procedure Session_ToString()
+    begin
+        F.Want(F.ThreePm(), '1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [Test]
+    procedure CodeunitRun_ToString()
+    begin
+        Codeunit.Run(Codeunit::"Nb AmPm Run");
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    procedure Page_ToString()
+    var
+        P: TestPage "Nb AmPm Page";
+    begin
+        P.OpenView();
+        P.Close();
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    procedure Report_NoRegion_ToString()
+    begin
+        Report.Run(Report::"Nb AmPm No Region", false);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestOk')]
+    procedure RequestPage_ReportRun_ToString()
+    begin
+        Report.Run(Report::"Nb AmPm Request", true);
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [Test]
+    [HandlerFunctions('RequestOk')]
+    procedure RequestPage_RunRequestPage_ToString()
+    begin
+        Report.RunRequestPage(Report::"Nb AmPm Request");
+        F.Want(Log.Take(), '1/15/2023 3:04:05 PM|3:04 PM;');
+    end;
+
+    [RequestPageHandler]
+    procedure RequestOk(var P: TestRequestPage "Nb AmPm Request")
+    begin
+        P.OK().Invoke();
+    end;
+
+    [Test]
+    procedure ReportVariable_Procedure_ToString()
+    var
+        R: Report "Nb AmPm Request";
+    begin
+        F.Want(R.Show(), '1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [Test]
+    procedure Language1031_ToString()
+    var
+        Saved: Integer;
+        R: Text;
+    begin
+        Saved := GlobalLanguage();
+        GlobalLanguage(1031);
+        R := F.ThreePm();
+        GlobalLanguage(Saved);
+        F.Want(R, '1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+
+    [Test]
+    procedure CurrentCulture_Patterns()
+    var
+        C: DotNet NbCi;
+        D: DotNet NbDfi;
+    begin
+        C := C.CurrentCulture;
+        D := C.DateTimeFormat;
+        F.Want(F.Spell(D.LongTimePattern + '|' + D.ShortTimePattern + '|' + D.FullDateTimePattern), 'h:mm:ss tt|h:mm tt|dddd, MMMM d, yyyy h:mm:ss tt');
+    end;
+
+    [Test]
+    procedure CurrentCulture_DateAndNumberFormats()
+    var
+        C: DotNet NbCi;
+    begin
+        C := C.CurrentCulture;
+        F.Want(F.Spell(C.Name + '|' + C.DateTimeFormat.LongDatePattern + '|' + C.DateTimeFormat.ShortDatePattern + '|' + C.NumberFormat.NumberGroupSeparator + C.NumberFormat.NumberDecimalSeparator), 'en-US|dddd, MMMM d, yyyy|M/d/yyyy|,.');
+    end;
+
+    [Test]
+    procedure CurrentInfo_Pattern()
+    var
+        D: DotNet NbDfi;
+    begin
+        F.Want(F.Spell(D.CurrentInfo.LongTimePattern), 'h:mm:ss tt');
+    end;
+
+    [Test]
+    procedure CurrentCultureClone_ToString()
+    var
+        C: DotNet NbCi;
+        Dn: DotNet NbDt;
+    begin
+        Dn := Dn.DateTime(2023, 1, 15, 15, 4, 5);
+        C := C.CurrentCulture.Clone();
+        F.Want(F.Spell(Dn.ToString(C)), '1/15/2023 3:04:05 PM');
+    end;
+
+    [Test]
+    procedure DefaultThreadCurrentCulture_ToString()
+    var
+        C: DotNet NbCi;
+        Dn: DotNet NbDt;
+    begin
+        Dn := Dn.DateTime(2023, 1, 15, 15, 4, 5);
+        C := C.DefaultThreadCurrentCulture;
+        F.Want(F.Spell(Dn.ToString(C)), '1/15/2023 3:04:05 PM');
+    end;
+
+    [Test]
+    procedure ThreadCurrentCulture_ToString()
+    var
+        T: DotNet NbThread;
+        C: DotNet NbCi;
+        Dn: DotNet NbDt;
+    begin
+        Dn := Dn.DateTime(2023, 1, 15, 15, 4, 5);
+        C := T.CurrentThread.CurrentCulture;
+        F.Want(F.Spell(Dn.ToString(C)), '1/15/2023 3:04:05 PM');
+    end;
+
+    [Test]
+    procedure Offset_ToString()
+    var
+        Dn: DotNet NbDt;
+        O: DotNet NbOff;
+    begin
+        Dn := Dn.DateTime(2023, 1, 15, 15, 4, 5);
+        O := O.DateTimeOffset(Dn);
+        F.Want(CopyStr(F.Spell(O.ToString()), 1, 20), '1/15/2023 3:04:05 PM');
+    end;
+
+    [Test]
+    procedure Parse_PlainAndNarrow()
+    var
+        Dn: DotNet NbDt;
+        R: Text;
+    begin
+        Dn := Dn.Parse('1/15/2023 3:04:05 PM');
+        R := Dn.ToString('HH:mm:ss');
+        Dn := Dn.Parse(F.Narrow('1/15/2023 3:04:05#PM'));
+        F.Want(R + '|' + Dn.ToString('HH:mm:ss'), '15:04:05|15:04:05');
+    end;
+
+    [Test]
+    procedure ParseExact_CurrentCulture_Narrow()
+    var
+        C: DotNet NbCi;
+        Dn: DotNet NbDt;
+    begin
+        Dn := Dn.ParseExact(F.Narrow('1/15/2023 3:04#PM'), 'g', C.CurrentCulture);
+        F.Want(Dn.ToString('HH:mm:ss'), '15:04:00');
+    end;
+
+    [Test]
+    procedure CultureObject_KeepsNarrow()
+    var
+        C: DotNet NbCi;
+        Dn: DotNet NbDt;
+    begin
+        Dn := Dn.DateTime(2023, 1, 15, 15, 4, 5);
+        C := C.CultureInfo('en-US');
+        F.Want(F.Spell(Dn.ToString(C)), '1/15/2023 3:04:05#PM');
+    end;
+
+    [Test]
+    procedure GetCultureInfo_KeepsNarrow()
+    var
+        C: DotNet NbCi;
+        Dn: DotNet NbDt;
+    begin
+        Dn := Dn.DateTime(2023, 1, 15, 15, 4, 5);
+        C := C.GetCultureInfo('en-US');
+        F.Want(F.Spell(Dn.ToString(C)), '1/15/2023 3:04:05#PM');
+    end;
+
+    // The UI culture is not pinned: only its name is asserted, its time text is main's.
+    [Test]
+    procedure CurrentUICulture_Name()
+    var
+        C: DotNet NbCi;
+    begin
+        F.Want(C.CurrentUICulture.Name, 'en-US');
+    end;
+
+    // A culture object AL code makes has U+202F, also as the current culture.
+    [Test]
+    procedure SetNewUsCulture_KeepsNarrow()
+    var
+        C: DotNet NbCi;
+        Start: DotNet NbCi;
+        R: Text;
+    begin
+        Start := C.CurrentCulture;
+        C := C.CultureInfo('en-US');
+        C.CurrentCulture := C;
+        R := F.ThreePm();
+        C.CurrentCulture := Start;
+        F.Want(R, '1/15/2023 3:04:05#PM|3:04#PM');
+    end;
+
+    // The set culture counts, and setting the start object back brings the plain space back.
+    [Test]
+    procedure SetCulture_AndBack()
+    var
+        C: DotNet NbCi;
+        Start: DotNet NbCi;
+        R: Text;
+    begin
+        Start := C.CurrentCulture;
+        C := C.CultureInfo('de-DE');
+        C.CurrentCulture := C;
+        R := F.ThreePm();
+        C.CurrentCulture := Start;
+        F.Want(R + ';' + F.ThreePm(), '15.01.2023 15:04:05|15:04;1/15/2023 3:04:05 PM|3:04 PM');
+    end;
+}
+
+// The one test main does not run, in a codeunit of its own: main marks the tests after it as run after a refusal.
+codeunit 77311 "Nb AmPm Tests Refused"
+{
+    Subtype = Test;
+    TestPermissions = Disabled;
+
+    var
+        F: Codeunit "Nb AmPm Facts";
+
+    [Test]
+    procedure ParseExact_CurrentCulture_Plain()
+    var
+        C: DotNet NbCi;
+        Dn: DotNet NbDt;
+    begin
+        Dn := Dn.ParseExact('1/15/2023 3:04 PM', 'g', C.CurrentCulture);
+        F.Want(Dn.ToString('HH:mm:ss'), '15:04:00');
+    end;
+}
