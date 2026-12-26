@@ -860,7 +860,7 @@ pub fn read_planned(planned: Planned, req: &Request<'_>) -> Result<Loaded, Strin
         optional_missing: _,
         application_aggregate,
     } = planned;
-    let unsourced = unsourced_objects(&pool, &paths, &skipped, &order, req.source_build)?;
+    let unsourced = unsourced_objects(&pool, &paths, &skipped, &order, req.source_build, &mut notes)?;
     // The chosen `Application` aggregate is a listed app with no files whatever its package holds: a compiled package
     // whose symbols list no object ([`crate::empty`]) or the feed's `Application.Source.zip` (an `app.json` and a logo,
     // no `.al` file, no `SymbolReference.json`). BC publishes it as any other app: Published Application has its row
@@ -976,6 +976,7 @@ fn unsourced_objects(
     skipped: &[SelectError],
     order: &[usize],
     hint: Option<&str>,
+    notes: &mut Vec<String>,
 ) -> Result<al_ir::UnsourcedObjects, String> {
     let best = |id: &str, min: Version| {
         (0..pool.len())
@@ -1006,15 +1007,22 @@ fn unsourced_objects(
             continue;
         };
         let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let symbols = crate::package::read_symbol_file(&bytes, &vars_for(path, hint))
-            .map_err(|e| format!("{}: {e}", path.display()))?;
-        if let Some(objects) = symbols.and_then(|s| crate::symbols::listed_objects(&s)) {
-            out.packages.push(al_ir::UnsourcedPackage {
+        let listed = match crate::package::read_symbol_file(&bytes, &vars_for(path, hint)) {
+            Ok(None) => continue,
+            Ok(Some(symbols)) => crate::symbols::listed_objects(&symbols).ok_or("it is not a symbol file".into()),
+            Err(e) => Err(e.to_string()),
+        };
+        match listed {
+            Ok(objects) => out.packages.push(al_ir::UnsourcedPackage {
                 app_id: pool[i].id.clone(),
                 name: pool[i].name.clone(),
                 publisher: pool[i].publisher.clone(),
                 objects,
-            });
+            }),
+            Err(why) => notes.push(format!(
+                "{}: its SymbolReference.json cannot be read, so its object names are not known: {why}",
+                path.display()
+            )),
         }
     }
     Ok(out)
@@ -1619,6 +1627,45 @@ mod tests {
             .flat_map(|p| p.objects.iter().map(|o| o.name.as_str()))
             .collect();
         assert_eq!(names, ["V2"]);
+    }
+
+    /// A symbol file that cannot be unpacked, or that is not a symbol file, gives no names and a note; the run goes on.
+    #[test]
+    fn a_symbol_file_that_cannot_be_read_gives_no_names_and_a_note() {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = |id: &str| {
+            format!(
+                r#"<Package><App Id="{id}" Name="{id}" Publisher="Test" Version="1.0.0.0" /><Dependencies/></Package>"#
+            )
+        };
+        let damaged = Builder::new()
+            .add("NavxManifest.xml", manifest("damaged").as_bytes(), true)
+            .add_with_crc("SymbolReference.json", br#"{"Codeunits":[{"Id":1,"Name":"A"}]}"#, 0)
+            .finish();
+        std::fs::write(dir.path().join("damaged.app"), navx(&damaged)).unwrap();
+        let other = Builder::new()
+            .add("NavxManifest.xml", manifest("other").as_bytes(), true)
+            .add("SymbolReference.json", b"not json", true)
+            .finish();
+        std::fs::write(dir.path().join("other.app"), navx(&other)).unwrap();
+        let loaded = load_dependencies(&Request {
+            project: &project(&[("damaged", "damaged", "1.0.0.0"), ("other", "other", "1.0.0.0")]),
+            workspace_apps: &[],
+            search_dirs: &[dir.path().to_path_buf()],
+            missing: MissingPolicy::Skip,
+            source_build: None,
+            application_implies_dependencies: false,
+            lazy_sources: false,
+        })
+        .unwrap();
+        assert!(loaded.unsourced.is_empty(), "{:?}", loaded.unsourced);
+        for file in ["damaged.app", "other.app"] {
+            assert!(
+                loaded.notes.iter().any(|n| n.contains(file) && n.contains("object names are not known")),
+                "{file}: {:?}",
+                loaded.notes
+            );
+        }
     }
 
     #[test]
