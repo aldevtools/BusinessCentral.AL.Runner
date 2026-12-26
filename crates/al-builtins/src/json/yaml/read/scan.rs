@@ -1,6 +1,6 @@
 //! The tokens of a YAML text, cut the way a libyaml-style scanner cuts them. Every behavior here is measured by the cells
 //! of corpus PR 1530 (`tests/al-language/json/JsonYamlRemaining.al`, codeunit 79892), named after the group each cell
-//! belongs to, and by corpus PR @PR@ (`tests/al-language/json/json/JsonYamlReaderRules.al`, codeunit 77482, `ReadFromYaml_` in
+//! belongs to, and by corpus PR 2884 (`tests/al-language/json/json/JsonYamlReaderRules.al`, codeunit 77482, `ReadFromYaml_` in
 //! front of names like `Tab_BeforeNode`); an error is `YamlBadFormat` (`Fail::Bad`), a shape no cell measures is `Fail::Refuse`.
 
 use super::Fail;

@@ -7,7 +7,7 @@
 //! JSON (null forms, `(Collection)` keys, duplicate keys, %TAG resolution), and `tags.rs` owns what a
 //! tagged scalar or key reads as (int, float, bool, timestamp, null, str, percent escapes); it
 //! refuses the characters, tags and forms no probe measured. Its rules cite corpus PRs 1493, 1515,
-//! 1519, 1530 and @PR@ through the assumption `read-from-yaml-probed-shapes`, and PR 1549 through `read-
+//! 1519, 1530 and 2884 through the assumption `read-from-yaml-probed-shapes`, and PR 1549 through `read-
 //! from-yaml-final-shapes`, until they are pinned. Entry points: `read_from_yaml`, `write_to_yaml`,
 //! `read::document`.
 
