@@ -2184,6 +2184,9 @@ impl Session {
         let bulk = !run_trigger
             && !rec.borrow().temporary
             && !self.bulk_goes_by_row(rec, al_builtins::record_op::RecordOp::ModifyAll, args)?;
+        if !bulk && self.decimal_fetch_finds_nothing(rec, t, al_builtins::record_op::RecordOp::ModifyAll, args)? {
+            rows.clear();
+        }
         self.modify_all_sql_range(rec, t, pos, &value, (of_al, bulk, rows.is_empty()))?;
         if !bulk && !rec.borrow().temporary && !self.through_recordref {
             crate::version_entry::note_modify_all_by_row(&mut self.tx.write_counts);

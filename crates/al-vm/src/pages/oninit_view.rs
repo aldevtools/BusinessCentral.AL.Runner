@@ -14,7 +14,6 @@ use al_builtins::assumptions::{Assumption, assume};
 struct OpenView {
     /// Every filter Rec had.
     filters: al_builtins::filter_set::FilterSet,
-    decimal_cut: Vec<al_builtins::filter::FieldFilter>,
     key: usize,
     adhoc: Option<(usize, Vec<usize>)>,
     ascending: bool,
@@ -26,10 +25,8 @@ struct OpenView {
 impl OpenView {
     fn of(rec: &al_builtins::value::RecordState, brings: Brings) -> Self {
         let handed = matches!(brings, Brings::HandedRecord);
-        let brought = |f: &&al_builtins::filter::FieldFilter| handed || f.group == 0;
         OpenView {
             filters: rec.filters.clone(),
-            decimal_cut: rec.decimal_cut_filters.iter().filter(brought).cloned().collect(),
             key: rec.key,
             adhoc: rec.adhoc.clone(),
             ascending: rec.ascending,
@@ -74,8 +71,6 @@ impl OpenView {
             rec.filter_generation.bump();
         }
         rec.filters.replace_groups(&self.filters, |group| self.covers(group));
-        rec.decimal_cut_filters.retain(|f| !self.covers(f.group));
-        rec.decimal_cut_filters.extend(self.decimal_cut);
         rec.key = self.key;
         rec.adhoc = self.adhoc;
         rec.ascending = self.ascending;

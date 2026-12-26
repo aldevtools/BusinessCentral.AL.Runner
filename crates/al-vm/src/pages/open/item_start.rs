@@ -21,7 +21,6 @@ impl View {
     pub(super) fn first() -> Self {
         Self {
             filters: Vec::new().into(),
-            decimal_cut_filters: Vec::new(),
             filter_group: 0,
             key: 0,
             adhoc: None,
@@ -82,7 +81,6 @@ fn without_stored(r: &RecordState, first: &View, stored: &Rec) -> View {
     merge_stored(&mut took, &stored.borrow());
     if crate::records::same_filters(&user_filters(&own.filters), &user_filters(&took.filters)) {
         own.filters = first.filters.clone();
-        own.decimal_cut_filters = first.decimal_cut_filters.clone();
     }
     if (own.key, &own.adhoc) == (took.key, &took.adhoc) {
         (own.key, own.adhoc) = (first.key, first.adhoc.clone());
@@ -129,7 +127,6 @@ fn merge_stored(r: &mut RecordState, stored: &RecordState) {
         out
     };
     r.filters = over(&r.filters, &stored.filters).into();
-    r.decimal_cut_filters = over(&r.decimal_cut_filters, &stored.decimal_cut_filters);
     if (r.key, &r.adhoc) != (stored.key, &stored.adhoc) || !stored.ascending {
         r.field_descending = 0;
     }

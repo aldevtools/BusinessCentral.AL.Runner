@@ -140,7 +140,6 @@ impl Session {
             crm_opened: Default::default(),
             fields: self.initial_fields(table as usize),
             filters: Default::default(),
-            decimal_cut_filters: Vec::new(),
             filter_generation: Default::default(),
             filter_group: 0,
             marks: Vec::new(),

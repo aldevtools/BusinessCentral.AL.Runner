@@ -109,6 +109,7 @@ pub(crate) use locking_read_cells::{LockingReadNote, StaleWrite};
 mod blob_in_hand;
 use blob_in_hand::InHand;
 mod uncreated_import;
+mod stored_key;
 mod write_notes;
 pub(crate) use uncreated_import::{reads_imported_media, uncreated_import_end_for_operands};
 mod xrec_buffer_cells;
@@ -1107,7 +1108,7 @@ impl Session {
         // A Delete through a stale buffer follows the rule of a Modify (corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_NothingAfterCommit, corpus:"Test Record Stale Buffer Write"/RU_Stale_InsertBuffer_Delete_OtherGetModifyUnchanged); with
         // triggers or events, where the check falls among them is pinned for the shapes below only.
         if !rec.borrow().temporary && t.fields.iter().any(|f| f.id == 2_000_000_005) {
-            let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+            let pk = self.sql_key(rec, t, &rec.borrow().fields);
             let stored = self
                 .store_for(rec)?
                 .get(&cx, t, &pk)
@@ -1204,7 +1205,7 @@ impl Session {
         }
         let row = rec.borrow().fields.clone();
         // A key value the column rounds finds the rounded row (corpus:"LT P130 Date Filters"/RH_TimeKey_Milliseconds_ModifyRenameDelete, `delete unrounded`).
-        let pk = Self::sql_key(rec, t, &row);
+        let pk = self.sql_key(rec, t, &row);
         let company = if self.is_company_table(t) && !rec.borrow().temporary {
             let name = al_builtins::native::text_of(&row[0]).unwrap_or_default();
             self.before_company_row_delete(&name, run)?;
@@ -1304,8 +1305,15 @@ impl Session {
             return Ok(None);
         }
         let cx = self.cx_for(rec, t)?;
+        // The unique keys of a database table compare the values the columns hold: a Decimal value of more than 20 decimals cut
+        // (RcAGetFind.al Record_Insert_UniqueDecimalCollision_ReturnsFalse, Record_Modify_UniqueDecimalCollision_ReturnsFalse, Record_Rename_UniqueDecimalCollision_ThrowsRecordExists).
+        let mut held = row.to_vec();
+        if !rec.borrow().temporary {
+            crate::decimal_column::store(t, &mut held);
+        }
+        let row = held.as_slice();
         if own.is_none() {
-            let pk = Self::sql_key(rec, t, row);
+            let pk = self.sql_key(rec, t, row);
             if self
                 .store_for(rec)?
                 .get(&cx, t, &pk)
@@ -1735,7 +1743,7 @@ impl Session {
                 .map_err(|e| Signal::unsupported(format!("store error {e}")))?;
             match row {
                 // MarkedOnly narrows the set to the marked rows (corpus:"Test Record Find"/Record_MarkedOnly_True_ShowsOnlyMarked, corpus:"Test Record Find"/Record_MarkedOnly_False_ShowsAll, corpus:"Test Record Find"/Record_ClearMarks_AfterMark_ClearsAllMarks).
-                Some(row) if marked_only && !Self::is_marked(rec, t, &row)? => after = Some(position(t, key, &row)),
+                Some(row) if marked_only && !self.is_marked(rec, t, &row)? => after = Some(position(t, key, &row)),
                 Some(row) if !flow_field_filters.is_empty() => {
                     if self.passes_flow_field_filters(rec, &row, &flow_field_filters)? {
                         return Ok(Some(row));
@@ -1759,7 +1767,7 @@ impl Session {
         if !al_builtins::filter::all_match_on(&filters, row, normal_record)? {
             return Ok(false);
         }
-        if rec.borrow().marked_only && !Self::is_marked(rec, t, row)? {
+        if rec.borrow().marked_only && !self.is_marked(rec, t, row)? {
             return Ok(false);
         }
         if flow_field_filters.is_empty() {
@@ -1774,17 +1782,6 @@ impl Session {
             Some(p) => ops::compare_keys(p, pk),
             None => Ok(false),
         }
-    }
-
-    /// Whether `row` is marked. A mark whose key does not compare with the row's refuses (al-runner issue 7644).
-    fn is_marked(rec: &Rec, t: &TableDef, row: &[Value]) -> Result<bool, Signal> {
-        let pk = t.primary_key(row);
-        for m in &rec.borrow().marks {
-            if ops::compare_keys(m, &pk)? {
-                return Ok(true);
-            }
-        }
-        Ok(false)
     }
 
     /// Reads a row into the record, then calculates its `SetAutoCalcFields` fields. A database
@@ -1882,7 +1879,6 @@ impl Session {
         rec: &Rec,
         t: &TableDef,
         row: &mut [Value],
-        write: crate::decimal_column::Write,
     ) -> Result<Option<crate::sqltime::BadValue>, Signal> {
         if rec.borrow().temporary {
             return Ok(None);
@@ -1892,12 +1888,7 @@ impl Session {
         let schema = engine.program.objects[t.object as usize].table.as_ref().expect("table");
         match crate::sqltime::store(t, schema, &|i| self.field_caption(t, i), &caption, row)? {
             crate::sqltime::Stored::Fits => {
-                let op = match write {
-                    crate::decimal_column::Write::Insert { .. } => RecordOp::Insert,
-                    crate::decimal_column::Write::Modify { .. } => RecordOp::Modify,
-                    crate::decimal_column::Write::Rename => RecordOp::Rename,
-                };
-                crate::decimal_column::store(t, schema, row, write, self.is_al_record_call(op, rec))?;
+                crate::decimal_column::store(t, row);
                 Ok(None)
             }
             crate::sqltime::Stored::Bad(bad) => Ok(Some(*bad)),
@@ -1905,25 +1896,21 @@ impl Session {
     }
 
     /// The primary key the row of `fields` stands under in the record's store: for a database table with its Time and DateTime
-    /// values rounded as the SQL columns hold them (`sqltime::rounded_key`).
-    pub(crate) fn sql_key(rec: &Rec, t: &TableDef, fields: &[Value]) -> Vec<Value> {
-        let pk = t.primary_key(fields);
-        if rec.borrow().temporary {
-            pk
-        } else {
-            crate::sqltime::rounded_key(&pk)
-        }
+    /// values rounded as the SQL columns hold them (`sqltime::rounded_key`) and its Decimal key value cut as the column holds it
+    /// (`decimal_column::stored_key`).
+    pub(crate) fn sql_key(&self, rec: &Rec, t: &TableDef, fields: &[Value]) -> Vec<Value> {
+        self.stored_key(rec, t, t.primary_key(fields))
     }
 
     /// The primary key of `fields` where a key value the SQL column rounds is not pinned (`what` names the operation).
-    fn exact_key(rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
+    fn exact_key(&self, rec: &Rec, t: &TableDef, fields: &[Value], what: &str) -> Result<Vec<Value>, Signal> {
         let pk = t.primary_key(fields);
         if !rec.borrow().temporary && crate::sqltime::key_rounds(&pk) {
             return Err(Signal::unsupported(format!(
                 "{what} of a record whose Time or DateTime primary key value the SQL column rounds (not pinned)"
             )));
         }
-        Ok(pk)
+        Ok(self.stored_key(rec, t, pk))
     }
 
     /// The row to hand to the store: a database table keeps its own copy of every Blob.
@@ -1969,7 +1956,7 @@ impl Session {
             let keeps_content = buf.borrow().fetched && (!buf.borrow().refetch || copied_write) && !temporary;
             if stored.is_none() {
                 let fields = rec.borrow().fields.clone();
-                let pk = Self::exact_key(rec, &t, &fields, "a Blob read")?;
+                let pk = self.exact_key(rec, &t, &fields, "a Blob read")?;
                 self.refuse_blob_of_replayed(rec, &t, &pk)?;
                 stored = self
                     .store_for(rec)?

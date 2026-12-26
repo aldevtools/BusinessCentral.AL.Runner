@@ -117,9 +117,6 @@ impl Session {
             let mut r = rec.borrow_mut();
             r.filters.retain(|f| f.group != 0);
             r.filters.extend(shown.filters.iter().filter(|f| f.group == 0).cloned());
-            r.decimal_cut_filters.retain(|f| f.group != 0);
-            r.decimal_cut_filters
-                .extend(shown.decimal_cut_filters.iter().filter(|f| f.group == 0).cloned());
             r.key = shown.key;
             r.adhoc.clone_from(&shown.adhoc);
             r.ascending = shown.ascending;
@@ -237,7 +234,6 @@ impl Session {
     fn unfiltered_in_key_order(rec: &Rec) -> bool {
         let r = rec.borrow();
         r.filters.is_empty()
-            && r.decimal_cut_filters.is_empty()
             && !r.marked_only
             && r.key == 0
             && r.adhoc.is_none()

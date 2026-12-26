@@ -818,9 +818,9 @@ impl Session {
         let Some(fetched) = fetched else {
             return false;
         };
-        let pk = Self::sql_key(rec, t, &rec.borrow().fields);
+        let pk = self.sql_key(rec, t, &rec.borrow().fields);
         if !partial {
-            return !fields_identical(&pk, &Self::sql_key(rec, t, &fetched));
+            return !fields_identical(&pk, &self.sql_key(rec, t, &fetched));
         }
         let stored = self.cx_for(rec, t).and_then(|cx| {
             al_data::Store::get(&*self.store_for(rec)?, &cx, t, &pk).map_err(|e| Signal::unsupported(format!("{e}")))
@@ -1525,7 +1525,7 @@ impl Session {
         }
         let t = self.table(x)?;
         let cx = self.cx_for(x, &t)?;
-        let pk = Self::sql_key(x, &t, &x.borrow().fields);
+        let pk = self.sql_key(x, &t, &x.borrow().fields);
         let stored =
             al_data::Store::get(&*self.store_for(x)?, &cx, &t, &pk).map_err(|e| Signal::unsupported(format!("{e}")))?;
         let Some(stored) = stored else {

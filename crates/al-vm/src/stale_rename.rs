@@ -65,7 +65,7 @@ impl Session {
         if mine == 0 {
             return Ok(());
         }
-        let old_pk = Self::sql_key(rec, t, old);
+        let old_pk = self.sql_key(rec, t, old);
         let store_err = |e: al_data::StoreError| Signal::unsupported(format!("{e}"));
         let Some(stored) = self.store.get(cx, t, &old_pk).map_err(store_err)? else {
             return Ok(());
@@ -82,7 +82,7 @@ impl Session {
         }
         let new_stored = self
             .store
-            .get(cx, t, &Self::sql_key(rec, t, new))
+            .get(cx, t, &self.sql_key(rec, t, new))
             .map_err(store_err)?
             .is_some();
         let measured = self

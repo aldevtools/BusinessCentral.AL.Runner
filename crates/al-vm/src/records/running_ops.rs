@@ -259,7 +259,7 @@ impl Session {
         let Value::BigInteger(version) = rec.borrow().fields[i] else {
             return;
         };
-        let key = Self::sql_key(rec, t, &rec.borrow().fields);
+        let key = self.sql_key(rec, t, &rec.borrow().fields);
         self.leave_above(&op, &[Produced::Version(key, version)]);
     }
 

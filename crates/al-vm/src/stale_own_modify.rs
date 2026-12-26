@@ -62,7 +62,6 @@ impl DatabaseHookBuffer {
             && before.company == rec.company
             && before.change_company_called == rec.change_company_called
             && before.filter_group == rec.filter_group
-            && crate::records::same_filters(&before.decimal_cut_filters, &rec.decimal_cut_filters)
             && before.key == rec.key
             && before.adhoc == rec.adhoc
             && before.ascending == rec.ascending

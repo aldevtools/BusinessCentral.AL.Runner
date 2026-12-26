@@ -494,7 +494,7 @@ impl Session {
         if rec.borrow().temporary || before == self.store.change_counter() {
             return Ok(());
         }
-        if !super::stale_rule::same_key(&Self::sql_key(rec, t, &rec.borrow().fields), pk) {
+        if !super::stale_rule::same_key(&self.sql_key(rec, t, &rec.borrow().fields), pk) {
             return Ok(());
         }
         let cx = self.cx_for(rec, t)?;

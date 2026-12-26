@@ -1,0 +1,67 @@
+// Neighbors of the record statement of AL code: a page's own read of its rows, and a Decimal key field a table extension declares.
+page 97987 "NB DKY Pk List"
+{
+    PageType = List;
+    SourceTable = "NB DKY Pk";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+    layout { area(Content) { repeater(Rows) { field(Info; Rec.Info) { } } } }
+}
+page 97988 "NB DKY Plain List"
+{
+    PageType = List;
+    SourceTable = "NB DKY Plain";
+    ApplicationArea = All;
+    UsageCategory = None;
+    Editable = false;
+    layout { area(Content) { repeater(Rows) { field(Id; Rec.Id) { } } } }
+}
+tableextension 97989 "NB DKY Base Ext" extends "NB DKY Base"
+{
+    fields { field(97989; "NB Dc"; Decimal) { } }
+    keys { key(NBByDc; "NB Dc") { } }
+}
+codeunit 97986 "NB DKY Own Read Tests"
+{
+    Subtype = Test;
+
+    // A list page reads its rows through a '>=' filter of 28 decimals on the primary key: the value as given, as on main (no row).
+    [Test]
+    procedure Page_Pk_FilterGreaterEqual_L28()
+    var R: Record "NB DKY Pk"; TP: TestPage "NB DKY Pk List";
+    begin
+        R.DeleteAll();
+        R.Dc := 0.00000000001234567891; R.Info := 'hit'; R.Insert();
+        R.SetFilter(Dc, '>=%1', 0.0000000000123456789199999999);
+        TP.Trap();
+        Page.Run(Page::"NB DKY Pk List", R);
+        if TP.First() then Error('the page shows row %1', TP.Info.Value());
+        TP.Close();
+    end;
+
+    // A list page reads its rows through a one-value filter of 28 decimals on a field alone in one plain key.
+    [Test]
+    procedure Page_Plain_SetRange_L28()
+    var R: Record "NB DKY Plain"; TP: TestPage "NB DKY Plain List";
+    begin
+        R.DeleteAll();
+        R.Id := 1; R.Amt := 0.00000000001234567891; R.Insert();
+        R.SetRange(Amt, 0.0000000000123456789199999999);
+        TP.Trap();
+        Page.Run(Page::"NB DKY Plain List", R);
+        if TP.First() then;
+        TP.Close();
+    end;
+
+    // A Decimal field and its key that a table extension declares: the row keeps the 28 decimals, as on main.
+    [Test]
+    procedure Extension_KeyField_Insert_L28_KeepsValue()
+    var R: Record "NB DKY Base"; G: Record "NB DKY Base";
+    begin
+        R.DeleteAll();
+        R.Id := 1; R."NB Dc" := 0.0000000000123456789199999999; R.Insert();
+        G.Get(1);
+        if G."NB Dc" <> 0.0000000000123456789199999999 then Error('the row holds %1', G."NB Dc");
+    end;
+}

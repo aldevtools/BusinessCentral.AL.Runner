@@ -23,7 +23,6 @@ pub struct ShownRow {
     pub saved: bool,
     pub fields: Vec<al_builtins::value::Value>,
     pub filters: al_builtins::filter_set::FilterSet,
-    pub decimal_cut_filters: Vec<al_builtins::filter::FieldFilter>,
     pub key: usize,
     pub adhoc: Option<(usize, Vec<usize>)>,
     pub ascending: bool,
@@ -36,7 +35,6 @@ impl ShownRow {
             saved: false,
             fields: rec.fields.to_vec(),
             filters: rec.filters.clone(),
-            decimal_cut_filters: rec.decimal_cut_filters.clone(),
             key: rec.key,
             adhoc: rec.adhoc.clone(),
             ascending: rec.ascending,
@@ -47,7 +45,6 @@ impl ShownRow {
     /// Whether `rec` still has the filters, key and direction the list showed.
     pub fn same_view(&self, rec: &al_builtins::value::RecordState) -> bool {
         crate::records::same_filters(&self.filters, &rec.filters)
-            && crate::records::same_filters(&self.decimal_cut_filters, &rec.decimal_cut_filters)
             && self.key == rec.key
             && self.adhoc == rec.adhoc
             && self.ascending == rec.ascending
