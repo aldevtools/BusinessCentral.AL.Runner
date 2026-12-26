@@ -142,6 +142,6 @@ impl Session {
             }
         }
         let variant = matches!(written, Some(WrittenArg::FieldRefVariant | WrittenArg::RecordVariant));
-        Ok(self.other_type_value(t, pos, v, Some(variant)))
+        Ok(self.other_type_value(t, pos, v, Some(variant), true))
     }
 }

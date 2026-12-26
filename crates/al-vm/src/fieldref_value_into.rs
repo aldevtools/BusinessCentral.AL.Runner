@@ -14,11 +14,12 @@ use al_data::TableDef;
 const FIRST_SYSTEM_FIELD: u32 = 2_000_000_000;
 
 impl Session {
-    /// What the value `v` gives in the field at `pos` of `t`: BC's conversion or its error. A cell without a pin
-    /// (`fieldref_convert::pinned`) runs through the assumption `fieldref-other-type-value`, in the scope its probe measures:
+    /// What the value `v` gives in the field at `pos` of `t`: BC's conversion or its error. A cell or call without
+    /// a pin (`fieldref_convert::pinned`) runs through the assumption `fieldref-other-type-value`, in the scope its probe measures:
     /// GlobalLanguage 1033 and a field that is no system field. The record's state (temporary, filter group, key field,
     /// FlowField, FlowFilter, field of a table extension, stored row) changes no cell (the probe's `States_*` tests).
     /// `variant`: whether the value is written as a Variant, `None` when the caller cannot tell; only a Guid field reads it.
+    /// `pinned_call`: the call is one the pins run on every value (a write, or the filter call of `Session::other_type_filter`).
     /// `None`: a cell nobody measured, and the caller goes on as before.
     pub(crate) fn other_type_value(
         &self,
@@ -26,16 +27,17 @@ impl Session {
         pos: usize,
         v: &Value,
         variant: Option<bool>,
+        pinned_call: bool,
     ) -> Option<Result<Value, Signal>> {
         let f = t.fields.get(pos)?;
         let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
-        let guid_text = f.ty == RtType::Guid && matches!(v, Value::Text(_) | Value::Code(_));
+        let read = f.ty == RtType::Guid && (matches!(v, Value::Text(_) | Value::Code(_)) || !from28);
         let variant = match variant {
-            None if guid_text => return None,
+            None if read => return None,
             known => known.unwrap_or(true),
         };
         let converted = fieldref_convert::into_field(v, &f.ty, variant, from28, self)?;
-        if !fieldref_convert::pinned(v, &f.ty) {
+        if !(pinned_call && fieldref_convert::pinned(v, &f.ty)) {
             if self.global_language() != 1033 || f.id >= FIRST_SYSTEM_FIELD {
                 return None;
             }

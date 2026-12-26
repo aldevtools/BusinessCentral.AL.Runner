@@ -614,7 +614,7 @@ impl Session {
                 && f.id < 2_000_000_000
                 && measured_call(at, &f.ty, state(), pair)
         };
-        for (index, v) in values.iter_mut().enumerate() {
+        for v in values.iter_mut() {
             // A Boolean in any other shape goes on below, as before.
             if let Some(converted) = self.typed_boolean_cell(v, &t, pos)
                 && measured(Pair::TypedBoolean)
@@ -637,8 +637,10 @@ impl Session {
             };
             match self.setrange_cell(v, &f.ty, at) {
                 Some(Cell::MainEveryShape) => {}
+                // A number into a number field that fits it: the filter converts it (corpus:"LT Y67 FV Tests").
+                None if number_fits(v, &f.ty) => {}
                 None => {
-                    if let Some(converted) = self.other_type_filter(rec, &t, pos, v, at, text, index) {
+                    if let Some(converted) = self.other_type_filter(rec, &t, pos, v, at, text) {
                         *v = converted?;
                     }
                 }
@@ -666,7 +668,7 @@ impl Session {
                     | Cell::Unmeasured
                     | Cell::Refused(_)),
                 ) => {
-                    if let Some(converted) = self.other_type_filter(rec, &t, pos, v, at, text, index) {
+                    if let Some(converted) = self.other_type_filter(rec, &t, pos, v, at, text) {
                         *v = converted?;
                         continue;
                     }
@@ -686,11 +688,9 @@ impl Session {
         Ok(())
     }
 
-    /// The conversion of `v`, the value `index` of the call `at`, by the table every FieldRef call shares
+    /// The conversion of `v`, a value of the call `at`, by the table every FieldRef call shares
     /// ([`Session::other_type_value`]), in the calls its probe measures: one or two values, a `FieldRef` call or a Record call
-    /// with Variants, a filter text of [`TABLE_FILTERS`]. `None`: the conversion of an assignment gives the same value, or the
-    /// call is not measured, and the caller goes on as before.
-    #[allow(clippy::too_many_arguments)]
+    /// with Variants, a filter text of [`TABLE_FILTERS`]. `None`: the call is not measured, and the caller goes on as before.
     fn other_type_filter(
         &self,
         rec: &Rc<RefCell<RecordState>>,
@@ -699,7 +699,6 @@ impl Session {
         v: &Value,
         at: CellAt,
         text: Option<&Value>,
-        index: usize,
     ) -> Option<Result<Value, Signal>> {
         let ty = &t.fields[pos].ty;
         let filter = || crate::filter_text_arg::filter_text(text);
@@ -728,19 +727,17 @@ impl Session {
         {
             return None;
         }
-        let from28 = self.has(al_version::Gate::FieldRefTextNumberEvaluateErrorFrom28);
-        let cell = al_builtins::fieldref_convert::into_field(v, ty, variant.unwrap_or(true), from28, self)?;
-        // The second value of a SetFilter call that raises is not measured.
-        if cell.is_err() && index > 0 && text.is_some() {
-            return None;
-        }
-        // Not flagged where main's conversion gives the value.
-        if let (Ok(a), Ok(b)) = (al_builtins::ops::convert(v.clone(), ty), &cell)
-            && al_builtins::ops::compare(&a, b).is_ok_and(|o| o.is_eq())
-        {
-            return None;
-        }
-        self.other_type_value(t, pos, v, variant)
+        // The calls of corpus:"LT FRC Probe"/TryDate and its siblings: one typed value to `SetRange` or `SetFilter('%1')`.
+        let state = {
+            let r = rec.borrow();
+            (r.temporary, r.filter_group)
+        };
+        let pinned_call = matches!(at.call, Call::FieldRefSetRange | Call::FieldRefSetFilter)
+            && at.written == Some(Written::Typed)
+            && at.values == 1
+            && state == (false, 0)
+            && pinned_pair(v, ty);
+        self.other_type_value(t, pos, v, variant, pinned_call)
     }
 
     /// The measured cell of the value `v` into a field of type `ty`, given to the call `at`; `None` for a pair of types the probe
@@ -863,6 +860,31 @@ impl Session {
             _ => None,
         }
     }
+}
+
+/// Whether corpus:"LT FRC Bool Date Tests", corpus:"LT FRC Number Tests", corpus:"LT FRC Text Tests" and corpus:"LT FRC More Tests"
+/// have a value of the kind of `v` in a field of type `ty`.
+fn pinned_pair(v: &Value, ty: &RtType) -> bool {
+    let number = matches!(
+        v,
+        Value::Boolean(_) | Value::Date(..) | Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_)
+    );
+    let text = matches!(v, Value::Text(_) | Value::Code(_));
+    match ty {
+        RtType::Integer | RtType::BigInteger | RtType::Decimal | RtType::Boolean | RtType::Guid => number,
+        RtType::Date | RtType::Option(_) => number || text,
+        _ => false,
+    }
+}
+
+/// Whether the value `v` is a number that a field of the number type `ty` holds unchanged.
+fn number_fits(v: &Value, ty: &RtType) -> bool {
+    let number = matches!(
+        v,
+        Value::Integer(_) | Value::BigInteger(_) | Value::Decimal(_) | Value::Option(..) | Value::Enum(..)
+    );
+    let field = matches!(ty, RtType::Integer | RtType::BigInteger | RtType::Decimal);
+    number && field && al_builtins::ops::convert(v.clone(), ty).is_ok()
 }
 
 /// The filter texts, by their number of values, with which the probe of the assumption `fieldref-other-type-value` gives a value of

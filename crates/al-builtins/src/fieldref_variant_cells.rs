@@ -51,6 +51,11 @@ pub fn nav_of(v: &Value) -> Option<&'static str> {
         Value::Option(..) | Value::Enum(..) => "NavOption",
         Value::Guid(_) => "NavGuid",
         Value::Duration(_) => "NavDuration",
+        Value::Char(_) => "NavChar",
+        Value::Byte(_) => "NavByte",
+        Value::Date(..) => "NavDate",
+        Value::Time(_) => "NavTime",
+        Value::DateTime(_) => "NavDateTime",
         _ => return None,
     })
 }
