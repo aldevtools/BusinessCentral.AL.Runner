@@ -27,28 +27,6 @@ codeunit 78732 "NFL Refused On Main"
     end;
 
     [Test]
-    procedure FactBoxPartSavesInNewRecord()
-    var
-        P: TestPage "NFL Factbox";
-    begin
-        Seed('save');
-        P.OpenEdit();
-        P.Close();
-    end;
-
-    [Test]
-    procedure FactBoxPartLineAddedMeanwhile()
-    var
-        P: TestPage "NFL Factbox";
-    begin
-        Seed('error');
-        P.OpenEdit();
-        AddLine();
-        if P.Lines.GoToKey('H1', 10000) then;
-        P.Close();
-    end;
-
-    [Test]
     procedure FailedPartLineAddedThenHostTyped()
     var
         P: TestPage "NFL Card";

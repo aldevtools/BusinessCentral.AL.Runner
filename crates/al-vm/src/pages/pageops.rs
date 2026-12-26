@@ -1342,8 +1342,7 @@ impl Session {
                 self.require_open(st)?;
                 // CurrPage.Update() without an argument saves (the parameter defaults to true).
                 let save = (method == PageOp::PageSaveRecord) || !matches!(args.first(), Some(Value::Boolean(false)));
-                self.refuse_save_beside_failed_link(st)?;
-                Self::refuse_update_of_factbox_line(st)?;
+                Self::refuse_save_beside_failed_link(st, method == PageOp::PageSaveRecord)?;
                 self.note_currpage_save(st, method == PageOp::PageSaveRecord, save);
                 if method == PageOp::PageSaveRecord {
                     self.shown_vars_unmeasured(st);

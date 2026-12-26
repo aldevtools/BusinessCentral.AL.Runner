@@ -619,10 +619,7 @@ impl Session {
                         // a forward move, `Find(=><)`, OnAfterGetRecord, `Next(1)`, `Next(-1)` (corpus:"LT PartReads Open"
                         // SH_FindRecordPart_HostFirstAfterGoToKey `first part log`, SH_FindRecordPart_HostNextLastPrevious
                         // `previous part log`).
-                        if !(self.declares(child, "onfindrecord")
-                            || self.declares(child, "onnextrecord")
-                            || super::open::opened_on_factbox_line(child))
-                        {
+                        if !(self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")) {
                             child.borrow_mut().read_backwards = Some(crate::pages::ReadBackwards::AfterMove);
                         }
                     }
@@ -642,12 +639,9 @@ impl Session {
                     // Such a part reads nothing on a host move that keeps its link values, forward or back (corpus:"LT PartReads Open"
                     // SH_FindRecordPart_HostNextLastPrevious `next x3 part log`: one read for three moves, two of them inside
                     // H1).
-                    let opened_on_factbox_line = matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows)
-                        && super::open::opened_on_factbox_line(child);
                     self.part_sync_keeps_same_link = (matches!(how, Sync::Move { .. })
                         && (self.declares(child, "onfindrecord") || self.declares(child, "onnextrecord")))
                     .then_some(false)
-                    .or_else(|| opened_on_factbox_line.then_some(true))
                     // A part linked through a Provider whose row did not change keeps what it shows (see `keeps_provider_link`).
                     .or_else(|| (has_provider(*i) && self.link_by_fields_only(st, *i)).then_some(true));
                     if matches!(how, Sync::Move { .. } | Sync::GoToKeyMoved | Sync::HostRows) {
@@ -1243,10 +1237,6 @@ impl Session {
             if keeps_link.is_some() && !child.borrow().dirty {
                 let same = Self::holds_link_filters(&rec, &fresh, &fields, false);
                 if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
-                    if super::open::opened_on_factbox_line(child) {
-                        // BC reads such a part again only for another link value (`open/factbox_line.rs`).
-                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartLinkErrorSwallowed);
-                    }
                     return Ok(());
                 }
             }
@@ -1296,10 +1286,9 @@ impl Session {
             c.part_first_fill = first_fill;
         }
         self.held_row_into_xrec(child)?;
-        self.refuse_changed_text_on_factbox_line(host, control, child)?;
         let loaded = match linked_return {
             Some(rows) => self.load_moved_rec_linked_return(child, rows),
-            None => self.reading_factbox_line(child, |s| s.load_first_row(child, mode, from_row)),
+            None => self.load_first_row(child, mode, from_row),
         };
         let no_row =
             self.part_is_provider(host, control) && self.provider_passes(host, control, child) != ProviderPass::Row;
@@ -1580,14 +1569,6 @@ impl Session {
                 .part_link
                 .as_ref()
                 .is_some_and(|l| l.provider.is_none() && l.entries.iter().any(|e| e.host_field() == Some(pos)));
-            // The same value typed again reads no such part (the `TypedHost_KindFactbox_*SameLinkValue` cells of "PGF Typed Host Tests").
-            if reads && super::open::opened_on_factbox_line(child) {
-                let now = self.page_rec(st).borrow().fields[pos].clone();
-                if before.is_some_and(|b| Self::same_values(&b[pos..=pos], &[now])) {
-                    continue;
-                }
-                self.refuse_changed_text_on_factbox_line(st, *i, child)?;
-            }
             if reads {
                 child.borrow_mut().field_captions_link_refill = true;
                 let r = self.sync_part(st, *i, child);

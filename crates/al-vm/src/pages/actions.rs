@@ -986,11 +986,7 @@ impl Session {
                 st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Refreshing;
             }
             self.save_edit_before_action_read(st)?;
-            let r = if super::open::beside_unvalidated_line(st) {
-                Ok(())
-            } else {
-                self.run_refresh(st)
-            };
+            let r = self.run_refresh(st);
             if doc {
                 st.borrow_mut().field_captions_action_save = ActionSaveCaptions::Saved;
             }

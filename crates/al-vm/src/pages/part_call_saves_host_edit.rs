@@ -35,12 +35,16 @@
 //! `linked_part_saves_host_edit.rs` names (corpus PRs 2245, 2508 and 2723). The insert of a host nothing was typed into, at a
 //! part's first call, is another rule (`new_host_on_part_access`). A part without a source table has its own rule, `sourceless_part_first_call`: its
 //! measured cells save nothing at the call, under assumption `sourceless-part-first-call-no-save` (corpus PRs 2519 and
-//! 2646, which measures 2 and 7 stored rows, host fields and parts).
+//! 2646, which measures 2 and 7 stored rows, host fields and parts). A host with a part link value that failed its validation at
+//! the open answers its part calls itself (`open/failed_link.rs`) and saves first by `save_typed_host_beside_failed_link`.
 
+use super::open::{open_pinned, part_host, raised_by_error_statement, scope_of_host, shows_row};
 use super::part_call_save_pins::CallSave;
 use super::pinned_body::{Callees, Names, callees_deep_are, page_lines, page_table};
 use super::pinned_shape::{PartStep, TestCall};
 use super::*;
+use crate::pages::state::FailedLinkScope;
+use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::page_op::PageMethod;
 
 /// Page 62582 "LT NSC Part" (NoSourcePartTypedCallPages.al:9).
@@ -130,6 +134,116 @@ impl Session {
             }),
             (Err(e), _) => Err(e),
         }
+    }
+
+    /// Stores what the test typed into the host of part `st`, one with a failed link value whose parts all have a measured form, at the
+    /// test call `name` on the part (`on_field`: on a field of it; `writes`: `.Value :=`). The first call on a part stores it, Activate
+    /// and SetValue on a field always do, no later call does (the `TypedHost_*` cells of "PGF Typed Host Tests"). An `Error(...)` of
+    /// the save is swallowed: nothing is stored, and Close does not ask again (`TypedHost_Coded_Fail_*`).
+    pub(super) fn save_typed_host_beside_failed_link(
+        &mut self,
+        st: &St,
+        name: PageMethod,
+        on_field: bool,
+        writes: bool,
+    ) -> Result<(), Signal> {
+        let Some((host, _)) = part_host(st) else {
+            return Ok(());
+        };
+        if !host.borrow().dirty || scope_of_host(st) != Some(FailedLinkScope::Measured) {
+            return Ok(());
+        }
+        if !call_measured_after_typing(name, on_field) || !self.typed_host_save_measured(&host) {
+            if open_pinned(&host) {
+                // Main's rules (`first_part_access`).
+                return Ok(());
+            }
+            return unsupported(format!(
+                "TestPart.{name} after the test typed into a host with a failed link value (whether this call stores its row is not pinned)"
+            ));
+        }
+        let writes = writes && name == PageMethod::Value;
+        let focuses = on_field && (writes || matches!(name, PageMethod::Activate | PageMethod::SetValue));
+        let other_reached = (host.borrow().parts.iter()).any(|(_, p)| !Rc::ptr_eq(p, st) && p.borrow().part_accessed);
+        // `first_part_access` has nothing left to store.
+        let reached = std::mem::replace(&mut st.borrow_mut().part_accessed, true);
+        // Main stores the row there too, by the rules for a part write and for the first field read (`first_part_access`).
+        let as_main = open_pinned(&host)
+            && shows_row(st)
+            && (writes
+                || name == PageMethod::SetValue
+                || (on_field && name == PageMethod::Value && !reached && !other_reached));
+        // Where main opens the host, only a save that does something is a new answer: it is marked below.
+        if !open_pinned(&host) {
+            assume(Assumption::PartLinkErrorSwallowed);
+        }
+        if !focuses && reached {
+            return Ok(());
+        }
+        let used = self.ret_used;
+        // With the error of such a save BC drops a value written to a row of the part too, which is not modelled.
+        let writes_row = (writes || name == PageMethod::SetValue) && shows_row(st);
+        host.borrow_mut().part_call_saving = !writes_row;
+        let stored = self.write_mark();
+        let saved = self.save_row(&host);
+        host.borrow_mut().part_call_saving = false;
+        self.ret_used = used;
+        if !as_main && self.write_mark() != stored {
+            assume(Assumption::PartLinkErrorSwallowed);
+        }
+        match saved {
+            // Not swallowed on a host the merged tests pin: Close raises it, as on main.
+            Err(Signal::Error(_)) if !writes_row => return Ok(()),
+            saved => saved?,
+        }
+        // OnModifyRecord answered false: nothing is stored, and Close does not ask again (`TypedHost_Coded_Veto_*`).
+        if std::mem::replace(&mut host.borrow_mut().dirty, false) {
+            assume(Assumption::PartLinkErrorSwallowed);
+        }
+        Ok(())
+    }
+
+    /// What the save of `st` answers, which ended with `saved` and began at the write mark `stored`: on a host with a failed link value
+    /// whose parts all have a measured form, BC swallows an `Error(...)` of the save that a call on a part or Close asked for
+    /// (`TypedHost_Coded_Fail_*`). Every other error is raised as on main where the merged tests pin the open, else refused.
+    pub(super) fn failed_save_beside_failed_link(
+        &mut self,
+        st: &St,
+        saved: Result<(), Signal>,
+        stored: (i64, u64),
+    ) -> Result<(), Signal> {
+        let measured = (st.borrow().failed_link.as_ref()).is_some_and(|l| l.scope == FailedLinkScope::Measured);
+        let Err(Signal::Error(e)) = saved else {
+            return saved;
+        };
+        if !measured {
+            return Err(Signal::Error(e));
+        }
+        let asked = st.borrow().part_call_saving || st.borrow().close.saving;
+        if asked && raised_by_error_statement(&e) && self.write_mark() == stored {
+            assume(Assumption::PartLinkErrorSwallowed);
+            st.borrow_mut().dirty = false;
+            self.last_error = al_builtins::native::unpinned_error();
+            return Ok(());
+        }
+        if open_pinned(st) {
+            return Err(Signal::Error(e));
+        }
+        unsupported(
+            "an error other than Error(...), or after a write, in the save of a host with a failed link value, or in a save no call on a part and no Close asked for (not pinned)",
+        )
+    }
+
+    /// Whether the save of the row of `host` has the form of the `TypedHost_*` cells: a stored row, on a page that allows it, without a
+    /// table extension or a subscriber of the page.
+    fn typed_host_save_measured(&self, host: &St) -> bool {
+        let engine = self.engine();
+        let page = host.borrow().object as usize;
+        let table = self.page_rec(host).borrow().table as usize;
+        shows_row(host)
+            && !matches!(flag_denied(&engine, page, "ModifyAllowed"), Ok(true) | Err(_))
+            && !engine.events.any_subscriber_of(page)
+            && (engine.program.objects[table].table.as_ref()).is_some_and(|t| t.extensions.is_empty())
     }
 
     /// [`Session::save_host_edit_at_part_call`] on a part without a source table (al-runner issue 11180):
@@ -470,5 +584,33 @@ impl Session {
             return Ok(None);
         }
         Ok(self.part_call_save_cell(host, child))
+    }
+}
+
+/// Whether the `TypedHost_*` cells make the test call `name` on a part (`on_field`: on a field of it) after typing into the host.
+fn call_measured_after_typing(name: PageMethod, on_field: bool) -> bool {
+    use PageMethod as M;
+    if matches!(name, M::Visible | M::Enabled | M::Caption | M::Editable) {
+        return true;
+    }
+    if on_field {
+        matches!(
+            name,
+            M::Value
+                | M::SetValue
+                | M::Activate
+                | M::AssertEquals
+                | M::DrillDown
+                | M::AsBoolean
+                | M::AsDate
+                | M::AsDecimal
+                | M::AsInteger
+                | M::AsTime
+        )
+    } else {
+        matches!(
+            name,
+            M::First | M::Last | M::Next | M::Previous | M::New | M::GoToKey | M::FindFirstField | M::Filter
+        )
     }
 }

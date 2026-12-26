@@ -270,7 +270,6 @@ closed_check! {
     gone_view_list: !*gone_view_list,
     gone_temp_list: !*gone_temp_list,
     failed_link: failed_link.is_none(),
-    factbox_open_line: *factbox_open_line == FactboxOpenLine::No,
     link_reopen: *link_reopen == LinkReopen::No,
     settled_first_row: !*settled_first_row,
     caption_assigned_closed: !*caption_assigned_closed,

@@ -158,7 +158,6 @@ impl Session {
                 h.borrow().no_row() != crate::pages::blank_record::NoRow::Off && h.borrow().host.is_none()
             })
             && !rec.borrow().temporary;
-        let unvalidated = host_blank_on_open || self.factbox_line_unvalidated(st);
         for (n, validate) in [true, false, true].into_iter().take(runs).enumerate() {
             let first = n == 0;
             if validate {
@@ -176,7 +175,7 @@ impl Session {
                 let table = rec.borrow().table as usize;
                 let fresh = self.initial_fields(table);
                 rec.borrow_mut().fields = fresh;
-                let stamped = if unvalidated {
+                let stamped = if host_blank_on_open {
                     self.stamp_from_filters(st, false)
                 } else {
                     self.stamp_links_on_blank_line(st, Some(&held))
@@ -186,7 +185,7 @@ impl Session {
                 }
                 stamped?;
             }
-            super::factbox_line::running_its_triggers(st, || self.part_blank_line_triggers(st))?;
+            self.part_blank_line_triggers(st)?;
         }
         Ok(())
     }

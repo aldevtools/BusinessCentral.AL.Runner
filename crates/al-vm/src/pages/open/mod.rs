@@ -10,20 +10,16 @@ mod caller_slots;
 pub(crate) use caller_slots::written_by_routine;
 mod close;
 mod empty_view_open;
-mod factbox_line;
-use factbox_line::on_factbox_line;
-pub(in crate::pages) use factbox_line::opened_on_factbox_line;
 mod failed_link;
 pub(in crate::pages) use failed_link::{
-    refuse_rows_after_filter_beside_failed_link, refuse_unmeasured_beside_failed_link,
+    open_pinned, part_host, raised_by_error_statement, refuse_rows_after_filter_beside_failed_link,
+    refuse_unmeasured_beside_failed_link, scope_of_host, shows_row,
 };
 mod first_find_body;
 mod first_row_which;
 pub(crate) use first_row_which::FirstRowLanding;
 pub(in crate::pages) use first_row_which::Forward;
 mod handed_moved;
-mod host_typed;
-pub(in crate::pages) use host_typed::beside_unvalidated_line;
 mod item_start;
 mod landing;
 pub(in crate::pages) use landing::{Landing, StampXRec};

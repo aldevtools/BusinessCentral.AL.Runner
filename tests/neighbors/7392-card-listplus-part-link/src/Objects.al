@@ -735,62 +735,6 @@ page 78708 "NFL Provider Document"
     }
 }
 
-page 78709 "NFL Part Neither"
-{
-    PageType = ListPart;
-    SourceTable = "NFL Line";
-
-    layout
-    {
-        area(Content)
-        {
-            repeater(Rows)
-            {
-                field(Descr; Rec.Descr) { }
-            }
-        }
-    }
-
-    trigger OnNewRecord(BelowxRec: Boolean)
-    var
-        Log: Codeunit "NFL Log";
-    begin
-        Log.Add('NEW');
-    end;
-
-    trigger OnAfterGetCurrRecord()
-    var
-        Log: Codeunit "NFL Log";
-    begin
-        Log.Add('AGCR');
-    end;
-}
-
-page 78733 "NFL Factbox Neither"
-{
-    PageType = Document;
-    SourceTable = "NFL Head";
-
-    layout
-    {
-        area(Content)
-        {
-            group(General)
-            {
-                field("Code"; Rec."Code") { }
-                field(Note; Rec.Note) { }
-            }
-        }
-        area(FactBoxes)
-        {
-            part(Lines; "NFL Part Neither")
-            {
-                SubPageLink = "Head Code" = field("Code");
-            }
-        }
-    }
-}
-
 page 78734 "NFL Card Modify Code"
 {
     PageType = Card;

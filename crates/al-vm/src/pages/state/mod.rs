@@ -40,7 +40,7 @@ pub use calls_after_open::{AfterOpenCall, CallsAfterOpen, Moves};
 pub use caption_set::CaptionSet;
 pub use close::{CloseOutcome, ShownRow, veto_error};
 pub use control_onvalidate::{ControlOnValidate, CurrPageSave, RecCall};
-pub use failed_link::{FactboxOpenLine, FailedLink, FailedLinkScope, LinkReopen};
+pub use failed_link::{FailedLink, FailedLinkScope, LinkReopen};
 pub use list_view::ListViewSwitch;
 pub use lookup_left::LookupLeft;
 pub use marked_action::{LastSave, MarkedAction};
@@ -1118,8 +1118,6 @@ pub struct PageState {
     pub gone_temp_list: bool,
     /// The link values of the page's parts that failed their validation (`open/failed_link.rs`).
     pub failed_link: Option<FailedLink>,
-    /// See `FactboxOpenLine`, on the part.
-    pub factbox_open_line: FactboxOpenLine,
     /// See `LinkReopen`, on the part.
     pub link_reopen: LinkReopen,
     /// The client's rows were read again from the row a list settled on after an action's filter left its row, with no row before

@@ -5,11 +5,16 @@
 //! (`Assumption::PartLinkErrorSwallowed`). Entry points: `part_open_link_validate_failed` (part_links.rs, the validation of a blank
 //! line), `blank_line_beside_failed_link` (the parts that open after it), `call_beside_failed_link` and
 //! `control_call_beside_failed_link` (test calls), `read_part_after_failed_link` (every later read of a part). What the test typed
-//! into the host before a call on a part: `host_typed.rs`.
+//! into the host before a call on a part: `save_typed_host_beside_failed_link` (`part_call_saves_host_edit.rs`).
+//!
+//! Only parts of the content area. A host with a part in the FactBoxes area keeps main's answer: BC does not validate the link value of
+//! such a part at the open, which is not modelled.
+//!
+//! On a Document whose open the merged tests pin (`FailedLink::open_pinned`) main went on after the error: a shape no cell measures
+//! keeps main's answer there. On every other host main refused the open, and such a shape is still refused.
 
-use super::host_typed::note_part_reached;
 use super::*;
-use crate::pages::state::{FactboxOpenLine, FailedLink, FailedLinkScope, LinkReopen};
+use crate::pages::state::{FailedLink, FailedLinkScope, LinkReopen};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::FilterExpr;
 use al_builtins::native::{AlError, text_of};
@@ -87,18 +92,27 @@ impl Session {
             assume(Assumption::PartLinkErrorSwallowed);
         }
         let saves = SavesAsked::take(st);
-        let went_on = self.part_trigger_and_event(st, "onnewrecord", "onnewrecordevent", Some(true))?;
+        let went_on = self.part_trigger_and_event(st, "onnewrecord", "onnewrecordevent", Some(true), open_pinned)?;
         saves.refuse_new_ones(st, !open_pinned)?;
         if went_on {
             self.set_xrec(st);
-            self.part_trigger_and_event(st, "onaftergetcurrrecord", "onaftergetcurrrecordevent", None)?;
+            self.part_trigger_and_event(
+                st,
+                "onaftergetcurrrecord",
+                "onaftergetcurrrecordevent",
+                None,
+                open_pinned,
+            )?;
         }
         // What GetLastErrorText reads after the swallowed error is not pinned.
         self.last_error = al_builtins::native::unpinned_error();
         let host_key = self.row_key(&self.page_rec(&host))?;
         let scope = if !self.is_card_or_document(&host) {
             FailedLinkScope::OpenOnly
-        } else if self.error_measured(&host, control, &e) && self.failure_measured(&host, control) {
+        } else if shows_row(&host)
+            && self.error_measured(&host, control, &e)
+            && self.other_parts_measured(&host, control)
+        {
             FailedLinkScope::Measured
         } else {
             FailedLinkScope::AsBefore
@@ -113,6 +127,7 @@ impl Session {
             open_pinned,
             typing: None,
             typed: false,
+            read_again: false,
         });
         link.parts.push(control);
         link.rows_at_open.push((control, rows));
@@ -139,13 +154,13 @@ impl Session {
         let h = host.borrow();
         let page_type = engine.object_facts[h.object as usize].page_type.as_ref();
         let by_error = raised_by_error_statement(e);
-        let measured = self.failure_measured(host, control);
+        let measured = self.other_parts_measured(host, control);
         if self.failed_open_pinned(host, st)
-            && (h.cursor == Cursor::Row && !h.draft)
-            && !(measured && self.only_part(host) && (e.code == "NCLCSRTS:TableErrorStr" || row_not_there(e)))
+            && !(measured && self.only_part(host) && e.code == "NCLCSRTS:TableErrorStr")
         {
             // The merged tests' form, or a neighbor of it that no cell contradicts.
-            return if h.lookup && by_error && measured && self.only_part(host) {
+            let on_row = h.cursor == Cursor::Row && !h.draft;
+            return if h.lookup && on_row && by_error && measured && self.only_part(host) {
                 Answer::Aborted
             } else {
                 Answer::Swallowed
@@ -157,7 +172,6 @@ impl Session {
         ) {
             Answer::Refused("on a host of a page type whose sequence differs or is not measured")
         } else if controls[control].factbox {
-            // A shape `factbox_line.rs` does not serve: BC does not validate the link value there.
             Answer::Refused("in the FactBoxes area")
         } else if h.cursor != Cursor::Row || h.draft {
             Answer::Refused("on a host that shows no stored row")
@@ -197,14 +211,16 @@ impl Session {
     }
 
     /// Whether the parts of `host` have a form the cells have beside a failed link value of part `control`: it is the only part, or all
-    /// have the form of `part_measured_beside`. None is linked through a Provider or asks its page trigger for rows.
+    /// have the form of `part_measured_beside`. None stands in the FactBoxes area, is linked through a Provider or asks its page trigger for
+    /// rows.
     pub(super) fn other_parts_measured(&self, host: &St, control: usize) -> bool {
         let engine = self.engine();
         let page = page_of(&engine, host);
         if self.only_part(host) {
             let h = host.borrow();
             let own = h.parts.iter().find(|(i, _)| *i == control);
-            return (page.controls[control].part_link.as_ref()).is_none_or(|l| l.provider.is_none())
+            return !page.controls[control].factbox
+                && (page.controls[control].part_link.as_ref()).is_none_or(|l| l.provider.is_none())
                 && self.link_values_keep_their_text(host, control)
                 && own.is_none_or(|(_, p)| !self.declares(p, "onfindrecord") && !self.declares(p, "onnextrecord"));
         }
@@ -213,19 +229,14 @@ impl Session {
             .all(|(i, _)| self.part_measured_beside(host, i))
     }
 
-    /// Whether the cells have a link value of part `control` that fails: the part is outside the FactBoxes area, where BC validates none.
-    fn failure_measured(&self, host: &St, control: usize) -> bool {
-        !page_of(&self.engine(), host).controls[control].factbox && self.other_parts_measured(host, control)
-    }
-
     fn only_part(&self, host: &St) -> bool {
         let engine = self.engine();
         let controls = &page_of(&engine, host).controls;
         controls.iter().filter(|c| c.kind == ir::ControlKind::Part).count() == 1
     }
 
-    /// Whether part `control` of `host` has the form of the parts of the cells: a visible ListPart, linked by one field or not at all,
-    /// whose page and control set nothing else that can matter. AutoSplitKey and DelayedInsert change no answer.
+    /// Whether part `control` of `host` has the form of the parts of the cells: a visible ListPart of the content area, linked by one
+    /// field or not at all, whose page and control set nothing else that can matter. AutoSplitKey and DelayedInsert change no answer.
     pub(super) fn part_measured_beside(&self, host: &St, control: usize) -> bool {
         // The properties the cells set, and those that only name, describe or place the page or the control.
         const PAGE: [&str; 13] = [
@@ -263,7 +274,8 @@ impl Session {
         let object = part.borrow().object as usize;
         let properties = &engine.program.objects[object].properties;
         let only = |known: &[&str], name: &str| known.contains(&name.to_ascii_lowercase().as_str());
-        engine.object_facts[object].page_type_lower() == "listpart"
+        !at_host.factbox
+            && engine.object_facts[object].page_type_lower() == "listpart"
             && properties.iter().all(|(k, _)| only(&PAGE, k))
             && at_host.props.iter().all(|(k, _)| only(&CONTROL, k))
             && !self.declares(part, "onfindrecord")
@@ -320,16 +332,13 @@ impl Session {
     }
 
     /// Whether a TableRelation of a field link of part `control` stops the open of `host` before the validation (the cells of the
-    /// assumption: a Card or Document that opens on a stored row, a part outside the FactBoxes area).
+    /// assumption: a Card or Document that opens on a stored row).
     pub(super) fn opens_on_field_link(&self, host: &St, control: usize) -> bool {
-        let engine = self.engine();
-        let part = &page_of(&engine, host).controls[control];
         let h = host.borrow();
         self.part_open_running
             && self.one_plain_relation(host, control)
             && self.part_measured_beside(host, control)
             && self.other_parts_measured(host, control)
-            && !part.factbox
             && h.failed_link.is_none()
             && !h.lookup
             && h.cursor == Cursor::Row
@@ -338,30 +347,33 @@ impl Session {
 
     /// Runs trigger `name` of a part whose link value failed and then its page event. `false`: one of them raised an `Error(...)`,
     /// which BC swallows too; nothing runs after it.
+    /// Another error is raised, as on main, where the merged tests pin the open (`pinned`), else refused.
     fn part_trigger_and_event(
         &mut self,
         st: &St,
         name: &str,
         event: &str,
         below: Option<bool>,
+        pinned: bool,
     ) -> Result<bool, Signal> {
         let args = below.map(Value::Boolean).into_iter().collect();
         let ran = self.page_trigger(st, name, args);
-        if !Self::part_trigger_went_on(ran)? {
+        if !Self::part_trigger_went_on(ran, pinned)? {
             return Ok(false);
         }
         let heard = self.page_event(st, event, None, below);
-        Self::part_trigger_went_on(heard)
+        Self::part_trigger_went_on(heard, pinned)
     }
 
     /// Whether a trigger or a page event subscriber of a part whose link value failed ran to its end.
-    fn part_trigger_went_on<T>(ran: Result<T, Signal>) -> Result<bool, Signal> {
+    fn part_trigger_went_on<T>(ran: Result<T, Signal>, pinned: bool) -> Result<bool, Signal> {
         match ran {
             Ok(_) => Ok(true),
             Err(Signal::Error(e)) if raised_by_error_statement(&e) => {
                 assume(Assumption::PartLinkErrorSwallowed);
                 Ok(false)
             }
+            Err(Signal::Error(e)) if pinned => Err(Signal::Error(e)),
             Err(Signal::Error(_)) => unsupported(
                 "a trigger of a part failed with an error other than Error(...) after the part's link value failed its validation as the host opened (not pinned)",
             ),
@@ -370,25 +382,20 @@ impl Session {
     }
 
     /// The runs of the blank line of part `st`, `runs` for a part alone: one less for a part that opens after a part whose link value
-    /// failed and for one that a filter leaves without a row, and one in the FactBoxes area.
+    /// failed and for one that a filter leaves without a row.
     pub(super) fn blank_line_beside_failed_link(&mut self, st: &St, runs: usize) -> Result<usize, Signal> {
         let Some(failed) = beside_failed_link(st) else {
-            let on_host = part_host(st).is_some_and(|(h, _)| h.borrow().failed_link.is_some());
-            return Ok(if on_host {
-                runs
-            } else {
-                self.factbox_line_runs(st, runs)
-            });
-        };
-        if failed && open_pinned(st) {
             return Ok(runs);
-        }
+        };
         if failed || runs != 3 {
+            if open_pinned(st) {
+                return Ok(runs);
+            }
             return unsupported(
                 "a blank line of a part beside a link value that failed its validation as the host opened, other than the one it opens with or a filter leaves (not pinned)",
             );
         }
-        Ok(if self.in_factboxes(st) { 1 } else { 2 })
+        Ok(2)
     }
 
     /// Marks the answer after part `st` ran its blank line fewer times than a part alone; one whose own link value failed runs it once
@@ -442,7 +449,8 @@ impl Session {
     ) -> Result<Option<Value>, Signal> {
         match recv {
             PageRecv::TestPart => {
-                self.save_typed_host_at_part_call(st, name, false, false)?;
+                Self::refuse_after_missed_read(st, name)?;
+                self.save_typed_host_beside_failed_link(st, name, false, false)?;
                 let answer = self.call_on_part_beside_failed_link(st, name);
                 note_part_reached(st, &answer);
                 answer
@@ -458,7 +466,7 @@ impl Session {
     /// `last = ok No`, `log-last` empty), the other answers are cells of the assumption.
     fn call_on_part_beside_failed_link(&mut self, st: &St, name: PageMethod) -> Result<Option<Value>, Signal> {
         let Some(failed) = beside_failed_link(st) else {
-            return self.call_on_factbox_line(st, name);
+            return Ok(None);
         };
         if name != PageMethod::Last && scope_of_host(st) != Some(FailedLinkScope::Measured) {
             return unsupported(format!(
@@ -467,6 +475,9 @@ impl Session {
         }
         if name == PageMethod::New {
             if self.declares_caption(st) {
+                if !failed && open_pinned(st) {
+                    return Ok(None);
+                }
                 // The error names the caption (`new_denied_caption.rs`), but no cell has a part with one here.
                 return unsupported(
                     "TestPart.New on a part with a Caption beside a link value that failed its validation as the host opened (not pinned)",
@@ -485,7 +496,10 @@ impl Session {
             ));
         }
         if failed {
-            if typed_beside_failed_link(st) && self.page_view_has_rows(st) {
+            if (name != PageMethod::Last || !open_pinned(st))
+                && typed_beside_failed_link(st)
+                && self.page_view_has_rows(st)
+            {
                 // BC shows a row that was stored for the part.
                 return unsupported(format!(
                     "TestPart.{name} on a part whose link value failed its validation as the host opened, after the test typed into the host (not pinned)"
@@ -507,8 +521,7 @@ impl Session {
         }
         let rec = self.page_rec(st);
         // A typed change stays on the row, not stored, as Next answers No.
-        let typed_next = name == PageMethod::Next && !self.in_factboxes(st);
-        if (typed_next || !st.borrow().dirty) && self.on_last_row_of_view(&rec)? {
+        if (name == PageMethod::Next || !st.borrow().dirty) && self.on_last_row_of_view(&rec)? {
             // On the last row both stay and read nothing: Last answers Yes, Next answers No, for there is no new-row line.
             assume(Assumption::PartLinkErrorSwallowed);
             return Ok(Some(Value::Boolean(name == PageMethod::Last)));
@@ -538,12 +551,13 @@ impl Session {
         writes: bool,
     ) -> Result<Option<Value>, Signal> {
         let page = &c.page;
-        self.save_typed_host_at_part_call(page, name, true, writes)?;
+        Self::refuse_after_missed_read(page, name)?;
+        self.save_typed_host_beside_failed_link(page, name, true, writes)?;
         let answer = self.answer_control_beside_failed_link(c, name, writes);
         note_part_reached(page, &answer);
-        if matches!(&answer, Err(Signal::Error(_))) && self.control_validates(c) {
+        if matches!(&answer, Err(Signal::Error(_))) && !open_pinned(page) && self.control_validates(c) {
             return unsupported(
-                "TestField.SetValue on a field with an OnValidate of a part that shows no row beside a link value that failed or was not validated as the host opened (BC runs the trigger before its error, not implemented)",
+                "TestField.SetValue on a field with an OnValidate of a part that shows no row beside a link value that failed its validation as the host opened (BC runs the trigger before its error, not implemented)",
             );
         }
         answer
@@ -573,7 +587,7 @@ impl Session {
         let failed = beside_failed_link(page);
         let own = page.borrow().failed_link.as_ref().map(|l| l.scope);
         if failed.is_none() && own.is_none_or(|s| s == FailedLinkScope::AsBefore) {
-            return super::factbox_line::control_call_on_factbox_line(page, name, writes);
+            return Ok(None);
         }
         if let Some(link) = page.borrow_mut().failed_link.as_mut() {
             link.typing = None;
@@ -595,14 +609,6 @@ impl Session {
             return Ok(Some(Value::Null));
         }
         if name == PageMethod::Editable {
-            if let ControlTarget::Control(idx) = c.target
-                && self.in_factboxes(page)
-                && shows_row(page)
-                && self.factbox_field_editable(page, idx).is_some()
-            {
-                // Such a field says No on every host.
-                return Ok(None);
-            }
             assume(Assumption::PartLinkErrorSwallowed);
             return Ok(Some(Value::Boolean(false)));
         }
@@ -614,11 +620,6 @@ impl Session {
             return unsupported(format!(
                 "TestField.{name} beside a link value that failed its validation as the host opened (not pinned)"
             ));
-        }
-        if name == PageMethod::SetValue && !open_pinned(page) && shows_row(page) && self.in_factboxes(page) {
-            return unsupported(
-                "TestField.SetValue on a row of a part in the FactBoxes area beside a link value that failed its validation as the host opened (not pinned)",
-            );
         }
         // A failed part shows no row, also when its own OnNewRecord stored the line (the *_OnNewRecord_* cells).
         let Some(failed) = failed.filter(|failed| *failed || !shows_row(page)) else {
@@ -632,7 +633,8 @@ impl Session {
                 Err(row_not_found())
             }
             _ if !failed => Ok(None),
-            PageMethod::Value if !writes => {
+            // BC shows a row that was stored for the part once the test typed into the host.
+            PageMethod::Value if !writes && !(typed_beside_failed_link(page) && self.page_view_has_rows(page)) => {
                 assume(Assumption::PartLinkErrorSwallowed);
                 Ok(Some(Value::Text("".into())))
             }
@@ -640,10 +642,6 @@ impl Session {
                 "TestField.{name} on a part without a row after a link value of its host failed its validation (not pinned)"
             )),
         }
-    }
-
-    pub(super) fn in_factboxes(&self, st: &St) -> bool {
-        part_host(st).is_some_and(|(h, i)| page_of(&self.engine(), &h).controls[i].factbox)
     }
 
     fn declares_caption(&self, st: &St) -> bool {
@@ -762,7 +760,7 @@ impl Session {
     }
 
     /// A host move (`stayed`: GoToKey or GoToRecord onto the row it stands on) after a row was stored for part `control` that shows none,
-    /// because its link value failed or was not validated as the host opened. Some versions read the part again first
+    /// because its link value failed its validation as the host opened. Some versions read the part again first
     /// (`failed_link_part_reread_at_stay`), which is refused; on the others only another link value reads it.
     pub(in crate::pages) fn refuse_early_read_of_stored_row(
         &mut self,
@@ -776,20 +774,45 @@ impl Session {
         let at_open = (host.borrow().failed_link.as_ref())
             .and_then(|l| l.rows_at_open.iter().find(|(c, _)| *c == control))
             .map_or(0, |(_, rows)| *rows);
-        if ((failed && stayed) || super::on_factbox_line(child))
+        if failed
+            && stayed
             && al_version::failed_link_part_reread_at_stay(self.engine.target.as_ref())
             && self.view_row_count(child)? > at_open
         {
+            if open_pinned(host) {
+                // Main's answer stays for the step itself, and for Last and SetValue after it (`refuse_after_missed_read`).
+                if let Some(link) = host.borrow_mut().failed_link.as_mut() {
+                    link.read_again = true;
+                }
+                return Ok(());
+            }
             return unsupported(
-                "a host move after a line was added to a part whose link value failed or was not validated as the host opened (measured on one line, not implemented)",
+                "a host move after a line was added to a part whose link value failed its validation as the host opened (measured on one line, not implemented)",
             );
         }
         Ok(())
     }
 
+    /// Refuses the test call `name` on part `st`, whose link value failed, after a step at which BC read the part again and the runner did not
+    /// (`refuse_early_read_of_stored_row`). Last and SetValue keep main's answer.
+    fn refuse_after_missed_read(st: &St, name: PageMethod) -> Result<(), Signal> {
+        let missed = beside_failed_link(st) == Some(true)
+            && part_host(st).is_some_and(|(host, _)| host.borrow().failed_link.as_ref().is_some_and(|l| l.read_again));
+        if missed && !matches!(name, PageMethod::Last | PageMethod::SetValue) {
+            return unsupported(format!(
+                "{name} on a part whose link value failed its validation as the host opened, after a line was added and the host went to its own row (BC reads the part there, not implemented)"
+            ));
+        }
+        Ok(())
+    }
+
     /// CurrPage.Update or CurrPage.SaveRecord on a host with a failed link value (from an OnValidate: BC runs no action there) validates the
-    /// link value once more, which is refused. So is the refresh after another link value was accepted.
-    pub(in crate::pages) fn refuse_save_beside_failed_link(&mut self, st: &St) -> Result<(), Signal> {
+    /// link value once more, which is refused. So is the refresh after another link value
+    /// was accepted. On a Document the merged tests pin, SaveRecord (`save_record`) keeps main's answer.
+    pub(in crate::pages) fn refuse_save_beside_failed_link(st: &St, save_record: bool) -> Result<(), Signal> {
+        if save_record && open_pinned(st) {
+            return Ok(());
+        }
         let reopened = |(_, part): &(usize, St)| part.borrow().link_reopen == LinkReopen::Done;
         let s = st.borrow();
         if s.failed_link.is_some() {
@@ -806,7 +829,7 @@ impl Session {
     }
 }
 
-/// The saves page code had asked for before a part's OnNewRecord ran on a line of this module or of `factbox_line.rs`.
+/// The saves page code had asked for before a part's OnNewRecord ran on a line of this module.
 pub(super) struct SavesAsked {
     update: bool,
     save_record: bool,
@@ -830,7 +853,7 @@ impl SavesAsked {
         s.save_record_called |= self.save_record;
         if new && refuse {
             return unsupported(
-                "a part that saves its line in its own OnNewRecord, beside a link value that failed or was not validated as the host opened",
+                "a part that saves its line in its own OnNewRecord, beside a link value that failed its validation as the host opened",
             );
         }
         Ok(())
@@ -838,21 +861,21 @@ impl SavesAsked {
 }
 
 /// The host of part `st` and the part's control on it.
-pub(super) fn part_host(st: &St) -> Option<(St, usize)> {
+pub(in crate::pages) fn part_host(st: &St) -> Option<(St, usize)> {
     let s = st.borrow();
     let (host, control) = s.host.as_ref()?;
     Some((host.upgrade()?, *control))
 }
 
-pub(super) fn shows_row(st: &St) -> bool {
+pub(in crate::pages) fn shows_row(st: &St) -> bool {
     let s = st.borrow();
     s.cursor == Cursor::Row && !s.draft
 }
 
-/// Whether part `st` runs the triggers of its blank line as only this module and `factbox_line.rs` do: in the FactBoxes area without a validation, or
-/// beside a failed link value on a host the merged tests do not pin.
+/// Whether part `st` runs the triggers of its blank line as only this module does: beside a failed link value on a host the
+/// merged tests do not pin.
 pub(super) fn line_beside_failed_link(st: &St) -> bool {
-    st.borrow().factbox_open_line == FactboxOpenLine::Running || (beside_failed_link(st).is_some() && !open_pinned(st))
+    beside_failed_link(st).is_some() && !open_pinned(st)
 }
 
 /// `Some` for a part of a host with a failed link value that answers in another way for it: whether the value of this part failed.
@@ -870,25 +893,20 @@ fn typed_beside_failed_link(st: &St) -> bool {
 }
 
 /// The scope of the failed link value on the host of part `st`.
-fn scope_of_host(st: &St) -> Option<FailedLinkScope> {
+pub(in crate::pages) fn scope_of_host(st: &St) -> Option<FailedLinkScope> {
     let (host, _) = part_host(st)?;
     let h = host.borrow();
     h.failed_link.as_ref().map(|l| l.scope)
 }
 
 /// Whether the merged tests pin the open of `st`, a host with a failed link value or a part of one.
-pub(super) fn open_pinned(st: &St) -> bool {
+pub(in crate::pages) fn open_pinned(st: &St) -> bool {
     let of = |h: &St| h.borrow().failed_link.as_ref().is_some_and(|l| l.open_pinned);
     of(st) || part_host(st).is_some_and(|(h, _)| of(&h))
 }
 
-/// Whether a `Get` of the validation found no row: BC goes on validating then, at every call of the part.
-fn row_not_there(e: &AlError) -> bool {
-    e.code == "DB:RecordNotFound"
-}
-
 /// Whether `e` was raised by an `Error(...)` statement, in any of its forms and at any depth.
-fn raised_by_error_statement(e: &AlError) -> bool {
+pub(in crate::pages) fn raised_by_error_statement(e: &AlError) -> bool {
     e.raised_by.call.is_some_and(|id| id.name().starts_with("Dialog.Error"))
 }
 
@@ -933,4 +951,11 @@ pub(in crate::pages) fn refuse_rows_after_filter_beside_failed_link(st: &St) -> 
     unsupported(
         "a filter that leaves rows in a part beside a link value that failed its validation as the host opened (not pinned)",
     )
+}
+
+/// Notes that a test call this module answered reached part `st`, as `first_part_access` does for the others.
+fn note_part_reached(st: &St, answer: &Result<Option<Value>, Signal>) {
+    if !matches!(answer, Ok(None)) && scope_of_host(st) == Some(FailedLinkScope::Measured) {
+        st.borrow_mut().part_accessed = true;
+    }
 }

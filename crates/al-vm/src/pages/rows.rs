@@ -2113,13 +2113,12 @@ impl Session {
         }
         // GoToKey onto the first row while standing on it reads nothing and runs no trigger (testpage/
         // corpus:"LT ListRows GoToFirst"/GoToKeyFirstWhileOnIt_Both5Rows_ReadsLogged, corpus:"LT ListRows GoToFirst"/GoToKeyFirstWhileOnIt_OnlyCurr30Rows_ReadsLogged: `first-on-first-total = 0`,
-        // also the second time). So does a part in the FactBoxes area that left its blank line for that row (`open/factbox_line.rs`).
-        let of_factbox_line = super::open::opened_on_factbox_line(st);
+        // also the second time).
         if self.declares(st, "onaftergetcurrrecord")
             && !self.declares(st, "onfindrecord")
             && !self.declares(st, "onnextrecord")
             && self.is_list(st)
-            && (st.borrow().host.is_none() || of_factbox_line)
+            && st.borrow().host.is_none()
             && st.borrow().cursor == Cursor::Row
             && !st.borrow().draft
             && !st.borrow().stale
@@ -2128,9 +2127,6 @@ impl Session {
             let cur = self.row_key(&rec)?;
             let first_is_cur = st.borrow().window.first().is_some_and(|w| Self::same_key(&w.key, &cur));
             if first_is_cur && Self::same_key(&cur, &want) {
-                if of_factbox_line {
-                    al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartLinkErrorSwallowed);
-                }
                 return Ok(Value::Boolean(true));
             }
         }

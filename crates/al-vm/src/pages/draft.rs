@@ -693,7 +693,9 @@ impl Session {
     }
 
     pub(super) fn save_row(&mut self, st: &St) -> Result<(), Signal> {
-        self.save_row_outcome(st).map(|_| ())
+        let stored = self.write_mark();
+        let saved = self.save_row_outcome(st).map(|_| ());
+        self.failed_save_beside_failed_link(st, saved, stored)
     }
 
     /// `save_row`, with what it did to a stored row: `Some` when the page's own Modify of the row ran, after OnModifyRecord.
@@ -820,7 +822,6 @@ impl Session {
         self.reset_table_globals(&rec)?;
         let changes_before = self.store.change_counter();
         let modified = self.modify_saved_row(st, &rec);
-        Self::refuse_failed_save_beside_failed_link(st, &modified)?;
         // The page keeps the row it read; when code behind it has changed that row since, whether the client has read it again
         // first is not pinned (no corpus page test reaches DB:RecordChanged), so the page's own save refuses rather than fails.
         if let Err(Signal::Error(e)) = &modified {

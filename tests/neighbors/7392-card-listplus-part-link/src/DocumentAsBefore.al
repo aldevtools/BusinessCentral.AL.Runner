@@ -1,4 +1,5 @@
-codeunit 78731 "NFL Refused"
+// Shapes no cell covers on a Document that main opens after the error: main's answer stays.
+codeunit 78731 "NFL Document As Before"
 {
     Subtype = Test;
     TestPermissions = Disabled;
@@ -44,6 +45,29 @@ codeunit 78731 "NFL Refused"
         Seed('error');
         P.OpenEdit();
         P.Next();
+        P.Close();
+    end;
+
+    [Test]
+    procedure PartInFactBoxes()
+    var
+        P: TestPage "NFL Factbox";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        Assert(Log.Take(), 'V NEW AGCR ');
+        Assert(Format(P.Lines.Last()), 'No');
+        P.Close();
+    end;
+
+    [Test]
+    procedure AcceptedPartInFactBoxes()
+    var
+        P: TestPage "NFL Factbox";
+    begin
+        Seed('');
+        P.OpenEdit();
+        Assert(Log.Take(), 'V NEW AGCR NEW AGCR V NEW AGCR ');
         P.Close();
     end;
 

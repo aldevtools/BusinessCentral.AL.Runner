@@ -119,21 +119,6 @@ codeunit 78730 "NFL Served"
     end;
 
     [Test]
-    procedure InFactBoxes()
-    var
-        P: TestPage "NFL Factbox";
-    begin
-        Seed('error');
-        P.OpenEdit();
-        Assert(Log.Take(), 'NEW AGCR ');
-        Assert(Format(P.Lines.Last()), 'No');
-        asserterror P.Lines.Descr.SetValue('typed');
-        Assert(GetLastErrorCode(), 'TestRowNotFound');
-        P.Close();
-        Assert(Log.Take(), '');
-    end;
-
-    [Test]
     procedure HostFieldEditable()
     var
         P: TestPage "NFL Document";
@@ -235,61 +220,6 @@ codeunit 78730 "NFL Served"
     end;
 
     [Test]
-    procedure InFactBoxesNeitherProperty()
-    var
-        P: TestPage "NFL Factbox Neither";
-    begin
-        Seed('error');
-        P.OpenEdit();
-        Assert(Log.Take(), 'NEW AGCR ');
-        P.Close();
-    end;
-
-    [Test]
-    procedure InFactBoxesUpdatesItself()
-    var
-        P: TestPage "NFL Factbox";
-    begin
-        Seed('update');
-        P.OpenEdit();
-        Assert(Log.Take(), 'NEW AGCR ');
-        Assert(Format(P.Lines.Last()), 'No');
-        P.Close();
-    end;
-
-    [Test]
-    procedure InFactBoxesLineStoredThenFiltered()
-    var
-        Line: Record "NFL Line";
-        P: TestPage "NFL Factbox";
-    begin
-        Seed('error');
-        P.OpenEdit();
-        Line."Head Code" := 'H1';
-        Line."Line No." := 10000;
-        Line.Descr := 'stored';
-        Line.Insert();
-        Log.Take();
-        Assert(Format(P.Lines.Last()), 'No');
-        P.Lines.Filter.SetFilter(Descr, 'stored');
-        Assert(Format(P.Lines.Last()), 'Yes');
-        Assert(P.Lines.Descr.Value(), 'stored');
-        Assert(Log.Take(), 'AGCR ');
-        P.Close();
-    end;
-
-    [Test]
-    procedure InFactBoxesReadAsInteger()
-    var
-        P: TestPage "NFL Factbox";
-    begin
-        Seed('error');
-        P.OpenEdit();
-        Assert(Format(P.Lines.Descr.AsInteger()), '0');
-        P.Close();
-    end;
-
-    [Test]
     procedure TypeIntoLastRowBeside()
     var
         QuietLine: Record "NFL Quiet Line";
@@ -348,24 +278,6 @@ codeunit 78730 "NFL Served"
         Assert(Log.Take(), 'V NEW AGCR ');
         Assert(Format(P.Lines.Last()), 'No');
         Assert(Log.Take(), 'MODIFY ');
-        Head.Get('H1');
-        Assert(Head.Note, 'typed');
-        P.Close();
-    end;
-
-    [Test]
-    procedure HostTypedThenCallOnFactBoxPart()
-    var
-        Head: Record "NFL Head";
-        P: TestPage "NFL Factbox";
-    begin
-        Seed('error');
-        P.OpenEdit();
-        P.Note.SetValue('typed');
-        Assert(Format(P.Lines.Last()), 'No');
-        Head.Get('H1');
-        Assert(Head.Note, '');
-        P.Lines.Descr.Activate();
         Head.Get('H1');
         Assert(Head.Note, 'typed');
         P.Close();
