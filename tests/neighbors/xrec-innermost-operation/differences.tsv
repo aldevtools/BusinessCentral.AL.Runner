@@ -422,4 +422,10 @@ XN Uc Tests::Try_OI_P	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (
 XN Uc Tests::Try_OI_V	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (corpus PR 2671)
 XN Left Tests::LeftOut_Procedure	ASSUMED xrec-innermost-operation (corpus PR 2671)
 XN Left Tests::LeftOut_Codeunit	ASSUMED xrec-innermost-operation (corpus PR 2671)
-XN Left Tests::RecAlone_Procedure	PINNED corpus:"XRS Tests"/BeforeValidateEvent_RecOnly, corpus:"XRR Tests"/AfterEvent_SubscriberAssignsRec_TableProc
+XN Left Tests::RecAlone_Procedure	PINNED corpus:"XRS Tests"/BeforeValidateEvent_RecOnly (the changed field is the step of corpus:"XRR Tests"/AfterEvent_SubscriberAssignsRec_TableProc)
+XN Uc Port Sub Tests::Port_SA_CP	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (corpus PR 2671)
+XN Uc Port Sub Tests::Port_SA_P	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (corpus PR 2671)
+XN Uc Port Sub Tests::Port_SA_RP	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (corpus PR 2671)
+XN Uc Port Sub Tests::Port_SB_CP	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (corpus PR 2671)
+XN Uc Port Sub Tests::Port_SB_P	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (corpus PR 2671)
+XN Uc Port Sub Tests::Port_SB_RP	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (corpus PR 2671)
