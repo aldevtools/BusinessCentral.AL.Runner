@@ -155,6 +155,29 @@ fn the_open_marks_a_test_whose_session_reads_what_it_left_there() {
     }
 }
 
+/// A setup of Global Triggers the test session asked before the open rests on nothing the open left: the started codeunit's
+/// write takes it as on main, unmarked (corpus codeunit 88510, RQ_D03_StartSession, after the codeunits before it).
+#[test]
+fn a_trigger_setup_asked_before_the_open_carries_no_mark_of_it() {
+    let code = "codeunit 50907 Memo { SingleInstance = true; var N: Integer; procedure Put() begin N := 7; end; procedure Get(): Integer begin exit(N); end; }
+        codeunit 50908 Ask { [EventSubscriber(ObjectType::Codeunit, Codeunit::\"Global Triggers\", 'GetDatabaseTableTriggerSetup', '', false, false)]
+        local procedure S(TableId: Integer; var OnDatabaseInsert: Boolean; var OnDatabaseModify: Boolean; var OnDatabaseDelete: Boolean; var OnDatabaseRename: Boolean)
+        var M: Codeunit Memo; begin OnDatabaseInsert := M.Get() = 9; end; }";
+    let single = sub(50920, "OnCompanyOpen", "M.Put();").replace("I: Integer;", "I: Integer; M: Codeunit Memo;");
+    let base = BASE.replace(
+        "procedure ReadSeen()",
+        "procedure Touch(): Text var M: Codeunit Memo; begin exit(Format(M.Get())); end;
+        procedure Write(): Text var S: Record Seen; begin S.Insert(); S.Delete(); Commit(); end; procedure ReadSeen()",
+    );
+    let mut s = session(&[("A", &[], &format!("{base} {code} {single}"), true)]);
+    assert_eq!(call(&mut s, "Touch"), "0");
+    let login = al_builtins::assumptions::HitBits::EMPTY.with(Assumption::HubDisabledLoginOnce);
+    s.mark_singles_held(&[(login, None)]);
+    assert_eq!(call(&mut s, "Write"), "");
+    assert_eq!(call(&mut s, "Start"), "true:run;");
+    assert!(!marked());
+}
+
 /// A subscriber that starts a session: the company of that session opens too (corpus-pr2501:"LT COS Tests", the NONE.SESSION cells).
 #[test]
 fn a_session_a_subscriber_starts_opens_its_company_too() {
