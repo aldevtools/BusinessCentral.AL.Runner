@@ -26,6 +26,50 @@ codeunit 78732 "NFL Refused On Main"
         P.Close();
     end;
 
+    [Test]
+    procedure FactBoxPartSavesInNewRecord()
+    var
+        P: TestPage "NFL Factbox";
+    begin
+        Seed('save');
+        P.OpenEdit();
+        P.Close();
+    end;
+
+    [Test]
+    procedure FactBoxPartLineAddedMeanwhile()
+    var
+        P: TestPage "NFL Factbox";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        AddLine();
+        P.Lines.GoToKey('H1', 10000);
+        P.Close();
+    end;
+
+    [Test]
+    procedure FailedPartLineAddedThenHostTyped()
+    var
+        P: TestPage "NFL Card";
+    begin
+        Seed('error');
+        P.OpenEdit();
+        AddLine();
+        P.Note.SetValue('changed');
+        P.Lines.Last();
+        P.Close();
+    end;
+
+    local procedure AddLine()
+    var
+        Line: Record "NFL Line";
+    begin
+        Line."Head Code" := 'H1';
+        Line."Line No." := 10000;
+        Line.Insert();
+    end;
+
     local procedure Seed(Mode: Text)
     var
         Head: Record "NFL Head";

@@ -13,3 +13,7 @@ NFL Served::HostChangesLinkValue	ASSUMED part-link-error-swallowed (corpus PR 28
 NFL Refused::GetError	REFUSED a part's link value failed its validation as the host opened, with an error other than Error(...), or than FieldError on the only part
 NFL Refused::OpenNew	REFUSED a part's link value failed its validation as the host opened, on a host that shows no stored row
 NFL Refused::TriggerChecks	REFUSED a trigger of a part failed with an error other than Error(...)
+NFL Served::InFactBoxesNeitherProperty	ASSUMED part-link-error-swallowed (corpus PR 9999 Document_Factbox_PlainPart_Refused)
+NFL Served::InFactBoxesUpdatesItself	ASSUMED part-link-error-swallowed (corpus PR 9999 Document_Factbox_OnAfterGetCurrRecord_Update)
+NFL Served::InFactBoxesReadAsInteger	ASSUMED part-link-error-swallowed (corpus PR 2844 Document_Factbox_Refused_ReadAsInteger)
+NFL Served::TypeIntoLastRowBeside	ASSUMED part-link-error-swallowed (corpus PR 9999 Document_LinkedPartAfter_TypeNextOnLastRow)

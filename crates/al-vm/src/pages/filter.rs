@@ -122,7 +122,7 @@ impl Session {
     /// The `TestFilter.*` methods on the page `st`.
     pub(super) fn test_filter_op(&mut self, method: PageMethod, st: &St, args: &mut [Value]) -> Result<Value, Signal> {
         super::open::refuse_unmeasured_beside_failed_link(st, method, true)?;
-        let result = self.test_filter_op_inner(method, st, args)?;
+        let result = self.reading_factbox_line(st, |s| s.test_filter_op_inner(method, st, args))?;
         super::open::refuse_rows_after_filter_beside_failed_link(st)?;
         Ok(result)
     }

@@ -78,6 +78,36 @@ impl Session {
         Ok(())
     }
 
+    /// Reads part `st` again with `read` (a refresh, another host row, a filter). A part that stands on such a line and gets a row for it
+    /// has no new-row line then: Last answers Yes and runs nothing (the `*_Factbox_LineInserted_*` cells, `last again`).
+    pub(in crate::pages) fn reading_factbox_line<T>(&mut self, st: &St, read: impl FnOnce(&mut Self) -> T) -> T {
+        let ours = st.borrow().factbox_open_line == FactboxOpenLine::Unvalidated;
+        if ours {
+            st.borrow_mut().new_line = true;
+        }
+        let result = read(self);
+        if ours && shows_row(st) {
+            assume(Assumption::PartLinkErrorSwallowed);
+            st.borrow_mut().new_line = false;
+        }
+        result
+    }
+
+    /// The host of part `st` moved to a row with the same link value: BC runs nothing on such a line. Some versions show a row that was
+    /// stored for the part since (`failed_link_part_reread_at_stay`), which is refused there.
+    pub(in crate::pages) fn factbox_line_kept(&mut self, st: &St) -> Result<(), Signal> {
+        if !on_factbox_line(st) {
+            return Ok(());
+        }
+        assume(Assumption::PartLinkErrorSwallowed);
+        if al_version::failed_link_part_reread_at_stay(self.engine.target.as_ref()) && self.page_view_has_rows(st) {
+            return unsupported(
+                "a host row with the same link value after a row was stored for a part in the FactBoxes area whose link value was not validated as the host opened (measured, not implemented)",
+            );
+        }
+        Ok(())
+    }
+
     /// The answer of the test call `name` on part `st` while it stands on such a line; `None`: the call runs as usual.
     pub(in crate::pages) fn call_on_factbox_line(
         &mut self,
@@ -117,6 +147,11 @@ impl Session {
                     other => other.map(Some),
                 }
             }
+            PageMethod::Visible | PageMethod::Enabled | PageMethod::Caption | PageMethod::Filter => Ok(None),
+            // BC does not find a row that was stored for the part since the host opened.
+            _ if self.page_view_has_rows(st) => unsupported(format!(
+                "TestPart.{name} on a part in the FactBoxes area after a row was stored for it, whose link value was not validated as the host opened (not pinned)"
+            )),
             _ => Ok(None),
         }
     }

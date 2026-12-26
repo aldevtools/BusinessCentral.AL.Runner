@@ -108,6 +108,7 @@ impl Session {
             parts: Vec::new(),
             open_pinned,
             typing: None,
+            typed: false,
         });
         link.parts.push(control);
         Ok(())
@@ -433,6 +434,12 @@ impl Session {
             ));
         }
         if failed {
+            if typed_beside_failed_link(st) && self.page_view_has_rows(st) {
+                // BC shows the row once the host row was changed.
+                return unsupported(format!(
+                    "TestPart.{name} on a part whose link value failed its validation as the host opened, after a row was stored for it and the test typed into the host (not pinned)"
+                ));
+            }
             if name != PageMethod::Last {
                 assume(Assumption::PartLinkErrorSwallowed);
             }
@@ -558,6 +565,7 @@ impl Session {
         };
         if let Some(link) = st.borrow_mut().failed_link.as_mut() {
             link.typing = typing;
+            link.typed = true;
         }
     }
 
@@ -711,7 +719,7 @@ impl SavesAsked {
     }
 
     /// Refuses, with `refuse`, a CurrPage.Update(true) or CurrPage.SaveRecord of the part itself since `take`: BC stores the line and
-    /// the part still shows no row (the `*_OnNewRecord_*` cells of "PGF Failed Link Form Tests"), the runner's part would show it.
+    /// the part still shows no row (the `*_OnNewRecord_*` cells of "PGF Failed Link Beside Tests"), the runner's part would show it.
     pub(super) fn refuse_new_ones(self, st: &St, refuse: bool) -> Result<(), Signal> {
         let mut s = st.borrow_mut();
         let new = s.saving_update_asked || s.save_record_called;
@@ -751,6 +759,11 @@ fn beside_failed_link(st: &St) -> Option<bool> {
     let link = h.failed_link.as_ref()?;
     let failed = link.parts.contains(&control);
     (failed || link.scope != FailedLinkScope::AsBefore).then_some(failed)
+}
+
+/// Whether the test typed into a field of the host of part `st` since a link value failed.
+fn typed_beside_failed_link(st: &St) -> bool {
+    part_host(st).is_some_and(|(host, _)| host.borrow().failed_link.as_ref().is_some_and(|l| l.typed))
 }
 
 /// The scope of the failed link value on the host of part `st`.

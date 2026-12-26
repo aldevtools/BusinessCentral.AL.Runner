@@ -16,6 +16,8 @@ pub struct FailedLink {
     pub open_pinned: bool,
     /// The host field the test types into and the row before it, while it does.
     pub typing: Option<(usize, Vec<Value>)>,
+    /// The test typed into a field of the host since.
+    pub typed: bool,
 }
 
 /// How far the cells of `Assumption::PartLinkErrorSwallowed` reach on a host with a failed link value.

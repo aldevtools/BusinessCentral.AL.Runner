@@ -1248,11 +1248,7 @@ impl Session {
             if keeps_link.is_some() && !child.borrow().dirty {
                 let same = Self::holds_link_filters(&rec, &fresh, &fields, false);
                 if same && (child.borrow().cursor == Cursor::Row || keeps_link == Some(true)) {
-                    if super::open::on_factbox_line(child) {
-                        // BC reads such a line again only for another link value (`open/factbox_line.rs`).
-                        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::PartLinkErrorSwallowed);
-                    }
-                    return Ok(());
+                    return self.factbox_line_kept(child);
                 }
             }
             let mut r = rec.borrow_mut();
@@ -1302,7 +1298,7 @@ impl Session {
         }
         let loaded = match linked_return {
             Some(rows) => self.load_moved_rec_linked_return(child, rows),
-            None => self.load_first_row(child, mode, from_row),
+            None => self.reading_factbox_line(child, |s| s.load_first_row(child, mode, from_row)),
         };
         let no_row =
             self.part_is_provider(host, control) && self.provider_passes(host, control, child) != ProviderPass::Row;
