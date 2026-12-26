@@ -82,6 +82,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+ "toml",
  "ureq",
 ]
 
@@ -141,6 +142,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
+ "toml",
 ]
 
 [[package]]
