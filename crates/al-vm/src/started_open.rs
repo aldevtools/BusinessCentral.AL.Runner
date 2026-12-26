@@ -1,6 +1,6 @@
 //! The company open of a session `StartSession` starts: before its codeunit runs, the session raises Company Triggers
 //! OnCompanyOpen, the login's OnAfterLogin and OnCompanyOpenCompleted to the subscribers of the plan the runner made
-//! (al-testrun `started_open.rs`), as the test session does (corpus-pr2501:"LT COS Tests", assumption
+//! (al-testrun `started_open.rs`), as the test session does (corpus-pr2655:"LT COS Tests", assumption
 //! `started-session-company-open`). An error of an OnCompanyOpen subscriber makes `StartSession` return false. A subscriber the
 //! runner refuses, and every shape no cell measured, leaves the session as if no subscriber had run.
 //!

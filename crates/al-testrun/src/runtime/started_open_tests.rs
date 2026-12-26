@@ -1,5 +1,5 @@
 //! The company open of a session `StartSession` starts (`started_open.rs`, al-vm `started_open.rs`, al-runner issue 11570).
-//! The corpus pins it (corpus-pr2501:"LT COS Tests"); these tests pin the smallest shapes, and that a session keeps main's
+//! The corpus pins it (corpus-pr2655:"LT COS Tests"); these tests pin the smallest shapes, and that a session keeps main's
 //! answer where a subscriber cannot run.
 use super::company_open_order_tests::{App, program};
 use super::*;
@@ -70,7 +70,7 @@ fn marked() -> bool {
     hit_bits().has(Assumption::StartedSessionCompanyOpen)
 }
 
-/// Both events run before the started codeunit, OnCompanyOpen first (corpus-pr2501:"LT COS Tests"/CompanyOpen_AfterInsert_CallsA).
+/// Both events run before the started codeunit, OnCompanyOpen first (corpus-pr2655:"LT COS Tests"/CompanyOpen_AfterInsert_CallsA).
 #[test]
 fn a_started_session_runs_the_company_open_subscribers_before_its_codeunit() {
     let done = sub(50910, "OnCompanyOpenCompleted", "L.E := 'done'; L.Insert();");
@@ -80,14 +80,14 @@ fn a_started_session_runs_the_company_open_subscribers_before_its_codeunit() {
 }
 
 /// An error of an OnCompanyOpen subscriber: StartSession answers false, the codeunit does not run, the starter's last error stays
-/// empty (corpus-pr2501:"LT COS Tests"/CompanyOpen_SubscriberError).
+/// empty (corpus-pr2655:"LT COS Tests"/CompanyOpen_SubscriberError).
 #[test]
 fn an_error_in_an_on_company_open_subscriber_makes_start_session_return_false() {
     let open = sub(50920, "OnCompanyOpen", "L.E := 'gone'; L.Insert(); Error('boom');");
     assert_eq!(started(&[open]), "false:");
 }
 
-/// An error of an OnCompanyOpenCompleted subscriber ends that subscriber only (corpus-pr2501:"LT COS Tests"/CompanyOpenCompleted_SubscriberError).
+/// An error of an OnCompanyOpenCompleted subscriber ends that subscriber only (corpus-pr2655:"LT COS Tests"/CompanyOpenCompleted_SubscriberError).
 #[test]
 fn an_error_in_an_on_company_open_completed_subscriber_lets_the_session_go_on() {
     let first = sub(50910, "OnCompanyOpenCompleted", "L.E := 'kept'; L.Insert();");
@@ -251,7 +251,7 @@ fn an_undone_open_leaves_no_trigger_setup() {
     assert!(!marked());
 }
 
-/// A subscriber that starts a session: the company of that session opens too (corpus-pr2501:"LT COS Tests", the NONE.SESSION cells).
+/// A subscriber that starts a session: the company of that session opens too (corpus-pr2655:"LT COS Tests", the NONE.SESSION cells).
 #[test]
 fn a_session_a_subscriber_starts_opens_its_company_too() {
     let open = sub(
@@ -270,7 +270,7 @@ fn started_nested(more: &str) -> String {
 }
 
 /// A session a subscriber starts is a started session like any other, at every depth: it opens its company, and its subscribers
-/// may start one too (the steps of corpus-pr2501:"LT COS Tests", the NONE.SESSION cells, put together).
+/// may start one too (the steps of corpus-pr2655:"LT COS Tests", the NONE.SESSION cells, put together).
 #[test]
 fn a_session_opens_its_company_at_every_depth() {
     for depth in [1, 2, 5] {

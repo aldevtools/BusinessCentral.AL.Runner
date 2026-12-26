@@ -1,6 +1,6 @@
 //! What a session `StartSession` starts opens its company with (al-vm `started_open.rs` runs it): the Company Triggers and
 //! `OnAfterLogin` subscribers of the apps under test and of the partner dependency apps, in the order
-//! [`crate::install::open_order`] owns (corpus-pr2501:"LT COS Tests", assumption `started-session-company-open`). Not
+//! [`crate::install::open_order`] owns (corpus-pr2655:"LT COS Tests", assumption `started-session-company-open`). Not
 //! measured, so not raised: `OnAfterInitialization`, `OnRegisterAssistedSetup` and Microsoft's own subscribers. Entry point:
 //! [`plan`].
 

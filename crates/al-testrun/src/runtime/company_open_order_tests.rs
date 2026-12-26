@@ -141,7 +141,7 @@ fn a_chain_in_dependency_order_already_moves_nothing() {
 }
 
 /// Two apps that do not depend on one another keep their order by codeunit id (BC's order for them is not measured in this
-/// session), and an app both depend on runs before them: the apps of corpus-pr2501:"LT COS Tests", where XApp A runs before XApps B and D,
+/// session), and an app both depend on runs before them: the apps of corpus-pr2655:"LT COS Tests", where XApp A runs before XApps B and D,
 /// which do not depend on one another.
 #[test]
 fn an_unrelated_pair_of_apps_does_not_stop_the_order_of_the_related_ones() {
@@ -315,7 +315,7 @@ const XML: (&str, &str, &str) = (
     "CopyStr(Format(Ok, 0, 9) + ' ' + GetLastErrorCode(), 1, 30)",
 );
 
-/// The cells of corpus-pr2501:"LT COS Tests": the OnCompanyOpen subscribers share one transaction.
+/// The cells of corpus-pr2655:"LT COS Tests": the OnCompanyOpen subscribers share one transaction.
 #[test]
 fn an_on_company_open_subscriber_meets_the_pending_transaction_of_the_one_before() {
     let ev = "OnCompanyOpen";
@@ -357,7 +357,7 @@ fn set_after(act: &str, ty: &str) -> String {
 }
 
 /// The same transaction: after App A's lock or write, B's set of another type raises or has no effect, as after a write
-/// (corpus-pr2501:"LT COS Tests").
+/// (corpus-pr2655:"LT COS Tests").
 #[test]
 fn a_set_of_another_type_after_a_dependency_apps_lock_or_write_is_as_after_a_write() {
     let cells = [
@@ -382,7 +382,7 @@ fn a_set_of_another_type_after_a_dependency_apps_lock_or_write_is_as_after_a_wri
 }
 
 /// A read of App A that starts no transaction leaves nothing that stops B's set: it takes effect. A Find('-') and a
-/// FindSet that return a row start it: the set is as after a write (corpus-pr2501:"LT COS Tests").
+/// FindSet that return a row start it: the set is as after a write (corpus-pr2655:"LT COS Tests").
 #[test]
 fn a_set_of_another_type_after_a_dependency_apps_read_depends_on_the_read() {
     let starts_nothing = [
@@ -415,7 +415,7 @@ fn a_set_of_another_type_after_a_dependency_apps_read_depends_on_the_read() {
     }
 }
 
-/// A locking ReadIsolation on a temporary record starts nothing: B's set takes effect (corpus-pr2501:"LT COS Tests").
+/// A locking ReadIsolation on a temporary record starts nothing: B's set takes effect (corpus-pr2655:"LT COS Tests").
 #[test]
 fn a_set_after_a_locking_isolation_on_a_temporary_record_takes_effect() {
     let a = step(
@@ -435,7 +435,7 @@ fn a_set_after_a_locking_isolation_on_a_temporary_record_takes_effect() {
 }
 
 /// Every OnCompanyOpenCompleted subscriber starts at UpdateNoLocks with nothing started, whatever the one before set
-/// and read, and each of its sets takes effect (corpus-pr2501:"LT COS Tests").
+/// and read, and each of its sets takes effect (corpus-pr2655:"LT COS Tests").
 #[test]
 fn a_completed_subscriber_starts_at_update_no_locks_with_nothing_started() {
     let at_completed = |s: String| s.replace("'OnCompanyOpen'", "'OnCompanyOpenCompleted'");
@@ -489,7 +489,7 @@ const SESSION: (&str, &str, &str) = (
     "Format(Ok, 0, 9)",
 );
 
-/// Every locking read and RecordRef lock of App A leaves B the transaction of a LockTable (corpus-pr2501:"LT COS Tests").
+/// Every locking read and RecordRef lock of App A leaves B the transaction of a LockTable (corpus-pr2655:"LT COS Tests").
 #[test]
 fn an_on_company_open_subscriber_meets_every_kind_of_lock() {
     let ev = "OnCompanyOpen";
@@ -502,7 +502,7 @@ fn an_on_company_open_subscriber_meets_every_kind_of_lock() {
     }
 }
 
-/// The same locks are gone for an OnCompanyOpenCompleted subscriber (corpus-pr2501:"LT COS Tests").
+/// The same locks are gone for an OnCompanyOpenCompleted subscriber (corpus-pr2655:"LT COS Tests").
 #[test]
 fn an_on_company_open_completed_subscriber_meets_no_lock() {
     let ev = "OnCompanyOpenCompleted";
