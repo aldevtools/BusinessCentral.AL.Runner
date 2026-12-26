@@ -96,7 +96,7 @@ codeunit 50312 Z
     var R: Record B; OutS: OutStream; A: XmlAttribute;
     begin
         R.Data.CreateOutStream(OutS); A := XmlAttribute.Create('a', 'plain'); A.WriteTo(OutS);
-        R.CalcFields(Data); exit(R.Data.Length);
+        exit(R.Data.Length);
     end;
 
     procedure AttributeTwice(): Integer

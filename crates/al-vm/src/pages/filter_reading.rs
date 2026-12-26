@@ -27,6 +27,7 @@
 //! `HFS` is HandedFilterSources.al, `HPF` HandedFilterPageFacts.al.
 
 use super::*;
+use crate::records::option_caption_filter::BlankMember;
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::page_op::PageMethod;
@@ -471,7 +472,7 @@ impl Session {
             let measured = names.len() == 2 && (text == "0..1" || text == "<>0" || name(text) || named_or);
             return if measured { None } else { unmeasured() };
         }
-        let Some((captions, false)) = self.measured_option_captions(table, pos) else {
+        let Some((captions, BlankMember::None)) = self.measured_option_captions(table, pos) else {
             return unmeasured();
         };
         let caption = |t: &str| captions.iter().any(|c| c == t);

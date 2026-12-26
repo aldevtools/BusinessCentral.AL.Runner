@@ -2271,7 +2271,7 @@ impl Session {
     ///
     /// A part without a link saves the host's edit at any first call corpus PR 2213 measures, on the ListPlus, Card and
     /// Document hosts of its cells, and a part linked to the host's key by SubPageLink at any first call corpus PRs 2245,
-    /// 2508 and 2723 measure (`save_host_edit_at_part_call`).
+    /// 2508, 2723 and 2858 measure (`save_host_edit_at_part_call`).
     ///
     /// Every test call on a part passes here (`test_page_op` with no control target, `test_control_op` with its target and
     /// `args`), so it first asks `refuse_row_access_on_part_left_by_its_view`, then notes a SetValue
@@ -2362,7 +2362,7 @@ impl Session {
         }
         // The first call on a part without a link saves the host's edit (`part_call_saves_host_edit.rs`, corpus PRs 2053,
         // 2142 and 2213), and so does the first call on a part linked to the host's key (`linked_part_saves_host_edit.rs`,
-        // corpus PRs 2245, 2508 and 2723).
+        // corpus PRs 2245, 2508, 2723 and 2858).
         if !other_reached && self.save_host_edit_at_part_call(&host, child, m, target, field_read)? {
             return Ok(());
         }
