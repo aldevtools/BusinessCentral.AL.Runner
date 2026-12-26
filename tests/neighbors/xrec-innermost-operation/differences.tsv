@@ -429,3 +429,5 @@ XN Uc Port Sub Tests::Port_SA_RP	ASSUMED xrec-innermost-operation,xrec-insert-de
 XN Uc Port Sub Tests::Port_SB_CP	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (corpus PR 2671)
 XN Uc Port Sub Tests::Port_SB_P	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (corpus PR 2671)
 XN Uc Port Sub Tests::Port_SB_RP	ASSUMED xrec-innermost-operation,xrec-insert-delete-call (corpus PR 2671)
+XN Uc Try Tests::Company_OI_P	ASSUMED xrec-innermost-operation (corpus PR 2671)
+XN Uc Try Tests::TryCompany_OI_P	ASSUMED xrec-innermost-operation (corpus PR 2671)

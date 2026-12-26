@@ -206,6 +206,7 @@ codeunit 50136 "XN Uc Do"
             'TryCompany', 'Company': begin
                 if not C.Get('XN Other') then begin C.Name := 'XN Other'; C.Insert(); end;
                 Row.ChangeCompany('XN Other');
+                Row.DeleteAll();
             end;
             'TryLoad', 'Load': begin
                 Row.SetLoadFields(Id); Row.Get(1); Other.Get(1); Other.Serial := 9; Other.Modify(); Row.Serial := 42;
@@ -265,13 +266,6 @@ codeunit 50137 "XN Uc Tests"
     [Test] procedure Desc_OD_CP() begin Check('Desc', 'OD', 'CP', false, '42;'); end;
     [Test] procedure TryAll_OD_P() begin Check('TryAll', 'OD', 'P', false, '42;'); end;
     [Test] procedure TryAll_BD_V() begin Check('TryAll', 'BD', 'V', false, '42;'); end;
-    // A TryFunction around a statement with a second unmeasured fact: the answer of the statement outside it.
-    [Test] procedure TryCompany_OI_P() begin Check('TryCompany', 'OI', 'P', true, '42;'); end;
-    [Test] procedure TryCompany_AI_V() begin Check('TryCompany', 'AI', 'V', true, '42;'); end;
-    [Test] procedure TryLoad_BD_V() begin Check('TryLoad', 'BD', 'V', false, '42;'); end;
-    [Test] procedure Company_OI_P() begin Check('Company', 'OI', 'P', true, '42;'); end;
-    [Test] procedure Company_AI_V() begin Check('Company', 'AI', 'V', true, '42;'); end;
-    [Test] procedure Load_BD_V() begin Check('Load', 'BD', 'V', false, '42;'); end;
     [Test] procedure RefAll_OD_P() begin Check('RefAll', 'OD', 'P', false, '42;'); end;
     [Test] procedure RefAll_BD_V() begin Check('RefAll', 'BD', 'V', false, '42;'); end;
     // A subscriber of an AL publisher's event that leaves out a parameter in the middle of the list: refused.
@@ -340,5 +334,27 @@ codeunit 50139 "XN Uc Mid Sub"
     local procedure Published(var Row: Record "XN Uc Mid"; FieldNo: Integer)
     begin
         Row.Proc();
+    end;
+}
+
+// A TryFunction around a statement with a second unmeasured fact has the answer of the statement outside it. The rows that
+// main answers come first: after a row that main refuses, main flags every later one.
+codeunit 50150 "XN Uc Try Tests"
+{
+    Subtype = Test;
+    [Test] procedure Company_AI_V() begin Check('Company', 'AI', 'V', true); end;
+    [Test] procedure TryCompany_AI_V() begin Check('TryCompany', 'AI', 'V', true); end;
+    [Test] procedure Load_BD_V() begin Check('Load', 'BD', 'V', false); end;
+    [Test] procedure TryLoad_BD_V() begin Check('TryLoad', 'BD', 'V', false); end;
+    [Test] procedure Company_OI_P() begin Check('Company', 'OI', 'P', true); end;
+    [Test] procedure TryCompany_OI_P() begin Check('TryCompany', 'OI', 'P', true); end;
+    local procedure Check(Fact: Text; T: Text; R: Text; Insert: Boolean)
+    var Mode: Codeunit "XN Uc Mode"; Doer: Codeunit "XN Uc Do"; Row: Record "XN Uc Row"; Got: Text;
+    begin
+        Row.DeleteAll();
+        Mode.Start(T, R, false);
+        Doer.Go(Fact, Insert);
+        Got := Mode.Take();
+        if Got <> '42;' then Error('GOT %1', Got);
     end;
 }
