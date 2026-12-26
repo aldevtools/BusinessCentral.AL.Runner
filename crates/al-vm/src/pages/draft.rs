@@ -591,6 +591,7 @@ impl Session {
             s.new_by_call = true;
             s.new_line_entry = NewLineEntry::Started;
             s.dirty = false;
+            s.new_record_changed_line = false;
             s.blank_line_update_true = false;
             s.update_kept_line = false;
             s.refused = false;
@@ -615,8 +616,10 @@ impl Session {
             self.held_into_xrec(st, &seen);
         }
         st.borrow_mut().new_row_inserted_by_trigger = false;
+        let stamped = rec.borrow().fields.clone();
         self.page_trigger(st, "onnewrecord", vec![Value::Boolean(true)])?;
         self.page_event(st, "onnewrecordevent", None, Some(true))?;
+        st.borrow_mut().new_record_changed_line = !Self::same_values(&rec.borrow().fields, &stamped);
         st.borrow_mut().draft_start = Some(rec.borrow().fields.to_vec());
         st.borrow_mut().new_line_writes = Some(self.write_mark());
         st.borrow_mut().new_line_record_writes = Some(self.tx.write_log_mark());

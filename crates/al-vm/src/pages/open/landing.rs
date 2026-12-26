@@ -577,6 +577,7 @@ impl Session {
             s.draft = true;
             s.new_line_entry = NewLineEntry::Moved;
             s.typed_before_key = false;
+            s.new_record_changed_line = false;
             s.blank_line_update_true = false;
             s.update_kept_line = false;
         }

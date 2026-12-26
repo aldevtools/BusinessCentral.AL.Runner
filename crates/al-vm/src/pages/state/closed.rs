@@ -302,6 +302,7 @@ closed_check! {
     new_line_record_writes: new_line_record_writes.is_none(),
     saved_by_update: !*saved_by_update,
     after_new_by_update: !*after_new_by_update,
+    new_record_changed_line: !*new_record_changed_line,
     blank_line_update_true: !*blank_line_update_true,
     update_kept_line: !*update_kept_line,
     opening: !*opening,

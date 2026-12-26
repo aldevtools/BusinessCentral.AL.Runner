@@ -1206,6 +1206,8 @@ pub struct PageState {
     /// `New()` started its line below a row `CurrPage.Update(true)` in page code saved in the call before (`saved_by_update`), the
     /// shape corpus:"PNL New Row Then Move"/TypeOneRowThenNewList pins (al-vm pages/leave_new_line.rs).
     pub after_new_by_update: bool,
+    /// OnNewRecord or an OnNewRecordEvent subscriber changed a field value of the line `New()` started (`save_blank_line_update_true`).
+    pub new_record_changed_line: bool,
     /// OnAfterGetCurrRecord on this blank new line called `CurrPage.Update(true)` (`part_new_row_update.rs`).
     pub blank_line_update_true: bool,
     /// `CurrPage.Update(false)` left this typed new line of a part on a Card host unstored (`refuse_call_beside_kept_line`).

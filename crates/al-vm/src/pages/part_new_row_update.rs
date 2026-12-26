@@ -100,15 +100,24 @@ impl Session {
             })
     }
 
-    /// Notes `CurrPage.Update(true)` called by OnAfterGetCurrRecord of a ListPart on a Card host while it shows a blank new line.
-    /// Business Central then takes the line for a stored one (`save_part_line_at_close`).
-    pub(super) fn note_blank_line_update_true(&self, st: &St, method: PageOp) {
+    /// `CurrPage.Update(true)` called by OnAfterGetCurrRecord of a ListPart on a Card host while it shows a blank new line. When
+    /// OnNewRecord or its subscriber changed a field value of the line, the save that follows inserts it at once; without a changed
+    /// value nothing is inserted, and Business Central then takes the line for a stored one (`save_part_line_at_close`). Corpus
+    /// pull request 2724, `NPX R2 NewRecord Tests` `H1_{Change,Sub}_*` and `H1_{None,Log,Same}_*` `new log`.
+    pub(super) fn save_blank_line_update_true(&self, st: &St, method: PageOp) {
         let measured = method != PageOp::PageSaveRecord
             && matches!(&*st.borrow(), s if s.draft && !s.dirty && s.cursor == Cursor::NewLine)
             && self.in_current_record_trigger(st)
             && self.list_part_on_host(st, &PageType::Card);
-        if measured {
-            st.borrow_mut().blank_line_update_true = true;
+        if !measured {
+            return;
+        }
+        let mut s = st.borrow_mut();
+        if s.new_record_changed_line {
+            assume(Assumption::NewPartRowUpdate);
+            s.dirty = true;
+        } else {
+            s.blank_line_update_true = true;
         }
     }
 
