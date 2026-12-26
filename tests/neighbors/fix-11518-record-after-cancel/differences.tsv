@@ -35,10 +35,8 @@ RAC List Variable::Between_SetRecordTwice	ASSUMED modal-builtin-ok-cancel-shapes
 RAC List Variable::Second_AfterOk_View	ASSUMED modal-builtin-ok-cancel-shapes
 RAC List Variable::Second_AfterOk_ViewSetAgain	ASSUMED modal-builtin-ok-cancel-shapes
 RAC List Variable::Second_AfterOk_RecordSetAgain	ASSUMED modal-builtin-ok-cancel-shapes
-RAC List Variable::Second_AfterOk_TwoRowsOneInView	ASSUMED modal-builtin-ok-cancel-shapes
 RAC List Variable::Second_AfterCancel_View	ASSUMED modal-builtin-ok-cancel-shapes
 RAC List Variable::Second_AfterLeft_View	ASSUMED modal-builtin-ok-cancel-shapes
-RAC Card Variable::Set_Record	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Card Variable::Set_View	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Card Variable::Set_RecordThenView	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Card Variable::Set_ViewThenRecord	ASSUMED modal-builtin-ok-cancel-shapes
@@ -49,7 +47,6 @@ RAC Card Variable::Between_SetRecordTwice	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Card Variable::Second_AfterOk_View	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Card Variable::Second_AfterOk_ViewSetAgain	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Card Variable::Second_AfterOk_RecordSetAgain	ASSUMED modal-builtin-ok-cancel-shapes
-RAC Card Variable::Second_AfterOk_TwoRowsOneInView	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Card Variable::Second_AfterCancel_View	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Card Variable::Second_AfterLeft_View	ASSUMED modal-builtin-ok-cancel-shapes
 RAC Close Trigger::SetRecordInOnClosePage	ASSUMED modal-builtin-ok-cancel-shapes

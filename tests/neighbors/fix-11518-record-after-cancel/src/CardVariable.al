@@ -28,6 +28,40 @@ codeunit 61003 "RAC Card Variable"
 
     [Test]
     [HandlerFunctions('HandleCard')]
+    procedure Clean_Set_Record()
+    var
+        R: Record "RAC Row";
+        Other: Record "RAC Row";
+        Pg: Page "RAC Card";
+    begin
+        Step := '';
+        Data.Rows(R, 'A');
+        Which := 'A';
+        Pg.SetRecord(R);
+        Pg.LookupMode(true);
+        if Pg.RunModal() = Action::LookupOK then;
+        Pg.GetRecord(Other);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandleCard')]
+    procedure Clean_Set_Record_Cancel()
+    var
+        R: Record "RAC Row";
+        Other: Record "RAC Row";
+        Pg: Page "RAC Card";
+    begin
+        Step := 'cancel';
+        Data.Rows(R, 'A');
+        Which := 'A';
+        Pg.SetRecord(R);
+        Pg.LookupMode(true);
+        if Pg.RunModal() = Action::LookupOK then;
+        Pg.GetRecord(Other);
+    end;
+
+    [Test]
+    [HandlerFunctions('HandleCard')]
     procedure Set_View()
     var
         R: Record "RAC Row";

@@ -366,7 +366,11 @@ impl Session {
         } else {
             self.typable_repeater(st)?
         };
-        let has_rows = self.page_view_has_rows(st);
+        // The close asks this itself: no AL code reads the view, so the probe takes no mark of it
+        // (tests/neighbors/fix-11518-record-after-cancel, "Card Variable" Clean_Set_Record).
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        probe.borrow_mut().view_assumptions.clear();
+        let has_rows = self.view_has_rows(&probe);
         let left = on_row && !has_rows && via_action && action == "LookupCancel" && typable.is_some();
         // A Card on `SetTableView` whose OnClosePage called `CurrPage.SetRecord` hands back that record
         // (tests/neighbors/fix-11518-record-after-cancel/src/CloseTrigger.al SetRecordInOnClosePage, BC `SET///7`). Every
