@@ -156,3 +156,4 @@ FW Tests::VarSameThenPast	ASSUMED decimal-field-write-range (corpus pull request
 FW Tests::VarTimes	ASSUMED decimal-field-write-range (corpus pull request 2896)
 FW Tests::VarTrappedThenBack	ASSUMED decimal-field-write-range (corpus pull request 2896)
 FW Tests::VarVariant	ASSUMED decimal-field-write-range (corpus pull request 2896)
+FW Kept Tests::Format9_JustPastTheRange_ArabicEnglishText	ASSUMED decimal-field-write-range (corpus pull request 2896)

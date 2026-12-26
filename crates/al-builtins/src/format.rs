@@ -1062,7 +1062,8 @@ fn range_error_text(kept: rust_decimal::Decimal, language: i32) -> FormatFail {
 fn format_decimal(d: &rust_decimal::Decimal, standard: i32, language: i32) -> Result<String, FormatFail> {
     if let Some(e) = decimal_range_error(d, language) {
         // `Format(D, 0, 9)` of 999,999,999,999,999.995: corpus:"LT DOX Overflow Tests"/FieldRange_995a `format_995`.
-        let value_pinned = !below_first_pinned(d) || (standard == 9 && *d == crate::ops::PAST_995);
+        let value_pinned =
+            !below_first_pinned(d) || (standard == 9 && *d == crate::ops::PAST_995 && decimal_range::pinned(language));
         // Under a language without a text of its own the answer is main's: no mark.
         if !value_pinned || decimal_range::translated(language) {
             crate::assumptions::assume(crate::assumptions::Assumption::DecimalFieldWriteRange);

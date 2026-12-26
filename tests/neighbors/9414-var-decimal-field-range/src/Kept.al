@@ -243,6 +243,22 @@ codeunit 50111 "FW Kept Tests"
     end;
 
     [Test]
+    procedure Format9_JustPastTheRange_ArabicEnglishText()
+    var
+        D: Decimal;
+        T: Text;
+    begin
+        // The pinned cell of this value and format is under 1033 only.
+        D := 999999999999999.995;
+        GlobalLanguage(1025);
+        asserterror T := Format(D, 0, 9);
+        T := GetLastErrorText();
+        GlobalLanguage(1033);
+        if not T.StartsWith('The value of Decimal parameter  is outside of the permitted range. The current value is: 999,999,999,999,999.995.') then
+            Error('%1', T);
+    end;
+
+    [Test]
     procedure StrSubstNo_PastTheRange()
     var
         D: Decimal;
