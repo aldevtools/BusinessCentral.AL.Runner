@@ -66,6 +66,8 @@ impl Session {
     ) -> Result<Vec<usize>, Signal> {
         let globals = site.globals;
         let mut kept = Vec::new();
+        // The instances the walk reset for an earlier global of this ClearAll.
+        let mut walked = Vec::new();
         for (i, v) in globals.iter().enumerate() {
             if keep.contains(&i) {
                 continue;
@@ -81,7 +83,7 @@ impl Session {
                         // `walk.rs`). Where the walk does not serve, a shared one refuses and an unshared one keeps main's
                         // answer (the interface cleared).
                         Some(RtType::Interface(_)) => {
-                            if self.clear_all_walk_in_place(site, i, rc, true)? {
+                            if self.clear_all_walk_in_place(site, i, rc, true, &mut walked)? {
                                 kept.push(i);
                                 continue;
                             } else if !shared {
@@ -139,7 +141,7 @@ impl Session {
                     } else {
                         // Main's fresh instance, unless a reference outside the walk holds an instance the global reaches
                         // (ClearSharedCodeunitWalkFactsNested.al C9_UnsharedRoot_NestedHeldByLocal :160: the local reads 0).
-                        if self.clear_all_walk_in_place(site, i, rc, false)? {
+                        if self.clear_all_walk_in_place(site, i, rc, false, &mut walked)? {
                             kept.push(i);
                         }
                         continue;
@@ -167,12 +169,15 @@ impl Session {
                         // The walk's probes share a made instance that is written (Holding::Shared), or, in the
                         // SingleInstance session only, one with nothing written since a ClearAll reset it
                         // (Holding::SharedUnwritten: ClearSharedCodeunitTreeIface.al Setup :363, the session's ClearAll
-                        // over the tree the test before reset). One never made, one holding rows, or an unwritten one in
-                        // any other owner keeps main's refusal.
-                        let unwritten_session = holding == Holding::SharedUnwritten
-                            && self.owner_kind(owner) == Some(Owner::SingleInstance);
-                        if (holding == Holding::Shared || unwritten_session)
-                            && self.clear_all_walk_in_place(site, i, rc, false)?
+                        // over the tree the test before reset), or one this ClearAll reset for an earlier global: that
+                        // reset is why nothing is written now (open corpus pull request 2845,
+                        // ClearAllWalkReportTests.al SingleUnused :21). One never made, one holding rows, or any other
+                        // unwritten one keeps main's refusal.
+                        let unwritten = holding == Holding::SharedUnwritten
+                            && (self.owner_kind(owner) == Some(Owner::SingleInstance)
+                                || walked.contains(&Rc::as_ptr(rc)));
+                        if (holding == Holding::Shared || unwritten)
+                            && self.clear_all_walk_in_place(site, i, rc, false, &mut walked)?
                         {
                             kept.push(i);
                             continue;
@@ -1113,12 +1118,22 @@ impl Session {
             let t = if let RtType::Array(_, e) = t { e } else { t };
             matches!(t, RtType::Codeunit(c) if engine.program.objects[*c as usize].kind == al_ir::ObjKind::Report)
         };
+        let made = |v: &Value| matches!(v, Value::Codeunit(n) if n.borrow().initialized);
+        let any_made = |v: &Value| match v {
+            Value::Array(items) => items.borrow().iter().any(made),
+            v => made(v),
+        };
         for ((old, new), slot) in old.iter().zip(fresh.iter_mut()).zip(slots) {
             match (old, &slot.ty) {
                 // A report variable, alone or in an array, gets a new instance, like a page variable: its globals and temporary
                 // rows are gone (open corpus pull request 2845, ClearAllVariableTests.al ReportUsed :71,
-                // ClearAllVariableKindTests.al ReportsBothUsed :66). Only `rows_store_unmeasured` lets one through.
-                (_, t) if report(t) => {}
+                // ClearAllVariableKindTests.al ReportsBothUsed :66; in a store another variable shares, without rows:
+                // ClearAllWalkReportTests.al SingleProcedure :48, ArrayProcedure :159). One nothing made reads the same.
+                (old, t) if report(t) => {
+                    if any_made(old) {
+                        assume(Assumption::ClearAllKeepsTempRows);
+                    }
+                }
                 (Value::Codeunit(inner), RtType::Codeunit(_) | RtType::Interface(_)) => {
                     self.reset_once(inner, seen)?;
                     *new = old.clone();

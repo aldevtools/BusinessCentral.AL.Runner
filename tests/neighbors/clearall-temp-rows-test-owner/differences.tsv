@@ -16,3 +16,8 @@ NCA Walk Single Proc Tests::WalkSingleProc	ASSUMED clear-all-keeps-temp-rows,cle
 NCA Walk Single ReqPage Tests::WalkSingleReqPage	ASSUMED clear-all-keeps-temp-rows,clear-all-walk
 NCA Walk Array Proc Tests::WalkArrayProc	ASSUMED clear-all-keeps-temp-rows,clear-all-walk
 NCA Walk Array ReqPage Tests::WalkArrayReqPage	ASSUMED clear-all-keeps-temp-rows,clear-all-walk
+NCA Walk Single Unused Tests::WalkSingleUnused	ASSUMED clear-all-keeps-temp-rows,clear-all-walk
+NCA Walk Single Run Tests::WalkSingleRun	ASSUMED clear-all-keeps-temp-rows,clear-all-walk
+NCA Walk Array Unused Tests::WalkArrayUnused	ASSUMED clear-all-keeps-temp-rows,clear-all-walk
+NCA Walk Array Run Tests::WalkArrayRun	ASSUMED clear-all-keeps-temp-rows,clear-all-walk
+NCA Shared Report Tests::ReportStoreLinked	ASSUMED clear-all-keeps-temp-rows,clear-all-walk

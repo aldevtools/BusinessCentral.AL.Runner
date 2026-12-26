@@ -419,3 +419,197 @@ codeunit 78674 "NCA Walk Array Run Tests"
             Error('before[%1] after[%2]', Before, After);
     end;
 }
+
+codeunit 78677 "NCA Shared Two Tests"
+{
+    Subtype = Test;
+
+    var
+        First: Codeunit "NCA Shared Store";
+        Second: Codeunit "NCA Shared Store";
+
+    [Test]
+    procedure TwoGlobals()
+    var
+        Before: Text;
+        After: Text;
+        Linked: Text;
+    begin
+        Second := First;
+        First.Prime(3);
+        Before := First.State() + ' ' + Second.State();
+        ClearAll();
+        After := First.State() + ' ' + Second.State();
+        First.Prime(7);
+        Linked := First.State() + ' ' + Second.State();
+        if (Before <> 'num=3 num=3') or (After <> 'num=0 num=0') or (Linked <> 'num=7 num=7') then
+            Error('before[%1] after[%2] linked[%3]', Before, After, Linked);
+    end;
+}
+
+codeunit 78678 "NCA Shared Three Tests"
+{
+    Subtype = Test;
+
+    var
+        First: Codeunit "NCA Shared Store";
+        Second: Codeunit "NCA Shared Store";
+        Third: Codeunit "NCA Shared Store";
+
+    [Test]
+    procedure ThreeGlobals()
+    var
+        Before: Text;
+        After: Text;
+        Linked: Text;
+    begin
+        Second := First;
+        Third := First;
+        First.Prime(3);
+        Before := First.State() + ' ' + Second.State() + ' ' + Third.State();
+        ClearAll();
+        After := First.State() + ' ' + Second.State() + ' ' + Third.State();
+        Third.Prime(7);
+        Linked := First.State() + ' ' + Second.State() + ' ' + Third.State();
+        if (Before <> 'num=3 num=3 num=3') or (After <> 'num=0 num=0 num=0') or (Linked <> 'num=7 num=7 num=7') then
+            Error('before[%1] after[%2] linked[%3]', Before, After, Linked);
+    end;
+}
+
+codeunit 78679 "NCA Shared Root Node Tests"
+{
+    Subtype = Test;
+
+    var
+        Root: Codeunit "NCA Shared Root";
+        Node: Codeunit "NCA Shared Store";
+
+    [Test]
+    procedure RootThenNode()
+    var
+        Before: Text;
+        After: Text;
+        Linked: Text;
+    begin
+        Root.Link(Node);
+        Root.Prime(3);
+        Node.Prime(4);
+        Before := Root.State() + ' ' + Node.State();
+        ClearAll();
+        After := Root.State() + ' ' + Node.State();
+        Node.Prime(7);
+        Linked := Root.State() + ' ' + Node.State();
+        if (Before <> 'root=3 node[num=4] num=4') or (After <> 'root=0 node[num=0] num=0') or (Linked <> 'root=0 node[num=7] num=7') then
+            Error('before[%1] after[%2] linked[%3]', Before, After, Linked);
+    end;
+}
+
+codeunit 78680 "NCA Shared Node Root Tests"
+{
+    Subtype = Test;
+
+    var
+        Node: Codeunit "NCA Shared Store";
+        Root: Codeunit "NCA Shared Root";
+
+    [Test]
+    procedure NodeThenRoot()
+    var
+        Before: Text;
+        After: Text;
+        Linked: Text;
+    begin
+        Root.Link(Node);
+        Root.Prime(3);
+        Node.Prime(4);
+        Before := Node.State() + ' ' + Root.State();
+        ClearAll();
+        After := Node.State() + ' ' + Root.State();
+        Node.Prime(7);
+        Linked := Node.State() + ' ' + Root.State();
+        if (Before <> 'num=4 root=3 node[num=4]') or (After <> 'num=0 root=0 node[num=0]') or (Linked <> 'num=7 root=0 node[num=7]') then
+            Error('before[%1] after[%2] linked[%3]', Before, After, Linked);
+    end;
+}
+
+codeunit 78681 "NCA Shared Face Store Tests"
+{
+    Subtype = Test;
+
+    var
+        Face: Interface "NCA Shared Face";
+        Store: Codeunit "NCA Shared Store";
+
+    [Test]
+    procedure InterfaceThenCodeunit()
+    var
+        Before: Text;
+        After: Text;
+        Linked: Text;
+    begin
+        Face := Store;
+        Store.Prime(3);
+        Before := Face.State() + ' ' + Store.State();
+        ClearAll();
+        After := Face.State() + ' ' + Store.State();
+        Store.Prime(7);
+        Linked := Face.State() + ' ' + Store.State();
+        if (Before <> 'num=3 num=3') or (After <> 'num=0 num=0') or (Linked <> 'num=7 num=7') then
+            Error('before[%1] after[%2] linked[%3]', Before, After, Linked);
+    end;
+}
+
+codeunit 78682 "NCA Shared Store Face Tests"
+{
+    Subtype = Test;
+
+    var
+        Store: Codeunit "NCA Shared Store";
+        Face: Interface "NCA Shared Face";
+
+    [Test]
+    procedure CodeunitThenInterface()
+    var
+        Before: Text;
+        After: Text;
+        Linked: Text;
+    begin
+        Face := Store;
+        Store.Prime(3);
+        Before := Store.State() + ' ' + Face.State();
+        ClearAll();
+        After := Store.State() + ' ' + Face.State();
+        Store.Prime(7);
+        Linked := Store.State() + ' ' + Face.State();
+        if (Before <> 'num=3 num=3') or (After <> 'num=0 num=0') or (Linked <> 'num=7 num=7') then
+            Error('before[%1] after[%2] linked[%3]', Before, After, Linked);
+    end;
+}
+
+codeunit 78683 "NCA Shared Report Tests"
+{
+    Subtype = Test;
+
+    var
+        First: Codeunit "NCA Walk Report Store";
+        Second: Codeunit "NCA Walk Report Store";
+
+    [Test]
+    procedure ReportStoreLinked()
+    var
+        Before: Text;
+        After: Text;
+        Linked: Text;
+    begin
+        Second := First;
+        First.Prime();
+        First.UseProcedure();
+        Before := First.State() + ' ' + Second.State();
+        ClearAll();
+        After := First.State() + ' ' + Second.State();
+        First.UseProcedure();
+        Linked := First.State() + ' ' + Second.State();
+        if (Before <> 'num=3 report=5 num=3 report=5') or (After <> 'num=0 report=0 num=0 report=0') or (Linked <> 'num=0 report=5 num=0 report=5') then
+            Error('before[%1] after[%2] linked[%3]', Before, After, Linked);
+    end;
+}

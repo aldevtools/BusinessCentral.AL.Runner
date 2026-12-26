@@ -328,3 +328,48 @@ codeunit 78654 "NCA Walk Report Array Store"
         exit(StrSubstNo('num=%1 first=%2 second=%3', Num, Reps[1].GetNum(), Reps[2].GetNum()));
     end;
 }
+
+// ClearAll over an instance that several globals of the test codeunit reach: reset once, every link kept.
+interface "NCA Shared Face"
+{
+    procedure Prime(NewNum: Integer);
+    procedure State(): Text;
+}
+
+codeunit 78675 "NCA Shared Store" implements "NCA Shared Face"
+{
+    var
+        Num: Integer;
+
+    procedure Prime(NewNum: Integer)
+    begin
+        Num := NewNum;
+    end;
+
+    procedure State(): Text
+    begin
+        exit(StrSubstNo('num=%1', Num));
+    end;
+}
+
+codeunit 78676 "NCA Shared Root"
+{
+    var
+        Node: Codeunit "NCA Shared Store";
+        Num: Integer;
+
+    procedure Link(var NewNode: Codeunit "NCA Shared Store")
+    begin
+        Node := NewNode;
+    end;
+
+    procedure Prime(NewNum: Integer)
+    begin
+        Num := NewNum;
+    end;
+
+    procedure State(): Text
+    begin
+        exit(StrSubstNo('root=%1 node[%2]', Num, Node.State()));
+    end;
+}
