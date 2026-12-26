@@ -13,8 +13,8 @@
 //! What a test that did not run to its end can change that a later test of the codeunit reads (static
 //! reach: tables, codeunit globals, session state; `unknown` for a refused construct or a run by a
 //! run-time id), for the trust of later failures. Entry points: `ReachFacts` (`inserts`: the tables a
-//! reach can add rows to; `renames`: the tables whose rows it can rename), `changes_read_by`, `ReachIndex`
-//! (`changed_tables`: what a reach writes plus what a Rename rewrites), `reach_facts`, `union_call_reach_facts`
+//! reach can add rows to; `also_written`: what the runtime writes itself along with it), `changes_read_by`, `ReachIndex`
+//! (`changed_tables`: what a reach writes plus what the runtime writes itself), `reach_facts`, `union_call_reach_facts`
 //! (calls only, for `login.rs`), `login_subscriber_reach_facts` (a login subscriber's calls, runs,
 //! table triggers and the app's own events), `remainder_reach_facts` (a test a statement of its own
 //! body refused: its writes plus the rest of its body), `settled_flags`.
@@ -23,11 +23,13 @@
 use super::*;
 use al_builtins::value::RtType;
 use al_ir::{Arg, Const, Expr, ObjKind, Place, Stmt};
+use al_vm::AlsoWritten;
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
 
 /// Session state that lasts from one test of a codeunit to the next, as bits of [`ReachFacts::state_reads`] and
 /// [`ReachFacts::state_writes`].
+mod also_written;
 mod builtin_class;
 mod own_entries;
 
@@ -119,11 +121,11 @@ pub(crate) struct ReachFacts {
     /// Tables a reached routine writes: Insert, Modify, Delete, DeleteAll, ModifyAll and Rename on a record of a known
     /// table, and the source table of a page variable.
     pub writes: BTreeSet<u32>,
-    /// The tables of `writes` whose rows a reached routine can give another primary key: Rename on a record of a known
-    /// table not declared temporary, and the source table of a page variable unless the page says SourceTableTemporary.
-    /// The runtime rewrites the rows that relate to such a table: [`ReachIndex::changed_tables`] names their tables. They are no
-    /// writes of the routine itself, which is what `login.rs` asks `writes` for.
-    pub renames: BTreeSet<u32>,
+    /// What the runtime writes itself along with what a reached routine does: a row operation on a record of a known table
+    /// not declared temporary, the source table of a page variable unless the page says SourceTableTemporary, and builtin
+    /// calls. [`ReachIndex::changed_tables`] names the tables. They are no writes of the routine itself, which is what
+    /// `login.rs` asks `writes` for.
+    pub also_written: BTreeSet<AlsoWritten>,
     /// The tables of `writes` a reached routine can add a row to: Insert on a record of a known table that is not
     /// declared temporary, and the source table of a page variable unless the page says SourceTableTemporary (the page
     /// client inserts). Modify, Delete, DeleteAll, ModifyAll and Rename need a row that is already there, and a
@@ -165,7 +167,7 @@ impl ReachFacts {
     pub fn absorb(&mut self, other: &ReachFacts) {
         self.touched.extend(other.touched.iter().copied());
         self.writes.extend(other.writes.iter().copied());
-        self.renames.extend(other.renames.iter().copied());
+        self.also_written.extend(other.also_written.iter().copied());
         self.inserts.extend(other.inserts.iter().copied());
         self.writes_any |= other.writes_any;
         self.persistent_writes.extend(other.persistent_writes.iter().copied());
@@ -308,17 +310,6 @@ impl ReachIndex {
         }
     }
 
-    /// The tables reach `f` can change as far as it names them: those it writes, and those whose rows the runtime rewrites
-    /// after its renames (corpus:"LT TR Arms"/Seed Rename_FollowsOnlyTheArmsThatApply). What `f` does not name
-    /// is `writes_any` and `unknown`.
-    pub(crate) fn changed_tables(&self, lowered: &Lowered, f: &ReachFacts) -> BTreeSet<u32> {
-        let rewritten = (f.renames.iter()).flat_map(|&t| {
-            let t = t as usize;
-            self.rewritten[t].get_or_init(|| al_vm::tables_a_rename_rewrites(&lowered.program, t))
-        });
-        f.writes.iter().chain(rewritten).copied().collect()
-    }
-
     /// How many routines are known to reach no report the runtime refuses.
     #[cfg(test)]
     fn report_clean_routines(&self) -> usize {
@@ -348,8 +339,8 @@ impl ReachIndex {
         for step in &self.summary(events, lowered, o, r)?.steps {
             match step {
                 Step::Write(Some(t), _) => out.push(*t),
-                // A persistent write and a rename always come with their `Write` step.
-                Step::Push(..) | Step::Events(_) | Step::TableOps(..) | Step::Persistent(_) | Step::Rename(_) => {}
+                // A persistent write always comes with its `Write` step; what the runtime writes itself is no write of `r`.
+                Step::Push(..) | Step::Events(_) | Step::TableOps(..) | Step::Persistent(_) | Step::Also(_) => {}
                 Step::Write(None, _) | Step::NamedWrite | Step::Run(_) | Step::Unknown(_) | Step::Unnamed(_) => {
                     return None;
                 }
@@ -1107,10 +1098,10 @@ impl<'a> Walk<'a> {
                 Step::Write(t, insert) => self.note_table_write(*t, *insert),
                 Step::NamedWrite => self.note_table_write(None, false),
                 Step::Persistent(t) => self.note_persistent_write(*t),
-                Step::Rename(t) if self.facts => {
-                    self.out.renames.insert(*t);
+                Step::Also(a) if self.facts => {
+                    self.out.also_written.insert(*a);
                 }
-                Step::Rename(_) => {}
+                Step::Also(_) => {}
             }
         }
     }
@@ -1161,8 +1152,8 @@ enum Step {
     Write(Option<u32>, bool),
     /// [`Walk::note_persistent_write`]: the table, or none for a `RecordRef`.
     Persistent(Option<u32>),
-    /// A key change of rows of this table ([`ReachFacts::renames`]).
-    Rename(u32),
+    /// What the runtime writes itself ([`ReachFacts::also_written`]).
+    Also(AlsoWritten),
 }
 
 /// Whether a slot of type `ty` holds a Record, also as the elements of an array.
@@ -1360,7 +1351,7 @@ impl Rec<'_> {
                         } else {
                             self.note_table_insert(*t);
                             // A changed key field renames the row.
-                            self.step(Step::Rename(*t));
+                            self.also_written_by_row(*t, ops::ALL);
                         }
                         // The page client inserts, modifies, deletes and validates with the triggers.
                         self.table_ops(*t as usize, ops::ALL);
@@ -1757,6 +1748,9 @@ impl Rec<'_> {
             _ => None,
         };
         let has_args = !args.is_empty();
+        for &a in al_vm::also_written_by_call(kind, method) {
+            self.step(Step::Also(a));
+        }
         match builtin_class::class(kind, method, has_args, receiver.is_some()) {
             Class::Neutral => {}
             Class::State { reads, writes } => {
@@ -1778,11 +1772,11 @@ impl Rec<'_> {
                     _ if op != ops::VALIDATE => self.note_table_write(table),
                     _ => {}
                 }
-                if let (Some(t), false, true) = (table, temporary, op & ops::KEEPS != 0) {
-                    self.note_persistent_write(Some(t));
-                    if op == ops::RENAME {
-                        self.step(Step::Rename(t));
+                if let (Some(t), false) = (table, temporary) {
+                    if op & ops::KEEPS != 0 {
+                        self.note_persistent_write(Some(t));
                     }
+                    self.also_written_by_row(t, op);
                 }
                 if ops::runs_triggers(method, args) {
                     match table {
@@ -2141,7 +2135,7 @@ pub(crate) mod tests {
     fn same_facts(a: &ReachFacts, b: &ReachFacts) -> bool {
         a.touched == b.touched
             && a.writes == b.writes
-            && a.renames == b.renames
+            && a.also_written == b.also_written
             && a.inserts == b.inserts
             && a.writes_any == b.writes_any
             && a.reads_any == b.reads_any

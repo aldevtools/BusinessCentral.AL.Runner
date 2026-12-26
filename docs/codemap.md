@@ -195,11 +195,13 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `stopped_state.rs`: State a stopped run leaves. Entry: `roll_back_refused_test`.
 - `test_suites.rs`: `--test-suites` file.
 - `runtime/` (30 files): Runs test codeunits the way BC's test runner does. Entry: `CorpusRuntime`.
+- `runtime/written/also_written.rs`: tables a reach changes, with the runtime's own writes. Entry: `ReachIndex::changed_tables`.
 - `runtime/written/own_entries.rs`: entry points outside Microsoft's apps. Entry: `ReachIndex::own_entries_take`.
 - `target.rs`: Reads the version fields of an app.json. Entry: `build_query`.
 
 ### al-vm
 
+- `also_written.rs`: Tables the runtime writes itself along with an AL write or call. Entry: `also_written_by_row`.
 - `app_graph.rs`: Which app of the program depends on which. Entry: `AppGraph::answer`.
 - `field_error_flag.rs`: `GetLastErrorText(true)` of a `FieldError`. Entry: `Shape`.
 - `module_dependencies.rs`: What `ModuleInfo.Dependencies` lists for an app. Entry: `module_dependencies`.

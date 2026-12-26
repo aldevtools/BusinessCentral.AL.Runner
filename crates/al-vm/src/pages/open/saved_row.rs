@@ -26,7 +26,7 @@ use crate::platform::{cell, column, set};
 use std::sync::Arc;
 
 /// The platform table "Object Options".
-const OBJECT_OPTIONS: u32 = 2_000_000_196;
+pub(crate) const OBJECT_OPTIONS: u32 = 2_000_000_196;
 /// The Parameter Name of the row an OK writes (corpus:"OBO Object Options Tests"/SavedRun_WritesOneRow#'Parameter Name' `Parameter Name`).
 const LAST_USED: &str = "Last used options and filters";
 const F_PARAMETER_NAME: u32 = 1;

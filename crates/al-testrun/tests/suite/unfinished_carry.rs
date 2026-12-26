@@ -233,3 +233,104 @@ codeunit 50916 "UC Store Reader"
     }
     assert_eq!(outcome(&o, "ReadsQuiet"), &Outcome::Pass, "{o:?}");
 }
+
+/// The platform tables of the cases below, with the fields they use.
+const PLATFORM_TABLES: &str = r#"
+table 2000000006 Company { DataPerCompany = false; fields { field(1; Name; Text[30]) { } } keys { key(PK; Name) { } } }
+table 2000000053 "Access Control" { DataPerCompany = false; fields { field(1; "User Security ID"; Guid) { } field(2; "Role ID"; Code[20]) { } } keys { key(PK; "User Security ID", "Role ID") { } } }
+table 2000000068 "Record Link" { DataPerCompany = false; fields { field(1; "Link ID"; Integer) { } field(2; "Record ID"; RecordId) { } } keys { key(PK; "Link ID") { } } }
+table 2000000083 "Tenant Profile Setting" { DataPerCompany = false; fields { field(1; "App ID"; Guid) { } field(2; "Profile ID"; Code[30]) { } } keys { key(PK; "App ID", "Profile ID") { } } }
+table 2000000120 User { DataPerCompany = false; fields { field(1; "User Security ID"; Guid) { } } keys { key(PK; "User Security ID") { } } }
+table 2000000121 "User Property" { DataPerCompany = false; fields { field(1; "User Security ID"; Guid) { } } keys { key(PK; "User Security ID") { } } }
+table 2000000165 "Tenant Permission Set" { DataPerCompany = false; fields { field(1; "App ID"; Guid) { } field(2; "Role ID"; Code[20]) { } } keys { key(PK; "App ID", "Role ID") { } } }
+table 2000000166 "Tenant Permission" { DataPerCompany = false; fields { field(1; "Role ID"; Code[20]) { } } keys { key(PK; "Role ID") { } } }
+table 2000000178 "All Profile" { DataPerCompany = false; fields { field(1; Scope; Option) { OptionMembers = System,Tenant; } field(2; "App ID"; Guid) { } field(3; "Profile ID"; Code[30]) { } } keys { key(PK; Scope, "App ID", "Profile ID") { } } }
+table 2000000187 "Tenant Profile Page Metadata" { DataPerCompany = false; fields { field(1; "Profile ID"; Code[30]) { } } keys { key(PK; "Profile ID") { } } }
+table 2000000196 "Object Options" { DataPerCompany = false; fields { field(1; "Parameter Name"; Text[128]) { } } keys { key(PK; "Parameter Name") { } } }
+table 2000000201 "NAV App Setting" { DataPerCompany = false; fields { field(1; "App ID"; Guid) { } } keys { key(PK; "App ID") { } } }
+table 2000000184 "Tenant Media" { DataPerCompany = false; fields { field(1; ID; Guid) { } } keys { key(PK; ID) { } } }
+table 50921 "UC Media" { fields { field(1; K; Code[20]) { } field(2; M; Media) { } } keys { key(PK; K) { } } }
+table 50920 "UC Plain" { fields { field(1; K; Code[20]) { } } keys { key(PK; K) { } } }
+report 50920 "UC Report" { ProcessingOnly = true; }
+"#;
+
+// The runtime writes rows of other tables itself along with some writes and calls of AL (al-vm `also_written.rs`, one case per
+// line). The Disabled codeunit only reads such a table and stops before the write, so its later reader is not run. A write of
+// the same table that takes no other table along leaves the reader running, and so does one of a temporary record.
+#[test]
+fn a_table_the_runtime_writes_itself_after_a_stop_is_not_known() {
+    let cases = [
+        ("User", "User Property", "W.Insert();", true),
+        ("User", "User Property", "W.Modify();", true),
+        ("User", "User Property", "W.Delete();", true),
+        ("User", "Access Control", "W.DeleteAll();", true),
+        ("User", "Access Control", "W.Insert();", false),
+        ("User temporary", "User Property", "W.Insert();", false),
+        ("Company", "UC Plain", "W.Delete();", true),
+        ("Company", "UC Plain", "W.Rename('N');", true),
+        ("Company", "UC Plain", "W.Insert();", false),
+        ("Company", "User Property", "W.Delete();", false),
+        ("UC Plain", "Record Link", "W.Rename('N');", true),
+        ("UC Plain", "Record Link", "W.Modify();", false),
+        (
+            "All Profile",
+            "Tenant Profile Page Metadata",
+            "W.Rename(1, W.\"App ID\", 'N');",
+            true,
+        ),
+        ("Tenant Profile Setting", "All Profile", "W.Insert();", true),
+        ("Tenant Permission Set", "Tenant Permission", "W.Delete();", true),
+        ("Tenant Permission Set", "Tenant Permission", "W.Insert();", false),
+        ("UC Media", "Tenant Media", "W.Delete();", true),
+        ("UC Media", "Tenant Media", "W.Insert();", false),
+        (
+            "UC Plain",
+            "User Property",
+            "Database.SetUserPassword(CreateGuid(), 'x');",
+            true,
+        ),
+        ("User", "UC Plain", "CopyCompany('A', 'B');", true),
+        (
+            "UC Plain",
+            "NAV App Setting",
+            "C.Get('http://nowhere.invalid', Response);",
+            true,
+        ),
+        ("UC Plain", "Object Options", "Report.RunModal(50920);", true),
+    ];
+    let mut wrong = Vec::new();
+    for (written, read, statement, not_known) in cases {
+        let (table, temporary) = match written.strip_suffix(" temporary") {
+            Some(table) => (table, " temporary"),
+            None => (written, ""),
+        };
+        let src = format!(
+            r#"{PLATFORM_TABLES}
+codeunit 50921 "Stops Early"
+{{
+    Subtype = Test;
+    RequiredTestIsolation = Disabled;
+    [Test] procedure Stops()
+    var
+        R: Record "{read}"; P: Record "UC Plain"; W: Record "{table}"{temporary};
+        C: HttpClient; Response: HttpResponseMessage;
+    begin
+        if R.IsEmpty() then;
+        P.Get('NONE');
+        {statement}
+    end;
+}}
+codeunit 50922 "UC Reader"
+{{
+    Subtype = Test;
+    [Test] procedure Reads() var R: Record "{read}"; begin if R.IsEmpty() then; end;
+}}"#
+        );
+        let o = run(&src, Some("29.0"), &hub());
+        assert!(matches!(outcome(&o, "Stops"), Outcome::Fail(_)), "{statement}: {o:?}");
+        if held_back(&o, "Reads") != not_known || !not_known && outcome(&o, "Reads") != &Outcome::Pass {
+            wrong.push((written, read, statement, outcome(&o, "Reads").clone()));
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
+}

@@ -18,7 +18,9 @@ pub(crate) type RemovedMedia = (
 );
 use std::{cell::RefCell, cmp::Ordering, rc::Rc, sync::Arc};
 
+mod also_written;
 mod autoinc;
+pub use also_written::{AlsoWritten, also_written_by_call, also_written_by_row};
 mod bg_readisolation_lock;
 mod bgsession;
 mod blob_copy;
