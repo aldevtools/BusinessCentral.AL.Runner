@@ -1056,6 +1056,8 @@ pub(crate) struct ReportState {
     /// The RunModal of a variable that ends now ran nothing: the variable ran before, or the platform opens no page. Both
     /// leave a new instance by pins (`exec/run.rs`).
     pub(crate) run_refused: bool,
+    /// The error the OnInit triggers of the last first use left came from the request page's (`report_init_by`).
+    pub(crate) page_on_init_failed: bool,
     /// The runs whose request page closed with stored values of a reportextension in play, until they end without an error
     /// (`pages/open/values.rs`).
     pub(crate) ext_closes: Vec<crate::pages::ExtClose>,

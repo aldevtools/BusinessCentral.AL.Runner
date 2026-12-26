@@ -11,23 +11,27 @@ impl Session {
     /// (corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_TwoProceduresThenRun, corpus:"LT PnB SaveAs Xml"/TriggerOrder,
     /// corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Execute_WithReportHandler).
     /// A reportextension cannot add this trigger (AL0162).
-    pub(super) fn request_page_on_init(&mut self, inst: &Inst, object: usize, by: FirstUse, quit: bool) -> Result<(), Signal> {
+    pub(super) fn request_page_on_init(
+        &mut self,
+        inst: &Inst,
+        object: usize,
+        by: FirstUse,
+        quit: bool,
+    ) -> Result<(), Signal> {
         let engine = self.engine.clone();
         let page = engine.program.objects[object].page.as_ref();
         let Some(r) = page.and_then(|p| p.triggers.iter().find(|(n, _)| n == "oninit").map(|(_, r)| *r)) else {
             return Ok(());
         };
-        self.page_on_init_place(inst, r, by, quit);
         // The views of Rec and xRec are kept as in the OnInit of an open page (`page_trigger`), by the same owner.
         let records = self.instance_records(object, inst);
         let own = self.shared_views.page_trigger_starts("oninit", &records);
+        let before = self.traces();
         let result = self.call(object, r, inst.clone(), Vec::new());
         self.shared_views.page_trigger_ends("oninit", own);
-        // An error here leaves the variable without an instance: its next use makes one and runs both triggers again.
-        if matches!(result, Err(Signal::Error(_))) {
-            self.report_clear(inst)?;
-            self.renewed_by_error(inst);
-        }
+        let failed = matches!(result, Err(Signal::Error(_)));
+        self.page_on_init_ran(inst, r, (by, quit), (before, failed));
+        self.report.page_on_init_failed = failed;
         result.map(|_| ())
     }
 

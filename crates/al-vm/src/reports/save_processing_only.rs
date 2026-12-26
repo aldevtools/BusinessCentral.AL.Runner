@@ -22,7 +22,7 @@ impl Session {
         if let Some(stream) = xml
             && !call.by_variable
         {
-            match self.static_save_init(inst, call)? {
+            match self.static_save_init(inst, schema, call)? {
                 Ok(true) => return self.save_as_after_quit(schema, stream, result_used),
                 Ok(false) => {}
                 Err(answer) => return Ok(answer),

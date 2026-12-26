@@ -430,6 +430,8 @@ fn report_rest_as_new(r: &ReportState, weaks: Weaks) -> bool {
         early_on_init,
         renewed_by_error,
         run_refused,
+        // Read only right after the first use that set it.
+        page_on_init_failed: _,
         ext_closes,
         handed_over,
         dropped_views,

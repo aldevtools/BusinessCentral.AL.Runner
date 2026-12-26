@@ -945,13 +945,19 @@ impl Session {
         }
         let on_init = o.report.as_ref().and_then(|r| r.on_init);
         self.report_admission_at(object, start, on_init.is_some())?;
+        self.report.page_on_init_failed = false;
         let quit = match on_init {
-            Some(on_init) => self.report_init_trigger(inst, object, on_init, start)?,
-            None => false,
+            Some(on_init) => self.report_init_trigger(inst, object, on_init, start),
+            None => Ok(false),
         };
         // Also after a quit, which stops the run and not this.
-        self.request_page_on_init(inst, object, by, quit)?;
-        Ok(quit)
+        let ran = quit.and_then(|quit| self.request_page_on_init(inst, object, by, quit).map(|()| quit));
+        // An error in either leaves the variable without an instance: its next use makes one and runs both triggers again.
+        if matches!(ran, Err(Signal::Error(_))) {
+            self.report_clear(inst)?;
+            self.renewed_by_error(inst);
+        }
+        ran
     }
 
     /// Runs OnInitReport, routine `on_init`. Returns whether it quit the report.
@@ -2377,7 +2383,7 @@ impl Session {
             if let Some(e) = self.no_valid_layout(&schema)? {
                 let failed =
                     save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
-                let quit = match self.static_save_init(&inst, &failed)? {
+                let quit = match self.static_save_init(&inst, &schema, &failed)? {
                     Ok(quit) => quit,
                     Err(answer) => return Ok(answer),
                 };
@@ -2460,7 +2466,7 @@ impl Session {
         let failed = save_trigger_error::FailedSave::of(&format, at, (&target, &parameters, record_ref), result_used);
         let quit = match at {
             0 => quit,
-            _ => match self.static_save_init(&inst, &failed)? {
+            _ => match self.static_save_init(&inst, &schema, &failed)? {
                 Ok(quit) => quit,
                 Err(answer) => return Ok(answer),
             },
@@ -3632,10 +3638,10 @@ pub(crate) mod format_region;
 mod header_tests;
 mod html_record;
 pub(crate) mod item_view;
+mod page_on_init_gate;
 mod permission_gates;
 mod pre_rendering;
 mod property_gates;
-mod page_on_init_gate;
 pub(crate) use page_on_init_gate::{EarlyOnInit, FirstUse, OnInitBody};
 mod quit_in_init;
 pub(crate) use excel_sheets::Admission as ExcelSheetsAdmission;

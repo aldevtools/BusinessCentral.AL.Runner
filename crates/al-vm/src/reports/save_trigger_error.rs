@@ -24,6 +24,8 @@ pub(super) struct FailedSave<'a> {
     pub by_variable: bool,
     /// The target is a stream, the parameters string is empty and no RecordRef is given.
     pub plain_stream: bool,
+    /// The target is a stream and the parameters string is empty, with or without a RecordRef.
+    pub to_stream: bool,
     pub result_used: bool,
     /// What the save table planned before the run (`static_or_variable_save`): for Pdf and Word its fact vector.
     pub output: &'a SaveOutput,
@@ -45,10 +47,12 @@ impl<'a> FailedSave<'a> {
         (target, parameters, record_ref): (&SaveTarget, &al_builtins::text::Txt, Option<&Value>),
         result_used: bool,
     ) -> Self {
+        let to_stream = matches!(target, SaveTarget::Stream(_)) && parameters.is_empty();
         FailedSave {
             format,
             by_variable: at == 0,
-            plain_stream: matches!(target, SaveTarget::Stream(_)) && parameters.is_empty() && record_ref.is_none(),
+            plain_stream: to_stream && record_ref.is_none(),
+            to_stream,
             result_used,
             output: &SaveOutput::Dataset,
             layout: SaveLayout::default(),
@@ -677,28 +681,46 @@ impl Session {
         };
     }
 
-    /// OnInitReport of a static SaveAs, which runs before the run of the SaveAs (`save_run`): whether it quit the report, or
-    /// the answer of a SaveAs whose result is used and that an error left there. That answer is false, the error stays the
-    /// last error and nothing is written, for a `MaximumDatasetSize` cancel of a report the trigger ran and for an
-    /// `Error('literal')`, to a stream, whatever the format and the layout (assumption `saveas-init-and-post-report-error`).
-    /// The statement form raises it, and so does a SaveAs on a report variable, whose OnInitReport runs before this
-    /// (`report_instance`). Any other error, a file target, and a call with parameters or a RecordRef keep main's answer: it
-    /// is raised. What the trigger wrote and what the caller has pending are not read: with the result used nothing is rolled
-    /// back, as for OnPostReport (corpus PR 2582 MDO_None_Xml_InitIns, MDO_None_Xml_InitPend, MDO_None_Xml_PostPend).
+    /// The OnInit triggers of a static SaveAs, which run before the run of the SaveAs (`save_run`): whether OnInitReport quit the
+    /// report, or the answer of a SaveAs whose result is used and that an error in one of them left. That answer is false, the
+    /// error stays the last error and nothing is written. Measured to a stream without parameters, whatever the format and the
+    /// layout: a `MaximumDatasetSize` cancel and an `Error('literal')` in OnInitReport (assumption
+    /// `saveas-init-and-post-report-error`), and any error in either trigger, also with a RecordRef (assumption
+    /// `report-page-on-init-place`). The statement form raises it, and so does a SaveAs on a report variable, whose triggers run
+    /// before this (`report_instance`). A file target and a call with parameters have no cell: an error in OnInitReport is raised
+    /// there, one in the request page's OnInit is answered as an error in the run is. What the trigger wrote and what the
+    /// caller has pending are not read: with the result used nothing is rolled back, as for OnPostReport (corpus PR 2582
+    /// MDO_None_Xml_InitIns, MDO_None_Xml_InitPend, MDO_None_Xml_PostPend).
     pub(super) fn static_save_init(
         &mut self,
         inst: &Inst,
+        schema: &Schema,
         call: &FailedSave<'_>,
     ) -> Result<Result<bool, Value>, Signal> {
-        match self.report_init(inst) {
-            Err(Signal::Error(e))
-                if call.result_used && call.plain_stream && (is_cancel(&e.code) || literal_error(&e)) =>
-            {
-                assumptions::assume(Assumption::SaveasInitAndPostReportError);
-                self.false_or_raise(e, true).map(Err)
-            }
-            init => init.map(Ok),
+        let e = match self.report_init(inst) {
+            Err(Signal::Error(e)) if call.result_used => e,
+            init => return init.map(Ok),
+        };
+        let of_page = self.report.page_on_init_failed;
+        if call.to_stream {
+            let of_report = call.plain_stream && !of_page && (is_cancel(&e.code) || literal_error(&e));
+            assumptions::assume(if of_report {
+                Assumption::SaveasInitAndPostReportError
+            } else {
+                Assumption::ReportPageOnInitPlace
+            });
+            return self.false_or_raise(e, true).map(Err);
         }
+        if !of_page {
+            return Err(Signal::Error(e));
+        }
+        let call = FailedSave {
+            layout: SaveLayout::default(),
+            changes: WriteMark::default(),
+            page: None,
+            ..*call
+        };
+        self.save_trigger_error(e, schema, call).map(Err)
     }
 
     /// Before the OnPostReport of `run` and of its extensions. Only a run that writes the dataset of a SaveAs counts, not a
