@@ -13,6 +13,7 @@ use crate::blob_transfer::{BlobMove, Holder};
 use crate::key_enabled::KeyUse;
 use crate::option_captions::CaptionRead;
 use crate::state::UnpinnedLock;
+use crate::table_keys::TableKeys;
 use crate::unopened_refs::record_not_open;
 use crate::views::FiltersOf;
 use al_builtins::assumptions::{Assumption, assume};
@@ -100,20 +101,6 @@ fn int_arg(args: &[Value], i: usize) -> Result<i64, Signal> {
         Some(Value::BigInteger(n)) => Ok(*n),
         other => unsupported(format!("integer argument {i}: {}", other.describe())),
     }
-}
-
-/// The fields of key `k` of a RecordRef: a declared key, or the implicit key on `SystemId` that
-/// follows them (corpus:"Probe RecordRef Contracts"/KeyRefAndFieldRef_Active_AreTrue_KeyCount
-/// pins two keys for a table that declares only its primary key; tableextension/
-/// corpus:"TableExt Keys And InitValue" names it the implicit SystemId key).
-fn key_fields(t: &TableDef, k: usize) -> Option<Vec<usize>> {
-    if let Some(f) = t.keys.get(k) {
-        return Some(f.clone());
-    }
-    if k == t.keys.len() {
-        return t.fields.iter().position(|f| f.id == SYSTEM_FIELD_BASE).map(|p| vec![p]);
-    }
-    None
 }
 
 /// GetTable's argument is a Record, not a Variant: the shared-buffer cells hand GetTable such a Record
@@ -250,10 +237,10 @@ impl Session {
             .clone()
             .expect("a record's table has a schema")
     }
-}
 
-fn key_count(t: &TableDef) -> usize {
-    t.keys.len() + usize::from(key_fields(t, t.keys.len()).is_some())
+    pub(crate) fn table_keys<'a>(&'a self, t: &'a TableDef) -> TableKeys<'a> {
+        TableKeys::of(&self.engine, t)
+    }
 }
 
 /// The fields of a table that a caller can enumerate (`FieldCount`, `FieldIndex`), system fields left out.
@@ -1586,40 +1573,15 @@ impl Session {
                     }
                 }
             }
-            "KeyCount" => Ok(Value::Integer(key_count(&self.base_table(&t)) as i32)),
+            "KeyCount" => {
+                let bt = self.base_table(&t);
+                Ok(Value::Integer(self.table_keys(&bt).count() as i32))
+            }
             "CurrentKey" => self.record_meta_op(RecordOp::CurrentKey, &rec, &t, args),
             // corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_NumbersTheKeysAndTheHiddenSystemIdKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_OutsideTheKeys_RaisesKeyNotFound, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_KeepsTheDirection_AndResetGoesBackToTheFirstKey, corpus:"Probe RecordRef Key Index"/CurrentKeyIndex_AfterGetTable_FollowsTheRecordsCurrentKey, corpus:"Probe RecordRef Key Index"/SeedComposite. Keys number from 1 in
             // declaration order and the hidden SystemId key is last; an index outside them raises
             // DB:KeyNotFound; a current key of fields no declared key starts with reports -1.
-            "CurrentKeyIndex" => {
-                let bt = self.base_table(&t);
-                let base = bt.keys.len();
-                if let Some(v) = args.first() {
-                    let i = int_arg(std::slice::from_ref(v), 0)?;
-                    let count = key_count(&bt) as i64;
-                    if i < 1 || i > count || self.current_key_disabled(&bt, &rec, (i - 1) as usize) {
-                        return Err(self.current_key_index_error(&bt, &t.name, i, count));
-                    }
-                    let mut r = rec.borrow_mut();
-                    if (i as usize) <= base {
-                        r.key = i as usize - 1;
-                        r.adhoc = None;
-                    } else {
-                        let fields = key_fields(&bt, base).expect("a counted key");
-                        r.key = base;
-                        r.adhoc = Some((base, fields));
-                    }
-                    return Ok(Value::Integer(i as i32));
-                }
-                let r = rec.borrow();
-                Ok(Value::Integer(match &r.adhoc {
-                    _ if r.key < base => self.current_key_number(&bt, &rec, r.key),
-                    Some((_, f)) if r.key == base && key_fields(&bt, base).as_ref() == Some(f) => {
-                        self.current_system_key_number(&bt)
-                    }
-                    _ => -1,
-                }))
-            }
+            "CurrentKeyIndex" => self.recordref_current_key_index(rec, &t, args),
             "KeyIndex" => self.recordref_key_index(rec, &t, args),
             // Doc (RecordRef.SetTable): the record variable takes the ref's buffer and
             // filters. The corpus pins that the Record's old buffer does not flow into the
@@ -1812,13 +1774,15 @@ impl Session {
                 rec.borrow().temporary,
                 &KeyUse::Active,
             ))),
-            "FieldCount" => Ok(Value::Integer(key_fields(&t, k).map_or(0, |f| f.len()) as i32)),
+            "FieldCount" => Ok(Value::Integer(
+                self.table_keys(&t).fields(k).map_or(0, |f| f.len()) as i32
+            )),
             "Record" => Ok(handle("RecordRef", LibraryValue::RecordRef(rec))),
             "FieldIndex" => {
                 let i = int_arg(args, 0)?;
                 match usize::try_from(i - 1)
                     .ok()
-                    .and_then(|i| key_fields(&t, k).and_then(|f| f.get(i).copied()))
+                    .and_then(|i| self.table_keys(&t).fields(k).and_then(|f| f.get(i).copied()))
                 {
                     Some(pos) => Ok(handle("FieldRef", LibraryValue::KeyFieldRef(rec, pos))),
                     // corpus:"Test Type System Contracts"/Boolean_AND_FalseLeftOperand_RightOperandThatRaises_StillRaises pins the fragment "Index out of bounds"
@@ -1852,6 +1816,7 @@ impl Session {
         if let Value::Unknown(why) = &v {
             return unsupported(why.to_string());
         }
+        crate::platform::value_read::column_read(&self.engine, t.object as usize, pos);
         self.relation_field_no_fieldref_value(rec, pos)?;
         self.note_fieldref_read_of_queue(rec, t, pos);
         // A coverage Test ID read by number: no pinned shape (platform::coverage_test_id_refusal).
