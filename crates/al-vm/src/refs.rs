@@ -595,13 +595,13 @@ impl Session {
         // corpus:"SSX Evaluate RecordId"/RecordId_TableNumber_Composite `number composite too many`,
         // corpus:"SSX Evaluate RecordId Readers"/RecordId_ExistingTable_BadKeys_A, `_B`). A key text `recordid_key_values`
         // reads keeps the error of a value it rejects (corpus:"ERK Key Errors"/RecordId_RejectedKey_1 to `_30`); an error whose
-        // text is not pinned is false alone. Not pinned: a key shape `evaluate_record_key` refuses and a table of an app that
-        // is not compiled (`Signal::Unsupported`) are false here, where the table name refuses. Every other signal is raised.
+        // text is not pinned is false alone. Every other signal is raised: a key shape `evaluate_record_key` refuses and a table
+        // of an app that is not compiled are refused, as by the table name.
         let measured = self.measured_key_text_of(object, key_text, number);
         match self.record_id_of_table(object, key_text, number, into_variable) {
             Ok(Some(id)) => Ok(Some(id)),
             Err(Signal::Error(e)) if measured && !al_builtins::native::text_unpinned(&e) => Err(Signal::Error(e)),
-            Ok(None) | Err(Signal::Error(_) | Signal::Unsupported(..)) => Ok(None),
+            Ok(None) | Err(Signal::Error(_)) => Ok(None),
             Err(other) => Err(other),
         }
     }
