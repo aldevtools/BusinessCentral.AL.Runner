@@ -781,12 +781,13 @@ impl Session {
         if self.blank_enum_new_line_unchanged(st, blank_list_rows, blank_enum.as_ref(), &current) {
             return Ok(Value::Null);
         }
-        let parsed = match blank_enum {
+        let decimal = self.typed_decimal_entry((st, idx), (&ty, &arg), &fmt, from_variant, &refuse_bound, &caption)?;
+        let parsed = decimal.unwrap_or_else(|| match blank_enum {
             Some(v) => Ok(v),
             None => {
                 al_builtins::pagefmt::parse_control_text(&self.time_entry(st, idx, &ty, &text), &ty, &fmt, &by_text)
             }
-        };
+        });
         let parsed = match parsed {
             Ok(v) => v,
             Err(al_builtins::pagefmt::ParseError::Invalid) => {
@@ -830,7 +831,8 @@ impl Session {
                 // A Decimal says what was wrong (testpage/PnC07TestPage.al:ValueAssign_Number_FromText_And_Decimal, a list;
                 // corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion and corpus:"LT P82 TestField"/SetValue_Invalid, a card).
                 if ((rec_bound && !no_row) || no_source_expr) && matches!(ty, RtType::Decimal) {
-                    msg.push_str(&format!(" '{text}' is not a part of a valid decimal expression."));
+                    let part = al_builtins::pagefmt::typed_decimal::not_a_part(&text);
+                    msg.push_str(&format!(" '{part}' is not a part of a valid decimal expression."));
                 }
                 // The number conversion of a table field on a card is a TestValidation error (corpus:"LT AH Card Tests"/Close_AfterFailedIntegerConversion, corpus:"LT AH Card Tests"/Close_AfterFailedDecimalConversion).
                 if card_field && matches!(ty, RtType::Integer | RtType::Decimal) {

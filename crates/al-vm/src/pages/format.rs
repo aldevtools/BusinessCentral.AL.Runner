@@ -5,6 +5,7 @@
 use super::auto_format_writer_cell::ControlRead;
 use super::*;
 use crate::platform::relation_field_no_readers as rfn;
+use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// The value a control shows: its binding, read now.
@@ -276,7 +277,11 @@ impl Session {
             }
         }
         // The field whose DecimalPlaces and AutoFormat the control takes, and the record its AutoFormatExpression reads.
-        let format_field = field.clone().or_else(|| var_field.clone());
+        // On a card or dialog without a source table the field of a record variable gives no places
+        // (corpus-pr2842:"TP Typed Decimal Routes"/Route_NoSource, Route_Dialog; assumption `testpage-typed-decimal-places`).
+        let format_field = field
+            .clone()
+            .or_else(|| var_field.clone().filter(|f| !self.field_places_dropped(st, f)));
         let format_rec = if field.is_none() && var_field.is_some() {
             let Some(slot) = ctl.var_slot else {
                 return unsupported(
@@ -380,15 +385,19 @@ impl Session {
         };
         let mut f = ControlFormat {
             decimal_places: field_precision.or_else(|| {
-                lit("decimalplaces")
-                    .or_else(|| from_format_field("decimalplaces"))
-                    .and_then(|p| pagefmt::parse_decimal_places(&p))
+                own_places(
+                    lit("decimalplaces").as_deref(),
+                    from_format_field("decimalplaces").as_deref(),
+                )
             }),
             shown_in_control: true,
             ..Default::default()
         };
         // An auto-format expression carries a precision: `<Precision,4:4><Standard Format,0>`
         // (corpus:"ALT AutoFormat Tests", corpus:"AFT Expression Timing Tests").
+        let beside = f
+            .decimal_places
+            .take_if(|_| field_precision.is_none() && self.auto_format_wins(&lit, &from_format_field));
         if f.decimal_places.is_none() {
             let expr = match ctl.prop("autoformatexpression") {
                 Some(ir::PropVal::Lit(v)) => Some(unquote(v)),
@@ -415,8 +424,18 @@ impl Session {
                     .filter(|k| matches!(*k, "1" | "2" | "4" | "5"))
                 {
                     let expr = expr.or_else(|| field_afe.clone()).unwrap_or_default();
-                    f.decimal_places = Some(self.auto_format_places(kind, &expr)?);
+                    f.decimal_places = match self.auto_format_places(kind, &expr) {
+                        // The DecimalPlaces beside an AutoFormat that is refused keep the control running, as before.
+                        Err(Signal::Unsupported(_)) if beside.is_some() => beside,
+                        places => Some(places?),
+                    };
                 }
+            }
+        }
+        if beside.is_some() {
+            f.decimal_places = f.decimal_places.or(beside);
+            if f.decimal_places != beside {
+                assume(Assumption::TestPageTypedDecimalPlaces);
             }
         }
         // ClosingDates on the control (corpus:"LT P119 RepFields Tests"/P119_ReportClosingDate,
@@ -1991,4 +2010,57 @@ fn is_field_reference(text: &str) -> bool {
     let mut chars = t.chars();
     chars.next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
         && chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// The places of a control from its own DecimalPlaces and its table field's: the control's, with no more than the field's maximum
+/// (corpus-pr2842:"TP Typed Decimal Limit"/PWide, PTight, PMinOverMax, XBase, XTight).
+fn own_places(control: Option<&str>, field: Option<&str>) -> Option<(u32, u32)> {
+    let read = |p: Option<&str>| p.and_then(pagefmt::parse_decimal_places);
+    if [control, field]
+        .into_iter()
+        .flatten()
+        .any(|p| p.trim_end().ends_with(':'))
+    {
+        assume(Assumption::TestPageTypedDecimalPlaces);
+    }
+    let (Some((min, max)), Some((_, most))) = (read(control), read(field)) else {
+        return read(control).or_else(|| read(field));
+    };
+    if most < max {
+        assume(Assumption::TestPageTypedDecimalPlaces);
+    }
+    Some((min.min(most), max.min(most)))
+}
+
+impl Session {
+    /// AutoFormatType 1 and 10 beat the DecimalPlaces of the control and of the field
+    /// (corpus-pr2842:"TP Typed Decimal Limit"/A1Dp, PA1OverDp, PA10OverDp, PA10WideOverDp, PDpOverA1, PDpAndA1). Type 10 without
+    /// a precision keeps them; the other types beside DecimalPlaces are not measured and keep them too.
+    fn auto_format_wins(
+        &self,
+        control: &dyn Fn(&str) -> Option<String>,
+        field: &dyn Fn(&str) -> Option<String>,
+    ) -> bool {
+        control("autoformattype")
+            .or_else(|| field("autoformattype"))
+            .is_some_and(|k| matches!(k.trim(), "1" | "10"))
+    }
+
+    /// Whether the page is a Card or StandardDialog without a source table, where `f`, the field of a record variable, does not
+    /// give its DecimalPlaces and AutoFormat to the control.
+    fn field_places_dropped(&self, st: &St, f: &ir::Field) -> bool {
+        let page_type = self.engine.object_facts[st.borrow().object as usize].page_type.clone();
+        let dropped = matches!(page_type, Some(ir::PageType::Card | ir::PageType::StandardDialog))
+            && !self.has_source(st)
+            && !self.is_request_page(st)
+            && f.properties.iter().any(|(k, _)| {
+                ["decimalplaces", "autoformattype", "autoformatexpression"]
+                    .iter()
+                    .any(|n| k.eq_ignore_ascii_case(n))
+            });
+        if dropped && matches!(f.ty, RtType::Decimal) {
+            assume(Assumption::TestPageTypedDecimalPlaces);
+        }
+        dropped
+    }
 }

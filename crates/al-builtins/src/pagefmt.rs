@@ -7,6 +7,7 @@
 
 mod other_datetime;
 mod typed_datetime;
+pub mod typed_decimal;
 
 pub use typed_datetime::{german_refusal as german_datetime_refusal, refusal as datetime_refusal};
 
@@ -65,15 +66,25 @@ pub struct ControlFormat {
 }
 
 impl ControlFormat {
+    /// The most decimal places a Decimal control shows: 2 without a property.
+    pub fn most_places(&self) -> u32 {
+        self.decimal_places.map_or(2, |(_, max)| max)
+    }
+
     /// Whether the probe of the assumption `testpage-typed-date-text` has cells for the language.
     fn typed_date_language_measured(&self) -> bool {
         matches!(self.language, None | Some(1033 | 1031))
     }
 }
 
-/// `2 : 2`, `0 : 5` or `3` as (min, max) places.
+/// `2 : 2`, `0 : 5` or `3` as (min, max) places; `3 :` is `3 : 3` (corpus-pr2842:"TP Typed Decimal Limit"/Table_MinimumOnly,
+/// PMinOnly).
 pub fn parse_decimal_places(p: &str) -> Option<(u32, u32)> {
-    let mut it = p.split(':').map(|x| x.trim().parse::<u32>());
+    let mut it = p
+        .trim_end()
+        .trim_end_matches(':')
+        .split(':')
+        .map(|x| x.trim().parse::<u32>());
     let min = it.next()?.ok()?;
     let max = match it.next() {
         Some(m) => m.ok()?,

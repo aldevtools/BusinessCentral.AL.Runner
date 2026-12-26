@@ -243,6 +243,7 @@ mod modal_close_outside_lookup;
 mod modal_handler_error;
 mod page_run_close;
 mod typed_date_entry;
+mod typed_decimal_entry;
 pub(crate) use page_run_close::PageRunCall;
 pub(crate) mod action_tally;
 mod blank_enum_rows;

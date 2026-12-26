@@ -65,8 +65,12 @@ pub(super) fn validation_signal(
     let integer_entry = msg.ends_with(" can't be evaluated into type Integer.");
     let suffix = if frame.draft_key && integer_entry { "" } else { suffix };
     let name = &page_of(engine, st).controls[idx].name;
+    let decimal = al_builtins::pagefmt::typed_decimal::translated(frame.language, &msg, suffix);
+    if decimal.is_some() {
+        al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::TestPageTypedDecimalPlaces);
+    }
     let (stored, text) = if frame.language == 1043 {
-        let Some(stored) = dutch_text(&msg, suffix, frame.caption, frame.error_kind) else {
+        let Some(stored) = decimal.or_else(|| dutch_text(&msg, suffix, frame.caption, frame.error_kind)) else {
             return Signal::unsupported(format!(
                 "a page validation error under GlobalLanguage 1043 (the platform's Dutch text for '{msg}' is not pinned)"
             ));
@@ -74,7 +78,7 @@ pub(super) fn validation_signal(
         let text = format!("Validatiefout voor veld: {name}, bericht = '{stored}'");
         (stored, text)
     } else if frame.language == 1031
-        && let Some(stored) = al_builtins::pagefmt::german_datetime_refusal(&msg, suffix)
+        && let Some(stored) = decimal.or_else(|| al_builtins::pagefmt::german_datetime_refusal(&msg, suffix))
     {
         let text = format!("Überprüfungsfehler für das Feld '{name}'. Fehlermeldung: {stored}");
         (stored, text)
