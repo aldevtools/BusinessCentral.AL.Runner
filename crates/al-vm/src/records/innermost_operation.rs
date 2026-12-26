@@ -17,12 +17,14 @@
 //! `enter_nested_validate` (by the Validate in `op_inner.rs`), `enter_shared_proc` and `leave_shared_xrec` (by `call_site` in `interp.rs`).
 
 use super::ext_trigger_xrec::ExtXrecMiss;
+use super::insert_delete_xrec::XREC_OF_INSERT_DELETE_CALL;
 use super::nested_validate::ProcXrec;
 use crate::Session;
 use crate::records::Rec;
+use al_builtins::assumptions::Assumption;
 use al_builtins::record_fields::Fields;
 use al_builtins::record_op::RecordOp;
-use al_builtins::value::{ReadBy, RecordState, RtType, Value};
+use al_builtins::value::{BufferAssumption, ReadBy, RecordState, RtType, Value};
 use al_ir::{ObjKind, Routine};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -34,6 +36,8 @@ pub(crate) struct SharedXrec {
     before: Option<Fields>,
     /// A Validate nested in a row of a `DeleteAll(true)`: the row's xRec and the fields of its copy `x` at the start.
     row: Option<(Rec, Fields)>,
+    /// The use took the mark `XREC_OF_INSERT_DELETE_CALL` off, with the assumption the buffer had under it: its end puts both back.
+    trigger_mark: Option<Option<BufferAssumption>>,
 }
 
 /// An operation running on a record variable: the frame depth of its triggers, its xRec, and the method.
@@ -115,7 +119,12 @@ impl Session {
             if in_row {
                 let start = x.borrow().fields.clone();
                 let (x, row) = (x.clone(), Some((op.xrec, start)));
-                self.shared_xrecs.push(SharedXrec { x, before: None, row });
+                self.shared_xrecs.push(SharedXrec {
+                    x,
+                    before: None,
+                    row,
+                    trigger_mark: None,
+                });
             }
             return in_row;
         }
@@ -453,13 +462,30 @@ impl Session {
     /// A table procedure starts that runs with `how`; true when it shares an operation's xRec ([`Self::leave_shared_xrec`] ends
     /// it). A pinned step ([`Self::pinned_step`]) flags no read of its own, and a value an assumed step wrote stays flagged in it;
     /// in an assumed one every read of a value is flagged.
+    /// The mark of an extension's insert or delete trigger lists the record methods the trigger's own code may call on its xRec;
+    /// the procedure calls every method, also a copy from it (corpus:"LT XRM Three Tests"/Insert_True_ThreeExt_TableProcReadsXRecView,
+    /// /Delete_True_ThreeExt_TableProcReadsXRecView: `GetFilters`, `CurrentKey`, `Count`). So the mark is off while it runs.
     pub(crate) fn enter_shared_proc(&mut self, how: &ProcXrec) -> bool {
-        let ProcXrec::SharedAssumed(x) = how else {
-            return false;
+        let marked = |x: &Rec| x.borrow().unpinned_buffer == Some(XREC_OF_INSERT_DELETE_CALL);
+        let (x, assumed) = match how {
+            ProcXrec::SharedAssumed(x) => (x, true),
+            ProcXrec::SharedPinned(x) if marked(x) => (x, false),
+            _ => return false,
         };
         let blank = self.initial_fields(x.borrow().table as usize);
-        let read = !Self::same_values(&x.borrow().fields, &blank);
+        let read = assumed && !Self::same_values(&x.borrow().fields, &blank);
         self.enter_assumed_xrec(x, read);
+        if marked(x) {
+            let mut xs = x.borrow_mut();
+            let before = xs.buffer_assumption.clone();
+            xs.unpinned_buffer = None;
+            xs.buffer_assumption
+                .get_or_insert(Assumption::XRecInsertDeleteCall.into());
+            drop(xs);
+            if let Some(shared) = self.shared_xrecs.last_mut() {
+                shared.trigger_mark = Some(before);
+            }
+        }
         true
     }
 
@@ -472,6 +498,7 @@ impl Session {
             x: x.clone(),
             before,
             row: None,
+            trigger_mark: None,
         });
     }
 
@@ -480,9 +507,20 @@ impl Session {
     /// reader of the row has them (measured on BC 28.5, two rows, `Rec.Proc()` and a codeunit; assumption
     /// `xrec-innermost-operation`). A filter set on the copy stays in the Validate.
     pub(crate) fn leave_shared_xrec(&mut self) {
-        let Some(SharedXrec { x, before, row }) = self.shared_xrecs.pop() else {
+        let Some(SharedXrec {
+            x,
+            before,
+            row,
+            trigger_mark,
+        }) = self.shared_xrecs.pop()
+        else {
             return;
         };
+        if let Some(assumption) = trigger_mark {
+            let mut xs = x.borrow_mut();
+            xs.unpinned_buffer = Some(XREC_OF_INSERT_DELETE_CALL);
+            xs.buffer_assumption = assumption;
+        }
         if let Some((row, start)) = row {
             let (x, mut row) = (x.borrow(), row.borrow_mut());
             for (i, (new, old)) in x.fields.iter().zip(start.iter()).enumerate() {
