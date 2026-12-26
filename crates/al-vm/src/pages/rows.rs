@@ -720,10 +720,7 @@ impl Session {
         // corpus:"LT AI List Navigation Order"/Next_OneRow_Plain#'open' Next_OneRow_Plain `open` = `R:R1001`; corpus:"LT PartView Filter"/OpenView_GreaterThanTenView_ReadsAtOpen,
         // corpus:"LT PartView Filter"/OpenEdit_GreaterThanTenView_ReadsAtOpen#'open-ConstTen' `open-ConstTen` = `AGR(H1/10)` once).
         let one_row_read_once = walked == 0 && !agcr && end_reached;
-        if (walked > 0 || self.reads_as_part(st)) && !single && !one_row_read_once && !self.landing_reads_rows_once(st)
-        {
-            self.page_trigger(st, "onaftergetrecord", vec![])?;
-        }
+        self.read_row_after_window(st, walked, single || one_row_read_once)?;
         if std::mem::take(&mut st.borrow_mut().open_reads_above) {
             self.read_rows_above_the_moved_rec(st, start.clone(), end_reached)?;
         }
@@ -777,6 +774,15 @@ impl Session {
             let rec = self.page_rec(st);
             let at = (rec.borrow().key, rec.borrow().ascending);
             st.borrow_mut().reads_once_more_in = Some(at);
+        }
+        Ok(())
+    }
+
+    /// Reads the current row once more after the window, unless it is read once (`read_once`) or the landing that runs now
+    /// read each row once (`landing_reads_rows_once`).
+    fn read_row_after_window(&mut self, st: &St, walked: usize, read_once: bool) -> Result<(), Signal> {
+        if (walked > 0 || self.reads_as_part(st)) && !read_once && !self.landing_reads_rows_once(st) {
+            self.page_trigger(st, "onaftergetrecord", vec![])?;
         }
         Ok(())
     }

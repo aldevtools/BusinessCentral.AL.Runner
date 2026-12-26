@@ -1507,7 +1507,8 @@ impl Session {
     /// refusal stays for the cells whose trigger log differs from BC's:
     /// - a part with OnAfterGetCurrRecord, which BC runs twice on no row at the open (*_SortKey_*; issue 11574);
     /// - an action of the host before the OK, after which BC reads the parts once (*_Capture_*);
-    /// and for a filter on a part with OnFindRecord that landed in another shape (`part_filter_unmeasured`).
+    ///
+    /// And for a filter on a part with OnFindRecord that landed in another shape (`part_filter_unmeasured`).
     fn modal_run_measured_with_part_on_no_row(&self, host: &St) -> bool {
         use super::pinned_shape::TestCall::{Other, Page};
         let engine = self.engine();
