@@ -4,7 +4,7 @@ PageMovesInHeldRows => {
     tests: "No Microsoft test: al-runner issue 11770 (the reporter's repro on real Business Central) and walks on a local OnPrem w1 BC of major 28 minor 5: those of the probe, the cells of review round 1 (standalone-pfn-probe-11770-r1-78abb228ca37) those of review round 2 (standalone-pfn-probe-11770-r2-44ce0248c35f and standalone-pfn-probe-11770-r3-6a00830caac4) and 12 cells with reads between the moves (standalone-pfr-read-probe-11770-6a3f81af5482). These four are standalone apps. The probe pull request has 109 tests taken from the walks of review round 2 (HeldRowMovesReads.al); those of review round 1 and the read probe are not in it.",
     probe: "tests/al-language/testpage/moves/HeldRowMovesWorksheet.al, HeldRowMovesList.al, HeldRowMovesPart.al and HeldRowMovesReads.al (corpus pull request 2821): 245 tests on 48 pages, three of them on the lines New() starts (Previous from it, New() below the second row), each step with its answer, the row shown and the triggers that ran.",
     awaiting: Awaiting {
-        issues: &[11770],
+        issues: &[11770, 12110],
         cases: &[r#"corpus-pr2821:"TP HRM Worksheet Moves""#, r#"corpus-pr2821:"TP HRM List Moves""#, r#"corpus-pr2821:"TP HRM Part Moves""#],
         since: "2026-12-25",
     },
