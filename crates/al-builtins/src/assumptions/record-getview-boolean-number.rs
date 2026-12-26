@@ -1,7 +1,7 @@
 RecordGetViewBooleanNumber => {
     id: "record-getview-boolean-number",
     assumed: "`GetView(false)` of a Record or a RecordRef writes a Boolean filter value as 1 (true) or 0 (false), for a single value, a list, a range, the comparisons and a combination of them.",
-    tests: "No Microsoft test. A standalone app on a local BC of the 28 series, minor 5. The pinned corpus has the number form only for a FilterPageBuilder (\"REC RPU Probe\"/FilterPageBuilder_GetView_BooleanFilter).",
+    tests: "No Microsoft test. A standalone app on a local BC of the 28 series, minor 5. The pinned corpus has the number form for a RecordRef after FieldRef.SetFilter with a value, a list, a range, a greater-than and a not-equal (\"LT FRM Scalar Tests\"/Filter_Bool_View) and for a FilterPageBuilder (\"REC RPU Probe\"/FilterPageBuilder_GetView_BooleanFilter); the Record form and the other filter forms are assumed.",
     probe: "Corpus PR 2583.",
     awaiting: Awaiting {
         issues: &[10646],
