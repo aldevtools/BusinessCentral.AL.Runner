@@ -392,7 +392,7 @@ impl Session {
         let has_rows = self.view_has_rows(&view);
         let cancelled = on_row && via_action && action == "LookupCancel";
         // A page that shows one record and no line to type in reads the one it was handed by its key.
-        let by_key = matches!(page_type, "" | "card" | "document" | "listplus")
+        let by_key = Self::reads_one_record(page_type)
             && typable == Some(false)
             && (used || st.borrow().run_on_held_row || self.handed_by_set_record(st));
         match own_set_record {
@@ -433,8 +433,11 @@ impl Session {
             return Ok(None);
         }
         if by_key {
-            // The page's Rec is blank now: the key is the one of the record as it was handed.
-            let handed = st.borrow().rec_before_onopenpage.clone().unwrap_or_else(|| rec.clone());
+            // The page's Rec is blank now: the key is the one of the record as it was handed. A Card handed one outside its view
+            // opened blank (cells C_VB0_None and C_VB1_None of the matrix).
+            let set = st.borrow().set_record.clone().filter(|_| page_type == "card");
+            let handed = set.or_else(|| st.borrow().rec_before_onopenpage.clone());
+            let handed = handed.unwrap_or_else(|| rec.clone());
             if let Some(stored) = self.stored_row(&handed)? {
                 return Ok(Some((stored.into(), true)));
             }
@@ -447,7 +450,7 @@ impl Session {
     /// as the page holds it. Matrix `record-after-close` of corpus PR 2804.
     ///
     /// 1. The stored row, where the view holds it (another code's change comes back).
-    /// 2. The view holds other rows: `Find('=<>')` on a List or Worksheet with a repeater, the page's row on a page without one.
+    /// 2. The view holds other rows: `Find('=<>')` on a page with a repeater, the page's row on a page without one.
     /// 3. The view is empty: the stored row on a page that reads the record it was handed by its key; else a blank record, with the
     ///    value of each field the view filters to a single one where the page has no line to type in.
     ///
@@ -465,17 +468,15 @@ impl Session {
             if self.has_row_trigger(st) {
                 return Ok(None);
             }
-            let engine = self.engine();
-            let object = st.borrow().object as usize;
-            let listed = matches!(engine.object_facts[object].page_type_lower(), "list" | "worksheet")
-                && page_of(&engine, st)
-                    .controls
-                    .iter()
-                    .any(|c| c.kind == ir::ControlKind::Repeater);
+            let listed = self.has_own_repeater(st);
             let read = Rc::new(RefCell::new(view.borrow().clone()));
             self.ret_used = true;
             let found = self.record_op(RecordOp::Find, &read, &mut [Value::Text("=<>".into())])?;
-            let fields = read.borrow().fields.clone();
+            // The FlowFields the page shows are calculated for the row it reads (corpus-pr2804: the FlowField cells of the matrix).
+            let page_row = std::mem::replace(&mut rec.borrow_mut().fields, read.borrow().fields.clone());
+            let calculated = self.calc_row_flowfields(st);
+            let fields = std::mem::replace(&mut rec.borrow_mut().fields, page_row);
+            calculated?;
             let taken = matches!(found, Value::Boolean(true))
                 && (listed || Self::same_key(&self.row_key(&read)?, &self.row_key(rec)?));
             return Ok(taken.then_some(fields));
@@ -487,6 +488,18 @@ impl Session {
             return Ok(Some(stored.into()));
         }
         Ok(Some(self.blank_in_view(view, typable)))
+    }
+
+    /// The page types that read the record they were handed by its key.
+    pub(super) fn reads_one_record(page_type: &str) -> bool {
+        matches!(page_type, "" | "card" | "document" | "listplus")
+    }
+
+    /// Whether page `st` has a repeater of its own, not one in a part.
+    pub(super) fn has_own_repeater(&self, st: &St) -> bool {
+        let engine = self.engine();
+        let page = page_of(&engine, st);
+        page.controls.iter().any(|c| c.kind == ir::ControlKind::Repeater)
     }
 
     /// Whether page `st` has a line to type a new row in. A List has none while it is a lookup, whatever its repeater.

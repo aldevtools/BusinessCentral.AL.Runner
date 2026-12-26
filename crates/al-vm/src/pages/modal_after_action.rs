@@ -9,8 +9,9 @@ use al_builtins::assumptions::{Assumption, assume};
 
 impl Session {
     /// After an action, whether modal page `st` left the row it stood on here. Measured (matrix `record-after-close`, corpus PR 2804)
-    /// for a List, a Worksheet and a Card without parts and row triggers whose filters the action left alone; any other page, and
-    /// a deleted row with rows left beside it, goes on to `settle_after_action`.
+    /// for a List and a Worksheet with a repeater, a Card and a Document without one, and a ListPlus and a page without PageType
+    /// with and without one, that have no parts and no row triggers and whose filters the action left alone; any other page, and a
+    /// deleted row with rows left beside it, goes on to `settle_after_action`. A page without a repeater does as the Card.
     ///
     /// `CurrPage.SaveRecord()` without an Update leaves a List or Worksheet on its row while the view has another one.
     pub(super) fn modal_page_left_its_row(&mut self, st: &St) -> Result<bool, Signal> {
@@ -30,8 +31,13 @@ impl Session {
         }
         let engine = self.engine();
         let page_type = engine.object_facts[st.borrow().object as usize].page_type_lower();
-        let card = page_type == "card";
-        if !card && !(matches!(page_type, "list" | "worksheet") && self.is_list(st)) {
+        let card = !self.has_own_repeater(st);
+        let measured = match page_type {
+            "" | "listplus" => true,
+            "card" | "document" => card,
+            _ => !card,
+        };
+        if !measured {
             return Ok(false);
         }
         let rec = self.page_rec(st);
@@ -78,11 +84,12 @@ impl Session {
         let engine = self.engine();
         let measured = self.modal_record_rule(st)
             && !st.borrow().statement_run
-            && engine.object_facts[st.borrow().object as usize].page_type_lower() == "card";
-        let left = match measured && !self.page_view_has_rows(st) {
-            true => self.record_after_close(st, "LookupCancel", true)?.map(|(fields, _)| fields),
-            false => None,
-        };
+            && Self::reads_one_record(engine.object_facts[st.borrow().object as usize].page_type_lower());
+        let mut left = None;
+        if measured && !self.page_view_has_rows(st) {
+            let row = self.page_rec(st).borrow().fields.clone();
+            left = Some(self.record_after_close(st, "LookupCancel", true)?.map_or(row, |(fields, _)| fields));
+        }
         self.card_query_close_before_forced_close(st)?;
         self.page_trigger(st, "onclosepage", vec![])?;
         if measured {
