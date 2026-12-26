@@ -319,6 +319,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `sequence_tx.rs`: Number sequences as transactional state.
 - `sequence_tx/commit_site.rs`: Measured sites of a test-body commit. Entry: `CommitSite::fit`.
 - `setrange_convert.rs`: SetRange/SetFilter values of another type. Entry: `record_setrange_convert`.
+- `setrange_convert/no_number.rs`: a text with a letter in a filter on a number field.
 - `state_stamp.rs`: Session language, WorkDate.
 - `state_render.rs`: One owner of how a value reads… Entry: `Render::new`.
 - `state_facts.rs`: Login replay session facts. Entry: `Session::fact_lines`.
