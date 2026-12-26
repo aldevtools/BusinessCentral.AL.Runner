@@ -7,26 +7,24 @@
 //! the close, each page with a repeater whose cursor is on a stored row other than the server's reads that row once: the last
 //! part first, the page itself last.
 
+use super::relation_lookup_close::closing_error;
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
-
-/// The name `row_read_again_at_close` leaves in `failed_trigger`: `page_close` wraps the error as one of OnClosePage.
-pub(in crate::pages) const CLOSE_READ: &str = "close reads row";
+use al_builtins::native::unpinned_error;
 
 impl Session {
-    /// Whether BC's server stands on another row than `row`, the row page `st` shows, or on no row. No while
-    /// OnAfterGetRecord has not run since the open (not measured).
+    /// Whether BC's server stands on another row than `row`, the row page `st` shows, or on no row: the client passed the
+    /// new line since the last read, also when no row was read before it (corpus PR 2848, cell
+    /// Empty_List_Edit_NewRowSaved_Close `GN`). No while OnAfterGetRecord has not run and the client passed no new line (not
+    /// measured).
     pub(in crate::pages) fn server_stands_elsewhere(st: &St, row: &[Value]) -> bool {
         let s = st.borrow();
-        s.agr_row
-            .as_ref()
-            .is_some_and(|read| s.agr_row_left || !Self::same_key(read, row))
+        s.agr_row_left || s.agr_row.as_ref().is_some_and(|read| !Self::same_key(read, row))
     }
 
     /// The test closes `st` with `action` (`test_close`: by `TestPage.Close()`, else by an action): `st` and its parts read
     /// their rows as the rule of this file says, before OnQueryClosePage (corpus-pr2848:"PGE List Tests"/GEmpty_Next `close`
-    /// `GC`, corpus-pr2848:"PGE Part Tests"/ListGEmpty_PartSet `GB`). An error of the read of `st` itself at `Close()` comes out
-    /// as one of OnClosePage (corpus-pr2848:"PGE List Tests"/GEmpty_ErrClose).
+    /// `GC`, corpus-pr2848:"PGE Part Tests"/ListGEmpty_PartSet `GB`).
     ///
     /// Then a Cancel of a page variable in lookup mode reads the row `st` stands on once more, moved or not, with
     /// OnAfterGetCurrRecord (corpus PR 2848, cells List_Lookup_OpenOnly_Cancel `GA`, List_Lookup_Both_Next_Cancel `GB CB`).
@@ -34,12 +32,7 @@ impl Session {
     /// Not measured, so nothing is read, as before: `close_reads_unmeasured`, `row_to_read_at_close`, and a close that is not
     /// the test's own call (`close_with` asks only for those): after an error in a page handler, of a page its handler left
     /// open, by the page's code, and at the end of the test.
-    pub(in crate::pages) fn row_read_again_at_close(
-        &mut self,
-        st: &St,
-        action: &str,
-        test_close: bool,
-    ) -> Result<(), Signal> {
+    pub(in crate::pages) fn row_read_again_at_close(&mut self, st: &St, action: &str) -> Result<(), Signal> {
         let action = self.close_action(st, action);
         if !matches!(action.as_str(), "OK" | "Cancel" | "LookupOK" | "LookupCancel") {
             return Ok(());
@@ -56,7 +49,7 @@ impl Session {
             if Self::server_stands_elsewhere(page, &stands_on) {
                 assume(Assumption::ListCloseReadsRowAgain);
                 let read = self.read_held_row(page, at);
-                self.close_read_error(st, page, test_close, read)?;
+                self.close_read_ends(st, read, |e| closing_error(&e.message))?;
             }
         }
         if action == "LookupCancel" && st.borrow().lookup_kind == LookupKind::Variable {
@@ -65,7 +58,7 @@ impl Session {
                 let read = self
                     .read_held_row(st, at)
                     .and_then(|()| self.page_trigger(st, "onaftergetcurrrecord", vec![]).map(drop));
-                self.close_read_error(st, st, test_close, read)?;
+                self.close_read_ends(st, read, |e| error_code(e.message, "ClientPageAbort:FormAbort"))?;
             }
         }
         Ok(())
@@ -115,23 +108,26 @@ impl Session {
         Ok(unchanged.then_some((at, stands_on)))
     }
 
-    /// What an error of the read of `page` at the close of `st` does.
-    fn close_read_error(
+    /// An error of a read at the close of `st` closes the page without its close triggers and comes out as `raised` says. A read
+    /// of the rule: as an error of OnClosePage does, at `Close()`, at an action and in a part (corpus-pr2848:"PGE List
+    /// Tests"/GEmpty_ErrClose, corpus PR 2848, cells Err_List_Modal_Next_OK, Err_Part_Next_Close, Err_Part_Modal_Next_OK). The
+    /// read of a Cancel in lookup mode: with its own text and the code ClientPageAbort:FormAbort (cell
+    /// Err_List_Lookup_OpenOnly_Cancel). Measured for an `Error` of the page's code only: another error's text and code cannot
+    /// be read.
+    fn close_read_ends(
         &mut self,
         st: &St,
-        page: &St,
-        test_close: bool,
         read: Result<(), Signal>,
+        raised: impl FnOnce(al_builtins::native::AlError) -> Signal,
     ) -> Result<(), Signal> {
-        match read {
-            Err(e @ Signal::Error(_)) if test_close && Rc::ptr_eq(page, st) => {
-                self.pages.failed_trigger = Some((st.borrow().object, CLOSE_READ.to_string()));
-                Err(e)
-            }
-            Err(Signal::Error(_)) => unsupported(
-                "an error of OnAfterGetRecord in the read of the current row while a page closes by an action or in a part (not pinned)",
-            ),
-            other => other,
-        }
+        let Err(Signal::Error(e)) = read else {
+            return read;
+        };
+        self.mark_closed(st);
+        Err(if e.code == "Dialog" {
+            raised(*e)
+        } else {
+            Signal::Error(Box::new(unpinned_error()))
+        })
     }
 }

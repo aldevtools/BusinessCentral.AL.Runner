@@ -134,6 +134,7 @@ codeunit 50101 "NCR Tests"
         P.Name.SetValue('x');
         Log.Forget();
         P.Close();
+        Check('Q C');
     end;
 
     [Test]
@@ -213,11 +214,7 @@ codeunit 50101 "NCR Tests"
         Log.Forget();
         Log.FailOn('B');
         asserterror P.Close();
-        if GetLastErrorCode() <> 'TestWrapped' then
-            Error('code %1, text %2', GetLastErrorCode(), GetLastErrorText());
-        if GetLastErrorText() <> 'One or more errors occurred while closing the page.\\Raised for B' then
-            Error('text %1', GetLastErrorText());
-        Check('RB');
+        CheckReadFailed('RB');
     end;
 
     // Not measured: the page's own code closes it. The answer from before stays.
@@ -231,6 +228,7 @@ codeunit 50101 "NCR Tests"
         P.Next();
         Log.Forget();
         P.CloseIt.Invoke();
+        Check('RB Q C RB');
     end;
 
     // Not measured: the test ends with the page open. The next test reads the log.
@@ -260,7 +258,6 @@ codeunit 50101 "NCR Tests"
         Check('RB Q C');
     end;
 
-    // Not measured: the close reads as LookupOK. The answer from before stays.
     [Test]
     [HandlerFunctions('ModalNextOk')]
     procedure Lookup_Next_Ok()
@@ -270,7 +267,7 @@ codeunit 50101 "NCR Tests"
         Seed();
         ListPage.LookupMode(true);
         ListPage.RunModal();
-        Check('Q C');
+        Check('RB Q C');
     end;
 
     [Test]
@@ -282,7 +279,7 @@ codeunit 50101 "NCR Tests"
         Seed();
         ListPage.LookupMode(true);
         ListPage.RunModal();
-        Check('RB Q C');
+        Check('RB RB Q C');
     end;
 
     // Not measured: the handler leaves the page open. The answer from before stays.
@@ -302,6 +299,7 @@ codeunit 50101 "NCR Tests"
     begin
         Seed();
         asserterror Page.RunModal(Page::"NCR List");
+        Check('');
     end;
 
     [Test]
@@ -310,6 +308,7 @@ codeunit 50101 "NCR Tests"
     begin
         Seed();
         asserterror Page.RunModal(Page::"NCR List");
+        CheckReadFailed('RB');
     end;
 
     [Test]
@@ -334,7 +333,6 @@ codeunit 50101 "NCR Tests"
         Check('RB Q C');
     end;
 
-    // BC reads row A again here. Not served: The answer from before stays.
     [Test]
     procedure Worksheet_FirstLastPreviousFirst_Close()
     var
@@ -348,7 +346,7 @@ codeunit 50101 "NCR Tests"
         P.First();
         Log.Forget();
         P.Close();
-        Check('Q C');
+        Check('RA Q C');
     end;
 
     [Test]
@@ -416,6 +414,7 @@ codeunit 50101 "NCR Tests"
         P.Name.SetValue('x');
         Log.Forget();
         P.Close();
+        Check('Q C');
     end;
 
     [Test]
@@ -429,6 +428,7 @@ codeunit 50101 "NCR Tests"
         Log.Forget();
         Log.FailOn('B');
         asserterror P.Close();
+        CheckReadFailed('PB');
     end;
 
     [Test]
@@ -444,7 +444,6 @@ codeunit 50101 "NCR Tests"
         Check('SB Q C');
     end;
 
-    // Not measured: two pages would read at one close. The answer from before stays.
     [Test]
     procedure TwoParts_BothNext_Close()
     var
@@ -456,7 +455,7 @@ codeunit 50101 "NCR Tests"
         P.Lines2.Next();
         Log.Forget();
         P.Close();
-        Check('Q C');
+        Check('SB PB Q C');
     end;
 
     [ModalPageHandler]
@@ -523,6 +522,16 @@ codeunit 50101 "NCR Tests"
         Host."No." := 'H';
         Host.Insert();
         Log.Forget();
+    end;
+
+    /// The error of a failed read at the close is the last error, and only that read ran.
+    local procedure CheckReadFailed(Want: Text)
+    begin
+        if GetLastErrorCode() <> 'TestWrapped' then
+            Error('code %1, text %2', GetLastErrorCode(), GetLastErrorText());
+        if GetLastErrorText() <> 'One or more errors occurred while closing the page.\\Raised for B' then
+            Error('text %1', GetLastErrorText());
+        Check(Want);
     end;
 
     local procedure Check(Want: Text)
