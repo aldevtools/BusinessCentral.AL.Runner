@@ -1,6 +1,8 @@
 //! The request page triggers that run while its page is not shown: OnInit when a procedure first uses the report and in a
 //! run that does not show the page, and for an Execute with parameters OnOpenPage and OnClosePage.
 
+use al_builtins::assumptions::{Assumption, assume};
+
 use super::*;
 
 /// Refuses the OnInit a reportextension adds to the request page `page` of report `report`: when it runs there, and in which
@@ -19,7 +21,7 @@ impl Session {
     /// before the procedure's body, and the run does not run it again, with or without the request page
     /// (corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_ProcedureThenRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithoutPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_NoProcedureRunWithPage, corpus:"LT Y2 RP OnInit First Use"/RequestPage_OnInit_TwoProceduresThenRun, corpus:"LT Y2 RP OnInit First Use"/OkHandler). Refused: an OnInit a reportextension adds, also when no
     /// run follows the call.
-    pub(super) fn request_page_init_at_first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
+    pub(crate) fn request_page_init_at_first_use(&mut self, inst: &Inst) -> Result<(), Signal> {
         let object = inst.borrow().object as usize;
         let engine = self.engine.clone();
         let o = &engine.program.objects[object];
@@ -103,6 +105,21 @@ impl Session {
             return Ok(false);
         }
         self.request_page_on_init(schema.object, r, inst).map(|_| true)
+    }
+
+    /// Whether a SaveAs with parameters that reads a kept view (`handler_record_saved`) runs OnOpenPage: the request page has that
+    /// trigger and no OnClosePage, and no reportextension adds one of them. Not measured with those: neither runs.
+    pub(super) fn save_opens_page(&self, schema: &Schema) -> bool {
+        let page = self.engine.program.objects[schema.object].page.as_ref();
+        let opens = page.is_some_and(|p| {
+            let own = |name| p.triggers.iter().any(|(n, _)| n == name);
+            let added = |name| p.ext_triggers.iter().any(|(n, _, _)| n == name);
+            own("onopenpage") && !own("onclosepage") && !added("onopenpage") && !added("onclosepage")
+        });
+        if opens {
+            assume(Assumption::ReportHandlerRecordArgument);
+        }
+        opens
     }
 
     /// The request page's OnOpenPage, then its OnClosePage, for the parameters of an Execute whose page's OnInit ran without

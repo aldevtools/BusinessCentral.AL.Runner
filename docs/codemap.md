@@ -278,6 +278,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `permission_system_table_reads.rs`: Denied system reads. Entry: `system_table_read_answer`.
 - `license_ceiling.rs`: License as a ceiling of the permission check. Entry: `license_verdict`.
 - `lock_table_wait.rs`: Errors LockTable raises before it locks. Entry: `lock_table_wait_check`.
+- `named_places.rs`: Which variables a piece of code names. Entry: `stmts_name`.
 - `partial.rs`: Partial records (SetLoadFields, LoadFields). Entry: `note_partial_fetch`.
 - `query_cache.rs`: Background task query cache. Entry: `cached_get`.
 - `query_group_key.rs`: Whole group key of an aggregated query, compared at the scan. Entry: `ScanKeys::of`.
@@ -310,6 +311,7 @@ al-testkit     dev only: compile AL from a string and run a routine     al-testf
 - `reports.rs`: Report objects at run time: dataset walk, triggers. Entry: `report_builtin`.
 - `reports/` (7 files): Report objects. Files: `dataset_limit.rs`, `item_view.rs`, `dependency_items.rs`, `transaction_world.rs`, `property_gates.rs`, `permission_gates.rs`, `request_handler.rs`
 - `report_placeholder/`: `mod.rs` writes the output of a rendering save.
+- `report_handler_unshown.rs`: Runs a [ReportHandler] takes over; the record argument they drop. Entry: `report_static_record`.
 - `report_render/`: The Html of a Word layout made by BC's own merger…
 - `report_save/`: Answer of a rendering save as one table of cells.
 - `sessionops.rs`: Builtins that act on session state. Entry: `Sequence`.

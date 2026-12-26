@@ -76,10 +76,7 @@ impl Session {
         let Some(report) = engine.program.objects[object].report.as_ref() else {
             return Ok(Value::Boolean(true));
         };
-        let no_layout = report.layout == ir::ReportLayout::None
-            && !report.layout_file_missing
-            && !report.output.iter().any(|r| r.contains("(a layout)"));
-        if no_layout {
+        if !crate::reports::has_layout(report) {
             return Ok(Value::Boolean(false));
         }
         unsupported("Visible of the Preview action on the request page of a report with a layout (not pinned)")

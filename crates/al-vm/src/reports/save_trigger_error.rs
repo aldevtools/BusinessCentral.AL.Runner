@@ -269,7 +269,15 @@ impl Session {
         schema: &Schema,
         call: &PageCall,
     ) -> Result<bool, Signal> {
+        if call.seed.is_none() && self.report_handler_takes(schema, true, false) {
+            self.flag_on_by_request_page(inst, schema);
+        }
         let answered = call.seed.is_none() && self.report_handler_answers(inst, schema)?;
+        // Pinned for a processing-only report with a request page (corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler).
+        // One without a request page got the same answer before the entry, and its measured cells agree.
+        if answered && !schema.report().processing_only {
+            assumptions::assume(Assumption::ReportHandlerReportKinds);
+        }
         // A held SetupPrinters error is not held with a [ReportHandler] bound (`report_page_facts`).
         debug_assert!(!(answered && call.printers_error.is_some()));
         let pending = if answered {

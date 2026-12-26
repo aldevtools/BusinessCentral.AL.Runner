@@ -1058,6 +1058,10 @@ pub(crate) struct ReportState {
     /// The report instances whose request page OnInit ran before their `[ReportHandler]` was called: a run the handler starts
     /// does not run it again (corpus:"LT AE Report Handler Calls"/Handler_RunsReport).
     pub(crate) rp_init_by_handler: Vec<std::rc::Weak<RefCell<Instance>>>,
+    /// The runs whose `[ReportHandler]` runs now, innermost last.
+    pub(crate) handed_over: Vec<crate::report_handler_unshown::HandedOver>,
+    /// The views of record arguments that hand-overs to a `[ReportHandler]` dropped and nothing has seen missing.
+    pub(crate) dropped_views: Vec<crate::report_handler_unshown::DroppedView>,
     /// For each report body running, innermost last: how it was started, which says what `CurrReport.Preview()` answers.
     pub(crate) report_preview_pinned: Vec<ReportStart>,
     /// The report running now was started by `RunModal` (its request page's Preview and Print are not pinned).

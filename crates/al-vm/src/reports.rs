@@ -100,6 +100,13 @@ enum Entry {
     Print,
 }
 
+/// Whether the report has a layout of any kind: DefaultLayout, a layout property or a rendering section.
+pub(crate) fn has_layout(report: &ir::Report) -> bool {
+    report.layout != ir::ReportLayout::None
+        || report.layout_file_missing
+        || report.output.iter().any(|r| r.contains("(a layout)"))
+}
+
 /// The report instance's object, kept alive independently of the session.
 pub(crate) struct Schema {
     engine: Arc<crate::Engine>,
@@ -164,8 +171,7 @@ impl Session {
                 let receiver = receiver.or_else(|| Some(Value::Codeunit(report_of_running())));
                 let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
                 let schema = self.report_schema(&inst)?;
-                self.report_set_view(&inst, &schema, args.first())?;
-                Ok(Value::Null)
+                self.report_set_view(&inst, &schema, args.first()).map(|()| Value::Null)
             }
             // `CurrReport.Language := n` and `CurrReport.Language` read it back at once
             // (corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguage_RunsAndIsReadableBack, corpus:"Test Report CurrReport Lang"/TestReport_SettingCurrReportLanguageToZero_IsRejectedAsInvalid). Language 0 is rejected by BC with an error
@@ -502,7 +508,9 @@ impl Session {
             ids::REPORT_RUN_1 | ids::REPORT_RUNMODAL_1 => {
                 let (inst, quit) = self.report_instance(receiver, InitQuit::StopsTakingDeferred)?;
                 self.run_of_running_instance(id, &inst)?;
-                self.variable_run_again(id, &inst, &running)?;
+                let rebind = std::mem::take(&mut self.report.rebind_after_run);
+                let taken = self.handler_takes_variable_run(&inst, quit)?;
+                self.variable_run_again(id, &inst, &running, taken)?;
                 let schema = self.report_variable_run_schema(&inst)?;
                 let window = self.variable_run_window(&inst, &report_of_running(), &schema)?;
                 self.request_ext_triggers_call(schema.object, window && !quit)?;
@@ -538,11 +546,13 @@ impl Session {
                 // The bare `Run()` in a procedure of the instance keeps it: the procedure and the variable read the globals
                 // the run set (corpus:"LT Y40 BRR Tests"/Y40_BareRun_InProcedure, Y40_BareRun_InProcedure, corpus
                 // master ac3499d6: `found=Yes visited=2 userp=No`).
-                if id == ids::REPORT_RUN_1 && !self.report.rebind_after_run && !Rc::ptr_eq(&running, &inst) {
+                if id == ids::REPORT_RUN_1 && !rebind && !Rc::ptr_eq(&running, &inst) {
                     self.report_clear(&inst)?;
                 }
-                if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
-                    self.report_mark_started(&inst, Started::RunModal);
+                if rebind {
+                    self.report_mark_call(&inst, Started::Run, taken);
+                } else if id == ids::REPORT_RUNMODAL_1 && !quit && result.is_ok() {
+                    self.report_mark_call(&inst, Started::RunModal, taken);
                 }
                 result.map(|()| Value::Null)
             }
@@ -579,6 +589,7 @@ impl Session {
                 if id == ids::REPORT_RUNMODAL_3
                     && explicit == Some(true)
                     && schema.report().use_request_page == Some(false)
+                    && !self.handler_takes_shown_page(&schema)
                 {
                     return unsupported(format!(
                         "Report.RunModal(id, true) of report \"{}\", which declares UseRequestPage = false (not pinned)",
@@ -593,10 +604,10 @@ impl Session {
                 let explicit = self.static_request_window(&inst, &schema, explicit, args.len() == 1, modal)?;
                 let window = match explicit {
                     Some(b) => b,
-                    None => Self::report_shows_page(&inst, &schema)?,
+                    None => self.report_shows_page(&inst, &schema)?,
                 };
                 if let Some(rec) = args.get(3) {
-                    self.report_set_view(&inst, &schema, Some(rec))?;
+                    self.report_static_record(&inst, &schema, rec, window, quit)?;
                 }
                 if quit {
                     return Ok(Value::Null);
@@ -612,27 +623,12 @@ impl Session {
                 // reports/TestReportRuntimeContracts.al:395-414: Execute keeps the globals, and a second Execute on the same
                 // variable raises, with or without a parameters string in either call, and runs nothing; after Clear it runs
                 // again (corpus master, corpus PR 886: corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_EmptyThenParams_SameVariable, corpus:"LT Y7 Exec Params Twice Views"/Y7_Execute_ParamsThenEmpty_SameVariable).
-                if self.report_started_before(&inst, Started::Execute) {
-                    return Err(running::already_run());
-                }
-                self.report_mark_started(&inst, Started::Execute);
-                let result = match quit {
+                let taken = !quit && self.report_handler_takes(&schema, false, parameters.is_some());
+                self.execute_variable(&inst, &schema, taken, |s| match quit {
                     true => Ok(()),
-                    false => self.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute),
-                };
-                // After an Execute the getter of a variable whose UseRequestPage was never set answers false
-                // (corpus:"LT PnH UseRp Tests"/WithRP_UseFalse_Run_RunModal_Execute#'getter', WithRP_UseFalse_Run_RunModal_Execute `getter`). What the triggers
-                // read during the Execute, and the getter after an explicit UseRequestPage(true), are not pinned.
-                // After an explicit UseRequestPage the getter is refused.
-                let slot = schema.report().request_flag_slot;
-                let after = match inst.borrow().globals[slot] {
-                    Value::Integer(REQUEST_PAGE_ON | REQUEST_PAGE_OFF | REQUEST_PAGE_OFF_UNPINNED_GETTER) => {
-                        REQUEST_PAGE_UNPINNED_GETTER
-                    }
-                    _ => REQUEST_PAGE_OFF,
-                };
-                inst.borrow_mut().globals[slot] = Value::Integer(after);
-                result.map(|()| Value::Null)
+                    false => s.report_execute_run(&inst, &schema, parameters, args.get(1), RefCall::VariableExecute),
+                })
+                .map(|()| Value::Null)
             }
             ids::REPORT_EXECUTE_3 => {
                 let parameters = self.report_execute_args(id, args.get(1), args.get(2))?;
@@ -665,12 +661,16 @@ impl Session {
                     .map(|()| Value::Null)
             }
             ids::REPORT_PRINT_1 | ids::REPORT_PRINT_2 => {
-                let schema = if id == ids::REPORT_PRINT_1 {
+                let (inst, schema) = if id == ids::REPORT_PRINT_1 {
                     let inst = self.report_instance(receiver, InitQuit::Refuses)?.0;
-                    self.report_schema(&inst)?
+                    let schema = self.report_schema(&inst)?;
+                    (inst, schema)
                 } else {
-                    self.report_by_number(id, args.first())?.1
+                    self.report_by_number(id, args.first())?
                 };
+                if self.handler_prints(id, &inst, &schema, args)? {
+                    return Ok(Value::Null);
+                }
                 // Print never shows the request page, so only the TransactionType term applies
                 // (corpus:"Test TxModel Report Exec"/TxReportExec_Test11_PrintUpdateReportWithPendingWriteIsRefused, Test11).
                 self.report_enter_world(&schema, false, ReportCall::Other)?;
@@ -946,6 +946,7 @@ impl Session {
             self.report
                 .rp_init_by_handler
                 .retain(|w| w.upgrade().is_some_and(|i| !Rc::ptr_eq(&i, inst)));
+            self.dropped_view_cleared(inst);
         }
         self.ensure_initialized(inst);
         let object = inst.borrow().object as usize;
@@ -1123,22 +1124,6 @@ impl Session {
         Ok(flow)
     }
 
-    /// Whether a `Run` of `inst` opens the request page: the variable's own `UseRequestPage(..)`
-    /// first, else the report's property, which is true when it is not declared
-    /// (reports/TestReportRuntimeContracts.al:416-440).
-    fn report_shows_page(inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
-        match inst.borrow().globals[schema.report().request_flag_slot] {
-            Value::Integer(REQUEST_PAGE_ON) => Ok(true),
-            Value::Integer(REQUEST_PAGE_OFF) => Ok(false),
-            Value::Integer(REQUEST_PAGE_OFF_UNPINNED_GETTER | REQUEST_PAGE_UNPINNED_GETTER) => unsupported(format!(
-                "UseRequestPage of report \"{}\" after a static RunModal(id, false) or after an Execute of a variable \
-                 whose UseRequestPage was set (not pinned)",
-                schema.name()
-            )),
-            _ => Ok(schema.report().use_request_page != Some(false)),
-        }
-    }
-
     /// The variable is reset after `Run`: its globals go back to their defaults, and
     /// `OnInitReport` does not run again (reports/TestReportRuntimeContracts.al:395-414; a global
     /// read afterwards is a default: the file header of corpus:"STV Tests",
@@ -1188,21 +1173,9 @@ impl Session {
         }))
     }
 
-    /// `SetTableView` and the record parameter of the static `Run`: the filters of the given record
-    /// go to the one data item over its table
-    /// (corpus:"STV Tests"/Report_SetTableView_FiltersDataItemToTheAppliedView, corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem, corpus:"RGF Tests"/Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem).
-    fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
-        // A RecordRef handed to `SaveAs` filters the data item over its table the way a view does
-        // (corpus:"Test Report SaveAs RecRef Flt"/TestReport_SaveAs_FilteredRecordRef_LimitsDatasetToThatRecord).
-        let view = match view {
-            Some(Value::Record(view)) => view.clone(),
-            Some(Value::Library(_, h)) => match &*h.borrow() {
-                al_builtins::value::LibraryValue::RecordRef(rec) => rec.clone(),
-                _ => return unsupported(format!("a table view of {}", h.borrow().describe())),
-            },
-            other => return unsupported(format!("a table view of {}", other.describe())),
-        };
-        self.by_value_view_handed(&view, || "a report's table view of a record".into())?;
+    /// The data item record a view over its table goes to; an error or a refusal where the report has none for it.
+    pub(crate) fn report_view_target(&mut self, inst: &Inst, schema: &Schema, view: &Rec) -> Result<Rec, Signal> {
+        self.by_value_view_handed(view, || "a report's table view of a record".into())?;
         let table = view.borrow().table;
         let items: Vec<&ir::ReportItem> = schema
             .report()
@@ -1213,7 +1186,7 @@ impl Session {
         // No data item over the table is an error; with several the view filters the first
         // (corpus:"LT P136 Report Tests"/P136_Report_ViewOverTableWithoutDataItem and
         // P136_Report_ViewWithTwoDataItemsOverTheTable: `A:a;A:b;B:a;B:b;B:c;`).
-        let target = if let Some(&item) = items.first() {
+        Ok(if let Some(&item) = items.first() {
             self.base_item_record(inst, item)?
         } else {
             // A data item a reportextension adds over the table: the view reaches it as it reaches a base item
@@ -1277,7 +1250,16 @@ impl Session {
                     );
                 }
             }
-        };
+        })
+    }
+
+    /// `SetTableView` and the record parameter of the static `Run`: the filters of the given record
+    /// go to the one data item over its table
+    /// (corpus:"STV Tests"/Report_SetTableView_FiltersDataItemToTheAppliedView, corpus:"RGF Tests"/Report_InstanceSetTableView_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem, corpus:"RGF Tests"/Report_StaticRunModalRecordParam_GetFilter_ReadsAppliedFilter_InOnPreReportAndOnPreDataItem).
+    pub(crate) fn report_set_view(&mut self, inst: &Inst, schema: &Schema, view: Option<&Value>) -> Result<(), Signal> {
+        let view = report_view_record(view)?;
+        let target = self.report_view_target(inst, schema, &view)?;
+        self.dropped_view_replaced(&target);
         let v = view.borrow();
 
         // The data item reads the table itself, so a temporary record's rows do not count, only its filters do; the marks of a
@@ -1515,11 +1497,7 @@ impl Session {
     /// a rendering section), `None` when the report has a layout, is processing only or has no column to render.
     fn no_valid_layout(&self, schema: &Schema) -> Result<Option<al_builtins::native::AlError>, Signal> {
         let report = schema.report();
-        if report.processing_only
-            || report.layout != ir::ReportLayout::None
-            || report.layout_file_missing
-            || report.output.iter().any(|r| r.contains("(a layout)"))
-        {
+        if report.processing_only || has_layout(report) {
             return Ok(None);
         }
         if !report.items.iter().any(|i| !i.columns.is_empty()) {
@@ -1543,17 +1521,20 @@ impl Session {
     /// post, extension post); the rest is the order the BC documentation gives
     /// (docs/probes-needed.md).
     ///
-    /// `save_as` is the parameters string of a `Report.SaveAs(.., Xml, ..)` run: the run writes the
+    /// `save_as` is the parameters string of a `Report.SaveAs(.., Xml, ..)` run, with whether a kept view stands
+    /// (`handler_record_saved`): the run writes the
     /// dataset into `self.report.dataset` and renders nothing. Returns false when the report was quit.
     fn report_body(
         &mut self,
         inst: &Inst,
         schema: &Schema,
         shows_page: bool,
-        save_as: Option<&str>,
+        save_as: Option<(&str, bool)>,
         record_ref: Option<Value>,
         start: UnshownStart,
     ) -> Result<bool, Signal> {
+        let kept_view = save_as.is_some_and(|(_, kept)| kept);
+        let save_as = save_as.map(|(xml, _)| xml);
         if self.report_body_starts(inst, schema, shows_page, save_as.is_some())? {
             return Ok(true);
         }
@@ -1580,9 +1561,9 @@ impl Session {
             }
         }
         if let Some(xml) = save_as.filter(|x| !x.is_empty()) {
-            // A SaveAs with parameters and a RecordRef runs the request page's OnOpenPage (`request_page_open_close_unshown`);
-            // without a RecordRef it is not pinned and runs neither, as before.
-            let opens = record_ref.is_some();
+            // A SaveAs with parameters and a RecordRef, or a kept view (`handler_record_saved`), runs the request page's OnOpenPage;
+            // with neither it is not pinned and runs neither, as before.
+            let opens = record_ref.is_some() || kept_view && self.save_opens_page(schema);
             self.apply_run_parameters(inst, schema, &run, xml, ParamsCall::SaveAs, record_ref)?;
             if opens {
                 self.request_page_open_close_unshown(inst, schema, ParamsCall::SaveAs)?;
@@ -1656,8 +1637,12 @@ impl Session {
     /// the request page's OnInit runs (not its OnOpenPage), then the handler gets the report, and the run ends there; what
     /// the handler does with the report (Run, RunModal, SetTableView, SaveAs, UseRequestPage, an error) is its own
     /// (corpus:"LT AE Report Handler"/Seed, corpus:"LT AE Report Handler"/Run_StaticCall, corpus:"LT AE Report Handler"/PlainHandler, corpus:"LT AE Report Handler"/Run_VariableRun, corpus:"LT AE Report Handler"/Run_VariableRunModal, corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Run_UseRequestPageTrue, corpus:"LT AE Report Handler"/Run_Twice_HandlerCalledTwice, corpus:"LT AE Report Handler"/Execute_WithReportHandler, corpus:"LT AE Report Handler"/SaveAs_WithReportHandler, corpus:"LT AE Report Handler"/RunRequestPage_WithReportHandler, corpus:"LT AE Report Handler Calls"). Execute, SaveAs and a run without
-    /// the page do not call it (corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Execute_WithReportHandler, corpus:"LT AE Report Handler"/SaveAs_WithReportHandler). Pinned for a processing-only report with a request page
-    /// only; another report, and a test that binds a [RequestPageHandler] for the same report too, are refused.
+    /// the page do not call it (corpus:"LT AE Report Handler"/Run_UseRequestPageFalse, corpus:"LT AE Report Handler"/Execute_WithReportHandler, corpus:"LT AE Report Handler"/SaveAs_WithReportHandler).
+    /// A report with a dataset column and no layout is handed over too, with a request page and without a declared one, as is a
+    /// processing-only report without one (corpus:"LT RHK Tests"/RHK_DatasetReportWithRequestPage,
+    /// corpus:"LT RHK Tests"/RHK_DatasetReportWithoutRequestPage, corpus:"LT RHK Tests"/RHK_ProcessingOnlyWithoutRequestPage).
+    /// With a layout it rests on `report-handler-report-kinds`.
+    /// A test that binds a [RequestPageHandler] for the same report too is refused.
     pub(crate) fn report_handler_answers(&mut self, inst: &Inst, schema: &Schema) -> Result<bool, Signal> {
         let object = schema.object as u32;
         if !self.has_page_handler(UiKind::Report, object) {
@@ -1669,13 +1654,10 @@ impl Session {
                 schema.name()
             ));
         }
-        if !schema.report().processing_only || self.engine.program.objects[schema.object].page.is_none() {
-            return unsupported(format!(
-                "a [ReportHandler] for report \"{}\", which is not a processing-only report with a request page (not pinned)",
-                schema.name()
-            ));
+        if !schema.report().processing_only && has_layout(schema.report()) {
+            al_builtins::assumptions::assume(al_builtins::assumptions::Assumption::ReportHandlerReportKinds);
         }
-        self.hand_run_to_report_handler(inst, schema)
+        self.hand_run_to_report_handler(inst, schema, true)
     }
 
     /// The triggers and the data items of a run after its request page (`report_after_page`, `report_placeholder/run.rs`).
@@ -1691,6 +1673,7 @@ impl Session {
                 return Err(Signal::Error(Box::new(e)));
             }
         }
+        self.dropped_view_runs(&run.base);
         // Only the SaveAs Xml dataset of a report with the FormatRegion property is measured (YReportPropsTests.al:34-148).
         if let Some(r) = report.format_region.as_deref().filter(|_| !self.report.region_property) {
             return unsupported(format!(
@@ -2488,6 +2471,7 @@ impl Session {
         } else {
             RefCall::StaticSaveAs
         };
+        let kept_view = self.handler_record_saved(&inst, &schema)?;
         let deferred = self.report_record_ref(&inst, &schema, record_ref, !parameters.is_empty(), call)?;
         let enters = self.report_enter_world(&schema, false, ReportCall::Other)?;
         let plain_call = parameters.is_empty() && record_ref.is_none();
@@ -2515,7 +2499,14 @@ impl Session {
         let outer_variable_region = std::mem::replace(&mut self.report.variable_region, variable_region.is_some());
         let bound = self.bound_at();
         let (changes, ran) = self.save_run((schema.object, at != 0), enters, |s| {
-            s.report_body(&inst, &schema, false, Some(&parameters), deferred, call.start())
+            s.report_body(
+                &inst,
+                &schema,
+                false,
+                Some((&parameters, kept_view)),
+                deferred,
+                call.start(),
+            )
         });
         self.report.format_region = outer_region;
         self.report.region_property = outer_property;
@@ -3629,7 +3620,7 @@ pub(crate) mod dependency_items;
 use dependency_items::{Start, item_anchor};
 mod execute_args;
 use execute_args::RefCall;
-pub(crate) use execute_args::UnshownStart;
+pub(crate) use execute_args::{UnshownStart, report_view_record};
 mod excel_sheets;
 pub(crate) mod format_region;
 #[cfg(test)]
@@ -3645,7 +3636,7 @@ mod request_caption;
 mod request_flag;
 pub(crate) mod request_handler;
 mod run_request_page;
-use request_flag::{REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_PAGE_ON, REQUEST_PAGE_UNPINNED_GETTER};
+use request_flag::{REQUEST_PAGE_OFF, REQUEST_PAGE_OFF_UNPINNED_GETTER, REQUEST_PAGE_ON};
 mod dataset_limit;
 mod request_unshown;
 pub(crate) mod running;
