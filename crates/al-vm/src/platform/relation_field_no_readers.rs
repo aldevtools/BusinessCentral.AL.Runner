@@ -21,7 +21,7 @@
 //! (`pages/`); `queries.rs` raises the measured Query.Open error.
 
 use super::assumed_value::assumed_value_database_read;
-use super::pos;
+use crate::platform::{cell, column};
 use al_builtins::assumptions::{Assumption, assume};
 use al_builtins::filter::{FieldFilter, FilterExpr};
 use al_builtins::record_op::RecordOp;
@@ -197,16 +197,17 @@ pub(crate) fn database_field_table(object_id: Option<u32>, temporary: bool) -> b
 
 /// The position of RelationFieldNo in the Field table `t`.
 pub(crate) fn relation_field_no_pos(t: &TableDef) -> usize {
-    pos(t, RELATION_FIELD_NO)
+    // Undeclared: a position no filter, key or column has.
+    column(t, RELATION_FIELD_NO).unwrap_or(usize::MAX)
 }
 
 /// Whether Field row `row` holds the RelationFieldNo 0 that `relation_columns` writes for a relation that names a table and
 /// no field: RelationTableNo a table number, RelationFieldNo 0, No. a field below the system fields (SystemCreatedBy and
 /// SystemModifiedBy relate to the User table's field 0 too, pinned by corpus:"Probe Metadata Declaration"/Field_TableNameClassEnabledCaption_FromTheDeclaration).
 pub(crate) fn no_field_zero(t: &TableDef, row: &[Value]) -> bool {
-    matches!(row[pos(t, RELATION_TABLE_NO)], Value::Integer(n) if n > 0)
-        && matches!(row[pos(t, RELATION_FIELD_NO)], Value::Integer(0))
-        && matches!(row[pos(t, NO)], Value::Integer(n) if (1..SYSTEM_FIELD_BASE).contains(&n))
+    matches!(cell(t, row, RELATION_TABLE_NO), Some(Value::Integer(n)) if *n > 0)
+        && matches!(cell(t, row, RELATION_FIELD_NO), Some(Value::Integer(0)))
+        && matches!(cell(t, row, NO), Some(Value::Integer(n)) if (1..SYSTEM_FIELD_BASE).contains(n))
 }
 
 /// A filter on RelationFieldNo in a form the probe set: `SetRange(0)`, `SetFilter('<>0')`, `CONST(0)` (:283-325).

@@ -10,8 +10,10 @@
 //! the rule used is stated at the column.
 
 use super::mat::Entry;
-use super::{Blank, Providers, ids, option, pos};
+use super::{Blank, Providers, ids, option};
 use crate::Engine;
+use crate::platform::set;
+use crate::platform::{cell, columns};
 use al_builtins::assumptions::Assumption;
 use al_builtins::value::Value;
 use al_data::{Row, TableDef};
@@ -542,14 +544,14 @@ pub(super) fn entries(
         let Some(key) = wanted(o) else { continue };
         let mut r = blank.row();
         for (id, v) in &key {
-            r[pos(t, *id)] = v.clone();
+            set!(r, t, *id, v.clone());
         }
         match build(o, &mut r) {
             Ok(()) => out.push(Entry::ok(r)),
             Err(why) => {
                 let mut k = blank.row();
                 for (id, v) in key {
-                    k[pos(t, id)] = v;
+                    set!(k, t, id, v);
                 }
                 out.push(Entry::poisoned(k, why));
             }
@@ -640,8 +642,8 @@ pub(super) fn all_obj_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             .any(|o| o.id == Some(id) && object_type(o.kind) == Some(5));
         if !present {
             let mut k = Blank::new(t).row();
-            k[pos(t, 1)] = option(t, 1, 5);
-            k[pos(t, 3)] = Value::Integer(id as i32);
+            set!(k, t, 1, option(t, 1, 5));
+            set!(k, t, 3, Value::Integer(id as i32));
             out.push(Entry::poisoned(
                 k,
                 format!(
@@ -660,8 +662,8 @@ pub(super) fn all_obj_rows(p: &Providers, t: &TableDef) -> Vec<Entry> {
             && !moved(o)
         {
             let mut k = Blank::new(t).row();
-            k[pos(t, 1)] = option(t, 1, 0);
-            k[pos(t, 3)] = Value::Integer(id as i32);
+            set!(k, t, 1, option(t, 1, 0));
+            set!(k, t, 3, Value::Integer(id as i32));
             fill(t, &mut k, ALL_OBJ, |col| all_obj_value(c.apps, o, col));
             out.push(Entry::ok(k));
         }
@@ -684,10 +686,9 @@ pub(super) fn all_obj_with_caption_rows(p: &Providers, t: &TableDef) -> Vec<Entr
             .flatten()
     };
     out.extend(entries(&c, t, tables, |o, r| caption_row(&c, t, o, r)));
-    let subtype = pos(t, OBJECT_SUBTYPE);
     // A scan that filters or orders on the column reads it in every row; one that does not, counts the row only.
     let marked = |e: Entry| match object_subtype_assumption(&engine, t, &e.row) {
-        Some(a) => e.assuming_only_in(a, vec![subtype]),
+        Some(a) => e.assuming_only_in(a, columns(t, &[OBJECT_SUBTYPE])),
         None => e,
     };
     out.into_iter().map(marked).collect()
@@ -704,7 +705,7 @@ fn is_cds(table_type: &str) -> bool {
 /// its key: the Table or the TableData row of a table with `TableType = CDS`. A buffer or a temporary row carries its own
 /// mark (`assumed_value.rs`).
 pub(super) fn object_subtype_assumption(engine: &Engine, t: &TableDef, row: &[Value]) -> Option<Assumption> {
-    let (Value::Text(subtype), Value::Integer(id)) = (&row[pos(t, OBJECT_SUBTYPE)], &row[pos(t, 3)]) else {
+    let (Some(Value::Text(subtype)), Some(Value::Integer(id))) = (cell(t, row, OBJECT_SUBTYPE), cell(t, row, 3)) else {
         return None;
     };
     // Of the objects with a subtype only a table has `CRM`: the text tells the row's Object Type too.
@@ -738,7 +739,7 @@ fn served(table: u32) -> impl Iterator<Item = u32> {
 fn fill(t: &TableDef, r: &mut Row, table: u32, value: impl Fn(u32) -> Option<Value>) {
     for col in served(table) {
         if let Some(v) = value(col) {
-            r[pos(t, col)] = v;
+            set!(r, t, col, v);
         }
     }
 }
@@ -841,7 +842,7 @@ pub(super) fn application_object_metadata_rows(p: &Providers, t: &TableDef) -> V
             let blob = al_builtins::stream::new_blob();
             al_builtins::stream::write_bytes(&blob, &o.id.unwrap_or(0).to_le_bytes());
             blob.borrow_mut().put_mark(al_builtins::stream::QUERY_METADATA.into());
-            r[pos(t, 6)] = Value::Blob(blob);
+            set!(r, t, 6, Value::Blob(blob));
             Ok(())
         },
     )
@@ -918,13 +919,23 @@ fn codeunit_metadata_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row)
         "Upgrade" => 3,
         _ => 0,
     };
-    r[pos(t, 2)] = Value::Text(o.name.clone().into());
-    r[pos(t, 3)] = Value::Integer(table_no(c, o)? as i32);
-    r[pos(t, 4)] = Value::Boolean(prop(o, "SingleInstance").is_some_and(truthy));
-    r[pos(t, 5)] = option(t, 5, ordinal);
-    r[pos(t, 6)] = Value::Guid(c.owner(o));
-    r[pos(t, 7)] = Value::Text(truncate(&ident(prop(o, "InherentPermissions").unwrap_or("")), 5).into());
-    r[pos(t, 8)] = Value::Text(truncate(&ident(prop(o, "InherentEntitlements").unwrap_or("")), 5).into());
+    set!(r, t, 2, Value::Text(o.name.clone().into()));
+    set!(r, t, 3, Value::Integer(table_no(c, o)? as i32));
+    set!(r, t, 4, Value::Boolean(prop(o, "SingleInstance").is_some_and(truthy)));
+    set!(r, t, 5, option(t, 5, ordinal));
+    set!(r, t, 6, Value::Guid(c.owner(o)));
+    set!(
+        r,
+        t,
+        7,
+        Value::Text(truncate(&ident(prop(o, "InherentPermissions").unwrap_or("")), 5).into())
+    );
+    set!(
+        r,
+        t,
+        8,
+        Value::Text(truncate(&ident(prop(o, "InherentEntitlements").unwrap_or("")), 5).into())
+    );
     // TestType and RequiredTestIsolation read the declared member; a test codeunit without them reads
     // UnitTest and None (corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata, corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata2, corpus:"LT X Object Props Tests"/TestCodeunits_TestTypeAndRequiredTestIsolation_InMetadata3), any other
     // codeunit None and None (corpus:"Test Codeunit Metadata Virt T"/Record_CodeunitMetadata_Get_TestCodeunit_ReportsTestTypeUnitTest, corpus:"Test Codeunit Metadata Virt T"/Record_CodeunitMetadata_Get_RequiredTestIsolation_ReportsNoneForEveryCodeunit). A non-test
@@ -944,10 +955,10 @@ fn codeunit_metadata_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row)
         }
     };
     let test_type = declared("TestType", TEST_TYPES)?.unwrap_or(i32::from(subtype == "Test"));
-    r[pos(t, 9)] = option(t, 9, test_type);
+    set!(r, t, 9, option(t, 9, test_type));
     let isolation = declared("RequiredTestIsolation", TEST_ISOLATIONS)?.unwrap_or(0);
-    r[pos(t, 10)] = option(t, 10, isolation);
-    r[pos(t, 11)] = Value::Text(namespace(o).into());
+    set!(r, t, 10, option(t, 10, isolation));
+    set!(r, t, 11, Value::Text(namespace(o).into()));
     Ok(())
 }
 
@@ -1031,56 +1042,84 @@ fn table_metadata_row(c: &Catalog, t: &TableDef, o: &ObjectHead, r: &mut Row) ->
                 .map_err(|why| format!("table '{}': {name} {why}", o.name)),
         }
     };
-    r[pos(t, 2)] = Value::Text(o.name.clone().into());
+    set!(r, t, 2, Value::Text(o.name.clone().into()));
     // Caption is a Text[80] field that holds a 120-character caption whole (corpus:"LT CY Long Caption Probe":
     // 47-56); a longer one is not pinned.
-    r[pos(t, 3)] = if caption(o).chars().count() > 120 {
-        Value::Unknown(
-            format!(
-                "Table Metadata.Caption of table '{}', longer than 120 characters (not pinned)",
-                o.name
+    set!(
+        r,
+        t,
+        3,
+        if caption(o).chars().count() > 120 {
+            Value::Unknown(
+                format!(
+                    "Table Metadata.Caption of table '{}', longer than 120 characters (not pinned)",
+                    o.name
+                )
+                .into(),
             )
-            .into(),
-        )
-    } else {
-        caption_value(o, 120)
-    };
+        } else {
+            caption_value(o, 120)
+        }
+    );
     // DataPerCompany defaults to true (corpus:"Test Table Metadata Virt Tbl", `DeclaredTable_ReturnsMatchingRow`).
-    r[pos(t, 4)] = Value::Boolean(prop(o, "DataPerCompany").is_none_or(truthy));
-    r[pos(t, 5)] = Value::Integer(page("LookupPageId")?);
-    r[pos(t, 6)] = Value::Integer(page("DrillDownPageId")?);
+    set!(r, t, 4, Value::Boolean(prop(o, "DataPerCompany").is_none_or(truthy)));
+    set!(r, t, 5, Value::Integer(page("LookupPageId")?));
+    set!(r, t, 6, Value::Integer(page("DrillDownPageId")?));
     // DataCaptionFields: the ids of the fields it names, comma-joined; a table extension's counts (link merges it,
     // corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption `1,4`).
-    r[pos(t, 7)] = Value::Text(data_caption_field_ids(o)?.into());
+    set!(r, t, 7, Value::Text(data_caption_field_ids(o)?.into()));
     // LinkedObject (corpus:"LT X Table Props Tests"/TableProperties_Metadata_LookupDrillDownDataCaption: `Yes` on a table that declares it, `No` without).
-    r[pos(t, 9)] = Value::Boolean(prop(o, "LinkedObject").is_some_and(truthy));
+    set!(r, t, 9, Value::Boolean(prop(o, "LinkedObject").is_some_and(truthy)));
     // PasteIsValid defaults to true in AL; no corpus test reads it.
-    r[pos(t, 8)] = Value::Boolean(prop(o, "PasteIsValid").is_none_or(truthy));
-    r[pos(t, 11)] = option(t, 11, opt("TableType", TABLE_TYPES, 0)?);
-    r[pos(t, 12)] =
-        Value::Text(truncate(&prop(o, "ExternalName").and_then(string_lit).unwrap_or_default(), 248).into());
-    r[pos(t, 13)] = option(t, 13, opt("ObsoleteState", OBSOLETE_STATES, 0)?);
-    r[pos(t, 14)] =
-        Value::Text(truncate(&prop(o, "ObsoleteReason").and_then(string_lit).unwrap_or_default(), 248).into());
+    set!(r, t, 8, Value::Boolean(prop(o, "PasteIsValid").is_none_or(truthy)));
+    set!(r, t, 11, option(t, 11, opt("TableType", TABLE_TYPES, 0)?));
+    set!(
+        r,
+        t,
+        12,
+        Value::Text(truncate(&prop(o, "ExternalName").and_then(string_lit).unwrap_or_default(), 248).into())
+    );
+    set!(r, t, 13, option(t, 13, opt("ObsoleteState", OBSOLETE_STATES, 0)?));
+    set!(
+        r,
+        t,
+        14,
+        Value::Text(truncate(&prop(o, "ObsoleteReason").and_then(string_lit).unwrap_or_default(), 248).into())
+    );
     // No DataClassification reads CustomerContent (same file, `TableDeclaringNoDataClassification_ReportsTheDefault`).
-    r[pos(t, 15)] = option(t, 15, opt("DataClassification", DATA_CLASSIFICATIONS, 0)?);
-    r[pos(t, 16)] = Value::Boolean(prop(o, "ReplicateData").is_none_or(truthy));
-    r[pos(t, 17)] = option(t, 17, opt("CompressionType", COMPRESSION_TYPES, 0)?);
-    r[pos(t, 18)] = Value::Guid(c.owner(o));
+    set!(
+        r,
+        t,
+        15,
+        option(t, 15, opt("DataClassification", DATA_CLASSIFICATIONS, 0)?)
+    );
+    set!(r, t, 16, Value::Boolean(prop(o, "ReplicateData").is_none_or(truthy)));
+    set!(r, t, 17, option(t, 17, opt("CompressionType", COMPRESSION_TYPES, 0)?));
+    set!(r, t, 18, Value::Guid(c.owner(o)));
     // InherentPermissions: `X` as declared, blank when not (corpus:"W6 Permission Columns"
     // Y17_TableMetadata_InherentPermissions, corpus master 97c29f86); another value is not pinned.
-    r[pos(t, 19)] = match ident(prop(o, "InherentPermissions").unwrap_or("")) {
-        v if v.is_empty() || v == "X" => Value::Text(v.into()),
-        v => super::unknown(
-            t,
-            19,
-            &format!("table '{}', which declares InherentPermissions = {v}", o.name),
-        ),
-    };
-    r[pos(t, 20)] = Value::Text(truncate(&ident(prop(o, "InherentEntitlements").unwrap_or("")), 5).into());
-    r[pos(t, 21)] = option(t, 21, opt("Scope", SCOPES, 0)?);
-    r[pos(t, 22)] = option(t, 22, opt("Access", ACCESS, 0)?);
-    r[pos(t, 23)] = Value::Text(namespace(o).into());
+    set!(
+        r,
+        t,
+        19,
+        match ident(prop(o, "InherentPermissions").unwrap_or("")) {
+            v if v.is_empty() || v == "X" => Value::Text(v.into()),
+            v => super::unknown(
+                t,
+                19,
+                &format!("table '{}', which declares InherentPermissions = {v}", o.name),
+            ),
+        }
+    );
+    set!(
+        r,
+        t,
+        20,
+        Value::Text(truncate(&ident(prop(o, "InherentEntitlements").unwrap_or("")), 5).into())
+    );
+    set!(r, t, 21, option(t, 21, opt("Scope", SCOPES, 0)?));
+    set!(r, t, 22, option(t, 22, opt("Access", ACCESS, 0)?));
+    set!(r, t, 23, Value::Text(namespace(o).into()));
     Ok(())
 }
 
