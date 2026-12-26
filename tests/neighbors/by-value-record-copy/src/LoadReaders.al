@@ -154,6 +154,68 @@ codeunit 50182 "BVLR Tests"
     var
         Log: Codeunit "BVLR Log";
 
+    // These ten are first: main runs them clean, and a test behind a refused one is flagged on main for its order alone.
+
+    [Test]
+    procedure Delete_Unchanged()
+    begin
+        Check('Delete', 'Unchanged', false, 'BD 3 4;AD 3 4;');
+    end;
+
+    [Test]
+    procedure Delete_Unchanged_Assigned()
+    begin
+        Check('Delete', 'Unchanged', true, 'BD 5 4;AD 5 4;');
+    end;
+
+    [Test]
+    procedure Modify_Unchanged()
+    begin
+        Check('Modify', 'Unchanged', false, 'BM 3 4 x 3 4;AM 3 4 x 3 4;');
+    end;
+
+    [Test]
+    procedure Modify_Unchanged_Assigned()
+    begin
+        Check('Modify', 'Unchanged', true, 'BM 5 4 x 5 4;AM 5 4 x 5 4;');
+    end;
+
+    [Test]
+    procedure Modify_Deleted()
+    begin
+        Check('Modify', 'Deleted', false, 'BM 3 4 x 3 4;No;');
+    end;
+
+    [Test]
+    procedure Modify_Deleted_Assigned()
+    begin
+        Check('Modify', 'Deleted', true, 'BM 5 4 x 5 4;No;');
+    end;
+
+    [Test]
+    procedure DeleteAll_Unchanged()
+    begin
+        Check('DeleteAll', 'Unchanged', false, 'BD 3 4;AD 3 4;');
+    end;
+
+    [Test]
+    procedure DeleteAll_Unchanged_Assigned()
+    begin
+        Check('DeleteAll', 'Unchanged', true, 'BD 3 4;AD 3 4;');
+    end;
+
+    [Test]
+    procedure DeleteAll_Changed()
+    begin
+        Check('DeleteAll', 'Changed', false, 'BD 30 40;AD 30 40;');
+    end;
+
+    [Test]
+    procedure DeleteAll_Changed_Assigned()
+    begin
+        Check('DeleteAll', 'Changed', true, 'BD 30 40;AD 30 40;');
+    end;
+
     [Test]
     procedure LoadFieldsCall_Unchanged()
     begin
@@ -263,18 +325,6 @@ codeunit 50182 "BVLR Tests"
     end;
 
     [Test]
-    procedure Delete_Unchanged()
-    begin
-        Check('Delete', 'Unchanged', false, 'BD 3 4;AD 3 4;');
-    end;
-
-    [Test]
-    procedure Delete_Unchanged_Assigned()
-    begin
-        Check('Delete', 'Unchanged', true, 'BD 5 4;AD 5 4;');
-    end;
-
-    [Test]
     procedure Delete_Changed()
     begin
         Check('Delete', 'Changed', false, 'BD 3 4;AD 3 4;');
@@ -299,18 +349,6 @@ codeunit 50182 "BVLR Tests"
     end;
 
     [Test]
-    procedure Modify_Unchanged()
-    begin
-        Check('Modify', 'Unchanged', false, 'BM 3 4 x 3 4;AM 3 4 x 3 4;');
-    end;
-
-    [Test]
-    procedure Modify_Unchanged_Assigned()
-    begin
-        Check('Modify', 'Unchanged', true, 'BM 5 4 x 5 4;AM 5 4 x 5 4;');
-    end;
-
-    [Test]
     procedure Modify_Changed()
     begin
         Check('Modify', 'Changed', false, 'BM 3 4 x 3 4;AM 3 4 x 3 4;');
@@ -320,42 +358,6 @@ codeunit 50182 "BVLR Tests"
     procedure Modify_Changed_Assigned()
     begin
         Check('Modify', 'Changed', true, 'BM 5 4 x 5 4;AM 5 4 x 5 4;');
-    end;
-
-    [Test]
-    procedure Modify_Deleted()
-    begin
-        Check('Modify', 'Deleted', false, 'BM 3 4 x 3 4;No;');
-    end;
-
-    [Test]
-    procedure Modify_Deleted_Assigned()
-    begin
-        Check('Modify', 'Deleted', true, 'BM 5 4 x 5 4;No;');
-    end;
-
-    [Test]
-    procedure DeleteAll_Unchanged()
-    begin
-        Check('DeleteAll', 'Unchanged', false, 'BD 3 4;AD 3 4;');
-    end;
-
-    [Test]
-    procedure DeleteAll_Unchanged_Assigned()
-    begin
-        Check('DeleteAll', 'Unchanged', true, 'BD 3 4;AD 3 4;');
-    end;
-
-    [Test]
-    procedure DeleteAll_Changed()
-    begin
-        Check('DeleteAll', 'Changed', false, 'BD 30 40;AD 30 40;');
-    end;
-
-    [Test]
-    procedure DeleteAll_Changed_Assigned()
-    begin
-        Check('DeleteAll', 'Changed', true, 'BD 30 40;AD 30 40;');
     end;
 
     local procedure Check(Act: Text; RowNow: Text; Assign: Boolean; Want: Text)

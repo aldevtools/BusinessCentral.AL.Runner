@@ -427,3 +427,27 @@ BVX Prepared Tests::Prepared_XmlPort_LoadNoRead_Stored	ASSUMED by-value-record-c
 BVX Prepared Tests::Prepared_XmlPort_LoadNoRead_Temporary	ASSUMED by-value-record-copy
 BVX Prepared Tests::Prepared_XmlPort_Marks_Stored	ASSUMED by-value-record-copy
 BVX Prepared Tests::Prepared_XmlPort_Marks_Temporary	ASSUMED by-value-record-copy
+BVLR Tests::Delete_Changed	ASSUMED by-value-record-copy
+BVLR Tests::Delete_Changed_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::Delete_Deleted	ASSUMED by-value-record-copy
+BVLR Tests::Delete_Deleted_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsCall_Changed	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsCall_Changed_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsCall_Deleted	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsCall_Deleted_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsCall_Unchanged	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsCall_Unchanged_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsStatement_Changed	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsStatement_Changed_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsStatement_Deleted	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsStatement_Deleted_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsStatement_Unchanged	ASSUMED by-value-record-copy
+BVLR Tests::LoadFieldsStatement_Unchanged_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::Modify_Changed	ASSUMED by-value-record-copy
+BVLR Tests::Modify_Changed_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::RefLoadFieldsCall_Changed	ASSUMED by-value-record-copy
+BVLR Tests::RefLoadFieldsCall_Changed_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::RefLoadFieldsCall_Deleted	ASSUMED by-value-record-copy
+BVLR Tests::RefLoadFieldsCall_Deleted_Assigned	ASSUMED by-value-record-copy
+BVLR Tests::RefLoadFieldsCall_Unchanged	ASSUMED by-value-record-copy
+BVLR Tests::RefLoadFieldsCall_Unchanged_Assigned	ASSUMED by-value-record-copy

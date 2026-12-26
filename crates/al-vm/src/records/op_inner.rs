@@ -862,9 +862,15 @@ impl Session {
                 if !rec.borrow().temporary && stored.is_some() {
                     self.load_missing_fields(rec, None)?;
                 }
-                if let Some(b) = &mut rec.borrow_mut().load.buffer {
-                    b.have = al_builtins::value::Held::new(al_builtins::value::FieldSet::All);
-                    b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
+                {
+                    let load = &mut rec.borrow_mut().load;
+                    if let Some(b) = &mut load.buffer {
+                        b.have = al_builtins::value::Held::new(al_builtins::value::FieldSet::All);
+                        b.unsure = al_builtins::value::FieldSet::Of(Vec::new());
+                    }
+                    // With or without assumption `by-value-record-copy`, also where the row is gone
+                    // (tests/neighbors/by-value-record-copy `Modify_Deleted`).
+                    load.set_loaded_without(None, t.fields.len());
                 }
                 let (xrec, _write_call) = self.modify_xrec(rec, run && caller == ModifyCaller::Statement);
                 let xrec = Some(xrec);
