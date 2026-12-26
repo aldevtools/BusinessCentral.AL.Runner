@@ -207,6 +207,13 @@ pub(crate) fn is_json(name: &str) -> bool {
     matches!(name, "JsonObject" | "JsonArray" | "JsonValue" | "JsonToken")
 }
 
+/// Whether a length other than 0 is measured for `s`, the text of a value of the type `name`. BC counts UTF-16 units
+/// (corpus:"LT CR Text Leads"/Utf16_SurrogatePairs, `CopyStr`), and no case formats a text with a character of two units, which
+/// the length may even cut in half. Such a text refuses.
+pub(crate) fn length_measured(name: &str, s: &str) -> bool {
+    is_json(name) && s.chars().all(|c| c.len_utf16() == 1)
+}
+
 /// `s`, the text of a Json value, in a length other than 0: cut to it, padded on the right in a positive one.
 pub(crate) fn with_length(s: &str, length: i32) -> String {
     assume(Assumption::FormatJsonAnyContent);

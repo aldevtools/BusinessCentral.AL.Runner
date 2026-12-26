@@ -49,6 +49,32 @@ codeunit 79862 "NFJ Refused"
         Same(P.Shown(), '');
     end;
 
+    // A character of two UTF-16 units: what a length counts and cuts there is not measured.
+    [Test]
+    procedure Object_Emoji_CutAfterIt()
+    begin
+        Same(Format(ObjOf('{"a":"😀b"}'), 8), '{"a":"😀');
+    end;
+
+    [Test]
+    procedure Object_Emoji_NegativeLength()
+    begin
+        Same(Format(ObjOf('{"a":"😀b"}'), -8), '{"a":"😀');
+    end;
+
+    [Test]
+    procedure Object_Emoji_Padded()
+    begin
+        Same(Format(ObjOf('{"a":"😀b"}'), 12), '{"a":"😀b"} ');
+    end;
+
+    [Test]
+    procedure Object_Emoji_CutInHalf()
+    begin
+        if Format(ObjOf('{"a":"😀b"}'), 7) = '' then
+            Error('empty');
+    end;
+
     [Test]
     procedure WriteToStream_Undefined()
     var
