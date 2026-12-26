@@ -11,6 +11,7 @@ codeunit 60000 "NB Tests"
     var
         Line: Record "NB Line";
     begin
+        Row.Reset();
         Row.DeleteAll();
         Line.DeleteAll();
         Row."No." := 'ROW';
@@ -61,6 +62,7 @@ codeunit 60000 "NB Tests"
     begin
         Initialize();
         Want := 'lines(=>);';
+        Row.SetRecFilter();
         Page.RunModal(Page::"NB Host 2", Row);
         Check(Want);
     end;
@@ -711,7 +713,7 @@ codeunit 60000 "NB Tests"
     begin
         Initialize();
         Want := 'lines(=><);';
-        Row.SetRange("No.", 'ROW');
+        Row.SetFilter("No.", 'ROW|X');
         Page.RunModal(Page::"NB Host 2", Row);
         Check(Want);
     end;
@@ -753,5 +755,17 @@ codeunit 60000 "NB Tests"
         Host.OpenEdit();
         Check(Want);
         Host.Close();
+    end;
+
+    [Test]
+    [HandlerFunctions('Handler2')]
+    procedure Cards_RunModalUnfilteredRecord()
+    var
+        Want: Text;
+    begin
+        Initialize();
+        Want := 'lines(=><);';
+        Page.RunModal(Page::"NB Host 2", Row);
+        Check(Want);
     end;
 }

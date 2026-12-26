@@ -21,6 +21,7 @@ use super::super::ext_validate_part_reads::{
 };
 use super::first_row_which::Held;
 use super::*;
+use al_builtins::filter::FilterExpr;
 
 /// The host extension's page triggers in both probes (OnClosePage runs after the open).
 const HOST_EXTENSION_TRIGGERS: [&str; 3] = ["onaftergetrecord", "onclosepage", "onopenpage"];
@@ -106,7 +107,7 @@ impl Session {
             || !host_properties_measured(&program.objects[object].properties)
             || h.editability_set_by_code()
             || page.dropped_parts != 0
-            || !Self::unfiltered_in_key_order(&self.page_rec(host))
+            || !self.load_lines_host_view_measured(host)
             // A database write of the host's code runs before the lines' first find; no cell has one.
             || self.tx.write_counts.all != h.writes_before_open
             || h.parts.iter().any(|(_, p)| p.borrow().updates_asked != 0 || p.borrow().editability_set_by_code())
@@ -171,6 +172,41 @@ impl Session {
                 Some(LaterParts::Lists) => h.test_open_edit(),
                 None => false,
             }
+    }
+
+    /// Whether the Rec of `host` is in its primary key, ascending, not MarkedOnly, and filtered as the probes' routes leave
+    /// it: not at all after the test's OpenEdit and OpenView, and by `SetRecFilter` alone for `Page.RunModal(Id, Rec)`, as
+    /// 2661's `ReportedSequence` cells pass it.
+    fn load_lines_host_view_measured(&self, host: &St) -> bool {
+        let rec = self.page_rec(host);
+        let Ok(table) = self.table(&rec) else {
+            return false;
+        };
+        let r = rec.borrow();
+        let pk = &table.keys[0];
+        // The filter `SetRecFilter` puts on field `p`: group 0, both ends the value Rec holds.
+        let on_the_held_value = |p: usize| {
+            let held = &r.fields[p];
+            r.filters.iter().any(|f| match &f.expr {
+                FilterExpr::Range(Some(a), Some(b)) => {
+                    f.field == p && f.group == 0 && a.identical(held) && b.identical(held)
+                }
+                _ => false,
+            })
+        };
+        let rec_filter = r.filters.len() == pk.len() && pk.iter().all(|&p| on_the_held_value(p));
+        let filtered_as_the_route = if host.borrow().modal {
+            rec_filter
+        } else {
+            r.filters.is_empty()
+        };
+        filtered_as_the_route
+            && r.decimal_cut_filters.is_empty()
+            && !r.marked_only
+            && r.key == 0
+            && r.adhoc.is_none()
+            && r.ascending
+            && r.field_descending == 0
     }
 
     /// Whether page `object` is the lines of its host (object `host`): a page of the host's app with the load lines' facts and

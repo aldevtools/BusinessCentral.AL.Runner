@@ -234,7 +234,7 @@ impl Session {
     }
 
     /// The view every gone-Rec cell stands in: no filter, not MarkedOnly, the primary key, ascending.
-    pub(super) fn unfiltered_in_key_order(rec: &Rec) -> bool {
+    fn unfiltered_in_key_order(rec: &Rec) -> bool {
         let r = rec.borrow();
         r.filters.is_empty()
             && r.decimal_cut_filters.is_empty()
