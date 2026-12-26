@@ -1,8 +1,8 @@
-// Places the probe does not measure: a long Integer in a cuegroup of a Worksheet and of a ListPart a Card shows keeps its own text,
-// as on main, and a label in a wide cuegroup is refused (main showed `0`, which a label in a plain cuegroup does not show on BC).
-page 97830 "NB Cue Worksheet"
+// Places the probe does not measure: a long Integer in a cuegroup of a ListPart a Document shows and of a ListPlus keeps its own
+// text, as on main.
+page 97830 "NB Cue ListPlus"
 {
-    PageType = Worksheet;
+    PageType = ListPlus;
     SourceTable = "LT GFI Cue Source Row";
     ApplicationArea = All;
     UsageCategory = None;
@@ -19,9 +19,9 @@ page 97830 "NB Cue Worksheet"
     }
 }
 
-page 97831 "NB Cue Lines Host"
+page 97831 "NB Cue Document Host"
 {
-    PageType = Card;
+    PageType = Document;
     SourceTable = "LT GFI Cue Source Row";
     ApplicationArea = All;
     UsageCategory = None;
@@ -31,15 +31,6 @@ page 97831 "NB Cue Lines Host"
         area(Content)
         {
             part(Lines; "LT GFI Cue Source Lines") { }
-            cuegroup(WideCues)
-            {
-                CuegroupLayout = Wide;
-
-                label(WideLabel)
-                {
-                    Caption = 'Info';
-                }
-            }
         }
     }
 }
@@ -63,9 +54,9 @@ codeunit 97832 "NB Cue Place Tests"
     end;
 
     [Test]
-    procedure WorksheetCue_LongInteger_KeepsItsText()
+    procedure ListPlusCue_LongInteger_KeepsItsText()
     var
-        Pg: TestPage "NB Cue Worksheet";
+        Pg: TestPage "NB Cue ListPlus";
     begin
         Initialize();
         Pg.OpenView();
@@ -74,24 +65,13 @@ codeunit 97832 "NB Cue Place Tests"
     end;
 
     [Test]
-    procedure ListPartOfCardCue_LongInteger_KeepsItsText()
+    procedure ListPartOfDocumentCue_LongInteger_KeepsItsText()
     var
-        Pg: TestPage "NB Cue Lines Host";
+        Pg: TestPage "NB Cue Document Host";
     begin
         Initialize();
         Pg.OpenView();
         Assert.AreEqual('1000', Pg.Lines.Int1000.Value(), 'Int1000');
-        Pg.Close();
-    end;
-
-    [Test]
-    procedure CardWideCue_Label_Refused()
-    var
-        Pg: TestPage "NB Cue Lines Host";
-    begin
-        Initialize();
-        Pg.OpenView();
-        Assert.AreEqual('0', Pg.WideLabel.Value(), 'WideLabel');
         Pg.Close();
     end;
 }

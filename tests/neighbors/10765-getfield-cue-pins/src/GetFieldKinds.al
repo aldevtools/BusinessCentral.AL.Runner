@@ -561,6 +561,10 @@ page 97796 "LT GFI Cue Source"
                 field(WideInt999; Rec.Int999) { }
                 field(WideInt1000; Rec.Int1000) { }
                 field(WideIntMinus1000; Rec.IntMinus1000) { }
+                label(WideLabel)
+                {
+                    Caption = 'Info';
+                }
             }
         }
     }
@@ -657,6 +661,10 @@ page 97784 "LT GFI Cue Source Part"
                 field(WideInt999; Rec.Int999) { }
                 field(WideInt1000; Rec.Int1000) { }
                 field(WideIntMinus1000; Rec.IntMinus1000) { }
+                label(WideLabel)
+                {
+                    Caption = 'Info';
+                }
             }
         }
     }
@@ -758,6 +766,10 @@ page 97797 "LT GFI Cue Source List"
                 field(WideInt999; Rec.Int999) { }
                 field(WideInt1000; Rec.Int1000) { }
                 field(WideIntMinus1000; Rec.IntMinus1000) { }
+                label(WideLabel)
+                {
+                    Caption = 'Info';
+                }
             }
         }
     }
@@ -855,6 +867,10 @@ page 97798 "LT GFI Cue Source Doc"
                 field(WideInt999; Rec.Int999) { }
                 field(WideInt1000; Rec.Int1000) { }
                 field(WideIntMinus1000; Rec.IntMinus1000) { }
+                label(WideLabel)
+                {
+                    Caption = 'Info';
+                }
             }
         }
     }
@@ -955,6 +971,111 @@ page 97799 "LT GFI Cue Source Lines"
                 field(WideInt999; Rec.Int999) { }
                 field(WideInt1000; Rec.Int1000) { }
                 field(WideIntMinus1000; Rec.IntMinus1000) { }
+                label(WideLabel)
+                {
+                    Caption = 'Info';
+                }
+            }
+        }
+    }
+
+    trigger OnOpenPage()
+    begin
+        VarTextValue := 'Alpha';
+        VarCodeValue := 'R1';
+        VarIntValue := 5;
+        VarDecValue := 1.5;
+        VarBoolValue := true;
+        VarDayValue := DMY2Date(3, 3, 2026);
+        VarBigValue := 77;
+        VarOptValue := 1;
+        VarAtValue := 103000T;
+        VarStampValue := CreateDateTime(DMY2Date(3, 3, 2026), 103000T);
+        VarGuidValue := '{0F2E7C52-6E0B-4F51-9C3A-1B2C3D4E5F60}';
+        VarKindValue := "LT GFI Cue Kind"::Beta;
+        VarSpanValue := 90000;
+    end;
+
+    var
+        VarTextValue: Text[30];
+        VarCodeValue: Code[10];
+        VarIntValue: Integer;
+        VarDecValue: Decimal;
+        VarBoolValue: Boolean;
+        VarDayValue: Date;
+        VarBigValue: BigInteger;
+        VarOptValue: Option Alpha,Beta;
+        VarAtValue: Time;
+        VarStampValue: DateTime;
+        VarGuidValue: Guid;
+        VarKindValue: Enum "LT GFI Cue Kind";
+        VarSpanValue: Duration;
+}
+
+page 97782 "LT GFI Cue Source Sheet"
+{
+    PageType = Worksheet;
+    SourceTable = "LT GFI Cue Source Row";
+    ApplicationArea = All;
+    UsageCategory = None;
+
+    layout
+    {
+        area(Content)
+        {
+            cuegroup(Cues)
+            {
+                field(VarText; VarTextValue) { }
+                field(VarCode; VarCodeValue) { }
+                field(VarInt; VarIntValue) { }
+                field(VarDec; VarDecValue) { }
+                field(VarBool; VarBoolValue) { }
+                field(VarDay; VarDayValue) { }
+                field(VarBig; VarBigValue) { }
+                field(VarOpt; VarOptValue) { }
+                field(VarAt; VarAtValue) { }
+                field(VarStamp; VarStampValue) { }
+                field(VarGuid; VarGuidValue) { }
+                field(VarKind; VarKindValue) { }
+                field(VarSpan; VarSpanValue) { }
+                field(ExprText; 'x' + Rec."No.") { }
+                label(LabelText)
+                {
+                    Caption = 'Info';
+                }
+                field(FlowText; Rec.FlowText) { }
+                field(FlowFlag; Rec.FlowFlag) { }
+                field(FlowCount; Rec.FlowCount) { }
+                field(DozenKind; Rec.DozenKind) { }
+                field(TopKind; Rec.TopKind) { }
+                field(BigKind; Rec.BigKind) { }
+                field(Int12; Rec.Int12) { }
+                field(Int999; Rec.Int999) { }
+                field(Int1000; Rec.Int1000) { }
+                field(IntMillion; Rec.IntMillion) { }
+                field(IntMinus5; Rec.IntMinus5) { }
+                field(IntMinus99; Rec.IntMinus99) { }
+                field(IntMinus100; Rec.IntMinus100) { }
+                field(IntMinus999; Rec.IntMinus999) { }
+                field(IntMinus1000; Rec.IntMinus1000) { }
+            }
+            cuegroup(WideCues)
+            {
+                CuegroupLayout = Wide;
+
+                field(WideVarText; VarTextValue) { }
+                field(WideVarCode; VarCodeValue) { }
+                field(WideVarInt; VarIntValue) { }
+                field(WideVarDec; VarDecValue) { }
+                field(WideVarBool; VarBoolValue) { }
+                field(WideFlowText; Rec.FlowText) { }
+                field(WideInt999; Rec.Int999) { }
+                field(WideInt1000; Rec.Int1000) { }
+                field(WideIntMinus1000; Rec.IntMinus1000) { }
+                label(WideLabel)
+                {
+                    Caption = 'Info';
+                }
             }
         }
     }
@@ -1004,6 +1125,7 @@ page 97783 "LT GFI Cue Source Host"
         area(Content)
         {
             part(Lines; "LT GFI Cue Source Part") { }
+            part(Rows; "LT GFI Cue Source Lines") { }
         }
     }
 }
@@ -1793,6 +1915,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Note('WideInt999', Pg.WideInt999.Value() + '|' + ReadSourceCard(Pg, 275131710));
         Note('WideInt1000', Pg.WideInt1000.Value() + '|' + ReadSourceCard(Pg, 2060213746));
         Note('WideIntMinus1000', Pg.WideIntMinus1000.Value() + '|' + ReadSourceCard(Pg, 229155482));
+        Note('WideLabel', Pg.WideLabel.Value() + '|' + ReadSourceCard(Pg, 194362482));
         Note('ExtCode', Pg.ExtCode.Value());
         Note('ExtKind', Pg.ExtKind.Value());
         Note('ExtCount', Pg.ExtCount.Value());
@@ -1835,6 +1958,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('WideInt999', '999|999');
         Expect('WideInt1000', '999+|999+');
         Expect('WideIntMinus1000', '999+|999+');
+        Expect('WideLabel', 'Info|Info');
         Expect('ExtCode', '0');
         Expect('ExtKind', '999+');
         Expect('ExtCount', '1');
@@ -1926,6 +2050,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Note('WideInt999', Pg.WideInt999.Value() + '|' + ReadSourceCPart(Pg, 1218472653));
         Note('WideInt1000', Pg.WideInt1000.Value() + '|' + ReadSourceCPart(Pg, 1957532795));
         Note('WideIntMinus1000', Pg.WideIntMinus1000.Value() + '|' + ReadSourceCPart(Pg, 287020281));
+        Note('WideLabel', Pg.WideLabel.Value() + '|' + ReadSourceCPart(Pg, 1370312409));
         Pg.Close();
         Expect('VarText', '0|0');
         Expect('VarCode', '0|0');
@@ -1965,6 +2090,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('WideInt999', '999|999');
         Expect('WideInt1000', '999+|999+');
         Expect('WideIntMinus1000', '999+|999+');
+        Expect('WideLabel', 'Info|Info');
     end;
 
     [Test]
@@ -2053,6 +2179,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Note('WideInt999', Pg.WideInt999.Value() + '|' + ReadSourceList(Pg, 1746787527));
         Note('WideInt1000', Pg.WideInt1000.Value() + '|' + ReadSourceList(Pg, 2059995103));
         Note('WideIntMinus1000', Pg.WideIntMinus1000.Value() + '|' + ReadSourceList(Pg, 269137709));
+        Note('WideLabel', Pg.WideLabel.Value() + '|' + ReadSourceList(Pg, 1938901939));
         Pg.Close();
         Expect('VarText', '0|0');
         Expect('VarCode', '0|0');
@@ -2092,6 +2219,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('WideInt999', '999|999');
         Expect('WideInt1000', '999+|999+');
         Expect('WideIntMinus1000', '999+|999+');
+        Expect('WideLabel', 'Info|Info');
     end;
 
     [Test]
@@ -2180,6 +2308,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Note('WideInt999', Pg.WideInt999.Value() + '|' + ReadSourceDoc(Pg, 1200164304));
         Note('WideInt1000', Pg.WideInt1000.Value() + '|' + ReadSourceDoc(Pg, 2122915424));
         Note('WideIntMinus1000', Pg.WideIntMinus1000.Value() + '|' + ReadSourceDoc(Pg, 1531228716));
+        Note('WideLabel', Pg.WideLabel.Value() + '|' + ReadSourceDoc(Pg, 2077287828));
         Pg.Close();
         Expect('VarText', '0|0');
         Expect('VarCode', '0|0');
@@ -2219,6 +2348,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('WideInt999', '999|999');
         Expect('WideInt1000', '999+|999+');
         Expect('WideIntMinus1000', '999+|999+');
+        Expect('WideLabel', 'Info|Info');
     end;
 
     [Test]
@@ -2307,6 +2437,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Note('WideInt999', Pg.WideInt999.Value() + '|' + ReadSourceLPart(Pg, 1707767399));
         Note('WideInt1000', Pg.WideInt1000.Value() + '|' + ReadSourceLPart(Pg, 680396783));
         Note('WideIntMinus1000', Pg.WideIntMinus1000.Value() + '|' + ReadSourceLPart(Pg, 145679981));
+        Note('WideLabel', Pg.WideLabel.Value() + '|' + ReadSourceLPart(Pg, 2008062029));
         Pg.Close();
         Expect('VarText', '0|0');
         Expect('VarCode', '0|0');
@@ -2346,6 +2477,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('WideInt999', '999|999');
         Expect('WideInt1000', '999+|999+');
         Expect('WideIntMinus1000', '999+|999+');
+        Expect('WideLabel', 'Info|Info');
     end;
 
     [Test]
@@ -2434,6 +2566,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Note('WideInt999', Pg.Lines.WideInt999.Value() + '|' + ReadSourceHost(Pg, 1218472653));
         Note('WideInt1000', Pg.Lines.WideInt1000.Value() + '|' + ReadSourceHost(Pg, 1957532795));
         Note('WideIntMinus1000', Pg.Lines.WideIntMinus1000.Value() + '|' + ReadSourceHost(Pg, 287020281));
+        Note('WideLabel', Pg.Lines.WideLabel.Value() + '|' + ReadSourceHost(Pg, 1370312409));
         Pg.Close();
         Expect('VarText', '0|0');
         Expect('VarCode', '0|0');
@@ -2473,6 +2606,7 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Expect('WideInt999', '999|999');
         Expect('WideInt1000', '999+|999+');
         Expect('WideIntMinus1000', '999+|999+');
+        Expect('WideLabel', 'Info|Info');
     end;
 
     [Test]
@@ -2497,6 +2631,322 @@ codeunit 97809 "LT GFI Other Kinds Tests"
         Note('ExprText', ReadSourceHost(Pg, 2024441486));
         Pg.Close();
         Expect('ExprText', '0');
+    end;
+
+    [TryFunction]
+    local procedure TrySourceSheet(var Pg: TestPage "LT GFI Cue Source Sheet"; Id: Integer; var Shown: Text)
+    begin
+        Shown := Pg.GetField(Id).Value();
+    end;
+
+    local procedure ReadSourceSheet(var Pg: TestPage "LT GFI Cue Source Sheet"; Id: Integer): Text
+    var
+        Shown: Text;
+    begin
+        ClearLastError();
+        if TrySourceSheet(Pg, Id, Shown) then
+            exit(Shown);
+        exit(Failure());
+    end;
+
+    // Each control by its name, then through GetField; the control bound to an expression in tests of its own.
+    [Test]
+    procedure CueSourcesWorksheet_ValueByNameAndById()
+    var
+        Pg: TestPage "LT GFI Cue Source Sheet";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('VarText', Pg.VarText.Value() + '|' + ReadSourceSheet(Pg, 17154226));
+        Note('VarCode', Pg.VarCode.Value() + '|' + ReadSourceSheet(Pg, 1747987354));
+        Note('VarInt', Pg.VarInt.Value() + '|' + ReadSourceSheet(Pg, 1117112792));
+        Note('VarDec', Pg.VarDec.Value() + '|' + ReadSourceSheet(Pg, 1200687655));
+        Note('VarBool', Pg.VarBool.Value() + '|' + ReadSourceSheet(Pg, 464865581));
+        Note('VarDay', Pg.VarDay.Value() + '|' + ReadSourceSheet(Pg, 1804437145));
+        Note('VarBig', Pg.VarBig.Value() + '|' + ReadSourceSheet(Pg, 1064178153));
+        Note('VarOpt', Pg.VarOpt.Value() + '|' + ReadSourceSheet(Pg, 542348800));
+        Note('VarAt', Pg.VarAt.Value() + '|' + ReadSourceSheet(Pg, 357226398));
+        Note('VarStamp', Pg.VarStamp.Value() + '|' + ReadSourceSheet(Pg, 1519527128));
+        Note('VarGuid', Pg.VarGuid.Value() + '|' + ReadSourceSheet(Pg, 441972756));
+        Note('VarKind', Pg.VarKind.Value() + '|' + ReadSourceSheet(Pg, 1834412715));
+        Note('VarSpan', Pg.VarSpan.Value() + '|' + ReadSourceSheet(Pg, 1463165559));
+        Note('LabelText', Pg.LabelText.Value() + '|' + ReadSourceSheet(Pg, 611923981));
+        Note('FlowText', Pg.FlowText.Value() + '|' + ReadSourceSheet(Pg, 945192945));
+        Note('FlowFlag', Pg.FlowFlag.Value() + '|' + ReadSourceSheet(Pg, 414160624));
+        Note('FlowCount', Pg.FlowCount.Value() + '|' + ReadSourceSheet(Pg, 1150386825));
+        Note('DozenKind', Pg.DozenKind.Value() + '|' + ReadSourceSheet(Pg, 1307479020));
+        Note('TopKind', Pg.TopKind.Value() + '|' + ReadSourceSheet(Pg, 999460309));
+        Note('BigKind', Pg.BigKind.Value() + '|' + ReadSourceSheet(Pg, 983169350));
+        Note('Int12', Pg.Int12.Value() + '|' + ReadSourceSheet(Pg, 540369402));
+        Note('Int999', Pg.Int999.Value() + '|' + ReadSourceSheet(Pg, 1800893052));
+        Note('Int1000', Pg.Int1000.Value() + '|' + ReadSourceSheet(Pg, 1631620788));
+        Note('IntMillion', Pg.IntMillion.Value() + '|' + ReadSourceSheet(Pg, 365637503));
+        Note('IntMinus5', Pg.IntMinus5.Value() + '|' + ReadSourceSheet(Pg, 122572524));
+        Note('IntMinus99', Pg.IntMinus99.Value() + '|' + ReadSourceSheet(Pg, 529914089));
+        Note('IntMinus100', Pg.IntMinus100.Value() + '|' + ReadSourceSheet(Pg, 346287856));
+        Note('IntMinus999', Pg.IntMinus999.Value() + '|' + ReadSourceSheet(Pg, 278327984));
+        Note('IntMinus1000', Pg.IntMinus1000.Value() + '|' + ReadSourceSheet(Pg, 192648000));
+        Note('WideVarText', Pg.WideVarText.Value() + '|' + ReadSourceSheet(Pg, 525052151));
+        Note('WideVarCode', Pg.WideVarCode.Value() + '|' + ReadSourceSheet(Pg, 771333151));
+        Note('WideVarInt', Pg.WideVarInt.Value() + '|' + ReadSourceSheet(Pg, 1164519927));
+        Note('WideVarDec', Pg.WideVarDec.Value() + '|' + ReadSourceSheet(Pg, 2058174506));
+        Note('WideVarBool', Pg.WideVarBool.Value() + '|' + ReadSourceSheet(Pg, 1800345162));
+        Note('WideFlowText', Pg.WideFlowText.Value() + '|' + ReadSourceSheet(Pg, 79878078));
+        Note('WideInt999', Pg.WideInt999.Value() + '|' + ReadSourceSheet(Pg, 1872710821));
+        Note('WideInt1000', Pg.WideInt1000.Value() + '|' + ReadSourceSheet(Pg, 2138010461));
+        Note('WideIntMinus1000', Pg.WideIntMinus1000.Value() + '|' + ReadSourceSheet(Pg, 2061756271));
+        Note('WideLabel', Pg.WideLabel.Value() + '|' + ReadSourceSheet(Pg, 1857168481));
+        Pg.Close();
+        Expect('VarText', '0|0');
+        Expect('VarCode', '0|0');
+        Expect('VarInt', '5|5');
+        Expect('VarDec', '1.50|1.50');
+        Expect('VarBool', '0|0');
+        Expect('VarDay', '0|0');
+        Expect('VarBig', '0|0');
+        Expect('VarOpt', '1|1');
+        Expect('VarAt', '0|0');
+        Expect('VarStamp', '0|0');
+        Expect('VarGuid', '0|0');
+        Expect('VarKind', '1|1');
+        Expect('VarSpan', '0|0');
+        Expect('LabelText', 'Info|Info');
+        Expect('FlowText', '0|0');
+        Expect('FlowFlag', '0|0');
+        Expect('FlowCount', '1|1');
+        Expect('DozenKind', '12|12');
+        Expect('TopKind', '999|999');
+        Expect('BigKind', '999+|999+');
+        Expect('Int12', '12|12');
+        Expect('Int999', '999|999');
+        Expect('Int1000', '999+|999+');
+        Expect('IntMillion', '999+|999+');
+        Expect('IntMinus5', '-5|-5');
+        Expect('IntMinus99', '-99|-99');
+        Expect('IntMinus100', '999+|999+');
+        Expect('IntMinus999', '999+|999+');
+        Expect('IntMinus1000', '999+|999+');
+        Expect('WideVarText', '0|0');
+        Expect('WideVarCode', '0|0');
+        Expect('WideVarInt', '5|5');
+        Expect('WideVarDec', '1.50|1.50');
+        Expect('WideVarBool', '0|0');
+        Expect('WideFlowText', '0|0');
+        Expect('WideInt999', '999|999');
+        Expect('WideInt1000', '999+|999+');
+        Expect('WideIntMinus1000', '999+|999+');
+        Expect('WideLabel', 'Info|Info');
+    end;
+
+    [Test]
+    procedure CueSourcesWorksheet_ExpressionByName()
+    var
+        Pg: TestPage "LT GFI Cue Source Sheet";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('ExprText', Pg.ExprText.Value());
+        Pg.Close();
+        Expect('ExprText', '0');
+    end;
+
+    [Test]
+    procedure CueSourcesWorksheet_ExpressionById()
+    var
+        Pg: TestPage "LT GFI Cue Source Sheet";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('ExprText', ReadSourceSheet(Pg, 286433572));
+        Pg.Close();
+        Expect('ExprText', '0');
+    end;
+
+    // The Integers by their names alone: the runner refuses the other types there.
+    [Test]
+    procedure CueSourcesWorksheet_IntegersByName()
+    var
+        Pg: TestPage "LT GFI Cue Source Sheet";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int12', Pg.Int12.Value());
+        Note('Int999', Pg.Int999.Value());
+        Note('Int1000', Pg.Int1000.Value());
+        Note('IntMillion', Pg.IntMillion.Value());
+        Note('IntMinus5', Pg.IntMinus5.Value());
+        Note('IntMinus99', Pg.IntMinus99.Value());
+        Note('IntMinus100', Pg.IntMinus100.Value());
+        Note('IntMinus999', Pg.IntMinus999.Value());
+        Note('IntMinus1000', Pg.IntMinus1000.Value());
+        Pg.Close();
+        Expect('Int12', '12');
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMillion', '999+');
+        Expect('IntMinus5', '-5');
+        Expect('IntMinus99', '-99');
+        Expect('IntMinus100', '999+');
+        Expect('IntMinus999', '999+');
+        Expect('IntMinus1000', '999+');
+    end;
+
+    [TryFunction]
+    local procedure TrySourceLHost(var Pg: TestPage "LT GFI Cue Source Host"; Id: Integer; var Shown: Text)
+    begin
+        Shown := Pg.Rows.GetField(Id).Value();
+    end;
+
+    local procedure ReadSourceLHost(var Pg: TestPage "LT GFI Cue Source Host"; Id: Integer): Text
+    var
+        Shown: Text;
+    begin
+        ClearLastError();
+        if TrySourceLHost(Pg, Id, Shown) then
+            exit(Shown);
+        exit(Failure());
+    end;
+
+    // Each control by its name, then through GetField; the control bound to an expression in tests of its own.
+    [Test]
+    procedure CueSourcesListPartOfCard_ValueByNameAndById()
+    var
+        Pg: TestPage "LT GFI Cue Source Host";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('VarText', Pg.Rows.VarText.Value() + '|' + ReadSourceLHost(Pg, 955520804));
+        Note('VarCode', Pg.Rows.VarCode.Value() + '|' + ReadSourceLHost(Pg, 1219862100));
+        Note('VarInt', Pg.Rows.VarInt.Value() + '|' + ReadSourceLHost(Pg, 1458543850));
+        Note('VarDec', Pg.Rows.VarDec.Value() + '|' + ReadSourceLHost(Pg, 1029539355));
+        Note('VarBool', Pg.Rows.VarBool.Value() + '|' + ReadSourceLHost(Pg, 1824218335));
+        Note('VarDay', Pg.Rows.VarDay.Value() + '|' + ReadSourceLHost(Pg, 1101425957));
+        Note('VarBig', Pg.Rows.VarBig.Value() + '|' + ReadSourceLHost(Pg, 670291893));
+        Note('VarOpt', Pg.Rows.VarOpt.Value() + '|' + ReadSourceLHost(Pg, 535906718));
+        Note('VarAt', Pg.Rows.VarAt.Value() + '|' + ReadSourceLHost(Pg, 479578508));
+        Note('VarStamp', Pg.Rows.VarStamp.Value() + '|' + ReadSourceLHost(Pg, 648751370));
+        Note('VarGuid', Pg.Rows.VarGuid.Value() + '|' + ReadSourceLHost(Pg, 1994201538));
+        Note('VarKind', Pg.Rows.VarKind.Value() + '|' + ReadSourceLHost(Pg, 293964487));
+        Note('VarSpan', Pg.Rows.VarSpan.Value() + '|' + ReadSourceLHost(Pg, 1099433797));
+        Note('LabelText', Pg.Rows.LabelText.Value() + '|' + ReadSourceLHost(Pg, 514748513));
+        Note('FlowText', Pg.Rows.FlowText.Value() + '|' + ReadSourceLHost(Pg, 649351917));
+        Note('FlowFlag', Pg.Rows.FlowFlag.Value() + '|' + ReadSourceLHost(Pg, 1309246318));
+        Note('FlowCount', Pg.Rows.FlowCount.Value() + '|' + ReadSourceLHost(Pg, 1859346341));
+        Note('DozenKind', Pg.Rows.DozenKind.Value() + '|' + ReadSourceLHost(Pg, 1285389830));
+        Note('TopKind', Pg.Rows.TopKind.Value() + '|' + ReadSourceLHost(Pg, 885985767));
+        Note('BigKind', Pg.Rows.BigKind.Value() + '|' + ReadSourceLHost(Pg, 1604286072));
+        Note('Int12', Pg.Rows.Int12.Value() + '|' + ReadSourceLHost(Pg, 1384166516));
+        Note('Int999', Pg.Rows.Int999.Value() + '|' + ReadSourceLHost(Pg, 1766185926));
+        Note('Int1000', Pg.Rows.Int1000.Value() + '|' + ReadSourceLHost(Pg, 196387910));
+        Note('IntMillion', Pg.Rows.IntMillion.Value() + '|' + ReadSourceLHost(Pg, 1975852707));
+        Note('IntMinus5', Pg.Rows.IntMinus5.Value() + '|' + ReadSourceLHost(Pg, 478316506));
+        Note('IntMinus99', Pg.Rows.IntMinus99.Value() + '|' + ReadSourceLHost(Pg, 85654187));
+        Note('IntMinus100', Pg.Rows.IntMinus100.Value() + '|' + ReadSourceLHost(Pg, 1176945790));
+        Note('IntMinus999', Pg.Rows.IntMinus999.Value() + '|' + ReadSourceLHost(Pg, 1801561630));
+        Note('IntMinus1000', Pg.Rows.IntMinus1000.Value() + '|' + ReadSourceLHost(Pg, 1544531966));
+        Note('WideVarText', Pg.Rows.WideVarText.Value() + '|' + ReadSourceLHost(Pg, 2044911099));
+        Note('WideVarCode', Pg.Rows.WideVarCode.Value() + '|' + ReadSourceLHost(Pg, 1939433651));
+        Note('WideVarInt', Pg.Rows.WideVarInt.Value() + '|' + ReadSourceLHost(Pg, 43474613));
+        Note('WideVarDec', Pg.Rows.WideVarDec.Value() + '|' + ReadSourceLHost(Pg, 1461177108));
+        Note('WideVarBool', Pg.Rows.WideVarBool.Value() + '|' + ReadSourceLHost(Pg, 1453476056));
+        Note('WideFlowText', Pg.Rows.WideFlowText.Value() + '|' + ReadSourceLHost(Pg, 145605668));
+        Note('WideInt999', Pg.Rows.WideInt999.Value() + '|' + ReadSourceLHost(Pg, 1707767399));
+        Note('WideInt1000', Pg.Rows.WideInt1000.Value() + '|' + ReadSourceLHost(Pg, 680396783));
+        Note('WideIntMinus1000', Pg.Rows.WideIntMinus1000.Value() + '|' + ReadSourceLHost(Pg, 145679981));
+        Note('WideLabel', Pg.Rows.WideLabel.Value() + '|' + ReadSourceLHost(Pg, 2008062029));
+        Pg.Close();
+        Expect('VarText', '0|0');
+        Expect('VarCode', '0|0');
+        Expect('VarInt', '5|5');
+        Expect('VarDec', '1.50|1.50');
+        Expect('VarBool', '0|0');
+        Expect('VarDay', '0|0');
+        Expect('VarBig', '0|0');
+        Expect('VarOpt', '1|1');
+        Expect('VarAt', '0|0');
+        Expect('VarStamp', '0|0');
+        Expect('VarGuid', '0|0');
+        Expect('VarKind', '1|1');
+        Expect('VarSpan', '0|0');
+        Expect('LabelText', 'Info|Info');
+        Expect('FlowText', '0|0');
+        Expect('FlowFlag', '0|0');
+        Expect('FlowCount', '1|1');
+        Expect('DozenKind', '12|12');
+        Expect('TopKind', '999|999');
+        Expect('BigKind', '999+|999+');
+        Expect('Int12', '12|12');
+        Expect('Int999', '999|999');
+        Expect('Int1000', '999+|999+');
+        Expect('IntMillion', '999+|999+');
+        Expect('IntMinus5', '-5|-5');
+        Expect('IntMinus99', '-99|-99');
+        Expect('IntMinus100', '999+|999+');
+        Expect('IntMinus999', '999+|999+');
+        Expect('IntMinus1000', '999+|999+');
+        Expect('WideVarText', '0|0');
+        Expect('WideVarCode', '0|0');
+        Expect('WideVarInt', '5|5');
+        Expect('WideVarDec', '1.50|1.50');
+        Expect('WideVarBool', '0|0');
+        Expect('WideFlowText', '0|0');
+        Expect('WideInt999', '999|999');
+        Expect('WideInt1000', '999+|999+');
+        Expect('WideIntMinus1000', '999+|999+');
+        Expect('WideLabel', 'Info|Info');
+    end;
+
+    [Test]
+    procedure CueSourcesListPartOfCard_ExpressionByName()
+    var
+        Pg: TestPage "LT GFI Cue Source Host";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('ExprText', Pg.Rows.ExprText.Value());
+        Pg.Close();
+        Expect('ExprText', '0');
+    end;
+
+    [Test]
+    procedure CueSourcesListPartOfCard_ExpressionById()
+    var
+        Pg: TestPage "LT GFI Cue Source Host";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('ExprText', ReadSourceLHost(Pg, 1605672858));
+        Pg.Close();
+        Expect('ExprText', '0');
+    end;
+
+    // The Integers by their names alone: the runner refuses the other types there.
+    [Test]
+    procedure CueSourcesListPartOfCard_IntegersByName()
+    var
+        Pg: TestPage "LT GFI Cue Source Host";
+    begin
+        Initialize();
+        Pg.OpenView();
+        Note('Int12', Pg.Rows.Int12.Value());
+        Note('Int999', Pg.Rows.Int999.Value());
+        Note('Int1000', Pg.Rows.Int1000.Value());
+        Note('IntMillion', Pg.Rows.IntMillion.Value());
+        Note('IntMinus5', Pg.Rows.IntMinus5.Value());
+        Note('IntMinus99', Pg.Rows.IntMinus99.Value());
+        Note('IntMinus100', Pg.Rows.IntMinus100.Value());
+        Note('IntMinus999', Pg.Rows.IntMinus999.Value());
+        Note('IntMinus1000', Pg.Rows.IntMinus1000.Value());
+        Pg.Close();
+        Expect('Int12', '12');
+        Expect('Int999', '999');
+        Expect('Int1000', '999+');
+        Expect('IntMillion', '999+');
+        Expect('IntMinus5', '-5');
+        Expect('IntMinus99', '-99');
+        Expect('IntMinus100', '999+');
+        Expect('IntMinus999', '999+');
+        Expect('IntMinus1000', '999+');
     end;
 
 }

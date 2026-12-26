@@ -18,7 +18,7 @@
 //! On a RoleCenter BC finds no field there, by its name or its id (GetFieldByControlId.al:1076): a Text in a plain cuegroup and an
 //! Integer in a wide one raise that it is not found (`role_center_cue_cell`, pinned), every other shape there refuses. On the
 //! other page kinds and in other parts a Decimal and an Integer outside a wide cuegroup read as anywhere else (pinned for
-//! short numbers), and every other type refuses. Entry point: `cue_value_shown` (by `controls.rs`).
+//! short numbers; a long one shows `999+` also on a Worksheet and in a ListPart of a Card), and every other type refuses. Entry point: `cue_value_shown` (by `controls.rs`).
 
 use super::*;
 use al_builtins::assumptions::{Assumption, assume};
@@ -51,7 +51,7 @@ impl Session {
         }
         let wide = self.in_wide_cue_group(st, idx);
         let host = st.borrow().host.clone();
-        let (kind, role_center, host_card) = {
+        let (kind, worksheet, role_center, host_card) = {
             let engine = self.engine();
             let page_type = engine.object_facts[st.borrow().object as usize].page_type.clone();
             let role_center = matches!(&page_type, Some(al_ir::PageType::Other(o)) if o == "rolecenter");
@@ -62,7 +62,8 @@ impl Session {
                         Some(al_ir::PageType::Card)
                     )
             });
-            (measured_kind(page_type.as_ref()), role_center, host_card)
+            let worksheet = matches!(&page_type, Some(al_ir::PageType::Worksheet));
+            (measured_kind(page_type.as_ref()), worksheet, role_center, host_card)
         };
         if role_center {
             if self.role_center_cue_cell(st, idx)? {
@@ -77,23 +78,32 @@ impl Session {
         // A Decimal, and an Integer outside a wide cuegroup, read as anywhere else, also in a part (pages/properties/
         // corpus:"LT P119 Cue Tests"/P119_CueFields `level-value` `9`, corpus:"Probe Cue Fixed Grid"/PartPage_WithACueGroup_ReadsAndRunsItsAction `11`; a wide Decimal
         // pages/controls/AaControls.al:422).
-        // An Integer longer than a cue shows is measured on the pages below only; elsewhere it keeps its own text.
-        let own_or_card_part = host.is_none() || kind == Some("cardpart") && host_card;
-        let long_integer =
-            matches!(v, Value::Integer(n) if is_longer_than_a_cue_shows(*n)) && kind.is_some() && own_or_card_part;
-        if matches!(v, Value::Decimal(_)) || (!wide && matches!(v, Value::Integer(_)) && !long_integer) {
+        if matches!(v, Value::Decimal(_)) {
             return Ok(None);
         }
+        if let Value::Integer(n) = v
+            && !wide
+        {
+            // An Integer longer than a cue shows is measured on these pages; elsewhere it keeps its own text.
+            let measured = match (kind, &host) {
+                (_, None) => kind.is_some() || worksheet,
+                (Some("cardpart" | "listpart"), Some(_)) => host_card,
+                _ => false,
+            };
+            if !(measured && is_longer_than_a_cue_shows(*n)) {
+                return Ok(None);
+            }
+            assume(Assumption::CuegroupValueOtherSource);
+            return Ok(Some(Value::Text("999+".into())));
+        }
         // A page of its own, or a CardPart a Card shows as a part (:2166, by its id through the TestPart :3159).
-        let Some(kind) = kind.filter(|_| own_or_card_part) else {
+        let Some(kind) = kind.filter(|k| host.is_none() || *k == "cardpart" && host_card) else {
             return unsupported(
                 "Value of a field control in a cuegroup outside a Card, a CardPart, a ListPart, a List or a Document opened as a \
                  TestPage of its own, or a CardPart a Card shows (not measured)",
             );
         };
-        let label = matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption);
         let measured = match v {
-            Value::Text(_) if label => !wide,
             Value::Text(_) | Value::Code(_) | Value::Integer(_) | Value::Boolean(_) => true,
             // A DateFormula is measured on a Card only (:2216, :3209).
             Value::DateFormula(_) => !wide && kind == "card",
@@ -119,11 +129,9 @@ impl Session {
         if !(wide_pinned && self.cue_source_pinned(st, idx, v)) {
             assume(Assumption::CuegroupValueOtherSource);
         }
-        // A label shows its caption.
-        if label {
-            return Ok(None);
-        }
         Ok(match v {
+            // A label shows its caption.
+            Value::Text(_) if matches!(page_of(&self.engine(), st).controls[idx].binding, ir::Binding::Caption) => None,
             Value::Integer(n) | Value::Option(n, _) | Value::Enum(_, n) if is_longer_than_a_cue_shows(*n) => {
                 Some(Value::Text("999+".into()))
             }

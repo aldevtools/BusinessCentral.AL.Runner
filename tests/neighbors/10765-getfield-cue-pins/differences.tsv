@@ -30,4 +30,5 @@ LT GFI Other Kinds Tests::CueSourcesListPart_ValueByNameAndById	ASSUMED cuegroup
 LT GFI Other Kinds Tests::CueSourcesListPart_ExpressionByName	ASSUMED cuegroup-value-other-source (corpus PR 99999)
 LT GFI Other Kinds Tests::CueSourcesCardPartOfCard_ValueByNameAndById	ASSUMED cuegroup-value-other-source,ran-after-refused-step (corpus PR 99999)
 LT GFI Other Kinds Tests::CueSourcesCardPartOfCard_ExpressionByName	ASSUMED cuegroup-value-other-source (corpus PR 99999)
-NB Cue Place Tests::CardWideCue_Label_Refused	REFUSED Value of a field control in a cuegroup with CuegroupLayout = Wide holding Text 'Info'
+LT GFI Other Kinds Tests::CueSourcesWorksheet_IntegersByName	ASSUMED cuegroup-value-other-source (corpus PR 99999)
+LT GFI Other Kinds Tests::CueSourcesListPartOfCard_IntegersByName	ASSUMED cuegroup-value-other-source (corpus PR 99999)
