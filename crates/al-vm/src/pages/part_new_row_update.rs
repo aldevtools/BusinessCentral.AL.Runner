@@ -420,7 +420,8 @@ impl Session {
 
     /// The view of `host`, a Worksheet or List page without OnFindRecord and OnNextRecord, when `st` is a ListPart of it. On its
     /// first row the host reads the rows of its first load (`A_*_R1of45_*` `item log`: 20 of 45 rows); on a later row of a view that
-    /// ends within one load it reads around its row (`A_*_R{2of2,2of3,3of4}_*`; corpus pull request 2724, "NPR Host Rows Tests").
+    /// ends within one load it reads around its row (`A_*_R{2of2,2of3,3of4}_*`; corpus pull request 2724, "NPR Host Rows Tests",
+    /// "NPR Host Rows SheetDef Tests", "NPR Host Rows List Tests" and "NPR Host Rows ListDef Tests").
     /// Not measured: a later row of a longer view, and a second part when `st` has no UpdatePropagation Both.
     fn list_host_view(&mut self, host: &St, st: &St) -> Result<Option<ListHostRows>, Signal> {
         let shape = self.is_list(host)
