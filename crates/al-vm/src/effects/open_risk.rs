@@ -9,7 +9,7 @@
 //! argument kinds, operand types and constant values cannot raise; every other construct counts, with the reason the open
 //! names.
 
-use super::{Found, Inst, Walk};
+use super::{Found, Inst, Lets, Walk};
 use crate::Engine;
 use al_builtins::builtin_id::BuiltinId;
 use al_builtins::value::RtType;
@@ -151,7 +151,7 @@ impl Engine {
             seen: HashSet::new(),
             kept: None,
             strict: true,
-            reads_collections: false,
+            lets: Lets::Nothing,
             path: Vec::new(),
             top: (object, routine),
             rec_guarded: 0,

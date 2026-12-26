@@ -1145,6 +1145,20 @@ impl Registry {
         self.subscribers.get(&(object, event.to_string()))
     }
 
+    /// Whether no subscriber listens to `event` (lower case) of `object`. A question about the code: it marks no entry.
+    pub fn silent(&self, object: usize, event: &str) -> bool {
+        self.subscribers
+            .get(&(object, event.to_string()))
+            .is_none_or(|subs| subs.is_empty())
+    }
+
+    /// Whether `routine` of `object` is an event publisher no subscriber listens to (its body is empty).
+    pub fn silent_publisher(&self, object: usize, routine: usize) -> bool {
+        self.publishers
+            .get(&(object, routine))
+            .is_some_and(|p| self.silent(p.object, &p.event))
+    }
+
     /// Marks the entry of each shape of the subscribers of `event` of `object` that are written with a bare publisher id
     /// (`by_id_assumed`), and `subscriber-publisher-table-twins` when a subscriber of this twin or of another one is bound
     /// by a pick beyond the pin (`twin_assumed`).

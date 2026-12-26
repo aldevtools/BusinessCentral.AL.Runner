@@ -3,6 +3,10 @@
 //! its key and a count of 0, whether the table has rows of other documents or none (corpus branch al-runtime-rs-staging-r6962,
 //! corpus:"LT SFL Tests").
 
+use super::field_extension_package_ids::run_alone;
+use super::field_relation_field_no::{assert_assumed_by, assert_clean_pass};
+use al_builtins::assumptions::Assumption;
+use al_sema::workspace::AppKind;
 use al_testkit::outcomes_in;
 use al_testrun::Outcome;
 
@@ -204,4 +208,116 @@ fn selection_of_a_filtered_part_of_a_closed_lookup_with_the_triggers_of_page_585
     };
     let expected = "filter [PF- | PR S2/1 | PN1=0] close [] LookupOK copy 1/S2/1 1 Doc: S2, Line No.: 1 fresh ";
     assert!(on_row.starts_with(expected), "{on_row}");
+}
+
+/// Runs `LOOKUP_SRC` with the triggers `find`, `next` and `after_get` in the linked part, and tests that pass on whichever landing.
+fn landing_with(find: &str, next: &str, after_get: &str) -> Vec<(String, Outcome, Vec<Assumption>)> {
+    let swapped = |line: &str| {
+        let own = line.trim_start();
+        let new = match own {
+            _ if own.starts_with("trigger OnFindRecord(") => find,
+            _ if own.starts_with("trigger OnNextRecord(") => next,
+            _ if own.starts_with("trigger OnAfterGetRecord() begin Log.Add('PR ") => after_get,
+            _ if own.starts_with("Error('%1 close") => "Result := Result;",
+            _ if own.starts_with("[Test] [HandlerFunctions('Handler')] procedure OneRowOk") => {
+                "[Test] [HandlerFunctions('Handler')] procedure OneRow() begin Run('S2', 'OK'); end;
+                [Test] [HandlerFunctions('Handler')] procedure TwoRows() begin Run('S1', 'OK'); end;
+                [Test] [HandlerFunctions('Widened')] procedure LaterRow() begin Run('S2', 'OK'); end;
+                [ModalPageHandler] procedure Widened(var Lookup: TestPage \"SP Lookup\")
+                begin
+                    Lookup.Lines.Filter.SetFilter(Doc, 'S2');
+                    Lookup.Lines.Filter.SetFilter(Doc, 'S1|S2');
+                    Lookup.OK().Invoke();
+                end;"
+            }
+            _ => line,
+        };
+        format!("{new}\n")
+    };
+    let src: String = LOOKUP_SRC.lines().map(swapped).collect();
+    run_alone(&[("c1f1a2b4-0000-4000-8000-000000050120", AppKind::Workspace, &src)])
+}
+
+/// The triggers of the part of Base Application page 5850 in short: OnFindRecord hands its Which to `Rec.Find` and to a
+/// publisher, and the three write only variables of the page, a temporary record among them.
+const FIND_5850: &str = r#"
+    trigger OnFindRecord(Which: Text): Boolean
+    begin
+        OnBeforeFind(Rec, Which);
+        if Rec.Find(Which) then begin
+            Kept := Rec;
+            while true do begin
+                Shown := IsShown(Rec);
+                if Shown then exit(true);
+                if Rec.Next(1) = 0 then begin
+                    Rec := Kept;
+                    exit(Rec.Find(Which));
+                end;
+            end;
+        end;
+        exit(false);
+    end;
+    local procedure IsShown(Line: Record "SP Line"): Boolean begin Qty := Line."Line No."; exit(Qty > 0); end;
+    [IntegrationEvent(false, false)] local procedure OnBeforeFind(var Line: Record "SP Line"; var Which: Text) begin end;
+    var Kept: Record "SP Line"; First: Record "SP Line" temporary; Shown: Boolean; Qty: Integer;"#;
+const NEXT_5850: &str = r#"
+    trigger OnNextRecord(Steps: Integer): Integer
+    var Moved: Integer;
+    begin
+        Kept := Rec;
+        Moved := Rec.Next(Steps);
+        Shown := IsShown(Rec);
+        if Moved <> 0 then Kept := Rec;
+        Rec := Kept;
+        exit(Moved);
+    end;"#;
+const AFTER_GET_5850: &str = r#"
+    trigger OnAfterGetRecord()
+    begin
+        First.SetRange(Doc, Rec.Doc);
+        if not First.FindFirst() then begin First := Rec; First.Insert(); end;
+    end;"#;
+
+/// The part's triggers cannot tell `-` from the runner's `=><`, nor see its extra OnNextRecord(-1): the landing is the one
+/// that needs no assumption, but for a filter that leaves the part on a row that is not the first.
+#[test]
+fn a_filtered_part_whose_triggers_cannot_see_the_landing_carries_no_assumption() {
+    let o = landing_with(FIND_5850, NEXT_5850, AFTER_GET_5850);
+    assert_clean_pass(&o, &["NoRowOk", "NoRowCancel", "NoRowHandlerEnd", "OneRow", "TwoRows"]);
+    assert_assumed_by(&o, &["LaterRow"], Assumption::LinkedPartFilterLanding);
+}
+
+/// A trigger that shows the landing outside the page keeps the measured one (corpus-pr2922:"LT SLT P5850 Tests"): OnFindRecord
+/// uses its Which for more than its find, or OnNextRecord or OnAfterGetRecord writes a table or shows a message.
+#[test]
+fn a_filtered_part_whose_triggers_show_the_landing_carries_the_assumption() {
+    let log_which = "trigger OnFindRecord(Which: Text): Boolean begin Log.Add(Which); exit(Rec.Find(Which)); end;";
+    let plain_find = "trigger OnFindRecord(Which: Text): Boolean begin exit(Rec.Find(Which)); end;";
+    let plain_next = "trigger OnNextRecord(Steps: Integer): Integer begin exit(Rec.Next(Steps)); end;";
+    let head = "var Head: Record \"SP Head\"; begin Head.Id := 5; if not Head.Insert() then Head.Delete();";
+    let write_next = format!("trigger OnNextRecord(Steps: Integer): Integer {head} exit(Rec.Next(Steps)); end;");
+    let write_get = format!("trigger OnAfterGetRecord() {head} end;");
+    let log_next = "trigger OnNextRecord(Steps: Integer): Integer begin Log.Add('N'); exit(Rec.Next(Steps)); end;";
+    let two_finds =
+        "trigger OnFindRecord(Which: Text): Boolean begin Rec.SetRange(\"Line No.\", 1); exit(Rec.Find(Which)); end;";
+    let tests = [
+        "NoRowOk",
+        "NoRowCancel",
+        "NoRowHandlerEnd",
+        "OneRow",
+        "TwoRows",
+        "LaterRow",
+    ];
+    for (find, next, after_get) in [
+        (log_which, plain_next, ""),
+        (plain_find, &write_next, ""),
+        (plain_find, plain_next, &write_get),
+        (plain_find, log_next, ""),
+        (two_finds, plain_next, ""),
+    ] {
+        let o = landing_with(find, next, after_get);
+        assert_assumed_by(&o, &tests, Assumption::LinkedPartFilterLanding);
+    }
+    let o = landing_with(plain_find, plain_next, "");
+    assert_clean_pass(&o, &tests[..5]);
 }

@@ -13,10 +13,15 @@
 //! A linked ListPart without OnAfterGetCurrRecord on a ListPlus that runs modal as a lookup lands from `-` too
 //! (`linked_part_lands_at_start`; corpus PR 2906, runner issues 12054 and 12055).
 
+use super::open::first_find_body::bare;
 use super::pinned_shape::{PartStep, PinnedPart, TestCall, TreeCall};
 use super::*;
+use crate::capture::root_local;
+use crate::effects::{Lets, stmts_keep_local};
 use al_builtins::assumptions::{Assumption, assume};
+use al_builtins::builtin_id::ids;
 use al_builtins::page_op::PageMethod;
+use al_builtins::record_op::RecordOp;
 
 /// The triggers the cells of corpus-pr2922:"LT SLT P5850 Tests" and its sibling codeunits (SelectionFilterLookupTriggers.al) measure on the lookup host, each alone, the four together and the
 /// three of Base Application page 5850: each adds its own call and none changes the part's reads or the selection.
@@ -160,7 +165,7 @@ impl Session {
     /// and triggers of `LOOKUP_PART_TRIGGERS`, and shows its rows ascending; neither page has an
     /// extension or a subscriber; the test's calls are those of `calls_of_lookup_cells`. A view that fills the runner's window
     /// has no cell. Every other landing keeps `=><`; on a part that declares OnFindRecord the host remembers it
-    /// (`PageState::part_filter_unmeasured`).
+    /// (`PageState::part_filter_unmeasured`). A part that cannot tell the two apart keeps `=><` as well (`landing_unseen`).
     pub(super) fn linked_part_lands_at_start(&mut self, st: &St) -> Result<bool, Signal> {
         let (host, control) = Self::tree_root(st);
         let Some(control) = control else {
@@ -172,12 +177,81 @@ impl Session {
             && Self::calls_of_lookup_cells(page_of(&self.engine(), &host), &host.borrow().tree_calls)
             && !host.borrow().tree_calls_unknown
             && !fills_a_load(self.view_rows(&rec, load_size())?.len());
+        if served && self.landing_unseen(st, &rec)? {
+            return Ok(false);
+        }
         if served {
             assume(Assumption::LinkedPartFilterLanding);
         } else if self.declares(st, "onfindrecord") {
             host.borrow_mut().part_filter_unmeasured = true;
         }
         Ok(served)
+    }
+
+    /// Whether nothing shows that `st` lands with `=><` and a step back of OnNextRecord(-1) instead of from `-`: the two end on
+    /// the same row, OnFindRecord uses its Which for the find alone, and the OnNextRecord and the OnAfterGetRecord that run
+    /// once more or earlier leave nothing outside the page.
+    fn landing_unseen(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
+        let engine = self.engine();
+        let object = st.borrow().object as usize;
+        let leaves_nothing = |name: &str| {
+            let mut own = page_of(&engine, st).triggers.iter().filter(|(n, _)| n == name);
+            own.all(|(_, routine)| engine.leaves_nothing(object, *routine, Lets::TemporaryWrites))
+        };
+        if !Self::which_only_finds(&engine, st)
+            || !leaves_nothing("onnextrecord")
+            || !leaves_nothing("onaftergetrecord")
+        {
+            return Ok(false);
+        }
+        let probe = Rc::new(RefCell::new(rec.borrow().clone()));
+        self.ret_used = true;
+        let found = self.record_op(RecordOp::Find, &probe, &mut [Value::Text("=><".into())])?;
+        Ok(!matches!(found, Value::Boolean(true)) || self.on_first_row_of_view(&probe)?)
+    }
+
+    /// Whether the part declares an OnFindRecord that hands its Which only to `Rec.Find` and to event publishers no one
+    /// subscribes to, never writes it, and calls nothing on Rec but Find and Next, which leave the view as it is (Base
+    /// Application page 5850's parts). What a procedure it calls does to the view is not read.
+    fn which_only_finds(engine: &Engine, st: &St) -> bool {
+        let object = &engine.program.objects[st.borrow().object as usize];
+        let mut own = page_of(engine, st).triggers.iter().filter(|(n, _)| n == "onfindrecord");
+        let (Some((_, routine)), Some(rec_slot)) = (own.next(), object.rec_slot) else {
+            return false;
+        };
+        let body = object.routines[*routine].body.stmts();
+        let is_which = |p: &ir::Place| root_local(p) == Some(0);
+        let is_rec = |p: &ir::Place| *p == ir::Place::Global(rec_slot);
+        let holds = |a: &ir::Arg, is: &dyn Fn(&ir::Place) -> bool| match a {
+            ir::Arg::Ref(p) => is(p),
+            ir::Arg::Value(e) => matches!(bare(e), ir::Expr::Load(p) if is(p)),
+        };
+        let which_among = |args: &[ir::Arg]| args.iter().filter(|a| holds(a, &is_which)).count();
+        let (mut uses, mut handed, mut view_kept) = (0, 0, true);
+        al_ir::types::for_each_expr_post(body, &mut |e| {
+            uses += usize::from(matches!(e, ir::Expr::Load(p) if is_which(p)));
+            al_ir::types::expr_refs(e, &mut |p| uses += usize::from(is_which(p)));
+            match e {
+                ir::Expr::Builtin {
+                    id,
+                    receiver: Some(r),
+                    args,
+                    ..
+                } if holds(r, &is_rec) => {
+                    view_kept &= [ids::RECORD_FIND_1, ids::RECORD_NEXT_1].contains(id);
+                    handed += which_among(args);
+                }
+                ir::Expr::Call {
+                    object, routine, args, ..
+                } => {
+                    let silent = engine.events.silent_publisher(*object, *routine);
+                    view_kept &= silent || !args.iter().any(|a| matches!(a, ir::Arg::Ref(p) if is_rec(p)));
+                    handed += if silent { which_among(args) } else { 0 };
+                }
+                _ => {}
+            }
+        });
+        uses == handed && view_kept && stmts_keep_local(body, &is_which)
     }
 
     /// The parts of the page tree of `st` read the row they stand on that such a landing left for later
