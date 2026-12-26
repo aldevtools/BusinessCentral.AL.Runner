@@ -61,8 +61,8 @@ impl Session {
 
     /// The pages read in another order whose numbers BC gave: `true` for the pinned scenario, `false` for the cells of corpus
     /// branch probe-autosplitkey-numbering, "ASN Numbering Other Order": a List page (`split_list_measured`) or the part of a
-    /// Card (`MEASURED_PART`), the page the test opened with OpenEdit, an Integer as the last key field, no filter but the
-    /// link's, the host on one row. `None`, any other one: not measured (issue 11998), so the insert refuses.
+    /// Card (`MEASURED_PART`), the page the test opened with OpenEdit, a table without a trigger of its own or of a field, an
+    /// Integer as the last key field, no filter but the link's, the host on one row. `None`, any other one: not measured (issue 11998), so the insert refuses.
     pub(in crate::pages) fn split_order_known(&mut self, st: &St, rec: &Rec) -> Result<Option<bool>, Signal> {
         // The pinned `Next` moves to a row. One past the last row puts a second blank line below that row: measured
         // ("ASN Numbering Other Order", First Next New), not pinned. An empty part shows its blank line above the new one.
@@ -76,15 +76,18 @@ impl Session {
             Some(_) => self.part_pages_are(st, &MEASURED_PART)? && Self::host_stays_under_part(st),
             None => self.split_list_measured(st, rec)?,
         };
+        // A trigger of the table can store, change or delete rows while the client keeps its list (issue 11998).
+        let table = self.table(rec)?.object as usize;
         let measured = page_measured
+            && self.table_runs_no_trigger(table)
             && Self::part_host_opened(st) == Some((true, PageMode::Edit, false, false))
             && matches!(self.split_key_type(rec)?, RtType::Integer);
         Ok(measured.then_some(false))
     }
 
     /// The List pages of "ASN Numbering Other Order" (corpus pull request 2824): AutoSplitKey, a SourceTableView that only
-    /// sorts, fields of Rec without a trigger in a repeater, no other property, trigger, extension or subscriber, a stored
-    /// table and no filter.
+    /// sorts, fields of Rec without a trigger in a repeater, no other property, trigger or extension, a stored table and no
+    /// filter.
     fn split_list_measured(&mut self, st: &St, rec: &Rec) -> Result<bool, Signal> {
         let engine = self.engine();
         let page_type = &engine.object_facts[st.borrow().object as usize].page_type;
@@ -93,12 +96,10 @@ impl Session {
             ir::ControlKind::Field => matches!(c.binding, ir::Binding::Field(_)) && c.triggers.is_empty(),
             _ => false,
         });
-        let table = self.table(rec)?.object as usize;
         let r = rec.borrow();
         Ok(*page_type == Some(ir::PageType::List)
             && controls_ok
             && self.page_declares_within(st, &[], &["autosplitkey", "sourcetableview"])
-            && self.table_runs_only_own_code(table)
             && !r.temporary
             && !r.marked_only
             && r.filters.is_empty())
